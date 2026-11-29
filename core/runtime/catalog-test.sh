@@ -1,10 +1,10 @@
 #!/bin/sh
 # Off-car test of the catalogue and updates (Catalog): the catalogue fetched (index.json, or GitHub's
 # folder listing; a bad index, an entry that doesn't come), what each mod would do here, dependencies
-# (requires installed first, a required mod that's off turned on, requires only the package names and
+# (requires installed first, a required mod that's off turned on, requires only the zip names and
 # a second OK for them, loops, conflicts either way, the result as a whole, unreadable ranges, what
 # isn't in the catalogue), trust (a first install's key must be on the unit's list, or the owner's yes
-# per mod), every download checked before the first install (SHA-256, the package being what the entry
+# per mod), every download checked before the first install (SHA-256, the zip being what the entry
 # says, the author key), the owner's any-car choice per mod, updates (mods and HMG-API's own release,
 # its pre-releases, mods it would leave behind), the automatic check (every 6 hours, staging only pure
 # updates aside until apply), mods outside the catalogue updated from their own GitHub releases (by
@@ -38,7 +38,7 @@ CAT=$W/raw.githubusercontent.com/Open-HMG/HMG-API/main/catalog
 DL=$W/github.com/test/releases/download
 mkdir -p "$CAT" "$DL" "$W/objects.githubusercontent.com/r"
 
-# pkg <id> <version> <mod.json extras> [key]: a signed package, served from a release (through GitHub's
+# pkg <id> <version> <mod.json extras> [key]: a signed mod zip, served from a release (through GitHub's
 # redirect to its asset host), and its catalogue entry (extras for the entry: $ENTRY; its author key: $EUUID, else the trusted one)
 pkg() {
     rm -rf $T/m; mkdir -p $T/m
@@ -121,20 +121,20 @@ check "install tool" 0 $rc
 has "... base turned on for it" "turned on base 1.0.0 (tool needs it)" "$out"
 check "... base on" no "$([ -f $D/mods/base/.disabled ] && echo yes || echo no)"
 
-# ---- the package requires more than its entry says (an older entry): learned, installed first
+# ---- the zip requires more than its entry says (an older entry): learned, installed first
 pkg helper 1.0.0
 pkg extra 1.0.0 ', "requires": ["helper"]'; listing
 eng catalog --refresh
 eng catalog-install extra
 check "install extra: the plan the owner saw missed a step, so stopped for a second OK" 5 $rc
-has "... said why" "the packages require more than the catalogue says" "$out"
+has "... said why" "the mod zips require more than the catalogue says" "$out"
 check "... the new plan handed back" "helper install extra|extra install None" "$(j '"|".join(s["id"]+" "+s["action"]+" "+str(s.get("for")) for s in d["steps"])')"
 check "... nothing installed" "none none" "$(installed helper) $(installed extra)"
 eng catalog-plan extra
-check "... the next plan has it (learned from the package)" "helper extra" "$(j '" ".join(s["id"] for s in d["steps"])')"
+check "... the next plan has it (learned from the zip)" "helper extra" "$(j '" ".join(s["id"] for s in d["steps"])')"
 eng catalog-install extra
 check "install extra again" 0 $rc
-has "... helper, which only the package names, installed" "installing helper 1.0.0 (extra needs it)" "$out"
+has "... helper, which only the zip names, installed" "installing helper 1.0.0 (extra needs it)" "$out"
 check "... both" "1.0.0 1.0.0" "$(installed helper) $(installed extra)"
 
 # ---- what can't be met: nothing installed
@@ -413,7 +413,7 @@ eng catalog-plan peace
 check "... an installed mod's bad range doesn't stop other installs" True "$(j 'd["ok"]')"
 rm -r "$D/mods/oddrange"
 
-# ---- every package checked before the first one goes in
+# ---- every mod zip checked before the first one goes in
 pkg dep 1.0.0
 ENTRY=', "requires": ["dep"]'; pkg top 1.0.0 ', "requires": ["dep"]' $T/other.key
 listing; eng catalog --refresh
@@ -516,7 +516,7 @@ rm "$W/raw.githubusercontent.com.down"
 
 # ---- mods outside the catalogue: updates from their own GitHub releases (mod.json "repo")
 rm -f "$CAT/index.json"; listing
-# rpkg <owner/repo> <id> <version> <mod.json extras> [key]: a signed package as a release asset; sets $ZSHA, $ZSIZE
+# rpkg <owner/repo> <id> <version> <mod.json extras> [key]: a signed mod zip as a release asset; sets $ZSHA, $ZSIZE
 rpkg() {
     rm -rf $T/m; mkdir -p $T/m
     printf '{"id": "%s", "name": "%s mod", "version": "%s", "hmgapi": ">=1.0.0", "repo": "https://github.com/%s"%s}\n' "$2" "$2" "$3" "$1" "$4" > $T/m/mod.json
@@ -569,7 +569,7 @@ eng update side
 check "no SHA-256 given: the signature decides" "0 1.3.0" "$rc $(installed side)"
 has "... said so" "no SHA-256 given: its signature decides" "$out"
 
-# SHA256SUMS in the release, a zip by another key (as a key change), a package that isn't the tag's version
+# SHA256SUMS in the release, a zip by another key (as a key change), a zip that isn't the tag's version
 rpkg dev/side side 1.4.0 '' $T/other.key
 printf '%s  side-1.4.0.zip\n' "$ZSHA" > "$W/github.com/dev/side/releases/download/v1.4.0/SHA256SUMS"
 releases dev/side "$(rel dev/side v1.4.0 false "$(asset dev/side v1.4.0 side-1.4.0.zip $ZSIZE ''),$(asset dev/side v1.4.0 SHA256SUMS 80 '')")"
@@ -583,8 +583,8 @@ mkdir -p $W/github.com/dev/side/releases/download/v1.5.0; mv $W/github.com/dev/s
 releases dev/side "$(rel dev/side v1.5.0 false "$(asset dev/side v1.5.0 side-1.5.0.zip $ZSIZE '')")"
 eng updates --refresh
 eng update side
-check "a package that isn't the release's version: refused" 1 $rc
-has "... why" "the package is side 1.6.0" "$out"
+check "a zip that isn't the release's version: refused" 1 $rc
+has "... why" "the zip is side 1.6.0" "$out"
 
 # too large, no matching zip, a download from elsewhere: not offered, with a note
 releases dev/side "$(rel dev/side v1.7.0 false "$(asset dev/side v1.7.0 side-1.7.0.zip 99999999999 '')")"

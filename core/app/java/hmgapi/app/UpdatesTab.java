@@ -85,7 +85,7 @@ final class UpdatesTab {
 
         Ui.line(list);
         Ui.text(list, "Updates from USB", 21, true, Ui.GREEN);
-        Ui.text(list, "HMG-API releases and mod packages (zips) in HMGAPI/updates/ on a USB stick: for a car with no home Wi-Fi, "
+        Ui.text(list, "HMG-API releases and mod zips in HMGAPI/updates/ on a USB stick: for a car with no home Wi-Fi, "
                 + "or a mod that isn't in the catalogue.", 15, false, Color.GRAY);
         Ui.button(list, "Check the USB stick", new View.OnClickListener() {
             @Override
