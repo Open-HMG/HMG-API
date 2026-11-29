@@ -19,14 +19,14 @@ import java.util.Set;
  * and installs (engine catalog-install / update). The owner's "Install anyway" is per mod and per
  * reason (not listed for this head unit: --any-car=<id>; an author key that isn't on the trusted
  * list: --any-author=<id>). Update all plans each mod on its own (update --all): the ones that can't
- * go now are listed, the rest go. When a package turns out to need more than the plan said, the
+ * go now are listed, the rest go. When a mod zip turns out to need more than the plan said, the
  * engine stops (exit 5) and the new plan is shown for a second OK. Nothing is applied here: the
  * screen hands back RESULT_OK and the main screen applies (plan first), as after a USB install.
  */
 final class CatalogFlow {
     private CatalogFlow() {}
 
-    /** the engine's exit when the packages need more steps than the plan the owner saw */
+    /** the engine's exit when the mod zips need more steps than the plan the owner saw */
     static final int PLAN_CHANGED = 5;
 
     abstract static class Done {
@@ -272,7 +272,7 @@ final class CatalogFlow {
                         done.failed(MainActivity.readable(r.output));
                         return;
                     }
-                    confirm(a, q, ids, update, false, ch, "The downloaded packages need more than the catalogue said, so nothing was "
+                    confirm(a, q, ids, update, false, ch, "The downloaded mod zips need more than the catalogue said, so nothing was "
                             + "installed yet. This is what it takes now:", done);
                 } else if (r.code != 0) {
                     done.failed(MainActivity.readable(r.output));
