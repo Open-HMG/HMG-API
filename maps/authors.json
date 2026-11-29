@@ -7,7 +7,7 @@
       "repos": [
         "https://github.com/Open-HMG/HMG-API",
         "https://github.com/Open-HMG/hmgapi-wireless-cp-aa",
-        "https://github.com/Open-HMG/hmgapi-projection-tbt",
+        "https://github.com/Open-HMG/projection-tbt",
         "https://github.com/Open-HMG/hmgapi-adb",
         "https://github.com/Open-HMG/hmgapi-adbd",
         "https://github.com/Open-HMG/hmgapi-nemesis-shortcut"
