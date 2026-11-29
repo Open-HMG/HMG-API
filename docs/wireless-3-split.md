@@ -7,9 +7,9 @@ three repositories, and what owners are told. Rules are [releasing.md](releasing
 
 | Repository | What | Pull request |
 |---|---|---|
-| `AwsomeFox/egmp-aa-ev-hmg-api` | `egmp-aa-ev` asks for Wireless below 3.0 | (separate task) |
+| `Open-HMG/projection-ev-routing` | `egmp-aa-ev` asks for Wireless below 3.0 | (separate task) |
 | `Open-HMG/hmgapi-wireless-cp-aa` | Wireless 3.0.0-beta.1 without turn-by-turn | #124, and the upgrade notes on top of it |
-| `AwsomeFox/hmg-api-turn-by-turn` (moving to `Open-HMG/hmgapi-projection-tbt`) | release workflow, author key, upgrade notes | `ci/release-workflow` |
+| `Open-HMG/projection-tbt` (moved from `AwsomeFox/hmg-api-turn-by-turn`) | release workflow, author key, upgrade notes | `ci/release-workflow` |
 | `Open-HMG/HMG-API` | catalogue entries, `maps/authors.json`, wiki, then `tools/release-mods.txt` | this branch (`catalog/projection-tbt`) |
 
 ## Why the order matters
@@ -38,16 +38,15 @@ three repositories, and what owners are told. Rules are [releasing.md](releasing
   A repository's admins can read its environment secrets through a workflow, so the key only
   goes in a repository VysseCodes controls: **the turn-by-turn repository moves to Open-HMG
   before its first tag.**
-- **Its address after the move: `https://github.com/Open-HMG/hmgapi-projection-tbt`** (the
-  `hmgapi-<id>` convention). That's the address in `maps/authors.json` and the prepared entry
-  here; the release workflow refuses a tag unless `mod.json`'s `repo` is the repository it
-  runs in. If the name is different, change it in both.
+- **Its address: `https://github.com/Open-HMG/projection-tbt`.** That's the address in
+  `maps/authors.json` and the prepared entry here; the release workflow refuses a tag unless
+  `mod.json`'s `repo` is the repository it runs in.
 
 ## Checklist
 
 ### 0. Before any tag
 
-- [ ] Transfer `AwsomeFox/hmg-api-turn-by-turn` to Open-HMG as `hmgapi-projection-tbt`
+- [x] Transfer `AwsomeFox/hmg-api-turn-by-turn` to Open-HMG as `projection-tbt`
       (GitHub redirects the old links).
 - [ ] In that repository: `projection-tbt/mod.json` `"repo"` set to the new address; README,
       NOTICE and `docs/` links; `.github/CODEOWNERS` (its `@Open-HMG/maintainers` team only
@@ -106,8 +105,8 @@ three repositories, and what owners are told. Rules are [releasing.md](releasing
       ```
       curl -fLO https://github.com/Open-HMG/hmgapi-wireless-cp-aa/releases/download/v3.0.0/wireless-carplay-aa-3.0.0.zip
       tools/catalog.py add wireless-carplay-aa-3.0.0.zip --download https://github.com/Open-HMG/hmgapi-wireless-cp-aa/releases/download/v3.0.0/wireless-carplay-aa-3.0.0.zip --repo https://github.com/Open-HMG/hmgapi-wireless-cp-aa
-      curl -fLO https://github.com/Open-HMG/hmgapi-projection-tbt/releases/download/v1.0.0/projection-tbt-1.0.0.zip
-      tools/catalog.py add projection-tbt-1.0.0.zip --download https://github.com/Open-HMG/hmgapi-projection-tbt/releases/download/v1.0.0/projection-tbt-1.0.0.zip --repo https://github.com/Open-HMG/hmgapi-projection-tbt
+      curl -fLO https://github.com/Open-HMG/projection-tbt/releases/download/v1.0.0/projection-tbt-1.0.0.zip
+      tools/catalog.py add projection-tbt-1.0.0.zip --download https://github.com/Open-HMG/projection-tbt/releases/download/v1.0.0/projection-tbt-1.0.0.zip --repo https://github.com/Open-HMG/projection-tbt
       ```
 
       (the same commands as the two release runs' summaries).
