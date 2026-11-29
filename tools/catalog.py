@@ -42,7 +42,7 @@ VERSION = re.compile(r'^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$')
 FINAL = re.compile(r'^\d+\.\d+\.\d+$')   # what an entry's "version" is: no pre-releases (docs/releasing.md)
 HTTPS = re.compile(r'^https://[A-Za-z0-9.-]+(:\d+)?/[^\s<>()\[\]"\']*$')
 FIELDS = {'id', 'name', 'description', 'authors', 'license', 'uuid', 'version', 'repo', 'download', 'sha256', 'system', 'hmgapi',
-          'requires', 'conflicts', 'wifi'}   # requires/conflicts: as the package's mod.json (HMG-API's catalogue installs requires first);
+          'requires', 'conflicts', 'wifi'}   # requires/conflicts: as the zip's mod.json (HMG-API's catalogue installs requires first);
 #                                            wifi: {"hotspot": true} as mod.json (a chip the unit never powers will do, SystemCheck)
 # the only hosts the head unit downloads from (Http.HOSTS): a download anywhere else could never install
 GITHUB = {'github.com', 'api.github.com', 'raw.githubusercontent.com', 'objects.githubusercontent.com',
@@ -446,12 +446,12 @@ def cmd_bump(a):
                     elif changed & {'description', 'requires', 'conflicts', 'wifi'}:
                         pm = load(os.path.join(unpack(z, os.path.join(work, 'mod')), 'mod.json'))
                         if 'description' in changed and pm.get('description', '') != new['description']:
-                            no.append(f'{files[0]}: the description isn\'t the package\'s mod.json description')
+                            no.append(f'{files[0]}: the description isn\'t the zip\'s mod.json description')
                         if 'wifi' in changed and (new.get('wifi') or None) != ({'hotspot': True} if (pm.get('wifi') or {}).get('hotspot') is True else None):
-                            no.append(f'{files[0]}: "wifi" isn\'t the package\'s mod.json "wifi.hotspot"')
+                            no.append(f'{files[0]}: "wifi" isn\'t the zip\'s mod.json "wifi.hotspot"')
                         for k in ('requires', 'conflicts'):
                             if k in changed and (pm.get(k) or None) != (new.get(k) or None):
-                                no.append(f'{files[0]}: "{k}" isn\'t the package\'s mod.json "{k}"')
+                                no.append(f'{files[0]}: "{k}" isn\'t the zip\'s mod.json "{k}"')
                 finally:
                     shutil.rmtree(work, ignore_errors=True)
     for x in no:
