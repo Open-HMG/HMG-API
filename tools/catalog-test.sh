@@ -201,7 +201,7 @@ G checkout -q main; G checkout -qb pr2; bump_entry $T/h2.zip "d['description']=d
 J $R/catalog/hello.json "d['name']='Hi'"
 B name; check "bump: another field changed refused" 1 $rc; has "says why" "changes name" "$out"
 G checkout -q main; G checkout -qb pr3; bump_entry $T/h2.zip "d['description']='Something else'"
-B desc; check "bump: a description not the package's refused" 1 $rc; has "says why" "the description isn't the package's" "$out"
+B desc; check "bump: a description not the package's refused" 1 $rc; has "says why" "the description isn't the zip's" "$out"
 G checkout -q main; G checkout -qb pr4; DESC='Says hi, louder' pkg hd 1.1.0 $T/a.key $T/hd.zip; bump_entry $T/hd.zip "d['description']='Says hi, louder'"
 B desc-ok; check "bump: the package's description" 0 $rc
 G checkout -q main; G checkout -qb pr5; bump_entry $T/h2.zip "d['download']='https://github.com/example/fork/releases/download/v1.1.0/hello.zip'"

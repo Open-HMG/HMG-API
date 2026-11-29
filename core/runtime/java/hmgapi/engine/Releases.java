@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  * (installed from USB or adb, a private mod, one waiting for its catalogue PR), or one whose owner
  * chose its releases (a test build from a fork, an entry that fell behind).
  *
- * Where to look: "repo" in the installed mod's own mod.json. It came inside the signed package, so
+ * Where to look: "repo" in the installed mod's own mod.json. It came inside the signed zip, so
  * only the author's key chose it. Which zip: "release_asset" in mod.json ("my-mod-v{version}.zip"),
  * else the one .zip asset named "<id>-...". Each mod's update source (Catalog.source): the owner's
  * choice (engine update-source), else the catalogue when it lists the mod, else its releases when
@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
  * Each release found becomes an entry shaped like a catalogue entry ("source": "release"), kept in
  * /data/hmgapi/catalog/releases.json, so planning, staging and installing are the catalogue's own.
  * Trust is the installed mod's author key: a release is only ever an update by that key (never a
- * first install, a key change or a downgrade), checked by Packages as any update is; the package's
+ * first install, a key change or a downgrade), checked by Packages as any update is; the zip's
  * id and version must be the release's; its SHA-256 is checked when the release gives one
  * (SHA256SUMS, or the asset's digest). That is what catalog-automerge.yml takes for a catalogue
  * entry with no one looking: a newer version from the mod's own repo's releases, the same key.
@@ -262,7 +262,7 @@ final class Releases {
     /**
      * The repo a release is in, from its page: the one mod.json names, or where GitHub moved it (a
      * transfer to another owner, a rename; GitHub's API follows those). Its downloads must be that
-     * repo's. Either way the package must still be signed by the installed key.
+     * repo's. Either way the zip must still be signed by the installed key.
      */
     static String where(Map<String, Object> rel, String repo) {
         Object page = rel.get("html_url");

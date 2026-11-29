@@ -52,10 +52,10 @@ import java.util.zip.ZipFile;
  * A maintainer can stop a version on both: catalog/withdrawn.json (withdrawn()).
  *
  * Dependencies: a mod's "requires" come from its entry (catalog.py copies them) and from the
- * downloaded package's mod.json (kept in learned.json, so the next plan has them); each is met by
+ * downloaded zip's mod.json (kept in learned.json, so the next plan has them); each is met by
  * what's installed, or by the catalogue's version, installed first. A required mod that's turned off
  * is turned on. After planning, every mod that will be on is checked against the result: its
- * requires met, and no conflicts either way. When a package requires more than the plan the owner
+ * requires met, and no conflicts either way. When a mod zip requires more than the plan the owner
  * saw, nothing is installed and the new plan is handed back (exit 5) for a second OK.
  *
  * The automatic check stages only pure updates (nothing else installed or turned on, signed with the
@@ -72,7 +72,7 @@ final class Catalog {
     static final long STALE_MS = 15 * 60 * 1000L;
     /** update-check: at most one every 6 hours (each is 2 of GitHub's 60 API calls an hour, and one per repo of mods updated from their releases) */
     static final long CHECK_GAP_S = 6 * 3600;
-    /** catalog-install / update: the packages require more than the plan said; the new plan is in the output */
+    /** catalog-install / update: the mod zips require more than the plan said; the new plan is in the output */
     static final int PLAN_CHANGED = 5;
     static final String FROM_CATALOGUE = "catalogue", FROM_RELEASES = "releases", FROM_NONE = "off";
 
@@ -826,7 +826,7 @@ final class Catalog {
         }
     }
 
-    // ---- what the downloaded packages said: requires and conflicts their entries didn't have
+    // ---- what the downloaded zips said: requires and conflicts their entries didn't have
 
     @SuppressWarnings("unchecked")
     Map<String, Object> learned() {
@@ -842,7 +842,7 @@ final class Catalog {
         return en.get("id") + " " + en.get("version") + " " + en.get("sha256");
     }
 
-    /** keeps the package's requires and conflicts for its entry (this exact download); true if the plan didn't know one */
+    /** keeps the zip's requires and conflicts for its entry (this exact download); true if the plan didn't know one */
     @SuppressWarnings("unchecked")
     boolean learn(Plan p, Step s, Map<String, Object> mj) throws IOException {
         boolean more = false;
@@ -856,7 +856,7 @@ final class Catalog {
         one.put("requires", mj.get("requires") instanceof List ? mj.get("requires") : new ArrayList<Object>());
         one.put("conflicts", mj.get("conflicts") instanceof List ? mj.get("conflicts") : new ArrayList<Object>());
         all.put(key(s.entry), one);
-        for (String old : new ArrayList<String>(all.keySet())) {   // only the current entries' packages are kept
+        for (String old : new ArrayList<String>(all.keySet())) {   // only the current entries' zips are kept
             Map<String, Object> en = p.cat.get(old.split(" ")[0]);
             if (en == null || !old.equals(key(en))) all.remove(old);
         }
@@ -932,7 +932,7 @@ final class Catalog {
             return null;
         }
 
-        /** a dependency list from an entry or a package: an unreadable one (bad id or range) is a problem */
+        /** a dependency list from an entry or a mod zip: an unreadable one (bad id or range) is a problem */
         List<Version.Dep> checked(Object list, String owner, String what, List<Version.Dep> into) {
             for (Version.Dep d : deps(list)) {
                 String bad = !d.id.matches(ID) ? "\"" + d.id + "\" isn't a mod id" : d.range == null ? null : Version.rangeError(d.range);
@@ -1074,7 +1074,7 @@ final class Catalog {
         /**
          * The result as a whole: every mod that will be on has what it requires, on and in range, and no mod
          * that will be on conflicts with another, whichever side lists it. Only what this plan changes is
-         * checked (what was already broken isn't this install's to refuse). pkgs: the downloaded packages'
+         * checked (what was already broken isn't this install's to refuse). pkgs: the downloaded zips'
          * mod.json, by id, once there are any.
          */
         void settle(Map<String, Map<String, Object>> pkgs) {
@@ -1199,7 +1199,7 @@ final class Catalog {
 
     // ---- doing it: everything downloaded and checked first, then installed in order
 
-    /** downloads one step's package into dl, checks its SHA-256 and that it is what the entry says, unzips it; null, or why not */
+    /** downloads one step's mod zip into dl, checks its SHA-256 and that it is what the entry says, unzips it; null, or why not */
     @SuppressWarnings("unchecked")
     String fetch(Http http, File dl, Step s, Map<String, Map<String, Object>> pkgs) throws Exception {
         File z = new File(dl, s.id + "-" + s.version + ".zip");
@@ -1223,7 +1223,7 @@ final class Catalog {
         }
         z.delete();
         if (mj == null || !s.id.equals(mj.get("id")) || !s.version.equals(String.valueOf(mj.get("version")))) {
-            return "refused " + s.id + " " + s.version + ": the package is " + (mj == null ? "not a mod" : mj.get("id") + " " + mj.get("version"));
+            return "refused " + s.id + " " + s.version + ": the zip is " + (mj == null ? "not a mod" : mj.get("id") + " " + mj.get("version"));
         }
         pkgs.put(s.id, mj);
         e.out.add("downloaded " + s.id + " " + s.version + (!rel ? " (SHA-256 as the catalogue's)" : want != null ? " from its release (SHA-256 as the release's)"
@@ -1277,13 +1277,13 @@ final class Catalog {
                 }
                 more |= learn(p, s, pkgs.get(s.id));
             }
-            // a package can require more than its entry says (an entry from before catalog.py copied requires):
+            // a mod zip can require more than its entry says (an entry from before catalog.py copied requires):
             // its own mod.json is the truth. If that changes what this takes, the owner sees the new plan first.
             if (more) {
                 Plan q = p.skipped.isEmpty() ? plan(p.wanted, p.update, p.ov) : planEach(p.wanted, p.ov);
                 if (!q.problems.isEmpty() || !q.sameAs().equals(p.sameAs())) {
-                    e.out.add(q.problems.isEmpty() ? "the packages require more than the catalogue says, so this takes more steps:"
-                            + " nothing was installed. Check the new plan and install again" : "can't, with what the packages require:");
+                    e.out.add(q.problems.isEmpty() ? "the mod zips require more than the catalogue says, so this takes more steps:"
+                            + " nothing was installed. Check the new plan and install again" : "can't, with what the mod zips require:");
                     for (String x : q.problems) e.out.add("can't: " + x);
                     if (q.problems.isEmpty()) e.out.add("(nothing was installed)");
                     e.out.add(Json.write(q.toJson()));
@@ -1296,7 +1296,7 @@ final class Catalog {
                 e.out.add("(nothing was installed)");
                 return 1;
             }
-            // every package checked as its install will check it (signature, author key, HMG-API, car), before the first goes in
+            // every mod zip checked as its install will check it (signature, author key, HMG-API, car), before the first goes in
             for (Step s : p.steps) {
                 if ("enable".equals(s.action)) continue;
                 Packages.Verdict v = Packages.check(e, s.dir, String.valueOf(s.entry.get("uuid")), false, p.ov.car(s.id));
@@ -1360,7 +1360,7 @@ final class Catalog {
         return false;
     }
 
-    /** the package's mod.json (at its top, or in its one folder), or null */
+    /** the zip's mod.json (at its top, or in its one folder), or null */
     @SuppressWarnings("unchecked")
     static Map<String, Object> modJson(File zip) {
         ZipFile z = null;
@@ -1559,7 +1559,7 @@ final class Catalog {
             if (learn(p, s, pkgs.get(id))) {
                 Plan q = plan(Arrays.asList(id), true, null);
                 why = pure(q, id);
-                if (why != null) return why + " (as its package says)";
+                if (why != null) return why + " (as its mod zip says)";
             }
             p.settle(pkgs);
             if (!p.problems.isEmpty()) return join(p.problems, "; ");
