@@ -158,6 +158,12 @@
   is refused. Files recorded by an earlier HMG-API get Android's defaults on restore (755
   root:shell in `/system/bin` and `/system/xbin`, 644 root:root elsewhere).
   Tested off-car only.
+- **A cut-off install leaves less behind.** `install.sh`, `uninstall.sh` and the USB installer
+  ignore a closed output pipe and hang-ups (a screen that closed under them, an adb that
+  dropped), and sync each file before renaming it into place, so a reset right after never
+  leaves an empty `app_process`. The USB installer's restart waits while the car isn't in P.
+  Tested off-car only: what shifting into reverse does to a running install on a car is still
+  to be checked (`docs/car-test.md`).
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
 - **Get mods: HMG-API's catalogue on the head unit.** Mods tab → Get mods lists `catalog/`
