@@ -28,7 +28,8 @@
  * Built with no libc (as the loader): everything comes through dlopen/dlsym from the unit's
  * libc.so and libssl.so. On a computer (-DHOST, the off-car tests) it uses the system's headers
  * and an OpenSSL 1.1+/3 library, which is why each OpenSSL call has an old and a new name.
- * No static buffers: calls may come from several threads.
+ * No static buffers, but OpenSSL 1.0.1 (the unit's) isn't thread-safe without locking callbacks,
+ * which this doesn't install: NativeFetch serializes every call (fetch and dns hold one lock).
  * First written as a mod (an update-check proof of concept), run on an Ioniq 5 US 260507.
  */
 #ifdef HOST
