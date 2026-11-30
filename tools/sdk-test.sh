@@ -138,7 +138,8 @@ check "... a bad id in requires: refused" 1 "$([ $r -ne 0 ] && echo 1)"
 has "... says why" "isn't a mod id" "$o"
 
 # ---- the plan test (test/lib.sh plan_test): HMG-API's maps in the SDK, fake units built from them
-check "the maps, without the repo's coverage baseline" "$(cd $REPO/maps && find . -type f -name '*.json' ! -name coverage.json | sort)" "$(cd $T/sdk/maps && find . -type f | sort)"
+python3 $REPO/tools/maplib.py expand $T/expanded > /dev/null
+check "the maps, expanded as the unit reads them, without the repo's coverage baseline" "$(cd $T/expanded && find . -type f -name '*.json' ! -name coverage.json | sort)" "$(cd $T/sdk/maps && find . -type f | sort)"
 P=$T/plan; mkdir -p $P/base/recipes $P/user/recipes
 H=0123456789abcdef0123456789abcdef
 rcp() {   # rcp <file> <id> <stock md5> <verify offset>: a one-region recipe for libx.so
