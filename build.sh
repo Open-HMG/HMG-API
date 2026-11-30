@@ -158,8 +158,9 @@ sdk() {
     cp tools/sdk/hmgapi-mod tools/sdk/mod-deps.py "$S/bin/"   # the mod's loop, wrapping the tools above
     cp tools/sdk/lib.sh "$S/test/lib.sh"
     cp tools/sdk/plan.py "$S/test/plan.py"
-    # the hook maps (public: point names and md5s), for test/lib.sh's plan test
-    cp -r maps "$S/maps"
+    # the hook maps (public: point names and md5s), for test/lib.sh's plan test: expanded,
+    # every build's full per-app files, as the unit reads them (tools/maplib.py)
+    python3 tools/maplib.py expand "$S/maps" || exit 1
     rm -f "$S/maps/coverage.json"   # tools/test-hooks.py's baseline, for the repo only
     cp tools/sdk/README.txt LICENSE "$S/"
     cp core/hookpoints/*.json "$S/catalogue/"
