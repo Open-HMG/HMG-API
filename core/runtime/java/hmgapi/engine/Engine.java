@@ -59,7 +59,7 @@ import java.util.TreeMap;
  * names the lpatch binary.
  */
 public final class Engine {
-    public static final String HMGAPI_VERSION = "1.1.0-rc.2";
+    public static final String HMGAPI_VERSION = "1.1.0-rc.10";
     /**
      * The release a pre-release leads to (1.1.0 for 1.1.0-rc.1): what a mod's "hmgapi"
      * range of final versions is checked against (Version.meetsHmgapi). Updates compare
@@ -75,7 +75,7 @@ public final class Engine {
         CarMap map = CarMap.load(root, facts, hmgapi);
         if (host && "1".equals(env("HMGAPI_TEST_ANY_CAR", ""))) return HookPlan.of(enabled, null);   // desktop tests: no map
         if (!map.runnable) return HookPlan.of(enabled, java.util.Collections.<String>emptySet(), offMissing(map));
-        return HookPlan.of(enabled, map.points.keySet(), map.missing);
+        return HookPlan.of(enabled, map.points.keySet(), map.missing, map.localOnly());
     }
 
     /** hooks off on this car: every catalogue point counts as missing, with the map's reason */
@@ -124,9 +124,72 @@ public final class Engine {
 
     final List<String> out = new ArrayList<String>();
     final List<String> problems = new ArrayList<String>();   // stop the apply
+    /** mods installed anyway (overrides.ignore_system) whose patches.json has no set for this unit */
+    final Set<String> noSet = new LinkedHashSet<String>();
     String product, onebin;
     Map<String, Object> hmgapi = new LinkedHashMap<String, Object>();
     SystemCheck.Facts facts;
+
+    /**
+     * One engine run at a time: two at once (the app's status plan and its plan after an
+     * install, a background publish-state, a USB scan) wrote the same files and wiped each
+     * other's stage/ (rc.5: a mod's .features file "rename ... .tmp" failed). A run waits for
+     * state/engine.lock (HMGAPI_LOCK_WAIT seconds, 15 minutes: an apply's length), then gives
+     * up saying who holds it. The engine's own child processes (the installer's engine
+     * firmware-reset, NEMESIS scripts) run inside the holder's run: HMGAPI_ENGINE_LOCKED=1
+     * passes them through. status and map only read, for the app's screens: never wait.
+     * problem neither: it only reads, and writes its own file in public/reports and its stop
+     * flag; a recording lasts up to 30 minutes and its "problem stop" must get through.
+     */
+    static final String LOCKED_ENV = "HMGAPI_ENGINE_LOCKED";
+    static volatile boolean locked;
+    static java.io.RandomAccessFile lockFile;   // held open (the lock goes with the process)
+
+    boolean lock(String cmd) throws IOException, InterruptedException {
+        if ("status".equals(cmd) || "map".equals(cmd) || "problem".equals(cmd) || "1".equals(env(LOCKED_ENV, null))) return true;
+        File f = new File(stateDir, "engine.lock");
+        java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "rw");
+        long wait = Long.parseLong(env("HMGAPI_LOCK_WAIT", "900")) * 1000000000L, start = System.nanoTime();
+        while (true) {
+            java.nio.channels.FileLock l;
+            try {
+                l = raf.getChannel().tryLock();
+            } catch (IOException e) {
+                l = null;
+            }
+            if (l != null) {
+                raf.setLength(0);
+                raf.write((cmd + " " + pid() + "\n").getBytes("UTF-8"));
+                lockFile = raf;
+                locked = true;
+                return true;
+            }
+            if (System.nanoTime() - start >= wait) {
+                byte[] b = new byte[200];
+                raf.seek(0);
+                int n = Math.max(0, raf.read(b));
+                raf.close();
+                String who = new String(b, 0, n, "UTF-8").trim();
+                out.add("busy: another engine run" + (who.isEmpty() ? "" : " (" + who + ")") + " hasn't finished; try again when it has");
+                return false;
+            }
+            Thread.sleep(200);
+        }
+    }
+
+    static String pid() {
+        try {
+            return new File("/proc/self").getCanonicalFile().getName();
+        } catch (IOException e) {
+            return "?";
+        }
+    }
+
+    /** a child process of a locked run: it runs inside this run's lock */
+    static ProcessBuilder child(ProcessBuilder pb) {
+        if (locked) pb.environment().put(LOCKED_ENV, "1");
+        return pb;
+    }
 
     static String env(String k, String d) {
         String v = System.getenv(k);
@@ -134,12 +197,14 @@ public final class Engine {
     }
 
     public static void main(String[] args) {
+        roomToWork();
         Engine e = new Engine();
         int rc;
         try {
             rc = e.run(args);
         } catch (Throwable t) {
             e.out.add("engine error: " + t);
+            e.failedAt(t, args);
             rc = 1;
         }
         if (!e.mirrors.isEmpty() || !e.restarts.isEmpty()) e.out.add("then    " + e.describeAfter());
@@ -153,6 +218,54 @@ public final class Engine {
         }
         System.exit(rc);
     }
+
+    /**
+     * The whole heap Dalvik allows (dalvik.vm.heapsize), not its growth limit: the engine is
+     * a command-line app_process, which gets the growth limit apps do (128 MB of 256 on the
+     * TCC897x builds: the K5's Car Report ran out of memory there). Off the unit there's no
+     * VMRuntime: nothing to do.
+     */
+    static void roomToWork() {
+        try {
+            Class<?> c = Class.forName("dalvik.system.VMRuntime");
+            Object rt = c.getMethod("getRuntime").invoke(null);
+            c.getMethod("clearGrowthLimit").invoke(rt);
+        } catch (Throwable ignored) {
+            // not Dalvik, or no such method: the growth limit stays
+        }
+    }
+
+    static final int ERROR_FRAMES = 8;
+
+    /**
+     * Where an engine error happened: its first frames in the output (the app shows it, so a
+     * photo of the screen says where), and the whole trace in state/engine-error.txt (the
+     * next Car Report's errors). Best effort: after an OutOfMemoryError this may fail too.
+     */
+    void failedAt(Throwable t, String[] args) {
+        try {
+            StackTraceElement[] st = t.getStackTrace();
+            for (int i = 0; i < st.length && i < ERROR_FRAMES; i++) out.add("  at " + st[i]);
+            if (st.length > ERROR_FRAMES) out.add("  ... " + (st.length - ERROR_FRAMES) + " more");
+            for (Throwable c = t.getCause(); c != null && c != c.getCause(); c = c.getCause()) {
+                out.add("  caused by " + c);
+                if (c.getStackTrace().length > 0) out.add("    at " + c.getStackTrace()[0]);
+            }
+        } catch (Throwable ignored) {
+            // no room even for that: the first line is out already
+        }
+        try {
+            if (!data.isDirectory()) return;
+            java.io.StringWriter w = new java.io.StringWriter();
+            w.write("engine " + (args.length > 0 ? args[0] : "") + " at " + new java.util.Date() + "\n");
+            t.printStackTrace(new java.io.PrintWriter(w, true));
+            write(errorFile, w.toString());
+        } catch (Throwable ignored) {
+            // the output has the frames
+        }
+    }
+
+    final File errorFile = new File(stateDir, "engine-error.txt");
 
     /** Live properties and service restarts, run after the result is printed. */
     final Map<String, String> mirrors = new LinkedHashMap<String, String>();
@@ -247,6 +360,7 @@ public final class Engine {
             else if ("--force".equals(args[i])) force = true;
         }
         stateDir.mkdirs();
+        if (!lock(cmd)) return 4;
         File lj = new File(data, "settings/hmgapi.json");
         if (lj.isFile()) hmgapi = Json.object(read(lj));
         product = env("HMGAPI_PRODUCT", null);
@@ -257,8 +371,9 @@ public final class Engine {
 
         if ("status".equals(cmd)) return status();
         if ("verify-map".equals(cmd)) return MapCheck.run(this);
-        if ("map-car".equals(cmd)) return MapProbe.run(this, args.length > 1 && "--write".equals(args[1]));
+        if ("map-car".equals(cmd)) return MapProbe.run(this, args);
         if ("report".equals(cmd)) return Report.run(this, args.length > 1 && "--usb".equals(args[1]));
+        if ("problem".equals(cmd)) return ProblemLog.run(this, args);
         if ("usb-scan".equals(cmd)) return UsbUpdates.scan(this);
         if ("publish-state".equals(cmd)) return LiveState.publish(this);
         if ("apps".equals(cmd)) return ModApps.sync(this);
@@ -322,7 +437,7 @@ public final class Engine {
             if (!map.runnable) out.add("hooks are off on this car (" + map.reason + "): mods apply without their hooks");
         }
         if (!restoreAll && !"plan".equals(cmd) && !"apply".equals(cmd)) {
-            out.add("usage: engine plan | apply [--trial] | keep | restore | status | recover | firmware-reset | install <zip|dir> | remove <id> | nemesis-sync | map | map-car [--write] | verify-map | report [--usb] | usb-scan | update-hmgapi <zip> | publish-state | apps");
+            out.add("usage: engine plan | apply [--trial] | keep | restore | status | recover | firmware-reset | install <zip|dir> | remove <id> | nemesis-sync | map | map-car [--local [--if-needed] | --write | --forget] | verify-map | report [--usb] | usb-scan | update-hmgapi <zip> | publish-state | apps");
             return 2;
         }
         Plan p = plan(restoreAll, force);
@@ -332,6 +447,7 @@ public final class Engine {
             Set<String> on = new LinkedHashSet<String>();
             Map<String, Map<String, Object>> all = LiveState.mods(this, on);
             out.addAll(ModRuntime.describe(this, all, on));
+            out.addAll(HomeWifi.describe(this, all, on));
             adbTcpWarning(all, on);
         }
         if (!problems.isEmpty()) {
@@ -403,7 +519,7 @@ public final class Engine {
                 problems.add(m.id + ": " + e.getMessage());
                 continue;
             }
-            String sys = SystemCheck.check(m.json.get("system"), facts);
+            String sys = SystemCheck.check(m.json.get("system"), facts, SystemCheck.asksHotspot(m.json));
             if (sys != null) {
                 if (!SystemCheck.ignored(hmgapi, m.id)) {
                     problems.add(m.id + ": " + sys);
@@ -417,7 +533,7 @@ public final class Engine {
                 for (Object o : (List<Object>) parts) {
                     Map<String, Object> part = (Map<String, Object>) o;
                     if (when((String) part.get("when"), m.settings)) {
-                        String ps = SystemCheck.check(part.get("system"), facts);
+                        String ps = SystemCheck.check(part.get("system"), facts, SystemCheck.asksHotspot(m.json));
                         if (ps != null && !SystemCheck.ignored(hmgapi, m.id)) {
                             out.add(m.id + ": part " + part.get("id") + " left out: " + ps);
                             continue;
@@ -434,11 +550,28 @@ public final class Engine {
                 }
             }
             if (cars != null && best == null) {
-                problems.add(m.id + ": doesn't support this head unit (" + product + ")");
-                continue;
+                if (!SystemCheck.ignored(hmgapi, m.id)) {
+                    problems.add(m.id + ": doesn't support this head unit (" + product + ")");
+                    continue;
+                }
+                // "Install anyway" covers the patch set too: a plan with only changes that need no
+                // set (props, added files, merges onto any version) applies; a change made against
+                // a set's stock files refuses the plan, saying it's the missing set (stockCheck)
+                noSet.add(m.id);
+                out.add("WARNING: " + m.id + ": its patches.json has no set for this head unit (" + product
+                        + "); overrides.ignore_system is set, so only changes that need no set can apply");
             }
             m.set = best == null ? "" : String.valueOf(cars.get(best));
             all.add(m);
+        }
+        Mod core = HomeWifi.coreMod(this);   // the owner's home Wi-Fi: the stock client feature, HMG-API's own
+        if (core != null) {
+            try {
+                features(core);
+                all.add(core);
+            } catch (IllegalArgumentException e) {
+                problems.add("hmgapi: " + e.getMessage());
+            }
         }
         return order(all);
     }
@@ -454,11 +587,56 @@ public final class Engine {
      * shares it; it stays while any mod wants it) and its featurexml.cfg line
      * commented out (the car deletes the file at boot while the line is live).
      */
+    /** the permissions file HMG-API writes for a feature: the same bytes for every mod (SystemCheck knows it by them) */
+    static String featureXml(String name) {
+        return "<permissions>\n    <feature name=\"" + name + "\" />\n</permissions>\n";
+    }
+
+    /** the stock hotspot feature: without it the unit never powers its Wi-Fi chip */
+    static final String HOTSPOT = "com.hkmc.software.wifihotspot";
+
+    /** mod.json "wifi": {"client": true}, {"hotspot": true}, {"projection": true} and/or {"home": true} */
+    @SuppressWarnings("unchecked")
+    static boolean wifiAsk(Object wifi, String what) {
+        if (wifi == null) return false;
+        String usage = "\"wifi\": {\"client\": true}, {\"hotspot\": true}, {\"projection\": true} and/or {\"home\": true}";
+        if (!(wifi instanceof Map)) throw new IllegalArgumentException(usage);
+        for (Map.Entry<String, Object> e : ((Map<String, Object>) wifi).entrySet()) {
+            String k = e.getKey();
+            if (!("client".equals(k) || "hotspot".equals(k) || "projection".equals(k) || "home".equals(k)) || !(e.getValue() instanceof Boolean)) throw new IllegalArgumentException(usage);
+        }
+        Map<String, Object> w = (Map<String, Object>) wifi;
+        if ("hotspot".equals(what) && Boolean.TRUE.equals(w.get("projection"))) return true;   // the projection AP needs the chip powered
+        return Boolean.TRUE.equals(w.get(what));
+    }
+
     @SuppressWarnings("unchecked")
     void features(Mod m) throws IOException {
         Object f = m.json.get("feature_flags");
         Object wifi = m.json.get("wifi");
-        if (wifi instanceof Map && Boolean.TRUE.equals(((Map<String, Object>) wifi).get("client"))) {
+        boolean client = wifiAsk(wifi, "client"), hotspot = wifiAsk(wifi, "hotspot");
+        if (hotspot) {
+            // "wifi": {"hotspot": true}: the stock hotspot feature, which is what makes the unit power
+            // its Wi-Fi chip (Korean units and some US trims ship without it, or delete it at boot from
+            // featurexml.cfg). A stock file that's there stays: only its featurexml line is commented
+            // out. Otherwise HMG-API's own file goes in, as for "feature_flags", shared by every mod.
+            File stock = new File(root + "/system/etc/permissions/" + HOTSPOT + ".xml");
+            if (stock.isFile() && !read(stock).equals(featureXml(HOTSPOT))) {
+                List<Object> changes = (List<Object>) m.patches.get("changes");
+                if (changes == null) m.patches.put("changes", changes = new ArrayList<Object>());
+                Map<String, Object> cfg = new LinkedHashMap<String, Object>();
+                cfg.put("type", "lines");
+                cfg.put("path", "/system/onebin/{onebin}/featurexml.cfg");
+                cfg.put("stock", "any");
+                cfg.put("comment", new ArrayList<Object>(java.util.Arrays.asList("-/system/etc/permissions/" + HOTSPOT + ".xml")));
+                changes.add(cfg);
+            } else {
+                List<Object> l = f instanceof List ? new ArrayList<Object>((List<Object>) f) : new ArrayList<Object>();
+                if (!l.contains(HOTSPOT)) l.add(HOTSPOT);
+                m.json.put("feature_flags", f = l);
+            }
+        }
+        if (client) {
             // "wifi": {"client": true}: Hyundai's Wi-Fi client (Tilepad's toggle, the Wireless mod's
             // opt-in): the android.hardware.wifi feature and persist.wifi.state=3 (client + wireless;
             // client and hotspot share one channel on these units). The same for every mod: merged.
@@ -472,8 +650,6 @@ public final class Engine {
             prop.put("key", "persist.wifi.state");
             prop.put("value", "3");
             changes.add(prop);
-        } else if (wifi != null) {
-            throw new IllegalArgumentException("\"wifi\": {\"client\": true}");
         }
         if (f == null) return;
         if (!(f instanceof List)) throw new IllegalArgumentException("\"feature_flags\" is a list of feature names");
@@ -486,7 +662,7 @@ public final class Engine {
             if (!name.matches(FEATURE)) throw new IllegalArgumentException("feature \"" + name + "\": a com.hkmc.*, android.hardware.* or android.software.* name");
             dir.mkdirs();
             File x = new File(dir, name + ".xml");
-            String text = "<permissions>\n    <feature name=\"" + name + "\" />\n</permissions>\n";
+            String text = featureXml(name);
             if (!(x.isFile() && read(x).equals(text))) write(x, text);
             Map<String, Object> add = new LinkedHashMap<String, Object>();
             add.put("type", "add");
@@ -545,7 +721,7 @@ public final class Engine {
             } else {
                 cmd.add("/system/bin/app_process"); cmd.add("/system/bin"); cmd.add(cls);
             }
-            ProcessBuilder pb = new ProcessBuilder(cmd);
+            ProcessBuilder pb = child(new ProcessBuilder(cmd));
             pb.environment().put("HMGAPI_MOD", m.id);
             pb.environment().put("HMGAPI_MOD_DIR", m.dir.getPath());
             if (jar != null && !host) pb.environment().put("CLASSPATH", f.getPath());
@@ -752,10 +928,12 @@ public final class Engine {
         Set<String> settingsRestore = new LinkedHashSet<String>();
         Map<String, String> rebased = new TreeMap<String, String>();   // path -> live md5: changed outside HMG-API, built on again
         Map<String, String> rebasedFrom = new TreeMap<String, String>();   // path -> what HMG-API had written (merges: checked after build)
+        boolean force;           // --force: owned files that aren't what HMG-API wrote are written again
 
-        boolean isEmpty() {
+        boolean isEmpty() throws IOException {
             if (!rebased.isEmpty()) return false;
             for (Target t : targets.values()) if (t.restore || t.result == null || !t.result.equals(owned(t.path))) return false;
+            if (force) for (Target t : targets.values()) if (!t.result.equals(md5(sys(t.path)))) return false;
             for (String k : settings.keySet()) if (!String.valueOf(settings.get(k)[0]).equals(ownedSetting(k))) return false;
             return settingsRestore.isEmpty() && bindsText(binds).equals(currentBinds());
         }
@@ -808,6 +986,7 @@ public final class Engine {
     @SuppressWarnings("unchecked")
     Plan plan(boolean restoreAll, boolean force) throws Exception {
         Plan p = new Plan();
+        p.force = force;
         p.state = loadState();
         Map<String, Object> files = (Map<String, Object>) p.state.get("files");
         Map<String, Object> st = (Map<String, Object>) p.state.get("settings");
@@ -995,7 +1174,8 @@ public final class Engine {
      */
     @SuppressWarnings("unchecked")
     String rebaseWhy(String path, String live, Map<String, Object> owned, Target t) throws IOException {
-        if ("absent".equals(live)) return null;
+        // gone, as before HMG-API added it (another package's uninstall deleted it): stock again, safe to build on
+        if ("absent".equals(live)) return "absent".equals(owned.get("stock")) ? "not there, as before HMG-API added it" : null;
         if (t != null && !t.changes.isEmpty()) {
             boolean merge = true;
             for (Ch ch : t.changes) merge &= MERGES.contains(ch.type) && "any".equals(ch.c.get("stock"));
@@ -1063,8 +1243,11 @@ public final class Engine {
     static final String[] BOOT_JARS = { "core", "conscrypt", "okhttp", "core-junit", "bouncycastle", "ext", "framework",
         "framework2", "telephony-common", "voip-common", "mms-common", "android.policy", "services", "apache-xml",
         "webviewchromium", "automotive" };
-    /** HMG-API's installer owns these; a mod changing them would fight it. */
-    static final String[] HMGAPI_OWNED = { "/system/bin/app_process", "/system/bin/app_process.hmgapi-stock",
+    /**
+     * HMG-API's installer owns these; a mod changing them would fight it. app_process.real is
+     * the zygote binary under NEMESIS 1.17's LivePatch script, where HMG-API's wrapper goes then.
+     */
+    static final String[] HMGAPI_OWNED = { "/system/bin/app_process", "/system/bin/app_process.real", "/system/bin/app_process.hmgapi-stock",
         "/system/bin/hmgapid", "/system/bin/lpatch", "/system/lib/libhmgapi_hook.so", "/system/framework/hmgapi-hook.jar",
         "/system/etc/install-recovery.sh", "/system/etc/qb_runtime.sh" };
 
@@ -1183,6 +1366,16 @@ public final class Engine {
                     out.add("note     " + t.path + ": live file isn't stock (" + m + "); using the stock copy NEMESIS kept ("
                             + nem.getParentFile().getName() + "). Uninstall that NEMESIS package, or HMG-API takes this file over.");
                 } else {
+                    // a mod installed anyway with no set for this unit: say so, not "a NEMESIS package"
+                    Set<String> needSet = new LinkedHashSet<String>();
+                    for (Ch ch : t.changes) if (noSet.contains(ch.mod.id) && ch.c.get("stock") == null) needSet.add(ch.mod.id);
+                    if (!needSet.isEmpty()) {
+                        String who = needSet.size() == 1 ? needSet.iterator().next() : needSet.toString();
+                        problems.add(t.path + ": " + who + (needSet.size() == 1 ? " has" : " have") + " no patch set for this head unit ("
+                                + product + "), and this change is made for another build's stock file; turn " + who
+                                + " off, or install a version made for this car.");
+                        return;
+                    }
                     boolean allAdd = true;
                     for (Ch ch : t.changes) allAdd &= "add".equals(ch.type);
                     String pkg = nemesisPackageOf(t.path);
@@ -1639,7 +1832,10 @@ public final class Engine {
         Map<String, Object> files = (Map<String, Object>) p.state.get("files");
         Map<String, Object> st = (Map<String, Object>) p.state.get("settings");
         List<Target> changed = new ArrayList<Target>();
-        for (Target t : p.targets.values()) if (t.restore || !t.result.equals(p.owned(t.path))) changed.add(t);
+        for (Target t : p.targets.values()) {
+            // --force: also a file whose result is unchanged but which was deleted or changed outside HMG-API (#103)
+            if (t.restore || !t.result.equals(p.owned(t.path)) || (p.force && !t.result.equals(md5(sys(t.path))))) changed.add(t);
+        }
 
         // journal: what each file was before, so a lost apply or a trial can be rolled back
         rm(prevDir);
@@ -2088,7 +2284,7 @@ public final class Engine {
     }
 
     static Run exec(String... cmd) throws IOException, InterruptedException {
-        ProcessBuilder pb = new ProcessBuilder(cmd);
+        ProcessBuilder pb = child(new ProcessBuilder(cmd));
         pb.redirectErrorStream(true);
         Process pr = pb.start();
         Run r = new Run();
@@ -2133,7 +2329,7 @@ public final class Engine {
 
     static void write(File f, String s) throws IOException {
         f.getParentFile().mkdirs();
-        File tmp = new File(f.getPath() + ".tmp");
+        File tmp = new File(f.getPath() + "." + pid() + ".tmp");   // its own: never another run's
         OutputStream o = new FileOutputStream(tmp);
         try {
             o.write(s.getBytes("UTF-8"));
@@ -2141,7 +2337,10 @@ public final class Engine {
         } finally {
             o.close();
         }
-        if (!tmp.renameTo(f)) throw new IOException("rename " + tmp);
+        if (!tmp.renameTo(f)) {
+            tmp.delete();
+            throw new IOException("rename " + tmp);
+        }
     }
 
     static void copy(File src, File dst) throws IOException {
