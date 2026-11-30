@@ -7,7 +7,8 @@ carries the list. The wiki's Community mods page is made from the entries.
 
   tools/catalog.py add <zip> --download <url> [--repo <url>]
         write catalog/<id>.json from a signed package (tools/mkmodpkg.sh) and list its
-        author key in maps/authors.json; an update keeps the entry's author key
+        author key in maps/authors.json; an update keeps the entry's author key, or moves
+        it to a new one the zip's key-handover.json leads to (recorded in "key_from")
   tools/catalog.py check [--download] [--base <git ref>]
         every entry well-formed and its key listed; --download fetches each zip, checks
         its SHA-256 and signature and that it is the mod and version the entry says;
@@ -47,7 +48,7 @@ VERSION = re.compile(r'^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$')
 FINAL = re.compile(r'^\d+\.\d+\.\d+$')   # what an entry's "version" is: no pre-releases (docs/releasing.md)
 HTTPS = re.compile(r'^https://[A-Za-z0-9.-]+(:\d+)?/[^\s<>()\[\]"\']*$')
 FIELDS = {'id', 'name', 'description', 'authors', 'license', 'uuid', 'version', 'repo', 'download', 'sha256', 'system', 'hmgapi',
-          'requires', 'conflicts', 'wifi'}   # requires/conflicts: as the zip's mod.json (HMG-API's catalogue installs requires first);
+          'requires', 'conflicts', 'wifi', 'key_from'}   # requires/conflicts: as the zip's mod.json (HMG-API's catalogue installs requires first);
 #                                            wifi: {"hotspot": true} as mod.json (a chip the unit never powers will do, SystemCheck)
 # the only hosts the head unit downloads from (Http.HOSTS): a download anywhere else could never install
 GITHUB = {'github.com', 'api.github.com', 'raw.githubusercontent.com', 'objects.githubusercontent.com',
@@ -131,6 +132,15 @@ def verify(moddir, uuid=None):
         subprocess.run(['javac', '--release', '8', '-Xlint:-options', '-nowarn', '-d', _engine] + src,
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     r = subprocess.run(['java', '-cp', _engine, 'hmgapi.engine.Signing', 'verify', moddir] + ([uuid] if uuid else []),
+                       capture_output=True, text=True)
+    return r.returncode == 0, (r.stdout + r.stderr).strip()
+
+
+def handover(moddir, from_uuid):
+    """hmgapi.engine.Signing handover-check: moddir verifies, and its key-handover.json leads from
+    from_uuid to the key it's signed with (as the head unit checks an update by a new key)"""
+    verify(moddir)   # the engine compiled
+    r = subprocess.run(['java', '-cp', _engine, 'hmgapi.engine.Signing', 'handover-check', moddir, from_uuid],
                        capture_output=True, text=True)
     return r.returncode == 0, (r.stdout + r.stderr).strip()
 
@@ -220,11 +230,23 @@ def cmd_add(a):
     if not authors:
         die('mod.json has no "authors"')
     path = os.path.join(CATALOG, mid + '.json')
+    key_from = []
     if os.path.exists(path):
         old = load(path)
-        if old.get('uuid', '').lower() != uuid:
-            die(f'{mid} is in the catalogue under author key {old.get("uuid")}; this package is signed with {uuid}. '
-                'Only the same key updates a mod (owners would have to remove it first): pick a new id, or sign with the original key.')
+        key_from = [k for k in old.get('key_from') or [] if isinstance(k, str)]
+        was = old.get('uuid', '').lower()
+        if was != uuid:
+            work = tempfile.mkdtemp(prefix='catalog-handover-')
+            try:
+                ok, out = handover(unpack(a.zip, work), was)
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
+            if not ok:
+                die(f'{mid} is in the catalogue under author key {was}; this zip is signed with {uuid} ({out}). '
+                    'Only the same key updates a mod, unless the old key hands it over: key-handover.json in the mod, made with '
+                    'Signing handover <mod folder> <old key> <new key> (the mod reference\'s "Moving to a new key").')
+            key_from.append(was)
+            print(f'{mid}: author key {was} hands over to {uuid} (key-handover.json)')
         if vkey(ver) < vkey(old.get('version', '0.0.0')):
             die(f'{mid} {ver} is older than the catalogue\'s {old.get("version")}')
     e = {'id': mid, 'name': mod.get('name', mid), 'description': mod.get('description', ''), 'authors': authors,
@@ -238,6 +260,8 @@ def cmd_add(a):
             e[k] = mod[k]
     if isinstance(mod.get('wifi'), dict) and mod['wifi'].get('hotspot') is True:
         e['wifi'] = {'hotspot': True}   # so the head unit judges "system" as the install will (an unpowered chip will do)
+    if key_from:
+        e['key_from'] = list(dict.fromkeys(key_from))
     if not e['license']:
         del e['license']
     os.makedirs(CATALOG, exist_ok=True)
@@ -305,6 +329,9 @@ def check_entry(name, e, authors):
             why = dep_error(d)
             if why:
                 say(f'"{k}": {why}')
+    if 'key_from' in e and (not isinstance(e['key_from'], list) or not e['key_from']
+                            or not all(isinstance(k, str) and UUID.match(k) and k != e.get('uuid') for k in e['key_from'])):
+        say('"key_from" is the list of earlier author key UUIDs (lowercase), not this one')
     if 'hmgapi' in e and range_error(e['hmgapi']):
         say(f'"hmgapi": {range_error(e["hmgapi"])}')
     if 'wifi' in e and e['wifi'] != {'hotspot': True}:
@@ -357,8 +384,15 @@ def check_base(es, au, ref):
         changed.add(str(e.get('uuid', '')).lower())
         if old is None:
             continue
-        if str(old.get('uuid', '')).lower() != str(e.get('uuid', '')).lower():
-            p.append(f'catalog/{name}.json: the author key changed ({old.get("uuid")} to {e.get("uuid")}); only the same key updates a mod')
+        was = str(old.get('uuid', '')).lower()
+        if was != str(e.get('uuid', '')).lower():
+            if was in (e.get('key_from') or []):
+                changed.add(was)   # the old key's author entry may change too
+            else:
+                p.append(f'catalog/{name}.json: the author key changed ({old.get("uuid")} to {e.get("uuid")}); only the same key '
+                         'updates a mod, unless its zip hands the old key over (key-handover.json, then "key_from" names the old key)')
+        elif (old.get('key_from') or []) != (e.get('key_from') or []):
+            p.append(f'catalog/{name}.json: "key_from" changed without a key change')
         if vkey(str(e.get('version', ''))) < vkey(str(old.get('version', ''))):
             p.append(f'catalog/{name}.json: version went back ({old.get("version")} to {e.get("version")})')
     r = subprocess.run(['git', '-C', REPO, 'ls-tree', '--name-only', ref, 'catalog/'], capture_output=True, text=True)
@@ -486,7 +520,12 @@ def download(n, e, work):
     man = load(os.path.join(d, 'META-HMGAPI', 'manifest.json'))
     if (man['id'], man['version']) != (e['id'], e['version']):
         return None, f'catalog/{n}.json: the download is {man["id"]} {man["version"]}, the entry says {e["id"]} {e["version"]}'
-    print(f'ok    {n} {e["version"]}: downloaded, SHA-256 and signature match (author key {e["uuid"]})')
+    for k in e.get('key_from') or []:   # every earlier key leads here: cars still on it follow
+        ok, out = handover(d, k)
+        if not ok:
+            return None, f'catalog/{n}.json: "key_from" names {k}, but {out}'
+    print(f'ok    {n} {e["version"]}: downloaded, SHA-256 and signature match (author key {e["uuid"]}'
+          + (f', handed over from {", ".join(e["key_from"])}' if e.get('key_from') else '') + ')')
     return z, None
 
 
