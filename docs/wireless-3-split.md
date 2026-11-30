@@ -30,14 +30,12 @@ three repositories, and what owners are told. Rules are [releasing.md](releasing
 
 ## Decided here
 
-- **Author key: VysseCodes' (`7251ce71-…`), the Wireless mod's.** The key is per author, not
-  per mod; it's already on every HMG-API release's trusted list (a new key would show the
-  unknown-author warning until a HMG-API release carries it, and forever on units that don't
-  update); and it can never change once a release is out, so a personal key would tie every
-  future update to whoever holds it. The cost is a fifth `release` environment with `MOD_KEY`.
-  A repository's admins can read its environment secrets through a workflow, so the key only
-  goes in a repository VysseCodes controls: **the turn-by-turn repository moves to Open-HMG
-  before its first tag.**
+- **Author key: its own (`e5b72fe0-…`), signing no other mod**, as `docs/mod-repos.md` plans
+  for every Open-HMG mod (one key per mod; moving an existing one takes a key handover, which
+  this mod never needs). It goes on `maps/authors.json` here, so HMG-API 1.1.0, the floor
+  `projection-tbt` 1.0.0 needs, already trusts it: no unknown-author warning. Its private half
+  is `MOD_KEY` in the turn-by-turn repository's `release` environment (the repository is in
+  Open-HMG).
 - **Its address: `https://github.com/Open-HMG/projection-tbt`.** That's the address in
   `maps/authors.json` and the prepared entry here; the release workflow refuses a tag unless
   `mod.json`'s `repo` is the repository it runs in.
@@ -51,9 +49,10 @@ three repositories, and what owners are told. Rules are [releasing.md](releasing
 - [ ] In that repository: `projection-tbt/mod.json` `"repo"` set to the new address; README,
       NOTICE and `docs/` links; `.github/CODEOWNERS` (its `@Open-HMG/maintainers` team only
       works inside Open-HMG).
-- [ ] VysseCodes: a `release` environment (deployment tags `v*` only, as in the Wireless repo)
-      with `MOD_KEY`, the same secret as the Wireless repo's.
-- [ ] Tag ruleset as the other mod repos ("Protect release tags").
+- [x] A `release` environment (deployment tags `v*` only, approved by VysseCodes or
+      releasers, as in the Wireless repo).
+- [ ] `MOD_KEY` in it: base64 of `projection-tbt`'s own key file (author `e5b72fe0-…`).
+- [x] Tag ruleset as the other mod repos ("Protect release tags").
 - [ ] Merge `ci/release-workflow` (release workflow, `.github/mod-key.pub`, upgrade notes).
 - [ ] Wireless repo: the README's links to the turn-by-turn repository point at the new address.
 
@@ -72,7 +71,7 @@ three repositories, and what owners are told. Rules are [releasing.md](releasing
       `.github/release-notes/v1.0.0-beta.1.md` (fill in "What's new" from `git log`); tag
       `v1.0.0-beta.1`.
 - [ ] Check both drafts off-car (every file in `SHA256SUMS`, versions, signature by
-      `7251ce71-…`).
+      `e5b72fe0-…`).
 - [ ] Publish both at the same time, Wireless first. Their notes link each other and say
       "update Wireless first".
 - [ ] `tools/release-mods.txt` here: **unchanged** (Wireless 2.2.x).
