@@ -50,11 +50,14 @@ final class NativeFetch implements Http.Transport {
     static final int TIMEOUT_MS = 20000;
     static final int CUT = -13;
 
+    // Both are synchronized (one lock, the class): the unit's OpenSSL 1.0.1 isn't thread-safe without
+    // locking callbacks, which fetch.c doesn't install, so no two calls ever run at once.
+
     /** host is "name@address"; outPath must not exist yet. Bytes written for an answer the server closed cleanly, CUT, or an error */
-    static native int fetch(String sslLib, String cLib, String host, String port, byte[] request, String outPath, int maxBytes, int timeoutMs);
+    static synchronized native int fetch(String sslLib, String cLib, String host, String port, byte[] request, String outPath, int maxBytes, int timeoutMs);
 
     /** one UDP query to server:port on a socket held to home Wi-Fi, its answer to outPath (must not exist yet): its length, or an error */
-    static native int dns(String cLib, String server, String port, byte[] query, String outPath, int timeoutMs);
+    static synchronized native int dns(String cLib, String server, String port, byte[] query, String outPath, int timeoutMs);
 
     private static final java.util.concurrent.atomic.AtomicInteger SEQ = new java.util.concurrent.atomic.AtomicInteger();
     private static final java.util.Random RND = new java.util.Random();
