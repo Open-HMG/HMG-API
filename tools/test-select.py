@@ -16,11 +16,11 @@ RUNTIME = ['core/runtime/*-test.sh']
 # the tests that compile hmgapi.engine (tools/engine-classes.sh): the rest of core/runtime's
 # Java (hook, vehicle) is only compiled by the build and the SDK, and its own tests
 ENGINE = ['core/runtime/engine-test.sh', 'core/runtime/signing-test.sh', 'core/runtime/system-test.sh', 'core/runtime/safety-test.sh',
-          'core/runtime/packages-test.sh', 'core/runtime/map-test.sh', 'core/runtime/usb-test.sh', 'core/runtime/hooks-test.sh',
-          'core/runtime/live-test.sh', 'core/runtime/native-test.sh', 'core/runtime/runtime-test.sh', 'core/runtime/net-test.sh',
+          'core/runtime/packages-test.sh', 'core/runtime/map-test.sh', 'core/runtime/local-map-test.sh', 'core/runtime/usb-test.sh', 'core/runtime/hooks-test.sh',
+          'core/runtime/live-test.sh', 'core/runtime/native-test.sh', 'core/runtime/runtime-test.sh', 'core/runtime/net-test.sh', 'core/runtime/homewifi-test.sh',
           'core/runtime/overlap-test.sh', 'core/runtime/scriptcheck-test.sh', 'install/nemesis/mod-test.sh', 'install/nemesis/sync-test.sh',
           'tools/catalog-test.sh', 'tools/version-test.sh', 'tools/check-scripts.sh']
-INSTALL = ['install/common/test.sh', 'install/common/install-test.sh', 'install/usb/test.sh', 'install/nemesis/mod-test.sh', 'install/nemesis/sync-test.sh']
+INSTALL = ['install/common/test.sh', 'install/common/install-test.sh', 'install/common/orders-test.sh', 'install/usb/test.sh', 'install/nemesis/mod-test.sh', 'install/nemesis/sync-test.sh']
 MODS = ['tools/check-scripts.sh']   # the example mods' scripts (their tests run in sdk-test)
 HOOKS = ['core/hookpoints/test.sh']
 SDK = ['tools/sdk-test.sh']
@@ -39,17 +39,20 @@ RULES = [
     # the engine also gives the version the installers and the SDK are named by (Engine.java)
     (['core/runtime/java/hmgapi/engine/*', 'core/runtime/test/hmgapi/engine/*'], ENGINE + INSTALL + SDK),
     # hooks and the vehicle service: their own tests, and the SDK (mods compile against them)
-    (['core/runtime/java/hmgapi/hook/*', 'core/runtime/test/hmgapi/hook/*'], ['core/runtime/keys-test.sh', 'core/runtime/mod-dex-test.sh'] + SDK),
+    (['core/runtime/java/hmgapi/hook/*', 'core/runtime/test/hmgapi/hook/*'], ['core/runtime/keys-test.sh', 'core/runtime/mod-dex-test.sh', 'core/runtime/local-map-test.sh'] + SDK),
     (['core/runtime/java/hmgapi/vehicle/*', 'core/runtime/test/hmgapi/vehicle/*'], ['core/runtime/commands-test.sh'] + SDK),
     (['core/runtime/stubs/*'], SDK),
     (['core/runtime/*-test.sh'], []),   # a test itself: it runs (select() adds every changed test)
     (['core/hookpoints/*'], SDK),   # the SDK's points.txt and catalogue
     (['core/hookpoints/*', 'maps/*', 'tools/map-car.py', 'tools/check-maps.py', 'tools/mkhookdoc.py', 'docs/hook-points.md', 'tools/test-hooks.py', 'tools/probe-test.py'], HOOKS),
+    (['tools/dexsig.py'], ['core/runtime/map-test.sh'] + HOOKS),
+    (['tools/maplib.py'], HOOKS + INSTALL),   # every map reader and the payload's maps (build.sh expand)   # MapProbeMethodTest checks Dex.walk against it
     # the stock car trees: the finder every suite above uses, and cars.py
     (['tools/cartrees.py', 'tools/cars.py', 'tools/cars-test.sh'], ['tools/cars-test.sh'] + HOOKS),
     (['core/app/*'], ['core/app/qr-test.sh']),
     (['mods/examples/*'], ['core/runtime/signing-test.sh', 'install/nemesis/mod-test.sh', 'tools/check-scripts.sh'] + SDK),   # hello: its test.sh runs in sdk-test
     (['install/*'], INSTALL + ['core/runtime/packages-test.sh']),
+    (['tools/zygote-orders.py'], ['install/common/orders-test.sh']),
     (['install/nemesis/mod/*', 'install/nemesis/bin/open.sh'], SDK),
     (['tools/mkdelta.py', 'tools/mkrecipe.py', 'tools/mkmemrecipe.py'], ['core/runtime/engine-test.sh', 'core/runtime/safety-test.sh', 'tools/lpatch/test.sh']),
     (['tools/mkinstallers.sh', 'tools/mkrelease.sh', 'tools/mkmodpkg.sh', 'tools/mknemesismod.sh', 'tools/nemesis-version.py', 'tools/nemesis-meta.py', 'tools/release-mods.txt'], INSTALL + ['core/runtime/signing-test.sh', 'core/runtime/usb-test.sh'] + SDK + MODS),
@@ -59,9 +62,10 @@ RULES = [
     # every tool that orders versions, against Version (docs/releasing.md)
     (['tools/nemesis-version.py', 'tools/check-points.py', 'tools/catalog.py', 'tools/version-test.sh'], ['tools/version-test.sh']),
     (['tools/mkicon.sh', 'tools/mkicon-hmgapi.sh', 'tools/mkicon-test.sh'], ['tools/mkicon-test.sh']),
-    (['tools/mark-verified.py', 'tools/report-map.py'], HOOKS),   # they write or read the maps
+    (['tools/mark-verified.py', 'tools/report-map.py', 'tools/report-map-test.py'], HOOKS),   # they write or read the maps
     (['catalog/*', 'tools/catalog*', 'maps/authors.json', '.github/workflows/catalog.yml'], ['tools/catalog-test.sh']),
     (['tools/micom-*'], ['tools/micom-decode-test.sh']),
+    (['tools/car-triage*', '.github/workflows/car-triage.yml'], ['tools/car-triage-test.sh']),
     (['tools/check-scripts.sh'], ['tools/check-scripts.sh']),
     (['tools/requirements.txt'], ALL),
     (['.github/workflows/release.yml', '.github/workflows/wiki.yml', '.github/CODEOWNERS', '.github/FUNDING.yml', '.github/dependabot.yml'], []),
