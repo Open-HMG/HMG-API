@@ -258,6 +258,21 @@ J
 eng recover
 check "a trial undone: the staged update goes back with it" "1.1.0 1.2.0 no" "$(installed helper) $(python3 -c "import json; print(json.load(open('$D/pending/helper/mod.json'))['version'])") $([ -f $D/state/staged-swap.json ] && echo yes || echo no)"
 has "... trial undone" "trial undone" "$out"
+# from the journal on, it carries the staged updates (no record of their own): cut off mid-apply
+rm -rf "$D/previous/helper"; mv "$D/mods/helper" "$D/previous/helper"; mv "$D/pending/helper" "$D/mods/helper"
+python3 - "$D/state" <<'J'
+import json, os, sys
+d = sys.argv[1]; st = json.load(open(os.path.join(d, "files.json"))) if os.path.exists(os.path.join(d, "files.json")) else {"files": {}, "settings": {}}
+json.dump({"trial": False, "committed": False, "entries": [], "state": st, "staged": ["helper"]}, open(os.path.join(d, "journal.json"), "w"))
+J
+eng recover
+check "cut off mid-apply, the staged update only on the journal: recover puts it back" "1.1.0 1.2.0" "$(installed helper) $(python3 -c "import json; print(json.load(open('$D/pending/helper/mod.json'))['version'])")"
+has "... says so" "rolled back the staged update of helper" "$out"
+# the journal deleted (the apply is final): nothing left to put back, even before the run's own clean-up
+rm -rf "$D/previous/helper"; mv "$D/mods/helper" "$D/previous/helper"; mv "$D/pending/helper" "$D/mods/helper"
+eng recover
+check "an apply that finished (no journal, no record): recover leaves the update in" "nothing to recover 1.2.0" "$out $(installed helper)"
+mv "$D/mods/helper" "$D/pending/helper"; mv "$D/previous/helper" "$D/mods/helper"
 
 # withdrawn after it was staged: dropped at the apply, not put in
 echo '{"withdrawn": [{"id": "helper", "versions": "1.2.0", "why": "breaks the cluster"}]}' > "$CAT/withdrawn.json"

@@ -449,6 +449,7 @@ public final class Engine {
         }
         // updates the automatic check staged (pending/): in place right before an apply plans, never earlier
         List<String> staged = "apply".equals(cmd) ? Catalog.stagedIn(this) : new ArrayList<String>();
+        stagedNow = staged;
         if ("plan".equals(cmd)) Catalog.stagedReport(this);
         Plan p;
         try {
@@ -1854,6 +1855,9 @@ public final class Engine {
 
     // ------------------------------------------------------------------ apply
 
+    /** the staged updates this apply put in place (Catalog.stagedIn): its journal carries them */
+    List<String> stagedNow = new ArrayList<String>();
+
     @SuppressWarnings("unchecked")
     void apply(Plan p, boolean trial) throws Exception {
         Map<String, Object> files = (Map<String, Object>) p.state.get("files");
@@ -1887,7 +1891,12 @@ public final class Engine {
         j.put("committed", false);
         j.put("entries", entries);
         j.put("state", Json.parse(Json.write(p.state)));   // a copy: p.state changes below
+        // the staged updates go on the journal: from here, deleting it makes them final with the /system
+        // files in one step, and a recover puts them back with those files; their own record only covered
+        // the moments before this
+        j.put("staged", new ArrayList<Object>(stagedNow));
         write(journalFile, Json.write(j));
+        Catalog.swapFile(this).delete();
 
         // files taken as found (changed outside HMG-API): their old backups no longer say what was there
         for (String path : p.rebased.keySet()) {
@@ -2166,7 +2175,7 @@ public final class Engine {
     int recover() throws Exception {
         if (!journalFile.exists()) {
             if (Catalog.swapFile(this).exists()) {   // cut off after staged updates went in, before its journal: those go back
-                Catalog.stagedRecover(this);
+                Catalog.stagedRecover(this, new ArrayList<String>());
                 return 0;
             }
             out.add("nothing to recover");
@@ -2194,7 +2203,9 @@ public final class Engine {
         write(stateFile, Json.write(j.get("state")));
         journalFile.delete();
         rm(prevDir);
-        Catalog.stagedRecover(this);   // the mod code that went in with it goes too
+        List<String> staged = new ArrayList<String>();   // the mod code that went in with it goes too
+        if (j.get("staged") instanceof List) for (Object o : (List<Object>) j.get("staged")) staged.add(String.valueOf(o));
+        Catalog.stagedRecover(this, staged);
         out.add(Boolean.TRUE.equals(j.get("trial")) ? "trial undone" : "unfinished apply rolled back");
         return 0;
     }
