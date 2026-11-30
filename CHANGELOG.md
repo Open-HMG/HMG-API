@@ -16,12 +16,14 @@
   that keeps mods off mobile data was in `filter OUTPUT`, where `-o` is the route a packet had
   before HMG-API's mark moved it to home Wi-Fi: every connection that started on the main
   table (mobile data) was refused. With home Wi-Fi on, the block now runs after the move
-  (`mangle POSTROUTING`, `HMGAPI_HOMECELL`: nothing marked for home Wi-Fi leaves on `rmnet`),
+  (`mangle POSTROUTING`, `HMGAPI_HOMECELL`: nothing marked for home Wi-Fi leaves on `rmnet`, nor
+  the home group's or the home apps' traffic by owner, so the block holds if the mark rule is lost),
   and table 95 holds an unreachable default while home Wi-Fi is down, so marked traffic never
   falls through to mobile data. IPv6, and everything with home Wi-Fi off, stays refused as before.
   The keeper builds the home Wi-Fi rules (the post-reroute block, the mark, masquerade, table 95
   and the fwmark rule) before the IPv4 home REJECTs leave, and fills the cellular chain before
-  OUTPUT jumps to it; its check also looks for the DROP inside `HMGAPI_HOMECELL`. Home Wi-Fi off
+  OUTPUT jumps to it; its check also looks for the DROPs inside `HMGAPI_HOMECELL`. (Repairing
+  the rules still takes them out for a moment, as before.) Home Wi-Fi off
   and the uninstaller take table 95's unreachable default out.
 - **Mods' services can look names up on home Wi-Fi** (Ioniq 5 US 260507). Their resolver
   (`ANDROID_DNS_MODE=local`) has no servers in the service's process and asks 127.0.0.1;
