@@ -288,4 +288,34 @@ for v, r, want in [('1.1.0', '^1.0.0', True), ('2.0.0', '^1.0.0', False), ('0.3.
     assert s(v, r) == want, (v, r, want)
 P
 
+# a new author key the old one hands over to (key-handover.json, Signing handover)
+G checkout -q main 2>/dev/null; G checkout -q -- .
+S keygen $T/n.key > /dev/null; UN=$(S uuid $T/n.key)
+HD=https://github.com/example/hello/releases/download/v1.2.0/hello-1.2.0.zip
+pkgn() {   # pkgn <version> <handover: yes|no> <zip>: hello signed with the new key
+    rm -rf $T/hn; cp -r mods/examples/hello $T/hn; rm -rf $T/hn/META-HMGAPI
+    python3 - $T/hn/mod.json $1 <<'P'
+import json, sys
+m = json.load(open(sys.argv[1])); m['version'] = sys.argv[2]; m['authors'] = ['Test Author']; m['repo'] = 'https://github.com/example/hello'
+json.dump(m, open(sys.argv[1], 'w'))
+P
+    [ $2 = yes ] && S handover $T/hn $T/a.key $T/n.key.pub > /dev/null
+    S sign $T/hn $T/n.key > /dev/null
+    (cd $T/hn && rm -f $3 && zip -qr $3 .)
+}
+pkgn 1.2.0 no $T/hn0.zip
+C add $T/hn0.zip --download $HD; check "add: a new key without a handover refused" 1 $rc; has "... says how" "unless the old key hands it over" "$out"
+pkgn 1.2.0 yes $T/hn1.zip
+C add $T/hn1.zip --download $HD; check "add: a new key the old one hands over to" 0 $rc; has "... says so" "hello: author key $UA hands over to $UN" "$out"
+check "... the entry has the new key and where it came from" "$UN ['$UA']" "$(python3 -c 'import json,sys; e=json.load(open(sys.argv[1])); print(e["uuid"], e["key_from"])' $R/catalog/hello.json)"
+has "... the new key is listed" "\"$UN\"" "$(cat $R/maps/authors.json)"
+C check --base main; check "check --base: the key change with key_from" 0 $rc
+cp $T/hn1.zip $T/dl/hello-1.2.0.zip
+F check --download --base main; check "check --download: the zip's handover checked" 0 $rc; has "... says so" "handed over from $UA" "$out"
+cp $T/hn0.zip $T/dl/hello-1.2.0.zip; J $R/catalog/hello.json "d['sha256']='$(sha256sum $T/hn0.zip | cut -d' ' -f1)'"
+F check --download --base main; check "check --download: key_from but no handover in the zip refused" 1 $rc; has "... says why" "\"key_from\" names $UA" "$out"
+J $R/catalog/hello.json "del d['key_from']"
+C check --base main; check "check --base: a key change without key_from refused" 1 $rc; has "... says why" "unless its zip hands the old key over" "$out"
+G checkout -q -- .
+
 [ $fail = 0 ] && echo "catalog: all ok" || { echo "catalog: FAILED"; exit 1; }

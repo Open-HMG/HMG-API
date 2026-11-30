@@ -1533,6 +1533,18 @@ final class Catalog {
     }
 
     /**
+     * The keys an entry's mod was handed over from ("key_from", catalog.py add writes it from the zip's
+     * key-handover.json): a hint only, since the catalogue isn't signed. The install checks the handover itself.
+     */
+    @SuppressWarnings("unchecked")
+    static Set<String> keyFrom(Map<String, Object> en) {
+        Set<String> out = new HashSet<String>();
+        Object k = en == null ? null : en.get("key_from");
+        if (k instanceof List) for (Object o : (List<Object>) k) out.add(String.valueOf(o).toLowerCase());
+        return out;
+    }
+
+    /**
      * The automatic check's staging of one mod: only a pure update, signed with the installed key, into
      * /data/hmgapi/pending/<id> (engine apply puts it in place). null when staged, else why not.
      */
@@ -1542,7 +1554,7 @@ final class Catalog {
         if (why != null) return why;
         Step s = p.steps.get(0);
         String have = Packages.installedUuid(new File(e.data, "mods/" + id));
-        if (have == null || !have.equalsIgnoreCase(String.valueOf(s.entry.get("uuid")))) {
+        if (have == null || !(have.equalsIgnoreCase(String.valueOf(s.entry.get("uuid"))) || keyFrom(s.entry).contains(have.toLowerCase()))) {
             return "the catalogue names another author key than the installed " + id + "'s: update it yourself";
         }
         String off = offline();

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A mod can move to a new author key** without owners removing it: the old key signs
+  `key-handover.json` (`Signing handover`), and an update by the new key goes in only when
+  those steps lead from the installed key to it. The catalogue takes the new key the same way
+  (`"key_from"`), always through a maintainer. So each mod can have its own key.
 - **Dependencies are installed with a mod.** A mod's `requires` (copied into its catalogue
   entry by `catalog.py add`, and read again from the downloaded zip's `mod.json`) are met
   by what's installed, or by the catalogue's version, installed first; a required mod that's
