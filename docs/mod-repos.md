@@ -85,11 +85,14 @@ installs `android.jar` and `d8` as core's CI does).
 | `lib/hmgapi-client.jar` | `./build.sh client` | mods' own apps and services (bundled, as now) |
 | `lib/hmgapi-engine.jar` | `core/runtime/java/hmgapi/engine` | host tests (`Engine` with `HMGAPI_HOST=1`), `Signing`, `ScriptCheck` |
 | `bin/lpatch-host` + `src/lpatch/` | `tools/lpatch` | host tests of patches and recipes; source to build it on macOS |
-| `bin/build-mod.sh` | `build.sh mods()`, one mod | `hooks.jar` and app APK from a mod folder |
+| `bin/hmgapi-mod`, `bin/mod-deps.py` | `tools/sdk/` | the mod's loop (new, build, check, deps, test, package, install over adb, logs, settings), wrapping the rest |
+| `bin/build-mod.sh` | `build.sh mods()`, one mod | `hooks.jar` and app APK from a mod folder, then the mod's own `build.sh` |
 | `bin/mkmodpkg.sh`, `bin/mknemesismod.sh`, `bin/nemesis-meta.py`, `bin/nemesis-version.py`, `nemesis/mod/` | `tools/`, `install/nemesis/mod/`, `install/nemesis/bin/open.sh` | signed package, NEMESIS package |
 | `bin/check-scripts.sh`, `unit-commands.txt` | `tools/check-scripts.sh`, `core/runtime/unit-commands.txt` | unit-only commands in mod scripts |
 | `bin/mkrecipe.py`, `bin/mkdelta.py`, `bin/mkmemrecipe.py`, `bin/mkicon.sh`, `bin/mod-draft.py` | `tools/` | recipes, delta sets, tile pictures, new mod drafts |
 | `test/lib.sh` | the `check`/`has`/`eng` helpers every mod `test.sh` copies today | mod tests |
+| `test/plan.py`, `test/hmgapi-engine-test.jar` (`RecipeCheck`, `MemRecipeTest`, `Requires`) | `tools/sdk/plan.py`, `core/runtime/test` | `test/lib.sh`'s plan test, native recipes |
+| `maps/` | `maps/` (without `coverage.json`) | the plan test: a fake head unit per car with a map |
 | `points.txt`, `catalogue/*.json` | `core/hookpoints` | check the mod's `hooks.points` exist |
 | `VERSION` | `Engine.HMGAPI_VERSION` | |
 
@@ -134,6 +137,26 @@ four repo environments; each is `v*`-tag-only with Admin bypass.
 
 `maps/authors.json`: the key's `repos` gets the new repo URLs (the catalogue checks
 an entry's `repo` against them).
+
+### Later: each mod its own key
+
+Decision B was the only way while a new key stranded installed cars. Key handovers
+(`key-handover.json`, the mod reference's "Moving to a new key") remove that, so each
+Open-HMG mod moves to its own key, one mod at a time:
+
+1. A HMG-API release that reads handovers is out (older units refuse the new key's
+   update whatever the file says, so each mod's `"hmgapi"` floor names that release).
+2. For each of `wireless-carplay-aa`, `adb`, `adbd` and `nemesis-shortcut`, VysseCodes:
+   `Signing keygen` a key for that mod; `Signing handover <mod folder> <shared key>
+   <new key>.pub` and commit `key-handover.json`; replace `MOD_KEY` (and
+   `.github/mod-key.pub`) in that repo's `release` environment; raise `"hmgapi"`.
+3. Its next release goes into the catalogue by a maintainer's PR (`tools/catalog.py
+   add` takes the new key and writes `"key_from"`; not an auto-merged bump).
+4. When all four have moved, the shared key `7251ce71-…` signs nothing new. Keep it
+   offline: it still signs further handovers, should a car still be on it.
+
+New Open-HMG mods (Phone Turn-by-Turn is the first) start with their own key and need
+no handover.
 
 ## 6. Core release bundling
 
