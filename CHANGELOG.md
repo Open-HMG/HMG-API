@@ -894,6 +894,25 @@ NEMESIS in the app menu.
   isn't loaded, and the app shows why. This also keeps such a mod from winning a
   conflict it then can't use.
 
+### Mod SDK
+
+- **A plan test for mods, with HMG-API's hook maps in the SDK.** The SDK now carries
+  `maps/`, and `test/lib.sh` has `plan_test <mod> [<required mod>...]`: for each car the
+  mod's `"system"` names that has a map, it makes a fake head unit (stand-ins for the stock
+  files, no car files) with the mod and the mods it requires, and runs `engine plan` as
+  that car. It checks that the plan has no problems, the `"system"` takes the unit, every
+  hook point the mod declares is mapped, its hooks load, which points it shares with other
+  mods, and that its native recipes stay clear of a required mod's recipes for the same
+  library build. Mod repos no longer need HMG-API's source for its maps.
+- **`hmgapi-mod`: a mod's whole loop in one command.** The SDK's `bin/hmgapi-mod` wraps its
+  tools: `new` (a mod folder, its test, the SDK pin and CI), `build`, `check`, `test`
+  (with the plan test), `package` (the signed and the NEMESIS package), and `deps`, which
+  gets the mods `"requires"` names from HMG-API's catalogue, checks each download's SHA-256
+  and author key, and caches it. On a head unit over adb: `install --adb` (install, apply,
+  wait for adb after adbd's restart, restart the unit), `logs` (HMG-API's log file, not
+  logcat's few seconds) and `settings get|set` (pushed as a file, so the JSON keeps its
+  quotes); each with `--dry-run`.
+
 ## 1.1.0-rc.2 (2026-11-15)
 
 The second release candidate: fixes from a review of rc.1, nothing new in HMG-API itself.
