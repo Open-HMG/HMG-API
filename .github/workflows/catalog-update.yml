@@ -68,17 +68,23 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          while read -r id old new url; do
+          while read -r id old new url <&3; do   # fd 3: nothing in the loop can eat the list
             case "$id $old $new" in *[!a-z0-9.\ -]*) echo "odd line: $id $old $new"; continue ;; esac
+            git checkout -q -f origin/main && git clean -fdq catalog maps   # nothing left over from the mod before
             branch="catalog-update/$id-$new"
             if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then echo "$id $new: $branch is there already"; continue; fi
             git checkout -q -B "$branch" origin/main
-            if ! python3 tools/catalog.py updates --apply "$id"; then echo "$id $new: not written"; git checkout -q -- .; continue; fi
+            if ! python3 tools/catalog.py updates --apply "$id"; then echo "$id $new: not written"; continue; fi
             git add -A catalog maps
             git commit -qm "Catalogue: $id $new" -m "From $url (tools/catalog.py updates)."
             git push -q "https://x-access-token:${APP_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$branch"
-            for n in $(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main --json number,headRefName \
-                --jq ".[] | select(.headRefName | test(\"^catalog-update/$id-[0-9]\")) | select(.headRefName != \"$branch\") | .number"); do
+            # this mod's older version PRs: catalog-update/<this id>-<x.y.z> exactly (not <id>-2's)
+            GH_TOKEN=$APP_TOKEN gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main --json number,headRefName \
+                --jq '.[] | "\(.number) \(.headRefName)"' | while read -r n ref; do
+              [ "$ref" != "$branch" ] || continue
+              v=${ref#catalog-update/$id-}
+              [ "$v" != "$ref" ] || continue
+              case "$v" in *[!0-9.]*|.*|*.|*..*) continue ;; *.*.*) ;; *) continue ;; esac
               GH_TOKEN=$APP_TOKEN gh pr close "$n" --repo "$GITHUB_REPOSITORY" --delete-branch --comment "Replaced by $id $new."
             done
             printf '%s\n' "$id $old to $new, from its own repo's release: $url" "" \
@@ -86,4 +92,4 @@ jobs:
               > "$RUNNER_TEMP/body.md"
             GH_TOKEN=$APP_TOKEN gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
               --title "Catalogue: $id $new" --body-file "$RUNNER_TEMP/body.md"
-          done < "$RUNNER_TEMP/updates.txt"
+          done 3< "$RUNNER_TEMP/updates.txt"

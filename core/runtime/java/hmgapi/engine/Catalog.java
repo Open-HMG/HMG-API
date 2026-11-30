@@ -1623,8 +1623,9 @@ final class Catalog {
      */
     /**
      * The staged updates an apply put in mods/ (each one's previous version in previous/<id>), kept in
-     * state/staged-swap.json from before the first is moved until the apply is final: a cut-off apply
-     * or a trial that's undone puts them back (engine recover), as it does the /system files.
+     * state/staged-swap.json from before the first is moved until the apply's journal is written, which
+     * then carries them ("staged"): a cut-off apply or a trial that's undone puts them back (engine
+     * recover), as it does the /system files, and deleting the journal makes them final with those.
      */
     static File swapFile(Engine e) {
         return new File(e.stateDir, "staged-swap.json");
@@ -1654,9 +1655,13 @@ final class Catalog {
         swapFile(e).delete();
     }
 
-    /** engine recover: staged updates a cut-off apply or an undone trial left in mods/ go back to pending/ */
-    static void stagedRecover(Engine e) {
+    /**
+     * engine recover: staged updates a cut-off apply or an undone trial left in mods/ go back to pending/:
+     * those its journal names (fromJournal), and any still only on their own record (cut off before the journal)
+     */
+    static void stagedRecover(Engine e, List<String> fromJournal) {
         List<String> ids = swapped(e);
+        for (String id : fromJournal) if (id.matches(ID) && !ids.contains(id)) ids.add(id);
         if (ids.isEmpty()) {
             swapFile(e).delete();
             return;
