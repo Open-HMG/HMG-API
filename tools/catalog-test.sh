@@ -237,4 +237,55 @@ has "... an id" 'entry 2 has no mod "id"' "$out"
 has "... a readable range" 'x: "versions"' "$out"
 rm $R/catalog/withdrawn.json
 
+# updates (the Catalogue updates workflow): GitHub's releases API from $T/api, downloads from $T/dl
+G checkout -q -- .
+U() { set +e; out=$(python3 - "$T" $R/tools/catalog.py "$@" 2>&1 <<'P'
+import os, runpy, sys, urllib.request
+t = sys.argv[1]
+def get(req, timeout=None):
+    u = req.full_url
+    if u.startswith('https://api.github.com/repos/'):
+        p = u.split('?')[0].split('/')
+        return open(os.path.join(t, 'api', p[4] + '_' + p[5] + '.json'), 'rb')
+    return open(os.path.join(t, 'dl', u.rsplit('/', 1)[1]), 'rb')
+urllib.request.urlopen = get
+sys.argv = sys.argv[2:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+P
+); rc=$?; set -e; }
+UD=https://github.com/example/hello/releases/download/v1.1.0/hello-1.1.0.zip
+rels() {   # <asset name for v1.1.0>: the repo's releases, newest first (a pre-release, 1.1.0, 1.0.0)
+    mkdir -p $T/api; cat > $T/api/example_hello.json <<J
+[{"tag_name": "v1.2.0-rc.1", "prerelease": true, "assets": [{"name": "hello-1.2.0-rc.1.zip", "browser_download_url": "https://github.com/example/hello/releases/download/v1.2.0-rc.1/hello-1.2.0-rc.1.zip"}]},
+ {"tag_name": "v1.1.0", "prerelease": false, "assets": [{"name": "$1", "browser_download_url": "https://github.com/example/hello/releases/download/v1.1.0/$1"}]},
+ {"tag_name": "v1.0.0", "prerelease": false, "assets": []}]
+J
+}
+rels hello-1.1.0.zip
+U updates; check "updates" 0 $rc; check "... the newer final release, not the pre-release" "hello 1.0.0 1.1.0 $UD" "$out"
+echo '{"withdrawn": [{"id": "hello", "versions": ">=1.1.0 <1.2.0", "why": "breaks things"}]}' > $R/catalog/withdrawn.json
+U updates; check "updates: a withdrawn version skipped" "" "$out"
+rm $R/catalog/withdrawn.json
+rels other.zip
+U updates; check "updates: no zip of the mod in the release" 0 $rc; has "... says so" "hello 1.1.0: the release has no zip named hello-1.1.0.zip or hello-v1.1.0.zip" "$out"
+rels hello-1.1.0.zip
+G checkout -qb up1; cp $T/h2.zip $T/dl/hello-1.1.0.zip
+U updates --apply hello; check "updates --apply" 0 $rc
+check "... the entry is the release" "1.1.0 $UD $(sha256sum $T/h2.zip | cut -d' ' -f1)" "$(python3 -c 'import json,sys; e=json.load(open(sys.argv[1])); print(e["version"], e["download"], e["sha256"])' $R/catalog/hello.json)"
+B update; check "... and is a version bump (the auto-merge takes it)" 0 $rc
+G checkout -q main; cp $T/hb2.zip $T/dl/hello-1.1.0.zip
+U updates --apply hello; check "updates --apply: a zip by another key refused" 1 $rc; has "... says why" "signed with $UB" "$out"
+G checkout -q -- .
+echo '[{"tag_name": "v1.0.0", "assets": []}]' > $T/api/example_hello.json
+U updates --apply hello; check "updates --apply: nothing newer" 1 $rc; has "... says so" "hello: no newer release to write" "$out"
+python3 - $R/tools/catalog.py <<'P' && echo "ok    updates: version ranges as the engine reads them" || { echo "FAIL  updates: version ranges"; fail=1; }
+import runpy, sys
+s = runpy.run_path(sys.argv[1])['satisfies']
+for v, r, want in [('1.1.0', '^1.0.0', True), ('2.0.0', '^1.0.0', False), ('0.3.1', '^0.3', True), ('0.4.0', '^0.3', False),
+                   ('1.2.5', '~1.2.0', True), ('1.3.0', '~1.2.0', False), ('1.1.0', '>=1.0.0 <1.1.0', False),
+                   ('1.0.5', '>=1.0.0 <1.1.0', True), ('1.1.0', '1.1.0', True), ('1.1.1', '=1.1.0', False), ('1.1.0', '*', True),
+                   ('1.1.0', 'v1.1', True), ('1.0.9', '>1.0', True), ('1.0.0', '<=1', True)]:
+    assert s(v, r) == want, (v, r, want)
+P
+
 [ $fail = 0 ] && echo "catalog: all ok" || { echo "catalog: FAILED"; exit 1; }

@@ -23,6 +23,11 @@ carries the list. The wiki's Community mods page is made from the entries.
         A list line "<id> <version> <url> <sha256>" pins a pre-release of a catalogue
         mod instead, for a HMG-API pre-release only: from the entry's repo's releases,
         newer than the entry, signed with the entry's author key
+  tools/catalog.py updates [--apply <id>]
+        each entry whose repo has a newer final release: "<id> <old> <new> <download>"
+        lines (the zip named as the entry's download, or <id>-<version>.zip /
+        <id>-v<version>.zip; withdrawn versions skipped). --apply writes that entry from
+        the release's zip, as add does: the Catalogue updates workflow opens it as a bump
   tools/catalog.py wiki <out.md>
         the Community mods page
   tools/catalog.py index [<out>]
@@ -630,6 +635,107 @@ def cmd_wiki(a):
     print(f'{a.out}: {len(es)} mods')
 
 
+# ---- updates (the Catalogue updates workflow: a version bump pull request for each newer release)
+
+
+def satisfies(v, r):
+    """version v is in range r, as hmgapi.engine.Version.satisfies reads it"""
+    def full(x):
+        x = x[1:] if x[:1] == 'v' else x
+        m = re.match(r'^(\d+)(?:\.(\d+))?(?:\.(\d+))?(.*)$', x)
+        return f'{m[1]}.{m[2] or 0}.{m[3] or 0}{m[4]}' if m else x
+    r = (r or '').strip()
+    if r in ('', '*'):
+        return True
+    v = full(v)
+    have = vkey(v)
+    for c in r.split():
+        op = c[:2] if c[:2] in ('>=', '<=') else c[:1] if c[:1] in ('<', '>', '=', '^', '~') else ''
+        w = full(c[len(op):])
+        want = vkey(w)
+        cmp = (have > want) - (have < want)
+        hn, wn = [int(x) for x in v.split('.')[:2]], [int(re.match(r'\d+', x)[0]) for x in w.split('.')[:2]]
+        ok = {'>=': cmp >= 0, '<=': cmp <= 0, '>': cmp > 0, '<': cmp < 0, '=': cmp == 0, '': cmp == 0}.get(op)
+        if ok is None:   # ^ and ~: at least want, and the same major (^; minor too under 1.0) or major.minor (~)
+            same = (hn[0] == 0 and hn[1] == wn[1]) if op == '^' and wn[0] == 0 else hn[0] == wn[0]
+            ok = cmp >= 0 and same and (op == '^' or hn[1] == wn[1])
+        if not ok:
+            return False
+    return True
+
+
+def github_json(url):
+    h = {'User-Agent': 'HMG-API catalog updates', 'Accept': 'application/vnd.github+json'}
+    token = os.environ.get('GH_TOKEN') or os.environ.get('GITHUB_TOKEN')
+    if token:
+        h['Authorization'] = 'Bearer ' + token
+    with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=60) as r:
+        return json.load(r)
+
+
+def newer_release(n, e, withdrawn):
+    """the newest final release of entry e's repo that is newer than e and not withdrawn:
+    ((version, zip url), None), (None, None) when there is none, or (None, why)"""
+    m = re.match(r'^https://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?$', str(e.get('repo', '')))
+    if not m:
+        return None, f'{n}: its repo {e.get("repo")} isn\'t a GitHub repository'
+    try:
+        rels = github_json(f'https://api.github.com/repos/{m[1]}/{m[2]}/releases?per_page=20')
+    except Exception as x:
+        return None, f'{n}: {m[1]}/{m[2]}\'s releases: {x}'
+    best = None
+    for rel in rels if isinstance(rels, list) else []:
+        if not isinstance(rel, dict) or rel.get('draft') or rel.get('prerelease'):
+            continue
+        v = str(rel.get('tag_name', ''))
+        v = v[1:] if v[:1] == 'v' else v
+        if not FINAL.match(v) or vkey(v) <= vkey(e['version']):
+            continue
+        if any(isinstance(w, dict) and w.get('id') == n and satisfies(v, str(w.get('versions', ''))) for w in withdrawn):
+            continue
+        if best is None or vkey(v) > vkey(best[0]):
+            best = (v, rel)
+    if best is None:
+        return None, None
+    v, rel = best
+    assets = {str(x.get('name')): x.get('browser_download_url') for x in rel.get('assets') or [] if isinstance(x, dict)}
+    old = str(e.get('download', '')).rsplit('/', 1)[-1]
+    names = list(dict.fromkeys(([old.replace(e['version'], v)] if e['version'] in old else []) + [f'{n}-{v}.zip', f'{n}-v{v}.zip']))
+    for x in names:
+        if assets.get(x):
+            return (v, assets[x]), None
+    return None, f'{n} {v}: the release has no zip named {" or ".join(names)}'
+
+
+def cmd_updates(a):
+    w = load(WITHDRAWN) if os.path.exists(WITHDRAWN) else {}
+    w = (w.get('withdrawn') if isinstance(w, dict) else w) or []
+    es = entries()
+    if a.apply and a.apply not in es:
+        die(f'{a.apply}: not in the catalogue')
+    for n in [a.apply] if a.apply else sorted(es):
+        got, why = newer_release(n, es[n], w)
+        if why:
+            print('skip  ' + why, file=sys.stderr)
+        if not got:
+            if a.apply:
+                die(f'{n}: no newer release to write')
+            continue
+        v, url = got
+        if not a.apply:
+            print(f'{n} {es[n]["version"]} {v} {url}')
+            continue
+        if not HTTPS.match(url) or host(url) not in GITHUB:
+            die(f'{n} {v}: {url} isn\'t a GitHub download')
+        work = tempfile.mkdtemp(prefix='catalog-update-')
+        try:
+            z = os.path.join(work, f'{n}-{v}.zip')
+            fetch(url, z)
+            cmd_add(argparse.Namespace(zip=z, download=url, repo=es[n]['repo']))
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -647,6 +753,8 @@ def main():
     s.add_argument('dir')
     s.add_argument('ids', nargs='*')
     s.add_argument('--list', help='the ids (and pre-release pins) from this file, e.g. tools/release-mods.txt')
+    s = sub.add_parser('updates')
+    s.add_argument('--apply', metavar='ID', help='write this entry from its newer release (as add does)')
     s = sub.add_parser('wiki')
     s.add_argument('out')
     s = sub.add_parser('index')
@@ -658,7 +766,7 @@ def main():
         die(f'--download is on {host(a.download)}: the head unit only downloads from GitHub ({", ".join(sorted(GITHUB))})')
     if a.cmd == 'add' and a.repo and not HTTPS.match(a.repo):
         die('--repo is an https:// link')
-    {'add': cmd_add, 'check': cmd_check, 'bump': cmd_bump, 'fetch': cmd_fetch, 'wiki': cmd_wiki, 'index': cmd_index}[a.cmd](a)
+    {'add': cmd_add, 'check': cmd_check, 'bump': cmd_bump, 'fetch': cmd_fetch, 'wiki': cmd_wiki, 'index': cmd_index, 'updates': cmd_updates}[a.cmd](a)
     if _engine and _engine != os.environ.get('HMGAPI_ENGINE_CLASSES'):   # ours, not the caller's
         shutil.rmtree(_engine, ignore_errors=True)
 
