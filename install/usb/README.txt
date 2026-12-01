@@ -10,8 +10,8 @@ A. The head unit has nothing installed yet (no NEMESIS):
    3. Messages show "HMG-API ... installing", then "HMG-API installed, restarting".
       The OTA screen then shows error 684. That's expected: nothing is undone.
 
-B. NEMESIS is installed: plug the stick in once Android is up and confirm the
-   install of "HMG-API".
+B. NEMESIS is installed: use route A too, or HMG-API's NEMESIS download
+   (hmgapi-@VERSION@-nemesis.zip) on a stick of its own.
 
 C. HMG-API is installed: the HMG-API app offers the update from HMGAPI/updates.
    That folder also holds the mods (install them from the app).
@@ -23,7 +23,7 @@ backups). Every change HMG-API or its mods made goes back to stock.
 The result is written to HMGAPI/install.log on the stick.
 
 Take the stick out afterwards: with it in, the head unit can try to start
-wired Android Auto, and NEMESIS offers the install again.
+wired Android Auto.
 
 Only for the cars and firmware HMG-API supports (see the compatibility page).
 On anything else HMG-API stays off and says why.

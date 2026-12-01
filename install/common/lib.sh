@@ -9,6 +9,28 @@ HOOK_END="# HMGAPI_HOOK end"
 log() { echo "$1"; echo "$1" >> "$LOG" 2>/dev/null; }
 sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 
+# One install or uninstall at a time. The USB stick can start one (Engineering Mode's DSP
+# OTA) while NEMESIS offers the same package from it, and the app, adb and NEMESIS packages
+# all call these scripts too. A folder on tmpfs (/dev): a run cut off by a power loss never
+# blocks the next boot. Its pid file names the holder; one that's gone (that pid is no
+# longer one of these scripts) is taken over. Given back when the script exits, however.
+INSTALL_LOCK=$ROOT/dev/.hmgapi-install
+install_lock() {
+    local p
+    [ -z "$ROOT" ] || mkdir -p "$ROOT/dev"
+    if ! mkdir "$INSTALL_LOCK" 2>/dev/null; then
+        p=$(cat "$INSTALL_LOCK/pid" 2>/dev/null)
+        if [ -n "$p" ] && [ "$p" != $$ ] && grep -q -e install.sh -e troubleShooter "/proc/$p/cmdline" 2>/dev/null; then
+            log "FAIL: another HMG-API install or uninstall is running (pid $p). Nothing was changed: wait for it to finish."
+            exit 1
+        fi
+        rm -rf "$INSTALL_LOCK"
+        mkdir "$INSTALL_LOCK" 2>/dev/null || { log "FAIL: another HMG-API install or uninstall just started. Nothing was changed: wait for it to finish."; exit 1; }
+    fi
+    echo $$ > "$INSTALL_LOCK/pid"
+    trap 'rm -rf "$INSTALL_LOCK"' EXIT
+}
+
 # NEMESIS 1.17's LivePatch puts its own shell script at /system/bin/app_process (its watchdog
 # writes it again on every boot, LivePatch package or not) and runs app_process.real, which
 # holds whatever binary it found there first: stock, or HMG-API's wrapper. Under that script

@@ -108,6 +108,34 @@ echo 999999 > "$D/state/hook-check.pid"
 HC > /dev/null
 check "hook-check: a stale lock (after a restart) doesn't stop it" "1" "$(grep -c 'HMGAPI_HOOK begin' "$T/system/etc/install-recovery.sh")"
 
+# install_lock (lib.sh): one install or uninstall at a time
+L="$T/dev/.hmgapi-install"
+IL() { env ROOT="$T" LOG="$T/lock.log" $SH -c ". $PWD/lib.sh; install_lock; $1"; }
+rm -rf "$L"
+IL "echo held \$(cat $L/pid)" > "$T/lock.out" && r=0 || r=$?
+check "install_lock: free: taken" "0 yes" "$r $(grep -q '^held [0-9]' "$T/lock.out" && echo yes)"
+check "... and given back when the script exits" "no" "$([ -d "$L" ] && echo yes || echo no)"
+printf 'sleep 5\n' > "$T/install.sh"
+$SH "$T/install.sh" & hp=$!
+sleep 0.3
+if grep -q install.sh /proc/$hp/cmdline 2>/dev/null; then
+    mkdir -p "$L"; echo $hp > "$L/pid"
+    IL "echo got in" > "$T/lock.out" && r=0 || r=$?
+    check "install_lock: another install running: refused" "1" "$r"
+    check "... saying so, and nothing ran" "yes no" "$(grep -q 'another HMG-API install or uninstall is running' "$T/lock.out" && echo yes) $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+    check "... its lock left alone" "$hp" "$(cat "$L/pid")"
+else
+    echo "skip  install_lock: another install running (no /proc here)"
+fi
+kill $hp 2>/dev/null || true; wait $hp 2>/dev/null || true
+echo 999999 > "$L/pid"
+IL "echo got in" > "$T/lock.out" && r=0 || r=$?
+check "install_lock: a holder that's gone (a run cut off): taken over" "0 yes" "$r $(grep -q 'got in' "$T/lock.out" && echo yes)"
+mkdir -p "$L"; echo $$ > "$L/pid"
+IL "echo got in" > "$T/lock.out" && r=0 || r=$?
+check "install_lock: its pid now another process (not an installer): taken over" "0" "$r"
+rm -rf "$L"
+
 # boot.sh: an apply that was cut off (or a trial) is rolled back, then one restart. A
 # recover that fails part-way keeps its journal, so restarting on it would loop.
 mkdir -p "$T/system/bin"

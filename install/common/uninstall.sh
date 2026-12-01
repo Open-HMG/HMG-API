@@ -31,6 +31,7 @@ capcheck() {
     exit 1
 }
 capcheck
+install_lock
 log "HMG-API uninstall $(date)"
 
 # the zygote binaries the install wrapped: app_process unless it's NEMESIS 1.17's LivePatch script,
