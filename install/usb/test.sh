@@ -117,6 +117,13 @@ has "no HMGAPI folder: says so" "no HMGAPI folder on the USB stick. Nothing was 
 check "... and fails" 1 $rc
 mv $S/X $S/HMGAPI
 
+# NEMESIS installed (its binary), HMG-API not: refused, nothing changed, the toast says why
+mkdir -p $R/system/xbin; : > $R/system/xbin/nemesis; NB4=$(tree)
+run $TS
+has "NEMESIS installed: the stick's install is refused, saying why" "NEMESIS is installed on this unit, and HMG-API isn't installed alongside it. Nothing was changed." "$out"
+check "... nothing changed, HMG-API not in" "yes no" "$([ "$(tree)" = "$NB4" ] && echo yes || echo no) $(installed)"
+rm $R/system/xbin/nemesis
+
 run $TS
 has "stick install: done" "HMG-API installed, restarting" "$out"
 check "stick install: exit 0" 0 $rc

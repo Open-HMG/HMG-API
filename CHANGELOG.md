@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **HMG-API isn't installed alongside NEMESIS.** On a unit with NEMESIS (its binary, its app
+  or its LivePatch script at `app_process`), a new install stops before anything changes, on
+  every route, and the USB stick's toast says why. A unit that already has HMG-API on it (from
+  an older release, or left by an older uninstall under NEMESIS 1.17) is still updated and
+  repaired, so the #397 rescue keeps working. The head unit's factory `nemesis` service slot
+  isn't NEMESIS.
+
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
 - **A failed apply is rolled back at once.** When a rename, a dexopt, a remount or a copy

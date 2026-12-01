@@ -76,6 +76,14 @@ backup() {
 capcheck
 log "HMG-API $VERSION install $(date)"
 
+# NEMESIS installed: a new install stops before anything changes (lib.sh, nemesis_installed). Every
+# route (USB, adb, the app, NEMESIS's own package) ends here. HMG-API already on the unit: updated
+# or repaired as before (hmgapi_on_unit)
+if [ "$HMGAPI_WITH_NEMESIS" != 1 ] && nemesis_installed; then
+    hmgapi_on_unit || fail "$NEMESIS_STOP"
+    log "NEMESIS is installed too: updating the HMG-API that's already here (a new install wouldn't go ahead)"
+fi
+
 # the payload is whole
 while read m f; do
     [ -n "$f" ] || continue
