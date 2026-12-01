@@ -10,8 +10,14 @@
     "NEEV23SE.USA.",
     "NEEV.CAN."
   ],
-  "status": "mapped",
-  "verified": null,
+  "status": "verified",
+  "verified": {
+    "by": "DBCooper",
+    "date": "2026-12-01",
+    "product": "NEEV23.USA.0000.V016.010.260903",
+    "points": 393,
+    "report": "hmgapid engine verify-map passed on the car (NEEV23.USA.0000.V016.010.260903, Tue Dec 01 18:38:47 GMT-05:00 2026)"
+  },
   "files": {
     "/system/app/ButtonSettings.odex": "f0867c1b46d33fdc6849d7128e9661c3",
     "/system/app/HKMC_BtSettings.odex": "2bf9327137ccabfbbd5a2664cbbfb7bd",
