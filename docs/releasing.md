@@ -59,7 +59,7 @@ without new features is still a PATCH.
    that's another rc.
 
 The release PR for each (branch `release/v<version>`, as for 1.0.2): `HMGAPI_VERSION`,
-the CHANGELOG ("Unreleased" becomes "<version> (date)"), and
+the CHANGELOG ("Unreleased" becomes `<version> (date)`), and
 `.github/release-notes/v<version>.md`. A maintainer merges it and pushes the tag; the
 release workflow builds a **draft** once its `release` environment is approved. A
 maintainer checks the draft off-car: every file in `SHA256SUMS`, the version in the
@@ -119,7 +119,7 @@ alongside core 1.1.0-rc.1).
 
 ## Where each kind is published
 
-| Kind | GitHub release | Catalogue (`catalog/`, the wiki's Community mods page) | Bundled in core |
+| Kind | GitHub release | Catalogue (`catalog/`, the website's Community mods page) | Bundled in core |
 |---|---|---|---|
 | core final | published, **Latest** (unless it's a hotfix to an older line) | — | — |
 | core alpha, beta, rc | published as a **pre-release**, never Latest | — | — |

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The guides moved to a website**, https://open-hmg.github.io/HMG-API/ (VitePress, from
+  `docs/`, published by `.github/workflows/pages.yml`), with search, and the developer
+  and maintainer pages next to the owners' guides. Each old GitHub wiki page now points
+  to its new page, so links from older releases and the app still lead somewhere. The
+  app's Settings → About names the website.
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
 

@@ -54,9 +54,9 @@ unit doesn't have. Anything more is easier in a Java service (`"jar"`).
 A service's environment: `HMGAPI_MOD`, `HMGAPI_MOD_DIR` (the mod's folder),
 `HMGAPI_DATA` (the service's own folder; its output goes to
 `/data/hmgapi/logs/<id>/<name>.log`), `HMGAPI_SERVICE`, init's (`BOOTCLASSPATH`,
-`ANDROID_ROOT` …), the stock `PATH`. Manage services with `hmgapid
-service-start|stop|restart <name>` and read their output with `hmgapid service-log
-<name>`.
+`ANDROID_ROOT` …), the stock `PATH`. Manage services with
+`hmgapid service-start|stop|restart <name>` and read their output with
+`hmgapid service-log <name>`.
 
 ### Points mapped on the car itself
 
@@ -525,7 +525,7 @@ or adb.
 HMG-API ships a trusted author list (`maps/authors.json`, by author key UUID). A
 mod from a key that isn't listed still installs, with a warning to the owner. To
 be listed, add your mod to the community catalogue (`catalog/`, `tools/catalog.py
-add`; see the wiki's Making mods page): the same pull request lists your key. An
+add`; see [Making mods](/guide/making-mods#listing-your-mod)): the same pull request lists your key. An
 optional `"repo": "https://…"` in `mod.json` is the link the catalogue shows for
 your source. Keep your key private and backed up: a lost key
 means a new UUID, and owners would have to remove the old mod before installing

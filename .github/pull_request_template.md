@@ -18,4 +18,4 @@
 - [ ] Anything written to `/system` keeps a stock check, a backup and an exact restore
 - [ ] No manufacturer apps or libraries, no per-car data (VIN, serials, keys, `/data` contents)
 - [ ] Vehicle commands go through the car's own services, no CAN frames of our own
-- [ ] User-facing change: `CHANGELOG.md` and the wiki (`wiki/`) updated
+- [ ] User-facing change: `CHANGELOG.md` and the website (`docs/`) updated

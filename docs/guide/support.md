@@ -35,9 +35,9 @@ More maintainers will be listed here as they add their links.
 
 Money isn't the only way, and often not the most useful one:
 
-- **Send a [Car Report](Car-Report)** for your car, especially on a firmware or model
+- **Send a [Car Report](/guide/car-report)** for your car, especially on a firmware or model
   that isn't mapped yet. Every new car starts with one.
 - **Test on your car** and say how it went, on the pull request or issue: which car,
   which head unit software, what worked and what didn't.
 - **Help other owners** in the [issues](https://github.com/Open-HMG/HMG-API/issues).
-- **Write a mod**, or fix one: see [Making mods](Making-mods).
+- **Write a mod**, or fix one: see [Making mods](/guide/making-mods).

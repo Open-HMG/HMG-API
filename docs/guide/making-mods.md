@@ -57,7 +57,7 @@ Don't add your own install steps to these scripts: put every change in
 
 ## Listing your mod
 
-The [Community mods](Community-mods) page lists mods from their authors'
+The [Community mods](/mods/community) page lists mods from their authors'
 own repositories. One pull request to HMG-API adds yours and puts your author key
 on the trusted list, so owners install it without the unknown-author warning (once
 a HMG-API release carries the list).

@@ -19,7 +19,7 @@ missing.
 
 ## Mods
 
-![Mods](images/mods.png)
+![Mods](../img/screenshots/mods.png)
 
 Every installed mod, with its state:
 
@@ -27,7 +27,7 @@ Every installed mod, with its state:
 |---|---|
 | 🟢 green | on and running |
 | 🟡 yellow | a conflict: two mods replace the same thing, or one says it can't run with the other; turn one off |
-| 🔴 red | not running on this car (it needs a hook point your car's map doesn't have yet), a mod it needs is missing or off, or an error. It says why; a [Car Report](Car-Report) helps get a missing hook point added |
+| 🔴 red | not running on this car (it needs a hook point your car's map doesn't have yet), a mod it needs is missing or off, or an error. It says why; a [Car Report](/guide/car-report) helps get a missing hook point added |
 | ⚪ grey | off |
 
 Pick a mod for its switch, its settings, its log (HMG-API's lines for it and its
@@ -35,7 +35,7 @@ services' output) and **Remove**.
 
 ## Settings
 
-![Settings](images/settings.png)
+![Settings](../img/screenshots/settings.png)
 
 - **Vehicle**: HMG-API asks you before a mod's first use of a car command (seat
   heat, charge door, ambient light…), once per mod and command. Giving back what a
@@ -49,13 +49,13 @@ services' output) and **Remove**.
 
 ## Car Report
 
-![Car Report](images/report.png)
+![Car Report](../img/screenshots/report.png)
 
-See [Car Report](Car-Report).
+See [Car Report](/guide/car-report).
 
 ## Logs
 
-![Logs](images/logs.png)
+![Logs](../img/screenshots/logs.png)
 
 HMG-API's log since the head unit started: everything, HMG-API itself, mods, or only
 warnings and errors.

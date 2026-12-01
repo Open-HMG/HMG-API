@@ -15,5 +15,11 @@ tools/hook-trees.local
 *.apk
 *.img
 car-report-*.json
-# a local clone of the GitHub wiki (the wiki's source is wiki/, published by .github/workflows/wiki.yml)
+# a local clone of the GitHub wiki (now only pointers to the website: tools/wiki-stubs.py)
 HMG-API.wiki/
+
+# the website (docs/, VitePress): dependencies, build output and the page made from catalog/
+node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+docs/mods/community.md

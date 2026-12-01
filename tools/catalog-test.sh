@@ -1,6 +1,6 @@
 #!/bin/sh
 # Test of tools/catalog.py (the community mod catalogue) in a throwaway git repo:
-# add, check (fields, author keys, --base rules), fetch and the wiki page. No network:
+# add, check (fields, author keys, --base rules), fetch and the website page. No network:
 # CI's catalogue job runs `check --download` on the real links.
 set -e
 cd "$(dirname "$0")/.."
@@ -176,11 +176,13 @@ G checkout -q main; G checkout -qb pr10; J $R/catalog/hello.json "d['description
 B onlydesc; check "bump: no new release refused" 1 $rc; has "says why" "not a new release" "$out"
 G checkout -q main; cp $T/h1.zip $T/dl/hello.zip
 
-J $R/catalog/hello.json "d['description']='Says <b>hi</b> [x](https://evil)'"
-C wiki $T/page.md; check "wiki" 0 $rc
+J $R/catalog/hello.json "d['description']='Says <b>hi</b> [x](https://evil) {{ 1+1 }}'"
+C site $T/page.md; check "site page" 0 $rc
 P=$(cat $T/page.md)
 has "page names the mod" "## Hello" "$P"
 has "page escapes text" 'Says \<b\>hi\</b\> \[x\]\(https://evil\)' "$P"
+has "entries are not Vue templates" "::: v-pre" "$P"
+C wiki $T/page2.md; check "wiki is the old name for site" 0 $rc
 has "page links the download" "(<$DL>)" "$P"
 has "page shows the key" "\`$UA\`" "$P"
 

@@ -3,7 +3,7 @@
 Each entry points at the author's own signed release zip (pinned by SHA-256) and repo;
 the author's key goes on HMG-API's trusted author list (maps/authors.json) with it, so
 owners install the mod without the unknown-author warning once a HMG-API release
-carries the list. The wiki's Community mods page is made from the entries.
+carries the list. The website's Community mods page is made from the entries.
 
   tools/catalog.py add <zip> --download <url> [--repo <url>]
         write catalog/<id>.json from a signed package (tools/mkmodpkg.sh) and list its
@@ -23,8 +23,9 @@ carries the list. The wiki's Community mods page is made from the entries.
         A list line "<id> <version> <url> <sha256>" pins a pre-release of a catalogue
         mod instead, for a HMG-API pre-release only: from the entry's repo's releases,
         newer than the entry, signed with the entry's author key
-  tools/catalog.py wiki <out.md>
-        the Community mods page
+  tools/catalog.py site <out.md>
+        the website's Community mods page (docs/mods/community.md, made at build time;
+        "wiki" is the old name)
 """
 import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile, urllib.request, zipfile
 
@@ -461,7 +462,7 @@ def cmd_fetch(a):
         sys.exit(1)
 
 
-# ---- wiki
+# ---- website
 
 
 def md(s):
@@ -486,18 +487,20 @@ def cars(system):
     return '; '.join(out)
 
 
-def cmd_wiki(a):
+def cmd_site(a):
     es, au = entries(), load(AUTHORS).get('authors', {})
     L = ['# Community mods', '',
          'Mods by HMG-API\'s community, each from its author\'s own repository and releases.',
          'Every download here was checked when it was added: its SHA-256, and that it is',
          'signed by the author key shown. Install them as in',
-         '[Installing and removing mods](Installing-and-removing-mods).', '',
+         '[Installing and removing mods](/guide/mods).', '',
          'A mod\'s code runs inside the head unit\'s apps. Being listed means the package is',
          'whole and signed by its author, not that HMG-API reviewed or tested it on your car:',
          'check its repository and the cars it lists.', '',
          'Author keys listed here install without the unknown-author warning once your',
-         'HMG-API release carries them (the list ships with each release).', '']
+         'HMG-API release carries them (the list ships with each release).', '',
+         # entries are the authors' text: no Vue interpolation ({{ }}) on the website
+         '::: v-pre', '']
     if not es:
         L += ['No mods yet.', '']
     for n, e in sorted(es.items(), key=lambda kv: kv[1].get('name', kv[0]).lower()):
@@ -514,8 +517,8 @@ def cmd_wiki(a):
               f'| Download | [{md(e["id"])}-{md(e["version"])}.zip](<{e["download"]}>) |',
               f'| SHA-256 | `{e["sha256"]}` |',
               f'| Author key | `{e["uuid"]}` |', '']
-    L += ['## Adding your mod', '',
-          'See [Making mods](Making-mods#listing-your-mod): one pull request adds your mod',
+    L += [':::', '', '## Adding your mod', '',
+          'See [Making mods](/guide/making-mods#listing-your-mod): one pull request adds your mod',
           'here and your author key to the trusted list.', '']
     with open(a.out, 'w') as f:
         f.write('\n'.join(L))
@@ -539,14 +542,14 @@ def main():
     s.add_argument('dir')
     s.add_argument('ids', nargs='*')
     s.add_argument('--list', help='the ids (and pre-release pins) from this file, e.g. tools/release-mods.txt')
-    s = sub.add_parser('wiki')
+    s = sub.add_parser('site', aliases=['wiki'])
     s.add_argument('out')
     a = ap.parse_args()
     if a.cmd == 'add' and not HTTPS.match(a.download):
         die('--download is an https:// link')
     if a.cmd == 'add' and a.repo and not HTTPS.match(a.repo):
         die('--repo is an https:// link')
-    {'add': cmd_add, 'check': cmd_check, 'bump': cmd_bump, 'fetch': cmd_fetch, 'wiki': cmd_wiki}[a.cmd](a)
+    {'add': cmd_add, 'check': cmd_check, 'bump': cmd_bump, 'fetch': cmd_fetch, 'site': cmd_site, 'wiki': cmd_site}[a.cmd](a)
     if _engine and _engine != os.environ.get('HMGAPI_ENGINE_CLASSES'):   # ours, not the caller's
         shutil.rmtree(_engine, ignore_errors=True)
 
