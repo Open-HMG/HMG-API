@@ -142,4 +142,46 @@ env ROOT="$T" PATH="$T/fakebin:$PATH" $SH "$PWD/boot.sh" > /dev/null 2>&1
 n=0; until grep -q release-held "$T/hmgapid.calls" 2>/dev/null || [ $n -ge 50 ]; do sleep 0.1; n=$((n + 1)); done
 check "boot: apps left held: engine release-held once Android is up (no recover without a journal)" "engine release-held|" "$(calls)"
 rm -f "$D/state/held.txt"
+
+
+# boot.sh, once after an install: opens the app (open.sh) when Android is up, the app is
+# installed and, with a gear reading, the car is in P. Then never again.
+mkdir -p "$T/bin"
+cat > "$T/bin/getprop" <<EOF
+#!/bin/sh
+cat "$T/boot_completed" 2>/dev/null
+EOF
+chmod +x "$T/bin/getprop"
+cat > "$T/system/bin/hmgapid" <<EOF
+#!/bin/sh
+echo "\$*" >> "$T/hmgapid.calls"
+[ "\$1 \$2" = "vehicle gear.park" ] && cat "$T/gear" 2>/dev/null
+exit 0
+EOF
+echo 'echo opened >> "$ROOT/opened"' > "$D/open.sh"
+# boot.sh leaves the job running: wait for its last line (opened, or given up), or 30 s with no flag
+OB() {
+    rm -f "$T/opened" "$D/open-once.log"
+    env PATH="$T/bin:$PATH" ROOT="$T" HMGAPI_TEST_STEP=0.1 HMGAPI_TEST_TRIES=${1:-20} HMGAPI_TEST_SETTLE=0 $SH "$PWD/boot.sh" > /dev/null 2>&1; wait
+    [ -f "$D/state/open-once" ] || return 0
+    i=0; while [ $i -lt 300 ] && ! grep -q -e "opening the app" -e "next start" "$D/open-once.log" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+    sleep 0.3
+}
+opened() { [ -f "$T/opened" ] && wc -l < "$T/opened" | tr -d ' ' || echo 0; }
+echo 1 > "$T/boot_completed"; rm -f "$T/gear"
+: > "$D/state/open-once"; OB
+check "open-once: Android up, no gear reading: the app opens" "1" "$(opened)"
+check "... once: the flag is gone" "no" "$([ -f "$D/state/open-once" ] && echo yes || echo no)"
+OB
+check "... and not at the next start" "0" "$(opened)"
+: > "$D/state/open-once"; echo "gear.park 0" > "$T/gear"; OB 10
+check "open-once: not in P: not opened" "0" "$(opened)"
+check "... the flag kept for the next start" "yes" "$([ -f "$D/state/open-once" ] && echo yes || echo no)"
+echo "gear.park 1" > "$T/gear"; OB
+check "open-once: in P: opened" "1" "$(opened)"
+: > "$D/state/open-once"; rm -f "$T/gear"; echo 0 > "$T/boot_completed"; OB 10
+check "open-once: Android not up: not opened, kept" "0 yes" "$(opened) $([ -f "$D/state/open-once" ] && echo yes || echo no)"
+echo 1 > "$T/boot_completed"; mkdir -p "$D/public"; : > "$D/public/HmgApi.apk"; OB 10
+check "open-once: the app's own install still waiting: not opened" "0" "$(opened)"
+rm -f "$D/public/HmgApi.apk" "$D/state/open-once"
 exit $fail

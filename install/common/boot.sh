@@ -32,6 +32,25 @@ if [ -x $ROOT/system/xbin/nemesis ]; then (sleep 120; $H engine nemesis-sync) </
 # car (state/local-map.json): only when the map, the catalogue or the stock files changed since,
 # so after an HMG-API install or update. Used from the next start. The owner's switch skips it.
 if [ -d $D/maps ] && [ ! -f $D/settings/allow/no_local_points ]; then (sleep 90; $H engine map-car --local --if-needed) </dev/null >$D/map-local.log 2>&1 & fi
+# Once after an install or update (install.sh leaves state/open-once): open the HMG-API app
+# so the owner sees its status (hooks on or off and why, the map, the Car Report) with no
+# tile, NEMESIS or adb, since the tile needs the hooks. Waits for Android, for the app's own
+# install (app-pending.sh) and, when the car gives a reading, for P; then the launcher and
+# projection apps get 20 s first. Given up after an hour: tried again at the next start.
+if [ -f $D/state/open-once ]; then (
+    step=${HMGAPI_TEST_STEP:-10}; tries=${HMGAPI_TEST_TRIES:-360}; n=0
+    while [ $n -lt $tries ]; do
+        if [ "$(getprop sys.boot_completed)" = 1 ] && [ ! -f $D/public/HmgApi.apk ]; then
+            case "$($H vehicle gear.park 2>/dev/null)" in "gear.park 0") ;; *) break ;; esac   # no reading: open
+        fi
+        sleep $step; n=$((n + 1))
+    done
+    [ $n -lt $tries ] || { echo "$(date) open-once: Android, the app or P not there within the hour: next start"; exit 0; }
+    sleep ${HMGAPI_TEST_SETTLE:-20}
+    rm -f $D/state/open-once
+    echo "$(date) open-once: opening the app"
+    sh $D/open.sh
+) </dev/null >$D/open-once.log 2>&1 & fi
 if [ -f $D/state/journal.json ]; then
     # Restart only after a recover that finished (it takes the journal away). One that
     # failed part-way has "rolled back" in its log too and keeps the journal: restarting
