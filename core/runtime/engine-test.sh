@@ -220,10 +220,15 @@ eng firmware-reset
 has "firmware-reset with nothing replaced: nothing dropped" "no file HMG-API changed needed dropping" "$out"
 STOCK_PROP=$NEWPROP   # the update's build.prop is stock from here on
 
-# ---- restore everything
+# ---- restore everything. Back to stock (uninstall's first half) goes on out of P, with a
+# warning: a car whose map reads P wrong is never kept from stock
 rm -f $R/data/hmgapi/mods/modb/.disabled
+export HMGAPI_HMGAPID=$T/hmgapid
+echo "gear.park 0" > $T/gear.out
 eng restore
-check "restore exit" 0 $rc
+unset HMGAPI_HMGAPID
+check "restore exit (the car not in P: on all the same)" 0 $rc
+has "... with the warning" "warning: the car doesn't read as in P; going on, since the restore goes back to stock" "$out"
 check "build.prop stock" "$STOCK_PROP" "$(md5 $R/system/build.prop)"
 check "featurexml stock" "$STOCK_CFG" "$(md5 $R/system/onebin/cvev_us/featurexml.cfg)"
 check "library stock" "$STOCK_LIB" "$(md5 $R/system/lib/libtest.so)"

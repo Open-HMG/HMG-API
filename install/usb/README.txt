@@ -6,7 +6,8 @@ Then pick one of these. The head unit restarts when it's done.
 
 Put the car in P first and keep it there until the head unit has restarted.
 Shifting into reverse while an install runs can cut it off half done. HMG-API
-refuses to start when it can tell the car isn't in P.
+refuses to install when it can tell the car isn't in P. An uninstall always
+runs, but then the head unit doesn't restart on its own: restart it once in P.
 
 A. The head unit has nothing installed yet (no NEMESIS):
    1. Plug the stick into the car's USB port.

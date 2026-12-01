@@ -17,6 +17,7 @@ back exactly as it was.
 has restarted.** Shifting into reverse while an install runs can cut it off half done.
 Once HMG-API is installed it checks the gear itself: restarts, applying changes and
 updates only start in P (on a car that gives no gear reading, the app asks you first).
+Uninstalling always runs, so you can always get back to stock.
 
 ## USB stick
 

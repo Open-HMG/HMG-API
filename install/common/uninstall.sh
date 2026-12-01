@@ -37,7 +37,7 @@ capcheck() {
 }
 capcheck
 log "HMG-API uninstall $(date)"
-gear_gate "the uninstall"   # only in P, before anything changes (lib.sh)
+gear_gate "the uninstall" warn   # back to stock: out of P a warning, and on (lib.sh)
 
 # the zygote binaries the install wrapped: app_process unless it's NEMESIS 1.17's LivePatch script,
 # and app_process.real whenever it's there (lib.sh, zygote_files). The stock bytes go back into each,
@@ -106,7 +106,8 @@ if [ -n "$RESET" ]; then
 elif [ -z "$ROOT" ] && [ -f "$D/state/files.json" ]; then
     /system/bin/hmgapid ping >/dev/null 2>&1 || /system/bin/hmgapid daemon >/dev/null 2>&1   # the engine runs through it
     [ -f "$D/state/journal.json" ] && /system/bin/hmgapid engine recover
-    # --gear-unknown-ok: gear_gate above checked (not in P stops there), and warned when it couldn't
+    # --gear-unknown-ok: gear_gate above warned when it couldn't read the gear (the restore, back
+    # to stock, warns out of P and goes on, like gear_gate)
     if ! r=$(/system/bin/hmgapid engine restore --gear-unknown-ok 2>&1); then
         echo "$r"
         fail "engine restore didn't finish, so HMG-API stays installed (mods' files must go back first). See the lines above."

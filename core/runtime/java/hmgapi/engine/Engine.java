@@ -465,9 +465,10 @@ public final class Engine {
             if ("apply".equals(cmd)) LiveState.publish(this);   // a switch with no file change still reaches running apps
             return 0;
         }
-        // files on /system change (and apps may be held): only in P (Gear)
+        // files on /system change (and apps may be held): only in P (Gear). The restore (back
+        // to stock, uninstall's first half) warns out of P and goes on
         if (p.filesChange()) {
-            int g = Gear.check(this, restoreAll ? "the restore" : "the apply", gearUnknownOk);
+            int g = restoreAll ? Gear.check(this, "the restore", gearUnknownOk, true) : Gear.check(this, "the apply", gearUnknownOk);
             if (g != 0) return g;
         }
         apply(p, trial);

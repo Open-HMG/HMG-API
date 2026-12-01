@@ -5,10 +5,12 @@
 - **Restarts, applies and installs only start with the car in P.** A restart takes the reverse
   camera's picture away for about a minute (Android shows it on these units), and on 2026-11-27 a
   NEMESIS install (no HMG-API) cut off by a shift into reverse left a unit that didn't start.
-  `hmgapid reboot` (every restart: the app's buttons, the boot steps), `engine apply` and
-  `engine restore` when they change files on `/system` (and so may stop system apps for the
-  swap), `engine update-hmgapi`, and `install.sh`/`uninstall.sh` (every install route) read
-  `gear.park` first. Not in P: refused (exit 75), nothing changed, no override. No reading (the
+  `hmgapid reboot` (every restart: the app's buttons, the boot steps), `engine apply` when it
+  changes files on `/system` (and so may stop system apps for the swap), `engine update-hmgapi`,
+  and `install.sh` (every install route) read `gear.park` first. Not in P: refused (exit 75),
+  nothing changed, no override. The way back to stock is never refused: `uninstall.sh` and
+  `engine restore` warn and go on, so a car whose map reads P wrong can always uninstall; the
+  USB uninstall then doesn't restart, and says to restart once in P. No reading (the
   car's map has no gear point, or the vehicle service isn't up yet): `hmgapid reboot` and the
   engine refuse (exit 76) unless told `--gear-unknown-ok`, which the app passes once the owner
   says the car is in P; the USB, NEMESIS and adb routes, with no one to ask, warn and go on. The

@@ -12,6 +12,10 @@ package hmgapi.engine;
  * service isn't up yet, or the car's map has no gear point): refused unless the owner says
  * to go on (--gear-unknown-ok), the warning plus override. hmgapid's reboot and the
  * installers (lib.sh, gear_gate) answer with the same exit codes.
+ *
+ * The one step that goes on out of P is the way back to stock (`engine restore`, the first
+ * half of uninstall.sh): a warning, and on, so a wrong gear.park reading (a car whose map
+ * reads P wrong) never locks the owner out of stock. The fix for such a car is its map.
  */
 final class Gear {
     private Gear() {}
@@ -48,9 +52,19 @@ final class Gear {
      * exit code, with the reason in the engine's output. what: "an apply", "the update"...
      */
     static int check(Engine e, String what, boolean unknownOk) {
+        return check(e, what, unknownOk, false);
+    }
+
+    /** notParkedOk: the way back to stock (restore), which warns out of P and goes on */
+    static int check(Engine e, String what, boolean unknownOk, boolean notParkedOk) {
         int g = read(e);
         if (g == 1) {
             e.out.add("in P     keep the car in P until " + what + " is done");
+            return 0;
+        }
+        if (g == 0 && notParkedOk) {
+            e.out.add("warning: the car doesn't read as in P; going on, since " + what + " goes back to stock (a wrong "
+                    + "reading mustn't keep a car from stock). Shift to P and keep it there until " + what + " is done.");
             return 0;
         }
         if (g == 0) {

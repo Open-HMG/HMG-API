@@ -119,6 +119,8 @@ went on" "$rc|$out"
 echo "gear.park 0" > "$T/gear.out"; G
 check "gear_gate: not in P: stops with 75, before anything" "75|0" "$rc|$(echo "$out" | grep -c 'went on')"
 check "... says why" "1" "$(echo "$out" | grep -c "FAIL: the car isn't in P, and the install only starts in P")"
+set +e; out=$(env ROOT="$T" LOG="$T/gear.log" HMGAPI_HMGAPID="$T/gear-hmgapid" $SH -c ". $PWD/lib.sh; gear_gate 'the uninstall' warn; echo went on" 2>&1); rc=$?; set -e
+check "gear_gate warn (the uninstall, back to stock): not in P: a warning, and on" "0|1|1" "$rc|$(echo "$out" | grep -c "^warning: the car doesn't read as in P; going on, since the uninstall goes back to stock")|$(echo "$out" | grep -c 'went on')"
 echo "gear.park -" > "$T/gear.out"; G
 check "gear_gate: the car didn't answer: a warning, and on" "0|1|1" "$rc|$(echo "$out" | grep -c '^warning: the gear can')|$(echo "$out" | grep -c 'went on')"
 rm -f "$T/gear.out"; G

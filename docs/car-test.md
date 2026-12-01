@@ -303,6 +303,8 @@ Car on, foot on the brake, somewhere you can shift to R safely. Log capture runn
    - In D (or N): `adb shell hmgapid reboot` → exit 75, "not restarting: the car isn't
      in P". `adb shell hmgapid engine apply` with a change pending → exit 75, nothing
      changed (`engine status`). The app's Restart unit and Apply say "Shift to P first".
+     The USB stick's UNINSTALL in D still uninstalls (install.log: "warning: the car
+     doesn't read as in P"), and its toast says the head unit isn't restarting.
    - In P: `adb shell hmgapid vehicle gear.park` → `gear.park 1`; Restart works.
 2. Is there a kernel early camera? Power the unit on (cold, not QuickBoot) and shift to
    R at once: a camera picture before Android's boot animation ends is the kernel's
