@@ -12,6 +12,11 @@
 # (installed.txt: uninstall.sh stays in /data/hmgapi after an uninstall).
 umask 077
 if [ "$HMGAPI_NEMESIS_SYNC" = 1 ]; then echo "HMG-API's NEMESIS sync: list only, nothing uninstalled"; exit 0; fi
+# NEMESIS's wipe ("Wipe NEMESIS" in NEMESIS Manager, nemesis wipe): NEMESIS goes, HMG-API stays.
+# NEMESIS 1.17 runs a wipe's hooks with NEMESIS_JOB=wipe, from the wipe's own process.
+case "$NEMESIS_JOB|$(cat /proc/$PPID/cmdline 2>/dev/null)" in
+    wipe\|*|*nemesis*wipe*) echo "NEMESIS wipe: HMG-API stays installed, only its NEMESIS listing goes"; exit 0 ;;
+esac
 STAGE=${ROOT:-}/data/local/tmp/nemesis/stage/hmgapi
 caller=$(cat /proc/$PPID/cmdline 2>/dev/null)
 case $caller in

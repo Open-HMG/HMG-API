@@ -180,6 +180,10 @@ has "NEMESIS update: preuninstall keeps HMG-API" "HMG-API stays installed" "$out
 check "... still installed" yes "$(installed)"
 CWD=$A; run scripts/postinstall.sh; CWD=
 has "... and the new postinstall updates it" "HMG-API's wrapper is in place" "$out"
+# NEMESIS's wipe: its hooks run with NEMESIS_JOB=wipe (NEMESIS 1.17, native/queue.c job_guard)
+NEMESIS_JOB=wipe; export NEMESIS_JOB; CWD=$A; run scripts/preuninstall.sh; CWD=; unset NEMESIS_JOB
+has "NEMESIS wipe: preuninstall keeps HMG-API" "NEMESIS wipe: HMG-API stays installed" "$out"
+check "... still installed" yes "$(installed)"
 rm $R/data/local/tmp/nemesis/stage/hmgapi/NEMESIS.data   # left over from an interrupted install: not a package
 CWD=$A; run scripts/preuninstall.sh; CWD=
 has "NEMESIS uninstall: uninstalled (a leftover stage doesn't stop it)" "HMG-API uninstalled" "$out"

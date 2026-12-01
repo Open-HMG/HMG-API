@@ -44,7 +44,7 @@ check "re-exec: logged" "zygote (re-exec), exec" "$(cat "$T/kmsg")"
 # hmgapid: started by every zygote start (not the re-exec, not other app_process runs)
 printf '#!/bin/sh\necho "$*" >> %s/hmgapid.ran\n' "$T" > "$T/hmgapid"; chmod +x "$T/hmgapid"
 run --zygote >/dev/null; sleep 0.3
-check "zygote starts hmgapid daemon" "daemon" "$(cat "$T/hmgapid.ran" 2>/dev/null)"
+check "zygote starts hmgapid boot (the daemon and, once per boot, boot.sh)" "boot" "$(cat "$T/hmgapid.ran" 2>/dev/null)"
 check "... and logs it" ", hmgapid, exec" "$(cat "$T/kmsg")"
 : > "$T/hmgapid.ran"
 NO_ADDR_COMPAT_LAYOUT_FIXUP=1 "$T/wrap" --zygote >/dev/null 2>&1; "$T/wrap" /system/bin com.android.commands.am.Am >/dev/null 2>&1; sleep 0.3
