@@ -183,6 +183,7 @@ has "page names the mod" "## Hello" "$P"
 has "page escapes text" 'Says \<b\>hi\</b\> \[x\]\(https://evil\)' "$P"
 has "entries are not Vue templates" "::: v-pre" "$P"
 C wiki $T/page2.md; check "wiki is the old name for site" 0 $rc
+C site $T/new/dir/page.md; check "site makes the page's folder" 0 $rc
 has "page links the download" "(<$DL>)" "$P"
 has "page shows the key" "\`$UA\`" "$P"
 

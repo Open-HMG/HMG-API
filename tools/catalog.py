@@ -520,6 +520,8 @@ def cmd_site(a):
     L += [':::', '', '## Adding your mod', '',
           'See [Making mods](/guide/making-mods#listing-your-mod): one pull request adds your mod',
           'here and your author key to the trusted list.', '']
+    if os.path.dirname(a.out):
+        os.makedirs(os.path.dirname(a.out), exist_ok=True)   # docs/mods/ holds only this page, not in git
     with open(a.out, 'w') as f:
         f.write('\n'.join(L))
     print(f'{a.out}: {len(es)} mods')
