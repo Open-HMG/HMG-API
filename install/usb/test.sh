@@ -126,6 +126,29 @@ check "staging cleaned up" no "$([ -e $R/data/local/tmp/hmgapi-usb ] && echo yes
 run $TS
 has "stick again: update over itself" "HMG-API's wrapper is in place" "$(cat $S/HMGAPI/install.log)"
 
+# HMGAPI/CHECK-MAP: the map check (engine verify-map) and a Car Report instead of an install;
+# the engine is a stand-in that logs its arguments and passes, or fails verify-map
+printf '#!/bin/sh\necho "engine $*" >> %s/engine.calls\n[ "$1" = verify-map ] && [ -n "$FAIL_MAP" ] && { echo "the map doesn'"'"'t fit this car; hooks stay off"; exit 1; }\necho "engine $1 ok"\n' "$T" > $T/bin/engine
+chmod +x $T/bin/engine
+INSTALLED=$(tree)
+: > $S/HMGAPI/CHECK-MAP
+HMGAPI_TEST_ENGINE=$T/bin/engine run $TS; unset HMGAPI_TEST_ENGINE
+has "CHECK-MAP: says it passed" "the hook map fits this car. Restarting" "$out"
+check "CHECK-MAP: exit 0" 0 $rc
+check "CHECK-MAP: verify-map, then the report to the stick" "engine verify-map
+engine report --usb" "$(cat $T/engine.calls)"
+has "CHECK-MAP: its log on the stick" "engine verify-map ok" "$(cat $S/HMGAPI/check-map.log)"
+has "... with the report's output" "engine report ok" "$(cat $S/HMGAPI/check-map.log)"
+check "CHECK-MAP: no install, /system unchanged" "$INSTALLED" "$(tree)"
+check "CHECK-MAP: staging cleaned up" no "$([ -e $R/data/local/tmp/hmgapi-usb.log ] && echo yes || echo no)"
+rm $T/engine.calls
+FAIL_MAP=1 HMGAPI_TEST_ENGINE=$T/bin/engine run $TS; unset FAIL_MAP HMGAPI_TEST_ENGINE
+has "CHECK-MAP, map doesn't fit: says so" "the hook map doesn't fit this car, hooks stay off" "$out"
+check "... and fails" 1 $rc
+check "... the report is still saved" "engine verify-map
+engine report --usb" "$(cat $T/engine.calls)"
+rm $T/engine.calls $S/HMGAPI/CHECK-MAP
+
 : > $S/HMGAPI/UNINSTALL
 run $TS
 has "UNINSTALL on the stick: uninstalled" "HMG-API uninstalled, restarting" "$out"
@@ -135,6 +158,11 @@ rm -r $R/data/hmgapi
 run $TS
 has "UNINSTALL with nothing installed: says so" "HMG-API isn't installed. Nothing was changed" "$out"
 rm $S/HMGAPI/UNINSTALL
+: > $S/HMGAPI/CHECK-MAP
+HMGAPI_TEST_ENGINE=$T/bin/engine run $TS; unset HMGAPI_TEST_ENGINE
+has "CHECK-MAP with nothing installed: says so" "HMG-API isn't installed. Nothing was changed" "$out"
+check "... and runs no engine" no "$([ -e $T/engine.calls ] && echo yes || echo no)"
+rm $S/HMGAPI/CHECK-MAP
 
 # another car's app_process: refused, and HMGAPI/FORCE on the stick doesn't change that (off for now)
 cp $R/system/bin/app_process $R/../app_process.mine

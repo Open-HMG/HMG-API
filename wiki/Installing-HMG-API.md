@@ -71,10 +71,24 @@ Then restart the head unit. The first install needs root from NEMESIS.
 ## After installing
 
 **No HMG-API tile in the app menu?** The tile and the ★ choice are added by HMG-API's
-hooks, so a car without a hook map yet doesn't get them. Open the app from **NEMESIS
-Manager → My Packages → HMG-API → Launch** instead, or over adb:
-`adb shell "hmgapid sh 'sh /data/hmgapi/open.sh'"`. Both install the app first if it's
-missing.
+hooks, which stay off until your car's hook map is checked on your car (or there's no map
+for it yet). [Supported cars](Supported-cars) says which maps are "waiting for a check on a
+car". Any of these checks it:
+
+- **USB stick, no NEMESIS or adb needed:** add an empty file named `CHECK-MAP` to the
+  `HMGAPI` folder of the install stick and run **Engineering Mode → USB Copy → DSP →
+  Update OTA** again. Nothing is installed: HMG-API checks its map against your car's
+  apps, writes `HMGAPI/check-map.log` and a [Car Report](Car-Report) (`HMG-API reports`)
+  to the stick, and restarts. If the map fits, the hooks and the tile are on after the
+  restart. Error 684 on the OTA screen is expected again. Remove `CHECK-MAP` from the
+  stick afterwards.
+- **NEMESIS:** open the app from **NEMESIS Manager → My Packages → HMG-API → Launch**,
+  then **Settings → Hook map → "Check the map on this car"**, and restart.
+- **adb:** `adb shell hmgapid engine verify-map`, then restart (or open the app with
+  `adb shell "hmgapid sh 'sh /data/hmgapi/open.sh'"`).
+
+Whichever you use, please send the Car Report: that's what marks the map checked for
+everyone with your car.
 
 Open **HMG-API** from the app menu (or put it on a ★ key). The bar at the top says
 whether HMG-API's hooks are on for your car:

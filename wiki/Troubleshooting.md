@@ -3,8 +3,16 @@
 ## The HMG-API app isn't there, or there's no tile for it
 
 - **No tile, no ★ choice:** those come from HMG-API's hooks, which need your car's hook
-  map. Open the app from **NEMESIS Manager → My Packages → HMG-API → Launch**, or over
-  adb: `adb shell "hmgapid sh 'sh /data/hmgapi/open.sh'"`.
+  map, checked on your car. Installed with the USB stick and no NEMESIS or adb? Add an
+  empty file named `CHECK-MAP` to the stick's `HMGAPI` folder and run **Engineering Mode →
+  USB Copy → DSP → Update OTA** again: it checks the map, saves `HMGAPI/check-map.log` and
+  a Car Report to the stick, and restarts with the hooks on if the map fits
+  ([Installing HMG-API](Installing-HMG-API#after-installing)). With NEMESIS, open the app
+  from **NEMESIS Manager → My Packages → HMG-API → Launch**; over adb:
+  `adb shell "hmgapid sh 'sh /data/hmgapi/open.sh'"`. Then Settings → Hook map → "Check
+  the map on this car", and restart.
+- **Is it installed at all?** Without adb: `HMGAPI/install.log` on the install stick ends
+  with "HMG-API … installed" and has "installed the HMG-API app".
 - **The app didn't install** (a message says so; `/data/hmgapi/install.log` has the
   reason): restart the head unit and HMG-API tries again, or use **Launch** above,
   which installs it first and then opens it.

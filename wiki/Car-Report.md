@@ -9,6 +9,12 @@ anything missing on your car gets fixed. It takes about a minute.
    in.
 3. Get the report file and attach it to the issue, then submit.
 
+**No tile, and no NEMESIS or adb?** The install stick makes a report too: add an empty
+file named `CHECK-MAP` to its `HMGAPI` folder and run **Engineering Mode → USB Copy →
+DSP → Update OTA** again ([Installing HMG-API](Installing-HMG-API#after-installing)).
+The report is in `HMG-API reports` on the stick, and the `issue-url:` line in
+`HMGAPI/check-map.log` opens the GitHub issue with the summary filled in.
+
 ## After you send it
 
 Each build (model, region and software version) has one open "Car tracker" issue, and

@@ -6,8 +6,14 @@
 # the same stick:
 #   HMGAPI/install/payload/   install, or update an installed HMG-API
 #   HMGAPI/UNINSTALL          uninstall instead (HMGAPI/UNINSTALL-PURGE: also /data/hmgapi)
-# Copies its log to HMGAPI/install.log, shows the result, and restarts the unit.
-# Toolbox and mksh only: the unit has no busybox. ROOT and HMGAPI_USB_DIRS: off-car tests.
+#   HMGAPI/CHECK-MAP          check the installed HMG-API's hook map on this car instead
+#                             (engine verify-map, what the app's Settings > Hook map does),
+#                             and save a Car Report to the stick: for a car whose map isn't
+#                             checked yet, with no NEMESIS and no adb to open the app
+# Copies its log to HMGAPI/install.log (CHECK-MAP: HMGAPI/check-map.log), shows the result,
+# and restarts the unit.
+# Toolbox and mksh only: the unit has no busybox. ROOT, HMGAPI_USB_DIRS and
+# HMGAPI_TEST_ENGINE (a stand-in for the engine): off-car tests.
 export PATH=/sbin:/vendor/bin:/system/sbin:/system/bin:/system/xbin${PATH:+:$PATH}
 export LD_LIBRARY_PATH=/vendor/lib:/system/lib
 umask 077
@@ -69,6 +75,31 @@ if [ -f "$U/HMGAPI/UNINSTALL" ] || [ -f "$U/HMGAPI/UNINSTALL-PURGE" ]; then
     if [ $rc = 0 ]; then toast "HMG-API uninstalled, restarting."
     elif grep -q "isn't a known stock build" "$U/HMGAPI/install.log" 2>/dev/null; then toast "$UNKNOWN_TOAST"
     else toast "HMG-API uninstall failed: see HMGAPI/install.log on the stick."; fi
+    finish $rc
+fi
+
+# the engine as hmgapid runs it (root, from HMG-API's jar); off-car tests use a stand-in
+engine() {
+    if [ -n "$HMGAPI_TEST_ENGINE" ]; then "$HMGAPI_TEST_ENGINE" "$@"; return; fi
+    CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data \
+        /system/bin/app_process /system/bin hmgapi.engine.Engine "$@"
+}
+if [ -f "$U/HMGAPI/CHECK-MAP" ]; then
+    if [ ! -f "$ROOT/system/framework/hmgapi-hook.jar" ] || [ ! -d "$ROOT/data/hmgapi" ]; then
+        toast "HMG-API isn't installed. Nothing was changed."
+        finish 1
+    fi
+    toast "HMG-API: checking the hook map on this car..."
+    { echo "HMG-API hook map check $(date)"; echo; echo "\$ engine verify-map"; } > "$STAGE.log"
+    engine verify-map >> "$STAGE.log" 2>&1
+    rc=$?
+    { echo "(exit $rc)"; echo; echo "\$ engine report --usb"; } >> "$STAGE.log"
+    engine report --usb >> "$STAGE.log" 2>&1
+    echo "(exit $?)" >> "$STAGE.log"
+    cp "$STAGE.log" "$U/HMGAPI/check-map.log" 2>/dev/null
+    rm -f "$STAGE.log"
+    if [ $rc = 0 ]; then toast "HMG-API: the hook map fits this car. Restarting: the hooks turn on now."
+    else toast "HMG-API: the hook map doesn't fit this car, hooks stay off. See HMGAPI/check-map.log and the Car Report on the stick."; fi
     finish $rc
 fi
 

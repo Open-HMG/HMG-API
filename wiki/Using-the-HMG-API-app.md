@@ -3,8 +3,12 @@
 Open **HMG-API** from the app menu (or put it on a ★ key).
 
 **No HMG-API tile in the app menu?** The tile and the ★ choice are added by HMG-API's
-hooks, so a car without a hook map yet doesn't get them. Open the app from **NEMESIS
-Manager → My Packages → HMG-API → Launch** instead, or over adb:
+hooks, which stay off until your car's hook map is checked on your car. With the USB
+stick alone (no NEMESIS or adb), add an empty file named `CHECK-MAP` to the stick's
+`HMGAPI` folder and run **Engineering Mode → USB Copy → DSP → Update OTA** again: it
+checks the map and restarts with the tile on if the map fits
+([Installing HMG-API](Installing-HMG-API#after-installing)). Otherwise open the app from
+**NEMESIS Manager → My Packages → HMG-API → Launch**, or over adb:
 `adb shell "hmgapid sh 'sh /data/hmgapi/open.sh'"`. Both install the app first if it's
 missing.
 

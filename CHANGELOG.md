@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Check the hook map from the USB stick** (`HMGAPI/CHECK-MAP`). A car whose map is "waiting
+  for a car check" gets no HMG-API tile until the map is checked on it, and the only ways to
+  check it were the app (opened from NEMESIS Manager or adb) and adb. With an empty
+  `HMGAPI/CHECK-MAP` on the stick, Engineering Mode's Update OTA runs `engine verify-map` and
+  `engine report --usb` instead of installing, writes `HMGAPI/check-map.log` and a Car Report
+  to the stick and restarts: the hooks and the tile are on if the map fits. Tested off-car
+  (`install/usb/test.sh`'s new cases, run on their own); the same two commands, run this way
+  from a one-off stick, passed on a 2022 Ioniq 5 (NEEV.USA, 260903: 393 of 393 points).
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
 
