@@ -10,8 +10,8 @@ A. The head unit has nothing installed yet (no NEMESIS):
    3. Messages show "HMG-API ... installing", then "HMG-API installed, restarting".
       The OTA screen then shows error 684. That's expected: nothing is undone.
 
-B. NEMESIS is installed: use route A too, or HMG-API's NEMESIS download
-   (hmgapi-@VERSION@-nemesis.zip) on a stick of its own.
+B. NEMESIS is installed: HMG-API isn't installed alongside NEMESIS. This build
+   has no way to install on a unit with NEMESIS yet.
 
 C. HMG-API is installed: the HMG-API app offers the update from HMGAPI/updates.
    That folder also holds the mods (install them from the app).

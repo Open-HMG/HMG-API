@@ -7,8 +7,7 @@
   once, each swapping `app_process`. `install.sh` and `uninstall.sh` now take a lock first
   (`/dev/.hmgapi-install`, gone at every restart, taken over when its holder has ended) and
   refuse with "another HMG-API install or uninstall is running" while it's held. The stick no
-  longer has a `NEMESIS.data` or the NEMESIS package; NEMESIS owners use the Engineering Mode
-  route or HMG-API's NEMESIS download.
+  longer has a `NEMESIS.data` or the NEMESIS package (HMG-API isn't installed alongside NEMESIS).
 
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
