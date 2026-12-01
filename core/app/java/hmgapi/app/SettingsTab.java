@@ -308,7 +308,8 @@ final class SettingsTab {
                         a.needRestart();
                     }
                 });
-        owner("Maps not checked on a car yet", "For a car HMG-API is new on: hooks run with a map nobody has checked on this car. "
+        owner("Maps not checked on a car yet", "For a car HMG-API is new on: every hook may use the points HMG-API found on this "
+                + "car itself, not only readings and mods that watch. A map that failed its check on this car stays off either way. "
                 + "If Android fails to start three times during one boot with its hooks, or the head unit restarts six times in a row "
                 + "within two minutes of starting, HMG-API's boot guard turns its hooks off. Takes effect at the next restart.",
                 "Try unchecked maps", "testing_maps", false, new Runnable() {

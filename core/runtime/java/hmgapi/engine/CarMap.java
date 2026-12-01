@@ -19,7 +19,7 @@ import java.util.Map;
  *   mismatch    a map, but the car's framework isn't the one it was made from: hooks off
  *   mapped      points found from the car's stock files, not checked on a car yet: runs
  *               (its stock files match, or it would be mismatch), unless this car failed
- *               `engine verify-map` on it (state/map-check.json); "testing_maps" runs it even then
+ *               `engine verify-map` on it (state/map-check.json); nothing overrides that
  *   probed      made on the car itself (engine map-car --write, from its own files): as mapped
  *   verified    checked on a real car: runs
  *
@@ -209,18 +209,17 @@ public final class CarMap {
                     m.local.clear();
                 }
             }
-            boolean testing = m.testing;
             if ("verified".equals(m.status)) {
                 m.runnable = true;
             } else if ("mapped".equals(m.status) || "probed".equals(m.status)) {
                 // the owner's call (2026-11-30): a map whose stock files match runs without a
-                // check; only a failed check here stops it. The boot risk is app_process, which
-                // the installer's stock gate covers, and the zygote's boot guard catches a crash loop.
+                // check; only a failed check here stops it, and nothing overrides that (2026-12-01):
+                // a failed check is evidence the map is wrong for this car, and a wrong hook in
+                // system_server crash-loops Android until the boot guard turns hooks off.
                 boolean failed = !m.checkedHere && checkFailedHere(root, m);
-                m.runnable = !failed || testing;
+                m.runnable = !failed;
                 m.reason = m.checkedHere ? "map checked on this car (not yet marked verified)"
-                        : failed ? (testing ? "the map failed `hmgapid engine verify-map` on this car; running because hmgapi.json testing_maps is on"
-                                : "the map for " + m.car + " failed `hmgapid engine verify-map` on this car (state/map-check.json)")
+                        : failed ? "the map for " + m.car + " failed `hmgapid engine verify-map` on this car (state/map-check.json)"
                         : "map not checked on a car yet (its stock files match this car)";
             } else {
                 m.reason = "the map for " + m.car + " has status " + m.status + ": hooks off";

@@ -7,7 +7,7 @@
   unverified (`mapped` or `probed`) map only after `engine verify-map` passed on the car, and
   only the HMG-API app could run it, whose tile needs the hooks; NEMESIS owners got in through
   NEMESIS Manager's Launch. Now a map whose stock files match the car runs unchecked, and only a
-  failed `verify-map` on that car turns it off ("Try unchecked maps" runs it even then). The
+  failed `verify-map` on that car turns it off, with no override. The
   installer checks the map itself before the restart (`engine install-check`), and when the map
   isn't verified or there's none it leaves a Car Report, on the USB stick too for a stick
   install (`HMG-API reports`).

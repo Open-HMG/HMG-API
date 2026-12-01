@@ -75,7 +75,8 @@ eng plan; check "mods still apply then" 0 $rc
 has "without their hooks" "hooks are off on this car" "$out"
 eng restore
 printf '{"testing_maps": true}\n' > $R/data/hmgapi/settings/hmgapi.json
-eng map; has "failed check + testing mode: on" "running because hmgapi.json testing_maps is on" "$out"
+eng map; has "failed check + testing mode: still off" "failed \`hmgapid engine verify-map\` on this car" "$out"
+has "... hooks off" "hooks off" "$out"
 rm $R/data/hmgapi/settings/hmgapi.json
 
 # install-check, the installer's last step: an owner with no adb and no NEMESIS can't open the
