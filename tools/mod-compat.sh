@@ -25,6 +25,7 @@ print("\n".join(sorted({p["id"] for f in sys.argv[1:] for p in json.load(open(f)
 PY
 [ $# -gt 0 ] || set -- catalog/*.json
 field() { python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$1" "$2"; }
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }   # macOS: shasum
 bad=0; n=0
 for c in "$@"; do
     id=$(field "$c" id); url=$(field "$c" download); sha=$(field "$c" sha256); ver=$(field "$c" version)
@@ -34,7 +35,7 @@ for c in "$@"; do
         why="can't download $url"
     else
         [ -f "$z" ] || mv "$z.part" "$z"
-        have=$(sha256sum "$z" | cut -d' ' -f1)
+        have=$(sha256 "$z")
         [ "$have" = "$sha" ] || why="download's sha256 is $have, the catalogue says $sha"
     fi
     if [ -z "$why" ]; then

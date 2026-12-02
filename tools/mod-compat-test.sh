@@ -5,6 +5,7 @@ set -e
 cd "$(dirname "$0")/.."
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 CP=$T/cp; mkdir -p "$CP"; sh tools/engine-classes.sh "$CP" 2>/dev/null
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }   # macOS: shasum
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
@@ -12,12 +13,13 @@ java -cp "$CP" hmgapi.engine.Signing keygen "$T/author.key" > /dev/null
 POINT=$(python3 -I -c 'import json, glob; print(sorted(p["id"] for f in glob.glob("core/hookpoints/*.json") for p in json.load(open(f))["points"])[0])')
 mk() {   # mk <id> <"hmgapi"> [hooks.points json]: a signed mod zip and its catalogue entry
     rm -rf "$T/m"; mkdir -p "$T/m"
+    pts=$3; [ -n "$pts" ] || pts='{}'   # not ${3:-{\}}: shells parse that differently (bash 3.2 on macOS)
     printf '{"id": "%s", "name": "%s", "version": "1.0.0", "hmgapi": "%s", "description": "test", "hooks": {"points": %s}}\n' \
-        "$1" "$1" "$2" "${3:-{\}}" > "$T/m/mod.json"
+        "$1" "$1" "$2" "$pts" > "$T/m/mod.json"
     java -cp "$CP" hmgapi.engine.Signing sign "$T/m" "$T/author.key" > /dev/null
     (cd "$T/m" && zip -q -r -X "$T/$1.zip" .)
     printf '{"id": "%s", "version": "1.0.0", "download": "file://%s", "sha256": "%s"}\n' \
-        "$1" "$T/$1.zip" "$(sha256sum "$T/$1.zip" | cut -d' ' -f1)" > "$T/$1.json"
+        "$1" "$T/$1.zip" "$(sha256 "$T/$1.zip")" > "$T/$1.json"
 }
 run() { set +e; out=$(sh tools/mod-compat.sh "$@" 2>&1); rc=$?; set -e; }
 
