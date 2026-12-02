@@ -64,6 +64,21 @@
   whole; chunk sizes are hex digits only (a negative one passed the cap), and a broken body
   leaves no `.part`. Each call has its own answer file, opened `O_EXCL` and `O_NOFOLLOW`.
 
+## 1.1.0 (2026-11-28)
+
+1.1.0-rc.10's code: only the version, this heading and the release notes changed. It is the
+last release checked with NEMESIS (1.17.1, on a car with rc.10); HMG-API is separating from
+NEMESIS (Discussion #444), and later releases aren't checked against it. Everything new since
+1.0.2 is in the entries below, from 1.1.0-beta.1 to 1.1.0-rc.10.
+
+**Tested on:** 2023 Hyundai Ioniq 5, US, head unit software 260507, NEMESIS 1.16.9.
+On-car check on 2026-11-28 using signed test build `test-release-110-1` (commit `cdfd4f4`):
+HMG-API and bundled mods updated successfully; the Manager app, wireless connection and ADB
+were confirmed working.
+
+**Bundled mods:** Wireless CarPlay + Android Auto 2.2.0 (2.2.0-rc.9's code), ADB 1.0.1
+(1.0.1-rc.1's code), NEMESIS in the app menu.
+
 ## 1.1.0-rc.10 (2026-11-25)
 
 - **No owner-facing way to force an unknown `app_process`, for now.** An empty `HMGAPI/FORCE`
