@@ -19,7 +19,7 @@ ENGINE = ['core/runtime/engine-test.sh', 'core/runtime/signing-test.sh', 'core/r
           'core/runtime/packages-test.sh', 'core/runtime/map-test.sh', 'core/runtime/local-map-test.sh', 'core/runtime/usb-test.sh', 'core/runtime/hooks-test.sh',
           'core/runtime/live-test.sh', 'core/runtime/native-test.sh', 'core/runtime/runtime-test.sh', 'core/runtime/net-test.sh', 'core/runtime/homewifi-test.sh',
           'core/runtime/overlap-test.sh', 'core/runtime/scriptcheck-test.sh', 'install/nemesis/mod-test.sh', 'install/nemesis/sync-test.sh',
-          'tools/catalog-test.sh', 'tools/version-test.sh', 'tools/check-scripts.sh']
+          'tools/catalog-test.sh', 'tools/mod-compat-test.sh', 'tools/version-test.sh', 'tools/check-scripts.sh']
 INSTALL = ['install/common/test.sh', 'install/common/install-test.sh', 'install/common/orders-test.sh', 'install/usb/test.sh', 'install/nemesis/mod-test.sh', 'install/nemesis/sync-test.sh']
 MODS = ['tools/check-scripts.sh']   # the example mods' scripts (their tests run in sdk-test)
 HOOKS = ['core/hookpoints/test.sh']
@@ -64,6 +64,7 @@ RULES = [
     (['tools/mkicon.sh', 'tools/mkicon-hmgapi.sh', 'tools/mkicon-test.sh'], ['tools/mkicon-test.sh']),
     (['tools/mark-verified.py', 'tools/report-map.py', 'tools/report-map-test.py'], HOOKS),   # they write or read the maps
     (['catalog/*', 'tools/catalog*', 'maps/authors.json', '.github/workflows/catalog.yml'], ['tools/catalog-test.sh']),
+    (['tools/mod-compat*', '.github/workflows/mod-compat.yml'], ['tools/mod-compat-test.sh']),
     (['tools/micom-*'], ['tools/micom-decode-test.sh']),
     (['tools/car-triage*', '.github/workflows/car-triage.yml'], ['tools/car-triage-test.sh']),
     (['tools/check-scripts.sh'], ['tools/check-scripts.sh']),
