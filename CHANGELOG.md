@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
+  daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
+- **Catalogue:** Battery Watchdog 0.8.0 (zpoon), with its author key.
+
 ## 1.1.0 (2026-11-28)
 
 1.1.0-rc.10's code: only the version, this heading and the release notes changed. It is the

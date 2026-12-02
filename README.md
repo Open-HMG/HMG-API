@@ -2,6 +2,9 @@
 
 # HMG-API
 
+> [!IMPORTANT]
+> **HMG-API is separating from NEMESIS.** This branch blocks installing or updating HMG-API alongside NEMESIS LivePatch. Existing and incomplete installations can be removed with an updated recovery package; see the compatibility and recovery instructions below. Read [the statement](https://github.com/Open-HMG/HMG-API/discussions/444), [#477](https://github.com/Open-HMG/HMG-API/issues/477), and [#397](https://github.com/Open-HMG/HMG-API/issues/397) for older installations and recovery background.
+
 [![Support HMG-API](https://img.shields.io/badge/Support_HMG--API-%E2%9D%A4-bf3989?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/Open-HMG/HMG-API/wiki/Support)
 
 > **HMG-API is free**, made by volunteers. If it saved you a dealer visit or made your drives nicer, please consider [supporting the people who build it](https://github.com/Open-HMG/HMG-API/wiki/Support): each maintainer has their own links there. It keeps the testing and new-car ports going.
