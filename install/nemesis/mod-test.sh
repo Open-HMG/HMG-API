@@ -235,7 +235,9 @@ fi
 
 # NEMESIS's wipe ("Wipe NEMESIS"): NEMESIS goes, the mod stays in HMG-API with its files. 1.17 marks
 # the wipe's hooks with NEMESIS_JOB=wipe; the wipe's own command line says so too
-for how in job cmdline; do
+# the command line only is read from /proc (the hook's caller): not on macOS
+hows=job; [ -f /proc/self/cmdline ] && hows="job cmdline"
+for how in $hows; do
     nem install $P
     nem wipe $( [ $how = job ] && echo job )
     check "NEMESIS wipe ($how): the wipe goes through" 0 $rc
@@ -246,7 +248,7 @@ for how in job cmdline; do
     (env HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015.012.260507 java -cp $CP hmgapi.engine.Engine remove demo
      env HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015.012.260507 java -cp $CP hmgapi.engine.Engine apply) > /dev/null
 done
-[ -f /proc/self/cmdline ] || echo "note  NEMESIS wipe (cmdline): no /proc here, so only NEMESIS_JOB was really checked"
+[ -f /proc/self/cmdline ] || echo "skip  NEMESIS wipe by its command line only (no /proc here)"
 
 # removed in the HMG-API app first: the package uninstalls without touching anything
 nem install $P
