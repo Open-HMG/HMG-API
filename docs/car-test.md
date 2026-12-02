@@ -183,7 +183,7 @@ Run each as the owner (`adb shell hmgapid vehicle-do ...`). Each answers `ok ...
 
 ## 5. Buttons (Car Check shows a notice for each)
 
-Each binding below should show the car's notice "Button: <key> <press>".
+Each binding below should show the car's notice `Button: <key> <press>`.
 
 | Press | Expect | The car's own action |
 |---|---|---|

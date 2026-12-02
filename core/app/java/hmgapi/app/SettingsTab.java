@@ -352,8 +352,8 @@ final class SettingsTab {
         fact("HMG-API", v);
         fact("License", "AGPL-3.0 (mods have their own)");
         fact("Source and help", "github.com/Open-HMG/HMG-API");
-        fact("Guides", "github.com/Open-HMG/HMG-API/wiki");
-        fact("Support the project", "github.com/Open-HMG/HMG-API/wiki/Support");
+        fact("Guides", "open-hmg.github.io/HMG-API");
+        fact("Support the project", "open-hmg.github.io/HMG-API/guide/support");
         Ui.text(page, "HMG-API installs through NEMESIS, adb or a USB stick, and every change it makes to the head unit can be "
                 + "put back to stock.", 16, false, Ui.GREY);
     }

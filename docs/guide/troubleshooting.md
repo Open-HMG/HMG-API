@@ -19,7 +19,7 @@ again first, or use the USB stick route.
 - **To keep using HMG-API:** install it again, any route. It notices the update, drops
   its backups of the old firmware and starts from the new firmware's files; your mods
   apply again on them (each one's own checks say if it supports the new firmware).
-- **To remove it:** uninstall it as usual ([Uninstalling](Uninstalling)).
+- **To remove it:** uninstall it as usual ([Uninstalling](/guide/uninstall)).
 
 1.0.2 and 1.1.0-beta.1 can't uninstall after a firmware update (NEMESIS says
 "Operation failed"): install HMG-API 1.1.0 or newer over it first, then uninstall
@@ -28,7 +28,7 @@ it if you want to.
 ## The top bar says "Hooks off for this car"
 
 HMG-API still works; only the parts of mods that change the car's own apps wait.
-- **No hook map for this car or software:** make a [Car Report](Car-Report), or try
+- **No hook map for this car or software:** make a [Car Report](/guide/car-report), or try
   Settings → Hook map → "Map this car from its files".
 - **The map isn't checked on this car yet:** Settings → Hook map → "Check the map on
   this car", then restart.
@@ -36,7 +36,7 @@ HMG-API still works; only the parts of mods that change the car's own apps wait.
 ## A mod is red
 
 It doesn't run on your car; the Mods tab says why. Usually a hook point your car's
-map doesn't have yet: make a [Car Report](Car-Report).
+map doesn't have yet: make a [Car Report](/guide/car-report).
 
 ## A mod's car command does nothing
 
@@ -82,4 +82,4 @@ That was HMG-API 1.0.0 and 1.0.1 holding up NEMESIS's start. Update HMG-API to
 
 ## Sending a report
 
-Make a [Car Report](Car-Report) and open an issue ([Getting help](Getting-help)).
+Make a [Car Report](/guide/car-report) and open an issue ([Getting help](/guide/getting-help)).

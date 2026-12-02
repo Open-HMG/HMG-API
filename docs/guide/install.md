@@ -10,7 +10,7 @@ Takes about 10 minutes. Park the car and keep it on (the head unit restarts once
 | NEMESIS | `hmgapi-<version>-nemesis.zip` | [NEMESIS](#nemesis) |
 | A computer with adb | `hmgapi-<version>-adb.zip` | [adb](#adb) |
 
-All three install the same thing, and [uninstalling](Uninstalling) puts every file
+All three install the same thing, and [uninstalling](/guide/uninstall) puts every file
 back exactly as it was.
 
 ## USB stick
@@ -79,10 +79,10 @@ missing.
 Open **HMG-API** from the app menu (or put it on a ★ key). The bar at the top says
 whether HMG-API's hooks are on for your car:
 
-- **Hooks on**: everything works. Add mods ([Installing and removing mods](Installing-and-removing-mods)).
+- **Hooks on**: everything works. Add mods ([Installing and removing mods](/guide/mods)).
 - **Hooks off for this car**: HMG-API still works (mods' files, settings, apps and
   services), but mods that change the car's own apps wait for your car's hook map.
-  Make a [Car Report](Car-Report) and send it: that's what's needed to add your car.
+  Make a [Car Report](/guide/car-report) and send it: that's what's needed to add your car.
 
 A USB stick left in the port can start wired Android Auto and keep wireless from
 connecting, so take it out after installing.

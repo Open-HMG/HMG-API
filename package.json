@@ -1,0 +1,20 @@
+{
+  "name": "hmg-api-site",
+  "private": true,
+  "description": "HMG-API's website (docs/, VitePress), published to GitHub Pages",
+  "type": "module",
+  "scripts": {
+    "docs:mods": "python3 tools/catalog.py site docs/mods/community.md",
+    "predocs:dev": "npm run docs:mods",
+    "docs:dev": "vitepress dev docs",
+    "predocs:build": "npm run docs:mods",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The guides moved to a website**, https://open-hmg.github.io/HMG-API/ (VitePress, from
+  `docs/`, published by `.github/workflows/pages.yml`), with search, and the developer
+  and maintainer pages next to the owners' guides. Each old GitHub wiki page now points
+  to its new page, so links from older releases and the app still lead somewhere. The
+  app's Settings → About names the website.
 - **The Car Report no longer carries the unit's mobile-data address.** Its iptables dump only had
   MAC addresses taken out, and Android's own chains (`st_mangle_EXEMPT`) hold the unit's
   current mobile-data address and its carrier's servers. The rules are now scrubbed like the

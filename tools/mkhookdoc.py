@@ -66,7 +66,7 @@ def render():
          '`ctx.hook(cl, "<point>", new MethodHook() {...})` to hook a method, and',
          '`hmgapi.hook.Points` (`call`, `get`, `cls`, `method`, `field`, `newInstance`, `has`) to',
          'use one. A point a car\'s map lacks is off on that car, and the HMG-API app says so.', '',
-         'How points are described and found: [core/hookpoints/README.md](../core/hookpoints/README.md).',
+         'How points are described and found: [core/hookpoints/README.md](https://github.com/Open-HMG/HMG-API/blob/main/core/hookpoints/README.md).',
          'Need one that isn\'t here? Open a "New hook point" issue.', '',
          'Every point and map lives here, in HMG-API, including the ones only a mod in its own repo',
          'uses (the wireless mod\'s, for one): a mod gets new points through an HMG-API release and its',

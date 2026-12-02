@@ -2,7 +2,7 @@
 
 ## Installing
 
-1. Put the mod's `.zip` (as its author released it; [Community mods](Community-mods)
+1. Put the mod's `.zip` (as its author released it; [Community mods](/mods/community)
    lists them) in `HMGAPI/updates/` on a USB stick.
 2. Plug the stick in, open the HMG-API app > **Check USB updates**.
 3. Each zip is listed with what it is. Tap the mod to install it.
@@ -12,7 +12,7 @@
    - Every later update of a mod must be signed with the same author key as the
      version you installed, so nobody else can replace it.
 4. Go back to the main screen and tap **Apply changes** (see
-   [Using the HMG-API app](Using-the-HMG-API-app)).
+   [Using the HMG-API app](/guide/app)).
 
 A mod that doesn't list your car or software says so and isn't installed. If you know
 it suits your car anyway (its author or a Car Report says so), tap **Install anyway…**

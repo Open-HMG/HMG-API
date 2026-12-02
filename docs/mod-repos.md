@@ -69,7 +69,7 @@ that PR's rebase; the path is listed so a later import still catches it.
 | `hmgapi-adbd` | `--path mods/adbd/ --path third_party/ --path-rename mods/adbd/:adbd/` (`adbd/build.sh` then finds `third_party/` one level up, not two) |
 | `hmgapi-nemesis-shortcut` | `--path mods/examples/nemesis-shortcut/ --path-rename mods/examples/nemesis-shortcut/:nemesis-shortcut/` |
 
-Stays in core: `catalog/*.json` (the index), `wiki/` pages about the mods (owner docs),
+Stays in core: `catalog/*.json` (the index), `docs/guide/` pages about the mods (owner docs),
 `docs/api-plan.md`, `docs/car-test.md` (it installs mods from their releases after job 5).
 
 ## 3. The mod SDK
@@ -183,7 +183,7 @@ field is in use.
 
 On a mod release (decision C), the mod's release run prints the
 `tools/catalog.py add <zip> --download <url> --repo <url>` command; a maintainer opens the
-HMG-API PR; `catalog.yml` downloads and checks it. The wiki's Community mods page updates
+HMG-API PR; `catalog.yml` downloads and checks it. The website's Community mods page updates
 on merge. A PR that is only a version bump of an existing entry (`tools/catalog.py bump`:
 same author key, newer final version, a signed release of the entry's repo; only
 `version`, `download`, `sha256` and the package's own `description` change) merges itself

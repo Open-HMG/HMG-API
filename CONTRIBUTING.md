@@ -29,11 +29,46 @@ Thanks for helping. Bug reports, Car Reports and ideas go in
   to a mod go there. A new hook point a mod needs starts here ([docs/mod-repos.md](docs/mod-repos.md), section 4).
 - Versions, release candidates and hotfixes (core and mods): [docs/releasing.md](docs/releasing.md).
   Don't change `HMGAPI_VERSION` or a mod's `"version"` in a feature PR: the release PR sets it.
-- The wiki lives in `wiki/`; changes there are published when merged.
+- The website lives in `docs/`: see [Editing the website](#editing-the-website).
 - Who reviews what (`.github/CODEOWNERS`): the core team (`@Open-HMG/core`) reviews root, signing, `/system`
   writes and CI (`.github/`, `core/hmgapid/`, `core/zygote/`, `core/loader/`,
   `install/`, `tools/lpatch/`, `SECURITY.md`, `CLAUDE.md`); everything else needs one
   of the Open-HMG maintainers.
+
+## Editing the website
+
+The website, https://open-hmg.github.io/HMG-API/, is made from the Markdown in `docs/`
+by [VitePress](https://vitepress.dev). A change to the website needs none of the
+setup above: no JDK, no Android SDK, and the off-car tests don't run for it.
+
+You need Node.js 20 or newer (CI uses the version in `.nvmrc`; with nvm, `nvm use`)
+and Python 3. From the repository's root:
+
+```bash
+npm ci                 # once, and after package-lock.json changes
+npm run docs:dev       # live preview at http://localhost:5173/HMG-API/, reloads as you edit
+npm run docs:build     # what CI runs: fails on a broken link or a page that doesn't compile
+```
+
+- **Where things are.** Owners' guides are in `docs/guide/`; developer and maintainer
+  pages are directly in `docs/`. The sidebar and top menu are in
+  `docs/.vitepress/config.mts`: a new page shows in the sidebar only once it's listed there.
+- **Links** between pages start at `docs/` and leave out `.md`:
+  `[Car Report](/guide/car-report)`, `[Troubleshooting](/guide/troubleshooting#an-anchor)`.
+  VitePress adds the site's `/HMG-API/` prefix itself. Link to code with a full GitHub
+  URL (`https://github.com/Open-HMG/HMG-API/blob/main/...`): a relative `../core/...`
+  link is a dead link on the website.
+- **Images** go in `docs/img/` and are linked relatively from the page
+  (`![Mods](../img/screenshots/mods.png)`).
+- **Placeholders in angle brackets go in backticks.** Each page is compiled as a Vue
+  template, so a bare `<version>` or `<you>` in the text is read as an HTML tag and fails
+  the build, and `{{ … }}` is run as code. Write `` `hmgapi-<version>-usb.zip` ``.
+- **Generated pages: don't edit them by hand.** `docs/hook-points.md` comes from
+  `tools/mkhookdoc.py`; the Community mods page comes from `catalog/`
+  (`tools/catalog.py site`, run by `npm run docs:dev` and `docs:build`) and isn't in git.
+- Changes go live when merged into main; a pull request that touches `docs/` builds the
+  site first. The old GitHub wiki pages only point to the website; edits made there are
+  overwritten.
 
 ## Rules
 

@@ -47,7 +47,7 @@ the parts that change the car's own apps stay off, and the app says which.
 | Kia Niro EV (`SG225EV`) | Canada | 260206 | made on an owner's car by HMG-API's own mapper (351 of 351 hook points, #261); waiting for a check on a car |
 
 **Your car isn't listed, or says "waiting"?** Install HMG-API and make a
-[Car Report](Car-Report): HMG-API maps your car from its own software on the spot,
+[Car Report](/guide/car-report): HMG-API maps your car from its own software on the spot,
 and the report is everything needed to add it. You can also try that map yourself
 (Settings → Hook map → "Map this car from its files").
 
