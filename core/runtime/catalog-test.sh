@@ -283,23 +283,23 @@ has "... said why" "dropped the staged helper 1.2.0: HMG-API's maintainers withd
 rm "$CAT/withdrawn.json"; pkg helper 1.1.0; listing; eng catalog --refresh
 rm "$D/settings/allow/auto_stage_updates"
 
-# ---- HMG-API's own release
+# ---- HMG-API's own release (8.0.0: newer than any version this engine will carry; the 9.0.0 draft must be skipped)
 cat > "$W/api.github.com/repos/Open-HMG/HMG-API/releases_per_page=15" <<'J'
 [{"tag_name": "v9.0.0", "draft": true, "prerelease": false, "assets": []},
- {"tag_name": "v1.1.0", "draft": false, "prerelease": false, "html_url": "https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0", "body": "What's new in 1.1.0",
-  "assets": [{"name": "hmgapi-1.1.0-update.zip", "browser_download_url": "https://github.com/Open-HMG/HMG-API/releases/download/v1.1.0/hmgapi-1.1.0-update.zip"},
-             {"name": "SHA256SUMS", "browser_download_url": "https://github.com/Open-HMG/HMG-API/releases/download/v1.1.0/SHA256SUMS"}]},
+ {"tag_name": "v8.0.0", "draft": false, "prerelease": false, "html_url": "https://github.com/Open-HMG/HMG-API/releases/tag/v8.0.0", "body": "What's new in 8.0.0",
+  "assets": [{"name": "hmgapi-8.0.0-update.zip", "browser_download_url": "https://github.com/Open-HMG/HMG-API/releases/download/v8.0.0/hmgapi-8.0.0-update.zip"},
+             {"name": "SHA256SUMS", "browser_download_url": "https://github.com/Open-HMG/HMG-API/releases/download/v8.0.0/SHA256SUMS"}]},
  {"tag_name": "v1.0.2", "draft": false, "prerelease": false, "assets": []}]
 J
-mkdir -p $W/github.com/Open-HMG/HMG-API/releases/download/v1.1.0
-echo "not a release" > $W/github.com/Open-HMG/HMG-API/releases/download/v1.1.0/hmgapi-1.1.0-update.zip
-printf '%s  hmgapi-1.1.0-update.zip\n' "$(printf '%064d' 0)" > $W/github.com/Open-HMG/HMG-API/releases/download/v1.1.0/SHA256SUMS
+mkdir -p $W/github.com/Open-HMG/HMG-API/releases/download/v8.0.0
+echo "not a release" > $W/github.com/Open-HMG/HMG-API/releases/download/v8.0.0/hmgapi-8.0.0-update.zip
+printf '%s  hmgapi-8.0.0-update.zip\n' "$(printf '%064d' 0)" > $W/github.com/Open-HMG/HMG-API/releases/download/v8.0.0/SHA256SUMS
 eng updates --refresh
-check "HMG-API's newer release offered (not the draft)" 1.1.0 "$(j 'd["hmgapi"]["version"]')"
+check "HMG-API's newer release offered (not the draft)" 8.0.0 "$(j 'd["hmgapi"]["version"]')"
 check "... counted" 1 "$(j 'd["count"]')"
-check "... with its release notes, for the app" "What's new in 1.1.0" "$(j 'd["hmgapi"]["notes"]')"
+check "... with its release notes, for the app" "What's new in 8.0.0" "$(j 'd["hmgapi"]["notes"]')"
 eng update hmgapi
-has "a release that isn't its SHA256SUMS: refused" "refused HMG-API 1.1.0: the download's SHA-256 is" "$out"
+has "a release that isn't its SHA256SUMS: refused" "refused HMG-API 8.0.0: the download's SHA-256 is" "$out"
 echo '[{"tag_name": "v1.0.2", "draft": false, "prerelease": false, "assets": []}]' > "$W/api.github.com/repos/Open-HMG/HMG-API/releases_per_page=15"
 eng updates --refresh
 check "only older releases: nothing offered" None "$(j 'd.get("hmgapi")')"
