@@ -8,8 +8,11 @@
 #   HMGAPI/UNINSTALL          uninstall instead (HMGAPI/UNINSTALL-PURGE: also /data/hmgapi)
 # Copies its log to HMGAPI/install.log, shows the result, and restarts the unit.
 # Toolbox and mksh only: the unit has no busybox. ROOT and HMGAPI_USB_DIRS: off-car tests.
-export PATH=/sbin:/vendor/bin:/system/sbin:/system/bin:/system/xbin${PATH:+:$PATH}
-export LD_LIBRARY_PATH=/vendor/lib:/system/lib
+# ROOT is an off-car test tree: keep its tool stand-ins ahead of the host tools.
+if [ -z "${ROOT:-}" ]; then
+    export PATH=/sbin:/vendor/bin:/system/sbin:/system/bin:/system/xbin${PATH:+:$PATH}
+    export LD_LIBRARY_PATH=/vendor/lib:/system/lib
+fi
 umask 077
 ROOT=${ROOT:-}
 STAGE=$ROOT/data/local/tmp/hmgapi-usb
@@ -55,17 +58,32 @@ fi
 # stick file back, uncomment this line and the one in install/nemesis/scripts/postinstall.sh
 #[ -f "$U/HMGAPI/FORCE" ] && export HMGAPI_FORCE=1
 if [ -f "$U/HMGAPI/UNINSTALL" ] || [ -f "$U/HMGAPI/UNINSTALL-PURGE" ]; then
-    if [ ! -f "$ROOT/data/hmgapi/uninstall.sh" ]; then
+    UNINSTALL=$ROOT/data/hmgapi/uninstall.sh
+    P=$U/HMGAPI/install/payload
+    # A failed install (#477) can leave binaries without an on-unit uninstaller.
+    # Prefer the stick's current recovery code for both full and partial installs.
+    if [ -f "$ROOT/data/hmgapi/installed.txt" ] || [ -e "$ROOT/system/bin/hmgapid" ] \
+        || [ -e "$ROOT/system/bin/lpatch" ] || [ -e "$ROOT/system/bin/app_process.hmgapi-stock" ]; then
+        if [ -f "$P/uninstall.sh" ] && [ -f "$P/lib.sh" ] && [ -s "$P/stock.txt" ]; then
+            rm -r "$STAGE" 2>/dev/null
+            mkdir -p "${STAGE%/*}" && cp -r "$P" "$STAGE" || { toast "HMG-API: can't copy the recovery payload. Nothing was changed."; finish 1; }
+            UNINSTALL=$STAGE/uninstall.sh
+        elif [ ! -f "$UNINSTALL" ]; then
+            toast "HMG-API files remain, but the recovery payload is missing. Copy the complete HMG-API download to this stick. Nothing was changed."
+            finish 1
+        fi
+    fi
+    if [ ! -f "$UNINSTALL" ]; then
         toast "HMG-API isn't installed. Nothing was changed."
         finish 1
     fi
     toast "HMG-API: uninstalling..."
     PURGE=
     [ -f "$U/HMGAPI/UNINSTALL-PURGE" ] && PURGE=--purge
-    sh "$ROOT/data/hmgapi/uninstall.sh" $PURGE > "$STAGE.log" 2>&1
+    sh "$UNINSTALL" $PURGE > "$STAGE.log" 2>&1
     rc=$?
     cp "$STAGE.log" "$U/HMGAPI/install.log" 2>/dev/null
-    rm -f "$STAGE.log"
+    rm -rf "$STAGE"; rm -f "$STAGE.log"
     if [ $rc = 0 ]; then toast "HMG-API uninstalled, restarting."
     elif grep -q "isn't a known stock build" "$U/HMGAPI/install.log" 2>/dev/null; then toast "$UNKNOWN_TOAST"
     else toast "HMG-API uninstall failed: see HMGAPI/install.log on the stick."; fi

@@ -266,6 +266,55 @@ check "uninstalled, then a firmware update: the stale backup found, reset" "engi
 check "... new backup" "$(md5sum < $T/newfw)" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
 unset HMGAPI_TEST_ENGINE
 
+# Keep the factory-reset and corrupt-backup regressions without LivePatch.
+STK=$(md5sum < $T/newfw)
+WRAPPERS="$(md5sum < $P/app_process | cut -c1-32)"
+w5() { cp $P/app_process $T/w5; printf 'rc.5 /system/bin/app_process.hmgapi-stock\n' >> $T/w5; }
+chain() {
+    local f=$R/system/bin/app_process n=0
+    while [ $n -lt 8 ]; do
+        [ -f "$f" ] || { echo "nothing: $f is gone"; return; }
+        if grep -q '^# NEMESIS LivePatch' "$f"; then f=$R/system/bin/app_process.real
+        elif case " $WRAPPERS " in *" $(md5sum < "$f" | cut -c1-32) "*) true ;; *) false ;; esac; then f=$R/system/bin/app_process.hmgapi-stock
+        else md5sum < "$f"; return; fi
+        n=$((n + 1))
+    done
+    echo "nothing: a loop"
+}
+# (j) a factory reset wipes /data (HMG-API's backups included) while HMG-API stays on /system, no
+# NEMESIS. Reinstalling the same version: the backup comes from the stock copy, not the wrapper
+rm -f $R/system/bin/app_process.real; cp $T/newfw $R/system/bin/app_process; rm -rf $R/data/hmgapi
+run $P/install.sh $P; rm -rf $R/data/hmgapi
+run $P/install.sh $P
+has "/data wiped, same version reinstalled: finishes" "installed. Restart the head unit" "$out"
+check "... the backup is stock, not the wrapper" "$STK" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
+run $R/data/hmgapi/uninstall.sh
+has "... and the uninstall finishes" "HMG-API uninstalled" "$out"
+check "... giving stock back" "$STK" "$(md5sum < $R/system/bin/app_process)"
+# (k) the same with an older wrapper on /system: an update, not an unknown stock build; forced the same
+for force in 0 1; do
+    cp $T/newfw $R/system/bin/app_process; rm -f $R/system/bin/app_process.hmgapi-stock; rm -rf $R/data/hmgapi
+    run $P/install.sh $P; w5; cp $T/w5 $R/system/bin/app_process; rm -rf $R/data/hmgapi
+    HMGAPI_FORCE=$force run $P/install.sh $P
+    has "/data wiped, older wrapper (FORCE=$force): an update" "HMG-API's wrapper is in place" "$out"
+    check "... the stock copy kept as stock" "$STK" "$(md5sum < $R/system/bin/app_process.hmgapi-stock)"
+    check "... the backup is stock" "$STK" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
+    check "... the zygote start ends at stock" "$STK" "$(chain)"
+done
+# (l) a backup an older install took from the wrapper after a wipe: taken again from the stock copy
+cp $P/app_process $R/data/hmgapi/stock/system/bin/app_process
+run $P/install.sh $P
+has "backup that is a wrapper: taken again" "an HMG-API wrapper, not stock" "$out"
+check "... now stock" "$STK" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
+# (m) a stock copy that is itself a wrapper: refused even when forced, nothing changed
+w5; cp $T/w5 $R/system/bin/app_process.hmgapi-stock
+B4=$(tree)
+HMGAPI_FORCE=1 run $P/install.sh $P
+has "stock copy that is a wrapper: refused even forced" "is itself an HMG-API wrapper, so nothing was changed" "$out"
+check "... /system unchanged" "$B4" "$(tree)"
+cp $T/newfw $R/system/bin/app_process.hmgapi-stock; run $R/data/hmgapi/uninstall.sh
+rm -f $R/system/bin/app_process.real $R/system/bin/app_process.hmgapi-stock; cp $T/newfw $R/system/bin/app_process; rm -rf $R/data/hmgapi
+
 # Directory preflight: a destination that cannot take a new file must stop the
 # installer before hmgapid/lpatch go in (#477). Directory permissions simulate
 # read-only mounts without privileged mounts; root skips these checks.

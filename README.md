@@ -73,6 +73,8 @@ hook point, or an idea. Guides are in the [wiki](https://github.com/Open-HMG/HMG
 
 > **Compatibility:** This branch blocks installing or updating HMG-API alongside NEMESIS LivePatch. Both systems modify the zygote and system files; bypassing LivePatch's read-only mounts does not establish safe coexistence. Uninstall remains available to recover existing and incomplete installations ([#477](https://github.com/Open-HMG/HMG-API/issues/477)). NEMESIS versions without LivePatch remain supported.
 >
+> For an incomplete installation, use a complete USB package built from this branch and create `HMGAPI/UNINSTALL` on the stick. It carries its own recovery uninstaller, so installing HMG-API again first is unnecessary. Recovery validates the stock backup and copies its result to `HMGAPI/install.log` on the stick.
+>
 > **Status: [1.1.0](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0).** It was checked with NEMESIS (1.17.1) before the compatibility restriction above: HMG-API is [separating from NEMESIS](https://github.com/Open-HMG/HMG-API/discussions/444). Tested on a US Kia EV6 (260507): the hook runtime,
 > mods, the app, buttons, the side panel, Android Auto turn-by-turn and projection
 > events, the Car Report. CarPlay on HMG-API, the installers on a car without adb, and
