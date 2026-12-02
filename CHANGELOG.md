@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Mods made for 1.x install on 2.x.** 2.x keeps 1.x's mod API, so a mod whose `"hmgapi"`
+  range stops before 2.0 (`"^1.0.0"`, `"<2.0.0"`) installs and loads as on 1.x's newest; the
+  plan notes it. A range that leaves out newer 1.x releases too (`"~1.1.0"`) still doesn't.
+
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
 - **A failed apply is rolled back at once.** When a rename, a dexopt, a remount or a copy
