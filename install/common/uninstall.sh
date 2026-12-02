@@ -16,8 +16,16 @@ ROOT=${ROOT:-}
 D=$ROOT/data/hmgapi
 LOG=$D/install.log
 remount() {
-    [ -n "$ROOT" ] && return 0
-    if [ -x /system/xbin/nemesis ] && nemesis remount "$1" >/dev/null 2>&1; then return 0; fi
+    [ -n "$ROOT" ] && [ "$HMGAPI_TEST_REMOUNT" != 1 ] && return 0
+    # Recovery only: take down LivePatch's read-only farms to remove HMG-API.
+    # Installing alongside LivePatch is refused, regardless of remount support.
+    if [ -x "$ROOT/system/xbin/nemesis" ]; then
+        if [ "$1" = rw ]; then
+            "$ROOT/system/xbin/nemesis" remount rw --bypass-livepatch >/dev/null 2>&1 && return 0
+        fi
+        "$ROOT/system/xbin/nemesis" remount "$1" >/dev/null 2>&1 && return 0
+    fi
+    [ -n "$ROOT" ] && return 1
     $ROOT/system/bin/hmgapid remount "$1" >/dev/null 2>&1 && return 0
     mount -o remount,"$1" /system >/dev/null 2>&1   # works in the DSP OTA's process (USB uninstall)
 }

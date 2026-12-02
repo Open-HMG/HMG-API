@@ -76,6 +76,14 @@ backup() {
 capcheck
 log "HMG-API $VERSION install $(date)"
 
+# LivePatch and HMG-API both own the zygote and patched system files. A writable
+# LivePatch farm does not make coexistence safe (#477). Also catch an older
+# HMG-API that overwrote NEMESIS's script but left the binary it runs in .real.
+# Refuse updates too, even with FORCE; uninstall remains available for recovery.
+if nemesis_livepatch || { [ -x "$ROOT/system/xbin/nemesis" ] && [ -e "$ROOT/system/bin/app_process.real" ]; }; then
+    fail "NEMESIS LivePatch and HMG-API cannot safely run together. Installation and updates are blocked; nothing on /system was changed. To remove an existing or incomplete HMG-API installation, use the uninstall option. See https://github.com/Open-HMG/HMG-API/issues/477"
+fi
+
 # the payload is whole
 while read m f; do
     [ -n "$f" ] || continue
@@ -257,6 +265,16 @@ backup /system/etc/qb_runtime.sh
 
 remount rw || fail "can't remount /system rw (needs NEMESIS or a running hmgapid)"
 REMOUNTED=1
+# Check every destination before putting any runtime files on /system. A
+# successful remount alone does not prove that each directory accepts writes.
+for d in /system/bin /system/lib /system/framework /system/etc; do
+    t=$ROOT$d/.hmgapi-write-test-$$
+    if (set -C; : > "$t") 2>/dev/null; then
+        rm -f "$t" || fail "can't remove the write check in $d; no runtime files were installed"
+    else
+        fail "can't write $d; no runtime files were installed on /system. See https://github.com/Open-HMG/HMG-API/issues/477"
+    fi
+done
 put hmgapid /system/bin/hmgapid 755 shell
 put lpatch /system/bin/lpatch 755 shell
 put libhmgapi_hook.so /system/lib/libhmgapi_hook.so 644 root
