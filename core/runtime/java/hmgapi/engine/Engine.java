@@ -1278,11 +1278,6 @@ public final class Engine {
                 return t.path + ": " + ch.mod.id + ": mode " + ms + " (only plain modes like 644 or 755: no setuid, setgid or sticky bits)";
             }
         }
-        // a binary written without its mode doesn't run, and an uninstall putting back a stock one that
-        // doesn't run can keep the unit from booting: say it, every time
-        if ((t.path.startsWith("/system/bin/") || t.path.startsWith("/system/xbin/")) && modeOf(t) == null && !t.changes.isEmpty()) {
-            return t.path + ": " + t.changes.get(0).mod.id + ": a change in /system/bin or /system/xbin needs a \"mode\" (\"755\" for a program)";
-        }
         if (t.path.equals("/system/build.prop")) {
             for (Ch ch : t.changes) {
                 if (!"props".equals(ch.type)) {
@@ -1408,6 +1403,12 @@ public final class Engine {
                     return;
                 }
             }
+        }
+        // a file with a stock copy keeps that copy's mode, owner and label (targetMeta); a new one in
+        // /system/bin or /system/xbin would get 644 and not run, so its mod has to say the mode
+        if ("absent".equals(t.stock) && (t.path.startsWith("/system/bin/") || t.path.startsWith("/system/xbin/")) && modeOf(t) == null) {
+            problems.add(t.path + ": " + t.changes.get(0).mod.id + ": a new file in /system/bin or /system/xbin needs a \"mode\" (\"755\" for a program)");
+            return;
         }
         // what may be combined
         List<Ch> excl = new ArrayList<Ch>();
@@ -1914,7 +1915,7 @@ public final class Engine {
                 }
             }
 
-            held = hold(changed, j);
+            hold(changed, j, held);
             remount("rw");
             rw = true;
             for (Target t : changed) swap(t);
@@ -2032,12 +2033,19 @@ public final class Engine {
             rm(stageDir);
             throw failure;
         } finally {
-            if (rw) remount("ro");
-            if (!keepHeld && !held.isEmpty()) {
-                List<Object> still = new ArrayList<Object>(release(held));
-                if (journalFile.exists()) {   // a trial waiting: what recover would still turn on
-                    j.put("held", still);
-                    write(journalFile, Json.write(j));
+            try {
+                if (rw) remount("ro");
+            } finally {   // held apps start again even if that throws
+                if (!keepHeld && !held.isEmpty()) {
+                    List<Object> still = new ArrayList<Object>(release(held));
+                    if (journalFile.exists()) {   // a trial waiting: what recover would still turn on
+                        j.put("held", still);
+                        try {
+                            write(journalFile, Json.write(j));
+                        } catch (Exception x) {
+                            out.add("WARNING: couldn't update the journal's held apps: " + x);
+                        }
+                    }
                 }
             }
         }
@@ -2253,12 +2261,13 @@ public final class Engine {
      * list goes into the journal and state/held.txt first: a power cut or a killed engine
      * before release leaves it for recover and boot.sh. Never Android itself, a persistent
      * app (Android starts those on its own; off, it may not come up at all), OTAClient, or an
-     * app that was off already (it stays off).
+     * app that was off already (it stays off). Each app goes into the caller's held set before
+     * its pm disable, so one that stopped is started again even if a later one throws; one
+     * whose disable failed is dropped from it (it kept running, as before this change).
      */
-    Set<String> hold(List<Target> changed, Map<String, Object> j) throws Exception {
-        Set<String> held = new LinkedHashSet<String>();
+    void hold(List<Target> changed, Map<String, Object> j, Set<String> held) throws Exception {
         String pm = pm();
-        if (pm == null || !"1".equals(getprop("sys.boot_completed"))) return held;
+        if (pm == null || !"1".equals(getprop("sys.boot_completed"))) return;
         Map<String, String> pkgs = new LinkedHashMap<String, String>();
         for (String l : exec(pm, "list", "packages", "-f").text.split("\n")) {
             l = l.trim();
@@ -2268,6 +2277,7 @@ public final class Engine {
         Set<String> off = new LinkedHashSet<String>();
         for (String l : exec(pm, "list", "packages", "-d").text.split("\n")) if (l.trim().startsWith("package:")) off.add(l.trim().substring(8));
         Map<String, Long> flags = packageFlags();
+        Set<String> want = new LinkedHashSet<String>();
         for (Target t : changed) {
             String pkg = pkgs.get(t.path);
             if (pkg == null || off.contains(pkg)) continue;
@@ -2277,32 +2287,62 @@ public final class Engine {
             if (why == null && flags.get(pkg) == null) why = "not in packages.xml, so it can't be told whether it's persistent";
             if (why == null && (flags.get(pkg) & FLAG_PERSISTENT) != 0) why = "persistent";
             if (why != null) out.add("note     " + pkg + " keeps running while " + t.path + " changes (" + why + ")");
-            else held.add(pkg);
+            else want.add(pkg);
         }
-        if (held.isEmpty()) return held;
-        j.put("held", new ArrayList<Object>(held));
+        if (want.isEmpty()) return;
+        // written down before any is stopped: a power cut from here on leaves them for recover and boot.sh
+        j.put("held", new ArrayList<Object>(want));
         write(journalFile, Json.write(j));
         Set<String> all = readHeld();
-        all.addAll(held);
+        all.addAll(want);
         writeHeld(all);
-        for (String pkg : held) exec(pm, "disable", pkg);
-        out.add("stopped  " + held + " while their files change");
-        return held;
+        Set<String> failed = new LinkedHashSet<String>();
+        for (String pkg : want) {
+            held.add(pkg);   // before the call: if it throws, the finally still starts this one again
+            testFail("disable", pkg);
+            Run r = exec(pm, "disable", pkg);
+            if (r.code != 0 || !r.text.contains("new state")) {
+                held.remove(pkg);
+                failed.add(pkg);
+                out.add("WARNING: couldn't stop " + pkg + " (" + r.text.trim() + "); it keeps running while its files change");
+            }
+        }
+        if (!failed.isEmpty()) {   // never stopped: nothing to start again later
+            j.put("held", new ArrayList<Object>(held));
+            write(journalFile, Json.write(j));
+            all = readHeld();
+            all.removeAll(failed);
+            writeHeld(all);
+        }
+        if (!held.isEmpty()) out.add("stopped  " + held + " while their files change");
     }
 
-    /** Starts held apps again (pm enable). Returns those it couldn't; they stay in held.txt for the next try. */
-    List<String> release(Set<String> held) throws Exception {
+    /**
+     * Starts held apps again (pm enable). Returns those it couldn't; they stay in held.txt for the
+     * next try. Never throws: it runs from apply's finally, where an exception would hide the
+     * apply's own result and skip the apps after it.
+     */
+    List<String> release(Set<String> held) {
         List<String> left = new ArrayList<String>();
         String pm = pm();
         Set<String> done = new LinkedHashSet<String>();
         for (String pkg : held) {
-            Run r = pm == null ? null : exec(pm, "enable", pkg);
-            if (r != null && r.code == 0 && r.text.contains("new state")) done.add(pkg);
-            else left.add(pkg);
+            try {
+                testFail("enable", pkg);
+                Run r = pm == null ? null : exec(pm, "enable", pkg);
+                if (r != null && r.code == 0 && r.text.contains("new state")) done.add(pkg);
+                else left.add(pkg);
+            } catch (Exception x) {
+                left.add(pkg);
+            }
         }
-        Set<String> all = readHeld();
-        all.removeAll(done);
-        writeHeld(all);
+        try {
+            Set<String> all = readHeld();
+            all.removeAll(done);
+            writeHeld(all);
+        } catch (Exception x) {
+            out.add("WARNING: couldn't update state/held.txt: " + x);
+        }
         if (!done.isEmpty()) out.add("started  " + done + " again");
         if (!left.isEmpty()) out.add("WARNING: couldn't start " + left + " again; the next start tries again (state/held.txt)");
         return left;

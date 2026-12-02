@@ -440,9 +440,8 @@ check "... the feature file written once, no .tmp left" "android.hardware.wifi.x
 rm -rf $R/data/hmgapi/mods/* $R/data/hmgapi/state $R/data/hmgapi/stock
 check "app stock before" "$STOCK_APK $STOCK_ODEX" "$(md5 $R/system/app/Test.apk) $(md5 $R/system/app/Test.odex)"
 mkdir -p $R/system/bin $R/system/framework $R/data/system
-mode() { python3 -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o7777)[2:])' "$1"; }
-own() { m=$(mode $R$1); o=$(grep "^$1 " $R/meta.txt 2>/dev/null | sed "s#^$1 ##"); echo "$m ${o:-0 0 -}"; }
-for f in lib/a.so lib/z.so bin/netd framework/framework-res.apk app/Pers.apk app/Off.apk; do
+. core/runtime/test-meta.sh
+for f in lib/a.so lib/z.so bin/netd framework/framework-res.apk app/Pers.apk app/Off.apk app/Two.apk; do
     head -c 4096 /dev/urandom > $R/system/$f; head -c 4096 /dev/urandom > $T/m/$(basename $f).new
 done
 chmod 640 $R/system/lib/a.so; chmod 644 $R/system/lib/z.so; chmod 755 $R/system/bin/netd
@@ -450,25 +449,27 @@ printf '%s\n' "/system/lib/a.so 1000 1000 u:object_r:system_file:s0" "/system/bi
 cp -p $R/meta.txt $T/meta.stock
 OWN_A=$(own /system/lib/a.so); OWN_Z=$(own /system/lib/z.so); OWN_N=$(own /system/bin/netd)
 check "stock modes and owners set up" "640 1000 1000 u:object_r:system_file:s0|644 0 0 -|755 0 2000 u:object_r:netd_exec:s0" "$OWN_A|$OWN_Z|$OWN_N"
-sums() { for f in lib/a.so lib/z.so bin/netd app/Test.apk app/Test.odex framework/framework-res.apk app/Pers.apk app/Off.apk; do md5 $R/system/$f; done | tr '\n' ' '; }
+sums() { for f in lib/a.so lib/z.so bin/netd app/Test.apk app/Test.odex framework/framework-res.apk app/Pers.apk app/Off.apk app/Two.apk; do md5 $R/system/$f; done | tr '\n' ' '; }
 STOCK_ALL=$(sums)
-# a package manager: Test.apk's app runs, Off.apk's is off already, Pers.apk's is persistent, framework-res is android
+# a package manager: Test.apk's and Two.apk's apps run (PM_REFUSE names one it won't stop), Off.apk's is off already, Pers.apk's is persistent, framework-res is android
 cat > $T/pm <<EOF
 #!/bin/sh
 echo "\$*" >> $T/pm.calls
 case "\$1 \$2" in
     "list packages") if [ "\$3" = -f ]; then cat $T/pm.pkgs; else sed 's/^/package:/' $T/pm.off; fi ;;
-    "disable "*) echo "\$2" >> $T/pm.off; echo "Package \$2 new state: disabled" ;;
+    "disable "*) if [ "\$2" = "\$PM_REFUSE" ]; then echo "Error: refused"; exit 1; fi
+                 echo "\$2" >> $T/pm.off; echo "Package \$2 new state: disabled" ;;
     "enable "*) grep -vx "\$2" $T/pm.off > $T/pm.off.n || true; mv $T/pm.off.n $T/pm.off; echo "Package \$2 new state: enabled" ;;
 esac
 EOF
 chmod +x $T/pm
-printf 'package:%s\n' /system/app/Test.apk=com.test.app /system/app/Off.apk=com.test.off /system/app/Pers.apk=com.test.pers \
+printf 'package:%s\n' /system/app/Test.apk=com.test.app /system/app/Two.apk=com.test.two /system/app/Off.apk=com.test.off /system/app/Pers.apk=com.test.pers \
     /system/framework/framework-res.apk=android > $T/pm.pkgs
 cat > $R/data/system/packages.xml <<'X'
 <packages>
 <package name="android" codePath="/system/framework/framework-res.apk" nativeLibraryPath="/data/app-lib/framework-res" flags="573005" ft="1" version="19" sharedUserId="1000">
 <package name="com.test.app" codePath="/system/app/Test.apk" nativeLibraryPath="/data/app-lib/Test" flags="572997" ft="1" version="1" userId="10010">
+<package name="com.test.two" codePath="/system/app/Two.apk" flags="572997" ft="1" version="1" userId="10013">
 <package name="com.test.off" codePath="/system/app/Off.apk" flags="572997" ft="1" version="1" userId="10011">
 <package name="com.test.pers" codePath="/system/app/Pers.apk" flags="573005" ft="1" version="1" userId="10012">
 <updated-package name="com.test.app" codePath="/system/app/Test.apk" flags="8" ft="1" version="1" />
@@ -487,7 +488,8 @@ mod rb 1.0.0 '' '
   {"type": "app", "path": "/system/app/Test.apk", "delta": "Test.lpd"},
   {"type": "add", "path": "/system/framework/framework-res.apk", "src": "framework-res.apk.new", "stock": "any"},
   {"type": "add", "path": "/system/app/Pers.apk", "src": "Pers.apk.new", "stock": "any"},
-  {"type": "add", "path": "/system/app/Off.apk", "src": "Off.apk.new", "stock": "any"}'
+  {"type": "add", "path": "/system/app/Off.apk", "src": "Off.apk.new", "stock": "any"},
+  {"type": "add", "path": "/system/app/Two.apk", "src": "Two.apk.new", "stock": "any"}'
 cp $T/m/*.new $T/m/Test.lpd $R/data/hmgapi/mods/rb/
 J=$R/data/hmgapi/state/journal.json; HELD=$R/data/hmgapi/state/held.txt
 left() { find $R/system -name '*.hmgapi-new' | tr '\n' ' '; }
@@ -495,7 +497,7 @@ allstock() {   # allstock <what>: every file, mode, owner and label as before, n
     check "$1: every file as it was" "$STOCK_ALL" "$(sums)"
     check "$1: modes, owners, labels as they were" "$OWN_A|$OWN_Z|$OWN_N" "$(own /system/lib/a.so)|$(own /system/lib/z.so)|$(own /system/bin/netd)"
     check "$1: no journal, no prev/, no held list, no temp files" "no no no " "$([ -f $J ] && echo yes || echo no) $([ -d $R/data/hmgapi/state/prev ] && echo yes || echo no) $([ -f $HELD ] && echo yes || echo no) $(left)"
-    check "$1: the app it held started again; the one off before still off" "com.test.off" "$(cat $T/pm.off)"
+    check "$1: the apps it held started again; the one off before still off" "com.test.off" "$(cat $T/pm.off)"
 }
 
 engf "swap:/system/lib/z.so" apply
@@ -530,24 +532,56 @@ check "remount rw failing: the apply fails" 1 $rc
 allstock "remount failure"
 hasnt "... nothing had changed, so nothing rolled back" "rolled back /system" "$out"
 
+# pm throwing at the second app it stops: the first, off already, is still started again
+pmreset
+engf "disable:com.test.two" apply
+check "pm failing at the second app: the apply fails" 1 $rc
+has "... saying why" "apply failed: java.io.IOException: test: disable fails at com.test.two" "$out"
+allstock "pm failing mid-hold"
+has "... the first app stopped, then started again" "disable com.test.app|enable com.test.app|" "$(grep -v '^list' $T/pm.calls | tr '\n' '|')"
+
+# pm refusing to stop an app: it keeps running (as before), isn't listed as held, isn't started "again"
+pmreset
+PM_REFUSE=com.test.two; export PM_REFUSE
+engf "swap:/system/lib/z.so" apply
+unset PM_REFUSE
+check "pm refusing one app (then a swap failing): the apply fails" 1 $rc
+has "... the refusal said" "WARNING: couldn't stop com.test.two (Error: refused); it keeps running while its files change" "$out"
+has "... only the app that stopped listed" "stopped  [com.test.app] while their files change" "$out"
+hasnt "... nor started again" "enable com.test.two" "$(cat $T/pm.calls)"
+allstock "pm refusing an app"
+
+# pm failing as an app starts again: the apply's own failure is what's said, the other app starts,
+# the one that didn't stays in held.txt for release-held
+pmreset
+engf "swap:/system/lib/z.so enable:com.test.app" apply
+check "pm failing at release: the apply fails" 1 $rc
+has "... with its own reason" "apply failed: java.io.IOException: test: swap fails at /system/lib/z.so" "$out"
+has "... rolled back" "rolled back: every file is as it was before this apply" "$out"
+has "... the other app started" "started  [com.test.two] again" "$out"
+check "... the one that didn't: in held.txt, still off" "com.test.app|com.test.app com.test.off" "$(cat $HELD)|$(sort $T/pm.off | tr '\n' ' ' | sed 's/ $//')"
+eng release-held
+check "... release-held starts it" 0 $rc
+allstock "pm failing at release, then release-held"
+
 # a power cut (or a killed engine) in the middle: a.so new, z.so stock, the app off
 pmreset
 engf "halt:/system/lib/z.so" apply
 check "cut off mid-swap: the journal stays" yes "$([ -f $J ] && echo yes)"
 check "... a.so new, z.so stock" "$(md5 $T/m/a.so.new) $(md5 $R/data/hmgapi/state/prev/_system_lib_z.so)" "$(md5 $R/system/lib/a.so) $(md5 $R/system/lib/z.so)"
-check "... the held app journaled before it was stopped, and still off" "com.test.app|com.test.app" "$(cat $HELD)|$(python3 -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["held"]))' $J)"
+check "... the held apps journaled before they were stopped, and still off" "com.test.app com.test.two|com.test.app com.test.two" "$(tr '\n' ' ' < $HELD | sed 's/ $//')|$(python3 -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["held"]))' $J)"
 has "... (off in the package manager)" "com.test.app" "$(cat $T/pm.off)"
 eng plan
 check "... other commands wait for recover" 1 $rc
 eng status
-has "... status names the held app" "held     [com.test.app]" "$out"
+has "... status names the held apps" "held     [com.test.app, com.test.two]" "$out"
 export HMGAPI_PROPS=""   # recover at boot runs before Android is up
 eng recover
 check "recover before Android is up" 0 $rc
 has "... rolled back" "unfinished apply rolled back" "$out"
 check "... files, modes, owners back" "$STOCK_ALL|$OWN_A|$OWN_Z|$OWN_N" "$(sums)|$(own /system/lib/a.so)|$(own /system/lib/z.so)|$(own /system/bin/netd)"
 has "... the app left for boot.sh" "start again once Android is up (boot.sh: engine release-held)" "$out"
-check "... still in held.txt" "com.test.app" "$(cat $HELD)"
+check "... still in held.txt" "com.test.app com.test.two" "$(tr '\n' ' ' < $HELD | sed 's/ $//')"
 eng release-held
 check "release-held with Android not up: waits" 1 $rc
 export HMGAPI_PROPS="sys.boot_completed=1"

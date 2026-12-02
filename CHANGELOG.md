@@ -17,12 +17,13 @@
   and `state/held.txt` before any is stopped; `engine recover` starts them again, and at boot,
   once Android is up, `engine release-held` does (only with no unfinished apply left, so they
   never run on half-changed files). Android itself (`framework-res.apk`), persistent apps
-  (`packages.xml`), OTAClient and apps that were off already are never stopped.
+  (`packages.xml`), OTAClient and apps that were off already are never stopped; an app
+  `pm` won't stop keeps running, as before.
 - **File modes, owners and SELinux labels are kept.** Every file was written, restored and
   rolled back as 644 root:root, whatever it was: uninstalling a mod that patched a binary in
   `/system/bin` put the stock one back unable to run. Each file's own mode, owner and label
   are now read before HMG-API first writes it and put back on restore and rollback; a change
-  with no `"mode"` keeps them. A change under `/system/bin` or `/system/xbin` with no `"mode"`
+  with no `"mode"` keeps them. A new file under `/system/bin` or `/system/xbin` with no `"mode"`
   is refused. Files recorded by an earlier HMG-API get Android's defaults on restore (755
   root:shell in `/system/bin` and `/system/xbin`, 644 root:root elsewhere).
   Tested off-car only.
