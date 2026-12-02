@@ -20,6 +20,8 @@ install_lock() {
     [ -z "$ROOT" ] || mkdir -p "$ROOT/dev"
     if ! mkdir "$INSTALL_LOCK" 2>/dev/null; then
         p=$(cat "$INSTALL_LOCK/pid" 2>/dev/null)
+        # no pid yet: its holder may be between its mkdir and writing the pid; read it again
+        [ -n "$p" ] || { sleep 1; p=$(cat "$INSTALL_LOCK/pid" 2>/dev/null); }
         if [ -n "$p" ] && [ "$p" != $$ ] && grep -q -e install.sh -e troubleShooter "/proc/$p/cmdline" 2>/dev/null; then
             log "FAIL: another HMG-API install or uninstall is running (pid $p). Nothing was changed: wait for it to finish."
             exit 1

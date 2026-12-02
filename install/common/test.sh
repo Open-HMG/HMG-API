@@ -128,9 +128,19 @@ else
     echo "skip  install_lock: another install running (no /proc here)"
 fi
 kill $hp 2>/dev/null || true; wait $hp 2>/dev/null || true
-echo 999999 > "$L/pid"
+mkdir -p "$L"; echo 999999 > "$L/pid"
 IL "echo got in" > "$T/lock.out" && r=0 || r=$?
 check "install_lock: a holder that's gone (a run cut off): taken over" "0 yes" "$r $(grep -q 'got in' "$T/lock.out" && echo yes)"
+if [ -d /proc/self ]; then
+    # just taken by another run that hasn't written its pid yet: read again, then refused
+    printf 'sleep 5\n' > "$T/install.sh"; $SH "$T/install.sh" & hp=$!
+    rm -rf "$L"; mkdir -p "$L"; (sleep 0.3; echo $hp > "$L/pid") &
+    IL "echo got in" > "$T/lock.out" && r=0 || r=$?
+    check "install_lock: taken a moment ago, no pid yet: read again, refused" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+    kill $hp 2>/dev/null || true; wait 2>/dev/null || true
+else
+    echo "skip  install_lock: taken a moment ago (no /proc here)"
+fi
 mkdir -p "$L"; echo $$ > "$L/pid"
 IL "echo got in" > "$T/lock.out" && r=0 || r=$?
 check "install_lock: its pid now another process (not an installer): taken over" "0" "$r"
