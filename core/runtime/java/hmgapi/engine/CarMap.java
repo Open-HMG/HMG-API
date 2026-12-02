@@ -344,7 +344,6 @@ public final class CarMap {
         }
     }
 
-    @SuppressWarnings("unchecked")
     /** this map, as it is now, failed `engine verify-map` on this unit */
     static boolean checkFailedHere(String root, CarMap m) {
         try {
@@ -358,6 +357,7 @@ public final class CarMap {
         }
     }
 
+    @SuppressWarnings("unchecked")
     static boolean checkedHere(String root, CarMap m) {
         try {
             File f = new File(root + "/data/hmgapi/state/map-check.json");
