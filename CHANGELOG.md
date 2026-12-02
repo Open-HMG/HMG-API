@@ -16,8 +16,9 @@
 
 - **The HMG-API app opens by itself once after an install or update**, so owners see its
   status (hooks on or off and why, the map, the Car Report) without the tile, NEMESIS or adb.
-  It waits for Android, for the app's own install and, on a car that gives a gear reading,
-  for P; given up after an hour and tried again at the next start.
+  It waits for Android, for the app's own install and for an explicit "in P" (HMG-API's vehicle
+  service, else the car's own system service, so cars with no map too); no reading is never
+  taken for P. Given up after an hour and tried again at the next start.
 
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).

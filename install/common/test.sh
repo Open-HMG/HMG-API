@@ -169,11 +169,21 @@ OB() {
 }
 opened() { [ -f "$T/opened" ] && wc -l < "$T/opened" | tr -d ' ' || echo 0; }
 echo 1 > "$T/boot_completed"; rm -f "$T/gear"
-: > "$D/state/open-once"; OB
-check "open-once: Android up, no gear reading: the app opens" "1" "$(opened)"
+: > "$D/state/open-once"; OB 10
+check "open-once: Android up, no gear reading at all: not opened (never taken for P)" "0 yes" "$(opened) $([ -f "$D/state/open-once" ] && echo yes || echo no)"
+# the car's own system service (lib.sh stock_gear_park, #489) when the vehicle service gives nothing
+cp "$D/lib.sh" "$T/lib.keep" 2>/dev/null || true
+printf 'stock_gear_park() { cat %s/stockgear 2>/dev/null; }\n' "$T" > "$D/lib.sh"
+echo 0 > "$T/stockgear"; OB 10
+check "open-once: no vehicle reading, the car's service says not in P: not opened" "0" "$(opened)"
+echo 1 > "$T/stockgear"; OB
+check "open-once: no vehicle reading, the car's service says P: opened" "1" "$(opened)"
 check "... once: the flag is gone" "no" "$([ -f "$D/state/open-once" ] && echo yes || echo no)"
 OB
 check "... and not at the next start" "0" "$(opened)"
+: > "$D/state/open-once"; echo "gear.park 0" > "$T/gear"; echo 1 > "$T/stockgear"; OB 10
+check "open-once: the vehicle service says not in P: not opened, whatever the other says" "0" "$(opened)"
+rm -f "$T/stockgear" "$D/lib.sh" "$D/state/open-once"; [ -f "$T/lib.keep" ] && mv "$T/lib.keep" "$D/lib.sh"; rm -f "$T/gear"
 : > "$D/state/open-once"; echo "gear.park 0" > "$T/gear"; OB 10
 check "open-once: not in P: not opened" "0" "$(opened)"
 check "... the flag kept for the next start" "yes" "$([ -f "$D/state/open-once" ] && echo yes || echo no)"

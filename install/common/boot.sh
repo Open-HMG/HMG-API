@@ -35,13 +35,19 @@ if [ -d $D/maps ] && [ ! -f $D/settings/allow/no_local_points ]; then (sleep 90;
 # Once after an install or update (install.sh leaves state/open-once): open the HMG-API app
 # so the owner sees its status (hooks on or off and why, the map, the Car Report) with no
 # tile, NEMESIS or adb, since the tile needs the hooks. Waits for Android, for the app's own
-# install (app-pending.sh) and, when the car gives a reading, for P; then the launcher and
-# projection apps get 20 s first. Given up after an hour: tried again at the next start.
+# install (app-pending.sh) and for an explicit "in P": HMG-API's vehicle service, else the car's
+# own system service (lib.sh stock_gear_park, no map needed). No reading is never taken for P.
+# Then the launcher and projection apps get 20 s first. Given up after an hour: tried again at
+# the next start.
 if [ -f $D/state/open-once ]; then (
     step=${HMGAPI_TEST_STEP:-10}; tries=${HMGAPI_TEST_TRIES:-360}; n=0
     while [ $n -lt $tries ]; do
         if [ "$(getprop sys.boot_completed)" = 1 ] && [ ! -f $D/public/HmgApi.apk ]; then
-            case "$($H vehicle gear.park 2>/dev/null)" in "gear.park 0") ;; *) break ;; esac   # no reading: open
+            g=$($H vehicle gear.park 2>/dev/null)
+            [ "$g" = "gear.park 1" ] && break
+            if [ "$g" != "gear.park 0" ] && [ "$(. $D/lib.sh 2>/dev/null; command -v stock_gear_park >/dev/null 2>&1 && stock_gear_park)" = 1 ]; then
+                break   # no reading from the vehicle service; the car's own service says P
+            fi
         fi
         sleep $step; n=$((n + 1))
     done
