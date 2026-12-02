@@ -221,6 +221,8 @@ check "... its record kept, with why" "(['/system/app/Test.apk'], True)" "$(rec 
 eng status
 check "... status: not all as it should be" 4 $rc
 has "... CHANGED, and why" "CHANGED  /system/app/Test.apk [base] stock $STOCK_APK, expected $APK_NOW; left as it is: HMG-API's stock backup" "$out"
+has "... and what the owner can do" "         to fix: copy the stock file (md5 $STOCK_ODEX) to /data/hmgapi/stock/system/app/Test.odex, then run \`engine apply\`" "$out"
+has "... or who to ask" "Open an issue at https://github.com/Open-HMG/HMG-API/issues/new/choose" "$out"
 eng restore
 check "... a second restore: the same" 4 $rc
 check "... and the damaged backup never written" "$APK_NOW" "$(md5 $R/system/app/Test.apk)"
@@ -242,6 +244,7 @@ check "... not rebuilt from it" "$LIB_NOW" "$(md5 $R/system/lib/libtest.so)"
 check "... its record as it was, with why" "(['base'], True)" "$(rec $D/state/files.json 's["files"]["/system/lib/libtest.so"]["mods"], "held" in s["files"]["/system/lib/libtest.so"]')"
 eng status
 has "... status names it" "CHANGED  /system/lib/libtest.so" "$out"
+has "... with what to do" "to fix: copy the stock file (md5 $STOCK_LIB) to /data/hmgapi/stock/system/lib/libtest.so" "$out"
 mkdir -p $R/data/nemesis/backup/pkg; cp $T/lib.stock $R/data/nemesis/backup/pkg/libtest.so
 eng apply
 check "... rebuilt from a NEMESIS copy with the recorded md5" 0 $rc
@@ -263,6 +266,7 @@ rm $R/system/app/Test.apk
 eng apply --force
 check "app's odex backup damaged, no NEMESIS copy: the rest goes on" 0 $rc
 has "... the app left as it is, saying why" "WARNING: /system/app/Test.apk is left as it is: HMG-API's backup of the stock odex is damaged" "$out"
+has "... and what to do" ". To fix: copy the stock file (md5 $STOCK_ODEX) to /data/hmgapi/stock/system/app/Test.odex" "$out"
 check "... not written" absent "$(md5 $R/system/app/Test.apk)"
 eng status
 has "... status names it" "CHANGED  /system/app/Test.apk" "$out"
@@ -279,5 +283,8 @@ PY
 eng restore
 check "an older record, odex shorter than its header says: not written back" 4 $rc
 has "... saying so" "/system/app/Test.apk is left as it is: HMG-API's backup of the stock odex /data/hmgapi/stock/system/app/Test.odex is cut short" "$out"
+has "... no md5 recorded: says which odex" "To fix: copy the stock odex this app came with to /data/hmgapi/stock/system/app/Test.odex" "$out"
+eng status
+has "... status says so too" "to fix: copy the stock odex this app came with" "$out"
 
 exit $fail

@@ -16,7 +16,8 @@
   no `classes.dex` crashed that app at every launch): a NEMESIS copy with that md5 stands in.
   Without one, only that file waits: it's left as it is, and the apply, restore or uninstall
   warns, naming the backup and the md5 it should have; the rest goes on. `engine status` shows
-  it as CHANGED until the stock file is copied there. `engine restore` then ends with code 4, so
+  it as CHANGED, with why and what to do (copy the stock file there and apply, or open an
+  issue), until it's fixed. A damaged backup is never written back, and nothing overrides that. `engine restore` then ends with code 4, so
   an uninstall stops before removing HMG-API and leaves that file's record and backups in place.
 - **Room is checked before an apply** writes anything, on `/system` and `/data`. If `/system`
   filled up anyway, `engine recover` removes the cut-off copy first and, when there's still no

@@ -927,6 +927,7 @@ public final class Engine {
         Set<String> mods = new LinkedHashSet<String>();
         boolean restore;         // no mod wants it any more: back to stock
         String held;             // its stock backup is damaged and no NEMESIS copy fits: left as it is, and why
+        String fix;              // held: what the owner can do about it
     }
 
     final class Plan {
@@ -938,6 +939,7 @@ public final class Engine {
         Map<String, String> rebased = new TreeMap<String, String>();   // path -> live md5: changed outside HMG-API, built on again
         Map<String, String> rebasedFrom = new TreeMap<String, String>();   // path -> what HMG-API had written (merges: checked after build)
         Map<String, String> held = new TreeMap<String, String>();   // path -> why: owned, left as it is (Target.held)
+        Map<String, String> fix = new TreeMap<String, String>();    // path -> what the owner can do (Target.fix)
         boolean force;           // --force: owned files that aren't what HMG-API wrote are written again
 
         @SuppressWarnings("unchecked")
@@ -981,7 +983,8 @@ public final class Engine {
                         + (v.isEmpty() ? "(unset)" : v) + " [" + s.getValue()[1] + "]");
             }
             for (String k : settingsRestore) e.out.add("setting  " + k + " back to stock");
-            for (Map.Entry<String, String> h : held.entrySet()) e.out.add("WARNING: " + h.getKey() + " is left as it is: " + h.getValue());
+            for (Map.Entry<String, String> h : held.entrySet())
+                e.out.add("WARNING: " + h.getKey() + " is left as it is: " + h.getValue() + ". To fix: " + fix.get(h.getKey()));
             String now = currentBinds();
             for (Map.Entry<String, String> b : binds.entrySet()) {
                 String[] w = b.getKey().split(" ");
@@ -1182,6 +1185,7 @@ public final class Engine {
             Target t = it.next();
             if (t.held == null) continue;
             p.held.put(t.path, t.held);
+            p.fix.put(t.path, t.fix);
             it.remove();
         }
         return p;
@@ -1223,9 +1227,9 @@ public final class Engine {
                     + "; using the stock copy NEMESIS kept (" + nem.getParentFile().getName() + "), which has the recorded md5 " + md5);
             return nem;
         }
-        t.held = "HMG-API's stock backup " + b.getPath().substring(root.length()) + " is "
+        hold(t, "HMG-API's stock backup " + b.getPath().substring(root.length()) + " is "
                 + ("absent".equals(have) ? "missing" : "damaged (md5 " + have + ")") + ", not the stock file recorded (md5 " + md5
-                + "), and no NEMESIS copy has it, so it's never written from it. Copy the stock file (md5 " + md5 + ") there, then apply again";
+                + "), and no NEMESIS copy has it, so it's never written from it", b, md5);
         return null;
     }
 
@@ -1237,8 +1241,8 @@ public final class Engine {
     File wholeOdex(Target t, String odex) throws IOException {
         File b = backup(odex);
         if (!b.isFile()) {
-            t.held = "HMG-API's backup of the stock odex " + b.getPath().substring(root.length())
-                    + " is missing, so the stock app (which has no code of its own) can't be put back. Copy the stock odex there, then apply again";
+            hold(t, "HMG-API's backup of the stock odex " + b.getPath().substring(root.length())
+                    + " is missing, so the stock app (which has no code of its own) can't be put back", b, null);
             return null;
         }
         byte[] h = new byte[40];
@@ -1252,12 +1256,25 @@ public final class Engine {
         if (n == 40 && h[0] == 'd' && h[1] == 'e' && h[2] == 'y' && h[3] == '\n') {
             long optOff = le32(h, 24), optLen = le32(h, 28);
             if (b.length() < optOff + optLen) {
-                t.held = "HMG-API's backup of the stock odex " + b.getPath().substring(root.length()) + " is cut short ("
-                        + b.length() + " bytes, its header says " + (optOff + optLen) + "), so the stock app can't be put back. Copy the stock odex there, then apply again";
+                hold(t, "HMG-API's backup of the stock odex " + b.getPath().substring(root.length()) + " is cut short ("
+                        + b.length() + " bytes, its header says " + (optOff + optLen) + "), so the stock app can't be put back", b, null);
                 return null;
             }
         }
         return b;
+    }
+
+    /**
+     * A file left as it is (a damaged stock backup, no NEMESIS copy that fits): why, and what the
+     * owner can do, shown by the apply's warning and by `engine status` until it's fixed.
+     */
+    void hold(Target t, String why, File backup, String md5) {
+        t.held = why;
+        t.fix = "copy " + (md5 != null ? "the stock file (md5 " + md5 + ")" : "the stock odex this app came with") + " to "
+                + backup.getPath().substring(root.length()) + ", then run `engine apply`: it's checked before it's used, and the"
+                + " file is built or put back. No copy at hand? Open an issue at https://github.com/Open-HMG/HMG-API/issues/new/choose"
+                + " with this line, your car and its head unit software version. Until then the file stays as it is and works as"
+                + " before, and an uninstall stops before removing HMG-API";
     }
 
     static long le32(byte[] b, int at) {
@@ -1630,11 +1647,12 @@ public final class Engine {
                 // (lpatch only builds from the exact stock bytes, so trying each is safe)
                 String odexPath = t.path.replaceAll("\\.apk$", ".odex");
                 List<File> odexes = new ArrayList<File>();
-                String bad = null;
+                String bad = null, rec = null;
                 if (owned != null) {
                     // the live odex is HMG-API's dexopt output now, never stock. A backup that isn't the
                     // recorded md5 is left out; NEMESIS's copies stand in (backed up again at apply)
-                    String rec = (String) owned.get("odex"), have = md5(backup(odexPath));
+                    rec = (String) owned.get("odex");
+                    String have = md5(backup(odexPath));
                     if (rec == null || rec.equals(have)) odexes.add(backup(odexPath));
                     else bad = "HMG-API's backup of the stock odex is " + ("absent".equals(have) ? "missing" : "damaged (" + have + ")")
                             + ", recorded " + rec;
@@ -1656,7 +1674,7 @@ public final class Engine {
                     if (t.odexSrc != null) break;
                 }
                 if (t.odexSrc == null && bad != null) {
-                    t.held = bad + ", and no NEMESIS copy fits; " + ch.mod.id + "'s app delta needs the stock odex. Copy it there, then apply again";
+                    hold(t, bad + ", and no NEMESIS copy fits; " + ch.mod.id + "'s app delta needs the stock odex", backup(odexPath), rec);
                     return;
                 }
                 if (t.odexSrc == null) {
@@ -2125,8 +2143,13 @@ public final class Engine {
         }
         for (Map.Entry<String, Object> e : files.entrySet()) {   // left as it is: named until it can be built or put back
             Map<String, Object> f = (Map<String, Object>) e.getValue();
-            if (p.held.containsKey(e.getKey())) f.put("held", p.held.get(e.getKey()));
-            else f.remove("held");
+            if (p.held.containsKey(e.getKey())) {
+                f.put("held", p.held.get(e.getKey()));
+                f.put("fix", p.fix.get(e.getKey()));
+            } else {
+                f.remove("held");
+                f.remove("fix");
+            }
         }
         write(stateFile, Json.write(p.state));
         if (trial) {
@@ -2378,6 +2401,7 @@ public final class Engine {
             out.add((ok ? "ok       " : "CHANGED  ") + e.getKey() + " " + f.get("mods") + " stock " + f.get("stock") + ", expected "
                     + f.get("result") + (live.equals(f.get("result")) ? "" : ", found " + live)
                     + (f.get("held") == null ? "" : "; left as it is: " + f.get("held")));
+            if (f.get("held") != null) out.add("         to fix: " + f.get("fix"));
         }
         for (Map.Entry<String, Object> e : ((Map<String, Object>) state.get("settings")).entrySet()) {
             Map<String, Object> s = (Map<String, Object>) e.getValue();
