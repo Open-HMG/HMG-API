@@ -108,6 +108,16 @@ echo 999999 > "$D/state/hook-check.pid"
 HC > /dev/null
 check "hook-check: a stale lock (after a restart) doesn't stop it" "1" "$(grep -c 'HMGAPI_HOOK begin' "$T/system/etc/install-recovery.sh")"
 
+# stock_gear_park (lib.sh): the gear from the car's system service, no map needed
+mkdir -p "$T/gb"
+GP() { printf '#!/bin/sh\necho "$*" > %s/gb/args\n%s\n' "$T" "$1" > "$T/gb/service"; chmod +x "$T/gb/service"; env PATH="$T/gb:$PATH" $SH -c ". $PWD/lib.sh; stock_gear_park"; }
+check "stock_gear_park: in P" "1" "$(GP "echo \"Result: Parcel(00000000 00000001   '........')\"")"
+check "... asks com.hkmc.micom.system for transaction 36" "call com.hkmc.micom.system 36" "$(cat "$T/gb/args")"
+check "stock_gear_park: not in P" "0" "$(GP "echo \"Result: Parcel(00000000 00000000   '........')\"")"
+check "stock_gear_park: the service not there: no reading" "" "$(GP "echo \"Result: Parcel(fffffffe ffffffb6 '........')\"")"
+check "stock_gear_park: service fails: no reading" "" "$(GP "exit 1")"
+rm -rf "$T/gb"
+
 # boot.sh: an apply that was cut off (or a trial) is rolled back, then one restart. A
 # recover that fails part-way keeps its journal, so restarting on it would loop.
 mkdir -p "$T/system/bin"

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The gear reading works on every car, map or not.** HMG-API read "in P" through the hook
+  map, so a car with no map had no gear reading. The reading now falls back to the car's own
+  system service (`com.hkmc.micom.system`, `getGearPStatus`, transaction 36: the same in every
+  stock build checked), which needs no map, hook or patched file. The vehicle service uses it
+  (`hmgapid vehicle gear.park`), and `lib.sh`'s `stock_gear_park` gives it to the installer and
+  boot scripts even when the vehicle service isn't running.
+
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
 - **A failed apply is rolled back at once.** When a rename, a dexopt, a remount or a copy

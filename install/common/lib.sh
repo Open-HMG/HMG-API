@@ -9,6 +9,20 @@ HOOK_END="# HMGAPI_HOOK end"
 log() { echo "$1"; echo "$1" >> "$LOG" 2>/dev/null; }
 sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 
+# The gear from the car's own system service, with no map, hook or patched file (and no
+# HMG-API vehicle service): com.hkmc.micom.system's getGearPStatus, transaction 36, the same
+# in every stock framework checked (hmgapi.vehicle.Hub.gearP reads the same). Prints 1 in P,
+# 0 not in P, nothing when there's no reading (Android not up, the service not answering).
+# Toolbox's `service`; the reply is `Result: Parcel(00000000 00000001 '........')`.
+stock_gear_park() {
+    local r
+    r=$(service call com.hkmc.micom.system 36 2>/dev/null) || return 0
+    case "$r" in
+        *"Parcel(00000000 00000001"*) echo 1 ;;
+        *"Parcel(00000000 00000000"*) echo 0 ;;
+    esac
+}
+
 # NEMESIS 1.17's LivePatch puts its own shell script at /system/bin/app_process (its watchdog
 # writes it again on every boot, LivePatch package or not) and runs app_process.real, which
 # holds whatever binary it found there first: stock, or HMG-API's wrapper. Under that script
