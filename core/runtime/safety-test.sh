@@ -112,6 +112,32 @@ rm $R/data/hmgapi/settings/hmgapi.json
 mod a '{"type": "add", "path": "/system/lib/hwx/x.so", "src": "a.xml", "stock": "any"}'
 eng plan; check "a folder that only starts like hw/ isn't critical" 0 $rc
 
+# ---- /system/bin and /system/xbin: a new file must say its mode; a changed one keeps its stock mode, owner
+# and label unless its mod gives a mode; restore puts them back
+# (off the unit: the file's own mode, owners and labels in $R/meta.txt)
+head -c 2048 /dev/urandom > $R/system/bin/racoon; chmod 755 $R/system/bin/racoon
+echo "/system/bin/racoon 0 2000 u:object_r:racoon_exec:s0" > $R/meta.txt
+NETD=$(md5 $R/system/bin/racoon)
+. core/runtime/test-meta.sh
+mod a '{"type": "add", "path": "/system/xbin/tool", "src": "a.xml"}'
+eng plan; has "a new /system/xbin file with no mode refused" '/system/xbin/tool: a: a new file in /system/bin or /system/xbin needs a "mode"' "$out"; check "... refusal exit" 3 $rc
+mod a '{"type": "add", "path": "/system/bin/tool", "src": "a.xml"}'
+eng plan; has "... /system/bin too" '/system/bin/tool: a: a new file in /system/bin or /system/xbin needs a "mode"' "$out"
+mod a '{"type": "add", "path": "/system/bin/racoon", "src": "a.xml", "stock": "any"}'
+eng apply; check "a changed /system/bin file with no mode: applies" 0 $rc
+check "... with its stock mode, owner and label" "755 0 2000 u:object_r:racoon_exec:s0" "$(own /system/bin/racoon)"
+eng restore; check "... restored" "$NETD" "$(md5 $R/system/bin/racoon)"
+mod a '{"type": "add", "path": "/system/bin/racoon", "src": "a.xml", "stock": "any", "mode": "750"}'
+eng apply; check "with a mode: applies" 0 $rc
+check "... the mod's mode, the stock owner and label" "750 0 2000 u:object_r:racoon_exec:s0" "$(own /system/bin/racoon)"
+eng restore
+check "restore: stock bytes" "$NETD" "$(md5 $R/system/bin/racoon)"
+check "restore: stock mode, owner and label (executable again)" "755 0 2000 u:object_r:racoon_exec:s0" "$(own /system/bin/racoon)"
+mod a '{"type": "add", "path": "/system/xbin/tool", "src": "a.xml", "mode": "755"}'
+eng apply; check "a new /system/xbin file with a mode" "755 0 2000 -" "$(own /system/xbin/tool)"
+eng restore; check "... removed again" absent "$(md5 $R/system/xbin/tool)"
+rm -f $R/meta.txt
+
 # ---- live props
 mod a '{"type": "prop", "key": "ro.secure", "value": "0"}'
 eng plan; has "non-persist prop refused" "only persist.* properties can be set" "$out"
