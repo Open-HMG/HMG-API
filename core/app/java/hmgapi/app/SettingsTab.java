@@ -352,7 +352,7 @@ final class SettingsTab {
         fact("Source and help", "github.com/Open-HMG/HMG-API");
         fact("Guides", "github.com/Open-HMG/HMG-API/wiki");
         fact("Support the project", "github.com/Open-HMG/HMG-API/wiki/Support");
-        Ui.text(page, "HMG-API installs through NEMESIS, adb or a USB stick, and every change it makes to the head unit can be "
+        Ui.text(page, "HMG-API installs from a USB stick (updates also over adb and from the app), and every change it makes to the head unit can be "
                 + "put back to stock.", 16, false, Ui.GREY);
     }
 

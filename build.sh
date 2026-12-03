@@ -3,7 +3,7 @@
 #   ./build.sh            everything
 #   ./build.sh <part>     hmgapid | zygote | loader | runtime | client | app | mods | lpatch | payload | sdk
 # payload (out/payload): everything install/common/install.sh puts on the unit,
-# with a MANIFEST of md5s; every installer (adb, NEMESIS, USB stick) carries it.
+# with a MANIFEST of md5s; every installer (adb, USB stick) carries it.
 # sdk (out/dist/hmgapi-mod-sdk-<version>.zip): what a mod in its own repo builds, tests and
 # packages with (docs/mod-repos.md section 3); not in the default build.
 # Needs clang + lld, a JDK and the Android SDK (build-tools, a platform android.jar).
@@ -100,12 +100,10 @@ payload() {
         cp "$OUT/$f" "$P/"
     done
     cp install/common/install.sh install/common/uninstall.sh install/common/lib.sh install/common/stock.txt install/common/app-pending.sh install/common/app-open.sh install/common/hook-check.sh install/common/boot.sh "$P/"
-    # HMG-API's NEMESIS scripts and incompatible packages, for engine nemesis-sync on the unit
-    mkdir -p "$P/nemesis/mod" "$P/nemesis/bin"
-    cp -r install/nemesis/scripts "$P/nemesis/scripts"
-    cp -r install/nemesis/mod/scripts "$P/nemesis/mod/scripts"
-    cp install/nemesis/bin/open.sh install/nemesis/bin/start.sh "$P/nemesis/bin/"
-    cp install/nemesis/conflicts.txt "$P/nemesis/conflicts.txt"
+    # the hooks engine nemesis-sync keeps in an older release's NEMESIS listings (install/nemesis/README.md)
+    mkdir -p "$P/nemesis/scripts" "$P/nemesis/mod/scripts"
+    cp install/nemesis/scripts/preuninstall.sh "$P/nemesis/scripts/"
+    cp install/nemesis/mod/scripts/preuninstall.sh "$P/nemesis/mod/scripts/"
     # the hook maps, with every point id in the catalogue (a map missing one isn't used)
     # the repo keeps one base map plus each build's differences (tools/maplib.py); the unit
     # reads every build's full per-app files, as before
@@ -129,7 +127,7 @@ sdk() {
     [ -f "$OUT/hmgapi-client.jar" ] || client
     [ -x "$OUT/lpatch-host" ] || lpatch
     S="$OUT/sdk"
-    rm -rf "$S" "$OUT/sdk-build" && mkdir -p "$S/lib" "$S/bin" "$S/src/lpatch" "$S/nemesis/bin" "$S/test" "$S/catalogue" "$OUT/sdk-build/engine"
+    rm -rf "$S" "$OUT/sdk-build" && mkdir -p "$S/lib" "$S/bin" "$S/src/lpatch" "$S/test" "$S/catalogue" "$OUT/sdk-build/engine"
     V=$(sed -n 's/.*HMGAPI_VERSION = "\(.*\)";/\1/p' core/runtime/java/hmgapi/engine/Engine.java)
     # fixed order and times, as tools/mkmodpkg.sh: the same classes give the same jar on any machine
     # (UTC and the C locale for all of it: zip writes local times, sort follows the locale)
@@ -146,11 +144,9 @@ sdk() {
     jarof "$OUT/sdk-build/engine-test" "$S/test/hmgapi-engine-test.jar"
     cp "$OUT/lpatch-host" "$S/bin/"
     cp tools/lpatch/lpatch.c tools/lpatch/build.sh "$S/src/lpatch/"
-    cp tools/build-mod.sh tools/env.sh tools/mkmodpkg.sh tools/mknemesismod.sh tools/nemesis-meta.py tools/nemesis-version.py \
+    cp tools/build-mod.sh tools/env.sh tools/mkmodpkg.sh \
         tools/check-scripts.sh tools/check-points.py tools/mkrecipe.py tools/mkdelta.py tools/mkmemrecipe.py tools/mkicon.sh tools/mod-draft.py "$S/bin/"
     cp tools/requirements.txt core/runtime/unit-commands.txt "$S/"
-    cp -r install/nemesis/mod "$S/nemesis/mod"
-    cp install/nemesis/bin/open.sh "$S/nemesis/bin/"
     cp tools/sdk/lib.sh "$S/test/lib.sh"
     cp tools/sdk/README.txt LICENSE "$S/"
     cp core/hookpoints/*.json "$S/catalogue/"
