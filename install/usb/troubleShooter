@@ -16,8 +16,9 @@ STAGE=$ROOT/data/local/tmp/hmgapi-usb
 
 # an app_process build HMG-API hasn't checked (install.sh, uninstall.sh: ASK_BUILD in lib.sh)
 UNKNOWN_TOAST="HMG-API hasn't checked your car's software build yet, so nothing was changed. Please open an issue at github.com/Open-HMG/HMG-API with HMGAPI/install.log from this stick."
-# NEMESIS is installed (install.sh: NEMESIS_STOP in lib.sh)
-NEMESIS_TOAST="HMG-API: NEMESIS is installed on this unit, and HMG-API isn't installed alongside it. Nothing was changed."
+# NEMESIS is installed (install.sh: nemesis_stop in lib.sh)
+NEMESIS_TOAST="HMG-API isn't installed alongside NEMESIS. Nothing was changed. Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS), restart, then use this stick again."
+LIVEPATCH_TOAST="HMG-API: NEMESIS's LivePatch script is still on this unit. Nothing was changed: see HMGAPI/install.log on the stick."
 toast() {
     echo "$1"
     [ -n "$ROOT" ] && return
@@ -91,6 +92,8 @@ if [ $rc = 0 ]; then
     toast "HMG-API installed, restarting."
 elif grep -q "isn't a known stock build" "$U/HMGAPI/install.log" 2>/dev/null; then
     toast "$UNKNOWN_TOAST"
+elif grep -q "LivePatch script is still at" "$U/HMGAPI/install.log" 2>/dev/null; then
+    toast "$LIVEPATCH_TOAST"
 elif grep -q "HMG-API isn't installed alongside NEMESIS" "$U/HMGAPI/install.log" 2>/dev/null; then
     toast "$NEMESIS_TOAST"
 else

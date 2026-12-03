@@ -16,7 +16,16 @@ sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 # stock. Only a new install stops: a unit with HMG-API already on it (hmgapi_on_unit) is updated or
 # repaired as before. HMGAPI_WITH_NEMESIS=1: install anyway, for maintainers and the off-car tests only (no stick
 # file sets it, no message names it), as HMGAPI_FORCE is.
-NEMESIS_STOP="NEMESIS is installed on this unit, and HMG-API isn't installed alongside NEMESIS, so nothing was changed. Moving a unit from NEMESIS to HMG-API isn't in this build yet."
+# what the stop says: NEMESIS itself, or only its LivePatch script left at app_process by an earlier
+# removal (that script would run whatever is in .real, so it stops too). Both keep the words
+# "HMG-API isn't installed alongside NEMESIS": the USB stick's toast looks for them.
+nemesis_stop() {
+    if [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; then
+        echo "NEMESIS is installed on this unit, and HMG-API isn't installed alongside NEMESIS, so nothing was changed. To move to HMG-API, uninstall NEMESIS first with NEMESIS Manager (Wipe NEMESIS), restart the head unit, then install HMG-API."
+    else
+        echo "NEMESIS's LivePatch script is still at /system/bin/app_process (left from an earlier NEMESIS removal), and HMG-API isn't installed alongside NEMESIS, so nothing was changed. Ask for help: https://github.com/Open-HMG/HMG-API/issues/new/choose"
+    fi
+}
 nemesis_installed() {
     [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ] || nemesis_livepatch
 }
