@@ -141,6 +141,21 @@ if [ -d /proc/self ]; then
 else
     echo "skip  install_lock: taken a moment ago (no /proc here)"
 fi
+# taking a stale lock over: a run that took it in between (after the pid was read, before
+# the rename) keeps it; this one stops (a mv that writes the other run's pid first)
+mkdir -p "$T/mvbin"; printf '#!/bin/sh\n[ -d "$1" ] && [ ! -e "%s/mv.taken" ] && { echo 4242 > "$1/pid"; : > "%s/mv.taken"; }\nexec %s "$@"\n' "$T" "$T" "$(command -v mv)" > "$T/mvbin/mv"; chmod 755 "$T/mvbin/mv"
+rm -rf "$L" "$T/mv.taken"; mkdir -p "$L"; echo 999999 > "$L/pid"
+env PATH="$T/mvbin:$PATH" ROOT="$T" LOG="$T/lock.log" $SH -c ". $PWD/lib.sh; install_lock; echo got in" > "$T/lock.out" 2>&1 && r=0 || r=$?
+check "install_lock: a stale lock taken by another run meanwhile: refused" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+check "... the other run's lock put back" "4242" "$(cat "$L/pid" 2>/dev/null)"
+check "... no renamed copy left" "" "$(ls -d "$L".stale.* 2>/dev/null)"
+rm -rf "$L" "$T/mv.taken" "$T/mvbin"
+# /dev can't be written: says the lock couldn't be taken (not "another install")
+mkdir -p "$T/ro"; : > "$T/ro/dev"
+env ROOT="$T/ro" LOG="$T/lock.log" $SH -c ". $PWD/lib.sh; install_lock; echo got in" > "$T/lock.out" 2>&1 && r=0 || r=$?
+check "install_lock: no lock folder possible: refused" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+check "... saying the lock couldn't be taken" "yes" "$(grep -q "couldn't take the install lock" "$T/lock.out" && echo yes)"
+rm -rf "$T/ro"
 mkdir -p "$L"; echo $$ > "$L/pid"
 IL "echo got in" > "$T/lock.out" && r=0 || r=$?
 check "install_lock: its pid now another process (not an installer): taken over" "0" "$r"
