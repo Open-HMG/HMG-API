@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Creta Electric India 260902** (`SU2IEV.IND`): a map from stock files, 367 of 395 hook
+  points. The 28 not found are this build's obfuscated button settings (27 ★-key points) and
+  split-screen check (`isSupportViewId` is now `M`); the recipes find them by name. HMG-API
+  1.1.0's on-car mapper agrees on all 364 points it found, with the same 18 file md5s.
+  Checked on the car (`verify-map`: 367 of 367), so the map is verified.
+
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
   memory for up to ~30 s; the wrapper then goes over `app_process` (or `.real`), which reaches
