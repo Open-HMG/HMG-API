@@ -26,6 +26,7 @@ printf '#!/bin/sh\necho "pm $*" >> "%s/calls.log"\ncase "$1" in path) [ -n "$FAK
 printf '#!/bin/sh\necho "am $*" >> "%s/calls.log"\n' "$T" > $T/bin/am
 chmod +x $T/bin/*
 calls() { cat $T/calls.log 2>/dev/null || true; : > $T/calls.log; }
+pv() { while IFS="=" read -r k v; do [ "$k" = "$1" ] && { echo "$v"; return; }; done < $R/data/hmgapi/public/progress; }   # the progress screen's file
 run() { set +e; out=$(cd $T && env PATH="$T/bin:$PATH" ROOT=$R CAPCHECK=0 $SH "$@" 2>&1); rc=$?; set -e; }
 tree() { (cd $R/system && find . -type f | sort | while read f; do echo "$(md5sum < "$f" | cut -c1-32) $f"; done) }
 
@@ -68,6 +69,7 @@ cp install/nemesis/bin/open.sh install/nemesis/bin/start.sh $P/nemesis/bin/; cp 
 cp $R/system/bin/app_process $T/real; echo x >> $R/system/bin/app_process
 run $P/install.sh $P
 has "unknown app_process refused" "isn't a known stock build, so nothing was changed" "$out"
+check "... the progress screen says failed, with the reason" "install failed yes" "$(pv op) $(pv state) $(pv result | grep -q "isn't a known stock build" && echo yes)"
 has "... asks for an issue with the line, the car and its software" "and this one isn't checked yet. Please open an issue at https://github.com/Open-HMG/HMG-API/issues/new/choose with this line, your car and its head unit software version (e.g. 260507), and we'll add your build." "$out"
 check "... and names no way to force it (maintainers only, for now)" "" "$(echo "$out" | grep -i 'force' || true)"
 check "refusal exit code" 1 $rc
@@ -113,6 +115,8 @@ check "HMG-API's NEMESIS scripts and conflicts kept, for engine nemesis-sync" ye
 has "boot.sh: engine nemesis-sync when NEMESIS is there" "engine nemesis-sync" "$(cat $R/data/hmgapi/boot.sh)"
 check "hook maps installed" yes "$([ -f $R/data/hmgapi/maps/kia/ev6/usa/260507/car.json ] && [ -s $R/data/hmgapi/maps/points.txt ] && echo yes)"
 has "install record" "file $(md5sum < $P/app_process | cut -c1-32) /system/bin/app_process" "$(cat $R/data/hmgapi/installed.txt)"
+check "progress: a first install, done at step 6 of 6, the owner restarts" "install done 6 6 owner" "$(pv op) $(pv state) $(pv step) $(pv steps) $(pv restart)"
+has "... the install log has each step" "[3/6] Putting HMG-API's files on /system" "$(cat $R/data/hmgapi/install.log)"
 echo '{"updates": true}' > $R/data/hmgapi/settings/hmgapi.json
 
 run $P/install.sh $P
@@ -120,6 +124,9 @@ has "update over itself" "HMG-API's wrapper is in place" "$out"
 check "update keeps the stock copy" "$(md5sum < $T/real)" "$(md5sum < $R/system/bin/app_process.hmgapi-stock)"
 check "update keeps one boot hook" 1 "$(grep -c 'HMGAPI_HOOK begin' $R/system/etc/install-recovery.sh)"
 check "update keeps the owner's settings" '{"updates": true}' "$(cat $R/data/hmgapi/settings/hmgapi.json)"
+check "progress: an update, done" "update done" "$(pv op) $(pv state)"
+HMGAPI_SOURCE=usb; export HMGAPI_SOURCE; run $P/install.sh $P; unset HMGAPI_SOURCE
+check "progress: from the USB stick, the unit restarts by itself" "usb auto" "$(pv source) $(pv restart)"
 
 # the app's install with Android up (stand-ins for pm and the rest)
 rm -f $R/data/hmgapi/public/HmgApi.apk; calls >/dev/null
@@ -177,6 +184,7 @@ cp install/nemesis/scripts/*.sh $R/data/nemesis/apps/hmgapi/scripts/
 printf '#!/system/bin/sh\necho "old script: would remove the mod"\nexit 1\n' > $R/data/nemesis/apps/hmgapi.demo/scripts/preuninstall.sh
 : > $T/nemesis.log
 run $R/data/hmgapi/uninstall.sh
+check "progress: the uninstall, done" "uninstall done 4 4" "$(pv op) $(pv state) $(pv step) $(pv steps)"
 has "uninstall finishes" "HMG-API uninstalled" "$out"
 check "... NEMESIS: the mods' packages unlisted first (base again once user's is gone), then HMG-API's, list-only" \
     "nemesis uninstall hmgapi.base sync=1|nemesis uninstall hmgapi.demo sync=1|nemesis uninstall hmgapi.user sync=1|nemesis uninstall hmgapi.base sync=1|nemesis uninstall hmgapi sync=1" \

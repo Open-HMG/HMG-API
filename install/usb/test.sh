@@ -16,6 +16,7 @@ R=$T/root; S=$T/stick
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
+hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
 # the downloads, as NEMESIS's USB handler reads a stick (native/usb.c): NEMESIS.data at the root with
 # a type= and relative paths (no leading /, no .., no shell characters) to package zips,
 # whose own NEMESIS.data names them
@@ -123,6 +124,15 @@ check "stick install: exit 0" 0 $rc
 check "stick install: HMG-API is in" yes "$(installed)"
 has "install log on the stick" "installed. Restart the head unit" "$(cat $S/HMGAPI/install.log)"
 check "staging cleaned up" no "$([ -e $R/data/local/tmp/hmgapi-usb ] && echo yes || echo no)"
+pv() { while IFS="=" read -r k v; do [ "$k" = "$1" ] && { echo "$v"; return; }; done < $R/data/hmgapi/public/progress; }
+check "stick install: the progress file says done, from the stick, the unit restarts by itself" "done usb auto" "$(pv state) $(pv source) $(pv restart)"
+# the progress screen shown (Android up, the app there, in P: stand-ins): it says the result, no toast on top
+printf '#!/bin/sh\necho 1\n' > $T/bin/getprop; printf '#!/bin/sh\necho "Result: Parcel(00000000 00000001 \x27........\x27)"\n' > $T/bin/service
+printf '#!/bin/sh\necho "am $*" >> %s/am.log\n' "$T" > $T/bin/am; chmod 755 $T/bin/getprop $T/bin/service $T/bin/am; mkdir -p $R/data/data/hmgapi.app
+HMGAPI_TEST_SHOW=1; export HMGAPI_TEST_SHOW; run $TS; unset HMGAPI_TEST_SHOW
+check "stick update with the progress screen up: done, the screen started" "0 yes" "$rc $(grep -q ProgressActivity $T/am.log && echo yes)"
+hasnt "... and no success toast on top of it" "HMG-API installed, restarting" "$out"
+rm -f $T/bin/getprop $T/bin/service $T/bin/am $T/am.log; rmdir $R/data/data/hmgapi.app
 run $TS
 has "stick again: update over itself" "HMG-API's wrapper is in place" "$(cat $S/HMGAPI/install.log)"
 

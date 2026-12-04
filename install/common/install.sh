@@ -75,6 +75,9 @@ backup() {
 
 capcheck
 log "HMG-API $VERSION install $(date)"
+# the progress screen (lib.sh, progress_begin): 6 steps
+if [ -f "$D/installed.txt" ]; then progress_begin update 6; else progress_begin install 6; fi
+progress 1 "Checking the download and this head unit"
 
 # the payload is whole
 while read m f; do
@@ -214,6 +217,7 @@ fi
 # boot.sh's engine recover would then undo a waiting trial in the middle of this install
 echo > "$ROOT/dev/.hmgapi-boot" 2>/dev/null || true   # not ":": a failed redirect on a special builtin ends the script
 
+progress 2 "Saving stock copies of the files HMG-API changes"
 # /data/hmgapi: root only (NEMESIS runs commands with umask 0)
 for d in "" /stock /state /mods /settings /hook /inbox /dalvik-cache /public; do
     mkdir -p "$D$d" && chmod 700 "$D$d" || fail "make $D$d"
@@ -255,6 +259,7 @@ fi
 backup /system/etc/install-recovery.sh
 backup /system/etc/qb_runtime.sh
 
+progress 3 "Putting HMG-API's files on /system"
 remount rw || fail "can't remount /system rw (needs NEMESIS or a running hmgapid)"
 REMOUNTED=1
 put hmgapid /system/bin/hmgapid 755 shell
@@ -279,6 +284,7 @@ fi
 # stock binary, or no zygote starts
 [ -f "$KEEP" ] && ! not_stock "$KEEP" || fail "app_process.hmgapi-stock isn't a stock binary, so the wrapper wasn't written (HMG-API's other files are, harmless without it). Please send this line to the HMG-API maintainers."
 for z in $ZS; do put app_process "$z" 755 shell; done
+progress 4 "Adding HMG-API's boot step"
 hook_add /system/etc/install-recovery.sh top || fail "boot hook in install-recovery.sh"
 hook_add /system/etc/qb_runtime.sh end || fail "boot hook in qb_runtime.sh"
 sync
@@ -309,6 +315,7 @@ if [ -d "$P/nemesis" ]; then
     rm -rf "$D/nemesis" && cp -r "$P/nemesis" "$D/nemesis" && chmod -R 700 "$D/nemesis" || fail "keep the NEMESIS scripts"
 fi
 
+progress 5 "Copying the hook maps"
 # the hook maps (HMG-API runs only on a car with a good one): replaced as a whole
 if [ -d "$P/maps" ]; then
     rm -r "$D/maps.new" 2>/dev/null
@@ -340,13 +347,15 @@ fi
 # that isn't root, and $P can be root-only (the USB installer stages it with umask 077:
 # INSTALL_FAILED_INVALID_URI, #187).
 # HMGAPI_TEST_ANDROID: off-car tests take this branch with stand-ins for pm, getprop and am.
+progress 6 "Installing the HMG-API app"
 cp "$P/HmgApi.apk" "$D/public/HmgApi.apk" && chmod 644 "$D/public/HmgApi.apk" || fail "keep the app for later"
 if { [ -z "$ROOT" ] || [ "$HMGAPI_TEST_ANDROID" = 1 ]; } && [ "$(getprop sys.boot_completed)" = 1 ]; then
     setprop sys.boot_completed 0
     r=$(pm install -r "$D/public/HmgApi.apk" 2>&1)
     setprop sys.boot_completed 1
     case "$r" in
-        *Success*) rm -f "$D/public/HmgApi.apk"; log "installed the HMG-API app" ;;
+        *Success*) rm -f "$D/public/HmgApi.apk"; log "installed the HMG-API app"
+            progress_show ;;   # now there's an app to show it (an update's install closed the old one)
         *)
             log "WARNING: the HMG-API app didn't install: $r. It's tried again at the next restart; or NEMESIS Manager > HMG-API > Launch, or over adb: hmgapid sh 'sh /data/hmgapi/open.sh'"
             t="HMG-API: the app didn't install. Restart the head unit to try again, or use Launch in NEMESIS Manager."
@@ -367,3 +376,7 @@ if [ "$HMGAPI_FROM_NEMESIS" != 1 ] && [ -x "$ROOT/system/xbin/nemesis" ]; then
     fi
 fi
 log "HMG-API $VERSION installed. Restart the head unit to turn it on."
+# the USB stick restarts the head unit itself; every other route leaves it to the owner
+if [ "$HMGAPI_SOURCE" = usb ]; then RESTART_BY=auto; else RESTART_BY=owner; fi
+if [ "$P_OP" = update ]; then progress_end done "HMG-API $VERSION updated. Your mods and settings stay." $RESTART_BY
+else progress_end done "HMG-API $VERSION installed." $RESTART_BY; fi
