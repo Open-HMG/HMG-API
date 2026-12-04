@@ -31,6 +31,20 @@
       "repos": [
         "https://github.com/zpoon/gen5w-BatteryWatchdog"
       ]
+    },
+    "e5b72fe0-5b85-8d49-9a2f-cd175f08e9cb": {
+      "name": "Open-HMG",
+      "projects": "Phone Turn-by-Turn (its own key: one key per mod)",
+      "repos": [
+        "https://github.com/Open-HMG/projection-tbt"
+      ]
+    },
+    "839375d3-8aea-884a-a9e9-c79964fe5d88": {
+      "name": "Open-HMG",
+      "projects": "EV routing (egmp-aa-ev and its standalone build; the combined CarPlay + Android Auto mod keeps this id and key)",
+      "repos": [
+        "https://github.com/Open-HMG/projection-ev-routing"
+      ]
     }
   }
 }
