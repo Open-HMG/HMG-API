@@ -11,6 +11,30 @@
   copy is made. The uninstall was already safe (stock goes back over existing files, then
   `sync`). The same gap in NEMESIS 1.17's `app_process.real` was reported to NEMESIS.
   Tested off-car only.
+- **The Car Report no longer carries the unit's mobile-data address.** Its iptables dump only had
+  MAC addresses taken out, and Android's own chains (`st_mangle_EXEMPT`) hold the unit's
+  current mobile-data address and its carrier's servers. The rules are now scrubbed like the
+  routes: public and carrier-NAT addresses become `a.b.x.x`, private ones and everything else in
+  the rules stay.
+
+- **A fresh install's Settings → Phone projection no longer shows an error.** The page read
+  `/data/hmgapi/public/state.json`, which HMG-API writes at the first mod change or Apply, so
+  before then it said "Can't read HMG-API's state: … ENOENT". With no file it now says no mod
+  changes phone projection, as it does with mods that don't. The USB folder announcer skips
+  a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
+  260903) right after a USB install; the fix is tested off-car only (not compiled here).
+- **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
+  daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
+- **New hook point `dipo.service.reset_usb`** (with its class, `dipo.service`): DipoService's
+  `resetUSB()`, which power-cycles the USB port through the micom (`requestVBusOffOn`) about
+  6 s after a CarPlay session starts. It is part of the wired handshake. A mod that runs a
+  wireless session over a USB Wi-Fi adapter on that port can skip it while its own session is
+  attached (#372).
+- **Catalogue:** Battery Watchdog 0.8.0 (zpoon), with its author key.
+- The Creta Electric in India (`SU2IEV.IND` 260430) is checked on a car, with all 393 hook
+  points (#325). Its map is now made from the car's stock files: the 354 points of the Car
+  Report map come out the same, and the 39 newer ones are found. `hmgapid engine verify-map`
+  passed on the car for all of them.
 - **The boot hook keeps the boot scripts' other lines as they are.** Putting HMG-API's block
   into NEMESIS's `install-recovery.sh` and the stock `qb_runtime.sh` (every install, and
   `hook-check.sh` at boot) wrote each line again with `echo`, which expands backslashes in the

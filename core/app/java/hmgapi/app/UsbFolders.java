@@ -44,7 +44,9 @@ public final class UsbFolders extends BroadcastReceiver {
     }
 
     static void announce(Context ctx, String mount, boolean mounted) throws Exception {
-        JSONObject mods = new JSONObject(read(new File("/data/hmgapi/public/state.json"))).optJSONObject("mods");
+        File state = new File("/data/hmgapi/public/state.json");
+        if (!state.exists()) return;   // nothing changed yet since the install: no mod is on
+        JSONObject mods = new JSONObject(read(state)).optJSONObject("mods");
         if (mods == null) return;
         String stick = mount.replace("/mnt/media_rw/", "/storage/");
         if (mounted) {
