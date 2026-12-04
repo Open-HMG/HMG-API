@@ -16,8 +16,7 @@ next version with a suffix:
 | final | `1.2.0` | the release everyone gets |
 
 They sort `-alpha.N` < `-beta.N` < `-rc.N` < final, and `N` counts as a number
-(`rc.9` < `rc.10`). Only these three suffixes, `N` from 1 with no leading zeros:
-NEMESIS takes dotted numbers only, so each has a fixed package-version (below), and the
+(`rc.9` < `rc.10`). Only these three suffixes, `N` from 1 with no leading zeros: the
 release workflows refuse any other form.
 
 ### Which part goes up
@@ -39,11 +38,6 @@ without new features is still a PATCH.
 - A mod: `"version"` in its `mod.json`.
 - The tag: `v<version>` (`v1.2.0-rc.1`). The release workflows refuse a tag that isn't
   exactly that version, suffix included.
-- NEMESIS's `package-version` (`tools/nemesis-version.py`; `NemesisSync.packageVersion` on
-  the unit): a final as is; a pre-release is the version before it, then `.97.N` (alpha),
-  `.98.N` (beta) or `.99.N` (rc). `1.2.0-beta.2` is `1.1.98.2`, `1.2.0-rc.1` is `1.1.99.1`,
-  `1.1.1-rc.1` is `1.1.0.99.1`, all below their final. (1.0.0's betas used `.99.N` for
-  betas, `0.99.1`..`0.99.6`; those still sort below everything since.)
 
 ## The release candidate flow
 

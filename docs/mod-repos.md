@@ -1,10 +1,14 @@
 # Mods in their own repositories
 
-The mods HMG-API ships (`tools/release-mods.txt`: `wireless-carplay-aa`, `adb`,
-`nemesis-shortcut`) and `adbd` live in their own repositories in the Open-HMG org, one
-repo per mod (section 1). The other `mods/examples` stay in core as API examples and
-test fixtures. Hook points and maps stay in core. Sections 2 to 11 are the plan the split
-followed.
+The mods HMG-API ships (`tools/release-mods.txt`: `wireless-carplay-aa`, `adb`) and `adbd`
+live in their own repositories in the Open-HMG org, one repo per mod (section 1). The
+other `mods/examples` stay in core as API examples and test fixtures. Hook points and maps
+stay in core. Sections 2 to 11 are the plan the split followed.
+
+**From 2.0, nothing is made for NEMESIS:** no NEMESIS package of HMG-API or of a mod, and
+`nemesis-shortcut` (NEMESIS Manager in the app menu) is out of the catalogue and the
+release. The NEMESIS parts of the plan below (`mknemesismod.sh`, `conflicts.txt`,
+`"nemesis_conflicts"`) describe 1.x.
 
 **The release this page calls 1.0.3 came out as 1.1.0** (it adds features: `docs/releasing.md`).
 The mod SDK has been a release asset since 1.1.0-beta.1, so wherever this page says "from
