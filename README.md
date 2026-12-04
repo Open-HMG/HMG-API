@@ -36,6 +36,8 @@ needed to add your car ([Supported cars](https://github.com/Open-HMG/HMG-API/wik
 After a firmware update, install HMG-API again: the update removes its system files,
 and the install starts again from the new firmware's
 ([Troubleshooting](https://github.com/Open-HMG/HMG-API/wiki/Troubleshooting#after-a-firmware-update-hmg-apis-system-files-are-gone-or-uninstall-fails)).
+To take an over-the-air update with HMG-API installed, see
+[Updating the head unit software](https://github.com/Open-HMG/HMG-API/wiki/Updating-the-head-unit-software).
 
 | Car | Region | Software | Hook map |
 |---|---|---|---|

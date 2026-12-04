@@ -1,15 +1,16 @@
 # Updating the head unit software
 
 How to take a new head unit software version (an update over the air, or from the
-Navigation Updater) on a car that has HMG-API.
+Navigation Updater) on a car that has HMG-API. For updating HMG-API itself, see
+[Updating HMG-API](Updating-HMG-API).
 
 ## Over the air: the update won't install on a changed system
 
-On the cars we've seen, an over-the-air update carries the system as a **delta**: it
-patches the system partition block by block, from the exact software it was made for.
-Before writing anything, the head unit's recovery checks the whole partition against
-that source. Any change ever made to the partition fails the check, even once every
-file is back to stock: uninstalling HMG-API (and NEMESIS) doesn't make it pass.
+On the one car we've seen so far (below), an over-the-air update carries the system as a
+**delta**: it patches the system partition block by block, from the exact software it was
+made for. Before writing anything, the head unit's recovery checks the whole partition
+against that source. Any change ever made to the partition fails the check, even once
+every file is back to stock: uninstalling HMG-API (and NEMESIS) doesn't make it pass.
 
 When it fails, nothing is changed: the recovery stops with error 175, the head unit
 restarts on the software it had, and the update downloads again later.
@@ -27,9 +28,9 @@ have this check.
    use. Your mods and their settings go too.
 2. **Uninstall NEMESIS**, if you have it (Settings → Remove NEMESIS and all packages).
 3. **Put the system back to the factory image** with the Navigation Updater's USB update
-   for the software you already have. The head unit accepts the same version. It takes
-   about 20 minutes and carries on with the car off as long as the stick stays in;
-   user profiles, Bluetooth pairings and the Digital Key stay.
+   for the software you already have. The head unit accepts the same version (seen on the
+   Creta Electric). It takes about 20 minutes and carries on with the car off as long as
+   the stick stays in; user profiles, Bluetooth pairings and the Digital Key stay.
 4. **Take the update over the air.** It downloads in the background and asks before it
    installs. A download that keeps failing (poor signal) stops after a while without a
    message; restarting the head unit (not just the car) starts it again.
@@ -40,8 +41,10 @@ If the Navigation Updater already has the new version, use it instead of steps 3
 it's a full image, so it installs over a changed system, and you're on the new software
 in one step.
 
-HMG-API blocks over-the-air updates by default (app → Settings → Updates), so with it
-installed the update doesn't download at all.
+HMG-API blocks over-the-air updates by default while its hooks are on (app → Settings →
+Updates), so the update doesn't download at all. With its hooks off (no map for your
+software yet) it doesn't block them: the car's own switch decides, Settings → General →
+Install Infotainment System Updates Automatically.
 
 ## Before you update
 
