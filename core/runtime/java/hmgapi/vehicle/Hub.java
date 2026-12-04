@@ -544,6 +544,16 @@ public final class Hub {
             int m = callbacks.driveMode;
             return m < 0 ? null : String.valueOf(m);   // not heard yet (MIN_VALUE), or the car's "unknown" (-1, outside READY)
         }
+        if ("ignition".equals(name)) {
+            if (!Points.has("framework.bcm_service.ignition")) return null;
+            return bool(Boolean.TRUE.equals(call(bcm(), "framework.bcm_service.ignition")));
+        }
+        if ("belt.driver".equals(name) || "belt.passenger".equals(name)) {
+            String id = "framework.hscan_service." + name.substring(5) + "_belt";
+            if (!Points.has(id)) return null;
+            return valid(num(call(hscan(), id)), 0, 1);
+        }
+        if (name.startsWith("climate.")) return callbacks.climate.read(name.substring(8));   // pushed: CarCallbacks
         if ("odometer".equals(name)) {
             int tenths = hev("framework.hev_flag.odometer");
             return tenths < 0 ? null : dec(tenths / 10f);
