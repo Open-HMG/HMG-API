@@ -161,6 +161,59 @@ IL "echo got in" > "$T/lock.out" && r=0 || r=$?
 check "install_lock: its pid now another process (not an installer): taken over" "0" "$r"
 rm -rf "$L"
 
+# after-nemesis.sh: HMG-API's own state, checked once after NEMESIS was removed
+AN=$T/an; AD=$AN/data/hmgapi
+an_setup() {
+    rm -rf "$AN"; mkdir -p "$AN/system/bin" "$AN/system/xbin" "$AN/system/app" "$AN/system/lib" "$AN/system/framework" "$AN/system/etc" "$AD/state" "$AD/hook" "$AN/bin"
+    cp lib.sh after-nemesis.sh "$AD/"
+    printf '\177ELFstock' > "$AN/system/bin/app_process.hmgapi-stock"
+    echo "$(md5sum < "$AN/system/bin/app_process.hmgapi-stock" | cut -c1-32) test stock build" > "$AD/stock.txt"
+    printf '\177ELFwrapper app_process.hmgapi-stock' > "$AN/system/bin/app_process"
+    for f in bin/hmgapid bin/lpatch lib/libhmgapi_hook.so framework/hmgapi-hook.jar; do echo "$f" > "$AN/system/$f"; done
+    { echo "version 2.0.0"; for f in /system/bin/hmgapid /system/bin/lpatch /system/lib/libhmgapi_hook.so /system/framework/hmgapi-hook.jar; do echo "file $(md5sum < "$AN$f" | cut -c1-32) $f"; done
+      echo "file $(md5sum < "$AN/system/bin/app_process" | cut -c1-32) /system/bin/app_process"; } > "$AD/installed.txt"
+    for f in install-recovery.sh qb_runtime.sh; do printf '#!/system/bin/sh\n# HMGAPI_HOOK begin\n# HMGAPI_HOOK end\n' > "$AN/system/etc/$f"; done
+    : > "$AD/hook/enable"
+    printf '#!/bin/sh\necho Permissive\n' > "$AN/bin/getenforce"; chmod +x "$AN/bin/getenforce"
+    cp "$T/bin/md5" "$AN/bin/md5"   # the unit's md5
+}
+AR() { env ROOT="$AN" PATH="$AN/bin:$PATH" $SH "$AD/after-nemesis.sh" > /dev/null 2>&1; }
+ao() { cat "$AD/public/after-nemesis" 2>/dev/null; }
+an_setup; : > "$AN/system/xbin/nemesis"
+AR
+check "after-nemesis: NEMESIS still there: remembered, nothing checked" "yes no" "$([ -f "$AD/state/nemesis.seen" ] && echo yes) $([ -f "$AD/public/after-nemesis" ] && echo yes || echo no)"
+rm "$AN/system/xbin/nemesis"; AR
+check "... NEMESIS gone: everything checks out" "result ok" "$(ao | grep '^result')"
+check "... each check listed (wrapper, stock copy, 2 boot lines, files, hooks)" "6" "$(ao | grep -c '^ok ')"
+check "... the app can read it" "-rw-r--r--" "$(ls -l "$AD/public/after-nemesis" | cut -c1-10)"
+check "... and it runs no more (the mark gone)" "no" "$([ -f "$AD/state/nemesis.seen" ] && echo yes || echo no)"
+check "... the result in install.log" "yes" "$(grep -q 'after NEMESIS: ok' "$AD/install.log" && echo yes)"
+an_setup; AR
+check "after-nemesis: never had NEMESIS: nothing" "no" "$([ -f "$AD/public/after-nemesis" ] && echo yes || echo no)"
+# NEMESIS's LivePatch script left at app_process, HMG-API's wrapper in .real
+an_setup; : > "$AD/state/nemesis.seen"
+mv "$AN/system/bin/app_process" "$AN/system/bin/app_process.real"
+printf '#!/system/bin/sh\n# NEMESIS LivePatch\nexec /system/bin/app_process.real "$@"\n' > "$AN/system/bin/app_process"
+AR
+check "after-nemesis: a LivePatch script left: a leftover, named, not touched" "result problems|yes|yes" "$(ao | grep '^result')|$(ao | grep -q "^leftover NEMESIS's LivePatch script is still at /system/bin/app_process" && echo yes)|$(grep -q 'NEMESIS LivePatch' "$AN/system/bin/app_process" && echo yes)"
+check "... the wrapper found in .real" "yes" "$(ao | grep -q '^ok app_process: HMG-API.s wrapper (/system/bin/app_process.real)' && echo yes)"
+check "... checked again at the next start" "yes" "$([ -f "$AD/state/nemesis.seen" ] && echo yes)"
+# HMG-API's own state not right: each named
+an_setup; : > "$AD/state/nemesis.seen"
+printf '#!/system/bin/sh\nnemesis watchdog\n' > "$AN/system/etc/install-recovery.sh"
+echo changed > "$AN/system/bin/hmgapid"; : > "$AD/hook/disable"
+printf '\177ELFother' > "$AN/system/bin/app_process.hmgapi-stock"
+AR
+check "after-nemesis: boot line gone, a file changed, hooks off, stock copy unknown: 4 problems" "4" "$(ao | grep -c '^problem ')"
+check "... the boot script named" "yes" "$(ao | grep -q "^problem HMG-API's boot line is missing from /system/etc/install-recovery.sh" && echo yes)"
+check "... the changed file named" "yes" "$(ao | grep -q '^problem changed or missing since HMG-API installed them: /system/bin/hmgapid\.' && echo yes)"
+check "... NEMESIS's own lines: a note (they do nothing now)" "yes" "$(ao | grep -q "^note NEMESIS's lines are still in /system/etc/install-recovery.sh" && echo yes)"
+# harmless leftovers and SELinux: notes, still ok
+an_setup; : > "$AD/state/nemesis.seen"; mkdir -p "$AN/data/nemesis"; echo '# NEMESIS_QB_HOOK' >> "$AN/system/etc/qb_runtime.sh"
+printf '#!/bin/sh\necho Enforcing\n' > "$AN/bin/getenforce"
+AR
+check "after-nemesis: /data/nemesis, NEMESIS's qb hook, Enforcing: notes, result ok" "result ok 3" "$(ao | grep '^result') $(ao | grep -c '^note ')"
+
 # boot.sh: an apply that was cut off (or a trial) is rolled back, then one restart. A
 # recover that fails part-way keeps its journal, so restarting on it would loop.
 mkdir -p "$T/system/bin"
