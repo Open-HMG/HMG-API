@@ -181,5 +181,18 @@
     ],
     "ret": "void",
     "static": false
+  },
+  "gpm.btcm": {
+    "class": "com.broadcom.bt.hfdevice.hfbtcm.HfDeviceBTCMManager"
+  },
+  "gpm.btcm.connectivity_status": {
+    "method": "IbtcmSetupConnectivityConnectionStatus",
+    "params": [
+      "int",
+      "boolean",
+      "int"
+    ],
+    "ret": "void",
+    "static": false
   }
 }
