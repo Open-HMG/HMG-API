@@ -565,7 +565,9 @@ that is newer than what's installed, in the Updates tab, saying where it came fr
 - Only your key updates your mod: a release signed with another key, a zip whose
   `mod.json` isn't the tag's id and version, or one over 64 MB is never taken.
 
-For a listed mod the catalogue stays the source; the owner can choose its releases
+For a listed mod the catalogue stays the source. It follows your releases by itself:
+HMG-API's Catalogue updates workflow opens the version bump for each new final release
+within the hour, and it merges itself once CI passes. The owner can choose its releases
 instead (a test build from a fork), or turn updates off, on the mod's page
 (`hmgapid engine update-source <id> catalogue | releases | off | default`).
 HMG-API's maintainers can stop a version for both sources in `catalog/withdrawn.json`.
