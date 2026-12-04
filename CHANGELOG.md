@@ -11,12 +11,14 @@
   nothing changed, no override. The way back to stock is never refused: `uninstall.sh` and
   `engine restore` warn and go on, so a car whose map reads P wrong can always uninstall; the
   USB uninstall then doesn't restart, and says to restart once in P. No reading (the
-  car's map has no gear point, or the vehicle service isn't up yet): `hmgapid reboot` and the
+  vehicle service isn't up yet, or the car doesn't answer): `hmgapid reboot` and the
   engine refuse (exit 76) unless told `--gear-unknown-ok`, which the app passes once the owner
   says the car is in P; the USB, NEMESIS and adb routes, with no one to ask, warn and go on. The
   app tells the owner to stay in P until it's done, as does the USB installer's toast.
-- **HMG-API's vehicle service always runs**, not only while a mod reads the car, so every car
-  with a gear point in its map gives the reading the checks above need.
+- **HMG-API's vehicle service always runs**, not only while a mod reads the car, so the checks
+  above get the gear wherever the car gives it. Before HMG-API's own service is up (a first
+  install from the USB stick), the installers read the car's system service straight, once
+  #489's `stock_gear_park` is in `lib.sh`.
 - **The restart after a boot-time rollback waits for the car to be parked**, in the background
   (the boot never waits): HMG-API's parked state, or in P with the car off (in P for two minutes
   when the power status can't be read). Until then the app shows Restart needed; with no gear

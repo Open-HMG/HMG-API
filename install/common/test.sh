@@ -128,6 +128,17 @@ check "gear_gate: no vehicle service: a warning, and on" "0|1" "$rc|$(echo "$out
 set +e; out=$(env ROOT="$T" LOG="$T/gear.log" HMGAPI_HMGAPID="$T/missing" $SH -c ". $PWD/lib.sh; gear_gate 'the install'; echo went on" 2>&1); rc=$?; set -e
 check "gear_gate: no hmgapid (a first install): a warning, and on" "0|1" "$rc|$(echo "$out" | grep -c 'went on')"
 check "... in install.log too" "yes" "$(grep -q 'keep it in P until the install is done' "$T/gear.log" && echo yes || echo no)"
+# no answer from hmgapid: the car's own system service, read straight (stock_gear_park, #489;
+# a stand-in here: it prints 1, 0, or nothing)
+S() { set +e; out=$(env ROOT="$T" LOG="$T/gear.log" HMGAPI_HMGAPID="$1" $SH -c ". $PWD/lib.sh; stock_gear_park() { printf '%s' '$2'; }; gear_gate 'the install'; echo went on" 2>&1); rc=$?; set -e; }
+S "$T/missing" 0
+check "gear_gate: no hmgapid, the car's service says not in P: stops with 75" "75|0" "$rc|$(echo "$out" | grep -c 'went on')"
+S "$T/missing" 1
+check "gear_gate: no hmgapid, the car's service says P: on" "0|1|1" "$rc|$(echo "$out" | grep -c '^in P: keep the car in P')|$(echo "$out" | grep -c 'went on')"
+S "$T/missing" ""
+check "gear_gate: neither answers: a warning, and on" "0|1|1" "$rc|$(echo "$out" | grep -c '^warning: the gear can')|$(echo "$out" | grep -c 'went on')"
+echo "gear.park 1" > "$T/gear.out"; S "$T/gear-hmgapid" 0
+check "gear_gate: hmgapid's reading first (the car's service not asked)" "0|1" "$rc|$(echo "$out" | grep -c 'went on')"
 set +e; out=$(env ROOT="$T" LOG="$T/gear.log" $SH -c ". $PWD/lib.sh; gear_gate 'the install'; echo went on" 2>&1); rc=$?; set -e
 check "gear_gate: off-car with no stand-in: no check" "0|went on" "$rc|$out"
 

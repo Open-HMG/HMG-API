@@ -65,11 +65,13 @@ fail() {
 # gear_gate <what> [warn]: an install only starts in P (the engine's Gear, hmgapid reboot):
 # shifting into reverse while one runs can cut it off half done (2026-11-27: a NEMESIS install,
 # no HMG-API, cut off that way left a unit that didn't start). Read through a running hmgapid
-# (`vehicle gear.park`, HMG-API's vehicle service). Not in P: exit 75, nothing changed, no
-# override. warn (the uninstall, the way back to stock): not in P is a warning, and on, so a
-# car whose map reads P wrong is never kept from stock. No reading (no hmgapid yet, as on a first install, or its vehicle service isn't up):
-# a warning to keep the car in P, and on: these routes (USB stick, NEMESIS, adb) have no one to
-# ask, and the owner who started it is the override. HMGAPI_HMGAPID: a stand-in, for off-car
+# (`vehicle gear.park`, HMG-API's vehicle service); with no answer there (no hmgapid yet, as on
+# a first install, or its vehicle service isn't up), the car's own system service, read
+# straight (stock_gear_park, from #489; until that's in lib.sh, the hmgapid reading only). Not
+# in P: exit 75, nothing changed, no override. warn (the uninstall, the way back to stock): not
+# in P is a warning, and on, so a car whose map reads P wrong is never kept from stock. No
+# reading from either: a warning to keep the car in P, and on: these routes (USB stick,
+# NEMESIS, adb) have no one to ask, and the owner who started it is the override. HMGAPI_HMGAPID: a stand-in, for off-car
 # tests (with ROOT and none, no check).
 gear_gate() {
     local what=$1 mode=${2:-} h=${HMGAPI_HMGAPID:-} g=
@@ -78,6 +80,7 @@ gear_gate() {
         h=/system/bin/hmgapid
     fi
     [ -x "$h" ] && set -- $("$h" vehicle gear.park 2>/dev/null) && [ "$1" = gear.park ] && g=$2
+    case "$g" in 0|1) ;; *) if type stock_gear_park >/dev/null 2>&1; then g=$(stock_gear_park); fi ;; esac
     case "$g" in
         1) log "in P: keep the car in P until $what is done" ;;
         0) if [ "$mode" = warn ]; then

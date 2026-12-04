@@ -9,7 +9,7 @@ package hmgapi.engine;
  *
  * Read through hmgapid (`vehicle gear.park`, HMG-API's vehicle service, which hmgapid runs
  * on every unit). Not in P: refused, with nothing changed, and no override. No reading (the
- * service isn't up yet, or the car's map has no gear point): refused unless the owner says
+ * service isn't up yet, or the car doesn't answer): refused unless the owner says
  * to go on (--gear-unknown-ok), the warning plus override. hmgapid's reboot and the
  * installers (lib.sh, gear_gate) answer with the same exit codes.
  *

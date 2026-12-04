@@ -32,7 +32,7 @@ rm -f $D/public/restart-needed   # a restart the last boot was waiting for: this
 # or in P with the car off; on a car whose power status can't be read, in P for two minutes in
 # a row. hmgapid's reboot checks P again. Meanwhile public/restart-needed tells the app (its
 # Restart needed pill). With no gear reading for 10 minutes (the vehicle service never came up,
-# or the car's map has no gear point), no restart: the notice stays, and the app's Restart asks
+# or the car didn't answer), no restart: the notice stays, and the app's Restart asks
 # the owner (the warning plus override). A QuickBoot suspend doesn't end the wait.
 restart_when_parked() {
     local poll=${HMGAPI_PARK_POLL:-10} tries=${HMGAPI_PARK_TRIES:-60} hold=${HMGAPI_PARK_HOLD:-120} unread=0 inp=0 g p k
