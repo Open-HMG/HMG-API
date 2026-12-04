@@ -23,6 +23,8 @@ import java.util.TreeMap;
  *
  *   engine plan                what would change, conflicts, restarts (writes nothing)
  *   engine apply [--trial]     build and install; --trial: undone at the next start unless kept
+ *                              (a change to /system only starts in P: Gear; --gear-unknown-ok
+ *                              when the car gives no gear reading)
  *   engine keep                keep a trial apply
  *   engine restore             every file and setting HMG-API changed back to stock
  *   engine status              files HMG-API owns: stock, mods, expected and live md5
@@ -69,6 +71,7 @@ public final class Engine {
     public static final String HMGAPI_API = HMGAPI_VERSION.replaceFirst("-.*$", "");
     final String root = env("HMGAPI_ROOT", "");
     final boolean host = "1".equals(env("HMGAPI_HOST", ""));
+    boolean gearUnknownOk;   // --gear-unknown-ok: the owner's go-ahead when the car gives no gear reading (Gear)
     final String lpatch = env("HMGAPI_LPATCH", "/system/bin/lpatch");
     /** How the enabled mods' hooks fit together (the same rules the zygote's loader uses). */
     HookPlan hookPlan() {
@@ -359,6 +362,7 @@ public final class Engine {
         for (int i = 1; i < args.length; i++) {
             if ("--trial".equals(args[i])) trial = true;
             else if ("--force".equals(args[i])) force = true;
+            else if (Gear.OVERRIDE.equals(args[i])) gearUnknownOk = true;
         }
         stateDir.mkdirs();
         if (!lock(cmd)) return 4;
@@ -386,7 +390,7 @@ public final class Engine {
         }
         if ("update-hmgapi".equals(cmd)) {
             if (args.length < 2) {
-                out.add("usage: engine update-hmgapi <zip> [--force]");
+                out.add("usage: engine update-hmgapi <zip> [--force] [--gear-unknown-ok]");
                 return 2;
             }
             return UsbUpdates.updateHmgApi(this, args[1], force);
@@ -439,7 +443,7 @@ public final class Engine {
             if (!map.runnable) out.add("hooks are off on this car (" + map.reason + "): mods apply without their hooks");
         }
         if (!restoreAll && !"plan".equals(cmd) && !"apply".equals(cmd)) {
-            out.add("usage: engine plan | apply [--trial] | keep | restore | status | recover | release-held | firmware-reset | install <zip|dir> | remove <id> | nemesis-sync | map | map-car [--local [--if-needed] | --write | --forget] | verify-map | report [--usb] | usb-scan | update-hmgapi <zip> | publish-state | apps");
+            out.add("usage: engine plan | apply [--trial] [--gear-unknown-ok] | keep | restore | status | recover | release-held | firmware-reset | install <zip|dir> | remove <id> | nemesis-sync | map | map-car [--local [--if-needed] | --write | --forget] | verify-map | report [--usb] | usb-scan | update-hmgapi <zip> | publish-state | apps");
             return 2;
         }
         Plan p = plan(restoreAll, force);
@@ -462,6 +466,12 @@ public final class Engine {
             out.add("nothing to do");
             if ("apply".equals(cmd)) LiveState.publish(this);   // a switch with no file change still reaches running apps
             return 0;
+        }
+        // files on /system change (and apps may be held): only in P (Gear). The restore (back
+        // to stock, uninstall's first half) warns out of P and goes on
+        if (p.filesChange()) {
+            int g = restoreAll ? Gear.check(this, "the restore", gearUnknownOk, true) : Gear.check(this, "the apply", gearUnknownOk);
+            if (g != 0) return g;
         }
         apply(p, trial);
         LiveState.publish(this);
@@ -932,6 +942,14 @@ public final class Engine {
         Map<String, String> rebased = new TreeMap<String, String>();   // path -> live md5: changed outside HMG-API, built on again
         Map<String, String> rebasedFrom = new TreeMap<String, String>();   // path -> what HMG-API had written (merges: checked after build)
         boolean force;           // --force: owned files that aren't what HMG-API wrote are written again
+
+        /** what apply() writes on /system: a file that changes or goes back to stock */
+        boolean filesChange() throws IOException {
+            for (Target t : targets.values()) {
+                if (t.restore || !t.result.equals(owned(t.path)) || (force && !t.result.equals(md5(sys(t.path))))) return true;
+            }
+            return false;
+        }
 
         boolean isEmpty() throws IOException {
             if (!rebased.isEmpty()) return false;
@@ -2263,7 +2281,8 @@ public final class Engine {
      * app (Android starts those on its own; off, it may not come up at all), OTAClient, or an
      * app that was off already (it stays off). Each app goes into the caller's held set before
      * its pm disable, so one that stopped is started again even if a later one throws; one
-     * whose disable failed is dropped from it (it kept running, as before this change).
+     * whose disable failed is dropped from it (it kept running, as before this change). Only
+     * in P: run() checked the gear first (Gear).
      */
     void hold(List<Target> changed, Map<String, Object> j, Set<String> held) throws Exception {
         String pm = pm();
