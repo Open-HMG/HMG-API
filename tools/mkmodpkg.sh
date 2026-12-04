@@ -3,6 +3,8 @@
 # (its build.sh first, if it has one), signed with the author's key.
 #   tools/mkmodpkg.sh mods/<id> <author key>
 # New key: java -cp out/engine-host hmgapi.engine.Signing keygen <key file>
+# Moving a mod to a new key: hmgapi.engine.Signing handover <mod dir> <old key> <new key.pub>
+# (docs/mod-reference.md, "Moving to a new key")
 # In the mod SDK (bin/mkmodpkg.sh), the mod dir is relative to where it's run, the
 # package goes to $OUT/packages (default ./out), and the mod is built with
 # bin/build-mod.sh, or taken as built from HMGAPI_MOD_BUILD (build-mod.sh's out dir).
