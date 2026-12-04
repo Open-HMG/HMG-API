@@ -101,6 +101,17 @@
   didn't end with a TLS close counts only when its Content-Length or last chunk says it is
   whole; chunk sizes are hex digits only (a negative one passed the cap), and a broken body
   leaves no `.part`. Each call has its own answer file, opened `O_EXCL` and `O_NOFOLLOW`.
+- Fix installation on NEMESIS 1.17.1/1.17.2 when LivePatch keeps a destination
+  directory read-only (#477): bypass the farm during install and uninstall, with
+  an ordinary-remount fallback for older NEMESIS. Check all destination directories
+  before installing runtime files. Reinstalling the fixed package completes an
+  incomplete install; package and USB uninstall can remove its leftovers too.
+  Older media retain a newer on-unit uninstaller, and failed remounts restore
+  the LivePatch farms before reporting failure.
+- **A hook map for the US Kia EV6 on 260903** (`maps/kia/ev6/usa/260903`): all 393 hook points,
+  from the stock files of the official 260903 update. An owner's 2022 EV6 on 260903 has the same
+  files (18 of 18) and its own mapper found the same 393 points, identical. Before it, that car
+  had no map, so hooks stayed off and the HMG-API tile didn't appear.
 
 ## 1.1.0 (2026-11-28)
 

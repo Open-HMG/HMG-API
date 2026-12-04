@@ -1,0 +1,129 @@
+{
+  "make": "kia",
+  "model": "ev6",
+  "name": "Kia EV6",
+  "region": "usa",
+  "firmware": "260903",
+  "products": [
+    "CVEV.USA."
+  ],
+  "status": "mapped",
+  "verified": null,
+  "files": {
+    "/system/app/HKMC_BtSettings.odex": "8f0ad5001611fbb653f682e038720f5b",
+    "/system/app/ButtonSettings.odex": "a3934ae58c194094dda6d1b0a8577047",
+    "/system/app/HKMC_DiPO.odex": "fe1b023d08d02f12ed418f413d31e2f4",
+    "/system/framework/com.tcc.iap2.odex": "57b222f1ffdcbcdd31a5f5ee5193d337",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
+    "/system/framework/framework.odex": "913c5870760b55d49d2c195ceaab6050",
+    "/system/framework/core.odex": "320f2d29a36f437171a81f6efaa00262",
+    "/system/framework/framework2.odex": "12bc56c17b33147a2b6a1c6e279b0e35",
+    "/system/framework/automotive.odex": "fd4b72063da9bbd799b4cbe14319468b",
+    "/system/framework/com.hkmc.ext.hcan.odex": "ea1d94427d0f9f5dc48ec5c26b1161d1",
+    "/system/framework/automotive-service.odex": "cce9606dea3056dc0a55d57d504eb335",
+    "/system/app/HKMC_GPM.odex": "9ad42e440d05cda39b536c845afe185b",
+    "/system/app/HKMC_HomeSetting_WP.odex": "78151cc973a4440a11e3ea06bcc64223",
+    "/system/app/Iap2ServerApp.odex": "f4829c4032eb77ae9664f9fb12015e67",
+    "/system/app/Launcher_WP3.odex": "2fa60cac76d4414897d78d0b81db00bc",
+    "/system/app/RightScreenHome.odex": "43b5ac4ab9f68b1b02f8d764105d6dff",
+    "/system/app/Settings_W.odex": "e121d081f01b24bab668d41c5ee45c4b",
+    "/system/app/ThemeSettings.odex": "63ff410444226c8eaf614ce6626fe95d"
+  },
+  "apps": [
+    "btsettings",
+    "buttonsettings",
+    "dipo",
+    "framework",
+    "gpm",
+    "homesetting",
+    "iap2",
+    "launcher",
+    "panel",
+    "settings",
+    "themesettings"
+  ],
+  "app_files": {
+    "btsettings": {
+      "package": "com.android.btsettings",
+      "files": [
+        "/system/app/HKMC_BtSettings.odex"
+      ]
+    },
+    "buttonsettings": {
+      "package": "com.android.buttonsettings",
+      "files": [
+        "/system/app/ButtonSettings.odex"
+      ]
+    },
+    "dipo": {
+      "package": "com.daudio.app.dipo",
+      "files": [
+        "/system/app/HKMC_DiPO.odex",
+        "/system/framework/com.tcc.iap2.odex",
+        "/system/framework/com.broadcom.bt.jar"
+      ]
+    },
+    "framework": {
+      "package": null,
+      "files": [
+        "/system/framework/framework.odex",
+        "/system/framework/core.odex",
+        "/system/framework/framework2.odex",
+        "/system/framework/automotive.odex",
+        "/system/framework/com.hkmc.ext.hcan.odex",
+        "/system/framework/automotive-service.odex"
+      ]
+    },
+    "gpm": {
+      "package": "com.google.android.projection.sink",
+      "files": [
+        "/system/app/HKMC_GPM.odex"
+      ]
+    },
+    "homesetting": {
+      "package": "com.hkmc.system.app.homesetting",
+      "files": [
+        "/system/app/HKMC_HomeSetting_WP.odex"
+      ]
+    },
+    "iap2": {
+      "package": "com.tcc.iap2server",
+      "files": [
+        "/system/app/Iap2ServerApp.odex"
+      ]
+    },
+    "launcher": {
+      "package": "com.android.launcher3",
+      "files": [
+        "/system/app/Launcher_WP3.odex"
+      ]
+    },
+    "panel": {
+      "package": "com.mobis.splitscreen.right",
+      "files": [
+        "/system/app/RightScreenHome.odex"
+      ]
+    },
+    "settings": {
+      "package": "com.android.settings",
+      "files": [
+        "/system/app/Settings_W.odex"
+      ]
+    },
+    "themesettings": {
+      "package": "com.android.themesettings",
+      "files": [
+        "/system/app/ThemeSettings.odex"
+      ]
+    }
+  },
+  "names": {
+    "panel.test_gate.on": {
+      "method": "pB",
+      "params": [],
+      "ret": "boolean",
+      "static": true,
+      "sig": "c65792efa099ac9e"
+    }
+  }
+}
