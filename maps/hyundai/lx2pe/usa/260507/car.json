@@ -143,6 +143,7 @@
     "dipo.carplay.restart_bonjour": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
     "framework.bcm_listener_stub.doors": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
     "framework.car_services.power": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
+    "framework.hev_service.batt_cond_setting": "not checked against this build's stock files yet (seen only in a US Ioniq 5 260507 car log); tools/test-hooks.py confirms it",
     "framework.network_management_service": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
     "framework.network_management_service.start_access_point": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
     "framework.power_listener": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",

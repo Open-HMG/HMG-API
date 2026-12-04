@@ -1759,6 +1759,19 @@
       }
     },
     {
+      "id": "framework.hev_service.batt_cond_setting",
+      "kind": "method",
+      "of": "framework.hev_service",
+      "find": {
+        "name": "setBatteryConditioning",
+        "params": [
+          "int"
+        ],
+        "ret": "void"
+      },
+      "about": "the owner's Battery Conditioning setting (EV settings): 2 on, 1 off, as the EV settings screen (HKMC_TAppEV3) sends it; the car reports it back as HEV status EV_BATTERYCONDITIONING"
+    },
+    {
       "id": "framework.pgs_service",
       "kind": "class",
       "find": {

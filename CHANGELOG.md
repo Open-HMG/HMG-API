@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **New vehicle command `conditioning_setting on|off`** and hook point
+  `framework.hev_service.batt_cond_setting` (`IHEVService.setBatteryConditioning(int)`, 2 on,
+  1 off): turns the owner's Battery Conditioning setting (EV settings) on or off the way the
+  EV settings screen does. Changing the preconditioning preference in the Bluelink app can
+  leave it off, and `conditioning` refuses to start then. Read first, nothing sent when it
+  matches, once per 10 s, read back; `off` asks the owner first and is refused while
+  conditioning runs. Found from a US Ioniq 5 log (260507), the only map with the point
+  until the others are checked against their stock files; tested off-car only
+  (`docs/vehicle-commands.md` 9).
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
   memory for up to ~30 s; the wrapper then goes over `app_process` (or `.real`), which reaches
