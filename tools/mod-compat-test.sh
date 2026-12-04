@@ -21,13 +21,14 @@ mk() {   # mk <id> <"hmgapi"> [hooks.points json]: a signed mod zip and its cata
     printf '{"id": "%s", "version": "1.0.0", "download": "file://%s", "sha256": "%s"}\n' \
         "$1" "$T/$1.zip" "$(sha256 "$T/$1.zip")" > "$T/$1.json"
 }
-run() { set +e; out=$(sh tools/mod-compat.sh "$@" 2>&1); rc=$?; set -e; }
+run() { set +e; out=$(MODCOMPAT_WAIT=0 sh tools/mod-compat.sh "$@" 2>&1); rc=$?; set -e; }
 
 mk good ">=1.0.0" "{\"$POINT\": \"before\"}"
 run "$T/good.json"
 check "a mod that works: exit 0" 0 $rc
 has "... says so" "ok    good 1.0.0: installs, plans and removes" "$out"
-has "... and counts it" "1 of 1 catalogue mods work" "$out"
+has "... and counts it" "1 of 1 catalogue mods work on HMG-API" "$out"
+has "... naming the version it tested against (the tree's)" "Against HMG-API $(sed -n 's/.*HMGAPI_VERSION = "\([^"]*\)".*/\1/p' core/runtime/java/hmgapi/engine/Engine.java)" "$out"
 
 mk wrongsum ">=1.0.0"
 sed 's/"sha256": "[0-9a-f]*"/"sha256": "0000"/' "$T/wrongsum.json" > "$T/x" && mv "$T/x" "$T/wrongsum.json"
@@ -46,4 +47,28 @@ has "a hook point this HMG-API doesn't have: fails, naming it" "hook points this
 run "$T/good.json" "$T/future.json"
 check "one bad mod among others: exit 1" 1 $rc
 has "... the count" "1 of 2 catalogue mods work" "$out"
+has "... and how many don't" ", 1 don't" "$out"
+
+# --version: tested against the release being made, not the tree's own version
+mk later ">=7.5.0"
+run "$T/later.json"
+check "a mod needing a later HMG-API than the tree's: fails" 1 $rc
+run --version 7.5.0 "$T/later.json"
+check "... with --version 7.5.0: works" 0 $rc
+has "... against that version" "Against HMG-API 7.5.0" "$out"
+has "... and says so per mod" "ok    later 1.0.0: installs, plans and removes on HMG-API 7.5.0" "$out"
+run --version v7.5.0-beta.1 "$T/good.json"
+has "a tag's leading v is dropped" "Against HMG-API 7.5.0-beta.1" "$out"
+run --version banana "$T/good.json"
+check "--version that isn't a version: refused" 2 $rc
+
+# a download that never arrives: not tested, a warning, not a failure
+mk away ">=1.0.0"; rm "$T/away.zip"
+run "$T/away.json"
+check "can't download: exit 0 (the host, not the mod)" 0 $rc
+has "... shown as not tested" "SKIP  away 1.0.0: couldn't download file://$T/away.zip (3 tries): not tested" "$out"
+has "... in the count" "0 of 1 catalogue mods work on HMG-API" "$out"
+has "... as not downloaded" "1 couldn't be downloaded (not tested)" "$out"
+run "$T/away.json" "$T/future.json"
+check "can't download one, another fails: still exit 1" 1 $rc
 exit $fail

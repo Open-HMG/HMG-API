@@ -1,7 +1,9 @@
 # Every catalogue mod's listed release against this branch's engine (tools/mod-compat.sh):
 # what a mod that never updates gets from this HMG-API. On a PR or push that changes the
 # engine, the hook points or the catalogue, weekly, and on demand. A mod that fails is a
-# release blocker (#468): before a release, the run on its branch must be green.
+# release blocker (#468); release.yml runs it again on the tag. On a release/X.Y branch (or a
+# PR into one) whose engine still has an older version, it tests against X.Y.0, the release
+# being made; a manual run can name any version. A mod whose download fails is a warning.
 name: Mod compatibility
 
 on:
@@ -13,6 +15,11 @@ on:
   schedule:
     - cron: "41 6 * * 1"   # Mondays: mods release on their own schedule
   workflow_dispatch:
+    inputs:
+      version:
+        description: "HMG-API version to test against (empty: the branch's)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -36,4 +43,17 @@ jobs:
         with:
           python-version: "3.12"
       - name: Every catalogue mod on this engine
-        run: sh tools/mod-compat.sh
+        env:
+          WANT: ${{ inputs.version }}
+          BRANCH: ${{ github.base_ref || github.ref_name }}
+        run: |
+          v=$WANT
+          if [ -z "$v" ]; then
+            tree=$(sed -n 's/.*HMGAPI_VERSION = "\(.*\)";/\1/p' core/runtime/java/hmgapi/engine/Engine.java)
+            case "$BRANCH" in
+              release/[0-9]*.[0-9]*)
+                xy=${BRANCH#release/}
+                case "$tree" in "$xy".*) ;; *) v=$xy.0 ;; esac ;;
+            esac
+          fi
+          sh tools/mod-compat.sh ${v:+--version "$v"}

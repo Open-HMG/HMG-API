@@ -10,14 +10,39 @@
 # a hook point this tree doesn't have, or a remove that fails. Problems in the plan about the
 # made-up unit's files (a file it doesn't have, not the stock bytes a mod expects) belong to
 # the made-up unit, not the mod: shown, never a failure.
-#   tools/mod-compat.sh [catalog/<id>.json ...]       default: every catalog/*.json
+#   tools/mod-compat.sh [--version <v>] [catalog/<id>.json ...]   default: every catalog/*.json
+# --version <v>: test against HMG-API <v> (the release being made: release.yml passes the tag's),
+# built from this tree with its HMGAPI_VERSION set to <v>. Without it, the tree's own version.
+# A download is tried 3 times. One that still fails is "couldn't download": a warning, not a
+# failure, since the mod's host being down says nothing about the mod (its sha256 not matching
+# the catalogue's is a failure). Not cached: the catalogue's sha256 pins what owners get.
 # MODCOMPAT_DL=<dir>: keep the downloads there (else a temporary folder).
+# MODCOMPAT_WAIT=<s>: seconds between download tries (default 10).
 # Needs: java, javac, curl, python3. Downloads are only data for the engine, which checks them.
 set -e
 cd "$(dirname "$0")/.."
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 DL=${MODCOMPAT_DL:-$T/dl}; mkdir -p "$DL"
-CP=$T/cp; mkdir -p "$CP"; sh tools/engine-classes.sh "$CP" 2>/dev/null
+VERSION=
+if [ "$1" = --version ]; then VERSION=${2#v}; shift 2; fi
+CP=$T/cp; mkdir -p "$CP"
+if [ -n "$VERSION" ]; then
+    case $VERSION in [0-9]*.[0-9]*.[0-9]*) ;; *) echo "mod-compat: --version wants x.y.z[-...], not $VERSION" >&2; exit 2 ;; esac
+    mkdir -p "$T/src"; cp core/runtime/java/hmgapi/engine/*.java "$T/src/"
+    python3 -I - "$T/src/Engine.java" "$VERSION" <<'PY'
+import re, sys
+p, v = sys.argv[1], sys.argv[2]
+s = open(p).read()
+s, n = re.subn(r'(HMGAPI_VERSION = ")[^"]*(")', lambda m: m.group(1) + v + m.group(2), s, count=1)
+assert n == 1, "HMGAPI_VERSION not found in Engine.java"
+open(p, "w").write(s)
+PY
+    javac --release 8 -Xlint:-options -nowarn -d "$CP" "$T"/src/*.java
+else
+    sh tools/engine-classes.sh "$CP" 2>/dev/null
+    VERSION=$(sed -n 's/.*HMGAPI_VERSION = "\([^"]*\)".*/\1/p' core/runtime/java/hmgapi/engine/Engine.java)
+fi
+echo "Against HMG-API $VERSION"
 POINTS=$T/points.txt
 python3 -I - core/hookpoints/*.json > "$POINTS" <<'PY'
 import json, sys
@@ -26,15 +51,24 @@ PY
 [ $# -gt 0 ] || set -- catalog/*.json
 field() { python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$1" "$2"; }
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }   # macOS: shasum
-bad=0; n=0
+WAIT=${MODCOMPAT_WAIT:-10}
+fetch() {   # fetch <url> <file>: 3 tries
+    for try in 1 2 3; do
+        curl -fsSL -o "$2.part" "$1" 2>/dev/null && mv "$2.part" "$2" && return 0
+        [ $try = 3 ] || sleep "$WAIT"
+    done
+    rm -f "$2.part"; return 1
+}
+bad=0; n=0; skipped=0
 for c in "$@"; do
     id=$(field "$c" id); url=$(field "$c" download); sha=$(field "$c" sha256); ver=$(field "$c" version)
     n=$((n + 1)); why=
     z=$DL/$id-$ver.zip
-    if [ ! -f "$z" ] && ! curl -fsSL --retry 2 -o "$z.part" "$url"; then
-        why="can't download $url"
+    if [ ! -f "$z" ] && ! fetch "$url" "$z"; then
+        echo "SKIP  $id $ver: couldn't download $url (3 tries): not tested"
+        [ -z "$GITHUB_ACTIONS" ] || echo "::warning::$id $ver: couldn't download $url (3 tries): not tested"
+        skipped=$((skipped + 1)); continue
     else
-        [ -f "$z" ] || mv "$z.part" "$z"
         have=$(sha256 "$z")
         [ "$have" = "$sha" ] || why="download's sha256 is $have, the catalogue says $sha"
     fi
@@ -65,8 +99,8 @@ print(" ".join(sorted(p for p in ((m.get("hooks") or {}).get("points") or {}) if
     if [ -n "$why" ]; then
         echo "FAIL  $id $ver: $why"; bad=$((bad + 1))
     else
-        echo "ok    $id $ver: installs, plans and removes on this HMG-API$( [ -n "$mock" ] && echo ' (the made-up unit lacks some of its files: not the mod'"'"'s problem)')"
+        echo "ok    $id $ver: installs, plans and removes on HMG-API $VERSION$( [ -n "$mock" ] && echo ' (the made-up unit lacks some of its files: not the mod'"'"'s problem)')"
     fi
 done
-echo "$((n - bad)) of $n catalogue mods work on this HMG-API"
+echo "$((n - bad - skipped)) of $n catalogue mods work on HMG-API $VERSION$( [ $bad = 0 ] || echo ", $bad don't")$( [ $skipped = 0 ] || echo ", $skipped couldn't be downloaded (not tested)")"
 [ $bad = 0 ]
