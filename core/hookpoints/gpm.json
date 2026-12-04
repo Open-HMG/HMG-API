@@ -2,7 +2,8 @@
   "app": "gpm",
   "package": "com.google.android.projection.sink",
   "files": [
-    "/system/app/HKMC_GPM.odex"
+    "/system/app/HKMC_GPM.odex",
+    "/system/framework/com.broadcom.bt.jar"
   ],
   "points": [
     {
@@ -326,6 +327,29 @@
         "ret": "void"
       },
       "about": "starts wireless Android Auto with the phone at this Bluetooth address (what Phone Projection's connect does)"
+    },
+    {
+      "id": "gpm.btcm",
+      "kind": "class",
+      "find": {
+        "name": "com.broadcom.bt.hfdevice.hfbtcm.HfDeviceBTCMManager"
+      },
+      "about": "Broadcom's Bluetooth connection manager in GPM's process (library com.broadcom.bt, one per process; dipo.btcm is DiPO's)"
+    },
+    {
+      "id": "gpm.btcm.connectivity_status",
+      "kind": "method",
+      "of": "gpm.btcm",
+      "find": {
+        "name": "IbtcmSetupConnectivityConnectionStatus",
+        "params": [
+          "int",
+          "boolean",
+          "int"
+        ],
+        "ret": "void"
+      },
+      "about": "GPM tells the Bluetooth manager a projection connection is up or down (true when the phone's Android Auto pairing request comes in, on the session's reader thread; false at the session's end): a synchronous binder call"
     }
   ]
 }
