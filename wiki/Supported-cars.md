@@ -43,7 +43,7 @@ the parts that change the car's own apps stay off, and the app says which.
 | Hyundai Kona (`OSPE`) | USA | 260903 | made on an owner's car by HMG-API's own mapper (351 of 351 hook points, #257); waiting for a check on a car |
 | Hyundai Avante facelift (`CN7PE`) | Korea | 260902 | made on an owner's car by HMG-API's own mapper (351 of 351 hook points, #297); waiting for a check on a car |
 | Hyundai Ioniq 6 | Korea | 260902 | made on an owner's car by HMG-API 1.0.2's mapper (333 of 351 hook points; 3 of them wait for a newer Car Report to confirm them, #310); waiting for a check on a car |
-| Hyundai Creta Electric (`SU2IEV`) | India | 260430 | made on an owner's car by HMG-API's own mapper (351 of 351 hook points, #325); waiting for a check on a car |
+| Hyundai Creta Electric (`SU2IEV`) | India | 260430 | ✅ checked on an owner's car (393 of 393 hook points, #325), from stock files; the car's own mapper agrees point for point |
 | Kia Niro EV (`SG225EV`) | Canada | 260206 | made on an owner's car by HMG-API's own mapper (351 of 351 hook points, #261); waiting for a check on a car |
 
 **Your car isn't listed, or says "waiting"?** Install HMG-API and make a
