@@ -2546,12 +2546,12 @@ public final class Engine {
             if (!held.isEmpty()) out.add("held     " + held + " stay off until it does");
             return 1;
         }
-        boolean any = out.size() > before;
         journalFile.delete();
         rm(prevDir);
         List<String> staged = new ArrayList<String>();   // the mod code that went in with it goes too
         if (j.get("staged") instanceof List) for (Object o : (List<Object>) j.get("staged")) staged.add(String.valueOf(o));
         Catalog.stagedRecover(this, staged);
+        boolean any = out.size() > before;   // files, or staged mod code put back: boot.sh restarts on the words below
         if (Boolean.TRUE.equals(j.get("trial"))) out.add(any ? "trial undone" : "trial dropped: its files were as before it already");
         else out.add(any ? "unfinished apply rolled back" : "unfinished apply dropped: no file had changed yet");
         Set<String> held = readHeld();
