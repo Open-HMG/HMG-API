@@ -13,6 +13,7 @@ set -e
 cd "$(dirname "$0")"
 REPO=$PWD
 . tools/env.sh
+jdk_check || exit 1
 OUT=${OUT:-$REPO/out}
 mkdir -p "$OUT"
 
