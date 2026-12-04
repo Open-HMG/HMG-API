@@ -15,3 +15,4 @@ Restart the head unit afterwards.
 and the uninstall leaves the new firmware's files as they are. Settings mods changed
 stay as they are then; to put those back too, install HMG-API again first, then
 uninstall it. See [Troubleshooting](Troubleshooting#after-a-firmware-update-hmg-apis-system-files-are-gone-or-uninstall-fails).
+To take an over-the-air update, see [Updating the head unit software](Updating-the-head-unit-software).
