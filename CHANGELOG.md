@@ -37,7 +37,8 @@
   busy it can take several seconds, the phone's ping goes unanswered and the session ends
   (hmgapi-wireless-cp-aa#132); a mod can move the call off that thread. GPM's file list
   in every map now includes `com.broadcom.bt.jar`, the library the class comes from (DiPO's
-  already did).
+  already did). So a unit whose `com.broadcom.bt.jar` was changed now runs without GPM's hook
+  points as well as DiPO's; no known mod or package changes that file.
 - **Catalogue:** Battery Watchdog 0.8.0 (zpoon), with its author key.
 - The Creta Electric in India (`SU2IEV.IND` 260430) is checked on a car, with all 393 hook
   points (#325). Its map is now made from the car's stock files: the 354 points of the Car
