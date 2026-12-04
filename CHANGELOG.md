@@ -10,7 +10,9 @@
   HMG-API running already (it no longer borrows NEMESIS's root). On a unit that already has both
   from HMG-API 1.x, the listings 1.x made keep working until the owner moves off NEMESIS:
   `engine nemesis-sync` keeps their uninstall hooks current and unlists mods removed in HMG-API,
-  and uninstalling a listing in NEMESIS Manager still removes the mod, or HMG-API.
+  and uninstalling a listing in NEMESIS Manager still removes the mod, or HMG-API. A mod's own
+  NEMESIS package (made for 1.x) no longer installs it: the engine refuses and says the mod's zip
+  is inside it (`mod/package.zip`), for `HMGAPI/updates` on a USB stick.
 
 - **One install or uninstall at a time.** The USB stick carried both the Engineering Mode
   install and a `NEMESIS.data`, so on a unit with NEMESIS both could start the same install at

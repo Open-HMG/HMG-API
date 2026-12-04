@@ -100,6 +100,15 @@ check "... NEMESIS never asked to install anything" "" "$(nlog | grep -v ' versi
 hasnt "... nor does the output say it listed something" "listed" "$out"
 ecalls > /dev/null
 
+# ---- a mod's NEMESIS package (made for 1.x) installing it: refused, pointing to its own zip
+eng remove demo; eng apply > /dev/null 2>&1 || true
+mk other; eng install $T/other.zip --from-nemesis
+check "engine install --from-nemesis: refused" "1 " "$rc $(mods)"
+has "... saying 2.0 doesn't install through NEMESIS" "doesn't install mods through NEMESIS, so nothing was installed" "$out"
+has "... and where the mod's own zip is" "mod/package.zip): put it in HMGAPI/updates" "$out"
+mk demo; eng install $T/demo.zip
+ecalls > /dev/null
+
 # ---- an older release's listings: their hooks become HMG-API's current ones, nothing re-listed
 listing hmgapi; listing hmgapi.demo 'hmgapi@>=1.0'
 eng nemesis-sync
