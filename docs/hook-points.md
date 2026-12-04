@@ -44,7 +44,7 @@ mod SDK ([mod-repos.md](mod-repos.md), section 4).
 | Hyundai Ioniq 5 USA 260903 | mapped from stock files | 395 of 395 |
 | Hyundai Kona USA 260903 | mapped on cars by HMG-API's own mapper | 355 of 395 |
 | Hyundai Creta Electric IND 260430 | checked on a car | 395 of 395 |
-| Hyundai Creta Electric IND 260902 | mapped from stock files | 367 of 395 |
+| Hyundai Creta Electric IND 260902 | checked on a car | 367 of 395 |
 | Hyundai Creta IND 260430 | mapped on cars by HMG-API's own mapper | 342 of 395 |
 | Kia K3 KOR 260902 | mapped on cars by HMG-API's own mapper | 327 of 395 |
 | Kia EV6 CAN 260206 | mapped from stock files | 395 of 395 |
