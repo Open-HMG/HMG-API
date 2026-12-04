@@ -99,7 +99,8 @@ if [ -n "$RESET" ]; then
     [ -f "$D/state/files.json" ] && log "mods' file changes went with the firmware update. Settings mods changed stay as they are: to put them back too, install HMG-API again, then uninstall it"
 elif [ -z "$ROOT" ] && [ -f "$D/state/files.json" ]; then
     /system/bin/hmgapid ping >/dev/null 2>&1 || /system/bin/hmgapid daemon >/dev/null 2>&1   # the engine runs through it
-    [ -f "$D/state/journal.json" ] && /system/bin/hmgapid engine recover
+    # an unfinished apply rolled back, and apps an apply left stopped started again
+    if [ -f "$D/state/journal.json" ] || [ -f "$D/state/held.txt" ]; then /system/bin/hmgapid engine recover; fi
     if ! r=$(/system/bin/hmgapid engine restore 2>&1); then
         echo "$r"
         fail "engine restore didn't finish, so HMG-API stays installed (mods' files must go back first). See the lines above."
@@ -144,6 +145,9 @@ if [ -f "$D/state/services.txt" ]; then
     log "mods' services stopped"
 fi
 # mods' network rules, routes and settings out (the keeper does it when stopped; again in case it couldn't)
+if [ -z "$ROOT" ] && [ -f "$D/state/wifi.sh" ]; then
+    sh "$D/state/wifi.sh" down >/dev/null 2>&1 && log "home Wi-Fi off, its routes out"
+fi
 if [ -z "$ROOT" ] && [ -f "$D/state/net.sh" ]; then
     sh "$D/state/net.sh" down >/dev/null 2>&1 && log "mods' network rules out"
 fi
