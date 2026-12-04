@@ -798,6 +798,9 @@ preuninstall() {
     set +e
     out=$(cd $PKG && env PATH="$T/bin:$PATH" ROOT=$R CAPCHECK=0 HMGAPI_TEST_REMOUNT=1 $SH "$REPO/install/nemesis/scripts/preuninstall.sh" 2>&1)
     rc=$?; set -e
+    # bash 4.4+ as sh (Fedora, Arch) warns about the NUL bytes in /proc/<pid>/cmdline, which
+    # preuninstall.sh reads; that's the test's shell, not the unit's mksh: leave it out
+    out=$(printf '%s\n' "$out" | grep -v 'ignored null byte in input')
 }
 # Reinstalling a fixed package is the one-step recovery when the owner wants
 # to keep HMG-API: complete the partial install with LivePatch's farm up.

@@ -22,8 +22,9 @@ backups). Every change HMG-API or its mods made goes back to stock.
 
 If installation stopped partway, installing the fixed package again (route A
 or B) completes the installation and keeps HMG-API installed. To remove it
-instead, use a complete current USB package with HMGAPI/UNINSTALL. The stick carries its own uninstaller, so cleanup also works
-when the failed installation never saved one on the unit. Recovery stops if
+instead, use a complete current USB package with HMGAPI/UNINSTALL. The stick
+carries its own uninstaller, so cleanup also works when the failed
+installation never saved one on the unit. Recovery stops if
 the required stock backup cannot be validated; check HMGAPI/install.log.
 When a newer release is installed, an older stick uses the on-unit uninstaller
 if it exists, so that release's file list and stock checks are retained.
