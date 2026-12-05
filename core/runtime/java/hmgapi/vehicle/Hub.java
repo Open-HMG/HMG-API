@@ -677,6 +677,10 @@ public final class Hub {
 
         public void conditioningStation(int a, int b) { run(get("hev"), "framework.hev_service.batt_cond_station", a, b); }
 
+        public void setConditioningSetting(int value) { run(get("hev"), "framework.hev_service.batt_cond_setting", value); }
+
+        public boolean conditioningSettable() { return Points.has("framework.hev_service.batt_cond_setting"); }
+
         public int ready() {
             try {
                 return hev("framework.hev_flag.ev_ready");

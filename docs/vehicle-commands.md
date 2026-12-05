@@ -22,6 +22,7 @@ charge_door open` or `api.command("charge_door", "open")`.
 | `seat_vent` | `driver` / `passenger` (no rear ventilation), `off` / `low` / `medium` / `high` (added at the owner's request, 2026-10-31) |
 | `wheel_heat` | `on` / `off` |
 | `conditioning` | `start` / `auto-start` (both optionally `<km> <minutes>`, then optionally `warm`) / `route <km> <minutes>` / `stop` / `status` |
+| `conditioning_setting` | `on` / `off` (the owner's Battery Conditioning checkbox in the EV settings; see 9) |
 | `ambient_light` | `color <rrggbb>` / `brightness <0-10>` / `release` / `owner_change release\|keep` |
 | `guide_lines` | `on` / `off` / `restore` (cars with a plain rear camera; a 360-view car draws its own and refuses, EV6 2026-10-31) |
 | `startup_notice` | `dismiss` (only after the owner turns on "Startup notice" in the HMG-API app, or `hmgapid allow startup_notice on`) |
@@ -41,6 +42,7 @@ Conditioning: whether the car's own navigation overrides it while routing.
 | 5 | Ambient light colour and brightness | `VehicleInfoManager.setSMLConfiguration(int,int)`, `setSMLRGB(byte[],byte[],byte[])` (`ISystemService` 77/78) | Ambient Sound | a lease: one holder; the owner's colour back when it ends |
 | 6 | Parking guide lines on/off | `PgsManager.requestGuideLineState(int)` (`IPgsService` 33; read: 59) | Rear Dashcam | restore the previous state; only while the camera is the mod's |
 | 7 | Startup notice dismiss | `IMicomFactoryService.hideConsentScreen()` (`com.hkmc.factory` 82) | Factory82 | see below: needs your call |
+| 9 | Battery Conditioning setting on/off | `HEVManager.setBatteryConditioning(int)` (`IHEVService`; number not read from stock files yet) | the EV settings screen (`HKMC_TAppEV3`) | read first, nothing sent if it matches; `off` refused while conditioning runs; once per 10 s; read back |
 
 Reads used alongside them (not commands, no review needed beyond mapping): gear in
 P (`ISystemService.getGearPStatus`, 36), HEV status flags (`IHEVService.getHEVStatus`,
@@ -184,3 +186,31 @@ P (`ISystemService.getGearPStatus`, 36), HEV status flags (`IHEVService.getHEVSt
   seat: turning one on turns the other off, as on the climate screen. Checked on the
   EV6 (2026-10-31): `seat_vent driver medium` / `low` ventilate the seat; rear seat
   heat `high` sets step 8 on a two-level seat.
+
+## 9. Battery Conditioning setting (proposed 2026-12-03)
+
+- **Why:** changing the battery preconditioning preference in the Bluelink / Kia
+  Connect app can leave the head unit's Battery Conditioning checkbox (EV settings)
+  off. `conditioning` refuses to start while it's off. A mod can now put it back.
+- **What stock does (seen on a US Ioniq 5, 260507, from a car log while toggling the
+  checkbox):** the EV settings screen (`com.hkmc.daudio.app.ev3`, `EvSettingActivity`)
+  calls `IHEVService.setBatteryConditioning(int)` with **2 for on, 1 for off**. About
+  150 ms later the car reports it back as HEV status `EV_BATTERYCONDITIONING` (the
+  `hv.conditioning` reading) and the winter-mode status (`XEV_WINTERMODESTA`) follows
+  (1 while on). The EV app then sends its settings to the telematics unit, and the
+  navigation logs `eEvBatteryConditioningOn` after a 2.
+- **Risk:** low; the same setting the owner changes on the screen, through the same
+  method. Turning it on doesn't start conditioning: it only allows the car (and
+  `conditioning`) to.
+- **Guard:** read first and refused if the setting can't be read; nothing sent when
+  it already matches; one change per 10 s; read back every 100 ms, up to 5 times, and
+  refused if the car didn't take it. `off` waits for the owner's OK like `on` (it turns
+  an owner setting off, as `guide_lines off` does), and a mod's `off` is refused while
+  conditioning runs (a mod's `conditioning` run, or the car's own: indicator on), since
+  it would end it; the owner (adb, HMG-API's app) can still turn it off.
+- **Maps:** only the US Ioniq 5 260507 map has the point (the car log shows the stock
+  app calling it there). The other builds list it as missing until
+  `tools/test-hooks.py` checks it against their stock files; until then the command is
+  refused there ("this car's map doesn't have setBatteryConditioning yet").
+- **Not yet checked:** sent from HMG-API on a car; whether the telematics unit (and
+  so Bluelink) learns of a change that didn't come from the EV settings screen.

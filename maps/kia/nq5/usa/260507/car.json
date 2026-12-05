@@ -124,5 +124,8 @@
         "/system/app/ThemeSettings.odex"
       ]
     }
+  },
+  "missing": {
+    "framework.hev_service.batt_cond_setting": "not checked against this build's stock files yet (seen only in a US Ioniq 5 260507 car log); tools/test-hooks.py confirms it"
   }
 }

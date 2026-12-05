@@ -491,6 +491,14 @@
     "ret": "void",
     "static": false
   },
+  "framework.hev_service.batt_cond_setting": {
+    "method": "setBatteryConditioning",
+    "params": [
+      "int"
+    ],
+    "ret": "void",
+    "static": false
+  },
   "framework.hev_service.batt_cond_route_distance": {
     "method": "setBattCondRouteDis",
     "params": [
