@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Launcher and menu-editor hooks run HMG-API's own menu population first, and new mod tiles
+  seed once without losing custom slot positions on disable.** Core's `launcher.menu_list.load`
+  and `homesetting.edit_list.load` after-hooks now run before mod `observe`/`change` after-hooks
+  (with `0x7f7e00xx` resource hooks registered beforehand), live-enabled tile mods load their
+  `icon`/`icon_night`/`icon_disabled`/`icon_disabled_night` pictures and pass `mod.json` ID and
+  `SystemCheck` validation, newly active mod tiles fill an `Empty view` slot once without
+  re-inserting tiles the owner later hid, disabling a mod filters the in-memory list while
+  preserving its saved `all_menu` slot for re-enable, and only uninstalled mods have their slot
+  emptied (`uninstall.sh` also removes `hmgapi-seeded-menu.json`) (#303).
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
   memory for up to ~30 s; the wrapper then goes over `app_process` (or `.real`), which reaches
