@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- **The stock copy is on storage before the wrapper goes in.** The installer makes
+  `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
+  memory for up to ~30 s; the wrapper then goes over `app_process` (or `.real`), which reaches
+  storage at once. A hard reset (Reset pinhole, power loss) in the seconds before the
+  install's final `sync` could leave the wrapper running an empty stock copy: no zygote, and
+  no stock `app_process` left on `/system`. The install now runs `sync` as soon as the stock
+  copy is made. The uninstall was already safe (stock goes back over existing files, then
+  `sync`). The same gap in NEMESIS 1.17's `app_process.real` was reported to NEMESIS.
+  Tested off-car only.
+- **The Car Report no longer carries the unit's mobile-data address.** Its iptables dump only had
+  MAC addresses taken out, and Android's own chains (`st_mangle_EXEMPT`) hold the unit's
+  current mobile-data address and its carrier's servers. The rules are now scrubbed like the
+  routes: public and carrier-NAT addresses become `a.b.x.x`, private ones and everything else in
+  the rules stay.
+- **A fresh install's Settings → Phone projection no longer shows an error.** The page read
+  `/data/hmgapi/public/state.json`, which HMG-API writes at the first mod change or Apply, so
+  before then it said "Can't read HMG-API's state: … ENOENT". With no file it now says no mod
+  changes phone projection, as it does with mods that don't. The USB folder announcer skips
+  a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
+  260903) right after a USB install; the fix is tested off-car only (not compiled here).
 - **Mods' native recipes can find their own sites** (`hooks.native_sites`, next to
   `hooks.native`). A site is a window of the library found by its md5, optionally with
   wildcard bytes, inside an exported function or at a symbol plus an offset. It is used
@@ -18,6 +38,16 @@
   matcher never matched once in a wrong place under fuzzing.
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
+- **New hook point `dipo.service.reset_usb`** (with its class, `dipo.service`): DipoService's
+  `resetUSB()`, which power-cycles the USB port through the micom (`requestVBusOffOn`) about
+  6 s after a CarPlay session starts. It is part of the wired handshake. A mod that runs a
+  wireless session over a USB Wi-Fi adapter on that port can skip it while its own session is
+  attached (#372).
+- **Catalogue:** Battery Watchdog 0.8.0 (zpoon), with its author key.
+- The Creta Electric in India (`SU2IEV.IND` 260430) is checked on a car, with all 393 hook
+  points (#325). Its map is now made from the car's stock files: the 354 points of the Car
+  Report map come out the same, and the 39 newer ones are found. `hmgapid engine verify-map`
+  passed on the car for all of them.
 - **A failed apply is rolled back at once.** When a rename, a dexopt, a remount or a copy
   failed part-way, /system stayed half-applied (one library new, the next stock, an app's
   odex deleted) until the next start, and every other engine command was refused. Now the
@@ -84,6 +114,33 @@
   didn't end with a TLS close counts only when its Content-Length or last chunk says it is
   whole; chunk sizes are hex digits only (a negative one passed the cap), and a broken body
   leaves no `.part`. Each call has its own answer file, opened `O_EXCL` and `O_NOFOLLOW`.
+- Fix installation on NEMESIS 1.17.1/1.17.2 when LivePatch keeps a destination
+  directory read-only (#477): bypass the farm during install and uninstall, with
+  an ordinary-remount fallback for older NEMESIS. Check all destination directories
+  before installing runtime files. Reinstalling the fixed package completes an
+  incomplete install; package and USB uninstall can remove its leftovers too.
+  Older media retain a newer on-unit uninstaller, and failed remounts restore
+  the LivePatch farms before reporting failure.
+- **A hook map for the US Kia EV6 on 260903** (`maps/kia/ev6/usa/260903`): all 393 hook points,
+  from the stock files of the official 260903 update. An owner's 2022 EV6 on 260903 has the same
+  files (18 of 18) and its own mapper found the same 393 points, identical. Before it, that car
+  had no map, so hooks stayed off and the HMG-API tile didn't appear.
+- **Mod SDK: a plan test for mods, with HMG-API's hook maps in the SDK.** The SDK now carries
+  `maps/`, and `test/lib.sh` has `plan_test <mod> [<required mod>...]`: for each car the
+  mod's `"system"` names that has a map, it makes a fake head unit (stand-ins for the stock
+  files, no car files) with the mod and the mods it requires, and runs `engine plan` as
+  that car. It checks that the plan has no problems, the `"system"` takes the unit, every
+  hook point the mod declares is mapped, its hooks load, which points it shares with other
+  mods, and that its native recipes stay clear of a required mod's recipes for the same
+  library build. Mod repos no longer need HMG-API's source for its maps.
+- **Mod SDK: `hmgapi-mod`, a mod's whole loop in one command.** The SDK's `bin/hmgapi-mod` wraps its
+  tools: `new` (a mod folder, its test, the SDK pin and CI), `build`, `check`, `test`
+  (with the plan test), `package` (the signed and the NEMESIS package), and `deps`, which
+  gets the mods `"requires"` names from HMG-API's catalogue, checks each download's SHA-256
+  and author key, and caches it. On a head unit over adb: `install --adb` (install, apply,
+  wait for adb after adbd's restart, restart the unit), `logs` (HMG-API's log file, not
+  logcat's few seconds) and `settings get|set` (pushed as a file, so the JSON keeps its
+  quotes); each with `--dry-run`.
 
 ## 1.1.0 (2026-11-28)
 
@@ -716,6 +773,17 @@ NEMESIS in the app menu.
   outside the version range it asked for ran; the HMG-API app showed it as on. It now
   isn't loaded, and the app shows why. This also keeps such a mod from winning a
   conflict it then can't use.
+
+### For mod authors
+
+- **EV readings for routing and charging** (#45):
+  - `hv.energy`, the usable energy left (Wh), and `hv.capacity_nominal`;
+  - `range` as the cluster shows it (km);
+  - the AC and DC charge limits (`charge.target_ac`, `charge.target_dc`) and the car's DC charge time estimate (`charge.minutes_dc`);
+  - live power drawn by climate control, the electronics and the battery's compressor (`aux.*`, W);
+  - `drive_mode`, pushed by body control and never asked for (asking can show the drive mode pop-up).
+
+  Nine new framework hook points, mapped on the US Ioniq 5 260507. On other cars they're listed missing until mapped, and their readings answer `-`. Range and `hv.battery_temp_min` now share one cluster battery info request every 2 s at most. (docs/mod-reference.md, "Vehicle readings")
 
 ## 1.1.0-rc.2 (2026-11-15)
 

@@ -36,9 +36,11 @@ final class NetReport {
         for (String v : new String[] { "4", "6" }) {
             for (String t : new String[] { "filter", "nat", "mangle" }) {
                 if ("6".equals(v) && "nat".equals(t)) continue;
-                ipt.put(v + " " + t, macs(run(tool(v), "-t", t, "-S")));
+                // scrubbed like the routes: Android's own chains (netd's st_*, bw_*, natctrl_*) hold
+                // the unit's mobile-data address and its carrier's servers, filled in at runtime
+                ipt.put(v + " " + t, scrub(run(tool(v), "-t", t, "-S")));
             }
-            ipt.put(v + " counters", macs(run(tool(v), "-L", "-n", "-v", "-x")));
+            ipt.put(v + " counters", scrub(run(tool(v), "-L", "-n", "-v", "-x")));
         }
         n.put("iptables", ipt);
         n.put("interfaces", scrub(run("ip", "-o", "addr", "show")));
@@ -138,7 +140,7 @@ final class NetReport {
     static final Pattern V4 = Pattern.compile("(?<![\\d.])(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})(?![\\d.])");
     static final Pattern V6 = Pattern.compile("(?i)(?<![0-9a-f:])([0-9a-f]{1,4}(?::[0-9a-f]{1,4}){7}|[0-9a-f]{0,4}(?::[0-9a-f]{0,4})*::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?)(?![0-9a-f:])");
 
-    /** MAC addresses out (rules and scripts: the rest is the stock image's) */
+    /** MAC addresses out (the stock firewall script: the rest is the stock image's) */
     static String macs(String s) {
         return Report.SECRETS[0].matcher(MAC_FIELD.matcher(s).replaceAll("MAC=[removed]")).replaceAll("[removed]");
     }
