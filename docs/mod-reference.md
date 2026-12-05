@@ -365,6 +365,15 @@ home Wi-Fi; the car's own stays on mobile data. A mod that asks while the switch
 internet (the plan says so). IPv4 only for now. This is also how HMG-API itself is meant to
 check for updates.
 
+How it's routed, for a mod that wants to know: its packets are marked (`0x2951`) and go out by
+table 95 (home Wi-Fi's default; an unreachable default while home Wi-Fi is down), masqueraded
+to `wlan0`'s address; anything marked never leaves on `rmnet` (checked after the reroute,
+`mangle POSTROUTING`). A service's own lookups (its resolver asks 127.0.0.1:53) are redirected
+to home Wi-Fi's DNS server. A root service may also mark its own sockets (`SO_MARK` 0x2951) so
+their route is table 95's from the start; it should bind them to `wlan0` too (`SO_BINDTODEVICE`)
+and give up if either is refused, as HMG-API's own downloads do: with the mark alone, a socket
+uses the main table (mobile data) until the network keeper's fwmark rule is in.
+
 - Check before a download: `HmgApi.homeWifiUp()`, or `HmgApi.homeWifi()`
   (`{"state": "up", "rssi": -61, "freq": 2437}`; `state` up, waiting (the car is on),
   searching, nonetworks, stock (the car's own Wi-Fi settings have the Wi-Fi), off). It never
@@ -427,6 +436,13 @@ check for updates.
   "type": "video/x-vnd.on2.vp9", "kind": "decoder"}]}`. Added codecs go last
   (lowest priority); comments are never touched; one mod adding what another
   removes is a conflict, with the reason.
+- **File modes** (patches.json): a change's `"mode"` (`"644"`, `"755"`; no setuid,
+  setgid or sticky bits) is the mode the file is written with. Without one, a file
+  keeps the mode, owner and SELinux label it had before HMG-API first wrote it; a
+  new file gets 644 root:root (root:shell under `/system/bin` and `/system/xbin`).
+  A **new** file under `/system/bin` or `/system/xbin` must give a `"mode"` (`"755"`
+  for a program), or it's refused. Restore and rollback put back each file's own
+  mode, owner and label.
 - **List settings** (enabled keyboards): `{"type": "setting", "namespace": "secure",
   "key": "enabled_input_methods", "add": ["org.pocketworkstation.pckeyboard/.LatinIME"]}`
   (separator `:` by default). Every mod's entries on top of the stock list; the stock
@@ -557,7 +573,36 @@ A mod whose `build.sh` compiles native code can ask for an Android NDK with
 `with: ndk: "<version>"`, as `sdkmanager` names it (hmgapi-adbd: `21.4.7075529`, r21e).
 The workflow installs it before the build, with `NDK` and `ANDROID_NDK_HOME` pointing at it.
 
-On your machine, with the SDK unpacked in `$HMGAPI_SDK` and the Android SDK in `ANDROID_HOME`:
+On your machine, with the SDK unpacked in `$HMGAPI_SDK` and the Android SDK in
+`ANDROID_HOME`, `hmgapi-mod` runs the whole loop from the repository's root:
+
+```
+$HMGAPI_SDK/bin/hmgapi-mod new my-mod --name "My mod"   # my-mod/, hmgapi-sdk.json, CI
+$HMGAPI_SDK/bin/hmgapi-mod build                        # out/build/my-mod
+$HMGAPI_SDK/bin/hmgapi-mod check                        # the "hmgapi" floor, points, scripts
+$HMGAPI_SDK/bin/hmgapi-mod test                         # build, deps, my-mod/test.sh
+$HMGAPI_SDK/bin/hmgapi-mod package --key ~/keys/me.key  # out/packages, out/dist (NEMESIS)
+$HMGAPI_SDK/bin/hmgapi-mod install --adb                # on the head unit, then it restarts
+$HMGAPI_SDK/bin/hmgapi-mod logs my-mod
+$HMGAPI_SDK/bin/hmgapi-mod settings set my-mod my-settings.json
+```
+
+Your author key: `java -cp $HMGAPI_SDK/lib/hmgapi-engine.jar hmgapi.engine.Signing keygen <file>`,
+kept out of the repository. `deps` gets each mod your `"requires"` names from HMG-API's
+catalogue (`catalog/`): the download, checked against the entry's SHA-256 and signed by its
+author key, which must be on HMG-API's author list; cached in `.hmgapi/deps`. A required
+mod's pre-release isn't in the catalogue: pin it in `hmgapi-deps.txt` at the root,
+`<id> <version> <url> <sha256>`, from a release of that mod's own repository. `test` passes
+the folders to your `test.sh` in `HMGAPI_MOD_DEPS`, for `plan_test` (below).
+
+`install --adb` pushes `out/packages/<id>-<version>.zip`, runs `hmgapid engine install` and
+`engine apply`, waits for adb to come back (an apply can restart adbd: then it asks
+`engine status` how the apply went), and restarts the head unit (`--no-reboot` to skip).
+`logs` reads HMG-API's log file, as logcat holds only seconds on these units. `settings set`
+pushes the file and reads it on the unit: JSON written through a shell command line loses
+its quotes. Each takes `--dry-run`, which prints the adb commands and runs none.
+
+The same steps by hand, which is what `hmgapi-mod` runs:
 
 ```
 $HMGAPI_SDK/bin/build-mod.sh my-mod out/build/my-mod
@@ -569,6 +614,28 @@ $HMGAPI_SDK/bin/mkmodpkg.sh my-mod <your key>
 A `test.sh` sources `$HMGAPI_SDK/test/lib.sh` for `check`, `has`, `eng` (the engine on
 your machine, on a fake head unit in `$R`) and `tree`. `mods/examples/hello/test.sh` is
 the template. The README in the SDK lists the rest.
+
+`plan_test` (in the same `lib.sh`) runs your mod through `engine plan` on a fake head unit
+for each car its `"system"` names that HMG-API has a hook map for (the SDK carries the
+maps): no problems in the plan, the `"system"` takes the unit, HMG-API uses the car's
+map, every point in `hooks.points` is mapped there, your hooks load, which points you
+share with other mods, and your native recipes (`hooks.native`) stay clear of the
+recipes of the mods you require for the same library build. Give it your mod's folder
+and the folder of each mod in `"requires"` (each with its `mod.json` and the files it
+names, such as recipes; no build needed):
+
+```
+. "$HMGAPI_SDK/test/lib.sh"
+plan_test "$(dirname "$0")" ../other-mod/other-mod
+exit $fail
+```
+
+The `test.sh` that `hmgapi-mod new` writes takes them from `HMGAPI_MOD_DEPS` (set by
+`hmgapi-mod test`), or runs `hmgapi-mod deps` itself (HMG-API's mod workflow, in CI).
+
+A unit there has stand-ins, not the car's files, so file changes (`patches.json`) are
+left to the stock-file tests below. `PLAN_POINTS` adds points your code reads by name
+(through `Points`) to the mapped check; `HMGAPI_MAPS` uses another HMG-API's `maps/`.
 
 A test that needs a car's stock files gets them from `car_tree` (and `car_prop`), and
 skips without them; never a path of your own. `tools/cars.py test --mods <your repo>`
