@@ -149,6 +149,7 @@
     "framework.hev_flag.energy_map": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
     "framework.hev_flag.other_ecu_power": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
     "framework.hev_flag.target_soc_ac": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.target_soc_dc": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it"
+    "framework.hev_flag.target_soc_dc": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "launcher.menu_list.new": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it"
   }
 }

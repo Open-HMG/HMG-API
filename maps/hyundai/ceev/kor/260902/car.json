@@ -180,6 +180,7 @@
     "gpm.receiver_service.wireless_explorer": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
     "gpm.wireless_explorer": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
     "gpm.wireless_explorer.connected_device": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
+    "launcher.menu_list.new": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
     "panel.test_gate": "not kept from the Car Report: its by-reference class came from the on-car mapper of HMG-API 1.0.2, before 1.1.0-rc.3, which could take a different class with the same name (stock files or a newer Car Report map it)",
     "panel.test_gate.on": "not kept from the Car Report: its by-reference class came from the on-car mapper of HMG-API 1.0.2, before 1.1.0-rc.3, which could take a different class with the same name (stock files or a newer Car Report map it)",
     "panel.test_page": "not kept from the Car Report: its by-reference class came from the on-car mapper of HMG-API 1.0.2, before 1.1.0-rc.3, which could take a different class with the same name (stock files or a newer Car Report map it)",

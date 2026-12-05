@@ -204,6 +204,7 @@
     "iap2.service.receive_connect": "0 methods match in com.tcc.iap2server.Iap2Service",
     "iap2.service.receive_disconnect": "0 methods match in com.tcc.iap2server.Iap2Service",
     "iap2.service.set_device_serial": "0 methods match in com.tcc.iap2server.Iap2Service",
+    "launcher.menu_list.new": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
     "panel.home.test_page": "0 fields match in com.mobis.splitscreen.right.SplitScreenHome",
     "settings.split_screen.supported": "0 methods match in com.android.settings.util.SplitScreenUtils"
   },

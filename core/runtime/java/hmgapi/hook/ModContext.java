@@ -44,7 +44,7 @@ public final class ModContext {
         String mode = declared.get(point);
         if (mode == null) throw new IllegalStateException(id + ": hook point " + point + " isn't declared in mod.json");
         Guard g = new Guard(this, point, mode, hook);
-        g.priority = "replace".equals(mode) ? 1 : 0;
+        g.priority = "replace".equals(mode) ? MethodHook.PRIORITY_REPLACE : MethodHook.PRIORITY_DEFAULT;
         return Points.hookAs(cl, point, g, mode);
     }
 
@@ -195,6 +195,16 @@ public final class ModContext {
     /** Logs to logcat with tag HMG-API, prefixed with the mod id (HMG-API's log views filter on it). */
     public void log(String message) {
         Bridge.log(4, "[" + id + "] " + message);
+    }
+
+    /**
+     * In com.android.launcher3: refreshes HomeSetting's all_menu observers and schedules a
+     * coalesced Activity.recreate() on the Launcher home activity the next time it starts
+     * (onActivityStarted). Returns false outside the launcher process or when no Launcher
+     * activity is alive yet.
+     */
+    public boolean reloadLauncher() {
+        return LauncherReload.request();
     }
 
     private static final Map<String, String> MD5S = new HashMap<String, String>();
