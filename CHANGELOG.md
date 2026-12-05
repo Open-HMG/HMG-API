@@ -16,13 +16,20 @@
   current mobile-data address and its carrier's servers. The rules are now scrubbed like the
   routes: public and carrier-NAT addresses become `a.b.x.x`, private ones and everything else in
   the rules stay.
-
 - **A fresh install's Settings → Phone projection no longer shows an error.** The page read
   `/data/hmgapi/public/state.json`, which HMG-API writes at the first mod change or Apply, so
   before then it said "Can't read HMG-API's state: … ENOENT". With no file it now says no mod
   changes phone projection, as it does with mods that don't. The USB folder announcer skips
   a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
   260903) right after a USB install; the fix is tested off-car only (not compiled here).
+- **"Wipe NEMESIS" keeps HMG-API and its mods.** A wipe runs every NEMESIS package's
+  uninstall hook, and HMG-API's ran HMG-API's uninstall and each mod's removed the mod. The
+  hooks now only drop the NEMESIS listing during a wipe (NEMESIS 1.17 marks its hooks with
+  `NEMESIS_JOB=wipe`; the wipe's command line says so too). HMG-API's NEMESIS sync now puts
+  its current hooks in every listed package, so packages listed by an older HMG-API get them.
+  A wipe also deletes `install-recovery.sh`, where HMG-API's boot steps start: the zygote
+  wrapper now runs `hmgapid boot` (the daemon, and the boot steps once per boot) instead of
+  `hmgapid daemon`, so they still run, and they put HMG-API's line back.
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
 - **New hook point `dipo.service.reset_usb`** (with its class, `dipo.service`): DipoService's
