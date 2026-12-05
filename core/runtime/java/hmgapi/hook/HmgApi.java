@@ -167,6 +167,11 @@ final class HmgApi {
                         .set(null, Mods.statusJson(Updates.state()));
             }
             if ("com.android.launcher3".equals(app.packageName) && app.context != null) {
+                try {
+                    LauncherReload.start(app.context);
+                } catch (Throwable t) {
+                    e("launcher reload", t);
+                }
                 StarKey.start(app.context);
                 Updates.apply(app.context);
             }
@@ -193,7 +198,7 @@ final class HmgApi {
     static final Uri ALL_MENU = Uri.parse("content://com.hkmc.system.app.homesetting.provider/all_menu");
 
     static volatile Context appContext;   // this process's context, for icons and labels
-    static boolean savedSynced;
+    static volatile boolean savedSynced;
 
     static void launcher(ClassLoader cl) throws Exception {
         final ClassLoader loader = cl;
