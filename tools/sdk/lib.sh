@@ -11,9 +11,12 @@ LPATCH=$HMGAPI_SDK/bin/lpatch-host
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
+# the JVM's own notice ("Picked up JAVA_TOOL_OPTIONS: ...", behind a proxy and on some CI
+# runners) isn't the engine's answer: left out of $out
+nojvm() { out=$(printf '%s\n' "$out" | grep -v '^Picked up '); }
 # the engine on this machine (host mode), on the head unit at $R
 eng() { set +e; out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=${HMGAPI_TEST_ANY_CAR-1} HMGAPI_LPATCH=$LPATCH \
-        java -cp "$ENGINE" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
+        java -cp "$ENGINE" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; nojvm; }
 # md5 and path of every file under $R/system (compare before and after a restore)
 tree() { (cd $R/system && find . -type f | sort | while read f; do echo "$(md5sum < "$f" | cut -c1-32) $f"; done) }
 # put the mod (its folder, without test.sh) on the head unit: install_mod <mod dir>
@@ -53,9 +56,9 @@ plan_unit() {
     plan_eng plan
 }
 plan_eng() { set +e; out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR= HMGAPI_PRODUCT=$PLAN_PRODUCT HMGAPI_ONEBIN=$PLAN_ONEBIN \
-        HMGAPI_LPATCH=$LPATCH java -cp "$ENGINE" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
+        HMGAPI_LPATCH=$LPATCH java -cp "$ENGINE" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; nojvm; }
 # plan_system <mod dir>: nothing if the mod's "system" takes the unit, else why (and exit 1)
-plan_system() { HMGAPI_ROOT=$R HMGAPI_PRODUCT=$PLAN_PRODUCT HMGAPI_ONEBIN=$PLAN_ONEBIN java -cp "$ENGINE" hmgapi.engine.SystemCheck "$1" 2>&1 | grep -v '^ok: '; [ $? = 1 ]; }
+plan_system() { HMGAPI_ROOT=$R HMGAPI_PRODUCT=$PLAN_PRODUCT HMGAPI_ONEBIN=$PLAN_ONEBIN java -cp "$ENGINE" hmgapi.engine.SystemCheck "$1" 2>&1 | grep -v '^Picked up ' | grep -v '^ok: '; [ $? = 1 ]; }
 plan_problems() { printf '%s\n' "$out" | python3 "$PLAN" problems; }
 plan_shared() { printf '%s\n' "$out" | python3 "$PLAN" shared "$1"; }
 plan_unmapped() { python3 "$PLAN" unmapped "$R" "$@"; }
