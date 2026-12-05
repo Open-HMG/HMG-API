@@ -24,6 +24,8 @@ printf '#!/bin/sh\necho "setprop $*" >> "%s/calls.log"\n' "$T" > $T/bin/setprop
 # INSTALL_FAILED_INVALID_URI, as on the car (#187)
 printf '#!/bin/sh\necho "pm $*" >> "%s/calls.log"\ncase "$1" in path) [ -n "$FAKE_HAVE_APP" ] && echo package:/data/app/hmgapi.app-1.apk ;; install) case "$(ls -l "$3" | cut -c8)" in r) echo "${FAKE_PM:-Success}" ;; *) echo "Failure [INSTALL_FAILED_INVALID_URI]" ;; esac ;; esac\nexit 0\n' "$T" > $T/bin/pm
 printf '#!/bin/sh\necho "am $*" >> "%s/calls.log"\n' "$T" > $T/bin/am
+# sync: what was on /system when it ran (the stock copy, and whether a wrapper was in yet)
+printf '#!/bin/sh\nk=$(md5sum < "%s/system/bin/app_process.hmgapi-stock" 2>/dev/null | cut -c1-32)\na=$(md5sum < "%s/system/bin/app_process" | cut -c1-32)\necho "keep=${k:-none} app_process=$a" >> "%s/sync.log"\n' "$R" "$R" "$T" > $T/bin/sync
 chmod +x $T/bin/*
 calls() { cat $T/calls.log 2>/dev/null || true; : > $T/calls.log; }
 run() { set +e; out=$(cd $T && env PATH="$T/bin:$PATH" ROOT=$R CAPCHECK=0 $SH "$@" 2>&1); rc=$?; set -e; }
@@ -61,7 +63,7 @@ cp install/common/install.sh install/common/uninstall.sh install/common/lib.sh i
 rm -rf $P/nemesis; mkdir -p $P/nemesis/scripts $P/nemesis/mod/scripts
 cp install/nemesis/scripts/preuninstall.sh $P/nemesis/scripts/; cp install/nemesis/mod/scripts/preuninstall.sh $P/nemesis/mod/scripts/
 [ -f "$STOCK" ] || echo "$(md5sum < $R/system/bin/app_process | cut -c1-32) test stock" > $P/stock.txt
-(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
+(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
 
 # refusals first: nothing may change
 cp $R/system/bin/app_process $T/real; echo x >> $R/system/bin/app_process
@@ -81,16 +83,33 @@ run $P/install.sh $P
 has "payload without its hook maps refused" "the hook maps folder (payload/maps) is missing" "$out"
 has "... before anything changed" "Nothing was changed." "$out"
 mv $T/maps.away $P/maps
+# the engine's HTTPS library goes into /data before /system changes: when it can't, the
+# install stops with /system as it was (not with the wrapper in and the maps and app skipped)
+if [ -f $P/libhmgapi_fetch.so ]; then
+    mkdir -p $R/data/hmgapi; : > $R/data/hmgapi/lib   # a file where its folder goes
+    run $P/install.sh $P
+    check "HTTPS library can't be kept: refused" 1 $rc
+    has "... said, before /system" "keep the engine's HTTPS library in $R/data/hmgapi/lib, so nothing on /system was changed" "$out"
+    check "... /system unchanged" "$BEFORE" "$(tree)"
+    rm -rf $R/data/hmgapi
+else
+    echo "skip  HTTPS library before /system (no libhmgapi_fetch.so in the payload)"
+fi
 check "still stock after refusals" "$BEFORE" "$(tree)"
 
+rm -f $T/sync.log
 run $P/install.sh $P
 has "install finishes" "installed. Restart the head unit" "$out"
+check "the stock copy reaches storage (sync) before the wrapper is written" "keep=$(md5sum < $T/real | cut -c1-32) app_process=$(md5sum < $T/real | cut -c1-32)" "$(sed -n 1p $T/sync.log)"
 check "app_process is the wrapper" "$(md5sum < $P/app_process)" "$(md5sum < $R/system/bin/app_process)"
 check "stock app_process kept beside it" "$(md5sum < $T/real)" "$(md5sum < $R/system/bin/app_process.hmgapi-stock)"
 check "stock app_process backed up" "$(md5sum < $T/real)" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
 for f in bin/hmgapid bin/lpatch lib/libhmgapi_hook.so framework/hmgapi-hook.jar; do
     check "installed $f" "$(md5sum < $P/${f##*/})" "$(md5sum < $R/system/$f 2>/dev/null)"
 done
+check "the engine's HTTPS library in /data (nothing on /system for it)" "$(md5sum < $P/libhmgapi_fetch.so)" "$(md5sum < $R/data/hmgapi/lib/libhmgapi_fetch.so 2>/dev/null)"
+check "... readable, not writable by others" "-rw-r--r--" "$(ls -l $R/data/hmgapi/lib/libhmgapi_fetch.so | cut -c1-10)"
+check "... not under /system" no "$([ -e $R/system/lib/libhmgapi_fetch.so ] && echo yes || echo no)"
 check "boot hook in install-recovery.sh" 1 "$(grep -c 'HMGAPI_HOOK begin' $R/system/etc/install-recovery.sh)"
 check "boot hook in qb_runtime.sh" 1 "$(grep -c 'HMGAPI_HOOK begin' $R/system/etc/qb_runtime.sh)"
 check "boot hook: only hmgapid boot, which returns at once (NEMESIS's start comes after it)" "if [ -x /system/bin/hmgapid ]; then /system/bin/hmgapid boot; fi" "$(sed -n 3p $R/system/etc/install-recovery.sh)"
@@ -211,7 +230,7 @@ firmware_update() {
 }
 { printf '\177ELF'; head -c 9000 /dev/urandom; } > $T/newfw; chmod 755 $T/newfw
 echo "$(md5sum < $T/newfw | cut -c1-32) test new firmware" >> $P/stock.txt
-(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
+(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
 export HMGAPI_TEST_ENGINE=$T/bin/engine
 run $P/install.sh $P
 mkdir -p $R/data/hmgapi/state; echo '{"files": {}, "settings": {}}' > $R/data/hmgapi/state/files.json
@@ -308,7 +327,7 @@ nemesis_boot
 check "HMG-API, then NEMESIS 1.17: the zygote start ends at stock" "$STK" "$(chain)"
 # an update under NEMESIS's script: the new wrapper goes where NEMESIS runs it
 cp $P/app_process $T/wrapper.old; echo update >> $P/app_process; WRAPPERS="$WRAPPERS $(md5sum < $P/app_process | cut -c1-32)"
-(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
+(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
 run $P/install.sh $P
 has "... an update under NEMESIS's script finishes" "installed. Restart the head unit" "$out"
 check "... the new wrapper is app_process.real" "$(md5sum < $P/app_process)" "$(md5sum < $R/system/bin/app_process.real)"
@@ -345,14 +364,14 @@ check "... and after NEMESIS's next boot the zygote still starts: stock" "$STK" 
 # release's update, and then its uninstall, with no boot in between
 mkdir -p $R/data/hmgapi; rm -rf $R/data/hmgapi
 cp $T/wrapper.old $P/app_process   # an older wrapper first
-(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
+(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
 run $P/install.sh $P                                       # into .real, under NEMESIS's script
 cp $P/app_process $T/wrapper.older; echo older >> $T/wrapper.older
 cp $T/wrapper.older $R/system/bin/app_process.real          # the wrapper before the old update...
 cp $P/app_process $R/system/bin/app_process                 # ...and the old update's, over NEMESIS's script
 WRAPPERS="$WRAPPERS $(md5sum < $T/wrapper.older | cut -c1-32)"
 echo update >> $P/app_process; WRAPPERS="$WRAPPERS $(md5sum < $P/app_process | cut -c1-32)"
-(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
+(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
 run $P/install.sh $P
 has "older update over NEMESIS's script, then this one: finishes" "installed. Restart the head unit" "$out"
 check "... app_process.real gets the new wrapper (not left stale)" "$(md5sum < $P/app_process)" "$(md5sum < $R/system/bin/app_process.real)"
@@ -675,4 +694,211 @@ run $P/install.sh $P
 has "NEMESIS's script without app_process.real refused" "app_process.real, the binary it runs, is missing, so nothing was changed" "$out"
 check "... /system unchanged" "$B4" "$(tree)"
 cp $T/wrapper.old $P/app_process
+
+# #477: keep all prior NEMESIS compatibility and recovery regressions above.
+# Start these read-only-directory and partial-install cases from stock.
+rm -f $R/system/bin/app_process.real $R/system/bin/app_process.hmgapi-stock
+cp $T/newfw $R/system/bin/app_process
+rm -rf $R/data/hmgapi
+# The historical cases finish by restoring the original wrapper in the payload.
+(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh boot.sh MAPS.md5 > MANIFEST)
+# Directory preflight: a destination that cannot take a new file must stop the
+# installer before hmgapid/lpatch go in (#477). Directory permissions simulate
+# read-only mounts without privileged mounts; root skips these checks.
+rm -rf $R/data/hmgapi
+for d in bin lib framework etc; do
+    chmod a-w $R/system/$d
+    if [ -w $R/system/$d ]; then
+        chmod u+w $R/system/$d
+        echo "skip  unwritable $d (root can write despite mode bits)"
+        continue
+    fi
+    B4=$(tree)
+    run $P/install.sh $P
+    check "unwritable $d: install fails" 1 $rc
+    has "... names the destination" "can't write /system/$d" "$out"
+    check "... /system unchanged" "$B4" "$(tree)"
+    check "... no install record" no "$([ -f $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
+    chmod u+w $R/system/$d
+    rm -rf $R/data/hmgapi
+done
+
+# Package recovery of the exact partial install from #477, using real uninstall
+# code and a NEMESIS stub that requires the LivePatch bypass flag. A .real
+# stock binary and untouched boot scripts must stay byte-identical.
+cp $R/system/xbin/nemesis $T/nemesis.old
+cat > $R/system/xbin/nemesis <<'NEM'
+#!/bin/sh
+echo "$*" >> "$ROOT/remount.log"
+case "$*" in
+    'remount rw --bypass-livepatch')
+        [ "$OLD_NEMESIS" != 1 ] || exit 1
+        [ "$HMGAPI_TEST_FARM" != 1 ] || chmod u+w "$ROOT/system/lib"
+        [ "$FAIL_REMOUNT" != 1 ] ;;
+    'remount rw') [ "$FAIL_REMOUNT" != 1 ] ;;
+    'remount ro')
+        [ "$HMGAPI_TEST_FARM" != 1 ] || chmod a-w "$ROOT/system/lib"
+        exit 0 ;;
+    *) exit 1 ;;
+esac
+NEM
+chmod +x $R/system/xbin/nemesis
+# The farm stands in for the read-only /system/lib from #477. A plain rw
+# remount succeeds but leaves it read-only; --bypass-livepatch removes it.
+: > $R/remount.log
+export HMGAPI_TEST_REMOUNT=1 HMGAPI_TEST_FARM=1
+chmod a-w $R/system/lib
+if [ ! -w $R/system/lib ]; then
+    run $P/install.sh $P
+    check "LivePatch farm: install succeeds with bypass" 0 $rc
+    has "... requested rw bypass" "remount rw --bypass-livepatch" "$(cat $R/remount.log)"
+    check "... farm restored by ro remount" no "$([ -w $R/system/lib ] && echo yes || echo no)"
+    check "... install recorded" yes "$([ -s $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
+    export FAIL_REMOUNT=1
+    B4=$(tree); : > $R/remount.log
+    run $P/uninstall.sh
+    check "uninstall rw remount fails after dropping farm: fails safely" 1 $rc
+    check "... farm restored despite rw failure" no "$([ -w $R/system/lib ] && echo yes || echo no)"
+    has "... ro attempted on failure" "remount ro" "$(cat $R/remount.log)"
+    check "... /system files unchanged" "$B4" "$(tree)"
+    unset FAIL_REMOUNT
+    run $P/uninstall.sh
+    check "... uninstall succeeds with the farm up" 0 $rc
+    check "... daemon removed" no "$([ -e $R/system/bin/hmgapid ] && echo yes || echo no)"
+    export FAIL_REMOUNT=1
+    B4=$(tree); : > $R/remount.log
+    run $P/install.sh $P
+    check "install rw remount fails after dropping farm: fails safely" 1 $rc
+    check "... farm restored despite rw failure" no "$([ -w $R/system/lib ] && echo yes || echo no)"
+    has "... ro attempted on failure" "remount ro" "$(cat $R/remount.log)"
+    check "... /system files unchanged" "$B4" "$(tree)"
+    unset FAIL_REMOUNT
+    # An unrecognised bypass flag must fall back, then preflight refuses the
+    # still-read-only folder before writing hmgapid or lpatch.
+    rm -rf $R/data/hmgapi; : > $R/remount.log
+    export OLD_NEMESIS=1
+    B4=$(tree); run $P/install.sh $P
+    check "farm still read-only after fallback: install refused" 1 $rc
+    has "... names /system/lib" "can't write /system/lib" "$out"
+    check "... /system unchanged" "$B4" "$(tree)"
+    check "... no incomplete install record" no "$([ -f $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
+    unset OLD_NEMESIS
+else
+    echo "skip  LivePatch read-only farm (root ignores directory mode bits)"
+fi
+chmod u+w $R/system/lib; unset HMGAPI_TEST_FARM
+# Older NEMESIS has no farms and rejects the flag: the ordinary remount works.
+export OLD_NEMESIS=1
+: > $R/remount.log
+run $P/install.sh $P
+check "older NEMESIS: install succeeds via ordinary remount fallback" 0 $rc
+has "... ordinary rw requested" "remount rw
+" "$(cat $R/remount.log)"
+run $P/uninstall.sh
+check "... uninstall succeeds via fallback too" 0 $rc
+unset OLD_NEMESIS HMGAPI_TEST_REMOUNT
+
+partial_install() {
+    rm -rf $R/data/hmgapi
+    mkdir -p $R/data/hmgapi/stock/system/bin $R/data/hmgapi/hook
+    cp $T/newfw $R/system/bin/app_process.real
+    printf '%s\n' "$NLP" > $R/system/bin/app_process
+    cp $T/newfw $R/data/hmgapi/stock/system/bin/app_process
+    cp $P/hmgapid $R/system/bin/hmgapid; cp $P/lpatch $R/system/bin/lpatch
+    : > $R/remount.log
+}
+REPO=$PWD
+# The existing P already is the payload; give the package a payload/ beside scripts.
+PKG=$T/package; mkdir -p $PKG; ln -s $P $PKG/payload
+# Use an absolute script path; the package's current directory selects its payload.
+preuninstall() {
+    set +e
+    out=$(cd $PKG && env PATH="$T/bin:$PATH" ROOT=$R CAPCHECK=0 HMGAPI_TEST_REMOUNT=1 $SH "$REPO/install/nemesis/scripts/preuninstall.sh" 2>&1)
+    rc=$?; set -e
+}
+# Reinstalling a fixed package is the one-step recovery when the owner wants
+# to keep HMG-API: complete the partial install with LivePatch's farm up.
+partial_install
+chmod a-w $R/system/lib
+if [ ! -w $R/system/lib ]; then
+    export HMGAPI_TEST_REMOUNT=1 HMGAPI_TEST_FARM=1
+    run $P/install.sh $P
+    check "partial install + read-only farm: reinstall completes" 0 $rc
+    check "... wrapper installed in .real" "$(md5sum < $P/app_process)" "$(md5sum < $R/system/bin/app_process.real)"
+    check "... NEMESIS script preserved" "$NLP" "$(cat $R/system/bin/app_process)"
+    check "... wrapper's stock copy is stock" "$STK" "$(md5sum < $R/system/bin/app_process.hmgapi-stock)"
+    check "... farm is read-only again" no "$([ -w $R/system/lib ] && echo yes || echo no)"
+    check "... install record exists" yes "$([ -s $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
+    run $P/uninstall.sh
+    check "... uninstall after reinstall succeeds" 0 $rc
+    check "... stock .real restored" "$STK" "$(md5sum < $R/system/bin/app_process.real)"
+    check "... NEMESIS script still preserved" "$NLP" "$(cat $R/system/bin/app_process)"
+    unset HMGAPI_TEST_REMOUNT HMGAPI_TEST_FARM
+else
+    echo "skip  partial reinstall with read-only farm (root ignores directory mode bits)"
+fi
+chmod u+w $R/system/lib
+for old in 0 1; do
+    partial_install; export OLD_NEMESIS=$old
+    IR=$(md5sum < $R/system/etc/install-recovery.sh); QB=$(md5sum < $R/system/etc/qb_runtime.sh)
+    preuninstall
+    check "partial install (old NEMESIS=$old): package uninstall succeeds" 0 $rc
+    has "... identifies incomplete install" "install is incomplete" "$out"
+    check "... daemon and patcher removed" no "$([ -e $R/system/bin/hmgapid ] || [ -e $R/system/bin/lpatch ] && echo yes || echo no)"
+    check "... stock .real preserved" "$STK" "$(md5sum < $R/system/bin/app_process.real)"
+    check "... LivePatch script preserved" "$NLP" "$(cat $R/system/bin/app_process)"
+    check "... boot scripts untouched" "$IR|$QB" "$(md5sum < $R/system/etc/install-recovery.sh)|$(md5sum < $R/system/etc/qb_runtime.sh)"
+    has "... bypass requested for recovery" "remount rw --bypass-livepatch" "$(cat $R/remount.log)"
+    has "... ordinary ro remount restores farms" "remount ro" "$(cat $R/remount.log)"
+done
+unset OLD_NEMESIS
+for bad in missing script truncated unknown; do
+    partial_install
+    case $bad in
+        missing) rm $R/data/hmgapi/stock/system/bin/app_process ;;
+        script) printf '%s\n' "$NLP" > $R/data/hmgapi/stock/system/bin/app_process; cp $P/app_process $R/system/bin/app_process.real ;;
+        truncated) head -c 16 $T/newfw > $R/data/hmgapi/stock/system/bin/app_process ;;
+        unknown) printf '\177ELFunknown' > $R/data/hmgapi/stock/system/bin/app_process ;;
+    esac
+    B4=$(tree); preuninstall
+    check "partial recovery with $bad backup: fails (package must stay)" 1 $rc
+    check "... /system unchanged" "$B4" "$(tree)"
+    check "... no remount before validation" "" "$(cat $R/remount.log)"
+done
+partial_install; mv $PKG/payload $PKG/payload.away
+B4=$(tree); preuninstall
+check "partial recovery without package payload: fails" 1 $rc
+check "... /system unchanged" "$B4" "$(tree)"
+mv $PKG/payload.away $PKG/payload
+rm -f $R/system/bin/hmgapid $R/system/bin/lpatch; rm -rf $R/data/hmgapi
+B4=$(tree); preuninstall
+check "no installation: package uninstall is a no-op" 0 $rc
+check "... /system unchanged" "$B4" "$(tree)"
+# Registered packages have no payload; a complete install uses the on-unit script.
+rm -f $R/system/bin/app_process.real; cp $T/newfw $R/system/bin/app_process
+cp $T/nemesis.old $R/system/xbin/nemesis
+run $P/install.sh $P
+mv $PKG/payload $PKG/payload.away
+preuninstall
+check "registered package: on-unit uninstall works" 0 $rc
+check "... stock app_process restored" "$STK" "$(md5sum < $R/system/bin/app_process)"
+mv $PKG/payload.away $PKG/payload
+# Package uninstaller selection, using stand-ins for the scripts to observe
+# selection without changing /system. Preserve the payload for later callers.
+cp $P/uninstall.sh $T/uninstall.real; cp $P/VERSION $T/version.real
+printf '#!/system/bin/sh\necho payload-uninstaller\n' > $P/uninstall.sh
+mkdir -p $R/data/hmgapi
+printf '#!/system/bin/sh\necho on-unit-uninstaller\n' > $R/data/hmgapi/uninstall.sh
+for installed in 1.0.2 1.1.0 2.0.0 unknown; do
+    echo 1.1.0 > $P/VERSION
+    echo "version $installed" > $R/data/hmgapi/installed.txt
+    case $installed in 1.0.2|1.1.0) want=payload-uninstaller ;; *) want=on-unit-uninstaller ;; esac
+    preuninstall
+    check "package 1.1.0, installed $installed: uninstaller selection" "$want" "$out"
+    check "... succeeds" 0 $rc
+done
+rm $R/data/hmgapi/uninstall.sh
+preuninstall
+check "package older but on-unit script missing: payload recovery selected" payload-uninstaller "$out"
+mv $T/uninstall.real $P/uninstall.sh; mv $T/version.real $P/VERSION
 exit $fail

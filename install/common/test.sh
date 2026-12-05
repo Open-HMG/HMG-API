@@ -255,4 +255,43 @@ env ROOT="$T" PATH="$T/fakebin:$PATH" $SH "$PWD/boot.sh" > /dev/null 2>&1
 n=0; until grep -q release-held "$T/hmgapid.calls" 2>/dev/null || [ $n -ge 50 ]; do sleep 0.1; n=$((n + 1)); done
 check "boot: apps left held: engine release-held once Android is up (no recover without a journal)" "engine release-held|" "$(calls)"
 rm -f "$D/state/held.txt"
+# Recovery media may replace the on-unit uninstaller only at equal/newer
+# precedence. An unknown recorded or payload version keeps the on-unit script.
+mkdir -p "$T/payload"
+: > "$T/on-unit-uninstall.sh"
+while read pv iv expected; do
+    echo "$pv" > "$T/payload/VERSION"
+    echo "version $iv" > "$T/installed.txt"
+    got=no
+    if L payload_uninstaller_ok "$T/payload" "$T/installed.txt" "$T/on-unit-uninstall.sh"; then got=yes; fi
+    check "payload $pv vs installed $iv: use payload" "$expected" "$got"
+done <<'VERSIONS'
+1.1.0 1.1.0 yes
+1.1.0 1.1.1 no
+1.1.1 1.1.0 yes
+1.1.0 2.0.0 no
+2.0.0 1.9.9 yes
+1.10.0 1.9.0 yes
+1.1.10 1.1.9 yes
+1.1.0 1.1.0-rc.10 yes
+1.1.0-rc.10 1.1.0 no
+1.1.0-rc.9 1.1.0-rc.10 no
+1.1.0-rc.10 1.1.0-rc.9 yes
+1.1.0-beta.2 1.1.0-alpha.99 yes
+1.1.0-beta.2 1.1.0-rc.1 no
+1.1.0+build.1 1.1.0+build.2 yes
+1.1.0-test.1 1.1.0 no
+1.1.0 1.1.0-test.1 no
+1.1.0-rc.01 1.1.0-rc.1 no
+9999999999.0.0 1.1.0 no
+1.1 1.1.0 no
+VERSIONS
+rm "$T/payload/VERSION"
+got=no
+if L payload_uninstaller_ok "$T/payload" "$T/installed.txt" "$T/on-unit-uninstall.sh"; then got=yes; fi
+check "missing payload version: keep on-unit uninstaller" no "$got"
+rm "$T/on-unit-uninstall.sh"
+got=no
+if L payload_uninstaller_ok "$T/payload" "$T/installed.txt" "$T/on-unit-uninstall.sh"; then got=yes; fi
+check "missing on-unit uninstaller: allow recovery without version comparison" yes "$got"
 exit $fail

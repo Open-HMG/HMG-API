@@ -163,8 +163,14 @@ D=$R/data/nemesis/apps/hmgapi
 o=$(cd $D && env HMGAPI_NEMESIS_SYNC=1 ROOT=$R $SH scripts/preuninstall.sh 2>&1)
 has "HMG-API's hook, list-only: does nothing" "list only, nothing uninstalled" "$o"
 mv $R/data/hmgapi/installed.txt $T/installed.keep
+# #491: the daemon still there with no installed.txt and no recovery payload: refuse to unlist
+set +e; o=$(cd $D && env ROOT=$R $SH scripts/preuninstall.sh uninstall 2>&1); r=$?; set -e
+check "... daemon without installed.txt or recovery payload: refuses to unlist" 1 $r
+has "... explains that recovery is needed" "HMG-API files remain" "$o"
+mv $R/system/bin/hmgapid $T/hmgapid.keep
 o=$(cd $D && env ROOT=$R $SH scripts/preuninstall.sh uninstall 2>&1)
 has "... uninstalled already (uninstall.sh left in /data/hmgapi): nothing to do" "HMG-API isn't installed" "$o"
+mv $T/hmgapid.keep $R/system/bin/hmgapid
 mv $T/installed.keep $R/data/hmgapi/installed.txt
 
 # ---- no hooks kept in /data/hmgapi (an install from before this release): says so, does nothing
