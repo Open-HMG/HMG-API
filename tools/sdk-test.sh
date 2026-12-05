@@ -164,7 +164,8 @@ pt() { set +e; o=$(HMGAPI_SDK=$T/sdk sh $P/t.sh "$@" 2>&1); r=$?; set -e; }
 pt $P/user $P/base
 check "plan_test: an overlap with a required mod's recipe fails" 1 $r
 has "... the car its \"system\" names, with the map's product" "ok    CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): no problems in the plan" "$o"
-check "... only that car" 1 "$(echo "$o" | grep -c 'no problems in the plan')"
+# every map whose products take CVEV.USA. (260507 and, since #488, 260903), and no other car
+check "... only the cars it names" "$(grep -l '"CVEV.USA."' $REPO/maps/*/*/*/*/car.json | wc -l | tr -d ' ')" "$(echo "$o" | grep -c 'no problems in the plan')"
 has "... HMG-API uses the car's map" "(kia/ev6/usa/260507): HMG-API uses the car's map" "$o"
 has "... every point mapped" "ok    CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): every hook point user uses is mapped" "$o"
 has "... its hooks load" "ok    CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): user's hooks load" "$o"

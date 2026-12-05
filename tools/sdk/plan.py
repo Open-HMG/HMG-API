@@ -100,12 +100,14 @@ def cars(maps, mod):
             for prefix in car.get("products") or []:
                 product = whole if whole.startswith(prefix) else prefix + MIDDLE + str(car.get("firmware"))
                 env = dict(os.environ, HMGAPI_ROOT=os.path.join(tmp, "root"), HMGAPI_PRODUCT=product)
+                # stdout only: the JVM's own notices ("Picked up JAVA_TOOL_OPTIONS: ...", behind a
+                # proxy and on some CI runners) go to stderr and aren't SystemCheck's answer
                 r = subprocess.run(["java", "-cp", sdk_jar(), "hmgapi.engine.SystemCheck", tmp], env=env,
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
                 if r.returncode == 0:
                     print(folder, product)
                 elif not r.stdout.startswith(m["id"] + ": "):
-                    die("SystemCheck: " + r.stdout.strip())
+                    die("SystemCheck: " + (r.stdout + r.stderr).strip())
     finally:
         shutil.rmtree(tmp)
 
@@ -201,6 +203,8 @@ def requires(mod, given):
     have = {mod_json(g)["id"] for g in given}
     r = mod_json(mod).get("requires")
     for dep in (r if isinstance(r, list) else []):   # as the engine reads it (Version.deps)
+        if isinstance(dep, dict) and dep.get("optional") is True:
+            continue   # an optional requirement (#215): the plan test runs without it
         dep_id = str(dep.get("id")) if isinstance(dep, dict) else (str(dep).split() or [""])[0]
         if dep_id and dep_id not in have:
             print(dep_id)

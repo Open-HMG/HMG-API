@@ -150,6 +150,15 @@ def requires(moddir):
     return [(l.split(' ', 1) + [''])[:2] for l in r.stdout.splitlines() if l.strip()]
 
 
+def optional_ids(moddir):
+    """the ids mod.json marks "optional": true (#215): the mod runs without them"""
+    try:
+        r = json.load(open(os.path.join(moddir, 'mod.json'))).get('requires')
+    except (OSError, ValueError):
+        return set()
+    return {str(x.get('id')) for x in (r if isinstance(r, list) else []) if isinstance(x, dict) and x.get('optional') is True}
+
+
 def satisfies(v, rng):
     if not rng:
         return True
@@ -231,7 +240,8 @@ def main():
         say(f'FAIL  no mod.json in {a.mod}')
         return 1
     try:
-        todo = [(d, r, os.path.basename(os.path.abspath(a.mod))) for d, r in requires(a.mod)]
+        opt = optional_ids(a.mod)
+        todo = [(d, r, os.path.basename(os.path.abspath(a.mod)), d in opt) for d, r in requires(a.mod)]
         if not todo:
             say('ok    no "requires" in mod.json')
             return 0
@@ -239,21 +249,29 @@ def main():
         authors, pinned = authors_of(a.catalog), pins(a.pins)
         done, out, fails = {}, [], []
         while todo:
-            mid, rng, who = todo.pop(0)
+            mid, rng, who, optional = todo.pop(0)
             if mid in done:
                 if done[mid] and not satisfies(done[mid][0], rng):
-                    fails.append(f'{who} requires {mid} {rng}, but {done[mid][0]} is the one the others need')
+                    why = f'{who} requires {mid} {rng}, but {done[mid][0]} is the one the others need'
+                    if optional:
+                        say(f'note  {why} (optional: left as it is)')
+                    else:
+                        fails.append(why)
                 continue
             try:
                 d = one(mid, rng, who, a.catalog, authors, pinned, os.path.abspath(a.cache))
             except Fail as x:
-                fails.append(str(x))
+                if optional:   # the mod runs without it: a note, not a failure
+                    say(f'note  {x} (optional: skipped)')
+                else:
+                    fails.append(str(x))
                 done[mid] = None
                 continue
             v = json.load(open(os.path.join(d, 'mod.json'))).get('version', '')
             done[mid] = (v, d)
             out.append(d)
-            todo += [(x, r, mid) for x, r in requires(d)]
+            opt = optional_ids(d)
+            todo += [(x, r, mid, x in opt) for x, r in requires(d)]
     except Fail as x:
         fails = [str(x)]
         out = []

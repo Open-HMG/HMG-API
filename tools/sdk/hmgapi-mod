@@ -118,7 +118,7 @@ print("m" + s if s[0].isdigit() or s in java else s)' "$id")
     python3 - "$id" "$name" "$author" "${V%%-*}" "$pkg.$cls" <<'PY'
 import json, sys
 mid, name, author, floor, entry = sys.argv[1:]
-m = {"id": mid, "name": name, "version": "0.1.0", "hmgapi": ">=" + floor, "authors": [author], "license": "AGPL-3.0",
+m = {"id": mid, "name": name, "version": "0.1.0", "hmgapi": ">=" + floor, "authors": [author], "license": "",
      "description": "", "system": "all", "hooks": {"jar": "hooks.jar", "entry": entry, "points": {}}}
 open(mid + "/mod.json", "w").write(json.dumps(m, indent=2) + "\n")
 PY
@@ -184,6 +184,7 @@ for line in text.splitlines():
     elif grep -q '"sha256": ""' hmgapi-sdk.json; then
         echo "hmgapi-sdk.json: pins SDK $V; put its sha256 in (SHA256SUMS on HMG-API's v$V release; CI fails without it)"
     fi
+    echo "set \"license\" in $id/mod.json (your choice, e.g. MIT, Apache-2.0, AGPL-3.0)"
     echo "next: hmgapi-mod build, hmgapi-mod test (docs/mod-reference.md in HMG-API: \"Building a mod outside this repo\")"
     ;;
 build)
