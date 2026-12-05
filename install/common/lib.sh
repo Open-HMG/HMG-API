@@ -13,7 +13,7 @@ sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 # HMG-API vehicle service): com.hkmc.micom.system's getGearPStatus, transaction 36. The number
 # comes from the build (ISystemService.Stub's TRANSACTION_getGearPStatus), so it's asked only on
 # a build checked from its stock files: GEAR_BUILDS, the md5s of /system/framework/automotive.odex
-# where it is 36 (every 2026 stock tree we have, Kia, Hyundai and Genesis, 39 builds). Any other
+# where it is 36: the builds in maps/ made from stock files (25). Any other
 # build gets no reading, which every caller treats as not in P: on an unknown build 36 could be
 # another method. hmgapi.vehicle.Hub.gearP reads the number from the framework itself.
 # Prints 1 in P, 0 not in P, nothing when there's no reading (an unchecked build, Android not up,
@@ -21,18 +21,14 @@ sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 # `Result: Parcel(00000000 00000001 '........')`.
 if [ -z "${GEAR_BUILDS:-}" ]; then
     GEAR_BUILDS="$GEAR_BUILDS 031c413cad00994e47abf7b0cb0a1b91 05a63aacb68fddd4f31f3ab737638c77 0991b7af01146bf54f3fcc8e1b73ca68"
-    GEAR_BUILDS="$GEAR_BUILDS 0bf1e843bfd67ae9d189d85c90e9e5fe 154d71db3bf9e7560758e323af6482a4 1eda44002b70be8bd693cbe9cb2d6742"
-    GEAR_BUILDS="$GEAR_BUILDS 2c432b9b9187b5e79937dbaa88ce0618 2dbeaea87ffad1359dae20bb2ed0734a 2e86536759f7f00c16ad111c69f6b41e"
-    GEAR_BUILDS="$GEAR_BUILDS 3062920642cde523a17b500740d109cb 3ec3240d8853e0aced0358ab40b9b3ba 3f02e87bd4bb6cb264d479b2e883dd7d"
-    GEAR_BUILDS="$GEAR_BUILDS 3f6c3bf1258723cfa2a6dc75280f19fb 63950f1f9cbe9f5647d2d4945aa4fc37 6547c9802fefc0b217bb83829f0ad2ad"
-    GEAR_BUILDS="$GEAR_BUILDS 6835278a0bf38a81aaf54c6b4387c9f8 6a8b149291a76de52a00656728f4017e 6ce5b26455a52f72de69ee0a7e82e861"
-    GEAR_BUILDS="$GEAR_BUILDS 74306b28839c2e7b633d25ef302a7626 7c99638e39c369c45fab9c485b103cf0 7e24fd9ed2b763e4437b387606f7ecc8"
-    GEAR_BUILDS="$GEAR_BUILDS 85f94dc6b9f7b331b8edcb0ec2183261 8b9bd50389fd1322307566a7f4b02618 8be85094a396c2a62380e32974befd7f"
-    GEAR_BUILDS="$GEAR_BUILDS 8de16a45e31cbf6eb23499c74907be19 94c771df5d6073bfe869f9816705eecc 9b09a083f8d53837e110829795dfe24d"
-    GEAR_BUILDS="$GEAR_BUILDS a0de8ed6a423c24af19565b184fd112e b40353df66f98555498f862354b9a3b7 b85f28ec6dbe81b9efeffb01ca47bbc4"
+    GEAR_BUILDS="$GEAR_BUILDS 154d71db3bf9e7560758e323af6482a4 1eda44002b70be8bd693cbe9cb2d6742 2c432b9b9187b5e79937dbaa88ce0618"
+    GEAR_BUILDS="$GEAR_BUILDS 2e86536759f7f00c16ad111c69f6b41e 3062920642cde523a17b500740d109cb 3f6c3bf1258723cfa2a6dc75280f19fb"
+    GEAR_BUILDS="$GEAR_BUILDS 6547c9802fefc0b217bb83829f0ad2ad 6835278a0bf38a81aaf54c6b4387c9f8 6a8b149291a76de52a00656728f4017e"
+    GEAR_BUILDS="$GEAR_BUILDS 6ce5b26455a52f72de69ee0a7e82e861 7c99638e39c369c45fab9c485b103cf0 7e24fd9ed2b763e4437b387606f7ecc8"
+    GEAR_BUILDS="$GEAR_BUILDS 85f94dc6b9f7b331b8edcb0ec2183261 8be85094a396c2a62380e32974befd7f a0de8ed6a423c24af19565b184fd112e"
     GEAR_BUILDS="$GEAR_BUILDS c08ee753b357b2b88c27972ddef895e1 c76b8209ef171739b177eb14e8df61dd da5c4d37f1b5509cc74af65245292a32"
-    GEAR_BUILDS="$GEAR_BUILDS e4228caf0c7296955647cfd161c31d31 e531b3aebf5fa756e4ff2ed37e57698b efbfceed274a0b58d092e89aeaa8c66e"
-    GEAR_BUILDS="$GEAR_BUILDS fbde8503ded1f0575b9be2d866af9b29 fd4b72063da9bbd799b4cbe14319468b ffb2e1bccb80e5a82331d463d337b1df"
+    GEAR_BUILDS="$GEAR_BUILDS e4228caf0c7296955647cfd161c31d31 efbfceed274a0b58d092e89aeaa8c66e fbde8503ded1f0575b9be2d866af9b29"
+    GEAR_BUILDS="$GEAR_BUILDS fd4b72063da9bbd799b4cbe14319468b"
 fi
 stock_gear_park() {
     local m r

@@ -30,8 +30,8 @@
   own framework (`ISystemService.Stub.TRANSACTION_getGearPStatus`), so on a build without it
   there is no reading and no other call is made. `lib.sh`'s `stock_gear_park` gives the reading
   to the installer and boot scripts even when the vehicle service isn't running, only on builds
-  whose `automotive.odex` md5 is on its list: the 39 2026 stock builds we have (Kia, Hyundai,
-  Genesis), each checked to have 36 there. No reading counts as "not in P" everywhere.
+  whose `automotive.odex` md5 is on its list: the 25 builds whose maps come from stock files,
+  each checked to have 36 there. No reading counts as "not in P" everywhere.
 
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
