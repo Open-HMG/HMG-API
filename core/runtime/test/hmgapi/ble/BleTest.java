@@ -44,7 +44,34 @@ public final class BleTest {
         check(name, Boolean.TRUE, Boolean.valueOf(cond));
     }
 
+    /** A session's commands run on a bounded pool: past it they're refused, never a new thread each. */
+    private static void sessionTasks() throws Exception {
+        BleSession s = new BleSession(99, "t", null, new java.io.BufferedWriter(new java.io.StringWriter()), null);
+        final CountDownLatch hold = new CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicInteger ran = new java.util.concurrent.atomic.AtomicInteger();
+        Runnable work = new Runnable() {
+            @Override
+            public void run() {
+                try { hold.await(5, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+                ran.incrementAndGet();
+            }
+        };
+        int accepted = 0;
+        for (int i = 0; i < BleSession.TASK_THREADS + BleSession.TASK_QUEUE; i++) {
+            if (s.runTask(work)) accepted++;
+        }
+        check("session tasks: pool + queue accepted", BleSession.TASK_THREADS + BleSession.TASK_QUEUE, accepted);
+        check("session tasks: one more is refused (ERR BUSY), not a new thread", false, s.runTask(work));
+        hold.countDown();
+        for (int i = 0; i < 200 && ran.get() < accepted; i++) Thread.sleep(10);
+        check("session tasks: every accepted command ran", accepted, ran.get());
+        check("session tasks: room again once they finish", true, s.runTask(work));
+        s.closeImmediate();
+        check("session tasks: refused once the session is closed", false, s.runTask(work));
+    }
+
     public static void main(String[] args) throws Exception {
+        sessionTasks();
         testBleAuth();
         testAdvRecord();
         testPipeFraming();

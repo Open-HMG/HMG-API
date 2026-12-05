@@ -641,14 +641,14 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
             }
             final int finalAddrType = addrType;
             final String finalSvcFilter = svcFilter;
-            Thread worker = new Thread(new Runnable() {
+            if (!session.runTask(new Runnable() {
                 @Override
                 public void run() {
                     performConnectAndDiscover(session, mac, finalAddrType, finalSvcFilter);
                 }
-            }, "hmgapi-ble-conn-" + session.id);
-            worker.setDaemon(true);
-            worker.start();
+            })) {
+                session.sendDeviceEvent(mac, "ERR BUSY");
+            }
             return true;
         }
         if ("DISCONNECT_ALL".equals(cmd)) {
@@ -688,14 +688,14 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
 
         if ("REQUEST_MTU".equals(cmd)) {
             final int reqMtu = parts.length >= 2 ? BleGatt.parseIntSafe(parts[1], 185) : 185;
-            Thread worker = new Thread(new Runnable() {
+            if (!session.runTask(new Runnable() {
                 @Override
                 public void run() {
                     gatt.performMtuExchange(session, link, reqMtu);
                 }
-            }, "hmgapi-ble-mtu-" + session.id);
-            worker.setDaemon(true);
-            worker.start();
+            })) {
+                session.sendDeviceEvent(link.mac, "ERR BUSY");
+            }
             return true;
         }
         if ("PROTECT_CHAR".equals(cmd)) {
@@ -717,14 +717,14 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
             final String uuidToken = parts[1];
             final boolean enable = "ENABLE_NOTIFY".equals(cmd);
             final boolean indicate = parts.length >= 3 && "INDICATE".equalsIgnoreCase(parts[2]);
-            Thread worker = new Thread(new Runnable() {
+            if (!session.runTask(new Runnable() {
                 @Override
                 public void run() {
                     gatt.performSetNotify(session, link, uuidToken, enable, indicate);
                 }
-            }, "hmgapi-ble-ntf-" + session.id);
-            worker.setDaemon(true);
-            worker.start();
+            })) {
+                session.sendDeviceEvent(link.mac, "ERR BUSY");
+            }
             return true;
         }
         if ("READ_CHAR".equals(cmd)) {
@@ -733,14 +733,14 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
                 return true;
             }
             final String uuidToken = parts[1];
-            Thread worker = new Thread(new Runnable() {
+            if (!session.runTask(new Runnable() {
                 @Override
                 public void run() {
                     gatt.performReadChar(session, link, uuidToken);
                 }
-            }, "hmgapi-ble-rd-" + session.id);
-            worker.setDaemon(true);
-            worker.start();
+            })) {
+                session.sendDeviceEvent(link.mac, "ERR BUSY");
+            }
             return true;
         }
         if ("READ_BLOB".equals(cmd)) {
@@ -750,14 +750,14 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
             }
             final String uuidToken = parts[1];
             final int offset = BleGatt.parseIntSafe(parts[2], 0);
-            Thread worker = new Thread(new Runnable() {
+            if (!session.runTask(new Runnable() {
                 @Override
                 public void run() {
                     gatt.performReadBlob(session, link, uuidToken, offset);
                 }
-            }, "hmgapi-ble-rblob-" + session.id);
-            worker.setDaemon(true);
-            worker.start();
+            })) {
+                session.sendDeviceEvent(link.mac, "ERR BUSY");
+            }
             return true;
         }
         if ("READ_LONG_CHAR".equals(cmd)) {
@@ -766,14 +766,14 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
                 return true;
             }
             final String uuidToken = parts[1];
-            Thread worker = new Thread(new Runnable() {
+            if (!session.runTask(new Runnable() {
                 @Override
                 public void run() {
                     gatt.performReadLongChar(session, link, uuidToken);
                 }
-            }, "hmgapi-ble-rlong-" + session.id);
-            worker.setDaemon(true);
-            worker.start();
+            })) {
+                session.sendDeviceEvent(link.mac, "ERR BUSY");
+            }
             return true;
         }
         if ("WRITE_CHAR".equals(cmd) || "WRITE_CHAR_NR".equals(cmd)) {
@@ -788,14 +788,14 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
                 return true;
             }
             final boolean withRsp = "WRITE_CHAR".equals(cmd);
-            Thread worker = new Thread(new Runnable() {
+            if (!session.runTask(new Runnable() {
                 @Override
                 public void run() {
                     gatt.performWriteChar(session, link, uuidToken, payload, withRsp);
                 }
-            }, "hmgapi-ble-wr-" + session.id);
-            worker.setDaemon(true);
-            worker.start();
+            })) {
+                session.sendDeviceEvent(link.mac, "ERR BUSY");
+            }
             return true;
         }
 
