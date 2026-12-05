@@ -128,7 +128,10 @@ final class Mods {
         File dir = new File(MODS, id);
         try {
             Map<String, Object> raw = Json.object(read(new File(dir, "mod.json")));
-            if (!(raw.get("hooks") instanceof Map)) return;
+            if (!(raw.get("hooks") instanceof Map)) {
+                loadedIds.add(id);   // nothing to load in an app; on, as at boot (modOn)
+                return;
+            }
             for (hmgapi.engine.Version.Dep d : hmgapi.engine.Version.deps(raw.get("requires"))) lateLoad(d.id, app, state, trail);
             Map<String, String> on = new java.util.HashMap<String, String>();   // turned on now, for "requires"
             for (Map.Entry<String, Object> m : mods.entrySet()) {

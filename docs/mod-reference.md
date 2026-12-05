@@ -129,13 +129,20 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
   anyway; `engine plan` says `optional <id> runs without <other> (adds: …): <why>`, and
   the HMG-API app lists it on your mod's page as "Works with <name> (on | off | not
   installed): <adds>". It never turns your mod off or stops an apply. HMG-API
-  1.1.0-rc.2 and older read it as a plain `requires`: set your `"hmgapi"` floor above
-  that if your mod must run without it there.
+  before 2.0 reads it as a plain `requires` (and turns your mod off without it): set your
+  `"hmgapi"` floor to the first 2.0 release if your mod must run without it.
 - **Is another mod on?** In hook code, `mod.modOn("<id>")` (`ModContext`): installed,
   turned on and loaded in this process. It follows the owner's switches while apps run,
   so ask when you need it rather than once. In `zygoteInit` only the mods loaded before
   yours count (those you require, optional ones too): ask from `appLoaded` on for any
   other. Use it with an optional requirement to do the extra part only when it's there.
+  Two limits. It follows the owner's switches only in apps that load mods' hooks; in other
+  processes it says whether the mod loaded there at start. And an optional mod loaded live
+  after yours (turned on while apps run) reads as on, but its API isn't visible to your code
+  until the next restart. Keep code that names an optional mod's API types in a class of its
+  own, reached only after `modOn` says true, and expect that API only from optional mods
+  loaded before yours: Dalvik checks a class's references when it loads it, so a class that
+  names types it can't find can fail as a whole.
 - These hold for every mod, with or without `patches.json`. A mod HMG-API's engine
   applies (`patches.json`, `feature_flags`, `probe`, `wifi`) that is missing a
   requirement or conflicts with another such mod also stops the apply until it's settled.
