@@ -34,28 +34,35 @@ if [ -x $ROOT/system/xbin/nemesis ]; then (sleep 120; $H engine nemesis-sync) </
 if [ -d $D/maps ] && [ ! -f $D/settings/allow/no_local_points ]; then (sleep 90; $H engine map-car --local --if-needed) </dev/null >$D/map-local.log 2>&1 & fi
 # Once after an install or update (install.sh leaves state/open-once): open the HMG-API app
 # so the owner sees its status (hooks on or off and why, the map, the Car Report) with no
-# tile, NEMESIS or adb, since the tile needs the hooks. Waits for Android, for the app's own
-# install (app-pending.sh) and for an explicit "in P": HMG-API's vehicle service, else the car's
-# own system service (lib.sh stock_gear_park, no map needed). No reading is never taken for P.
-# Then the launcher and projection apps get 20 s first. Given up after an hour: tried again at
-# the next start.
+# tile, NEMESIS or adb, since the tile needs the hooks. Waits for Android and for the app's own
+# install (app-pending.sh), gives the launcher and projection apps 20 s, then opens it only on an
+# explicit "in P", checked right before opening (a shift out of P during the 20 s is seen):
+# HMG-API's vehicle service, else the car's own system service (lib.sh stock_gear_park, no map
+# needed). No reading is never taken for P. The flag goes only once open.sh succeeded. Given up
+# after an hour: tried again at the next start.
 if [ -f $D/state/open-once ]; then (
-    step=${HMGAPI_TEST_STEP:-10}; tries=${HMGAPI_TEST_TRIES:-360}; n=0
+    step=${HMGAPI_TEST_STEP:-10}; tries=${HMGAPI_TEST_TRIES:-360}; n=0; settled=
+    in_p() {
+        g=$($H vehicle gear.park 2>/dev/null)
+        [ "$g" = "gear.park 1" ] && return 0
+        # no reading from the vehicle service (not "not in P"): the car's own service
+        [ "$g" != "gear.park 0" ] && [ "$(. $D/lib.sh 2>/dev/null; command -v stock_gear_park >/dev/null 2>&1 && stock_gear_park)" = 1 ]
+    }
     while [ $n -lt $tries ]; do
         if [ "$(getprop sys.boot_completed)" = 1 ] && [ ! -f $D/public/HmgApi.apk ]; then
-            g=$($H vehicle gear.park 2>/dev/null)
-            [ "$g" = "gear.park 1" ] && break
-            if [ "$g" != "gear.park 0" ] && [ "$(. $D/lib.sh 2>/dev/null; command -v stock_gear_park >/dev/null 2>&1 && stock_gear_park)" = 1 ]; then
-                break   # no reading from the vehicle service; the car's own service says P
-            fi
+            [ -n "$settled" ] || { sleep ${HMGAPI_TEST_SETTLE:-20}; settled=1; }
+            in_p && break
         fi
         sleep $step; n=$((n + 1))
     done
     [ $n -lt $tries ] || { echo "$(date) open-once: Android, the app or P not there within the hour: next start"; exit 0; }
-    sleep ${HMGAPI_TEST_SETTLE:-20}
-    rm -f $D/state/open-once
     echo "$(date) open-once: opening the app"
-    sh $D/open.sh
+    if sh $D/open.sh; then
+        rm -f $D/state/open-once
+        echo "$(date) open-once: opened"
+    else
+        echo "$(date) open-once: open.sh failed (exit $?): next start"
+    fi
 ) </dev/null >$D/open-once.log 2>&1 & fi
 if [ -f $D/state/journal.json ]; then
     # Restart only after a recover that finished (it takes the journal away). One that
