@@ -34,6 +34,17 @@ loader() {
     md5sum "$OUT/libhmgapi_hook.so"
 }
 
+fetchlib() {
+    # libhmgapi_fetch.so (core/fetch/fetch.c): the engine's HTTPS through the unit's own libssl; no libc
+    # or system headers, only dlopen/dlsym from the unit's libdl (the loader's stand-in)
+    sh core/loader/syslib-stubs.sh "$OUT/syslib" >/dev/null
+    clang --target=armv7a-linux-androideabi -mthumb -march=armv7-a -mfloat-abi=softfp -Os -fPIC \
+      -ffreestanding -fno-builtin -nostdlib -shared -fno-stack-protector -fno-exceptions -fno-asynchronous-unwind-tables -fuse-ld=lld \
+      -Wl,-z,now -Wl,--no-rosegment -Wl,--hash-style=sysv -Wl,-z,defs -Wl,--build-id=none -Wl,-soname,libhmgapi_fetch.so \
+      -o "$OUT/libhmgapi_fetch.so" core/fetch/fetch.c "$OUT/syslib/libdl.so"
+    md5sum "$OUT/libhmgapi_fetch.so"
+}
+
 runtime() {
     rm -rf "$OUT/classes" "$OUT/runtime-stubs" && mkdir -p "$OUT/classes" "$OUT/runtime-stubs"
     # stubs/: signatures of the car's own classes the runtime extends (compile only, never in the jar)
@@ -95,7 +106,7 @@ lpatch() { OUT="$OUT" sh tools/lpatch/build.sh; }
 payload() {
     P="$OUT/payload"
     rm -rf "$P" && mkdir -p "$P"
-    for f in hmgapid lpatch app_process libhmgapi_hook.so hmgapi-hook.jar HmgApi.apk; do
+    for f in hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so hmgapi-hook.jar HmgApi.apk; do
         [ -f "$OUT/$f" ] || { echo "payload: no out/$f (build it first)"; exit 1; }
         cp "$OUT/$f" "$P/"
     done
@@ -120,7 +131,7 @@ payload() {
     (cd "$P" && find maps -type f | LC_ALL=C sort | xargs md5sum > MAPS.md5)
     sed -n 's/.*HMGAPI_VERSION = "\(.*\)";/\1/p' core/runtime/java/hmgapi/engine/Engine.java > "$P/VERSION"
     echo "$(git rev-parse --short HEAD 2>/dev/null || echo local)$(git diff --quiet HEAD 2>/dev/null || echo +) $(date -u +%Y-%m-%d)" > "$P/BUILD"
-    (cd "$P" && md5sum hmgapid lpatch app_process libhmgapi_hook.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh boot.sh MAPS.md5 $(find nemesis -type f | LC_ALL=C sort) > MANIFEST)
+    (cd "$P" && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh boot.sh MAPS.md5 $(find nemesis -type f | LC_ALL=C sort) > MANIFEST)
     echo "payload $(cat "$P/VERSION") ($(cat "$P/BUILD")): $P"
 }
 
@@ -140,9 +151,13 @@ sdk() {
     # the engine on its own (no Android classes): host tests, Signing, ScriptCheck
     javac --release 8 -Xlint:-options -nowarn -d "$OUT/sdk-build/engine" core/runtime/java/hmgapi/engine/*.java
     jarof "$OUT/sdk-build/engine" "$S/lib/hmgapi-engine.jar"
-    # MemRecipeTest: a mod's native recipes on real libraries (<stock> <patched> <recipe> triples)
+    # MemRecipeTest: a mod's native recipes on real libraries (<stock> <patched> <recipe> triples);
+    # RecipeCheck: without them, against the recipes of the mods it requires (test/lib.sh plan_test);
+    # Requires: a mod's "requires" read and matched as the engine does (bin/mod-deps.py)
     mkdir -p "$OUT/sdk-build/engine-test"
-    javac --release 8 -Xlint:-options -nowarn -cp "$OUT/sdk-build/engine" -d "$OUT/sdk-build/engine-test" core/runtime/test/hmgapi/engine/MemRecipeTest.java
+    javac --release 8 -Xlint:-options -nowarn -cp "$OUT/sdk-build/engine" -d "$OUT/sdk-build/engine-test" \
+        core/runtime/test/hmgapi/engine/MemRecipeTest.java core/runtime/test/hmgapi/engine/RecipeCheck.java \
+        core/runtime/test/hmgapi/engine/Requires.java
     jarof "$OUT/sdk-build/engine-test" "$S/test/hmgapi-engine-test.jar"
     cp "$OUT/lpatch-host" "$S/bin/"
     cp tools/lpatch/lpatch.c tools/lpatch/build.sh "$S/src/lpatch/"
@@ -151,7 +166,13 @@ sdk() {
     cp tools/requirements.txt core/runtime/unit-commands.txt "$S/"
     cp -r install/nemesis/mod "$S/nemesis/mod"
     cp install/nemesis/bin/open.sh "$S/nemesis/bin/"
+    cp tools/sdk/hmgapi-mod tools/sdk/mod-deps.py "$S/bin/"   # the mod's loop, wrapping the tools above
     cp tools/sdk/lib.sh "$S/test/lib.sh"
+    cp tools/sdk/plan.py "$S/test/plan.py"
+    # the hook maps (public: point names and md5s), for test/lib.sh's plan test: expanded,
+    # every build's full per-app files, as the unit reads them (tools/maplib.py)
+    python3 tools/maplib.py expand "$S/maps" || exit 1
+    rm -f "$S/maps/coverage.json"   # tools/test-hooks.py's baseline, for the repo only
     cp tools/sdk/README.txt LICENSE "$S/"
     cp core/hookpoints/*.json "$S/catalogue/"
     python3 -c 'import glob,json; [print(p["id"]) for f in sorted(glob.glob("core/hookpoints/*.json")) for p in json.load(open(f))["points"]]' > "$S/points.txt"
@@ -166,11 +187,11 @@ sdk() {
 }
 
 if [ $# -eq 0 ]; then
-    set -- hmgapid zygote loader runtime client mods app lpatch payload
+    set -- hmgapid zygote loader fetchlib runtime client mods app lpatch payload
 fi
 for part in "$@"; do
     case $part in
-        hmgapid|zygote|loader|runtime|client|mods|app|lpatch|payload|sdk) $part ;;
+        hmgapid|zygote|loader|fetchlib|runtime|client|mods|app|lpatch|payload|sdk) $part ;;
         *) echo "unknown part: $part"; exit 2 ;;
     esac
 done
