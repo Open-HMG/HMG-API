@@ -31,7 +31,9 @@
   working on a new build of the library, with no new release, as long as the code around
   the patch is the same. Branches whose bytes depend on the build are `jump`, `bw` and `bl`.
   A plain patch holding such an instruction is refused unless the recipe is pinned to its
-  build. The recipes stay the mods': HMG-API ships the mechanism. `tools/sitefind.py`
+  build, and so is a site in ARM code (the checks read Thumb-2). A whole-library search
+  runs in the background, never holding up an install or a switch. The recipes stay the
+  mods': HMG-API ships the mechanism. `tools/sitefind.py`
   (also in the mod SDK) turns a fixed recipe into a relocatable one and makes sites. Tested
   off the car only, on stock CarPlay libraries and NEMESIS's `libautoreceiver_infobank.so`
   build: the Wireless CarPlay/AA and EGMP Android Auto EV recipes come out the same, and the

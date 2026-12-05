@@ -39,7 +39,8 @@ import java.util.Map;
  *     build. Branches between sites are bw/bl/jump;
  *   - a plain number (a call target in added code, say) holds on one build only, and no
  *     verify region covers it: such a recipe resolves only on its built-for build.
- * The code is Thumb-2, as in these head units' libraries.
+ * The code is Thumb-2, as in these head units' libraries: a site in an exported function
+ * whose symbol says ARM is refused, and code no exported symbol covers is taken as Thumb.
  */
 public final class SiteFind {
     private SiteFind() {}
@@ -216,6 +217,10 @@ public final class SiteFind {
             long imm = (hw2 & 0xff) * 4L;
             return new long[] { 4, ((o + 4) & ~3L) + (((hw1 >> 7) & 1) == 1 ? imm : -imm) };
         }
+        if ((hw1 & 0xff3f) == 0xed1f && (hw2 & 0x0e00) == 0x0a00) {   // vldr s/d, [pc, #±imm]
+            long imm = (hw2 & 0xff) * 4L;
+            return new long[] { 4, ((o + 4) & ~3L) + (((hw1 >> 7) & 1) == 1 ? imm : -imm) };
+        }
         if ((hw1 & 0xfbff) == 0xf20f || (hw1 & 0xfbff) == 0xf2af) {   // adr.w
             long imm = (((hw1 >> 10) & 1L) << 11) | (((hw2 >> 12) & 7L) << 8) | (hw2 & 0xff);
             return new long[] { 4, ((o + 4) & ~3L) + ((hw1 & 0xfbff) == 0xf20f ? imm : -imm) };
@@ -310,6 +315,18 @@ public final class SiteFind {
             return ref(r);
         }
 
+        /**
+         * The decoder reads Thumb-2 only: a site in an exported function whose symbol says ARM
+         * is refused. Code no exported symbol covers is taken as Thumb (these libraries are).
+         */
+        void thumb(Site s, int off) {
+            for (Map.Entry<String, int[]> f : fns().entrySet()) {
+                int[] v = f.getValue();
+                if (v[2] == 0 && off < v[0] + v[1] && off + s.len > v[0])
+                    throw new IllegalArgumentException("site " + s.name + " is in " + f.getKey() + ", which is ARM code: relocatable recipes read Thumb-2 only (pin the recipe with built-for)");
+            }
+        }
+
         /** the site window holding [off, off+len), or null */
         Site siteOf(long off, int len) {
             for (Site s : sites.values()) {
@@ -348,6 +365,7 @@ public final class SiteFind {
                     if (s.at != null) {
                         long p = c.ref(s.at);
                         if (find(lib, s, (int) p, (int) p + s.len).size() != 1) throw new IllegalArgumentException("site " + s.name + " isn't at " + s.at);
+                        c.thumb(s, (int) p);
                         c.at.put(s.name, (int) p);
                         continue;
                     }
@@ -360,6 +378,7 @@ public final class SiteFind {
                     }
                     List<Integer> hits = find(lib, s, lo, hi);
                     if (hits.size() != 1) throw new IllegalArgumentException("site " + s.name + " matches " + hits.size() + " times" + (hits.size() > 1 ? " (not unique)" : ""));
+                    c.thumb(s, hits.get(0));
                     c.at.put(s.name, hits.get(0));
                 } else if (k.equals("verify")) {
                     verifies.add(new long[] { c.ref(w[1]), Long.decode(w[2]) });

@@ -164,6 +164,9 @@ def decode(b, o):
     if hw1 & 0xfe5f == 0xe85f:
         imm = (hw2 & 0xff) * 4
         return 4, 'other', ((o + 4) & ~3) + (imm if (hw1 >> 7) & 1 else -imm)
+    if hw1 & 0xff3f == 0xed1f and hw2 & 0x0e00 == 0x0a00:   # vldr s/d, [pc, #+-imm]
+        imm = (hw2 & 0xff) * 4
+        return 4, 'other', ((o + 4) & ~3) + (imm if (hw1 >> 7) & 1 else -imm)
     if hw1 & 0xfbff in (0xf20f, 0xf2af):
         imm = (((hw1 >> 10) & 1) << 11) | (((hw2 >> 12) & 7) << 8) | (hw2 & 0xff)
         return 4, 'other', ((o + 4) & ~3) + (imm if hw1 & 0xfbff == 0xf20f else -imm)
@@ -574,6 +577,10 @@ def selftest():
     check('decode: b<c>.w and its target', decode(bytes(t), 0x200)[1:] == ('b<c>.w', 0x300))
     check('decode: ldr literal depends on its address', decode(bytes(t), 0x400) == (2, 'other', 0x410))
     check('decode: cmp does not', decode(bytes(t), 0x402) == (2, None, None))
+    put(0x502, [0xed9f, 0x0a02])                                                   # vldr s0, [pc, #8]
+    put(0x506, [0xed1f, 0x0b02])                                                   # vldr d0, [pc, #-8]
+    check('decode: vldr literal depends on its address', decode(bytes(t), 0x502) == (4, 'other', 0x504 + 8))
+    check('decode: ... with a negative offset too', decode(bytes(t), 0x506) == (4, 'other', 0x508 - 8))
     return fail
 
 

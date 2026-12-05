@@ -393,6 +393,12 @@ public final class SiteFindTest {
                 SiteFind.resolve("id t\nfile /system/lib/libt.so\n" + ps + "\nverify p 32\npatch p+0x8 " + SiteFind.hexOf(near) + "\n", pc).recipe != null);
         check("a plain patch with a literal load out of its site (ldr r0, [pc, #1020]): refused",
                 SiteFind.resolve("id t\nfile /system/lib/libt.so\n" + ps + "\nverify p 32\npatch p+0x8 ff48\n", pc).recipe == null);
+        check("a plain patch with a VFP literal load out of its site (vldr s0, [pc, #1020]): refused",
+                SiteFind.resolve("id t\nfile /system/lib/libt.so\n" + ps + "\nverify p 32\npatch p+0x8 9fedff0a\n", pc).recipe == null);
+        check("... and vldr d0, [pc, #-1020]: refused",
+                SiteFind.resolve("id t\nfile /system/lib/libt.so\n" + ps + "\nverify p 32\npatch p+0x8 1fedff0b\n", pc).recipe == null);
+        check("vldr's target: the word-aligned pc plus its offset (vldr s0, [pc, #8] at 2: 4 + 8)",
+                SiteFind.decode(new byte[] { 0, 0, (byte) 0x9f, (byte) 0xed, 0x02, 0x0a }, 2)[1] == 4 + 8);
         check("a plain patch with cmp r0, #25: resolved",
                 SiteFind.resolve("id t\nfile /system/lib/libt.so\n" + ps + "\nverify p 32\npatch p+0x8 1928\n", pc).recipe != null);
 
@@ -432,6 +438,10 @@ public final class SiteFindTest {
         SiteFind.Resolved rn = SiteFind.resolve(jr.replace(js, "site j 32 " + md5(nb, jo - 8, 32)), nb);
         check("jump on something that isn't a conditional branch: refused", rn.recipe == null && rn.why.contains("not a conditional"));
 
+        String arm = "site a 32 " + md5(lib, 0x3810, 32);
+        SiteFind.Resolved ra = SiteFind.resolve(rel.replace(site, arm).replace("patch s+", "patch a+").replace("verify s", "verify a"), lib);
+        check("a site in ARM code (fnC): refused, the decoder reads Thumb only", ra.recipe == null && ra.why.contains("ARM code"));
+        check("... found by in fnC too", SiteFind.resolve(rel.replace(site, arm + " in fnC").replace("patch s+", "patch a+").replace("verify s", "verify a"), lib).recipe == null);
         check("a damaged symbol table: no symbols, nothing thrown", SiteFind.functions(Arrays.copyOf(lib, 0x40)).isEmpty());
         check("a recipe line SiteFind doesn't know: refused", SiteFind.resolve(rel + "poke s 00\n", lib).recipe == null);
         System.exit(fail);

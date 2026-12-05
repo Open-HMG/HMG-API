@@ -306,7 +306,7 @@ recipes are the mod's: HMG-API ships the mechanism, never a patch.
 
 - **`native`**: fixed recipes (`tools/mkrecipe.py`, `tools/mkmemrecipe.py`), one per build
   of the library. The first whose stock bytes are in memory is applied.
-- **`native_sites`** (HMG-API after 1.1.0-rc.2): relocatable recipes, tried after every fixed
+- **`native_sites`** (HMG-API 2.0 and later): relocatable recipes, tried after every fixed
   one. Their offsets are found on the unit by what the code looks like. One recipe then
   works on every build whose code around the patch is the same, without a new release of the
   mod. Older HMG-API versions ignore the key, so keep a fixed recipe for them in `native`,
@@ -335,11 +335,16 @@ Nothing is written unless all of this holds:
 - a plain patch writes no wildcard byte;
 - a plain patch has no instruction whose target leaves its site (a branch, a literal load:
   those are `jump`/`bw`/`bl`, or the recipe is pinned with `built-for`);
+- no site is in an exported function whose symbol says ARM code: the checks read Thumb-2,
+  as these libraries are. Code no exported symbol covers is taken as Thumb, so a site
+  outside every function must be in Thumb code;
 - the bytes the resolver saw are the bytes in memory (`MemRecipe`'s verify, as for every recipe).
 
 The engine finds the sites when a mod is installed, applied or turned on, and at every
 start for a library that changed. It keeps the result by the recipe's and the library's md5
-in `/data/hmgapi/public/sites/`. A slow search (a whole library) never runs in the app.
+in `/data/hmgapi/public/sites/`. Sites with `in` or `at` are found right away; a whole-library
+search runs in the background (`engine sites`), so an install or a switch never waits on it,
+and its result is used from the apps' next start. A slow search never runs in the app.
 When every site has `in` or `at`, an app that has no result yet finds the sites itself (it's
 quick). Otherwise the patch waits for the engine, at the next start.
 

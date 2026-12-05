@@ -42,18 +42,31 @@ has "a recipe whose site is there: resolved, and where" "recipes/t.recipe on /sy
 has "one whose site isn't: doesn't fit, and why" "recipes/n.recipe on /system/lib/libt.so" "$out"
 has "... (its site matches 0 times)" "doesn't fit: site s matches 0 times" "$out"
 check "the result kept by the recipe's and the library's md5" 2 "$(ls $D/public/sites/m | grep -c "\.$(md5at $R/system/lib/libt.so 0 999999)\.")"
-check "readable by the apps" "-rw-r--r--" "$(ls -l $D/public/sites/m | grep 'recipes_t' | cut -c1-10)"
+check "readable by the apps" "-rw-r--r--" "$(ls -l $D/public/sites/m | grep 'recipes_2ft' | cut -c1-10)"
 check "an app gets the plain recipe from it" "recipe 8448" "$(app recipes/t.recipe)"
 has "... and the reason for one that doesn't fit" "none: recipes/n.recipe: site s matches 0 times" "$(app recipes/n.recipe)"
 eng sites
 has "again: the kept result, not resolved again" "resolved (kept)" "$out"
 java -cp "$CP" hmgapi.engine.SiteFindTest --elf $R/system/lib/libt.so 1 100   # another build: the code 100 bytes later
+eng publish-state
+has "a state publish on the new build: a whole-library search is left for engine sites" "recipes/t.recipe on /system/lib/libt.so ($(md5at $R/system/lib/libt.so 0 999999 | cut -c1-8)): searched for in the background" "$out"
+has "... started detached" "the rest resolve in the background" "$out"
+check "... nothing resolved for the new build yet" 0 "$(ls $D/public/sites/m | grep -c "\.$(md5at $R/system/lib/libt.so 0 999999)\.")"
 has "a new build of the library: no result for it yet, the app waits for the engine" "not resolved for this build of the library yet" "$(app recipes/t.recipe)"
 check "... unless every site says where to look: then the app resolves it itself" "recipe 8548" "$(app recipes/b.recipe)"
 eng sites
 has "engine sites on the new build: found where the code moved" "resolved (s at 0x2164)" "$out"
 check "the old build's result is gone" 2 "$(ls $D/public/sites/m | wc -l | tr -d ' ')"
 check "and the app gets the new one" "recipe 8548" "$(app recipes/t.recipe)"
+cp $D/mods/m/recipes/n.recipe $D/mods/m/recipes_t.recipe
+cp $D/mods/m/recipes/b.recipe $D/mods/m/recipes/t.recipe.v2
+printf '{"id": "m", "name": "M", "version": "1.0.0", "hmgapi": ">=1.0.0", "hooks": {"jar": "h.jar", "entry": "x.X", "native_sites": {"libt.so": ["recipes/t.recipe", "recipes_t.recipe", "recipes/t.recipe.v2"]}}}\n' > $D/mods/m/mod.json
+eng sites
+eng sites
+check "names that once shared a cache name (recipes/t.recipe, recipes_t.recipe) or a prefix (.v2): each kept" 3 "$(echo "$out" | grep -c '(kept)')"
+check "... one result each" 3 "$(ls $D/public/sites/m | wc -l | tr -d ' ')"
+eng publish-state
+check "a state publish with every result kept: nothing left for the background" "" "$(echo "$out" | grep 'in the background')"
 touch $D/mods/m/.disabled
 eng sites
 check "a mod turned off: its results go" no "$([ -d $D/public/sites/m ] && echo yes || echo no)"
