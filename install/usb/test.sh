@@ -21,13 +21,12 @@ has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] i
 # whose own NEMESIS.data names them
 ini() { unzip -p "$1" "$2" | grep "^$3=" | head -1 | cut -d= -f2-; }
 relok() { case "$1" in ''|/*|*..*|*[\;\|\&\`\$\'\"\(\)\<\>]*) echo no ;; *) echo yes ;; esac; }
+# the USB stick: the DSP OTA route only. NEMESIS reading a NEMESIS.data on it would offer the same
+# package while the DSP route runs: two installs at once
 n=${UZ##*/}
-check "$n: NEMESIS.data says install" install "$(ini "$UZ" NEMESIS.data type)"
-rel=$(ini "$UZ" NEMESIS.data path)
-check "$n: path= is one NEMESIS takes ($rel)" yes "$(relok "$rel")"
-check "$n: path= is in the zip" "$rel" "$(unzip -Z1 "$UZ" | grep -x "$rel" || true)"
-unzip -p "$UZ" "$rel" > $T/inner.zip
-check "$n: the package it installs is HMG-API's" hmgapi "$(ini $T/inner.zip NEMESIS.data id)"
+check "$n: no NEMESIS.data (NEMESIS doesn't offer a second install)" "" "$(unzip -Z1 "$UZ" | grep -x NEMESIS.data || true)"
+check "$n: no NEMESIS package on it" "" "$(unzip -Z1 "$UZ" | grep -x HMGAPI/install/hmgapi.zip || true)"
+check "$n: the DSP OTA entry and the payload" "HMGAPI/install/payload/install.sh ota_package.tar" "$(unzip -Z1 "$UZ" | grep -x -e ota_package.tar -e HMGAPI/install/payload/install.sh | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 # the NEMESIS download: a Package Store list (type=list, NEMESIS 1.16; StoreList.parseList):
 # [package.0], [package.1], ... with no gaps, each a path= to a package on the stick, HMG-API first
 n=${NB##*/}

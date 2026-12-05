@@ -9,6 +9,43 @@ HOOK_END="# HMGAPI_HOOK end"
 log() { echo "$1"; echo "$1" >> "$LOG" 2>/dev/null; }
 sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 
+# One install or uninstall at a time. The USB stick can start one (Engineering Mode's DSP
+# OTA) while NEMESIS offers the same package from it, and the app, adb and NEMESIS packages
+# all call these scripts too. A folder on tmpfs (/dev): a run cut off by a power loss never
+# blocks the next boot. Its pid file names the holder; one that's gone (that pid is no
+# longer one of these scripts) is taken over. Given back when the script exits, however.
+INSTALL_LOCK=$ROOT/dev/.hmgapi-install
+LOCK_BUSY="FAIL: another HMG-API install or uninstall just started. Nothing was changed: wait for it to finish."
+install_lock() {
+    local p q
+    [ -z "$ROOT" ] || mkdir -p "$ROOT/dev"
+    if ! mkdir "$INSTALL_LOCK" 2>/dev/null; then
+        # no lock there after a failed mkdir: /dev can't be written, not another install
+        [ -d "$INSTALL_LOCK" ] || { log "FAIL: couldn't take the install lock ($INSTALL_LOCK). Nothing was changed."; exit 1; }
+        p=$(cat "$INSTALL_LOCK/pid" 2>/dev/null)
+        # no pid yet: its holder may be between its mkdir and writing the pid; read it again
+        [ -n "$p" ] || { sleep 1; p=$(cat "$INSTALL_LOCK/pid" 2>/dev/null); }
+        # install.sh or uninstall.sh (the USB stick runs install.sh as its own process)
+        if [ -n "$p" ] && [ "$p" != $$ ] && grep -q install.sh "/proc/$p/cmdline" 2>/dev/null; then
+            log "FAIL: another HMG-API install or uninstall is running (pid $p). Nothing was changed: wait for it to finish."
+            exit 1
+        fi
+        # Take the stale lock over by renaming it: of two runs that both found it stale, only
+        # one rename succeeds. A rename that caught a lock someone took since (its pid isn't
+        # the one found stale) puts it back and stops.
+        mv "$INSTALL_LOCK" "$INSTALL_LOCK.stale.$$" 2>/dev/null || { log "$LOCK_BUSY"; exit 1; }
+        q=$(cat "$INSTALL_LOCK.stale.$$/pid" 2>/dev/null)
+        if [ "$q" != "$p" ]; then
+            mv "$INSTALL_LOCK.stale.$$" "$INSTALL_LOCK" 2>/dev/null || true
+            log "$LOCK_BUSY"; exit 1
+        fi
+        rm -rf "$INSTALL_LOCK.stale.$$"
+        mkdir "$INSTALL_LOCK" 2>/dev/null || { log "$LOCK_BUSY"; exit 1; }
+    fi
+    echo $$ > "$INSTALL_LOCK/pid"
+    trap 'rm -rf "$INSTALL_LOCK"' EXIT
+}
+
 # NEMESIS 1.17's LivePatch puts its own shell script at /system/bin/app_process (its watchdog
 # writes it again on every boot, LivePatch package or not) and runs app_process.real, which
 # holds whatever binary it found there first: stock, or HMG-API's wrapper. Under that script

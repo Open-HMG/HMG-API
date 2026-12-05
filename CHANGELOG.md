@@ -16,13 +16,18 @@
   current mobile-data address and its carrier's servers. The rules are now scrubbed like the
   routes: public and carrier-NAT addresses become `a.b.x.x`, private ones and everything else in
   the rules stay.
-
 - **A fresh install's Settings → Phone projection no longer shows an error.** The page read
   `/data/hmgapi/public/state.json`, which HMG-API writes at the first mod change or Apply, so
   before then it said "Can't read HMG-API's state: … ENOENT". With no file it now says no mod
   changes phone projection, as it does with mods that don't. The USB folder announcer skips
   a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
   260903) right after a USB install; the fix is tested off-car only (not compiled here).
+- **One install or uninstall at a time.** The USB stick carried both the Engineering Mode
+  install and a `NEMESIS.data`, so on a unit with NEMESIS both could start the same install at
+  once, each swapping `app_process`. `install.sh` and `uninstall.sh` now take a lock first
+  (`/dev/.hmgapi-install`, gone at every restart, taken over when its holder has ended) and
+  refuse with "another HMG-API install or uninstall is running" while it's held. The stick no
+  longer has a `NEMESIS.data` or the NEMESIS package (HMG-API isn't installed alongside NEMESIS).
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
 - **New hook point `dipo.service.reset_usb`** (with its class, `dipo.service`): DipoService's
