@@ -26,7 +26,8 @@ import java.util.TreeMap;
  *   engine keep                keep a trial apply
  *   engine restore             every file and setting HMG-API changed back to stock
  *   engine status              files HMG-API owns: stock, mods, expected and live md5
- *   engine recover             at start (hmgapid): roll back an unfinished or trial apply
+ *   engine recover             at start (hmgapid): roll back an unfinished or trial apply, start the apps it held
+ *   engine release-held        at start, once Android is up: start apps an apply left stopped (state/held.txt)
  *
  * Mods: /data/hmgapi/mods/<id>/patches.json (see the wiki's patch engine page).
  * The goal: mods work side by side and never overwrite each other. HMG-API
@@ -59,7 +60,7 @@ import java.util.TreeMap;
  * names the lpatch binary.
  */
 public final class Engine {
-    public static final String HMGAPI_VERSION = "1.1.0-rc.2";
+    public static final String HMGAPI_VERSION = "1.1.0";
     /**
      * The release a pre-release leads to (1.1.0 for 1.1.0-rc.1): what a mod's "hmgapi"
      * range of final versions is checked against (Version.meetsHmgapi). Updates compare
@@ -124,9 +125,72 @@ public final class Engine {
 
     final List<String> out = new ArrayList<String>();
     final List<String> problems = new ArrayList<String>();   // stop the apply
+    /** mods installed anyway (overrides.ignore_system) whose patches.json has no set for this unit */
+    final Set<String> noSet = new LinkedHashSet<String>();
     String product, onebin;
     Map<String, Object> hmgapi = new LinkedHashMap<String, Object>();
     SystemCheck.Facts facts;
+
+    /**
+     * One engine run at a time: two at once (the app's status plan and its plan after an
+     * install, a background publish-state, a USB scan) wrote the same files and wiped each
+     * other's stage/ (rc.5: a mod's .features file "rename ... .tmp" failed). A run waits for
+     * state/engine.lock (HMGAPI_LOCK_WAIT seconds, 15 minutes: an apply's length), then gives
+     * up saying who holds it. The engine's own child processes (the installer's engine
+     * firmware-reset, NEMESIS scripts) run inside the holder's run: HMGAPI_ENGINE_LOCKED=1
+     * passes them through. status and map only read, for the app's screens: never wait.
+     * problem neither: it only reads, and writes its own file in public/reports and its stop
+     * flag; a recording lasts up to 30 minutes and its "problem stop" must get through.
+     */
+    static final String LOCKED_ENV = "HMGAPI_ENGINE_LOCKED";
+    static volatile boolean locked;
+    static java.io.RandomAccessFile lockFile;   // held open (the lock goes with the process)
+
+    boolean lock(String cmd) throws IOException, InterruptedException {
+        if ("status".equals(cmd) || "map".equals(cmd) || "problem".equals(cmd) || "1".equals(env(LOCKED_ENV, null))) return true;
+        File f = new File(stateDir, "engine.lock");
+        java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "rw");
+        long wait = Long.parseLong(env("HMGAPI_LOCK_WAIT", "900")) * 1000000000L, start = System.nanoTime();
+        while (true) {
+            java.nio.channels.FileLock l;
+            try {
+                l = raf.getChannel().tryLock();
+            } catch (IOException e) {
+                l = null;
+            }
+            if (l != null) {
+                raf.setLength(0);
+                raf.write((cmd + " " + pid() + "\n").getBytes("UTF-8"));
+                lockFile = raf;
+                locked = true;
+                return true;
+            }
+            if (System.nanoTime() - start >= wait) {
+                byte[] b = new byte[200];
+                raf.seek(0);
+                int n = Math.max(0, raf.read(b));
+                raf.close();
+                String who = new String(b, 0, n, "UTF-8").trim();
+                out.add("busy: another engine run" + (who.isEmpty() ? "" : " (" + who + ")") + " hasn't finished; try again when it has");
+                return false;
+            }
+            Thread.sleep(200);
+        }
+    }
+
+    static String pid() {
+        try {
+            return new File("/proc/self").getCanonicalFile().getName();
+        } catch (IOException e) {
+            return "?";
+        }
+    }
+
+    /** a child process of a locked run: it runs inside this run's lock */
+    static ProcessBuilder child(ProcessBuilder pb) {
+        if (locked) pb.environment().put(LOCKED_ENV, "1");
+        return pb;
+    }
 
     static String env(String k, String d) {
         String v = System.getenv(k);
@@ -134,12 +198,14 @@ public final class Engine {
     }
 
     public static void main(String[] args) {
+        roomToWork();
         Engine e = new Engine();
         int rc;
         try {
             rc = e.run(args);
         } catch (Throwable t) {
             e.out.add("engine error: " + t);
+            e.failedAt(t, args);
             rc = 1;
         }
         if (!e.mirrors.isEmpty() || !e.restarts.isEmpty()) e.out.add("then    " + e.describeAfter());
@@ -153,6 +219,54 @@ public final class Engine {
         }
         System.exit(rc);
     }
+
+    /**
+     * The whole heap Dalvik allows (dalvik.vm.heapsize), not its growth limit: the engine is
+     * a command-line app_process, which gets the growth limit apps do (128 MB of 256 on the
+     * TCC897x builds: the K5's Car Report ran out of memory there). Off the unit there's no
+     * VMRuntime: nothing to do.
+     */
+    static void roomToWork() {
+        try {
+            Class<?> c = Class.forName("dalvik.system.VMRuntime");
+            Object rt = c.getMethod("getRuntime").invoke(null);
+            c.getMethod("clearGrowthLimit").invoke(rt);
+        } catch (Throwable ignored) {
+            // not Dalvik, or no such method: the growth limit stays
+        }
+    }
+
+    static final int ERROR_FRAMES = 8;
+
+    /**
+     * Where an engine error happened: its first frames in the output (the app shows it, so a
+     * photo of the screen says where), and the whole trace in state/engine-error.txt (the
+     * next Car Report's errors). Best effort: after an OutOfMemoryError this may fail too.
+     */
+    void failedAt(Throwable t, String[] args) {
+        try {
+            StackTraceElement[] st = t.getStackTrace();
+            for (int i = 0; i < st.length && i < ERROR_FRAMES; i++) out.add("  at " + st[i]);
+            if (st.length > ERROR_FRAMES) out.add("  ... " + (st.length - ERROR_FRAMES) + " more");
+            for (Throwable c = t.getCause(); c != null && c != c.getCause(); c = c.getCause()) {
+                out.add("  caused by " + c);
+                if (c.getStackTrace().length > 0) out.add("    at " + c.getStackTrace()[0]);
+            }
+        } catch (Throwable ignored) {
+            // no room even for that: the first line is out already
+        }
+        try {
+            if (!data.isDirectory()) return;
+            java.io.StringWriter w = new java.io.StringWriter();
+            w.write("engine " + (args.length > 0 ? args[0] : "") + " at " + new java.util.Date() + "\n");
+            t.printStackTrace(new java.io.PrintWriter(w, true));
+            write(errorFile, w.toString());
+        } catch (Throwable ignored) {
+            // the output has the frames
+        }
+    }
+
+    final File errorFile = new File(stateDir, "engine-error.txt");
 
     /** Live properties and service restarts, run after the result is printed. */
     final Map<String, String> mirrors = new LinkedHashMap<String, String>();
@@ -247,6 +361,7 @@ public final class Engine {
             else if ("--force".equals(args[i])) force = true;
         }
         stateDir.mkdirs();
+        if (!lock(cmd)) return 4;
         File lj = new File(data, "settings/hmgapi.json");
         if (lj.isFile()) hmgapi = Json.object(read(lj));
         product = env("HMGAPI_PRODUCT", null);
@@ -259,6 +374,7 @@ public final class Engine {
         if ("verify-map".equals(cmd)) return MapCheck.run(this);
         if ("map-car".equals(cmd)) return MapProbe.run(this, args);
         if ("report".equals(cmd)) return Report.run(this, args.length > 1 && "--usb".equals(args[1]));
+        if ("problem".equals(cmd)) return ProblemLog.run(this, args);
         if ("usb-scan".equals(cmd)) return UsbUpdates.scan(this);
         if ("publish-state".equals(cmd)) return LiveState.publish(this);
         if ("apps".equals(cmd)) return ModApps.sync(this);
@@ -308,6 +424,7 @@ public final class Engine {
         }
         if ("nemesis-sync".equals(cmd)) return NemesisSync.run(this);
         if ("recover".equals(cmd)) return recover();
+        if ("release-held".equals(cmd)) return releaseHeld();
         if ("keep".equals(cmd)) return keep();
         if ("firmware-reset".equals(cmd)) return firmwareReset();
         if (journalFile.exists() && !"keep".equals(cmd)) {
@@ -322,7 +439,7 @@ public final class Engine {
             if (!map.runnable) out.add("hooks are off on this car (" + map.reason + "): mods apply without their hooks");
         }
         if (!restoreAll && !"plan".equals(cmd) && !"apply".equals(cmd)) {
-            out.add("usage: engine plan | apply [--trial] | keep | restore | status | recover | firmware-reset | install <zip|dir> | remove <id> | nemesis-sync | map | map-car [--local [--if-needed] | --write | --forget] | verify-map | report [--usb] | usb-scan | update-hmgapi <zip> | publish-state | apps");
+            out.add("usage: engine plan | apply [--trial] | keep | restore | status | recover | release-held | firmware-reset | install <zip|dir> | remove <id> | nemesis-sync | map | map-car [--local [--if-needed] | --write | --forget] | verify-map | report [--usb] | usb-scan | update-hmgapi <zip> | publish-state | apps");
             return 2;
         }
         Plan p = plan(restoreAll, force);
@@ -332,6 +449,7 @@ public final class Engine {
             Set<String> on = new LinkedHashSet<String>();
             Map<String, Map<String, Object>> all = LiveState.mods(this, on);
             out.addAll(ModRuntime.describe(this, all, on));
+            out.addAll(HomeWifi.describe(this, all, on));
             adbTcpWarning(all, on);
         }
         if (!problems.isEmpty()) {
@@ -403,7 +521,7 @@ public final class Engine {
                 problems.add(m.id + ": " + e.getMessage());
                 continue;
             }
-            String sys = SystemCheck.check(m.json.get("system"), facts);
+            String sys = SystemCheck.check(m.json.get("system"), facts, SystemCheck.asksHotspot(m.json));
             if (sys != null) {
                 if (!SystemCheck.ignored(hmgapi, m.id)) {
                     problems.add(m.id + ": " + sys);
@@ -417,7 +535,7 @@ public final class Engine {
                 for (Object o : (List<Object>) parts) {
                     Map<String, Object> part = (Map<String, Object>) o;
                     if (when((String) part.get("when"), m.settings)) {
-                        String ps = SystemCheck.check(part.get("system"), facts);
+                        String ps = SystemCheck.check(part.get("system"), facts, SystemCheck.asksHotspot(m.json));
                         if (ps != null && !SystemCheck.ignored(hmgapi, m.id)) {
                             out.add(m.id + ": part " + part.get("id") + " left out: " + ps);
                             continue;
@@ -434,11 +552,28 @@ public final class Engine {
                 }
             }
             if (cars != null && best == null) {
-                problems.add(m.id + ": doesn't support this head unit (" + product + ")");
-                continue;
+                if (!SystemCheck.ignored(hmgapi, m.id)) {
+                    problems.add(m.id + ": doesn't support this head unit (" + product + ")");
+                    continue;
+                }
+                // "Install anyway" covers the patch set too: a plan with only changes that need no
+                // set (props, added files, merges onto any version) applies; a change made against
+                // a set's stock files refuses the plan, saying it's the missing set (stockCheck)
+                noSet.add(m.id);
+                out.add("WARNING: " + m.id + ": its patches.json has no set for this head unit (" + product
+                        + "); overrides.ignore_system is set, so only changes that need no set can apply");
             }
             m.set = best == null ? "" : String.valueOf(cars.get(best));
             all.add(m);
+        }
+        Mod core = HomeWifi.coreMod(this);   // the owner's home Wi-Fi: the stock client feature, HMG-API's own
+        if (core != null) {
+            try {
+                features(core);
+                all.add(core);
+            } catch (IllegalArgumentException e) {
+                problems.add("hmgapi: " + e.getMessage());
+            }
         }
         return order(all);
     }
@@ -454,11 +589,56 @@ public final class Engine {
      * shares it; it stays while any mod wants it) and its featurexml.cfg line
      * commented out (the car deletes the file at boot while the line is live).
      */
+    /** the permissions file HMG-API writes for a feature: the same bytes for every mod (SystemCheck knows it by them) */
+    static String featureXml(String name) {
+        return "<permissions>\n    <feature name=\"" + name + "\" />\n</permissions>\n";
+    }
+
+    /** the stock hotspot feature: without it the unit never powers its Wi-Fi chip */
+    static final String HOTSPOT = "com.hkmc.software.wifihotspot";
+
+    /** mod.json "wifi": {"client": true}, {"hotspot": true}, {"projection": true} and/or {"home": true} */
+    @SuppressWarnings("unchecked")
+    static boolean wifiAsk(Object wifi, String what) {
+        if (wifi == null) return false;
+        String usage = "\"wifi\": {\"client\": true}, {\"hotspot\": true}, {\"projection\": true} and/or {\"home\": true}";
+        if (!(wifi instanceof Map)) throw new IllegalArgumentException(usage);
+        for (Map.Entry<String, Object> e : ((Map<String, Object>) wifi).entrySet()) {
+            String k = e.getKey();
+            if (!("client".equals(k) || "hotspot".equals(k) || "projection".equals(k) || "home".equals(k)) || !(e.getValue() instanceof Boolean)) throw new IllegalArgumentException(usage);
+        }
+        Map<String, Object> w = (Map<String, Object>) wifi;
+        if ("hotspot".equals(what) && Boolean.TRUE.equals(w.get("projection"))) return true;   // the projection AP needs the chip powered
+        return Boolean.TRUE.equals(w.get(what));
+    }
+
     @SuppressWarnings("unchecked")
     void features(Mod m) throws IOException {
         Object f = m.json.get("feature_flags");
         Object wifi = m.json.get("wifi");
-        if (wifi instanceof Map && Boolean.TRUE.equals(((Map<String, Object>) wifi).get("client"))) {
+        boolean client = wifiAsk(wifi, "client"), hotspot = wifiAsk(wifi, "hotspot");
+        if (hotspot) {
+            // "wifi": {"hotspot": true}: the stock hotspot feature, which is what makes the unit power
+            // its Wi-Fi chip (Korean units and some US trims ship without it, or delete it at boot from
+            // featurexml.cfg). A stock file that's there stays: only its featurexml line is commented
+            // out. Otherwise HMG-API's own file goes in, as for "feature_flags", shared by every mod.
+            File stock = new File(root + "/system/etc/permissions/" + HOTSPOT + ".xml");
+            if (stock.isFile() && !read(stock).equals(featureXml(HOTSPOT))) {
+                List<Object> changes = (List<Object>) m.patches.get("changes");
+                if (changes == null) m.patches.put("changes", changes = new ArrayList<Object>());
+                Map<String, Object> cfg = new LinkedHashMap<String, Object>();
+                cfg.put("type", "lines");
+                cfg.put("path", "/system/onebin/{onebin}/featurexml.cfg");
+                cfg.put("stock", "any");
+                cfg.put("comment", new ArrayList<Object>(java.util.Arrays.asList("-/system/etc/permissions/" + HOTSPOT + ".xml")));
+                changes.add(cfg);
+            } else {
+                List<Object> l = f instanceof List ? new ArrayList<Object>((List<Object>) f) : new ArrayList<Object>();
+                if (!l.contains(HOTSPOT)) l.add(HOTSPOT);
+                m.json.put("feature_flags", f = l);
+            }
+        }
+        if (client) {
             // "wifi": {"client": true}: Hyundai's Wi-Fi client (Tilepad's toggle, the Wireless mod's
             // opt-in): the android.hardware.wifi feature and persist.wifi.state=3 (client + wireless;
             // client and hotspot share one channel on these units). The same for every mod: merged.
@@ -472,8 +652,6 @@ public final class Engine {
             prop.put("key", "persist.wifi.state");
             prop.put("value", "3");
             changes.add(prop);
-        } else if (wifi != null) {
-            throw new IllegalArgumentException("\"wifi\": {\"client\": true}");
         }
         if (f == null) return;
         if (!(f instanceof List)) throw new IllegalArgumentException("\"feature_flags\" is a list of feature names");
@@ -486,7 +664,7 @@ public final class Engine {
             if (!name.matches(FEATURE)) throw new IllegalArgumentException("feature \"" + name + "\": a com.hkmc.*, android.hardware.* or android.software.* name");
             dir.mkdirs();
             File x = new File(dir, name + ".xml");
-            String text = "<permissions>\n    <feature name=\"" + name + "\" />\n</permissions>\n";
+            String text = featureXml(name);
             if (!(x.isFile() && read(x).equals(text))) write(x, text);
             Map<String, Object> add = new LinkedHashMap<String, Object>();
             add.put("type", "add");
@@ -545,7 +723,7 @@ public final class Engine {
             } else {
                 cmd.add("/system/bin/app_process"); cmd.add("/system/bin"); cmd.add(cls);
             }
-            ProcessBuilder pb = new ProcessBuilder(cmd);
+            ProcessBuilder pb = child(new ProcessBuilder(cmd));
             pb.environment().put("HMGAPI_MOD", m.id);
             pb.environment().put("HMGAPI_MOD_DIR", m.dir.getPath());
             if (jar != null && !host) pb.environment().put("CLASSPATH", f.getPath());
@@ -746,6 +924,7 @@ public final class Engine {
         File odexSrc;            // app: the stock odex its delta was built from (backed up at apply)
         Set<String> mods = new LinkedHashSet<String>();
         boolean restore;         // no mod wants it any more: back to stock
+        Map<String, Object> stockMeta;   // path (and an app's odex) -> FileMeta's map, as before HMG-API's first write
     }
 
     final class Plan {
@@ -756,10 +935,12 @@ public final class Engine {
         Set<String> settingsRestore = new LinkedHashSet<String>();
         Map<String, String> rebased = new TreeMap<String, String>();   // path -> live md5: changed outside HMG-API, built on again
         Map<String, String> rebasedFrom = new TreeMap<String, String>();   // path -> what HMG-API had written (merges: checked after build)
+        boolean force;           // --force: owned files that aren't what HMG-API wrote are written again
 
-        boolean isEmpty() {
+        boolean isEmpty() throws IOException {
             if (!rebased.isEmpty()) return false;
             for (Target t : targets.values()) if (t.restore || t.result == null || !t.result.equals(owned(t.path))) return false;
+            if (force) for (Target t : targets.values()) if (!t.result.equals(md5(sys(t.path)))) return false;
             for (String k : settings.keySet()) if (!String.valueOf(settings.get(k)[0]).equals(ownedSetting(k))) return false;
             return settingsRestore.isEmpty() && bindsText(binds).equals(currentBinds());
         }
@@ -812,6 +993,7 @@ public final class Engine {
     @SuppressWarnings("unchecked")
     Plan plan(boolean restoreAll, boolean force) throws Exception {
         Plan p = new Plan();
+        p.force = force;
         p.state = loadState();
         Map<String, Object> files = (Map<String, Object>) p.state.get("files");
         Map<String, Object> st = (Map<String, Object>) p.state.get("settings");
@@ -945,6 +1127,7 @@ public final class Engine {
                 t.stock = (String) f.get("stock");
                 t.result = t.stock;
                 t.app = Boolean.TRUE.equals(f.get("app"));
+                t.stockMeta = f.get("stockMeta") instanceof Map ? (Map<String, Object>) f.get("stockMeta") : null;
                 continue;
             }
             int before = problems.size();
@@ -979,6 +1162,7 @@ public final class Engine {
                 t.stock = (String) f.get("stock");
                 t.result = t.stock;
                 t.app = Boolean.TRUE.equals(f.get("app"));
+                t.stockMeta = f.get("stockMeta") instanceof Map ? (Map<String, Object>) f.get("stockMeta") : null;
             }
         }
         return p;
@@ -999,7 +1183,8 @@ public final class Engine {
      */
     @SuppressWarnings("unchecked")
     String rebaseWhy(String path, String live, Map<String, Object> owned, Target t) throws IOException {
-        if ("absent".equals(live)) return null;
+        // gone, as before HMG-API added it (another package's uninstall deleted it): stock again, safe to build on
+        if ("absent".equals(live)) return "absent".equals(owned.get("stock")) ? "not there, as before HMG-API added it" : null;
         if (t != null && !t.changes.isEmpty()) {
             boolean merge = true;
             for (Ch ch : t.changes) merge &= MERGES.contains(ch.type) && "any".equals(ch.c.get("stock"));
@@ -1067,8 +1252,11 @@ public final class Engine {
     static final String[] BOOT_JARS = { "core", "conscrypt", "okhttp", "core-junit", "bouncycastle", "ext", "framework",
         "framework2", "telephony-common", "voip-common", "mms-common", "android.policy", "services", "apache-xml",
         "webviewchromium", "automotive" };
-    /** HMG-API's installer owns these; a mod changing them would fight it. */
-    static final String[] HMGAPI_OWNED = { "/system/bin/app_process", "/system/bin/app_process.hmgapi-stock",
+    /**
+     * HMG-API's installer owns these; a mod changing them would fight it. app_process.real is
+     * the zygote binary under NEMESIS 1.17's LivePatch script, where HMG-API's wrapper goes then.
+     */
+    static final String[] HMGAPI_OWNED = { "/system/bin/app_process", "/system/bin/app_process.real", "/system/bin/app_process.hmgapi-stock",
         "/system/bin/hmgapid", "/system/bin/lpatch", "/system/lib/libhmgapi_hook.so", "/system/framework/hmgapi-hook.jar",
         "/system/etc/install-recovery.sh", "/system/etc/qb_runtime.sh" };
 
@@ -1134,6 +1322,12 @@ public final class Engine {
         return null;
     }
 
+    /** the "mode" a target's changes give it (the first that gives one), or null */
+    static String modeOf(Target t) {
+        for (Ch ch : t.changes) if (ch.c.get("mode") != null) return String.valueOf(ch.c.get("mode"));
+        return null;
+    }
+
     @SuppressWarnings("unchecked")
     boolean allowedCritical(String what) {
         Object o = hmgapi.get("overrides");
@@ -1164,6 +1358,7 @@ public final class Engine {
         if (owned != null) {
             t.stock = (String) owned.get("stock");
             t.baseline = "absent".equals(t.stock) ? null : backup(t.path);
+            t.stockMeta = owned.get("stockMeta") instanceof Map ? (Map<String, Object>) owned.get("stockMeta") : null;
         } else {
             String m = md5(live);
             if ("absent".equals(m)) {
@@ -1187,6 +1382,16 @@ public final class Engine {
                     out.add("note     " + t.path + ": live file isn't stock (" + m + "); using the stock copy NEMESIS kept ("
                             + nem.getParentFile().getName() + "). Uninstall that NEMESIS package, or HMG-API takes this file over.");
                 } else {
+                    // a mod installed anyway with no set for this unit: say so, not "a NEMESIS package"
+                    Set<String> needSet = new LinkedHashSet<String>();
+                    for (Ch ch : t.changes) if (noSet.contains(ch.mod.id) && ch.c.get("stock") == null) needSet.add(ch.mod.id);
+                    if (!needSet.isEmpty()) {
+                        String who = needSet.size() == 1 ? needSet.iterator().next() : needSet.toString();
+                        problems.add(t.path + ": " + who + (needSet.size() == 1 ? " has" : " have") + " no patch set for this head unit ("
+                                + product + "), and this change is made for another build's stock file; turn " + who
+                                + " off, or install a version made for this car.");
+                        return;
+                    }
                     boolean allAdd = true;
                     for (Ch ch : t.changes) allAdd &= "add".equals(ch.type);
                     String pkg = nemesisPackageOf(t.path);
@@ -1202,6 +1407,12 @@ public final class Engine {
                     return;
                 }
             }
+        }
+        // a file with a stock copy keeps that copy's mode, owner and label (targetMeta); a new one in
+        // /system/bin or /system/xbin would get 644 and not run, so its mod has to say the mode
+        if ("absent".equals(t.stock) && (t.path.startsWith("/system/bin/") || t.path.startsWith("/system/xbin/")) && modeOf(t) == null) {
+            problems.add(t.path + ": " + t.changes.get(0).mod.id + ": a new file in /system/bin or /system/xbin needs a \"mode\" (\"755\" for a program)");
+            return;
         }
         // what may be combined
         List<Ch> excl = new ArrayList<Ch>();
@@ -1638,18 +1849,32 @@ public final class Engine {
 
     // ------------------------------------------------------------------ apply
 
+    /**
+     * One transaction. The journal (what each file was, its bytes in prev/, its mode, owner and
+     * label) goes down before anything changes, the apps holding changed files are written into
+     * it before they're stopped, and any failure (a rename, a dexopt, a remount, a full disk)
+     * puts every file and setting back in this same run, last changed first, then starts the
+     * apps again. Only a cut-off run (a power cut, a killed engine) or a rollback that fails
+     * too leaves the journal for the next start (boot.sh: engine recover).
+     */
     @SuppressWarnings("unchecked")
     void apply(Plan p, boolean trial) throws Exception {
         Map<String, Object> files = (Map<String, Object>) p.state.get("files");
         Map<String, Object> st = (Map<String, Object>) p.state.get("settings");
         List<Target> changed = new ArrayList<Target>();
-        for (Target t : p.targets.values()) if (t.restore || !t.result.equals(p.owned(t.path))) changed.add(t);
+        for (Target t : p.targets.values()) {
+            // --force: also a file whose result is unchanged but which was deleted or changed outside HMG-API (#103)
+            if (t.restore || !t.result.equals(p.owned(t.path)) || (p.force && !t.result.equals(md5(sys(t.path))))) changed.add(t);
+        }
 
         // journal: what each file was before, so a lost apply or a trial can be rolled back
         rm(prevDir);
         prevDir.mkdirs();
         List<Object> entries = new ArrayList<Object>();
         for (Target t : changed) {
+            // a file HMG-API hasn't written yet: its mode, owner and label as found are its stock ones (restore puts them back)
+            boolean first = !t.restore && t.stockMeta == null && p.owned(t.path) == null;
+            Map<String, Object> sm = new LinkedHashMap<String, Object>();
             for (String path : withOdex(t)) {
                 Map<String, Object> e = new LinkedHashMap<String, Object>();
                 e.put("path", path);
@@ -1658,115 +1883,267 @@ public final class Engine {
                     File prev = new File(prevDir, path.replace('/', '_'));
                     copy(live, prev);
                     e.put("prev", prev.getPath());
-                    e.put("mode", mode(live));
+                    Map<String, Object> meta = FileMeta.read(this, live).toMap();
+                    e.putAll(meta);
+                    if (first) sm.put(path, meta);
                 }
                 entries.add(e);
             }
+            if (!sm.isEmpty()) t.stockMeta = sm;
         }
         Map<String, Object> j = new LinkedHashMap<String, Object>();
         j.put("trial", trial);
         j.put("committed", false);
         j.put("entries", entries);
+        j.put("held", new ArrayList<Object>());
         j.put("state", Json.parse(Json.write(p.state)));   // a copy: p.state changes below
         write(journalFile, Json.write(j));
 
-        // files taken as found (changed outside HMG-API): their old backups no longer say what was there
-        for (String path : p.rebased.keySet()) {
-            rm(backup(path));
-            if (path.endsWith(".apk")) rm(backup(path.replaceAll("\\.apk$", ".odex")));
-        }
-        // stock backups, once
-        for (Target t : changed) {
-            if (!t.newBackup) continue;
-            copy(t.baseline, backup(t.path));
-            if (t.app) {
-                String odex = t.path.replaceAll("\\.apk$", ".odex");
-                if (t.odexSrc != null && t.odexSrc.isFile() && !backup(odex).isFile()) copy(t.odexSrc, backup(odex));
-            }
-        }
-
-        Set<String> held = hold(changed);
+        Set<String> held = new LinkedHashSet<String>();
+        List<String[]> settingsUndo = new ArrayList<String[]>();   // {key, live value before}, in the order set
+        String bindsBefore = currentBinds();
+        boolean rw = false, keepHeld = false;
         try {
+            // files taken as found (changed outside HMG-API): their old backups no longer say what was there
+            for (String path : p.rebased.keySet()) {
+                rm(backup(path));
+                if (path.endsWith(".apk")) rm(backup(path.replaceAll("\\.apk$", ".odex")));
+            }
+            // stock backups, once
+            for (Target t : changed) {
+                if (!t.newBackup) continue;
+                copy(t.baseline, backup(t.path));
+                if (t.app) {
+                    String odex = t.path.replaceAll("\\.apk$", ".odex");
+                    if (t.odexSrc != null && t.odexSrc.isFile() && !backup(odex).isFile()) copy(t.odexSrc, backup(odex));
+                }
+            }
+
+            hold(changed, j, held);
             remount("rw");
+            rw = true;
             for (Target t : changed) swap(t);
-        } finally {
+            rw = false;
             remount("ro");
-            release(held);
-        }
 
-        // settings
-        for (Map.Entry<String, Object[]> e : p.settings.entrySet()) {
-            String k = e.getKey();
-            String v = String.valueOf(e.getValue()[0]);
-            Map<String, Object> s = (Map<String, Object>) st.get(k);
-            if (s != null && v.equals(String.valueOf(s.get("value")))) continue;
-            String was;
-            if (s == null) {
-                s = new LinkedHashMap<String, Object>();
-                s.put("stock", settingGet(k));
-                st.put(k, s);
-                was = s.get("stock") == null ? "" : String.valueOf(s.get("stock"));
+            // settings
+            for (Map.Entry<String, Object[]> e : p.settings.entrySet()) {
+                String k = e.getKey();
+                String v = String.valueOf(e.getValue()[0]);
+                Map<String, Object> s = (Map<String, Object>) st.get(k);
+                if (s != null && v.equals(String.valueOf(s.get("value")))) continue;
+                String was;
+                if (s == null) {
+                    s = new LinkedHashMap<String, Object>();
+                    s.put("stock", settingGet(k));
+                    st.put(k, s);
+                    was = s.get("stock") == null ? "" : String.valueOf(s.get("stock"));
+                } else {
+                    was = String.valueOf(s.get("value"));
+                }
+                boolean live = !v.equals(was);   // mirror/restart only when the value really changes
+                // already the wanted value: only take it over. Setting it again isn't harmless:
+                // init re-runs its triggers (persist.sys.usb.config re-enumerated USB and dropped adb)
+                if (live) {
+                    settingsUndo.add(new String[] { k, settingGet(k) });
+                    settingPut(k, v);
+                }
+                s.put("value", v);
+                s.put("mod", e.getValue()[1]);
+                Map<String, Object> c = (Map<String, Object>) e.getValue()[2];
+                if (c != null && c.get("mirror") != null) s.put("mirror", c.get("mirror"));
+                else s.remove("mirror");
+                if (c != null && c.get("restart") != null) s.put("restart", c.get("restart"));
+                else s.remove("restart");
+                if (live) after(s, v);
+                out.add("set      " + k + " = " + (v.isEmpty() ? "(unset)" : v));
+            }
+            for (String k : p.settingsRestore) {
+                Map<String, Object> s = (Map<String, Object>) st.remove(k);
+                settingsUndo.add(new String[] { k, settingGet(k) });
+                settingPut(k, s.get("stock") == null ? null : String.valueOf(s.get("stock")));
+                String back = s.get("stock") == null ? "" : String.valueOf(s.get("stock"));
+                if (!back.equals(String.valueOf(s.get("value")))) after(s, back);
+                out.add("set      " + k + " back to " + s.get("stock"));
+            }
+
+            // binds: hmgapid does them after the output is printed (restarting a service like adbd
+            // may cut the link that asked); a new list clears earlier failures
+            String bt = bindsText(p.binds);
+            if (!bt.equals(bindsBefore)) {
+                write(new File(stateDir, "binds.txt"), bt);
+                new File(stateDir, "binds.failed").delete();
+                bindsChanged = true;
+            }
+
+            // state
+            for (Target t : changed) {
+                if (t.restore) {
+                    files.remove(t.path);
+                    continue;
+                }
+                Map<String, Object> f = new LinkedHashMap<String, Object>();
+                f.put("stock", t.stock);
+                f.put("result", t.result);
+                f.put("mods", new ArrayList<Object>(t.mods));
+                if (t.app) f.put("app", true);
+                if (t.stockMeta != null) f.put("stockMeta", t.stockMeta);
+                files.put(t.path, f);
+            }
+            write(stateFile, Json.write(p.state));
+            if (trial) {
+                j.put("committed", true);
+                write(journalFile, Json.write(j));
+                out.add("trial: undone at the next start unless you run `engine keep`");
             } else {
-                was = String.valueOf(s.get("value"));
+                journalFile.delete();
+                rm(prevDir);
             }
-            boolean live = !v.equals(was);   // mirror/restart only when the value really changes
-            // already the wanted value: only take it over. Setting it again isn't harmless:
-            // init re-runs its triggers (persist.sys.usb.config re-enumerated USB and dropped adb)
-            if (live) settingPut(k, v);
-            s.put("value", v);
-            s.put("mod", e.getValue()[1]);
-            Map<String, Object> c = (Map<String, Object>) e.getValue()[2];
-            if (c != null && c.get("mirror") != null) s.put("mirror", c.get("mirror"));
-            else s.remove("mirror");
-            if (c != null && c.get("restart") != null) s.put("restart", c.get("restart"));
-            else s.remove("restart");
-            if (live) after(s, v);
-            out.add("set      " + k + " = " + (v.isEmpty() ? "(unset)" : v));
-        }
-        for (String k : p.settingsRestore) {
-            Map<String, Object> s = (Map<String, Object>) st.remove(k);
-            settingPut(k, s.get("stock") == null ? null : String.valueOf(s.get("stock")));
-            String back = s.get("stock") == null ? "" : String.valueOf(s.get("stock"));
-            if (!back.equals(String.valueOf(s.get("value")))) after(s, back);
-            out.add("set      " + k + " back to " + s.get("stock"));
-        }
-
-        // binds: hmgapid does them after the output is printed (restarting a service like adbd
-        // may cut the link that asked); a new list clears earlier failures
-        String bt = bindsText(p.binds);
-        if (!bt.equals(currentBinds())) {
-            write(new File(stateDir, "binds.txt"), bt);
-            new File(stateDir, "binds.failed").delete();
-            bindsChanged = true;
-        }
-
-        // state
-        for (Target t : changed) {
-            if (t.restore) {
-                files.remove(t.path);
-                continue;
+        } catch (Throwable failure) {
+            out.add("apply failed: " + failure);
+            // settings and binds as they were, nothing left to run after the output
+            for (int i = settingsUndo.size() - 1; i >= 0; i--) {
+                try {
+                    settingPut(settingsUndo.get(i)[0], settingsUndo.get(i)[1]);
+                } catch (Exception x) {
+                    out.add("WARNING: couldn't put " + settingsUndo.get(i)[0] + " back to " + settingsUndo.get(i)[1] + ": " + x);
+                }
             }
-            Map<String, Object> f = new LinkedHashMap<String, Object>();
-            f.put("stock", t.stock);
-            f.put("result", t.result);
-            f.put("mods", new ArrayList<Object>(t.mods));
-            if (t.app) f.put("app", true);
-            files.put(t.path, f);
-        }
-        write(stateFile, Json.write(p.state));
-        if (trial) {
-            j.put("committed", true);
-            write(journalFile, Json.write(j));
-            out.add("trial: undone at the next start unless you run `engine keep`");
-        } else {
-            journalFile.delete();
-            rm(prevDir);
+            mirrors.clear();
+            restarts.clear();
+            if (bindsChanged) {
+                write(new File(stateDir, "binds.txt"), bindsBefore);
+                bindsChanged = false;
+            }
+            if (rw) {
+                rw = false;
+                try {
+                    remount("ro");
+                } catch (Exception ignored) {
+                    // the rollback remounts for itself
+                }
+            }
+            List<String> left = rollback(j);
+            if (left.isEmpty()) {
+                journalFile.delete();
+                rm(prevDir);
+                out.add("rolled back: every file is as it was before this apply");
+            } else {
+                keepHeld = true;
+                out.add("NOT rolled back: " + left);
+                out.add("the next start tries again (`engine recover`); " + (held.isEmpty() ? "" : held + " stay off until then; ")
+                        + "other engine commands wait for it");
+            }
+            rm(stageDir);
+            throw failure;
+        } finally {
+            try {
+                if (rw) remount("ro");
+            } finally {   // held apps start again even if that throws
+                if (!keepHeld && !held.isEmpty()) {
+                    List<Object> still = new ArrayList<Object>(release(held));
+                    if (journalFile.exists()) {   // a trial waiting: what recover would still turn on
+                        j.put("held", still);
+                        try {
+                            write(journalFile, Json.write(j));
+                        } catch (Exception x) {
+                            out.add("WARNING: couldn't update the journal's held apps: " + x);
+                        }
+                    }
+                }
+            }
         }
         rm(stageDir);
         Set<String> needs = new LinkedHashSet<String>();
         for (Target t : changed) needs.add(restart(t.path));
         if (!p.settings.isEmpty() || !p.settingsRestore.isEmpty()) needs.add("settings applied now");
         out.add("done: " + changed.size() + " file(s); " + needs);
+    }
+
+    /**
+     * Puts the journaled files back as they were, last changed first, with their modes, owners
+     * and labels, and the state with them. A file already as it was is left alone, so a run
+     * cut off before the swap writes nothing. Returns what couldn't be put back (then the
+     * journal must stay).
+     */
+    @SuppressWarnings("unchecked")
+    List<String> rollback(Map<String, Object> j) throws Exception {
+        List<Object> entries = new ArrayList<Object>((List<Object>) j.get("entries"));
+        Collections.reverse(entries);
+        List<Map<String, Object>> todo = new ArrayList<Map<String, Object>>();
+        Set<String> apks = new LinkedHashSet<String>();
+        for (Object o : entries) {
+            Map<String, Object> e = (Map<String, Object>) o;
+            String path = (String) e.get("path");
+            File dst = sys(path), prev = e.get("prev") == null ? null : new File((String) e.get("prev"));
+            boolean same = prev == null ? !dst.exists()
+                    : dst.isFile() && md5(dst).equals(md5(prev)) && FileMeta.read(this, dst).same(journalMeta(e, path));
+            if (!same) {
+                todo.add(e);
+                if (path.endsWith(".apk")) apks.add(path);
+            }
+        }
+        // an app's odex as it was, but its apk not: its dalvik-cache copy needs filling again
+        for (Object o : entries) {
+            Map<String, Object> e = (Map<String, Object>) o;
+            String path = (String) e.get("path");
+            if (path.endsWith(".odex") && apks.contains(path.replaceAll("\\.odex$", ".apk")) && !todo.contains(e)) todo.add(e);
+        }
+        List<String> left = new ArrayList<String>();
+        if (!todo.isEmpty()) {
+            try {
+                remount("rw");
+            } catch (Exception x) {
+                for (Map<String, Object> e : todo) left.add(e.get("path") + " (" + x.getMessage() + ")");
+                return left;
+            }
+            try {
+                for (Map<String, Object> e : todo) {
+                    String path = (String) e.get("path");
+                    File dst = sys(path);
+                    try {
+                        testFail("rollback", path);
+                        if (e.get("prev") == null) {
+                            if (dst.exists() && !dst.delete()) throw new IOException("delete " + dst);
+                            FileMeta.gone(this, dst);
+                        } else {
+                            put(new File((String) e.get("prev")), dst, journalMeta(e, path));
+                        }
+                        if (path.endsWith(".odex")) dalvik(path.replaceAll("\\.odex$", ".apk"), dst, false);
+                        out.add("rolled back " + path);
+                    } catch (Exception x) {
+                        left.add(path + " (" + x.getMessage() + ")");
+                    }
+                }
+            } finally {
+                remount("ro");
+            }
+        }
+        if (left.isEmpty()) write(stateFile, Json.write(j.get("state")));
+        return left;
+    }
+
+    /** a journal entry's mode, owner and label (a journal from before they were read: the /system defaults) */
+    static FileMeta journalMeta(Map<String, Object> e, String path) {
+        FileMeta m = FileMeta.from(e);
+        return m != null ? m : FileMeta.defaults(path);
+    }
+
+    /** the stock mode, owner and label of path (an app's apk or odex), as recorded before HMG-API's first write */
+    static FileMeta stockMeta(Target t, String path) {
+        FileMeta m = t.stockMeta == null ? null : FileMeta.from(t.stockMeta.get(path));
+        return m != null ? m : FileMeta.defaults(path);   // recorded by an HMG-API before this: the /system defaults
+    }
+
+    /** what a built file is written with: its stock owner and label (else the live file's, else the defaults), the mod's mode if it gives one */
+    FileMeta targetMeta(Target t) throws IOException {
+        FileMeta m = t.stockMeta == null ? null : FileMeta.from(t.stockMeta.get(t.path));
+        File live = sys(t.path);
+        if (m == null) m = live.isFile() ? FileMeta.read(this, live) : FileMeta.defaults(t.path);
+        m = m.copy();
+        String mode = modeOf(t);
+        if (mode != null) m.mode = Integer.parseInt(mode, 8);
+        return m;
     }
 
     List<String> withOdex(Target t) {
@@ -1777,16 +2154,18 @@ public final class Engine {
     }
 
     void swap(Target t) throws Exception {
+        testFail("swap", t.path);
         File dst = sys(t.path);
         if (t.restore) {
             if ("absent".equals(t.stock)) {
                 if (dst.exists() && !dst.delete()) throw new IOException("delete " + dst);
+                FileMeta.gone(this, dst);
             } else {
-                put(backup(t.path), dst, "644");
+                put(backup(t.path), dst, stockMeta(t, t.path));
             }
             if (t.app) {
                 String odex = t.path.replaceAll("\\.apk$", ".odex");
-                if (backup(odex).isFile()) put(backup(odex), sys(odex), "644");
+                if (backup(odex).isFile()) put(backup(odex), sys(odex), stockMeta(t, odex));
                 dalvik(t.path, sys(odex), false);
             }
             out.add("restored " + t.path);
@@ -1794,13 +2173,13 @@ public final class Engine {
         }
         if (!t.exists) {
             if (dst.exists() && !dst.delete()) throw new IOException("delete " + dst);
+            FileMeta.gone(this, dst);
             return;
         }
-        put(t.stage, dst, t.changes.isEmpty() || t.changes.get(0).c.get("mode") == null ? "644"
-                : String.valueOf(t.changes.get(0).c.get("mode")));
+        put(t.stage, dst, targetMeta(t));
         if (t.app) {
             File odex = sys(t.path.replaceAll("\\.apk$", ".odex"));
-            odex.delete();
+            odex.delete();   // dexopt --preopt opens its output O_EXCL; the journal has the old one
             dalvik(t.path, odex, true);
         }
         out.add("wrote    " + t.path);
@@ -1808,6 +2187,7 @@ public final class Engine {
 
     /** dexopt a rebuilt app and fill its Dalvik cache entry, as the 1.x package did. */
     void dalvik(String apkPath, File odex, boolean dexopt) throws Exception {
+        if (dexopt) testFail("dexopt", apkPath);
         if (host) return;
         String apk = new File(apkPath).getName();
         exec("/system/bin/sh", "-c", "rm -f /data/dalvik-cache/*" + apk + "* /cache/dalvik-cache/*" + apk + "*");
@@ -1827,48 +2207,210 @@ public final class Engine {
         }
     }
 
-    /** Write next to the target and rename, so a reader never sees half a file. */
-    void put(File src, File dst, String mode) throws Exception {
+    /**
+     * Write next to the target with its mode, owner and label, then rename, so a reader never
+     * sees half a file or one that can't run. Nothing is left behind when it fails.
+     */
+    void put(File src, File dst, FileMeta meta) throws Exception {
         File tmp = new File(dst.getPath() + ".hmgapi-new");
         dst.getParentFile().mkdirs();
-        copy(src, tmp);
-        if (!host) {
-            exec("/system/bin/chmod", mode, tmp.getPath());
-            exec("/system/bin/chown", "0:0", tmp.getPath());
-        }
-        if (!md5(tmp).equals(md5(src))) {
+        try {
+            testFail("put", devicePath(dst));
+            copy(src, tmp);
+            FileMeta.set(this, tmp, meta);
+            if (!md5(tmp).equals(md5(src))) throw new IOException("copy to " + dst + " came out different");
+            if (!tmp.renameTo(dst)) throw new IOException("rename onto " + dst);
+            FileMeta.moved(this, tmp, dst);
+        } catch (Exception e) {
             tmp.delete();
-            throw new IOException("copy to " + dst + " came out different");
-        }
-        if (!tmp.renameTo(dst)) {
-            tmp.delete();
-            throw new IOException("rename onto " + dst);
+            FileMeta.gone(this, tmp);
+            throw e;
         }
     }
 
-    Set<String> hold(List<Target> changed) throws Exception {
-        Set<String> held = new LinkedHashSet<String>();
-        if (host || !"1".equals(getprop("sys.boot_completed"))) return held;
+    /**
+     * Off the unit only, for the tests: HMGAPI_TEST_FAIL="<step>:<path> ..." makes that step fail
+     * there (swap, put, dexopt, rollback); "halt:<path>" ends the engine at once in swap,
+     * as a power cut would (no rollback, no finally).
+     */
+    void testFail(String step, String path) throws IOException {
+        if (!host) return;
+        for (String s : env("HMGAPI_TEST_FAIL", "").split(" ")) {
+            if ("swap".equals(step) && s.equals("halt:" + path)) {
+                System.out.flush();
+                Runtime.getRuntime().halt(9);
+            }
+            if (s.equals(step + ":" + path)) throw new IOException("test: " + step + " fails at " + path);
+        }
+    }
+
+    /** f's path on the unit (without HMGAPI_ROOT) */
+    String devicePath(File f) {
+        String p = f.getPath();
+        return !root.isEmpty() && p.startsWith(root) ? p.substring(root.length()) : p;
+    }
+
+    // ------------------------------------------------------------------ apps held while their files change
+
+    /** The package manager, or null where there's none (off the unit, unless a test gives one). */
+    String pm() { return env("HMGAPI_PM", host ? null : "/system/bin/pm"); }
+
+    /** never stopped: Android itself, and what HMG-API's USB install path needs */
+    static final String[] NEVER_HOLD = { "android", "com.hkmc.system.app.OTAClient" };
+    static final int FLAG_PERSISTENT = 1 << 3;   // ApplicationInfo.FLAG_PERSISTENT
+
+    /**
+     * Stops (pm disable) the apps whose apk changes, so none runs on a half-changed file (DiPO
+     * and iAP2 crash-looped, SIGBUS). Android keeps an app disabled across restarts, so the
+     * list goes into the journal and state/held.txt first: a power cut or a killed engine
+     * before release leaves it for recover and boot.sh. Never Android itself, a persistent
+     * app (Android starts those on its own; off, it may not come up at all), OTAClient, or an
+     * app that was off already (it stays off). Each app goes into the caller's held set before
+     * its pm disable, so one that stopped is started again even if a later one throws; one
+     * whose disable failed is dropped from it (it kept running, as before this change).
+     */
+    void hold(List<Target> changed, Map<String, Object> j, Set<String> held) throws Exception {
+        String pm = pm();
+        if (pm == null || !"1".equals(getprop("sys.boot_completed"))) return;
         Map<String, String> pkgs = new LinkedHashMap<String, String>();
-        for (String l : exec("/system/bin/pm", "list", "packages", "-f").text.split("\n")) {
+        for (String l : exec(pm, "list", "packages", "-f").text.split("\n")) {
             l = l.trim();
             int eq = l.lastIndexOf('=');
             if (l.startsWith("package:") && eq > 0) pkgs.put(l.substring(8, eq), l.substring(eq + 1));
         }
+        Set<String> off = new LinkedHashSet<String>();
+        for (String l : exec(pm, "list", "packages", "-d").text.split("\n")) if (l.trim().startsWith("package:")) off.add(l.trim().substring(8));
+        Map<String, Long> flags = packageFlags();
+        Set<String> want = new LinkedHashSet<String>();
         for (Target t : changed) {
             String pkg = pkgs.get(t.path);
-            if (pkg != null && exec("/system/bin/pm", "disable", pkg).code == 0) held.add(pkg);
+            if (pkg == null || off.contains(pkg)) continue;
+            String why = null;
+            for (String n : NEVER_HOLD) if (n.equals(pkg)) why = "never stopped";
+            if (why == null && t.path.startsWith("/system/framework/")) why = "part of Android itself";
+            if (why == null && flags.get(pkg) == null) why = "not in packages.xml, so it can't be told whether it's persistent";
+            if (why == null && (flags.get(pkg) & FLAG_PERSISTENT) != 0) why = "persistent";
+            if (why != null) out.add("note     " + pkg + " keeps running while " + t.path + " changes (" + why + ")");
+            else want.add(pkg);
+        }
+        if (want.isEmpty()) return;
+        // written down before any is stopped: a power cut from here on leaves them for recover and boot.sh
+        j.put("held", new ArrayList<Object>(want));
+        write(journalFile, Json.write(j));
+        Set<String> all = readHeld();
+        all.addAll(want);
+        writeHeld(all);
+        Set<String> failed = new LinkedHashSet<String>();
+        for (String pkg : want) {
+            held.add(pkg);   // before the call: if it throws, the finally still starts this one again
+            testFail("disable", pkg);
+            Run r = exec(pm, "disable", pkg);
+            if (r.code != 0 || !r.text.contains("new state")) {
+                held.remove(pkg);
+                failed.add(pkg);
+                out.add("WARNING: couldn't stop " + pkg + " (" + r.text.trim() + "); it keeps running while its files change");
+            }
+        }
+        if (!failed.isEmpty()) {   // never stopped: nothing to start again later
+            j.put("held", new ArrayList<Object>(held));
+            write(journalFile, Json.write(j));
+            all = readHeld();
+            all.removeAll(failed);
+            writeHeld(all);
         }
         if (!held.isEmpty()) out.add("stopped  " + held + " while their files change");
-        return held;
     }
 
-    void release(Set<String> held) throws Exception {
-        for (String pkg : held) exec("/system/bin/pm", "enable", pkg);
+    /**
+     * Starts held apps again (pm enable). Returns those it couldn't; they stay in held.txt for the
+     * next try. Never throws: it runs from apply's finally, where an exception would hide the
+     * apply's own result and skip the apps after it.
+     */
+    List<String> release(Set<String> held) {
+        List<String> left = new ArrayList<String>();
+        String pm = pm();
+        Set<String> done = new LinkedHashSet<String>();
+        for (String pkg : held) {
+            try {
+                testFail("enable", pkg);
+                Run r = pm == null ? null : exec(pm, "enable", pkg);
+                if (r != null && r.code == 0 && r.text.contains("new state")) done.add(pkg);
+                else left.add(pkg);
+            } catch (Exception x) {
+                left.add(pkg);
+            }
+        }
+        try {
+            Set<String> all = readHeld();
+            all.removeAll(done);
+            writeHeld(all);
+        } catch (Exception x) {
+            out.add("WARNING: couldn't update state/held.txt: " + x);
+        }
+        if (!done.isEmpty()) out.add("started  " + done + " again");
+        if (!left.isEmpty()) out.add("WARNING: couldn't start " + left + " again; the next start tries again (state/held.txt)");
+        return left;
+    }
+
+    /** Held apps left over (a cut-off apply, or a release that failed): started again once Android is up and no apply is waiting. */
+    @SuppressWarnings("unchecked")
+    int releaseHeld() throws Exception {
+        Set<String> held = readHeld();
+        if (held.isEmpty()) {
+            out.add("no apps held");
+            return 0;
+        }
+        if (journalFile.exists() && !Boolean.TRUE.equals(Json.object(read(journalFile)).get("committed"))) {
+            out.add("held     " + held + " stay off: an apply didn't finish, and their files are as it left them; `engine recover` puts them back and starts them");
+            return 1;
+        }
+        if (!"1".equals(getprop("sys.boot_completed"))) {
+            out.add("held     " + held + ": Android isn't up yet");
+            return 1;
+        }
+        return release(held).isEmpty() ? 0 : 1;
+    }
+
+    File heldFile() { return new File(stateDir, "held.txt"); }
+
+    Set<String> readHeld() throws IOException {
+        Set<String> s = new LinkedHashSet<String>();
+        if (!heldFile().isFile()) return s;
+        for (String l : read(heldFile()).split("\n")) if (l.trim().matches("[A-Za-z0-9_.]+")) s.add(l.trim());
+        return s;
+    }
+
+    void writeHeld(Set<String> s) throws IOException {
+        if (s.isEmpty()) {
+            heldFile().delete();
+            return;
+        }
+        StringBuilder b = new StringBuilder();
+        for (String p : s) b.append(p).append('\n');
+        write(heldFile(), b.toString());
+    }
+
+    /** Each package's ApplicationInfo flags, from /data/system/packages.xml (what PackageManager wrote at its last scan). */
+    Map<String, Long> packageFlags() {
+        Map<String, Long> m = new LinkedHashMap<String, Long>();
+        try {
+            java.util.regex.Matcher pk = java.util.regex.Pattern.compile("<package\\s[^>]*>").matcher(read(new File(root + "/data/system/packages.xml")));
+            while (pk.find()) {
+                java.util.regex.Matcher n = java.util.regex.Pattern.compile("\\sname=\"([^\"]+)\"").matcher(pk.group());
+                java.util.regex.Matcher f = java.util.regex.Pattern.compile("\\sflags=\"(-?[0-9]+)\"").matcher(pk.group());
+                if (n.find() && f.find()) m.put(n.group(1), Long.parseLong(f.group(1)));
+            }
+        } catch (Exception e) {
+            // unreadable: no app counts as known, so none is held
+        }
+        return m;
     }
 
     void remount(String mode) throws Exception {
-        if (host) return;
+        if (host) {
+            if ("rw".equals(mode)) testFail("remount", "rw");
+            return;
+        }
         Run r = exec(env("HMGAPI_HMGAPID", "/system/bin/hmgapid"), "remount", mode);
         if (r.code != 0 && "rw".equals(mode)) throw new IOException("remount rw: " + r.text);
     }
@@ -1900,6 +2442,8 @@ public final class Engine {
             out.add(Boolean.TRUE.equals(j.get("trial")) ? "trial apply in place: `engine keep` keeps it, the next start undoes it"
                     : "an apply didn't finish: the next start rolls it back (`engine recover`)");
         }
+        Set<String> held = readHeld();
+        if (!held.isEmpty()) out.add("held     " + held + " stopped (pm disable) by an apply that didn't start them again; `engine recover` starts them");
         return bad == 0 ? 0 : 4;
     }
 
@@ -1942,35 +2486,48 @@ public final class Engine {
         return 0;
     }
 
+    /**
+     * An apply cut off (a power cut, a killed engine) or a waiting trial: every journaled file
+     * back as it was (bytes, mode, owner, label), then the apps it held started again. The
+     * output says "rolled back" or "trial undone" only when files changed (boot.sh restarts
+     * the unit on those words). Left over held apps alone: started again too.
+     */
     @SuppressWarnings("unchecked")
     int recover() throws Exception {
         if (!journalFile.exists()) {
             out.add("nothing to recover");
-            return 0;
+            return startHeld(readHeld());
         }
         Map<String, Object> j = Json.object(read(journalFile));
-        remount("rw");
-        try {
-            for (Object o : (List<Object>) j.get("entries")) {
-                Map<String, Object> e = (Map<String, Object>) o;
-                String path = (String) e.get("path");
-                File dst = sys(path);
-                Object prev = e.get("prev");
-                if (prev == null) {
-                    if (dst.exists()) dst.delete();
-                } else {
-                    put(new File((String) prev), dst, e.get("mode") == null ? "644" : String.valueOf(e.get("mode")));
-                }
-                if (path.endsWith(".odex") && !host) dalvik(path.replaceAll("\\.odex$", ".apk"), dst, false);
-                out.add("rolled back " + path);
-            }
-        } finally {
-            remount("ro");
+        int before = out.size();
+        List<String> left = rollback(j);
+        if (!left.isEmpty()) {
+            out.add("recover didn't finish, the journal stays: couldn't put back " + left);
+            Set<String> held = readHeld();
+            if (j.get("held") instanceof List) for (Object o : (List<Object>) j.get("held")) held.add(String.valueOf(o));
+            writeHeld(held);
+            if (!held.isEmpty()) out.add("held     " + held + " stay off until it does");
+            return 1;
         }
-        write(stateFile, Json.write(j.get("state")));
+        boolean any = out.size() > before;
         journalFile.delete();
         rm(prevDir);
-        out.add(Boolean.TRUE.equals(j.get("trial")) ? "trial undone" : "unfinished apply rolled back");
+        if (Boolean.TRUE.equals(j.get("trial"))) out.add(any ? "trial undone" : "trial dropped: its files were as before it already");
+        else out.add(any ? "unfinished apply rolled back" : "unfinished apply dropped: no file had changed yet");
+        Set<String> held = readHeld();
+        if (j.get("held") instanceof List) for (Object o : (List<Object>) j.get("held")) held.add(String.valueOf(o));
+        return startHeld(held);
+    }
+
+    /** held apps started again now if Android is up, else left in held.txt for boot.sh (engine release-held) */
+    int startHeld(Set<String> held) throws Exception {
+        if (held.isEmpty()) return 0;
+        writeHeld(held);
+        if (!"1".equals(getprop("sys.boot_completed"))) {
+            out.add("held     " + held + " start again once Android is up (boot.sh: engine release-held)");
+            return 0;
+        }
+        release(held);
         return 0;
     }
 
@@ -2028,7 +2585,6 @@ public final class Engine {
 
     File backup(String path) { return new File(stockDir, path); }
 
-    String mode(File f) { return "644"; }
 
     String settingGet(String k) throws Exception {
         if (host) return hostSettings().get(k);
@@ -2092,7 +2648,7 @@ public final class Engine {
     }
 
     static Run exec(String... cmd) throws IOException, InterruptedException {
-        ProcessBuilder pb = new ProcessBuilder(cmd);
+        ProcessBuilder pb = child(new ProcessBuilder(cmd));
         pb.redirectErrorStream(true);
         Process pr = pb.start();
         Run r = new Run();
@@ -2137,7 +2693,7 @@ public final class Engine {
 
     static void write(File f, String s) throws IOException {
         f.getParentFile().mkdirs();
-        File tmp = new File(f.getPath() + ".tmp");
+        File tmp = new File(f.getPath() + "." + pid() + ".tmp");   // its own: never another run's
         OutputStream o = new FileOutputStream(tmp);
         try {
             o.write(s.getBytes("UTF-8"));
@@ -2145,7 +2701,10 @@ public final class Engine {
         } finally {
             o.close();
         }
-        if (!tmp.renameTo(f)) throw new IOException("rename " + tmp);
+        if (!tmp.renameTo(f)) {
+            tmp.delete();
+            throw new IOException("rename " + tmp);
+        }
     }
 
     static void copy(File src, File dst) throws IOException {

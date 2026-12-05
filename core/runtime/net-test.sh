@@ -218,9 +218,15 @@ keeper once >/dev/null
 check "nothing wanted: HMG-API's chain gone" "-A INPUT -j WLIST_IN" "$(first -S INPUT)"
 check "... and nothing applied" no "$([ -f "$D/state/net.applied" ] && echo yes || echo no)"
 eng publish-state
+has "mods still on: the keeper stays, for their cellular block" "hmgapi net " "$(cat "$D/state/services.txt")"
+: > "$D/mods/other/.disabled"; : > "$D/mods/bad/.disabled"
+eng publish-state
+keeper once >/dev/null
+check "no mods: their cellular block out" no "$([ -f "$D/state/mods-net.applied" ] && echo yes || echo no)"
+eng publish-state
 check "no keeper once nothing is in" "" "$(grep '^hmgapi net ' "$D/state/services.txt")"
 
-rm "$D/mods/cp/.disabled" "$D/mods/vpn/.disabled"
+rm "$D/mods/cp/.disabled" "$D/mods/vpn/.disabled" "$D/mods/other/.disabled" "$D/mods/bad/.disabled"
 eng publish-state
 keeper once >/dev/null
 keeper down >/dev/null
@@ -236,7 +242,7 @@ printf '#!/system/bin/sh\niptables -P INPUT DROP\niptables -N WL_NCM0_IN\n' > "$
 echo 0 > "$R/proc/sys/net/ipv4/ip_forward"
 cat > "$B/iptables" <<'S'
 #!/bin/sh
-case "$*" in *-S*) printf -- '-P INPUT DROP\n-N WLIST_IN\n-N WL_NCM0_IN\n-A WL_NCM0_IN -p tcp --dport 7000 -j ACCEPT\n' ;; *) echo "Chain INPUT (policy DROP 12 packets, 3400 bytes)" ;; esac
+case "$*" in *-S*) printf -- '-P INPUT DROP\n-N WLIST_IN\n-N WL_NCM0_IN\n-A WL_NCM0_IN -p tcp --dport 7000 -j ACCEPT\n-A st_mangle_EXEMPT -d 100.77.12.34/32 -j MARK --set-xmark 0x1/0xffffffff\n-A st_mangle_EXEMPT -d 198.51.100.7/32 -j MARK --set-xmark 0x1/0xffffffff\n-A st_mangle_EXEMPT -d 172.16.172.10/32 -j MARK --set-xmark 0x1/0xffffffff\n' ;; *) printf 'Chain INPUT (policy DROP 12 packets, 3400 bytes)\nChain st_mangle_EXEMPT (1 references)\n    0     0 MARK       all  --  *      *       0.0.0.0/0            100.77.12.34         MARK set 0x1\n' ;; esac
 S
 cp "$B/iptables" "$B/ip6tables"
 cat > "$B/ip" <<'S'
@@ -267,6 +273,10 @@ hasnt "report: no MAC from links" "00:1a:2b" "$j"
 hasnt "report: no phone address (link-local from its MAC)" "1c2d" "$j"
 has "report: link-local kept as such" "SRC=fe80::[removed]" "$j"
 hasnt "report: no modem IPv4" "100.77.12.34" "$j"
+has "report: Android's mobile-data chain kept, its addresses scrubbed" "-A st_mangle_EXEMPT -d 100.77.x.x/32 -j MARK" "$j"
+hasnt "report: no carrier server IPv4 from the rules" "198.51.100.7" "$j"
+has "report: private addresses in the rules kept" "172.16.172.10/32" "$j"
+has "report: the rules' ports and policies kept" "-A WL_NCM0_IN -p tcp --dport 7000 -j ACCEPT" "$j"
 has "report: ... cut to its network" "inet 100.77.x.x/30" "$j"
 hasnt "report: no modem IPv6" "b04e" "$j"
 has "report: hotspot address kept" "inet 192.168.0.1/24" "$j"

@@ -3,12 +3,15 @@ package hmgapi.vehicle;
 import android.os.Binder;
 import android.os.IBinder;
 import android.os.Parcel;
+import android.os.SystemClock;
 
 import hmgapi.hook.Points;
 
 /**
  * Values the car only pushes to listeners (no getter): the steering wheel heat and
- * rear defogger state (body control's onRemoteTeleHeatingStatusChanged), and the outside
+ * rear defogger state (body control's onRemoteTeleHeatingStatusChanged), the drive mode
+ * (body control's onDriveModeChanged: getDriveMode would ask the car, which can show the
+ * drive mode pop-up), and the outside
  * temperature (climate control's onDatcStatus: DatcStatus, sent on registration and on
  * change; the system service's own ambient callbacks send 0 on the EV6), and the
  * ambient light (the system service's SML_STATUS_CHANGED broadcast, passed on by
@@ -24,21 +27,35 @@ import hmgapi.hook.Points;
  * fields); every other callback is acknowledged and ignored.
  */
 final class CarCallbacks {
-    /** outside temperature in tenths (Fahrenheit, and Celsius when the car's is valid); MIN_VALUE until climate control has said */
-    volatile int outsideF10 = Integer.MIN_VALUE, outsideC10 = Integer.MIN_VALUE;
+    /** the outside temperature (climate control's status), with its -40 "no value yet": see Ambient */
+    final Ambient outside = new Ambient();
+    volatile boolean saidNoAmbient;
     /** body control's heating status: steering wheel heat, rear defogger (raw); MIN_VALUE: not heard yet */
     volatile int wheelHeat = Integer.MIN_VALUE, defogger = Integer.MIN_VALUE;
+    /** body control's drive mode (onDriveModeChanged, raw); MIN_VALUE: not heard yet */
+    volatile int driveMode = Integer.MIN_VALUE;
 
-    /** the cluster's last battery info (8 ints: [1] minimum pack temperature °C, [5] conditioning indicator), and when; null until heard */
-    volatile int[] battery;
-    volatile long batteryAt;
+    private final BatteryInfo battery = new BatteryInfo();
 
     /** the ambient light's last status: r, g, b (2 bytes each), brightness, dimmed while driving, drive mode; null until heard */
     volatile byte[] sml;
 
-    private Listener system, bcm, cluster;
+    private Listener system, bcm;
+    private volatile Listener cluster;
     private String lastFailure, lastBcmFailure, lastClusterFailure;   // logged once, not every tick
     private boolean lightAsked;
+
+    /**
+     * After QuickBoot STR suspend, clear the cached heating, drive mode and battery readings
+     * so they cannot carry over to the next drive.
+     */
+    synchronized void onWake() {
+        wheelHeat = Integer.MIN_VALUE;
+        defogger = Integer.MIN_VALUE;
+        driveMode = Integer.MIN_VALUE;   // the last drive's mode until the car pushes one
+        lightAsked = false;
+        battery.clear();
+    }
 
     /** a binder answering some transactions of one interface */
     abstract static class Listener extends Binder {
@@ -102,10 +119,32 @@ final class CarCallbacks {
             try {
                 Object svc = Hub.bcm();
                 if (svc != null) {
-                    int code = (Integer) Points.get(null, "framework.bcm_listener_stub.heating", null);
-                    Listener l = new Listener(Points.cls(null, "framework.bcm_listener").getName(), code) {
+                    final int code = (Integer) Points.get(null, "framework.bcm_listener_stub.heating", null);
+                    final boolean mode = Points.has("framework.bcm_listener_stub.drive_mode");   // not in every car's map yet
+                    final int modeCode = mode ? (Integer) Points.get(null, "framework.bcm_listener_stub.drive_mode", null) : Integer.MIN_VALUE;
+                    // the door status: on a map that has it (registration sends the current one)
+                    final int doorCode = Points.has("framework.bcm_listener_stub.doors") ? (Integer) Points.get(null, "framework.bcm_listener_stub.doors", null) : Integer.MIN_VALUE;
+                    java.util.List<Integer> want = new java.util.ArrayList<Integer>();
+                    want.add(code);
+                    if (mode) want.add(modeCode);
+                    if (doorCode != Integer.MIN_VALUE) want.add(doorCode);
+                    int[] codes = new int[want.size()];
+                    for (int i = 0; i < codes.length; i++) codes[i] = want.get(i);
+                    Listener l = new Listener(Points.cls(null, "framework.bcm_listener").getName(), codes) {
                         @Override
                         void got(int c, Parcel d) {
+                            if (mode && c == modeCode) {
+                                int m = d.readInt();
+                                if (driveMode == Integer.MIN_VALUE) System.out.println("vehicle: drive mode, first value: " + m);
+                                driveMode = m;
+                                return;
+                            }
+                            if (c == doorCode) {
+                                int[] v = new int[10];
+                                for (int i = 0; i < v.length; i++) v[i] = d.readInt();
+                                Hub.doors(v[4], v[5], v[6], v[7]);   // after the four unlock states: driver, passenger, rear left, rear right open
+                                return;
+                            }
                             int w = d.readInt(), f = d.readInt();
                             if (wheelHeat == Integer.MIN_VALUE) System.out.println("vehicle: heating status, first values: wheel " + w + ", defogger " + f);
                             wheelHeat = w;
@@ -116,7 +155,8 @@ final class CarCallbacks {
                     Points.call(svc.getClass().getClassLoader(), "framework.bcm_service.register_listener", svc, proxy, l);
                     bcm = l;
                     lastBcmFailure = null;
-                    System.out.println("vehicle: listening to the body control service (wheel heat, defogger)");
+                    System.out.println("vehicle: listening to the body control service (wheel heat, defogger" + (mode ? ", drive mode" : "")
+                            + (doorCode == Integer.MIN_VALUE ? "; no door status in this car's map" : ", doors") + ")");
                 }
             } catch (Throwable t) {
                 String why = String.valueOf(t.getCause() != null ? t.getCause() : t);
@@ -137,10 +177,7 @@ final class CarCallbacks {
                     Listener l = new Listener(Points.cls(null, "framework.cluster_listener").getName(), code) {
                         @Override
                         void got(int c, Parcel d) {
-                            int[] v = d.createIntArray();
-                            if (battery == null) System.out.println("vehicle: battery info, first values: " + java.util.Arrays.toString(v));
-                            battery = v;
-                            batteryAt = android.os.SystemClock.elapsedRealtime();
+                            battery.received(d.createIntArray(), SystemClock.elapsedRealtime());
                         }
                     };
                     Object proxy = Points.call(null, "framework.cluster_listener_stub.as_interface", null, l);
@@ -174,10 +211,12 @@ final class CarCallbacks {
                             float f = (Float) Points.call(null, "framework.datc_status.ambient_f", st);
                             float cc = (Float) Points.call(null, "framework.datc_status.ambient_c", st);
                             int stateC = (Integer) Points.call(null, "framework.datc_status.ambient_state_c", st);
-                            boolean first = outsideF10 == Integer.MIN_VALUE;
-                            outsideF10 = Math.round(f * 10);
-                            outsideC10 = stateC == 255 ? Integer.MIN_VALUE : Math.round(cc * 10);   // 255: Celsius not valid (a US car)
-                            if (first) System.out.println("vehicle: climate status, first outside temperature: " + f + " F, " + cc + " C (state " + stateC + ")");
+                            String said = outside.status(f, cc, stateC, android.os.SystemClock.elapsedRealtime());
+                            if ("ignored".equals(said) && !saidNoAmbient) {
+                                System.out.println("vehicle: climate status: outside temperature " + f + " F, likely no value yet (held back; counts if it stays " + Ambient.HOLD_MS / 60000 + " min)");
+                                saidNoAmbient = true;
+                            }
+                            if ("first".equals(said)) System.out.println("vehicle: climate status, first outside temperature: " + f + " F, " + cc + " C (state " + stateC + ")");
                         }
                     };
                     Object proxy = Points.call(null, "framework.datc_listener_stub.as_interface", null, l);
@@ -195,31 +234,128 @@ final class CarCallbacks {
         }
     }
 
+    /** the power listener, and its proxy (what the power service knows it by); null while not registered */
+    private Listener power;
+    private Object powerProxy;
+    private boolean powerResponder;
+    private String lastPowerFailure;
+    static final String RESPONDER = "hmgapi";
+
+    /**
+     * A system-off responder on the power service while a mod asked for "shutdown" (want), so
+     * the head unit waits for HMG-API's confirmSystemOff (10 s at most) before it shuts down;
+     * none otherwise, so HMG-API never holds a shutdown up for nothing. The power status is
+     * read every tick either way; the listener also gets its changes pushed.
+     */
+    synchronized void ensurePower(boolean want) {
+        if (power != null && (!alive("framework.car_services.power") || powerResponder != want)) dropPower();
+        if (power != null || !want) return;
+        if (!Points.has("framework.power_service.register_system_off_responder") || !Points.has("framework.power_listener_stub.system_off")) {
+            if (lastPowerFailure == null) System.out.println("vehicle: this car's map has no system-off responder points: no shutdown event");
+            lastPowerFailure = "no points";
+            return;
+        }
+        try {
+            Object svc = Hub.power();
+            if (svc == null) return;
+            final int changed = (Integer) Points.get(null, "framework.power_listener_stub.power_status_changed", null);
+            final int off = (Integer) Points.get(null, "framework.power_listener_stub.system_off", null);
+            Listener l = new Listener(Points.cls(null, "framework.power_listener").getName(), changed, off) {
+                @Override
+                void got(int c, Parcel d) {
+                    if (c == changed) Hub.power(d.readInt());
+                    else if (c == off) Hub.systemOff();
+                }
+            };
+            Object proxy = Points.call(null, "framework.power_listener_stub.as_interface", null, l);
+            Points.call(svc.getClass().getClassLoader(), "framework.power_service.register_system_off_responder", svc, proxy, RESPONDER);
+            power = l;
+            powerProxy = proxy;
+            powerResponder = true;
+            lastPowerFailure = null;
+            System.out.println("vehicle: a system-off responder on the power service (the shutdown event)");
+        } catch (Throwable t) {
+            String why = String.valueOf(t.getCause() != null ? t.getCause() : t);
+            if (!why.equals(lastPowerFailure)) System.out.println("vehicle: power listener: " + why + " (trying again every few seconds)");
+            lastPowerFailure = why;
+            Hub.services.remove("framework.car_services.power");
+        }
+    }
+
+    private void dropPower() {
+        try {
+            Object svc = Hub.services.get("framework.car_services.power");
+            if (svc != null && powerProxy != null) {
+                Points.call(svc.getClass().getClassLoader(), "framework.power_service.unregister_system_off_responder", svc, powerProxy, RESPONDER);
+            }
+        } catch (Throwable t) {
+            // the service went away: so did the registration
+        }
+        power = null;
+        powerProxy = null;
+        powerResponder = false;
+    }
+
+    /** the responder is done: the power service may go on with the shutdown */
+    synchronized boolean confirmSystemOff() {
+        try {
+            Object svc = Hub.services.get("framework.car_services.power");
+            if (svc == null || powerProxy == null) return false;
+            Points.call(svc.getClass().getClassLoader(), "framework.power_service.confirm_system_off", svc, powerProxy, RESPONDER);
+            return true;
+        } catch (Throwable t) {
+            System.out.println("vehicle: confirmSystemOff: " + t);
+            return false;
+        }
+    }
+
+    /** after a suspend the power service may still count HMG-API as confirmed: register again */
+    synchronized void powerAfterWake() {
+        if (power != null) dropPower();
+    }
+
     /**
      * The pack's minimum temperature (whole °C): asks the cluster, waits up to waitMs for
      * the answer. Integer.MIN_VALUE when there's none, or it isn't 8 values with a
      * temperature of -40..60 °C (Launchpad's ClusterBatteryTemperatureReader).
      */
     int packTempMin(long waitMs) {
-        long asked = android.os.SystemClock.elapsedRealtime();
-        try {
-            Object svc = Hub.cluster();
-            if (svc == null || cluster == null) return Integer.MIN_VALUE;
-            Points.call(svc.getClass().getClassLoader(), "framework.cluster_service.battery_info", svc);
-        } catch (Throwable t) {
-            Hub.services.remove("framework.car_services.cluster");
-            return Integer.MIN_VALUE;
-        }
-        while (batteryAt < asked && android.os.SystemClock.elapsedRealtime() - asked < waitMs) {
+        return BatteryInfo.packTempMin(batteryInfo(waitMs));
+    }
+
+    int rangeKm(long waitMs) {
+        return BatteryInfo.rangeKm(batteryInfo(waitMs));
+    }
+
+    /**
+     * Use a recent cluster reply or wait up to waitMs for one. Readers share the reply
+     * and send at most one request every two seconds, even when the cluster doesn't answer.
+     */
+    private int[] batteryInfo(long waitMs) {
+        long started = SystemClock.elapsedRealtime();
+        int[] reply = battery.fresh(started);
+        if (reply != null || cluster == null) return reply;
+        if (battery.beginRequest(SystemClock.elapsedRealtime())) {
             try {
-                Thread.sleep(20);
-            } catch (InterruptedException e) {
-                break;
+                Object svc = Hub.cluster();
+                if (svc == null) return null;
+                Points.call(svc.getClass().getClassLoader(), "framework.cluster_service.battery_info", svc);
+            } catch (Throwable t) {
+                Hub.services.remove("framework.car_services.cluster");
+                return null;
             }
         }
-        int[] b = battery;
-        if (batteryAt < asked || b == null || b.length != 8 || b[1] < -40 || b[1] > 60) return Integer.MIN_VALUE;
-        return b[1];
+        long now = SystemClock.elapsedRealtime();
+        while ((reply = battery.fresh(now)) == null && now - started < waitMs) {
+            try {
+                Thread.sleep(Math.min(20, waitMs - (now - started)));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+            now = SystemClock.elapsedRealtime();
+        }
+        return reply;
     }
 
     /** the light's status from LightRelay: hex of r, g, b (2 bytes each), brightness, dimmed, drive mode */

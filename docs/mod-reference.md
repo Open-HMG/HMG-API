@@ -33,6 +33,7 @@ setting). It never edits your code.
 | a folder on a USB stick | `"usb": ["MyFolder"]`: your apps get `hmgapi.intent.action.USB_FOLDER`; services ask `hmgapid usb` |
 | to read the car | `"vehicle": {"read": ["battery12v.soc", "gear.park", "hv.soc"]}`, then `hmgapid vehicle <name>…` or `api.vehicle(…)`: no root, one read shared by every mod (see Vehicle readings) |
 | to send a car command | `"vehicle": {"commands": [...]}` and `hmgapid vehicle-do <command> <args>`: named, guarded, no root (see Vehicle commands) |
+| to tidy up when the car is parked, or before the head unit shuts down | `"car_events": {"parked": {"script": "bin/park.sh"}, "shutdown": {}}`: a script, your apps and your hooks hear it (see Car events) |
 | buttons | `"input": [{"key": "tune_enter", "press": "hold", "stock": "replace", "open": "<your app>/.Grid"}]`: one reader for every mod (see Buttons) |
 | a page in the right-hand split-screen panel | `"provides": {"panel": [{"title": "Battery", "widget": "<your app>/.MyWidget"}]}`: a standard Android app widget from your app (example: `mods/examples/side-panel`) |
 | Android Auto settings and events | `"projection"` (see Phone projection) |
@@ -161,11 +162,24 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
 | `hv.conditioning_failure` | raw | the BMS's conditioning failure popup flag (HEV `BMS_BATTCONDFAILPOPUP`); meaning of the values not known yet |
 | `conditioning.state` | text | HMG-API's conditioning request: `off`, `requested` (the indicator can't be read), `waiting`, `active`, `stopping`, `ended` (by the car), `timed_out` |
 | `odometer` | km | HEV service, `ODOMETER` |
+| `hv.energy` | Wh | usable energy left in the battery (HEV `ENERGYMAP_1000MS`, 2 Wh steps; the BMS's own figure, so it follows wear) |
+| `hv.capacity_nominal` | Wh | the battery's nominal energy (HEV `BMS_EVENERGYCAPA`, 77400 on a 77.4 kWh Ioniq 5); doesn't follow wear |
+| `range` | km | range as the cluster shows it (cluster battery info `VCU_DTE_BASE`, asked for at most every 2 s) |
+| `charge.target_ac`, `charge.target_dc` | %, 0.5 steps | the AC and DC charge limits in the EV settings (HEV `TARGET_SOC_SLOW`, `TARGET_SOC_QUICK`) |
+| `charge.minutes_dc` | min | the car's estimate of a DC fast charge to the DC limit, as on the EV screen (HEV `NOT_CHAR_QUICK_REM_TIME_EV`) |
+| `aux.climate_power`, `aux.other_ecu_power`, `aux.battery_conditioning_power` | W | power drawn now by climate control (20 W steps), the electronics and accessories (10 W steps), and the compressor for the battery (20 W steps): HEV `DATC_CLMTPWRCNSMPTN_W`, `PWR_OTHER_ECU`, `DATC_BATTERYCOMPPWRCON_W` |
+| `drive_mode` | raw | body control's drive mode, pushed by the car (0 default, 1 normal, 2 sport, 3 eco, 4 snow); `-` until it has said, again after a wake from QuickBoot, and while the car doesn't know (its `-1`, outside READY). HMG-API never asks for it: asking can show the drive mode pop-up |
 | `seat_heat.<seat>` (driver, passenger, rear_left, rear_right), `seat_vent.<seat>` (driver, passenger: the rear seats have none) | level 0-3 | body control's seat climate step (one value per seat: off, ventilation 1-3 or heat 1-3) |
 | `wheel_heat`, `defogger` | raw | body control's heating status: steering wheel heat (0 off), rear defogger (1 on, 0 off); pushed by the car, `-` until it has said |
 | `seat_state.<seat>` | raw | that step: 2 off, 3-5 ventilation, 6-8 heat |
 | `outside_temp`, `outside_temp_f` | °C, °F | climate control's outside temperature (pushed by the car; converted on a car that shows the other unit) |
 | `parking_brake` | 0/1 | the electronic parking brake engaged |
+| `power` | text | the power service's status: `on`, `logic_on` (the car is off, the head unit still up), `adm`, `system_ready`, `delay_mode`, `preparing_off`, `off` |
+| `doors.closed` | 0/1 | all four doors closed (body control, pushed; the trunk and hood don't count); `-` until the car has said |
+| `parked` | 0/1 | HMG-API's parked state, by the owner's rule (the `parked` / `unparked` car events) |
+
+Mods that need an auxiliary power total can sum the individual power readings
+their consumption model uses.
 
 Each value is read through the car's own interface, by method name from the car's
 hook map, and kept for a short time (100 ms for steering and pedals, up to 60 s
@@ -348,19 +362,112 @@ sysctl comes back).
   `.../net.sh down` takes everything out. The keeper's log:
   `/data/hmgapi/logs/hmgapi/net.log`.
 
+## Internet: home Wi-Fi, never the car's mobile data
+
+A mod never uses the car's cellular link (`rmnet`), DNS lookups included. Its apps (by
+uid) and its services (hmgapid runs them with HMG-API's group 2950 or 2951 as their
+effective group) are refused there by the network keeper, and their lookups can't reach
+the car's DNS servers: an app's go through `wlan0` in netd (no servers there unless home Wi-Fi is up), a service's run in its own
+process (`ANDROID_DNS_MODE=local`). The owner can let one mod use mobile data anyway, at
+their own risk: `"overrides": {"allow_cellular": ["<mod>"]}` in `hmgapi.json` (the plan
+warns).
+
+For internet, a mod asks for **home Wi-Fi**:
+
+```json
+"wifi": {"home": true}
+```
+
+With the owner's switch on (HMG-API app, Settings > Home Wi-Fi; it turns the car's own Wi-Fi
+client feature on: one file, a restart), the head unit joins the owner's home network **while
+the car is off**: switched off for 30 s (its screen goes dark with it, and the stock apps end
+projection then), or `parked` (car events), whichever comes first. Then the hotspot wireless
+CarPlay and Android Auto use goes off and the car's own Wi-Fi client joins; the moment the car
+is switched on again, the client goes off and the hotspot comes back as it was. (A client
+next to the hotspot, on a second interface, didn't hold up on these units' Wi-Fi driver.)
+While joined, the traffic of the mods that ask (their apps, and their services) goes through
+home Wi-Fi; the car's own stays on mobile data. A mod that asks while the switch is off has no
+internet (the plan says so). IPv4 only for now. This is also how HMG-API itself is meant to
+check for updates.
+
+How it's routed, for a mod that wants to know: its packets are marked (`0x2951`) and go out by
+table 95 (home Wi-Fi's default; an unreachable default while home Wi-Fi is down), masqueraded
+to `wlan0`'s address; anything marked never leaves on `rmnet` (checked after the reroute,
+`mangle POSTROUTING`). A service's own lookups (its resolver asks 127.0.0.1:53) are redirected
+to home Wi-Fi's DNS server. A root service may also mark its own sockets (`SO_MARK` 0x2951) so
+their route is table 95's from the start; it should bind them to `wlan0` too (`SO_BINDTODEVICE`)
+and give up if either is refused, as HMG-API's own downloads do: with the mark alone, a socket
+uses the main table (mobile data) until the network keeper's fwmark rule is in.
+
+- Check before a download: `HmgApi.homeWifiUp()`, or `HmgApi.homeWifi()`
+  (`{"state": "up", "rssi": -61, "freq": 2437}`; `state` up, waiting (the car is on),
+  searching, nonetworks, stock (the car's own Wi-Fi settings have the Wi-Fi), off). It never
+  gives the network's name. Car events' `parked` is a good moment to start one; switching the
+  car on ends it (the client goes off).
+- On request: the HMG-API app's "Connect now" (`hmgapid wifi now [minutes]`, `wifi back`)
+  switches the same way with the car on, in P only (wireless CarPlay and Android Auto are off
+  meanwhile); it ends on "back", out of P, a restart, or after the minutes (30 by default, at
+  most 240; `0`: no time limit, until out of P).
+  It's how HMG-API's updater is meant to get online later.
+- The networks: in Android's own Wi-Fi config, added and forgotten in the HMG-API app (typing
+  a key needs P; the page lists what home Wi-Fi saw while parked). Keys are never in a log or
+  Car Report.
+- The keeper: `hmgapi wifi` (`/data/hmgapi/state/wifi.sh`), its log
+  `/data/hmgapi/logs/hmgapi/wifi.log`; routing table 95, rule priority 900, mark 0x2951.
+
 ## Files and settings that several mods share
 
 - **Feature flags:** `"feature_flags": ["com.hkmc.software.connectivity.carplay_wireless"]`.
   HMG-API writes the same permissions file for every mod that asks and comments out
   its `featurexml.cfg` line; it stays while any mod wants it.
 - **Wi-Fi client:** `"wifi": {"client": true}` (the `android.hardware.wifi` feature
-  and `persist.wifi.state=3`, as Tilepad's toggle does); any number of mods can ask.
+  and `persist.wifi.state=3`, as Tilepad's toggle does); any number of mods can ask. The
+  stock client and the hotspot don't run together (the stock Wi-Fi stack ignores the
+  client switch while the hotspot is up); for internet, ask for home Wi-Fi instead (above),
+  which switches between them while parked.
+- **Wi-Fi hotspot:** `"wifi": {"hotspot": true}`: the stock hotspot feature
+  (`com.hkmc.software.wifihotspot`), without which the unit never powers its Wi-Fi chip.
+  Korean units and some US trims ship without it, or delete it at boot from
+  `featurexml.cfg`. Where the stock file is there, HMG-API only comments out its
+  `featurexml.cfg` line; where it isn't, HMG-API's own file goes in. Shared by every mod
+  that asks, and back to stock when none does. Both asks can go together.
+  A mod that asks for the hotspot and lists `"features": ["hmgapi.wifi"]` in `"system"`
+  also runs on a unit where the chip hasn't been seen yet but its driver, firmware and
+  `com.hkmc.software.wifi.module` feature are there (`hmgapi.wifi.unpowered`): the mod
+  turns it on. Once the chip has shown on SDIO, it's `hmgapi.wifi` for every mod. The
+  Car Report's `unit.wifi` says which: `seen`, `stock hotspot`, `unpowered` or `none`.
+- **Projection AP:** `"wifi": {"projection": true}`: HMG-API brings up the access point
+  wireless CarPlay and Android Auto join (HKMC's connectivity AP, apMode 2) as soon as
+  Android's Wi-Fi service is there, once each boot, so it's up before the phone's Bluetooth
+  reconnects. Some builds' stock apps never start it for Android Auto (the US Sorento PHEV
+  on 260507, #314), and they don't look again when it comes up later. It comes with
+  `"hotspot": true`. It's left alone when it's already up (in either mode), while a Wi-Fi
+  client is on (the car's own, or home Wi-Fi's while parked, which brings it back itself),
+  and once it's been up this boot: if the car turns it off later, that's the car's choice.
+  The keeper checks Android's Wi-Fi state, waits out transitions, and lets a saved Wi-Fi
+  client restore at boot.
+  The name and key are the ones the phone is told (HMG-API's projection AP hook, rc.5).
+  A QuickBoot resume is the same boot, so the keeper checks again after a suspend too.
+  A mod never starts the AP itself. HMG-API does it in two places: the Wi-Fi keeper
+  (`hmgapi wifi`, from boot; its log `/data/hmgapi/logs/hmgapi/wifi.log`), and, for a mod
+  attaching a phone right now, `hmgapi.hook.Wifi.projectionAp(context, "<mod>")` in the
+  mod's app process (from 1.1.0-rc.8). That one starts the AP in mode 2 as the stock apps
+  do, even over a plain hotspot or the car's own Wi-Fi client, since a phone is connecting;
+  only home Wi-Fi keeps the radio while parked. It returns false when it left the radio
+  alone or failed, and logs either way.
 - **`media_codecs.xml` by codec name** (patches.json):
   `{"type": "codecs", "path": "/system/etc/media_codecs.xml", "stock": "any",
   "remove": ["OMX.google.h264.decoder"], "add": [{"name": "OMX.google.vp9.decoder",
   "type": "video/x-vnd.on2.vp9", "kind": "decoder"}]}`. Added codecs go last
   (lowest priority); comments are never touched; one mod adding what another
   removes is a conflict, with the reason.
+- **File modes** (patches.json): a change's `"mode"` (`"644"`, `"755"`; no setuid,
+  setgid or sticky bits) is the mode the file is written with. Without one, a file
+  keeps the mode, owner and SELinux label it had before HMG-API first wrote it; a
+  new file gets 644 root:root (root:shell under `/system/bin` and `/system/xbin`).
+  A **new** file under `/system/bin` or `/system/xbin` must give a `"mode"` (`"755"`
+  for a program), or it's refused. Restore and rollback put back each file's own
+  mode, owner and label.
 - **List settings** (enabled keyboards): `{"type": "setting", "namespace": "secure",
   "key": "enabled_input_methods", "add": ["org.pocketworkstation.pckeyboard/.LatinIME"]}`
   (separator `:` by default). Every mod's entries on top of the stock list; the stock
@@ -382,6 +489,51 @@ charge_door open` or `api.command("seat_heat", "driver", "low")`, without root. 
 review gave it (park only, one holder of the ambient light, conditioning stopped
 when its mod is turned off ...): the list, arguments and guards are in
 `vehicle-commands.md`.
+
+## Car events
+
+A mod that keeps something running (a phone session, a recording, a connection) can put
+it away when the driver parks and leaves, and before the head unit shuts down, instead of
+being cut off mid-way:
+
+```json
+"car_events": {
+  "parked":   {"script": "bin/park.sh"},
+  "unparked": {},
+  "shutdown": {"script": "bin/off.sh", "user": "system"},
+  "wake":     {}
+}
+```
+
+| Event | When |
+|---|---|
+| `parked` | the car is off, in P, and by the owner's rule: a door opened and then all four closed (the default: the driver got out), all four are closed, or they've been closed for a minute or five (Settings > Vehicle > "When the car is parked"; `hmgapid park-rule door\|closed\|<10-1800 s>`). Once per stop. No door status from the car: no `parked` |
+| `unparked` | the car is switched on again after `parked`, before the head unit shut down: bring back what you put away |
+| `shutdown` | the head unit is about to shut down (the car's own system off). Scripts get 6 s; the car goes on after 10 s whatever happens |
+| `wake` | the head unit came back from a QuickBoot suspend: apps and services kept running through the off, so bring back what `parked` or `shutdown` put away |
+
+Each event reaches the mod three ways, all at once:
+
+- **its script**, with the event as `$1`: a service of the mod's named `on-<event>` (start
+  `manual`, no restart), so it runs as its `"user"` (root by default; `system`, `app`),
+  with the services' environment, and its output is in `hmgapid service-log on-<event>`.
+  It gets 60 s (6 s for `shutdown`), then it's stopped. The mod can't have a service of
+  its own by that name.
+- **its apps**: an ordered broadcast `hmgapi.intent.action.CAR_EVENT`, extra `event`
+  (`HmgApi.ACTION_CAR_EVENT`, `EXTRA_EVENT`, `EVENT_*` in the client). Declare the receiver
+  with `android:permission="android.permission.DEVICE_POWER"` so only HMG-API can send it,
+  and use `goAsync()` for anything longer than a moment.
+- **its hooks**, in each app process they run in: `mod.onCarEvent(app, listener)` in
+  `appLoaded`. The listener runs off the app's main thread (post to the app's own thread
+  for its objects), only for the events the mod asked for and only while it's on; HMG-API
+  waits up to 5 s per process.
+
+HMG-API waits for all three to finish (or their time to run out) before it sends the
+next event (`shutdown` doesn't wait for a `parked` still running), and at `shutdown`
+before it tells the car it's done. It only holds a shutdown up while an
+enabled mod asks for `shutdown`. The vehicle service runs while any enabled mod asks for
+an event. `hmgapid service-log hmgapi vehicle` says what it saw (power, doors) and what
+each event did.
 
 ## Packaging
 
@@ -446,7 +598,36 @@ A mod whose `build.sh` compiles native code can ask for an Android NDK with
 `with: ndk: "<version>"`, as `sdkmanager` names it (hmgapi-adbd: `21.4.7075529`, r21e).
 The workflow installs it before the build, with `NDK` and `ANDROID_NDK_HOME` pointing at it.
 
-On your machine, with the SDK unpacked in `$HMGAPI_SDK` and the Android SDK in `ANDROID_HOME`:
+On your machine, with the SDK unpacked in `$HMGAPI_SDK` and the Android SDK in
+`ANDROID_HOME`, `hmgapi-mod` runs the whole loop from the repository's root:
+
+```
+$HMGAPI_SDK/bin/hmgapi-mod new my-mod --name "My mod"   # my-mod/, hmgapi-sdk.json, CI
+$HMGAPI_SDK/bin/hmgapi-mod build                        # out/build/my-mod
+$HMGAPI_SDK/bin/hmgapi-mod check                        # the "hmgapi" floor, points, scripts
+$HMGAPI_SDK/bin/hmgapi-mod test                         # build, deps, my-mod/test.sh
+$HMGAPI_SDK/bin/hmgapi-mod package --key ~/keys/me.key  # out/packages, out/dist (NEMESIS)
+$HMGAPI_SDK/bin/hmgapi-mod install --adb                # on the head unit, then it restarts
+$HMGAPI_SDK/bin/hmgapi-mod logs my-mod
+$HMGAPI_SDK/bin/hmgapi-mod settings set my-mod my-settings.json
+```
+
+Your author key: `java -cp $HMGAPI_SDK/lib/hmgapi-engine.jar hmgapi.engine.Signing keygen <file>`,
+kept out of the repository. `deps` gets each mod your `"requires"` names from HMG-API's
+catalogue (`catalog/`): the download, checked against the entry's SHA-256 and signed by its
+author key, which must be on HMG-API's author list; cached in `.hmgapi/deps`. A required
+mod's pre-release isn't in the catalogue: pin it in `hmgapi-deps.txt` at the root,
+`<id> <version> <url> <sha256>`, from a release of that mod's own repository. `test` passes
+the folders to your `test.sh` in `HMGAPI_MOD_DEPS`, for `plan_test` (below).
+
+`install --adb` pushes `out/packages/<id>-<version>.zip`, runs `hmgapid engine install` and
+`engine apply`, waits for adb to come back (an apply can restart adbd: then it asks
+`engine status` how the apply went), and restarts the head unit (`--no-reboot` to skip).
+`logs` reads HMG-API's log file, as logcat holds only seconds on these units. `settings set`
+pushes the file and reads it on the unit: JSON written through a shell command line loses
+its quotes. Each takes `--dry-run`, which prints the adb commands and runs none.
+
+The same steps by hand, which is what `hmgapi-mod` runs:
 
 ```
 $HMGAPI_SDK/bin/build-mod.sh my-mod out/build/my-mod
@@ -458,6 +639,28 @@ $HMGAPI_SDK/bin/mkmodpkg.sh my-mod <your key>
 A `test.sh` sources `$HMGAPI_SDK/test/lib.sh` for `check`, `has`, `eng` (the engine on
 your machine, on a fake head unit in `$R`) and `tree`. `mods/examples/hello/test.sh` is
 the template. The README in the SDK lists the rest.
+
+`plan_test` (in the same `lib.sh`) runs your mod through `engine plan` on a fake head unit
+for each car its `"system"` names that HMG-API has a hook map for (the SDK carries the
+maps): no problems in the plan, the `"system"` takes the unit, HMG-API uses the car's
+map, every point in `hooks.points` is mapped there, your hooks load, which points you
+share with other mods, and your native recipes (`hooks.native`) stay clear of the
+recipes of the mods you require for the same library build. Give it your mod's folder
+and the folder of each mod in `"requires"` (each with its `mod.json` and the files it
+names, such as recipes; no build needed):
+
+```
+. "$HMGAPI_SDK/test/lib.sh"
+plan_test "$(dirname "$0")" ../other-mod/other-mod
+exit $fail
+```
+
+The `test.sh` that `hmgapi-mod new` writes takes them from `HMGAPI_MOD_DEPS` (set by
+`hmgapi-mod test`), or runs `hmgapi-mod deps` itself (HMG-API's mod workflow, in CI).
+
+A unit there has stand-ins, not the car's files, so file changes (`patches.json`) are
+left to the stock-file tests below. `PLAN_POINTS` adds points your code reads by name
+(through `Points`) to the mapped check; `HMGAPI_MAPS` uses another HMG-API's `maps/`.
 
 A test that needs a car's stock files gets them from `car_tree` (and `car_prop`), and
 skips without them; never a path of your own. `tools/cars.py test --mods <your repo>`

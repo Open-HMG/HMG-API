@@ -36,8 +36,11 @@ public final class Vehicle {
         Map<String, Reading> m = new LinkedHashMap<String, Reading>();
         add(m, "gear.park", "0/1", 500, "gear in P");
         add(m, "parking_brake", "0/1", 1000, "electronic parking brake engaged");
-        add(m, "speed", "km/h", 250, "vehicle speed");
-        add(m, "moving", "0/1", 250, "the car is moving");
+        add(m, "power", "text", 500, "the car's power status (power service): on, logic_on (off, the head unit still up), adm, system_ready, delay_mode, preparing_off, off");
+        add(m, "doors.closed", "0/1", 200, "all four doors closed (body control, pushed; the trunk and hood don't count)");
+        add(m, "parked", "0/1", 200, "HMG-API's parked state, by the owner's rule (the car events \"parked\" and \"unparked\")");
+        add(m, "speed", "km/h", 100, "vehicle speed");
+        add(m, "moving", "0/1", 100, "the car is moving");
         add(m, "driving.restricted", "0/1", 500, "the car's own driving restriction is on (what stock video apps follow)");
         add(m, "steering.angle", "degrees", 100, "steering wheel angle, left negative");
         add(m, "pedal.accel", "raw", 100, "accelerator pedal");
@@ -58,6 +61,16 @@ public final class Vehicle {
         add(m, "hv.conditioning_failure", "raw", 5000, "battery conditioning failure popup flag (BMS), as the car sends it; meaning of values not known yet");
         add(m, "conditioning.state", "text", 1000, "HMG-API's conditioning request: off, requested, waiting, active, stopping, ended (by the car), timed_out");
         add(m, "charging", "raw", 5000, "charging status");
+        add(m, "hv.energy", "Wh", 5000, "usable energy left in the high-voltage battery (HEV ENERGYMAP_1000MS, 2 Wh steps)");
+        add(m, "hv.capacity_nominal", "Wh", 600000, "the battery's nominal energy (HEV BMS_EVENERGYCAPA, 2 Wh steps); doesn't follow wear");
+        add(m, "range", "km", 5000, "range as the cluster shows it (cluster battery info, VCU_DTE_BASE)");
+        add(m, "charge.target_ac", "%", 30000, "AC charging target (HEV TARGET_SOC_SLOW, 0.5 steps)");
+        add(m, "charge.target_dc", "%", 30000, "DC fast charging target (HEV TARGET_SOC_QUICK, 0.5 steps)");
+        add(m, "charge.minutes_dc", "min", 30000, "the car's estimate of a DC fast charge to the DC target (HEV NOT_CHAR_QUICK_REM_TIME_EV)");
+        add(m, "aux.climate_power", "W", 2000, "climate control's power draw now (HEV DATC_CLMTPWRCNSMPTN_W, 20 W steps)");
+        add(m, "aux.other_ecu_power", "W", 2000, "electronics' and accessories' power draw now (HEV PWR_OTHER_ECU, 10 W steps)");
+        add(m, "aux.battery_conditioning_power", "W", 2000, "the compressor's power draw for the battery now (HEV DATC_BATTERYCOMPPWRCON_W, 20 W steps)");
+        add(m, "drive_mode", "raw", 1000, "drive mode, pushed by body control: 0 default, 1 normal, 2 sport, 3 eco, 4 snow; - until it has said (again after a wake from QuickBoot) or while it doesn't know");
         add(m, "odometer", "km", 60000, "odometer");
         for (String seat : new String[] { "driver", "passenger", "rear_left", "rear_right" }) {
             add(m, "seat_heat." + seat, "0-3", 1000, seat + " seat heat level (0 off; a two-level seat, the EV6's rear: 0-2)");
@@ -97,6 +110,25 @@ public final class Vehicle {
         cmd(m, "rear_camera", "take|release", "one mod at a time (coordination: the car's reverse view always comes first); free again when the mod is turned off");
         cmd(m, "startup_notice", "dismiss", "only if the owner allowed it (HMG-API app, or hmgapid allow startup_notice on); gear in P; once per start; skips the notice the driver is meant to accept");
         COMMANDS = Collections.unmodifiableMap(m);
+    }
+
+    /**
+     * The car events a mod can ask for (mod.json "car_events"): its event scripts run, and its
+     * apps and hooks hear hmgapi.intent.action.CAR_EVENT. Sent by the vehicle service (Hub).
+     */
+    public static final Map<String, String> EVENTS;
+    /** how long a shutdown script may run (the car waits 10 s for HMG-API's answer, then shuts down anyway) */
+    public static final int SHUTDOWN_SECONDS = 6;
+    /** how long any other event script may run before it's stopped */
+    public static final int EVENT_SECONDS = 60;
+
+    static {
+        Map<String, String> m = new LinkedHashMap<String, String>();
+        m.put("parked", "the car is parked and the driver has left, by the owner's rule (Settings, Vehicle; default: off, in P, a door opened and then all four closed)");
+        m.put("unparked", "the car was switched on again after \"parked\", before the head unit shut down");
+        m.put("shutdown", "the head unit is about to shut down (the car's own system off); scripts get " + SHUTDOWN_SECONDS + " s, then the shutdown goes on");
+        m.put("wake", "the head unit came back from a QuickBoot suspend: apps kept running through the off");
+        EVENTS = Collections.unmodifiableMap(m);
     }
 
     private static void cmd(Map<String, Command> m, String name, String usage, String guard) {

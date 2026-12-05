@@ -287,7 +287,10 @@
         "pattern": "session_bt_address",
         "group": "address",
         "params": [],
-        "ret": "java.lang.String"
+        "ret": "java.lang.String",
+        "site": {
+          "virtual": true
+        }
       },
       "about": "the phone's Bluetooth address from iAP2 identification (null after an iAP2 drop)"
     },
@@ -384,6 +387,49 @@
         "ret": "boolean"
       },
       "about": "stop the phone's route guidance updates (DiPO: the car's navigation took turn-by-turn back)"
+    },
+    {
+      "id": "dipo.carplay.disconnect",
+      "kind": "method",
+      "of": "dipo.carplay",
+      "find": {
+        "name": "disconnectCarPlay",
+        "params": [],
+        "ret": "com.daudio.app.dipo.telechips.CarPlayReturn"
+      },
+      "about": "ends the CarPlay session; DiPO then doesn't advertise CarPlay again (restartBonjour off) until something does"
+    },
+    {
+      "id": "dipo.carplay.restart_bonjour",
+      "kind": "method",
+      "of": "dipo.carplay",
+      "find": {
+        "name": "restartBonjour",
+        "params": [],
+        "ret": "com.daudio.app.dipo.telechips.CarPlayReturn"
+      },
+      "about": "advertises CarPlay again (Bonjour), as DiPO does after a session it didn't end itself: the phone can come back"
+    },
+    {
+      "id": "dipo.service",
+      "kind": "class",
+      "find": {
+        "name": "com.daudio.app.dipo.service.DipoService"
+      },
+      "about": "DiPO's main service (DipoService)"
+    },
+    {
+      "id": "dipo.service.reset_usb",
+      "kind": "method",
+      "of": "dipo.service",
+      "find": {
+        "params": [],
+        "ret": "void",
+        "strings": [
+          "resetUSB() isIap2Connected:"
+        ]
+      },
+      "about": "resetUSB(): power-cycles the USB port through the micom (requestVBusOffOn), about 6 s into a CarPlay session start; part of the wired handshake, and it drops a USB Wi-Fi adapter on that port"
     }
   ]
 }
