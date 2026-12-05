@@ -135,7 +135,11 @@ mkstub() { printf '#!/bin/sh\n%s\n' "$2" > "$PR/bin/$1"; chmod +x "$PR/bin/$1"; 
 mkstub getprop 'cat '"$PR"'/boot 2>/dev/null'
 mkstub service 'cat '"$PR"'/gear 2>/dev/null'
 mkstub am 'echo "am $*" >> '"$PR"'/am.log'
-PG() { env ROOT="$PR/root" LOG="$PR/log" HMGAPI_TEST_SHOW=1 HMGAPI_SOURCE=usb VERSION=2.0.0 PATH="$PR/bin:$PATH" D="$PR/root/data/hmgapi" \
+mkstub md5 '[ -f "$1" ] || exit 1; set -- $(md5sum "$1"); echo "$1 $2"'
+# a framework whose gear transaction is checked (lib.sh GEAR_BUILDS): the stock reading is asked
+mkdir -p "$PR/root/system/framework"; echo "a checked build's framework" > "$PR/root/system/framework/automotive.odex"
+PRGEAR=$(md5sum < "$PR/root/system/framework/automotive.odex" | cut -c1-32)
+PG() { env ROOT="$PR/root" LOG="$PR/log" HMGAPI_TEST_SHOW=1 HMGAPI_SOURCE=usb VERSION=2.0.0 GEAR_BUILDS="$PRGEAR" PATH="$PR/bin:$PATH" D="$PR/root/data/hmgapi" \
        $SH -c ". $PWD/lib.sh; D=$PR/root/data/hmgapi; $*" > /dev/null 2>&1; }
 val() { while IFS='=' read -r k v; do [ "$k" = "$1" ] && { echo "$v"; return; }; done < "$PF"; }
 echo 1 > "$PR/boot"; echo "Result: Parcel(00000000 00000001   '........')" > "$PR/gear"; mkdir -p "$PR/root/data/data/hmgapi.app"

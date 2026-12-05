@@ -129,7 +129,11 @@ check "stick install: the progress file says done, from the stick, the unit rest
 # the progress screen shown (Android up, the app there, in P: stand-ins): it says the result, no toast on top
 printf '#!/bin/sh\necho 1\n' > $T/bin/getprop; printf '#!/bin/sh\necho "Result: Parcel(00000000 00000001 \x27........\x27)"\n' > $T/bin/service
 printf '#!/bin/sh\necho "am $*" >> %s/am.log\n' "$T" > $T/bin/am; chmod 755 $T/bin/getprop $T/bin/service $T/bin/am; mkdir -p $R/data/data/hmgapi.app
-HMGAPI_TEST_SHOW=1; export HMGAPI_TEST_SHOW; run $TS; unset HMGAPI_TEST_SHOW
+# a framework whose gear transaction is checked (lib.sh GEAR_BUILDS), so the stock reading is asked
+mkdir -p $R/system/framework; echo "a checked build's framework" > $R/system/framework/automotive.odex
+GEAR_BUILDS=$(md5sum < $R/system/framework/automotive.odex | cut -c1-32)
+HMGAPI_TEST_SHOW=1; export HMGAPI_TEST_SHOW GEAR_BUILDS; run $TS; unset HMGAPI_TEST_SHOW GEAR_BUILDS
+rm $R/system/framework/automotive.odex   # not part of the stock tree the later checks compare with
 check "stick update with the progress screen up: done, the screen started" "0 yes" "$rc $(grep -q ProgressActivity $T/am.log && echo yes)"
 hasnt "... and no success toast on top of it" "HMG-API installed, restarting" "$out"
 rm -f $T/bin/getprop $T/bin/service $T/bin/am $T/am.log; rmdir $R/data/data/hmgapi.app
