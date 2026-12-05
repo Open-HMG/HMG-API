@@ -64,7 +64,8 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
     public static final int HCI_LE_CONN_UPDATE        = 0x2013;
     public static final int HCI_LE_LTK_REQ_NEG_REPLY  = 0x201B;
 
-    private static final int MAX_CONCURRENT_CONNECTIONS = 4;
+    /** Below core/loader/ble.c's MAX_TRACKED_LE_HANDLES (8), or a link's ACL would go to Bluedroid (BleTest checks). */
+    static final int MAX_CONCURRENT_CONNECTIONS = 4;
     private static final long ADV_MERGE_TTL_MS = 2500L;
 
     private final BleTransport transport;
@@ -132,6 +133,28 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
      * {@code "ble": {"central": true}}, while leaving other enabled mods' sessions and
      * standalone {@code "root"} sessions intact.
      */
+    /**
+     * {@link #retainEnabledMods} on the BLE idle executor, so the caller (Live.sync, under its
+     * lock) doesn't wait on the sessions' drain and HCI/ATT teardown, which can take seconds.
+     * New connections from a mod that was turned off are refused at once by BleAuth's state;
+     * the executor is single-threaded, so successive calls apply in order.
+     */
+    public void retainEnabledModsAsync(Set<String> enabledBleMods) {
+        final Set<String> allowed = enabledBleMods == null
+                ? Collections.<String>emptySet()
+                : Collections.unmodifiableSet(new java.util.HashSet<String>(enabledBleMods));
+        try {
+            idleExecutor.execute(new Runnable() {
+                @Override
+                public void run() {
+                    retainEnabledMods(allowed);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            retainEnabledMods(allowed);
+        }
+    }
+
     public void retainEnabledMods(Set<String> enabledBleMods) {
         Set<String> allowed = enabledBleMods == null ? Collections.<String>emptySet() : enabledBleMods;
         for (BleSession s : activeSessions) {

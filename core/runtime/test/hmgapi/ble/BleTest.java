@@ -86,7 +86,16 @@ public final class BleTest {
         check("clients: releasing an owner with nothing open changes nothing", BleClients.MAX_TOTAL, c.total());
     }
 
+    /** Every link BleCentral allows must have a slot in the native filter's LE handle table. */
+    private static void handleSlots() {
+        int slots = Integer.parseInt(System.getProperty("ble.native_slots", "0"));
+        checkTrue("links: MAX_CONCURRENT_CONNECTIONS (" + BleCentral.MAX_CONCURRENT_CONNECTIONS
+                + ") below ble.c's MAX_TRACKED_LE_HANDLES (" + slots + ")",
+                slots > 0 && BleCentral.MAX_CONCURRENT_CONNECTIONS < slots);
+    }
+
     public static void main(String[] args) throws Exception {
+        handleSlots();
         sessionTasks();
         clientCaps();
         testBleAuth();
@@ -427,8 +436,13 @@ public final class BleTest {
         checkTrue("gatt: error is FORBIDDEN_READ_ONLY_CHAR",
                 battErr.get() != null && battErr.get().startsWith("FORBIDDEN_READ_ONLY_CHAR"));
 
-        // Live per-mod revocation: disable "batt" while keeping "tpms" enabled
-        central.retainEnabledMods(Collections.singleton("tpms"));
+        // Live per-mod revocation: disable "batt" while keeping "tpms" enabled, the way
+        // BleHooks.sync does it (under Live's lock): it must hand the teardown off, not wait
+        long rt0 = System.currentTimeMillis();
+        central.retainEnabledModsAsync(Collections.singleton("tpms"));
+        long rtMs = System.currentTimeMillis() - rt0;
+        checkTrue("live: revocation returns at once (the drain and HCI teardown run on the idle executor; took "
+                + rtMs + " ms)", rtMs < 100);
         checkTrue("live: disabled mod's Ble client closed with MOD_DISABLED",
                 battClosedLatch.await(2, TimeUnit.SECONDS));
         check("live: close reason is MOD_DISABLED", "MOD_DISABLED", battClosedReason.get());

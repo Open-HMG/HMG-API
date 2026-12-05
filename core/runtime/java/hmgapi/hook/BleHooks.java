@@ -65,7 +65,7 @@ final class BleHooks {
             if (central == null) {
                 central = new BleCentral(new NativeTransport());
             }
-            central.retainEnabledMods(next.enabledBleMods);
+            central.retainEnabledModsAsync(next.enabledBleMods);
             ensureServerStartedLocked(ctx, central);
         } else {
             stopServerLocked(ctx);
@@ -150,7 +150,7 @@ final class BleHooks {
             HmgApi.i("ble: stopped @" + BleCentral.SOCKET + " (no enabled BLE mods)");
         }
         if (central != null) {
-            central.retainEnabledMods(Collections.<String>emptySet());
+            central.retainEnabledModsAsync(Collections.<String>emptySet());
         }
     }
 

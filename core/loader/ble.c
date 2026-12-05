@@ -54,6 +54,11 @@ void *dlsym(void *h, const char *name);
 const char *dlerror(void);
 int pthread_create(pthread_t *t, const void *attr, void *(*fn)(void *), void *arg);
 int pthread_detach(pthread_t t);
+/* Bionic 4.4's pthread_mutex_t (32-bit): one int, 0 = a normal unlocked mutex */
+typedef struct { volatile int value; } pthread_mutex_t;
+#define PTHREAD_MUTEX_INITIALIZER { 0 }
+int pthread_mutex_lock(pthread_mutex_t *m);
+int pthread_mutex_unlock(pthread_mutex_t *m);
 
 #define BLE_TAG "HMG-API"
 #define BLE_LOGI(...) __android_log_print(4, BLE_TAG, __VA_ARGS__)
@@ -148,7 +153,12 @@ static const bt_hc_interface_t *g_bt_hc_if        = 0;
 static volatile int g_rx_write_fd   = -1;
 static volatile int g_ble_listening = 0;
 static volatile u2  g_le_handles[MAX_TRACKED_LE_HANDLES];
-static volatile int g_rx_pipe_lock  = 0;
+/*
+ * Guards g_rx_write_fd. Taken on Bluedroid's HCI receive thread for one non-blocking write(),
+ * and by the Java side when it opens or closes the pipe. A mutex, not a spinlock: if the
+ * holder is preempted, the receive thread sleeps instead of spinning against it.
+ */
+static pthread_mutex_t g_rx_pipe_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static volatile int   g_pkt_rx_count     = 0;
 static volatile int   g_pkt_tx_count     = 0;
@@ -167,6 +177,8 @@ static int is_tracked_le_handle(u2 h)
     return 0;
 }
 
+static volatile int g_le_track_full = 0;   /* links we had no slot for (n_bleStat 7) */
+
 static void track_le_handle(u2 h)
 {
     int i;
@@ -180,6 +192,10 @@ static void track_le_handle(u2 h)
             return;
         }
     }
+    /* Can't happen while BleCentral caps links below MAX_TRACKED_LE_HANDLES (BleTest checks
+       that); if it ever did, this link's ACL would go to stock Bluedroid instead of us. */
+    g_le_track_full++;
+    BLE_LOGE("ble: no slot to track LE handle 0x%03x", (unsigned)h);
 }
 
 static void untrack_le_handle(u2 h)
@@ -208,14 +224,12 @@ static int count_le_handles(void)
 
 static void lock_rx_pipe(void)
 {
-    while (__sync_lock_test_and_set(&g_rx_pipe_lock, 1)) {
-        /* spin briefly: critical section is one non-blocking write() syscall */
-    }
+    pthread_mutex_lock(&g_rx_pipe_lock);
 }
 
 static void unlock_rx_pipe(void)
 {
-    __sync_lock_release(&g_rx_pipe_lock);
+    pthread_mutex_unlock(&g_rx_pipe_lock);
 }
 
 static int read_exact(int fd, u1 *buf, int len)
@@ -748,6 +762,7 @@ int n_bleStat(void *env, void *cls, int which)
     case 4: return g_pkt_drop_count;
     case 5: return g_ble_listening;
     case 6: return count_le_handles();
+    case 7: return g_le_track_full;
     default: return -1;
     }
 }

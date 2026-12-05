@@ -11,6 +11,7 @@
  *   - hook health check on HCI callback replacement + clean pointer restore on n_bleShutdown.
  */
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -335,6 +336,17 @@ int main(void)
             check_int("native: in-flight 0x0E after shutdown still forwarded", 1, g_forwarded);
             check_int("native: ... and not freed twice", 0, g_dealloc_freed + g_gki_freed);
             free(b);
+        }
+
+        /* a full LE handle table is counted (n_bleStat 7), never silently ignored */
+        {
+            int h;
+            clear_le_handles();
+            for (h = 0x41; h < 0x41 + MAX_TRACKED_LE_HANDLES; h++) track_le_handle((u2)h);
+            check_int("native: no full-table misses while slots remain", 0, n_bleStat(0, 0, 7));
+            track_le_handle(0x0E00);
+            check_int("native: a link past the table is counted", 1, n_bleStat(0, 0, 7));
+            clear_le_handles();
         }
     }
 
