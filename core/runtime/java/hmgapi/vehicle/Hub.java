@@ -550,39 +550,57 @@ public final class Hub {
     }
 
     /**
-     * The gear: 1 in P, 0 not, -1 no reading. Through the map's point when the map has it, else
-     * straight from the stock service, which needs no map, hook or patched file:
-     * com.hkmc.micom.system (com.hkmc.Service.SYSTEM_SERVICE), ISystemService.getGearPStatus,
-     * transaction 36 (0x24) and the same in every stock framework checked (21 builds, 260206 to
-     * 260903, Kia and Hyundai, US, CA, KOR); its implementation returns a field, with no permission
-     * check. lib.sh stock_gear_park reads the same for the installer and boot scripts.
+     * The gear: 1 in P, 0 not, -1 no reading (Gear has the rules). Through the map's point when the
+     * map has it, else straight from the stock service, which needs no map, hook or patched file:
+     * com.hkmc.micom.system (com.hkmc.Service.SYSTEM_SERVICE), ISystemService.getGearPStatus. Its
+     * transaction number is read from the car's own framework (36 in every stock tree we have,
+     * 2026 builds of Kia, Hyundai and Genesis); its implementation returns a field, with no
+     * permission check. lib.sh stock_gear_park reads the same for the installer and boot scripts.
      */
     static int gearP() {
+        boolean mapHas;
         try {
-            if (Points.ready() && Points.has("framework.system_service.gear_p_status")) {
-                int g = num(call(system(), "framework.system_service.gear_p_status"));
-                if (g >= 0) return g == 1 ? 1 : 0;
-            }
+            mapHas = Points.ready() && Points.has("framework.system_service.gear_p_status");
         } catch (Throwable t) {
-            // the stock service below
+            mapHas = false;
         }
-        return stockGearP();
+        return Gear.pick(mapHas, new Gear.Source() {
+            public int read() throws Exception {
+                return num(call(system(), "framework.system_service.gear_p_status"));
+            }
+        }, new Gear.Source() {
+            public int read() {
+                return stockGearP();
+            }
+        });
     }
 
-    static final String SYSTEM_SERVICE = "com.hkmc.micom.system", SYSTEM_IFACE = "com.hkmc.micom.ISystemService";
-    static final int GEAR_P_STATUS = 36;   // TRANSACTION_getGearPStatus
+    static final String SYSTEM_SERVICE = "com.hkmc.micom.system";
+    /** the transaction and the interface name, from the framework once (0: not looked yet) */
+    private static volatile int gearCode;
+    private static volatile String gearIface;
 
+    /** the raw getGearPStatus answer, or -1 (no such transaction on this build, no service, an error) */
     static int stockGearP() {
+        if (gearCode == 0) {
+            ClassLoader l = Hub.class.getClassLoader();
+            String iface = Gear.descriptor(Gear.STUB, l);
+            int code = iface == null ? -1 : Gear.transaction(Gear.STUB, l);
+            gearIface = iface;
+            gearCode = code;
+            if (code < 0) System.out.println("vehicle: no " + Gear.FIELD + " in this framework: no gear reading without a map");
+        }
+        if (gearCode < 0) return -1;
         Parcel data = null, reply = null;
         try {
             IBinder b = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, SYSTEM_SERVICE);
             if (b == null) return -1;
             data = Parcel.obtain();
             reply = Parcel.obtain();
-            data.writeInterfaceToken(SYSTEM_IFACE);
-            if (!b.transact(GEAR_P_STATUS, data, reply, 0)) return -1;
+            data.writeInterfaceToken(gearIface);
+            if (!b.transact(gearCode, data, reply, 0)) return -1;
             reply.readException();
-            return reply.readInt() == 1 ? 1 : 0;
+            return reply.readInt();
         } catch (Throwable t) {
             return -1;
         } finally {

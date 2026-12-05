@@ -108,14 +108,23 @@ echo 999999 > "$D/state/hook-check.pid"
 HC > /dev/null
 check "hook-check: a stale lock (after a restart) doesn't stop it" "1" "$(grep -c 'HMGAPI_HOOK begin' "$T/system/etc/install-recovery.sh")"
 
-# stock_gear_park (lib.sh): the gear from the car's system service, no map needed
-mkdir -p "$T/gb"
-GP() { printf '#!/bin/sh\necho "$*" > %s/gb/args\n%s\n' "$T" "$1" > "$T/gb/service"; chmod +x "$T/gb/service"; env PATH="$T/gb:$PATH" $SH -c ". $PWD/lib.sh; stock_gear_park"; }
+# stock_gear_park (lib.sh): the gear from the car's system service, no map needed, only on a
+# build whose automotive.odex is on GEAR_BUILDS (transaction 36 checked from its stock files)
+mkdir -p "$T/gb" "$T/system/framework"
+echo "a checked build's framework" > "$T/system/framework/automotive.odex"
+GOOD=$(md5sum < "$T/system/framework/automotive.odex" | cut -c1-32)
+GP() { rm -f "$T/gb/args"; printf '#!/bin/sh\necho "$*" > %s/gb/args\n%s\n' "$T" "$1" > "$T/gb/service"; chmod +x "$T/gb/service"
+    env ROOT="$T" GEAR_BUILDS="${2-x $GOOD y}" PATH="$T/gb:$T/bin:$PATH" $SH -c ". $PWD/lib.sh; stock_gear_park"; }
 check "stock_gear_park: in P" "1" "$(GP "echo \"Result: Parcel(00000000 00000001   '........')\"")"
 check "... asks com.hkmc.micom.system for transaction 36" "call com.hkmc.micom.system 36" "$(cat "$T/gb/args")"
 check "stock_gear_park: not in P" "0" "$(GP "echo \"Result: Parcel(00000000 00000000   '........')\"")"
 check "stock_gear_park: the service not there: no reading" "" "$(GP "echo \"Result: Parcel(fffffffe ffffffb6 '........')\"")"
 check "stock_gear_park: service fails: no reading" "" "$(GP "exit 1")"
+check "stock_gear_park: a build not checked: no reading" "" "$(GP "echo \"Result: Parcel(00000000 00000001   '........')\"" "0123456789abcdef0123456789abcdef")"
+check "... and the service isn't called at all (36 could be another method there)" "no" "$([ -f "$T/gb/args" ] && echo yes || echo no)"
+rm "$T/system/framework/automotive.odex"
+check "stock_gear_park: no framework file: no reading, no call" "|no" "$(GP "echo \"Result: Parcel(00000000 00000001   '........')\"")|$([ -f "$T/gb/args" ] && echo yes || echo no)"
+check "the shipped list holds the US EV6 260903 build (from its map)" "yes" "$(. ./lib.sh; case "$GEAR_BUILDS" in *fd4b72063da9bbd799b4cbe14319468b*) echo yes ;; *) echo no ;; esac)"
 rm -rf "$T/gb"
 
 # boot.sh: an apply that was cut off (or a trial) is rolled back, then one restart. A
