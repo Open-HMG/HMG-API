@@ -28,6 +28,15 @@ import java.util.Set;
  * back on rmnet0 (HKMC's mobile_hipri stays up for that), so only mods that ask ("wifi":
  * {"home": true}) use it: their traffic is marked (MARK) and routed through table TABLE. Home
  * Wi-Fi is the way HMG-API is meant to check for and fetch updates while parked.
+ *
+ * The projection AP (mod.json "wifi": {"projection": true}): HMG-API brings up the AP wireless
+ * CarPlay and Android Auto join (apMode 2) as soon as Android's Wi-Fi service is there, once each
+ * boot, before the phone's Bluetooth reconnects. On some builds the stock apps never start it for
+ * Android Auto (MQ4PHEV US 260507, #314: PhoneProjection reads APMode.UNKNOWN and never tries
+ * again), and they don't look again when it comes up later. Bringing Wi-Fi up is core's job, not a
+ * mod's. It's left alone when it's already up (either mode), while a Wi-Fi client is on (the stock
+ * one or home Wi-Fi's: they can't run together), and after it's up once: whatever the car does
+ * with it later this boot is the car's. The same keeper as home Wi-Fi, which owns the radio.
  */
 final class HomeWifi {
     private HomeWifi() {}
@@ -35,6 +44,22 @@ final class HomeWifi {
     static final int SERVICE_GID = 2950, HOME_GID = 2951, TABLE = 95, PRIORITY = 900;
     static final String MARK = "0x2951", IFACE = "wlan0";
     static final String SCRIPT_PATH = "/data/hmgapi/state/wifi.sh";
+
+    /** mod.json "wifi": {"projection": true} (the hotspot feature comes with it: Engine.wifiAsk) */
+    static boolean asksProjection(Map<String, Object> mj) {
+        try {
+            return mj != null && Engine.wifiAsk(mj.get("wifi"), "projection");
+        } catch (IllegalArgumentException e) {
+            // Apply reports the bad declaration against the mod. Ignore it when publishing state.
+            return false;
+        }
+    }
+
+    static List<String> projection(Map<String, Map<String, Object>> json, Set<String> on) {
+        List<String> out = new ArrayList<String>();
+        for (String id : on) if (asksProjection(json.get(id))) out.add(id);
+        return out;
+    }
 
     /** the owner's switch: the HMG-API app (settings/allow/home_wifi), or hmgapi.json "home_wifi" */
     static boolean on(Engine e) {
@@ -110,16 +135,25 @@ final class HomeWifi {
         return net.length() > 0 || new File(e.stateDir, "mods-net.applied").isFile();
     }
 
-    /** the home Wi-Fi keeper's services.txt line, or null when it's off (its script written) */
-    static String service(Engine e) throws Exception {
+    /**
+     * the Wi-Fi keeper's services.txt line, or null when neither home Wi-Fi nor the projection AP is
+     * wanted (its script and state/wifi.txt written: "home", "projection <mod>" lines). From boot:
+     * the projection AP has to be up before the phone's Bluetooth reconnects.
+     */
+    static String service(Engine e, Map<String, Map<String, Object>> json, Set<String> on) throws Exception {
         File script = new File(e.stateDir, "wifi.sh");
-        if (!on(e)) return null;
+        List<String> proj = projection(json, on);
+        StringBuilder asks = new StringBuilder();
+        if (on(e)) asks.append("home\n");
+        for (String id : proj) asks.append("projection ").append(id).append('\n');
+        ModRuntime.writeIfChanged(new File(e.stateDir, "wifi.txt"), asks.toString());
+        if (asks.length() == 0) return null;
         if (!(script.isFile() && Engine.read(script).equals(SCRIPT))) {
             File tmp = new File(e.stateDir, ".wifi.sh.tmp");
             Engine.write(tmp, SCRIPT);
             if (!tmp.renameTo(script)) throw new java.io.IOException("can't write wifi.sh");
         }
-        return "hmgapi wifi root android yes script " + SCRIPT_PATH + " - " + Integer.toHexString(SCRIPT.hashCode());
+        return "hmgapi wifi root boot yes script " + SCRIPT_PATH + " - " + Integer.toHexString(SCRIPT.hashCode());
     }
 
     /** the plan's lines */
@@ -127,6 +161,8 @@ final class HomeWifi {
         List<String> out = new ArrayList<String>();
         boolean home = on(e);
         out.add("home Wi-Fi  " + (home ? "on: while the car is off, the hotspot off and the car's Wi-Fi client on the saved networks" : "off"));
+        List<String> proj = projection(json, on);
+        for (String id : proj) out.add("wifi     the projection AP up from boot, once each boot, unless a Wi-Fi client is on [" + id + "]");
         for (Map.Entry<String, String> m : modes(e, json, on).entrySet()) {
             String mode = m.getValue();
             out.add("network  " + ("home".equals(mode) ? "home Wi-Fi only (no cellular)" : "allow".equals(mode)
@@ -147,7 +183,9 @@ final class HomeWifi {
         "# as root (service \"hmgapi wifi\"). While the car is off (30 s, or parked), the hotspot goes off and",
         "# the car's own Wi-Fi client joins the saved networks; when the car is on, the client goes off and",
         "# the hotspot comes back as it was. While joined, the car's own traffic stays on mobile data; only",
-        "# the mods that asked (and HMG-API) go through home Wi-Fi.",
+        "# the mods that asked (and HMG-API) go through home Wi-Fi. For mods that ask (\"wifi\": {\"projection\": true}),",
+        "# it brings the projection AP (apMode 2) up once each boot, as soon as Android's Wi-Fi service is there.",
+        "# What's wanted: $ASKS (\"home\", \"projection <mod>\" lines; the engine writes it).",
         "#   sh wifi.sh                 keep (the service)",
         "#   sh wifi.sh down            the client off, the hotspot back (the uninstaller, home Wi-Fi off)",
         "#   sh wifi.sh now [minutes] | back   home Wi-Fi on request (the car in P; 0: until out of P), and back (hmgapid wifi)",
@@ -159,6 +197,7 @@ final class HomeWifi {
         "NET=$X/data/misc/wifi/wpa_supplicant.conf   # Android's own Wi-Fi config: the saved networks",
         "WPA=$X/data/misc/wifi/sockets/$I            # the car's own client's control socket, while it runs",
         "PUB=$X/data/hmgapi/public/wifi.json",
+        "ASKS=$X/data/hmgapi/state/wifi.txt",
         "JAR=/system/framework/hmgapi-hook.jar",
         "nl='",
         "'",
@@ -169,7 +208,19 @@ final class HomeWifi {
         "status() { echo \"{\\\"state\\\": \\\"$1\\\", \\\"rssi\\\": ${2:-0}, \\\"freq\\\": ${3:-0}}\" > $PUB.tmp && chmod 644 $PUB.tmp && mv $PUB.tmp $PUB; }",
         "reading() { hmgapid vehicle \"$1\" 2>/dev/null | while read -r k v; do [ \"$k\" = \"$1\" ] && echo \"$v\"; done; }",
         "tool() { CLASSPATH=$JAR app_process /system/bin hmgapi.engine.WifiAp \"$@\" 2>&1; }",
+        "# the car's Wi-Fi library starts the client only if wpa_supplicant_crc32.conf holds the networks",
+        "# file's CRC-32 (WifiAp.crc): after every edit here, and before switching the client on. A failure",
+        "# is said (the keeper's log; join's and forget's answer): otherwise home Wi-Fi only stays \"searching\"",
+        "crc_fix() {",
+        "    [ -f $NET ] || return 0",
+        "    r=$(tool crc $NET) && return 0",
+        "    say \"the car's Wi-Fi checksum not updated, so its Wi-Fi client may not start: $r\"",
+        "    return 1",
+        "}",
+        "TEMPLATE=$X/system/etc/wifi/wpa_supplicant.conf   # what the car's library starts a new config from",
         "boot() { cat $X/proc/sys/kernel/random/boot_id 2>/dev/null; }",
+        "wants() { [ -f $ASKS ] && while read -r w rest; do [ \"$w\" = \"$1\" ] && { echo \"${rest:-$w}\"; }; done < $ASKS; }",
+        "wifi_svc() { case $(service check wifi 2>/dev/null) in *\": found\"*) true ;; *) false ;; esac; }",
         "",
         "# ---- the saved networks: Android's own config (the network={...} blocks; the rest is left as it is)",
         "ssid_of() { while IFS= read -r l; do case $l in *ssid=\\\"*) l=${l#*ssid=\\\"}; echo \"${l%\\\"}\"; return ;; esac; done; }",
@@ -201,6 +252,7 @@ final class HomeWifi {
         "    echo -n \"$1\" > $NET.hmgapi",
         "    chown wifi:wifi $NET.hmgapi 2>/dev/null; chmod 660 $NET.hmgapi",
         "    mv $NET.hmgapi $NET",
+        "    crc_fix",
         "}",
         "join() {",
         "    s=$1 k=$HMGAPI_WIFI_PSK",
@@ -208,8 +260,11 @@ final class HomeWifi {
         "    safe \"$k\" || { echo \"that key can't be used (quotes, backslashes)\"; return 2; }",
         "    if [ -n \"$k\" ] && [ ${#k} -lt 8 -o ${#k} -gt 63 ]; then echo \"a Wi-Fi key is 8 to 63 characters\"; return 2; fi",
         "    client_mode && { echo \"home Wi-Fi is on right now (parked): add networks while the car is on\"; return 1; }",
-        "    [ -f $NET ] || printf 'ctrl_interface=wlan0\\nupdate_config=1\\n' > $NET",
-        "    c=$(without \"$s\")",
+        "    # the text first, then one put_net: with no config yet, the car's own template (as its library",
+        "    # does; no printf on the unit), never a file of ours written before put_net sets its owner",
+        "    if [ -f $NET ]; then c=$(without \"$s\")",
+        "    elif [ -f $TEMPLATE ]; then c=$(cat $TEMPLATE)",
+        "    else c=\"ctrl_interface=wlan0${nl}update_config=1\"; fi",
         "    c=\"$c${nl}network={$nl\tssid=\\\"$s\\\"$nl\"",
         "    if [ -n \"$k\" ]; then c=\"$c\tpsk=\\\"$k\\\"$nl\tkey_mgmt=WPA-PSK$nl\"; else c=\"$c\tkey_mgmt=NONE$nl\"; fi",
         "    c=\"$c\tpriority=1$nl}$nl\"",
@@ -227,6 +282,10 @@ final class HomeWifi {
         "}",
         "",
         "# ---- while joined: the car's own traffic on mobile data, the mods that asked on home Wi-Fi",
+        "# table 95 is never empty: while home Wi-Fi isn't up it holds an unreachable default, so traffic",
+        "# marked for home Wi-Fi (the mods that asked, HMG-API's own downloads) fails instead of falling",
+        "# through to the main table and the car's mobile data",
+        "no_route() { [ -n \"$(ip route show table $T 2>/dev/null)\" ] || ip route add unreachable default table $T 2>/dev/null; }",
         "route_up() {",
         "    gw=",
         "    for r in $(ip route show dev $I 2>/dev/null | while read -r a b c rest; do [ \"$a\" = default ] && [ \"$b\" = via ] && echo $c; done); do gw=$r; done",
@@ -249,14 +308,52 @@ final class HomeWifi {
         "            ip route replace $d/32 via $gw dev $I metric 1000 && echo $d/32 >> $W/dnsroutes",
         "        done",
         "        iptables -t nat -N HMGAPI_HOMEDNS 2>/dev/null; iptables -t nat -F HMGAPI_HOMEDNS",
-        "        iptables -t nat -C OUTPUT -j HMGAPI_HOMEDNS 2>/dev/null || iptables -t nat -I OUTPUT 1 -j HMGAPI_HOMEDNS",
         "        for p in udp tcp; do iptables -t nat -A HMGAPI_HOMEDNS -m owner --gid-owner " + HOME_GID + " -p $p --dport 53 -j DNAT --to-destination $d1; done",
+        "        echo 0 > $LOCALNET 2>/dev/null   # off before the guard goes: 127/8 from wlan0 is never unguarded",
+        "        iptables -F HMGAPI_HOMELO 2>/dev/null   # the guard for the new server: lo_guard builds it",
         "        echo \"$gw $d1\" > $W/lease",
         "        say \"home Wi-Fi up: the mods that asked go through it; the car stays on mobile data\"",
         "    fi",
+        "    # checked on every pass, not only when the lease changes: the stock firewall (iptrules) restarting",
+        "    # flushes INPUT and can put its own rules first",
+        "    iptables -t nat -C OUTPUT -j HMGAPI_HOMEDNS 2>/dev/null || iptables -t nat -I OUTPUT 1 -j HMGAPI_HOMEDNS",
+        "    if lo_guard $d1; then echo 1 > $LOCALNET 2>/dev/null; else echo 0 > $LOCALNET 2>/dev/null; fi",
+        "}",
+        "# A service's resolver (ANDROID_DNS_MODE=local) has no servers in its process on these units, so it",
+        "# asks 127.0.0.1:53: HMGAPI_HOMEDNS's DNAT sends that on to the DNS server with the source still",
+        "# 127.0.0.1, which the kernel only routes out of (and back in through) wlan0 with route_localnet.",
+        "# Masqueraded (HMGAPI_HOMEOUT: marked), so nothing leaves as 127.0.0.1. route_localnet is on only",
+        "# while HMGAPI_HOMELO is first in INPUT: for 127.x on wlan0, only the DNS server's answers (source",
+        "# $1, port 53; the DNAT is undone after filter INPUT, so they still carry its address) get past it,",
+        "# nothing else a home network sends. $1: the DNS server. Built again when missing or not first.",
+        "LOCALNET=$X/proc/sys/net/ipv4/conf/$I/route_localnet",
+        "lo_rules() {   # $1 the server, $2 -C (check) or -A (add)",
+        "    for p in udp tcp; do iptables $2 HMGAPI_HOMELO -i $I -s $1/32 -d 127.0.0.0/8 -p $p --sport 53 -m state --state ESTABLISHED -j RETURN 2>/dev/null || return 1; done",
+        "    iptables $2 HMGAPI_HOMELO -i $I -d 127.0.0.0/8 -j DROP 2>/dev/null",
+        "}",
+        "lo_first() { [ \"$(iptables -S INPUT 2>/dev/null | while read -r a b rest; do [ \"$a\" = -A ] && { echo \"$rest\"; break; }; done)\" = '-j HMGAPI_HOMELO' ]; }",
+        "lo_guard() {",
+        "    lo_rules $1 -C && lo_first && return 0",
+        "    echo 0 > $LOCALNET 2>/dev/null   # while it's rebuilt",
+        "    again=; iptables -S HMGAPI_HOMELO >/dev/null 2>&1 && [ -f $W/lo.$1 ] && again=1",
+        "    iptables -N HMGAPI_HOMELO 2>/dev/null; iptables -F HMGAPI_HOMELO",
+        "    lo_rules $1 -A",
+        "    for _ in 1 2 3 4; do iptables -D INPUT -j HMGAPI_HOMELO 2>/dev/null || break; done",
+        "    iptables -I INPUT 1 -j HMGAPI_HOMELO",
+        "    if lo_rules $1 -C && lo_first; then",
+        "        rm -f $W/lo.*; : > $W/lo.$1",
+        "        [ -n \"$again\" ] && say \"home Wi-Fi's 127.x guard put back (moved or removed since: the stock firewall reloaded?)\"",
+        "        return 0",
+        "    fi",
+        "    say \"home Wi-Fi's 127.x guard can't be put in: mods' services' lookups stay off (route_localnet off)\"",
+        "    return 1",
         "}",
         "route_down() {",
         "    ip route flush table $T 2>/dev/null",
+        "    no_route",
+        "    echo 0 > $LOCALNET 2>/dev/null",
+        "    for _ in 1 2 3 4; do iptables -D INPUT -j HMGAPI_HOMELO 2>/dev/null || break; done",
+        "    iptables -F HMGAPI_HOMELO 2>/dev/null; iptables -X HMGAPI_HOMELO 2>/dev/null; rm -f $W/lo.*",
         "    iptables -t nat -F HMGAPI_HOMEDNS 2>/dev/null",
         "    for r in $(cat $W/dnsroutes 2>/dev/null); do ip route del $r dev $I 2>/dev/null; done",
         "    rm -f $W/dnsroutes $W/lease",
@@ -268,6 +365,7 @@ final class HomeWifi {
         "    [ \"$m\" = 1 ] || [ \"$m\" = 2 ] || m=2   # the hotspot wasn't on: the projection one when it comes back",
         "    echo $m > $W/apmode",
         "    boot > $W/mode",
+        "    crc_fix",
         "    r=$(tool client on)",
         "    if manual && [ \"$pw\" = on ]; then say \"on request: the hotspot off, the car's Wi-Fi client on ($r)\"",
         "    else say \"the car off: the hotspot off, the car's Wi-Fi client on ($r)\"; fi",
@@ -283,7 +381,7 @@ final class HomeWifi {
         "# the car's own Wi-Fi client, not switched on by HMG-API (its Wi-Fi settings, Tilepad): left alone",
         "stock_client() { ! client_mode && case $(getprop init.svc.wpa_supplicant)$(getprop init.svc.p2p_supplicant) in *running*) true ;; *) false ;; esac; }",
         "",
-        "now() { read -r u rest < $X/proc/uptime; echo ${u%.*}; }",
+        "now() { u=0; [ -r $X/proc/uptime ] && read -r u rest < $X/proc/uptime; u=${u%.*}; echo ${u:-0}; }",
         "# home Wi-Fi's moment: the car off (its screen goes dark with it, and the stock apps end projection",
         "# then) for 30 s, or parked (the car events' rule), whichever comes first; a quick off and on again",
         "# (a stop for a moment) doesn't switch anything",
@@ -323,13 +421,42 @@ final class HomeWifi {
         "    echo \"back to the car's Wi-Fi within a few seconds\"",
         "}",
         "",
+        "# ---- the projection AP: up once each boot (and after a QuickBoot suspend) for the mods that ask;",
+        "# then the car's. A mod attaching a phone asks again itself (hmgapi.hook.Wifi.projectionAp).",
+        "nap=10 apn=0",
+        "ap_keep() {",
+        "    mods=$(wants projection)",
+        "    [ -n \"$mods\" ] || return 0",
+        "    [ \"$(cat $W/ap.boot 2>/dev/null)\" = \"$(boot)\" ] && return 0",
+        "    nap=2   # until it's up: the phone's Bluetooth reconnects early",
+        "    client_mode && return 0   # home Wi-Fi has the radio: it brings the AP back itself",
+        "    if r=$(tool ensure-projection); then   # WifiAp checked the AP and client through Android",
+        "        boot > $W/ap.boot; nap=10 apn=0; say \"projection AP: $r (requested by $(echo $mods))\"",
+        "    else",
+        "        [ \"$(cat $W/ap.fail 2>/dev/null)\" = \"$(boot)\" ] || { boot > $W/ap.fail; say \"projection AP: not up yet, trying again ($r)\"; }",
+        "        apn=$((apn + 1))",
+        "        [ $apn -lt 30 ] || nap=30   # about a minute of tries, then every 30 s (each try is a Dalvik start)",
+        "    fi",
+        "}",
+        "# QuickBoot: the head unit suspends with the car off and resumes as the same boot. /proc/uptime",
+        "# counts the suspended time (as elapsedRealtime does), so a sleep that took far longer than asked",
+        "# was a suspend: the projection AP gets checked again, as after a boot.",
+        "woke() {",
+        "    rm -f $W/ap.boot $W/ap.fail; apn=0",
+        "    [ -n \"$(wants projection)\" ] && say \"back from a suspend ($1 s): the projection AP checked again\"",
+        "}",
+        "",
         "keep() {",
         "    mkdir -p $W",
+        "    nap=10",
+        "    wifi_svc || { nap=2; return; }   # from boot: Android's Wi-Fi service isn't there yet",
         "    # HMG-API's client from before a restart (Android remembers \"Wi-Fi on\"): the hotspot back first",
         "    if [ -f $W/mode ] && ! client_mode; then",
         "        boot > $W/mode",
         "        client_off \"after a restart while home Wi-Fi was on\"",
         "    fi",
+        "    ap_keep",
+        "    [ -n \"$(wants home)\" ] || { status off; return; }",
         "    if stock_client; then status stock; return; fi",
         "    pw=$(reading power) p=$(reading parked)",
         "    if client_mode; then",
@@ -360,7 +487,9 @@ final class HomeWifi {
         "    fi",
         "    status waiting",
         "}",
-        "down() { client_mode && client_off \"home Wi-Fi off\"; route_down; status off; }",
+        "# home Wi-Fi off, the uninstaller, the service stopped: table 95's unreachable default out too (the",
+        "# network keeper's fwmark rule goes with home Wi-Fi; until then, marked traffic is still dropped on rmnet)",
+        "down() { client_mode && client_off \"home Wi-Fi off\"; route_down; ip route flush table $T 2>/dev/null; status off; }",
         "umask 077",
         "case $1 in",
         "    down) down; exit 0 ;;",
@@ -372,8 +501,10 @@ final class HomeWifi {
         "    forget) forget \"$2\"; exit $? ;;",
         "esac",
         "trap 'down; say stopped; exit 0' TERM   # never left with the hotspot off",
+        "no_route",
+        "tick() { t0=$(now); sleep $nap; d=$(($(now) - t0)); [ $d -le $((nap + 60)) ] || woke $d; }",
         "while :; do",
         "    keep",
-        "    sleep 10",
+        "    tick",
         "done");
 }

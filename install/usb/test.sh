@@ -98,7 +98,7 @@ installed() { [ -f $R/system/bin/hmgapid ] && [ -f $R/system/bin/app_process.hmg
 mkdir -p $R/system/bin $R/system/lib $R/system/framework $R/system/etc $R/data/dalvik-cache $R/data/local/tmp
 # a car's own app_process when tools/cars.py runs this on its stock tree (HMGAPI_CAR, docs/car-trees.md)
 STOCK=${HMGAPI_CAR:+$HMGAPI_CAR/bin/app_process}
-if [ -f "$STOCK" ]; then cp $STOCK $R/system/bin/app_process; else head -c 9000 /dev/urandom > $R/system/bin/app_process; fi
+if [ -f "$STOCK" ]; then cp $STOCK $R/system/bin/app_process; else { printf '\177ELF'; head -c 9000 /dev/urandom; } > $R/system/bin/app_process; fi
 chmod 755 $R/system/bin/app_process
 printf 'echo qb stock\n' > $R/system/etc/qb_runtime.sh
 BEFORE=$(tree)
@@ -136,20 +136,32 @@ run $TS
 has "UNINSTALL with nothing installed: says so" "HMG-API isn't installed. Nothing was changed" "$out"
 rm $S/HMGAPI/UNINSTALL
 
-# another car's app_process: refused unless the owner puts HMGAPI/FORCE on the stick
+# another car's app_process: refused, and HMGAPI/FORCE on the stick doesn't change that (off for now)
 cp $R/system/bin/app_process $R/../app_process.mine
 echo "another car" >> $R/system/bin/app_process
 OTHER=$(tree)
 run $TS
-has "unknown app_process: refused, says how to go on" "an empty file HMGAPI/FORCE on the USB stick" "$(cat $S/HMGAPI/install.log)"
+has "unknown app_process: refused, asks for an issue" "isn't a known stock build, so nothing was changed. HMG-API only takes app_process builds it has checked, and this one isn't checked yet. Please open an issue at https://github.com/Open-HMG/HMG-API/issues/new/choose" "$(cat $S/HMGAPI/install.log)"
+has "... the toast says what happened and what to send" "HMG-API hasn't checked your car's software build yet, so nothing was changed. Please open an issue at github.com/Open-HMG/HMG-API with HMGAPI/install.log from this stick." "$out"
+check "... and names no way to force it" "" "$(grep -i 'FORCE' $S/HMGAPI/install.log || true)"
 check "... nothing changed" "$OTHER" "$(tree)"
 : > $S/HMGAPI/FORCE
 run $TS
-has "HMGAPI/FORCE: installed at the owner's risk" "isn't a known stock build; HMGAPI_FORCE=1, going on at your own risk" "$(cat $S/HMGAPI/install.log)"
+has "HMGAPI/FORCE on the stick: still refused (off for now)" "isn't a known stock build, so nothing was changed" "$(cat $S/HMGAPI/install.log)"
+check "... nothing changed" "$OTHER" "$(tree)"
+rm $S/HMGAPI/FORCE
+# installed on that build by the maintainers' override (the environment, as over adb): the stick's
+# uninstall refuses its backup, and the toast says why and what to send
+HMGAPI_FORCE=1 run $TS; unset HMGAPI_FORCE
+check "maintainers' override: installs on the unknown build" yes "$(installed)"
 : > $S/HMGAPI/UNINSTALL
 run $TS
-check "... and uninstalled back to that car's own bytes" "$OTHER" "$(tree)"
-rm $S/HMGAPI/UNINSTALL $S/HMGAPI/FORCE
+has "... the stick's uninstall refuses, HMG-API stays" "isn't a known stock build, so nothing was changed and HMG-API is still installed" "$(cat $S/HMGAPI/install.log)"
+has "... the toast says the same in short" "HMG-API hasn't checked your car's software build yet, so nothing was changed." "$out"
+check "... still installed" yes "$(installed)"
+HMGAPI_FORCE=1 run $TS; unset HMGAPI_FORCE
+check "... with the override: back to that car's own bytes" "$OTHER" "$(tree)"
+rm $S/HMGAPI/UNINSTALL
 rm -rf $R/data/hmgapi
 mv $R/../app_process.mine $R/system/bin/app_process
 
@@ -172,4 +184,50 @@ rm $R/data/local/tmp/nemesis/stage/hmgapi/NEMESIS.data   # left over from an int
 CWD=$A; run scripts/preuninstall.sh; CWD=
 has "NEMESIS uninstall: uninstalled (a leftover stage doesn't stop it)" "HMG-API uninstalled" "$out"
 check "/system byte-identical to stock again" "$BEFORE" "$(tree)"
+# #477: USB recovery must work without installed.txt or the on-unit uninstaller.
+NLP='#!/system/bin/sh
+# NEMESIS LivePatch: apply patches before the zygote starts, then run the real binary.
+exec /system/bin/app_process.real "$@"'
+cp $R/system/bin/app_process $R/system/bin/app_process.real
+printf '%s\n' "$NLP" > $R/system/bin/app_process
+rm -rf $R/data/hmgapi
+mkdir -p $R/data/hmgapi/stock/system/bin $R/data/hmgapi/hook
+cp $R/system/bin/app_process.real $R/data/hmgapi/stock/system/bin/app_process
+cp $P/hmgapid $R/system/bin/hmgapid; cp $P/lpatch $R/system/bin/lpatch
+: > $S/HMGAPI/UNINSTALL
+run $TS
+check "partial install: USB uninstall succeeds" 0 $rc
+has "... recovery log copied to the stick" "HMG-API uninstalled" "$(cat $S/HMGAPI/install.log)"
+check "... daemon and patcher removed" no "$([ -e $R/system/bin/hmgapid ] || [ -e $R/system/bin/lpatch ] && echo yes || echo no)"
+check "... NEMESIS script preserved" "$NLP" "$(cat $R/system/bin/app_process)"
+check "... stock .real preserved" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)" "$(md5sum < $R/system/bin/app_process.real)"
+check "... recovery staging removed" no "$([ -e $R/data/local/tmp/hmgapi-usb ] && echo yes || echo no)"
+cp $P/hmgapid $R/system/bin/hmgapid
+rm $R/data/hmgapi/stock/system/bin/app_process
+B4=$(tree); run $TS
+check "partial install without backup: USB recovery fails" 1 $rc
+check "... /system unchanged" "$B4" "$(tree)"
+mv $P $P.away
+run $TS
+check "partial install without recovery payload: refuses" 1 $rc
+has "... asks for the full download" "recovery payload is missing" "$out"
+check "... /system unchanged" "$B4" "$(tree)"
+mv $P.away $P
+# A complete newer install keeps its on-unit uninstaller even with older
+# recovery media. Equal/newer media use their own recovery script.
+cp $P/uninstall.sh $T/uninstall.real; cp $P/VERSION $T/version.real
+printf '#!/system/bin/sh\necho payload-uninstaller\n' > $P/uninstall.sh
+printf '#!/system/bin/sh\necho on-unit-uninstaller\n' > $R/data/hmgapi/uninstall.sh
+for installed in 1.0.2 1.1.0 2.0.0 unknown; do
+    echo 1.1.0 > $P/VERSION
+    echo "version $installed" > $R/data/hmgapi/installed.txt
+    case $installed in 1.0.2|1.1.0) want=payload-uninstaller ;; *) want=on-unit-uninstaller ;; esac
+    run $TS
+    check "USB 1.1.0, installed $installed: uninstaller selection" "$want" "$(cat $S/HMGAPI/install.log)"
+    check "... succeeds" 0 $rc
+done
+rm $R/data/hmgapi/uninstall.sh
+run $TS
+check "USB with missing on-unit script: payload recovery selected" payload-uninstaller "$(cat $S/HMGAPI/install.log)"
+mv $T/uninstall.real $P/uninstall.sh; mv $T/version.real $P/VERSION
 exit $fail

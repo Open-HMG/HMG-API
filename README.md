@@ -2,6 +2,9 @@
 
 # HMG-API
 
+> [!IMPORTANT]
+> **HMG-API is separating from NEMESIS.** Soon, having both installed will no longer be supported. On NEMESIS 1.17? Update HMG-API to [1.1.0](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0) and don't uninstall an older HMG-API. Read [the statement](https://github.com/Open-HMG/HMG-API/discussions/444) and [#397](https://github.com/Open-HMG/HMG-API/issues/397).
+
 [![Support HMG-API](https://img.shields.io/badge/Support_HMG--API-%E2%9D%A4-bf3989?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/Open-HMG/HMG-API/wiki/Support)
 
 > **HMG-API is free**, made by volunteers. If it saved you a dealer visit or made your drives nicer, please consider [supporting the people who build it](https://github.com/Open-HMG/HMG-API/wiki/Support): each maintainer has their own links there. It keeps the testing and new-car ports going.
@@ -64,6 +67,7 @@ and the install starts again from the new firmware's
 | Genesis G70 | Canada | 260903 | from a Car Report (3 apps not in it), waiting for a check on a car |
 | Hyundai Ioniq 6 | Singapore | 260907 | from a Car Report, waiting for a check on a car |
 | Hyundai Creta | India | 260430 | from a Car Report, waiting for a check on a car |
+| Hyundai Creta Electric | India | 260430 | checked on a car |
 
 ## Help and requests
 
@@ -71,7 +75,7 @@ and the install starts again from the new firmware's
 doesn't work, car or firmware support (the Car Report's QR code fills it in), a new
 hook point, or an idea. Guides are in the [wiki](https://github.com/Open-HMG/HMG-API/wiki).
 
-> **Status: 1.0.2; [1.1.0-rc.7](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0-rc.7), the release candidate, is out for testing.** Tested on a US Kia EV6 (260507): the hook runtime,
+> **Status: [1.1.0](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0).** It is the last release checked with NEMESIS (1.17.1): HMG-API is [separating from NEMESIS](https://github.com/Open-HMG/HMG-API/discussions/444). Tested on a US Kia EV6 (260507): the hook runtime,
 > mods, the app, buttons, the side panel, Android Auto turn-by-turn and projection
 > events, the Car Report. CarPlay on HMG-API, the installers on a car without adb, and
 > other cars aren't tested yet. Leafia 1.x (HMG Leafia Plus) is the previous project.
