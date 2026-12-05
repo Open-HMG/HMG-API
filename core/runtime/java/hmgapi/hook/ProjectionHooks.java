@@ -71,9 +71,15 @@ public final class ProjectionHooks {
 
     static volatile boolean aaConnected;
 
+    /** the points HMG-API's own Android Auto settings and events hook (all mapped, or they're off) */
+    static final String[] GPM_POINTS = { "gpm.video_sink.nearest", "gpm.sensor_source.speed", "gpm.sensor_source.init",
+            "gpm.receiver.destroy", "gpm.receiver_service.disconnected", "gpm.receiver.send_navigation_focus",
+            "gpm.navigation_status.status" };
+
     static void gpm(LoadedApp app) throws Exception {
         final ClassLoader cl = app.classLoader;
         JSONObject p = settings(app);
+        if (!Points.needAll("Android Auto projection", GPM_POINTS)) return;
         final int density = p.optInt("aa_density", 0);
         final boolean noSpeed = has(p.optJSONArray("aa_sensors_remove"), "speed");
         final int[] add = ints(p.optJSONArray("aa_sensors_add"));
