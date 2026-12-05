@@ -281,11 +281,21 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
      * {@code null} when the caller is not authorized (only {@code PING} is answered then).
      */
     public void serve(InputStream rawIn, OutputStream rawOut, Closeable closeable, String owner) throws IOException {
+        serve(rawIn, rawOut, closeable, owner, null);
+    }
+
+    /**
+     * As above; {@code firstLineRead} runs once the first line is in, so the caller can lift
+     * the socket's first-line timeout before a stream session waits on its commands.
+     */
+    public void serve(InputStream rawIn, OutputStream rawOut, Closeable closeable, String owner,
+                      Runnable firstLineRead) throws IOException {
         BufferedReader reader = new BufferedReader(new InputStreamReader(rawIn, "UTF-8"), 1024);
         BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(rawOut, "UTF-8"), 1024);
 
         String first = reader.readLine();
         if (first == null) return;
+        if (firstLineRead != null) firstLineRead.run();
         String trimmed = first.trim();
         String upper = trimmed.toUpperCase(Locale.US);
 

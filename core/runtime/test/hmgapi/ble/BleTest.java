@@ -70,8 +70,25 @@ public final class BleTest {
         check("session tasks: refused once the session is closed", false, s.runTask(work));
     }
 
+    /** @hmgapi-ble connections are capped in total and per owner; each holds a thread. */
+    private static void clientCaps() {
+        BleClients c = new BleClients();
+        int a = 0;
+        for (int i = 0; i < 10; i++) if (c.acquire("modA")) a++;
+        check("clients: one owner gets its share", BleClients.MAX_PER_OWNER, a);
+        int b = 0;
+        for (String o : new String[] { "modB", "modB", "modB", "modC", "modC", "modC", "modD" }) if (c.acquire(o)) b++;
+        check("clients: the total cap holds across owners", BleClients.MAX_TOTAL, c.total());
+        check("clients: ... so later owners are refused", BleClients.MAX_TOTAL - BleClients.MAX_PER_OWNER, b);
+        c.release("modA");
+        check("clients: a released slot can be taken again", true, c.acquire("modD"));
+        c.release("nobody");
+        check("clients: releasing an owner with nothing open changes nothing", BleClients.MAX_TOTAL, c.total());
+    }
+
     public static void main(String[] args) throws Exception {
         sessionTasks();
+        clientCaps();
         testBleAuth();
         testAdvRecord();
         testPipeFraming();

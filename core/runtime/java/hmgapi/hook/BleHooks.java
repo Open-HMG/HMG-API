@@ -12,6 +12,7 @@ import android.os.ParcelFileDescriptor;
 
 import hmgapi.ble.BleAuth;
 import hmgapi.ble.BleCentral;
+import hmgapi.ble.BleClients;
 import hmgapi.ble.BleTransport;
 
 import java.io.Closeable;
@@ -153,32 +154,71 @@ final class BleHooks {
         }
     }
 
+    /** Connections being served, capped: each one holds a thread in this process. */
+    private static final BleClients clients = new BleClients();
+    /** How long a client has to send its first line. */
+    private static final int FIRST_LINE_MS = 5000;
+
+    /**
+     * Runs on the accept thread: the caller is authorized from its peer credentials before any
+     * thread is started for it. A caller that isn't an enabled BLE mod (or root), or one past
+     * its share of connections, is closed at once; the rest get a thread and must send their
+     * first line within FIRST_LINE_MS.
+     */
     private static void dispatchClient(final BleCentral c, final LocalSocket s) {
         final Closeable closer = singleClose(s);
-        Thread worker = new Thread("hmgapi-ble-client") {
-            @Override
-            public void run() {
-                try {
-                    Credentials cred = s.getPeerCredentials();
-                    int uid = cred.getUid();
-                    int pid = cred.getPid();
-                    String[] pkgs = null;
-                    Context ctx = btContext;
-                    if (ctx != null && uid >= 10000) {
-                        PackageManager pm = ctx.getPackageManager();
-                        if (pm != null) pkgs = pm.getPackagesForUid(uid);
-                    }
-                    String owner = BleAuth.authorize(uid, pid, pkgs, authState, BleAuth.SYSTEM_ENV);
-                    c.serve(s.getInputStream(), s.getOutputStream(), closer, owner);
-                } catch (Throwable t) {
-                    HmgApi.e("ble client", t);
-                } finally {
-                    try { closer.close(); } catch (IOException ignored) {}
-                }
+        final String owner;
+        try {
+            Credentials cred = s.getPeerCredentials();
+            int uid = cred.getUid();
+            int pid = cred.getPid();
+            String[] pkgs = null;
+            Context ctx = btContext;
+            if (ctx != null && uid >= 10000) {
+                PackageManager pm = ctx.getPackageManager();
+                if (pm != null) pkgs = pm.getPackagesForUid(uid);
             }
-        };
-        worker.setDaemon(true);
-        worker.start();
+            owner = BleAuth.authorize(uid, pid, pkgs, authState, BleAuth.SYSTEM_ENV);
+        } catch (Throwable t) {
+            HmgApi.e("ble client", t);
+            try { closer.close(); } catch (IOException ignored) {}
+            return;
+        }
+        if (owner == null || !clients.acquire(owner)) {
+            if (owner != null) HmgApi.i("ble: " + owner + " has too many connections open, closing one");
+            try { closer.close(); } catch (IOException ignored) {}
+            return;
+        }
+        boolean started = false;
+        try {
+            try { s.setSoTimeout(FIRST_LINE_MS); } catch (IOException ignored) {}
+            Thread worker = new Thread("hmgapi-ble-client") {
+                @Override
+                public void run() {
+                    try {
+                        c.serve(s.getInputStream(), s.getOutputStream(), closer, owner, new Runnable() {
+                            @Override
+                            public void run() {
+                                try { s.setSoTimeout(0); } catch (IOException ignored) {}
+                            }
+                        });
+                    } catch (Throwable t) {
+                        HmgApi.e("ble client", t);
+                    } finally {
+                        try { closer.close(); } catch (IOException ignored) {}
+                        clients.release(owner);
+                    }
+                }
+            };
+            worker.setDaemon(true);
+            worker.start();
+            started = true;
+        } finally {
+            if (!started) {
+                try { closer.close(); } catch (IOException ignored) {}
+                clients.release(owner);
+            }
+        }
     }
 
     /**
@@ -186,6 +226,8 @@ final class BleHooks {
      * {@code LocalServerSocket.accept()} leaves the accepted fd unowned, so
      * {@code LocalSocket.close()} alone leaks the fd without sending EOF (#164).
      */
+    private static final int SHUT_RDWR = 2;   // <sys/socket.h>, the same on every Linux
+
     private static Closeable singleClose(final LocalSocket s) {
         final AtomicBoolean done = new AtomicBoolean(false);
         return new Closeable() {
@@ -195,6 +237,12 @@ final class BleHooks {
                 java.io.FileDescriptor fd = s.getFileDescriptor();
                 try {
                     if (fd != null && fd.valid() && libcore.io.Libcore.os != null) {
+                        // close() alone doesn't wake a thread blocked writing to (or reading
+                        // from) this socket, e.g. a session's writer when its client stopped
+                        // reading: shutdown() does, so that thread ends instead of leaking.
+                        try {
+                            libcore.io.Libcore.os.shutdown(fd, SHUT_RDWR);
+                        } catch (Throwable ignored) {}
                         libcore.io.Libcore.os.close(fd);
                     }
                 } catch (Throwable t) {
