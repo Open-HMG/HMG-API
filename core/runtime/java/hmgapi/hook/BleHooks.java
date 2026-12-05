@@ -158,6 +158,7 @@ final class BleHooks {
     private static final BleClients clients = new BleClients();
     /** How long a client has to send its first line. */
     private static final int FIRST_LINE_MS = 5000;
+    private static final int SHUT_RDWR = 2;   // <sys/socket.h>, the same on every Linux
 
     /**
      * Runs on the accept thread: the caller is authorized from its peer credentials before any
@@ -166,7 +167,8 @@ final class BleHooks {
      * first line within FIRST_LINE_MS.
      */
     private static void dispatchClient(final BleCentral c, final LocalSocket s) {
-        final Closeable closer = singleClose(s);
+        final Closeable wakeCloser = wakeOnlyClose(s);
+        final Closeable finalCloser = singleClose(s);
         final String owner;
         try {
             Credentials cred = s.getPeerCredentials();
@@ -181,12 +183,12 @@ final class BleHooks {
             owner = BleAuth.authorize(uid, pid, pkgs, authState, BleAuth.SYSTEM_ENV);
         } catch (Throwable t) {
             HmgApi.e("ble client", t);
-            try { closer.close(); } catch (IOException ignored) {}
+            try { finalCloser.close(); } catch (IOException ignored) {}
             return;
         }
         if (owner == null || !clients.acquire(owner)) {
             if (owner != null) HmgApi.i("ble: " + owner + " has too many connections open, closing one");
-            try { closer.close(); } catch (IOException ignored) {}
+            try { finalCloser.close(); } catch (IOException ignored) {}
             return;
         }
         boolean started = false;
@@ -196,7 +198,7 @@ final class BleHooks {
                 @Override
                 public void run() {
                     try {
-                        c.serve(s.getInputStream(), s.getOutputStream(), closer, owner, new Runnable() {
+                        c.serve(s.getInputStream(), s.getOutputStream(), wakeCloser, owner, new Runnable() {
                             @Override
                             public void run() {
                                 try { s.setSoTimeout(0); } catch (IOException ignored) {}
@@ -205,7 +207,7 @@ final class BleHooks {
                     } catch (Throwable t) {
                         HmgApi.e("ble client", t);
                     } finally {
-                        try { closer.close(); } catch (IOException ignored) {}
+                        try { finalCloser.close(); } catch (IOException ignored) {}
                         clients.release(owner);
                     }
                 }
@@ -215,31 +217,60 @@ final class BleHooks {
             started = true;
         } finally {
             if (!started) {
-                try { closer.close(); } catch (IOException ignored) {}
+                try { finalCloser.close(); } catch (IOException ignored) {}
                 clients.release(owner);
             }
         }
     }
 
     /**
-     * Closes an accepted LocalSocket's fd at most once. On KitKat (API 19),
-     * {@code LocalServerSocket.accept()} leaves the accepted fd unowned, so
-     * {@code LocalSocket.close()} alone leaks the fd without sending EOF (#164).
+     * Cross-thread wakeup handle passed into {@link BleCentral#serve}: calls only
+     * {@code shutdown(SHUT_RDWR)} so a blocked {@code read()} in {@code hmgapi-ble-client}
+     * AND any blocked {@code write()} in {@code hmgapi-ble-out-N} wake immediately without
+     * nulling {@code LocalSocketImpl.fd} mid-JNI ({@code jniGetFDFromFileDescriptor} SIGSEGV
+     * on Android 4.4 KitKat). {@code finalCloser} then closes the fd on the reader's finally.
      */
-    private static final int SHUT_RDWR = 2;   // <sys/socket.h>, the same on every Linux
-
-    private static Closeable singleClose(final LocalSocket s) {
+    private static Closeable wakeOnlyClose(final LocalSocket s) {
+        java.io.FileDescriptor captured = null;
+        try { captured = s.getFileDescriptor(); } catch (Throwable ignored) {}
+        final java.io.FileDescriptor acceptedFd = captured;
         final AtomicBoolean done = new AtomicBoolean(false);
         return new Closeable() {
             @Override
             public void close() {
                 if (!done.compareAndSet(false, true)) return;
-                java.io.FileDescriptor fd = s.getFileDescriptor();
+                try {
+                    if (acceptedFd != null && acceptedFd.valid() && libcore.io.Libcore.os != null) {
+                        libcore.io.Libcore.os.shutdown(acceptedFd, SHUT_RDWR);
+                    }
+                } catch (Throwable ignored) {}
+                try { s.shutdownOutput(); } catch (Throwable ignored) {}
+                try { s.shutdownInput(); } catch (Throwable ignored) {}
+            }
+        };
+    }
+
+    /**
+     * Closes an accepted LocalSocket's fd at most once after the reader thread has exited
+     * (or immediately on the accept thread when rejected before starting a worker).
+     * On KitKat (API 19), {@code LocalServerSocket.accept()} leaves the accepted fd unowned,
+     * so {@code LocalSocket.close()} alone leaks the fd without sending EOF (#164).
+     */
+    private static Closeable singleClose(final LocalSocket s) {
+        java.io.FileDescriptor captured = null;
+        try { captured = s.getFileDescriptor(); } catch (Throwable ignored) {}
+        final java.io.FileDescriptor acceptedFd = captured;
+        final AtomicBoolean done = new AtomicBoolean(false);
+        return new Closeable() {
+            @Override
+            public void close() {
+                if (!done.compareAndSet(false, true)) return;
+                java.io.FileDescriptor fd = acceptedFd;
+                if (fd == null) {
+                    try { fd = s.getFileDescriptor(); } catch (Throwable ignored) {}
+                }
                 try {
                     if (fd != null && fd.valid() && libcore.io.Libcore.os != null) {
-                        // close() alone doesn't wake a thread blocked writing to (or reading
-                        // from) this socket, e.g. a session's writer when its client stopped
-                        // reading: shutdown() does, so that thread ends instead of leaking.
                         try {
                             libcore.io.Libcore.os.shutdown(fd, SHUT_RDWR);
                         } catch (Throwable ignored) {}
@@ -255,6 +286,17 @@ final class BleHooks {
         };
     }
 
+    private static boolean isBluetoothAdapterOff() {
+        try {
+            android.bluetooth.BluetoothAdapter adapter = android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+            if (adapter == null) return false;
+            int st = adapter.getState();
+            return st == BT_STATE_OFF || st == BT_STATE_TURNING_OFF;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static final class NativeTransport implements BleTransport {
         private volatile boolean ready;
         private volatile boolean listening;
@@ -263,6 +305,10 @@ final class BleHooks {
 
         @Override
         public synchronized boolean ensureReady(final Receiver receiver) throws IOException {
+            if (isBluetoothAdapterOff()) {
+                if (ready) shutdown();
+                return false;
+            }
             if (isReady() && txOut != null) return true;
             if (ready) {
                 if (listening) {
@@ -273,6 +319,7 @@ final class BleHooks {
             }
             int lastRc = 0;
             for (int attempt = 0; attempt < 6; attempt++) {
+                if (isBluetoothAdapterOff()) return false;
                 ParcelFileDescriptor[] tx = ParcelFileDescriptor.createPipe();
                 ParcelFileDescriptor[] rx = ParcelFileDescriptor.createPipe();
                 int rc = Bridge.bleInitNative(tx[0].getFd(), rx[1].getFd());
