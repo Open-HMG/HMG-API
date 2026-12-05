@@ -202,8 +202,13 @@ D=$R/data/nemesis/apps/hmgapi
 o=$(cd $D && env HMGAPI_NEMESIS_SYNC=1 ROOT=$R $SH scripts/preuninstall.sh 2>&1)
 has "HMG-API's preuninstall, list-only: does nothing" "list only, nothing uninstalled" "$o"
 rm $R/data/hmgapi/installed.txt
+set +e; o=$(cd $D && env ROOT=$R $SH scripts/preuninstall.sh uninstall 2>&1); r=$?; set -e
+check "... daemon without installed.txt or recovery payload: refuses to unlist" 1 $r
+has "... explains that recovery is needed" "HMG-API files remain" "$o"
+mv $R/system/bin/hmgapid $T/hmgapid.keep
 o=$(cd $D && env ROOT=$R $SH scripts/preuninstall.sh uninstall 2>&1)
 has "... uninstalled already (uninstall.sh left in /data/hmgapi): nothing to do" "HMG-API isn't installed" "$o"
+mv $T/hmgapid.keep $R/system/bin/hmgapid
 set +e; o=$(cd $D && env ROOT=$R $SH scripts/postinstall.sh 2>&1); r=$?; set -e
 has "a listing package without HMG-API installed: says to install HMG-API" "isn't installed: install HMG-API's own download" "$o"
 check "... and fails" 1 $r
