@@ -124,7 +124,7 @@ check "stock_gear_park: a build not checked: no reading" "" "$(GP "echo \"Result
 check "... and the service isn't called at all (36 could be another method there)" "no" "$([ -f "$T/gb/args" ] && echo yes || echo no)"
 rm "$T/system/framework/automotive.odex"
 check "stock_gear_park: no framework file: no reading, no call" "|no" "$(GP "echo \"Result: Parcel(00000000 00000001   '........')\"")|$([ -f "$T/gb/args" ] && echo yes || echo no)"
-check "the shipped list holds the US EV6 260903 build (from its map)" "yes" "$(. ./lib.sh; case "$GEAR_BUILDS" in *fd4b72063da9bbd799b4cbe14319468b*) echo yes ;; *) echo no ;; esac)"
+check "the shipped list holds the US EV6 260903 build (from its map)" "1" "$(. ./lib.sh; echo "$GEAR_BUILDS" | grep -c fd4b72063da9bbd799b4cbe14319468b)"
 rm -rf "$T/gb"
 
 # boot.sh: an apply that was cut off (or a trial) is rolled back, then one restart. A
