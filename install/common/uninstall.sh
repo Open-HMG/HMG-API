@@ -16,8 +16,16 @@ ROOT=${ROOT:-}
 D=$ROOT/data/hmgapi
 LOG=$D/install.log
 remount() {
-    [ -n "$ROOT" ] && return 0
-    if [ -x /system/xbin/nemesis ] && nemesis remount "$1" >/dev/null 2>&1; then return 0; fi
+    [ -n "$ROOT" ] && [ "$HMGAPI_TEST_REMOUNT" != 1 ] && return 0
+    # Like install.sh, bypass NEMESIS 1.17.1+ read-only LivePatch farms while
+    # writing; ordinary remount ro restores them. Older NEMESIS falls back.
+    if [ -x "$ROOT/system/xbin/nemesis" ]; then
+        if [ "$1" = rw ]; then
+            "$ROOT/system/xbin/nemesis" remount rw --bypass-livepatch >/dev/null 2>&1 && return 0
+        fi
+        "$ROOT/system/xbin/nemesis" remount "$1" >/dev/null 2>&1 && return 0
+    fi
+    [ -n "$ROOT" ] && return 1
     $ROOT/system/bin/hmgapid remount "$1" >/dev/null 2>&1 && return 0
     mount -o remount,"$1" /system >/dev/null 2>&1   # works in the DSP OTA's process (USB uninstall)
 }
@@ -99,7 +107,8 @@ if [ -n "$RESET" ]; then
     [ -f "$D/state/files.json" ] && log "mods' file changes went with the firmware update. Settings mods changed stay as they are: to put them back too, install HMG-API again, then uninstall it"
 elif [ -z "$ROOT" ] && [ -f "$D/state/files.json" ]; then
     /system/bin/hmgapid ping >/dev/null 2>&1 || /system/bin/hmgapid daemon >/dev/null 2>&1   # the engine runs through it
-    [ -f "$D/state/journal.json" ] && /system/bin/hmgapid engine recover
+    # an unfinished apply rolled back, and apps an apply left stopped started again
+    if [ -f "$D/state/journal.json" ] || [ -f "$D/state/held.txt" ]; then /system/bin/hmgapid engine recover; fi
     if ! r=$(/system/bin/hmgapid engine restore 2>&1); then
         echo "$r"
         fail "engine restore didn't finish, so HMG-API stays installed (mods' files must go back first). See the lines above."
@@ -136,6 +145,9 @@ if [ -f "$D/state/services.txt" ]; then
     log "mods' services stopped"
 fi
 # mods' network rules, routes and settings out (the keeper does it when stopped; again in case it couldn't)
+if [ -z "$ROOT" ] && [ -f "$D/state/wifi.sh" ]; then
+    sh "$D/state/wifi.sh" down >/dev/null 2>&1 && log "home Wi-Fi off, its routes out"
+fi
 if [ -z "$ROOT" ] && [ -f "$D/state/net.sh" ]; then
     sh "$D/state/net.sh" down >/dev/null 2>&1 && log "mods' network rules out"
 fi
@@ -144,8 +156,10 @@ fi
 : > "$D/hook/disable" 2>/dev/null
 
 # 4. /system back
-remount rw || fail "can't remount /system rw"
+# NEMESIS may take farms down before its underlying remount fails. fail()
+# must restore them even when no writable remount ultimately succeeds.
 REMOUNTED=1
+remount rw || fail "can't remount /system rw"
 if [ -n "$RESET" ]; then
     log "app_process: the new firmware's, left as it is"
 else
