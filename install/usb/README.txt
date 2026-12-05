@@ -21,6 +21,14 @@ Uninstall with the stick (route A): add an empty file named UNINSTALL to the
 HMGAPI folder (UNINSTALL-PURGE also deletes HMG-API's data: mods, settings,
 backups). Every change HMG-API or its mods made goes back to stock.
 
+If installation stopped partway, installing the fixed package again (route A
+or B) completes the installation and keeps HMG-API installed. To remove it
+instead, use a complete current USB package with HMGAPI/UNINSTALL. The stick carries its own uninstaller, so cleanup also works
+when the failed installation never saved one on the unit. Recovery stops if
+the required stock backup cannot be validated; check HMGAPI/install.log.
+When a newer release is installed, an older stick uses the on-unit uninstaller
+if it exists, so that release's file list and stock checks are retained.
+
 The result is written to HMGAPI/install.log on the stick.
 
 Take the stick out afterwards: with it in, the head unit can try to start
