@@ -2,12 +2,12 @@
 # Everything else: one Open-HMG maintainer.
 *                   @Open-HMG/maintainers
 
-# Root, signing, /system writes and CI: the maintainer.
-/.github/           @VysseCodes
-/core/hmgapid/      @VysseCodes
-/core/zygote/       @VysseCodes
-/core/loader/       @VysseCodes
-/install/           @VysseCodes
-/tools/lpatch/      @VysseCodes
-/SECURITY.md        @VysseCodes
-/CLAUDE.md          @VysseCodes
+# Root, signing, /system writes and CI: the core team.
+/.github/           @Open-HMG/core @Open-HMG/releasers
+/core/hmgapid/      @Open-HMG/core
+/core/zygote/       @Open-HMG/core
+/core/loader/       @Open-HMG/core
+/install/           @Open-HMG/core
+/tools/lpatch/      @Open-HMG/core
+/SECURITY.md        @Open-HMG/core
+/CLAUDE.md          @Open-HMG/core @Open-HMG/releasers
