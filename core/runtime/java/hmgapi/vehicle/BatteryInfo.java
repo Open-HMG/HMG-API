@@ -31,8 +31,10 @@ final class BatteryInfo {
     }
 
     static int packTempMin(int[] values) {
-        // Pack temperature remains usable while the energy and range fields are waking up.
+        // Pack temperature remains usable while the energy and range fields are waking up, except a
+        // 0 then: it can't be told from a placeholder, and a false 0 C would read as a cold pack.
         if (!hasData(values) || values[1] < -40 || values[1] > 60) return Integer.MIN_VALUE;
+        if (values[2] == 0xffff && values[1] == 0) return Integer.MIN_VALUE;
         return values[1];
     }
 

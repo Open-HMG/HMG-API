@@ -46,12 +46,13 @@ final class CarCallbacks {
     private boolean lightAsked;
 
     /**
-     * After QuickBoot STR suspend, clear the cached heating and battery readings
+     * After QuickBoot STR suspend, clear the cached heating, drive mode and battery readings
      * so they cannot carry over to the next drive.
      */
     synchronized void onWake() {
         wheelHeat = Integer.MIN_VALUE;
         defogger = Integer.MIN_VALUE;
+        driveMode = Integer.MIN_VALUE;   // the last drive's mode until the car pushes one
         lightAsked = false;
         battery.clear();
     }

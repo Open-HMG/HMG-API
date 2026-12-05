@@ -19,6 +19,8 @@ public final class BatteryInfoTest {
         check("range and temperature can read the same reply", info.fresh(2400) == warm);
         check("unknown usable energy preserves a valid pack temperature", BatteryInfo.packTempMin(warm) == 32);
         check("unknown usable energy suppresses wake-up range", BatteryInfo.rangeKm(warm) == -1);
+        int[] wakeZero = { 80, 0, 0xffff, 0, 0, 0, 0, 0 };
+        check("a wake-up packet's 0 C (maybe a placeholder) is no reading", BatteryInfo.packTempMin(wakeZero) == Integer.MIN_VALUE);
         check("cached reply is reused for 2 s", !info.beginRequest(4399));
         check("expired reply triggers a new request", info.fresh(4400) == null && info.beginRequest(4400));
 

@@ -540,7 +540,10 @@ public final class Hub {
         if ("aux.climate_power".equals(name)) return scaled(hev("framework.hev_flag.climate_power"), 0xfffe, 20);
         if ("aux.other_ecu_power".equals(name)) return scaled(hev("framework.hev_flag.other_ecu_power"), 0xfe, 10);
         if ("aux.battery_conditioning_power".equals(name)) return scaled(hev("framework.hev_flag.battery_comp_power"), 0xfe, 20);
-        if ("drive_mode".equals(name)) return callbacks.driveMode == Integer.MIN_VALUE ? null : String.valueOf(callbacks.driveMode);
+        if ("drive_mode".equals(name)) {
+            int m = callbacks.driveMode;
+            return m < 0 ? null : String.valueOf(m);   // not heard yet (MIN_VALUE), or the car's "unknown" (-1, outside READY)
+        }
         if ("odometer".equals(name)) {
             int tenths = hev("framework.hev_flag.odometer");
             return tenths < 0 ? null : dec(tenths / 10f);
