@@ -188,6 +188,7 @@ final class UsbUpdates {
                 pb.environment().put("ROOT", e.root);
                 pb.environment().put("CAPCHECK", "0");
             }
+            pb.environment().put("HMGAPI_SOURCE", "app");   // install.sh's progress screen: the owner restarts
             pb.redirectErrorStream(true);
             Process pr = pb.start();
             String text = new String(Engine.readAll(pr.getInputStream()), "UTF-8");
