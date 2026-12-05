@@ -29,7 +29,7 @@ Thanks for helping. Bug reports, Car Reports and ideas go in
 - Versions, release candidates and hotfixes (core and mods): [docs/releasing.md](docs/releasing.md).
   Don't change `HMGAPI_VERSION` or a mod's `"version"` in a feature PR: the release PR sets it.
 - The wiki lives in `wiki/`; changes there are published when merged.
-- Who reviews what (`.github/CODEOWNERS`): VysseCodes reviews root, signing, `/system`
+- Who reviews what (`.github/CODEOWNERS`): the core team (`@Open-HMG/core`) reviews root, signing, `/system`
   writes and CI (`.github/`, `core/hmgapid/`, `core/zygote/`, `core/loader/`,
   `install/`, `tools/lpatch/`, `SECURITY.md`, `CLAUDE.md`); everything else needs one
   of the Open-HMG maintainers.

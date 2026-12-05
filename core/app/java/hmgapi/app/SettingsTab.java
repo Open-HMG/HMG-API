@@ -210,8 +210,10 @@ final class SettingsTab {
     void projection() {
         Ui.text(page, "What mods change in Android Auto and CarPlay (set in each mod's settings). Changes take effect the "
                 + "next time the phone connects after a restart.", 16, false, Ui.GREY);
+        File state = new File("/data/hmgapi/public/state.json");
         try {
-            JSONObject p = new JSONObject(read(new File("/data/hmgapi/public/state.json"))).optJSONObject("projection");
+            // written at the first mod change or Apply: a fresh install has none yet, and no mod either
+            JSONObject p = state.exists() ? new JSONObject(read(state)).optJSONObject("projection") : null;
             if (p == null || p.length() == 0) {
                 Ui.text(page, "No mod changes phone projection.", 19, false, Ui.TEXT);
                 return;
