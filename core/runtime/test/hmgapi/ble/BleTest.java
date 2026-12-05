@@ -136,9 +136,16 @@ public final class BleTest {
         fakeStat.put(Integer.valueOf(5102), "5102 (helper) S 5100 5100 5100 0 -1 0 0 0 0 0 0 0 0 20 0 1 0 100 0 0");
         // Unprivileged attacker process 9001 in its own non-hmgapid session 9000
         fakeStat.put(Integer.valueOf(9001), "9001 (batt.fake) S 9000 9000 9000 0 -1 0 0 0 0 0 0 0 0 20 0 1 0 100 0 0");
+        // The services themselves: hmgapid starts each as its own session leader
+        fakeStat.put(Integer.valueOf(4200), "4200 (app_process) S 1 4200 4200 0 -1 0 0 0 0 0 0 0 0 20 0 1 0 100 0 0");
+        fakeStat.put(Integer.valueOf(5100), "5100 (sh) S 1 5100 5100 0 -1 0 0 0 0 0 0 0 0 20 0 1 0 100 0 0");
+        fakeStat.put(Integer.valueOf(6100), "6100 (sh) S 1 6100 6100 0 -1 0 0 0 0 0 0 0 0 20 0 1 0 100 0 0");
+        // A batt service at 4300 has exited and an app reused its pid before services.txt changed
+        fakeStat.put(Integer.valueOf(4300), "4300 (com.evil.reuse) S 120 120 0 0 -1 0 0 0 0 0 0 0 0 20 0 1 0 100 0 0");
 
         final String servicesTxt =
                 "4200 batt\n" +
+                "4300 batt\n" +
                 "5100 cam\n" +
                 "6100 offmod\n";
 
@@ -172,6 +179,8 @@ public final class BleTest {
                 BleAuth.authorize(0, 5102, null, st, env));
         check("auth: service of disabled mod refused", null,
                 BleAuth.authorize(0, 6100, null, st, env));
+        check("auth: an app that reused an exited service's pid is refused", null,
+                BleAuth.authorize(10099, 4300, new String[] { "com.evil.reuse" }, st, env));
         check("auth: standalone root allowed", "root",
                 BleAuth.authorize(0, 999, null, st, env));
         check("auth: adb shell allowed", "root",
