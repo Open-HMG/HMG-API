@@ -10,12 +10,31 @@ log() { echo "$1"; echo "$1" >> "$LOG" 2>/dev/null; }
 sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 
 # The gear from the car's own system service, with no map, hook or patched file (and no
-# HMG-API vehicle service): com.hkmc.micom.system's getGearPStatus, transaction 36, the same
-# in every stock framework checked (hmgapi.vehicle.Hub.gearP reads the same). Prints 1 in P,
-# 0 not in P, nothing when there's no reading (Android not up, the service not answering).
-# Toolbox's `service`; the reply is `Result: Parcel(00000000 00000001 '........')`.
+# HMG-API vehicle service): com.hkmc.micom.system's getGearPStatus, transaction 36. The number
+# comes from the build (ISystemService.Stub's TRANSACTION_getGearPStatus), so it's asked only on
+# a build checked from its stock files: GEAR_BUILDS, the md5s of /system/framework/automotive.odex
+# where it is 36: the builds in maps/ made from stock files (25). Any other
+# build gets no reading, which every caller treats as not in P: on an unknown build 36 could be
+# another method. hmgapi.vehicle.Hub.gearP reads the number from the framework itself.
+# Prints 1 in P, 0 not in P, nothing when there's no reading (an unchecked build, Android not up,
+# the service not answering). Toolbox's `service`; the reply is
+# `Result: Parcel(00000000 00000001 '........')`.
+if [ -z "${GEAR_BUILDS:-}" ]; then
+    GEAR_BUILDS="$GEAR_BUILDS 031c413cad00994e47abf7b0cb0a1b91 05a63aacb68fddd4f31f3ab737638c77 0991b7af01146bf54f3fcc8e1b73ca68"
+    GEAR_BUILDS="$GEAR_BUILDS 154d71db3bf9e7560758e323af6482a4 1eda44002b70be8bd693cbe9cb2d6742 2c432b9b9187b5e79937dbaa88ce0618"
+    GEAR_BUILDS="$GEAR_BUILDS 2e86536759f7f00c16ad111c69f6b41e 3062920642cde523a17b500740d109cb 3f6c3bf1258723cfa2a6dc75280f19fb"
+    GEAR_BUILDS="$GEAR_BUILDS 6547c9802fefc0b217bb83829f0ad2ad 6835278a0bf38a81aaf54c6b4387c9f8 6a8b149291a76de52a00656728f4017e"
+    GEAR_BUILDS="$GEAR_BUILDS 6ce5b26455a52f72de69ee0a7e82e861 7c99638e39c369c45fab9c485b103cf0 7e24fd9ed2b763e4437b387606f7ecc8"
+    GEAR_BUILDS="$GEAR_BUILDS 85f94dc6b9f7b331b8edcb0ec2183261 8be85094a396c2a62380e32974befd7f a0de8ed6a423c24af19565b184fd112e"
+    GEAR_BUILDS="$GEAR_BUILDS c08ee753b357b2b88c27972ddef895e1 c76b8209ef171739b177eb14e8df61dd da5c4d37f1b5509cc74af65245292a32"
+    GEAR_BUILDS="$GEAR_BUILDS e4228caf0c7296955647cfd161c31d31 efbfceed274a0b58d092e89aeaa8c66e fbde8503ded1f0575b9be2d866af9b29"
+    GEAR_BUILDS="$GEAR_BUILDS fd4b72063da9bbd799b4cbe14319468b"
+fi
 stock_gear_park() {
-    local r
+    local m r
+    m=$(sum "$ROOT/system/framework/automotive.odex")
+    [ -n "$m" ] || return 0
+    case "$GEAR_BUILDS" in *"$m"*) ;; *) return 0 ;; esac
     r=$(service call com.hkmc.micom.system 36 2>/dev/null) || return 0
     case "$r" in
         *"Parcel(00000000 00000001"*) echo 1 ;;
@@ -132,6 +151,55 @@ in_park() {
         case "$("$ROOT/system/bin/hmgapid" vehicle gear.park 2>/dev/null)" in *"gear.park 1"*) g=1 ;; esac
     fi
     [ "$g" = 1 ]
+}
+# Installer versions: the release forms emitted by HMG-API (x.y.z and
+# x.y.z-alpha.N/-beta.N/-rc.N). Unknown forms keep the on-unit uninstaller.
+# Build metadata does not change precedence. Bounded decimal fields also avoid
+# octal interpretation and overflow in the head unit's shell arithmetic/tests.
+uninstall_version_key() {
+    local v=${1%%+*} core pre stage=3 n=0 part key= oldifs=$IFS
+    core=${v%%-*}
+    case "$core" in ''|*[!0-9.]*|.*|*.|*..*) return 1 ;; esac
+    IFS=.; set -- $core; IFS=$oldifs
+    [ $# = 3 ] || return 1
+    for part in "$@"; do
+        [ ${#part} -le 9 ] || return 1
+        while [ "${part#0}" != "$part" ]; do part=${part#0}; done
+        key="$key${part:-0} "
+    done
+    case "$v" in
+        *-*)
+            pre=${v#*-}
+            case "$pre" in
+                alpha.*) stage=0; n=${pre#alpha.} ;;
+                beta.*) stage=1; n=${pre#beta.} ;;
+                rc.*) stage=2; n=${pre#rc.} ;;
+                *) return 1 ;;
+            esac
+            case "$n" in ''|*[!0-9]*|0?*) return 1 ;; esac
+            [ ${#n} -le 9 ] || return 1 ;;
+    esac
+    echo "$key$stage $n"
+}
+# payload_uninstaller_ok <payload dir> <installed.txt> <on-unit uninstall.sh>:
+# a missing on-unit script needs recovery regardless of the recorded version.
+# Otherwise only use a payload whose version is known to be at least as new.
+payload_uninstaller_ok() {
+    local k v rest pv a b x y
+    [ -f "$3" ] || return 0
+    [ -f "$2" ] || return 1
+    while read -r k v rest; do [ "$k" = version ] && break; done < "$2"
+    [ "$k" = version ] && [ -n "$v" ] || return 1
+    pv=$(cat "$1/VERSION" 2>/dev/null)
+    a=$(uninstall_version_key "$pv") || return 1
+    b=$(uninstall_version_key "$v") || return 1
+    while :; do
+        x=${a%% *}; y=${b%% *}
+        [ "$x" -gt "$y" ] && return 0
+        [ "$x" -lt "$y" ] && return 1
+        [ "$a" != "${a#* }" ] || return 0
+        a=${a#* }; b=${b#* }
+    done
 }
 
 # The boot hook: `hmgapid boot`, which returns at once (the boot script goes straight on

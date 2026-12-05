@@ -531,6 +531,24 @@ public final class Hub {
             if ("outside_temp_f".equals(name)) return dec(f10 / 10f);
             return dec(c10 != Integer.MIN_VALUE ? c10 / 10f : (f10 / 10f - 32f) * 5f / 9f);
         }
+        if ("hv.energy".equals(name)) return scaled(hev("framework.hev_flag.energy_map"), 0xfffe, 2);
+        if ("hv.capacity_nominal".equals(name)) return scaled(hev("framework.hev_flag.energy_capacity"), 0xfffe, 2);
+        if ("range".equals(name)) {
+            int km = callbacks.rangeKm(500);
+            return km < 0 ? null : String.valueOf(km);
+        }
+        if ("charge.target_ac".equals(name) || "charge.target_dc".equals(name)) {
+            int half = hev("charge.target_ac".equals(name) ? "framework.hev_flag.target_soc_ac" : "framework.hev_flag.target_soc_dc");
+            return half < 0 || half > 200 ? null : dec(half / 2f);
+        }
+        if ("charge.minutes_dc".equals(name)) return scaled(hev("framework.hev_flag.dc_minutes"), 0xfffe, 1);
+        if ("aux.climate_power".equals(name)) return scaled(hev("framework.hev_flag.climate_power"), 0xfffe, 20);
+        if ("aux.other_ecu_power".equals(name)) return scaled(hev("framework.hev_flag.other_ecu_power"), 0xfe, 10);
+        if ("aux.battery_conditioning_power".equals(name)) return scaled(hev("framework.hev_flag.battery_comp_power"), 0xfe, 20);
+        if ("drive_mode".equals(name)) {
+            int m = callbacks.driveMode;
+            return m < 0 ? null : String.valueOf(m);   // not heard yet (MIN_VALUE), or the car's "unknown" (-1, outside READY)
+        }
         if ("odometer".equals(name)) {
             int tenths = hev("framework.hev_flag.odometer");
             return tenths < 0 ? null : dec(tenths / 10f);
@@ -539,6 +557,7 @@ public final class Hub {
     }
 
     static int hev(String flag) throws Exception {
+        if (!Points.has(flag)) return -1;   // not in this car's map yet: "-", without a failed call
         int f = (Integer) Points.get(null, flag, null);
         int v = num(call(service("framework.car_services.hev", "framework.hev_service_stub.as_interface", null), "framework.hev_service.hev_status", f));
         return v == 0xffff ? -1 : v;   // the car's "invalid"
@@ -550,39 +569,57 @@ public final class Hub {
     }
 
     /**
-     * The gear: 1 in P, 0 not, -1 no reading. Through the map's point when the map has it, else
-     * straight from the stock service, which needs no map, hook or patched file:
-     * com.hkmc.micom.system (com.hkmc.Service.SYSTEM_SERVICE), ISystemService.getGearPStatus,
-     * transaction 36 (0x24) and the same in every stock framework checked (21 builds, 260206 to
-     * 260903, Kia and Hyundai, US, CA, KOR); its implementation returns a field, with no permission
-     * check. lib.sh stock_gear_park reads the same for the installer and boot scripts.
+     * The gear: 1 in P, 0 not, -1 no reading (Gear has the rules). Through the map's point when the
+     * map has it, else straight from the stock service, which needs no map, hook or patched file:
+     * com.hkmc.micom.system (com.hkmc.Service.SYSTEM_SERVICE), ISystemService.getGearPStatus. Its
+     * transaction number is read from the car's own framework (36 in every stock tree we have,
+     * 2026 builds of Kia, Hyundai and Genesis); its implementation returns a field, with no
+     * permission check. lib.sh stock_gear_park reads the same for the installer and boot scripts.
      */
     static int gearP() {
+        boolean mapHas;
         try {
-            if (Points.ready() && Points.has("framework.system_service.gear_p_status")) {
-                int g = num(call(system(), "framework.system_service.gear_p_status"));
-                if (g >= 0) return g == 1 ? 1 : 0;
-            }
+            mapHas = Points.ready() && Points.has("framework.system_service.gear_p_status");
         } catch (Throwable t) {
-            // the stock service below
+            mapHas = false;
         }
-        return stockGearP();
+        return Gear.pick(mapHas, new Gear.Source() {
+            public int read() throws Exception {
+                return num(call(system(), "framework.system_service.gear_p_status"));
+            }
+        }, new Gear.Source() {
+            public int read() {
+                return stockGearP();
+            }
+        });
     }
 
-    static final String SYSTEM_SERVICE = "com.hkmc.micom.system", SYSTEM_IFACE = "com.hkmc.micom.ISystemService";
-    static final int GEAR_P_STATUS = 36;   // TRANSACTION_getGearPStatus
+    static final String SYSTEM_SERVICE = "com.hkmc.micom.system";
+    /** the transaction and the interface name, from the framework once (0: not looked yet) */
+    private static volatile int gearCode;
+    private static volatile String gearIface;
 
+    /** the raw getGearPStatus answer, or -1 (no such transaction on this build, no service, an error) */
     static int stockGearP() {
+        if (gearCode == 0) {
+            ClassLoader l = Hub.class.getClassLoader();
+            String iface = Gear.descriptor(Gear.STUB, l);
+            int code = iface == null ? -1 : Gear.transaction(Gear.STUB, l);
+            gearIface = iface;
+            gearCode = code;
+            if (code < 0) System.out.println("vehicle: no " + Gear.FIELD + " in this framework: no gear reading without a map");
+        }
+        if (gearCode < 0) return -1;
         Parcel data = null, reply = null;
         try {
             IBinder b = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, SYSTEM_SERVICE);
             if (b == null) return -1;
             data = Parcel.obtain();
             reply = Parcel.obtain();
-            data.writeInterfaceToken(SYSTEM_IFACE);
-            if (!b.transact(GEAR_P_STATUS, data, reply, 0)) return -1;
+            data.writeInterfaceToken(gearIface);
+            if (!b.transact(gearCode, data, reply, 0)) return -1;
             reply.readException();
-            return reply.readInt() == 1 ? 1 : 0;
+            return reply.readInt();
         } catch (Throwable t) {
             return -1;
         } finally {
@@ -888,6 +925,11 @@ public final class Hub {
     static String raw(Object o) {
         if (o instanceof Byte) return String.valueOf(((Byte) o).intValue() & 0xff);
         return o instanceof Number ? String.valueOf(((Number) o).intValue()) : null;
+    }
+
+    /** raw (0..max) times scale; null for anything else (the car's "invalid") */
+    static String scaled(int raw, int max, int scale) {
+        return raw < 0 || raw > max ? null : String.valueOf(raw * scale);
     }
 
     static String bool(boolean b) {

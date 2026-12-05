@@ -108,14 +108,23 @@ echo 999999 > "$D/state/hook-check.pid"
 HC > /dev/null
 check "hook-check: a stale lock (after a restart) doesn't stop it" "1" "$(grep -c 'HMGAPI_HOOK begin' "$T/system/etc/install-recovery.sh")"
 
-# stock_gear_park (lib.sh): the gear from the car's system service, no map needed
-mkdir -p "$T/gb"
-GP() { printf '#!/bin/sh\necho "$*" > %s/gb/args\n%s\n' "$T" "$1" > "$T/gb/service"; chmod +x "$T/gb/service"; env PATH="$T/gb:$PATH" $SH -c ". $PWD/lib.sh; stock_gear_park"; }
+# stock_gear_park (lib.sh): the gear from the car's system service, no map needed, only on a
+# build whose automotive.odex is on GEAR_BUILDS (transaction 36 checked from its stock files)
+mkdir -p "$T/gb" "$T/system/framework"
+echo "a checked build's framework" > "$T/system/framework/automotive.odex"
+GOOD=$(md5sum < "$T/system/framework/automotive.odex" | cut -c1-32)
+GP() { rm -f "$T/gb/args"; printf '#!/bin/sh\necho "$*" > %s/gb/args\n%s\n' "$T" "$1" > "$T/gb/service"; chmod +x "$T/gb/service"
+    env ROOT="$T" GEAR_BUILDS="${2-x $GOOD y}" PATH="$T/gb:$T/bin:$PATH" $SH -c ". $PWD/lib.sh; stock_gear_park"; }
 check "stock_gear_park: in P" "1" "$(GP "echo \"Result: Parcel(00000000 00000001   '........')\"")"
 check "... asks com.hkmc.micom.system for transaction 36" "call com.hkmc.micom.system 36" "$(cat "$T/gb/args")"
 check "stock_gear_park: not in P" "0" "$(GP "echo \"Result: Parcel(00000000 00000000   '........')\"")"
 check "stock_gear_park: the service not there: no reading" "" "$(GP "echo \"Result: Parcel(fffffffe ffffffb6 '........')\"")"
 check "stock_gear_park: service fails: no reading" "" "$(GP "exit 1")"
+check "stock_gear_park: a build not checked: no reading" "" "$(GP "echo \"Result: Parcel(00000000 00000001   '........')\"" "0123456789abcdef0123456789abcdef")"
+check "... and the service isn't called at all (36 could be another method there)" "no" "$([ -f "$T/gb/args" ] && echo yes || echo no)"
+rm "$T/system/framework/automotive.odex"
+check "stock_gear_park: no framework file: no reading, no call" "|no" "$(GP "echo \"Result: Parcel(00000000 00000001   '........')\"")|$([ -f "$T/gb/args" ] && echo yes || echo no)"
+check "the shipped list holds the US EV6 260903 build (from its map)" "1" "$(. ./lib.sh; echo "$GEAR_BUILDS" | grep -c fd4b72063da9bbd799b4cbe14319468b)"
 rm -rf "$T/gb"
 
 # progress (lib.sh): the file the HMG-API app's progress screen reads, and when the screen is started
@@ -198,4 +207,43 @@ env ROOT="$T" PATH="$T/fakebin:$PATH" $SH "$PWD/boot.sh" > /dev/null 2>&1
 n=0; until grep -q release-held "$T/hmgapid.calls" 2>/dev/null || [ $n -ge 50 ]; do sleep 0.1; n=$((n + 1)); done
 check "boot: apps left held: engine release-held once Android is up (no recover without a journal)" "engine release-held|" "$(calls)"
 rm -f "$D/state/held.txt"
+# Recovery media may replace the on-unit uninstaller only at equal/newer
+# precedence. An unknown recorded or payload version keeps the on-unit script.
+mkdir -p "$T/payload"
+: > "$T/on-unit-uninstall.sh"
+while read pv iv expected; do
+    echo "$pv" > "$T/payload/VERSION"
+    echo "version $iv" > "$T/installed.txt"
+    got=no
+    if L payload_uninstaller_ok "$T/payload" "$T/installed.txt" "$T/on-unit-uninstall.sh"; then got=yes; fi
+    check "payload $pv vs installed $iv: use payload" "$expected" "$got"
+done <<'VERSIONS'
+1.1.0 1.1.0 yes
+1.1.0 1.1.1 no
+1.1.1 1.1.0 yes
+1.1.0 2.0.0 no
+2.0.0 1.9.9 yes
+1.10.0 1.9.0 yes
+1.1.10 1.1.9 yes
+1.1.0 1.1.0-rc.10 yes
+1.1.0-rc.10 1.1.0 no
+1.1.0-rc.9 1.1.0-rc.10 no
+1.1.0-rc.10 1.1.0-rc.9 yes
+1.1.0-beta.2 1.1.0-alpha.99 yes
+1.1.0-beta.2 1.1.0-rc.1 no
+1.1.0+build.1 1.1.0+build.2 yes
+1.1.0-test.1 1.1.0 no
+1.1.0 1.1.0-test.1 no
+1.1.0-rc.01 1.1.0-rc.1 no
+9999999999.0.0 1.1.0 no
+1.1 1.1.0 no
+VERSIONS
+rm "$T/payload/VERSION"
+got=no
+if L payload_uninstaller_ok "$T/payload" "$T/installed.txt" "$T/on-unit-uninstall.sh"; then got=yes; fi
+check "missing payload version: keep on-unit uninstaller" no "$got"
+rm "$T/on-unit-uninstall.sh"
+got=no
+if L payload_uninstaller_ok "$T/payload" "$T/installed.txt" "$T/on-unit-uninstall.sh"; then got=yes; fi
+check "missing on-unit uninstaller: allow recovery without version comparison" yes "$got"
 exit $fail
