@@ -23,6 +23,16 @@
   changes phone projection, as it does with mods that don't. The USB folder announcer skips
   a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
   260903) right after a USB install; the fix is tested off-car only (not compiled here).
+- **The gear reading works on cars without a map.** HMG-API read "in P" through the hook map,
+  so a car with no map had no gear reading. The reading now falls back to the car's own system
+  service (`com.hkmc.micom.system`, `getGearPStatus`), which needs no map, hook or patched file.
+  The vehicle service (`hmgapid vehicle gear.park`) takes the transaction number from the car's
+  own framework (`ISystemService.Stub.TRANSACTION_getGearPStatus`), so on a build without it
+  there is no reading and no other call is made. `lib.sh`'s `stock_gear_park` gives the reading
+  to the installer and boot scripts even when the vehicle service isn't running, only on builds
+  whose `automotive.odex` md5 is on its list: the 25 builds whose maps come from stock files,
+  each checked to have 36 there. No reading counts as "not in P" everywhere.
+
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
 - **New hook point `dipo.service.reset_usb`** (with its class, `dipo.service`): DipoService's
