@@ -152,6 +152,21 @@ public final class HookPlanTest {
         loaded.put("r2", r2);
         p = HookPlan.late(loaded, "r1", r1, on, KNOWN, null);
         check("live: a second replace hook on a point isn't loaded, even first in load order", has(why(p, "r1"), "both replace framework.context_impl.start_service"), why(p, "r1"));
+
+        // two home Wi-Fi provider mods: the second is refused as a conflict
+        Map<String, Object> w1 = Json.object("{\"id\": \"w1\", \"version\": \"1.0.0\", \"wifi\": {\"provider\": true}}");
+        Map<String, Object> w2 = Json.object("{\"id\": \"w2\", \"version\": \"1.0.0\", \"wifi\": {\"provider\": true}}");
+        Map<String, Map<String, Object>> wm = new LinkedHashMap<String, Map<String, Object>>();
+        wm.put("w1", w1);
+        wm.put("w2", w2);
+        p = HookPlan.of(wm, KNOWN, null);
+        check("boot: first home Wi-Fi provider loads", why(p, "w1") == null, why(p, "w1"));
+        check("boot: second home Wi-Fi provider is refused as a conflict",
+                has(why(p, "w2"), "both provide home Wi-Fi") && "conflict".equals(HookPlan.state(why(p, "w2"))), why(p, "w2"));
+        loaded.clear();
+        loaded.put("w2", w2);
+        p = HookPlan.late(loaded, "w1", w1, on, KNOWN, null);
+        check("live: a second home Wi-Fi provider isn't loaded", has(why(p, "w1"), "both provide home Wi-Fi"), why(p, "w1"));
         System.exit(fail);
     }
 }

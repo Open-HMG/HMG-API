@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A mod can provide home Wi-Fi (`"wifi": {"provider": true}`).** While one is enabled (at most
+  one; a second is refused as a conflict), HMG-API's built-in home Wi-Fi keeper yields so the mod
+  can manage parked keep-awake and client/AP switching itself, while `net.sh` still sets up group
+  2951, mark `0x2951`, table 95 and the mobile-data block for every `"wifi": {"home": true}`
+  consumer mod, and `state/wifi.sh` exposes `route-up`, `route-down` and `status` for the
+  provider's root service (keeping the projection AP boot keeper working alongside it).
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
   memory for up to ~30 s; the wrapper then goes over `app_process` (or `.real`), which reaches

@@ -419,7 +419,12 @@ final class ModRuntime {
     static void publish(Engine e, Map<String, Map<String, Object>> json, Set<String> on) throws Exception {
         StringBuilder apps = new StringBuilder(), svcs = new StringBuilder(), usb = new StringBuilder(), veh = new StringBuilder(), cmd = new StringBuilder(), evs = new StringBuilder();
         Map<String, String> owner = new LinkedHashMap<String, String>();
+        String wifiProv = HomeWifi.provider(json, on);
         for (String id : on) {
+            if (HomeWifi.asksProvider(json.get(id)) && !id.equals(wifiProv)) {
+                e.out.add("conflict: " + id + " and " + wifiProv + " both provide home Wi-Fi; " + wifiProv + " has it; turn one of them off");
+                continue;
+            }
             File dir = new File(e.data, "mods/" + id);
             Decl d = of(id, json.get(id), dir);
             for (String err : d.errors) e.out.add("left out: " + err);
@@ -441,7 +446,7 @@ final class ModRuntime {
             for (Event x : d.events) evs.append(id).append(' ').append(x.event).append(' ').append(x.service == null ? "-" : x.service.name).append('\n');
         }
         boolean watch = new File(e.stateDir, "micom-watch.txt").isFile();   // the owner's MICOM recorder (hmgapid micom-watch)
-        if (veh.length() > 0 || cmd.length() > 0 || evs.length() > 0 || watch || HomeWifi.on(e)) svcs.append(VEHICLE_SERVICE).append('\n');   // home Wi-Fi reads parked and power
+        if (veh.length() > 0 || cmd.length() > 0 || evs.length() > 0 || watch || (HomeWifi.on(e) && wifiProv == null)) svcs.append(VEHICLE_SERVICE).append('\n');   // home Wi-Fi reads parked and power
         svcs.append(LOG_SERVICE).append('\n');
         e.stateDir.mkdirs();
         String net = Network.publish(e, json, on);   // the network keeper, while a mod has network asks (or some are still in)
