@@ -586,6 +586,102 @@ eng publish-state
 check "no asks: no keeper" "" "$(grep 'hmgapi wifi ' "$D/state/services.txt" || true)"
 check "... its asks file empty" "" "$(cat "$D/state/wifi.txt")"
 
+# ---- a mod providing home Wi-Fi ("wifi": {"provider": true})
+rm -f "$D/settings/hmgapi.json"
+mkdir -p "$R/system/onebin/cvev_us" "$R/system/etc/permissions" "$D/mods/hw"
+printf 'ro.build.product=CVEV.USA.0000.V015\n' > "$R/system/build.prop"
+printf '%s\n' "-/system/etc/permissions/android.hardware.wifi.xml" > "$R/system/onebin/cvev_us/featurexml.cfg"
+printf '#!/system/bin/sh\n:\n' > "$D/mods/hw/keep.sh"
+cat > "$D/mods/hw/mod.json" <<'J'
+{"id": "hw", "version": "1.0.0", "wifi": {"provider": true},
+ "services": [{"name": "keep", "script": "keep.sh", "user": "root", "start": "android"}]}
+J
+eng publish-state
+check "provider: publish runs with HMG-API's switch off" 0 $rc
+check "provider: cell, dl and hw get home Wi-Fi routing, quiet stays blocked" "home cell
+home dl
+home hw
+block quiet
+homewifi on" "$(cat "$D/state/mods-net.txt")"
+check "provider: cell, dl, hw get 2951, quiet 2950" "cell 2951
+dl 2951
+hw 2951
+quiet 2950" "$(cat "$D/state/service-gids.txt")"
+check "provider: wifi.txt names the provider" "provider hw" "$(cat "$D/state/wifi.txt")"
+check "provider: no boot keeper when no mod asks for projection" "" "$(grep '^hmgapi wifi ' "$D/state/services.txt" || true)"
+check "provider: no core vehicle service unless a mod reads it" "" "$(grep '^hmgapi vehicle ' "$D/state/services.txt" || true)"
+check "provider: wifi.sh still written and uses only unit commands" "ok    $D/state/wifi.sh" \
+    "$(java -cp "$CP" hmgapi.engine.ScriptCheck core/runtime/unit-commands.txt "$D/state/wifi.sh" 2>&1 || true)"
+HMGAPI_ONEBIN=cvev_us eng plan
+check "provider: plan succeeds" 0 $rc
+has "provider: plan names the provider" "home Wi-Fi  provided by hw" "$out"
+has "provider: client feature comes with provider" "android.hardware.wifi.xml [hw]" "$out"
+has "provider: consumer mod gets home Wi-Fi" "network  home Wi-Fi only (no cellular) [dl]" "$out"
+
+# owner's switch also on: core's keeper yields cleanly to the provider mod
+mkdir -p "$D/settings/allow"; : > "$D/settings/allow/home_wifi"
+eng publish-state
+check "provider + owner switch: provider still owns wifi.txt" "provider hw" "$(cat "$D/state/wifi.txt")"
+check "provider + owner switch: core's keeper stays idle without projection" "" "$(grep '^hmgapi wifi ' "$D/state/services.txt" || true)"
+HMGAPI_ONEBIN=cvev_us eng plan
+check "provider + owner switch: plan merges client feature without conflict" 0 $rc
+has "provider + owner switch: plan says core yields" "home Wi-Fi  provided by hw (HMG-API's built-in keeper yields while hw is on)" "$out"
+rm -f "$D/settings/allow/home_wifi"
+
+# a second provider mod: refused by plan, and its services left out by publish-state
+mkdir -p "$D/mods/hw2"
+printf '#!/system/bin/sh\n:\n' > "$D/mods/hw2/keep.sh"
+cat > "$D/mods/hw2/mod.json" <<'J'
+{"id": "hw2", "version": "1.0.0", "wifi": {"provider": true},
+ "services": [{"name": "keep", "script": "keep.sh", "user": "root", "start": "android"}]}
+J
+HMGAPI_ONEBIN=cvev_us eng plan
+check "two providers: plan refuses" 3 $rc
+has "two providers: conflict named" 'conflict: hw and hw2 both provide home Wi-Fi ("wifi": {"provider": true}); turn one of them off' "$out"
+eng publish-state
+has "two providers: publish notes winner" "conflict: hw2 and hw both provide home Wi-Fi; hw has it; turn one of them off" "$out"
+has "two providers: winner's service runs" "hw keep " "$(cat "$D/state/services.txt")"
+hasnt "two providers: second provider's service left out" "hw2 keep " "$(cat "$D/state/services.txt")"
+rm -rf "$D/mods/hw2"
+
+# provider + projection AP + route-up / route-down / status helpers
+mkdir -p "$D/mods/aa"
+echo '{"id": "aa", "version": "1.0.0", "wifi": {"projection": true}}' > "$D/mods/aa/mod.json"
+eng publish-state
+check "provider + projection: both in wifi.txt" "provider hw
+projection aa" "$(cat "$D/state/wifi.txt")"
+has "provider + projection: keeper runs at boot for projection AP" "hmgapi wifi root boot yes script /data/hmgapi/state/wifi.sh" "$(cat "$D/state/services.txt")"
+cp "$D/state/wifi.txt" "$X/data/hmgapi/state/wifi.txt"
+sed -e 's/^while :; do$/for _k in $(seq 1 ${KEEPS:-1}); do keep; done; exit 0/' "$D/state/wifi.sh" > "$D/state/wifi.sh.n"
+echo boot-8 > "$X/proc/sys/kernel/random/boot_id"
+rm -f "$F/fw/ap" "$X/data/hmgapi/wifi/mode"
+: > "$F/fw/wifisvc"
+verb status up -58 5180
+check "provider status helper writes state" up "$(state)"
+wk >/dev/null
+check "provider up: projection keeper leaves radio alone" no "$([ -f "$F/fw/ap" ] && echo yes || echo no)"
+check "provider up: projection keeper never overwrites provider's wifi.json" up "$(state)"
+has "provider up: join waits for car on" "add networks while the car is on" "$(HMGAPI_WIFI_PSK=another-key verb join Other || true)"
+check "provider: manual now says managed by hw" "home Wi-Fi is managed by hw" "$(verb now 10 || true)"
+check "provider: manual back says managed by hw" "home Wi-Fi is managed by hw" "$(verb back || true)"
+FW=$F/fw PATH=$F/bin:$PATH ip route replace default via 10.4.0.1 dev wlan0
+FW=$F/fw PATH=$F/bin:$PATH ip route replace 10.4.0.0/16 dev wlan0 proto kernel
+printf 10.10.10.100 > "$F/fw/props/dhcp.wlan0.dns1"
+verb route-up >/dev/null
+has "provider route-up: default route in table 95" "default via 10.4.0.1 dev wlan0" "$(FW=$F/fw PATH=$F/bin:$PATH ip route show table 95)"
+check "provider route-up: lease written for HMG-API's own HTTPS" "10.4.0.1 10.10.10.100" "$(cat "$X/data/hmgapi/wifi/lease")"
+check "provider route-up: route_localnet guarded and on" 1 "$(cat "$X/proc/sys/net/ipv4/conf/wlan0/route_localnet")"
+verb route-down >/dev/null
+check "provider route-down: lease removed" no "$([ -f "$X/data/hmgapi/wifi/lease" ] && echo yes || echo no)"
+check "provider route-down: table 95 back to unreachable default" "unreachable default" "$(FW=$F/fw PATH=$F/bin:$PATH ip route show table 95)"
+verb status waiting
+log=$(wk)
+has "provider waiting: projection AP comes up at boot for aa" "projection AP: up in mode 2 (requested by aa)" "$log"
+check "provider waiting: projection keeper still leaves wifi.json to hw" waiting "$(state)"
+brc=0; verb status bogus >/dev/null 2>&1 || brc=$?
+check "provider: invalid status token rejected" 2 "$brc"
+rm -rf "$D/mods/aa" "$D/mods/hw" "$R/system"
+
 done=1
 [ $fail = 0 ] && echo "all home Wi-Fi checks passed"
 exit $fail
