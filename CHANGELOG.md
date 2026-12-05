@@ -22,6 +22,15 @@
   changes phone projection, as it does with mods that don't. The USB folder announcer skips
   a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
   260903) right after a USB install; the fix is tested off-car only (not compiled here).
+- **After NEMESIS is removed, HMG-API checks itself.** On a unit that had both, the first start
+  after NEMESIS is gone (the owner's Wipe NEMESIS in NEMESIS Manager) runs `after-nemesis.sh`, after
+  `hook-check.sh` has put the boot line back. It checks `app_process` (HMG-API's wrapper with a
+  known stock binary behind it), the boot line in both boot scripts, HMG-API's `/system` files
+  against its install record, and that the hooks are on. It names what NEMESIS left: a LivePatch
+  script still at `app_process` is a problem; `/data/nemesis`, NEMESIS's boot lines (which do
+  nothing without it) and SELinux now Enforcing are notes. HMG-API never removes or changes any of
+  NEMESIS's files. The app shows a pill with the result; an all-clear can be hidden, and problems
+  are checked again at every start until they're gone. Off-car tested only.
 - **HMG-API no longer installs through NEMESIS.** No NEMESIS downloads in a release
   (`hmgapi-<v>-nemesis.zip`, `-nemesis-package.zip`, mods' NEMESIS packages), no NEMESIS package
   of HMG-API or of a mod, and the engine never lists HMG-API or its mods in NEMESIS. The mod SDK

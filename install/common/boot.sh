@@ -26,7 +26,9 @@ echo "$(date) boot"
 # here: through `hmgapid sh` they'd hold its output pipe (mksh's saved fds), and this with it.
 if [ -s $D/state/binds.txt ]; then $H binds > $D/binds.log 2>&1 & fi
 if [ -f $D/public/HmgApi.apk ]; then sh $D/app-pending.sh </dev/null >/dev/null 2>&1 & fi
-if [ -f $D/hook-check.sh ]; then sh $D/hook-check.sh </dev/null >/dev/null 2>&1 & fi
+# then, after NEMESIS was removed, HMG-API checks its own state once (after-nemesis.sh), with the
+# boot line already back
+if [ -f $D/hook-check.sh ]; then (sh $D/hook-check.sh; [ ! -f $D/after-nemesis.sh ] || sh $D/after-nemesis.sh) </dev/null >/dev/null 2>&1 & fi
 if [ -x $ROOT/system/xbin/nemesis ]; then (sleep 120; $H engine nemesis-sync) </dev/null >$D/nemesis-sync.log 2>&1 & fi
 # the points HMG-API's map lacks only because it's older than them, mapped and checked on this
 # car (state/local-map.json): only when the map, the catalogue or the stock files changed since,
