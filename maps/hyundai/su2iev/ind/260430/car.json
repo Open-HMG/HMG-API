@@ -130,6 +130,74 @@
       "ret": "boolean",
       "static": true,
       "sig": "c65792efa099ac9e"
+    },
+    "framework.hscan_service.driver_belt": {
+      "method": "getDrvStBltSwSta",
+      "params": [],
+      "ret": "int",
+      "static": false
+    },
+    "framework.hscan_service.passenger_belt": {
+      "method": "getAsstStBltSwSta",
+      "params": [],
+      "ret": "int",
+      "static": false
+    },
+    "framework.bcm_service.ignition": {
+      "method": "getIGNStatus",
+      "params": [],
+      "ret": "boolean",
+      "static": false
+    },
+    "framework.datc_status.operation": {
+      "method": "getOperationStatus",
+      "params": [],
+      "ret": "int",
+      "static": false
+    },
+    "framework.datc_status.sync": {
+      "method": "getSyncDisp",
+      "params": [],
+      "ret": "int",
+      "static": false
+    },
+    "framework.datc_status.driver_only": {
+      "method": "getDriverOnly",
+      "params": [],
+      "ret": "int",
+      "static": false
+    },
+    "framework.datc_status.driver_temp_c": {
+      "method": "getDrTempC",
+      "params": [],
+      "ret": "float",
+      "static": false
+    },
+    "framework.datc_status.passenger_temp_c": {
+      "method": "getPsTempC",
+      "params": [],
+      "ret": "float",
+      "static": false
+    },
+    "framework.datc_listener_stub.temperature": {
+      "field": "TRANSACTION_onTemperatureInformation",
+      "type": "int",
+      "static": true
+    },
+    "framework.hev_flag.e_compressor_power": {
+      "field": "PWR_E_COMPRESSOR",
+      "type": "int",
+      "static": true
+    },
+    "framework.hev_flag.added_dist_datc_off": {
+      "field": "ADDED_DIST_DATC_OFF",
+      "type": "int",
+      "static": true
+    },
+    "framework.hev_flag.display_dte_off": {
+      "field": "DISPLAY_DTE_OFF",
+      "type": "int",
+      "static": true
     }
   },
   "missing": {

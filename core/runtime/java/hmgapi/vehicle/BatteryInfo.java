@@ -43,6 +43,31 @@ final class BatteryInfo {
         return values[6];
     }
 
+    /** Wh per HEV BMS_EVENERGYCAPA unit: 2 (E-GMP: 38700 on a 77.4 kWh Ioniq 5); 1 on the Creta Electric (51400 on its 51.4 kWh pack). */
+    static int capacityWhPerUnit(String model) {
+        return model.startsWith("SU2IEV") ? 1 : 2;
+    }
+
+    /**
+     * A car whose cluster battery info never carries the range (the Creta Electric: its range,
+     * energy and SOC bytes are always 0xff), and whose EV app reads it from HEV
+     * ADDED_DIST_DATC_OFF instead.
+     */
+    static boolean rangeFromHev(String model) {
+        return model.startsWith("SU2IEV");
+    }
+
+    /**
+     * The range in HEV ADDED_DIST_DATC_OFF (bits 8-23, km; bits 0-7 are what turning the climate
+     * off would add, as the EV app's dte_tot), -1 if unknown: not read, 0, over 1000, or hidden
+     * (DISPLAY_DTE_OFF 1).
+     */
+    static int hevRangeKm(int added, int dteOff) {
+        if (added <= 0 || dteOff == 1) return -1;
+        int km = (added >> 8) & 0xffff;
+        return km > 0 && km <= 1000 ? km : -1;
+    }
+
     private static boolean hasData(int[] values) {
         if (values == null || values.length != 8) return false;
         // The cluster can send an all-zero packet before the BMS has reported after startup.
