@@ -59,6 +59,13 @@ case $1 in
     uninstall)
         hook scripts/preuninstall.sh "$A/$2" || { rc=$?; echo "preuninstall failed: package stays"; exit 5; }
         rm -rf "$A/$2"; grep -v "^$2\$" $ROOT/packages.db > $ROOT/packages.db.n; mv $ROOT/packages.db.n $ROOT/packages.db ;;
+    wipe)   # every package's preuninstall, in install order, then NEMESIS itself goes ($2: "job" sets NEMESIS_JOB as 1.17 does)
+        [ "$2" = job ] && { NEMESIS_JOB=wipe; export NEMESIS_JOB; }
+        while read id; do
+            hook scripts/preuninstall.sh "$A/$id" || { echo "wipe blocked $id"; exit 3; }
+            rm -rf "$A/$id"
+        done < $ROOT/packages.db
+        : > $ROOT/packages.db; echo "ok wiped" ;;
 esac
 EOF
 chmod 755 $T/nemesis
@@ -225,6 +232,23 @@ if [ -f /proc/self/cmdline ]; then
 else
     echo "skip  uninstall with a stale stage (no /proc here)"
 fi
+
+# NEMESIS's wipe ("Wipe NEMESIS"): NEMESIS goes, the mod stays in HMG-API with its files. 1.17 marks
+# the wipe's hooks with NEMESIS_JOB=wipe; the wipe's own command line says so too
+# the command line only is read from /proc (the hook's caller): not on macOS
+hows=job; [ -f /proc/self/cmdline ] && hows="job cmdline"
+for how in $hows; do
+    nem install $P
+    nem wipe $( [ $how = job ] && echo job )
+    check "NEMESIS wipe ($how): the wipe goes through" 0 $rc
+    has "... the hook says the mod stays" "NEMESIS wipe: demo stays installed in HMG-API" "$out"
+    check "... still in HMG-API" "demo " "$(mods)"
+    check "... its change still in /system" "yes" "$([ "$(tree)" != "$STOCK" ] && echo yes || echo no)"
+    check "... only the listing gone" "" "$(ls $R/data/nemesis/apps)"
+    (env HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015.012.260507 java -cp $CP hmgapi.engine.Engine remove demo
+     env HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015.012.260507 java -cp $CP hmgapi.engine.Engine apply) > /dev/null
+done
+[ -f /proc/self/cmdline ] || echo "skip  NEMESIS wipe by its command line only (no /proc here)"
 
 # removed in the HMG-API app first: the package uninstalls without touching anything
 nem install $P
