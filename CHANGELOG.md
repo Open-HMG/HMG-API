@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A base state for every car (#528).** On every head unit with Wi-Fi, HMG-API now turns on
+  the Wi-Fi hotspot feature (without it the unit never powers its Wi-Fi chip: Korean builds and
+  the older generic Kia and Hyundai builds) and the Wi-Fi client feature itself, at install,
+  whether or not a mod asks. They are the same changes mods ask for (`"wifi": {"hotspot"}`,
+  `{"client"}`), shared with any mod that does, and undone at uninstall. The client feature
+  only makes the client available; it stays off until the owner turns it on. Wireless CarPlay
+  and Android Auto stay with the wireless mod. On by default; the HMG-API app's Settings > Wi-Fi
+  ("Turn on the car's Wi-Fi") or `hmgapi.json` `"base": false` turns it off, with a warning in the plan. Tested off-car only.
+
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
   memory for up to ~30 s; the wrapper then goes over `app_process` (or `.real`), which reaches
