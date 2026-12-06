@@ -245,6 +245,15 @@
       "field": "DISPLAY_DTE_OFF",
       "type": "int",
       "static": true
+    },
+    "framework.datc_service.front_control": {
+      "method": "setFrontClimateControl",
+      "params": [
+        "int",
+        "int"
+      ],
+      "ret": "void",
+      "static": false
     }
   }
 }

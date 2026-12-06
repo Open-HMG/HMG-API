@@ -17,50 +17,50 @@ Every point and map lives here, in HMG-API, including the ones only a mod in its
 uses (the wireless mod's, for one): a mod gets new points through an HMG-API release and its
 mod SDK ([mod-repos.md](mod-repos.md), section 4).
 
-420 hook points. **Cars** (`maps/`):
+421 hook points. **Cars** (`maps/`):
 
 | Car | Map | Points |
 |---|---|---|
-| Genesis G70 CAN 260903 | mapped on cars by HMG-API's own mapper | 385 of 420 |
-| Genesis G70 KOR 260902 | mapped on cars by HMG-API's own mapper | 345 of 420 |
-| Genesis G70 USA 260507 | mapped on cars by HMG-API's own mapper | 355 of 420 |
-| Hyundai Ioniq 6 CAN 260206 | checked on a car | 395 of 420 |
-| Hyundai Ioniq 6 KOR 260902 | mapped on cars by HMG-API's own mapper | 337 of 420 |
-| Hyundai Ioniq 6 SGP 260907 | mapped on cars by HMG-API's own mapper | 316 of 420 |
-| Hyundai Ioniq 6 USA 260507 | mapped from stock files | 355 of 420 |
-| Hyundai Ioniq 6 USA 260903 | checked on a car | 395 of 420 |
-| Hyundai Elantra N USA 260903 | mapped on cars by HMG-API's own mapper | 355 of 420 |
-| Hyundai Avante KOR 260902 | mapped on cars by HMG-API's own mapper | 355 of 420 |
-| Hyundai Elantra USA 260507 | mapped on cars by HMG-API's own mapper | 395 of 420 |
-| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 CAN 260206 | mapped from stock files | 395 of 420 |
-| Hyundai Sonata, Sonata Hybrid, Santa Fe, Palisade KOR 260902 | mapped on cars by HMG-API's own mapper | 355 of 420 |
-| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260507 | mapped from stock files | 395 of 420 |
-| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260903 | mapped from stock files | 395 of 420 |
-| Hyundai Palisade USA 260507 | mapped from stock files | 355 of 420 |
-| Hyundai Palisade USA 260903 | mapped on cars by HMG-API's own mapper | 355 of 420 |
-| Hyundai Ioniq 5 CAN 260206 | mapped from stock files | 395 of 420 |
-| Hyundai Ioniq 5 KOR 260902 | mapped from stock files | 395 of 420 |
-| Hyundai Ioniq 5 USA 260507 | mapped from stock files | 408 of 420 |
-| Hyundai Ioniq 5 USA 260903 | mapped from stock files | 395 of 420 |
-| Hyundai Kona USA 260903 | mapped on cars by HMG-API's own mapper | 355 of 420 |
-| Hyundai Creta Electric IND 260430 | checked on a car | 407 of 420 |
-| Hyundai Creta Electric IND 260902 | checked on a car | 392 of 420 |
-| Hyundai Creta IND 260430 | mapped on cars by HMG-API's own mapper | 342 of 420 |
-| Kia K3 KOR 260902 | mapped on cars by HMG-API's own mapper | 327 of 420 |
-| Kia EV6 CAN 260206 | mapped from stock files | 395 of 420 |
-| Kia EV6 IND 260430 | mapped on cars by HMG-API's own mapper | 355 of 420 |
-| Kia EV6 KOR 260902 | mapped on cars by HMG-API's own mapper | 322 of 420 |
-| Kia EV6 USA 260507 | checked on a car | 395 of 420 |
-| Kia EV6 USA 260903 | mapped from stock files | 395 of 420 |
-| Kia Carnival USA 260507 | mapped from stock files | 395 of 420 |
-| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-21, Telluride 2020-21 CAN 260206 | mapped from stock files | 395 of 420 |
-| Kia K5, Sorento, Stinger, Seltos, Soul, Niro, Mohave, K7, Morning, Ray KOR 260902 | mapped from stock files | 395 of 420 |
-| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 USA 260507 | mapped from stock files | 395 of 420 |
-| Kia Sportage (and Hybrid, Plug-in Hybrid), Forte, Carnival 2022, Niro Hybrid and Plug-in Hybrid, Soul, Seltos 2024 USA 260507 | mapped from stock files | 395 of 420 |
-| Kia Telluride USA 260507 | mapped from stock files | 395 of 420 |
-| Kia Niro EV CAN 260206 | mapped on cars by HMG-API's own mapper | 355 of 420 |
-| Kia Niro, Sportage, Carnival, Telluride, Forte, Soul, Seltos 2024 CAN 260206 | mapped from stock files | 395 of 420 |
-| Kia Niro EV USA 260507 | mapped from stock files | 395 of 420 |
+| Genesis G70 CAN 260903 | mapped on cars by HMG-API's own mapper | 385 of 421 |
+| Genesis G70 KOR 260902 | mapped on cars by HMG-API's own mapper | 345 of 421 |
+| Genesis G70 USA 260507 | mapped on cars by HMG-API's own mapper | 355 of 421 |
+| Hyundai Ioniq 6 CAN 260206 | checked on a car | 395 of 421 |
+| Hyundai Ioniq 6 KOR 260902 | mapped on cars by HMG-API's own mapper | 337 of 421 |
+| Hyundai Ioniq 6 SGP 260907 | mapped on cars by HMG-API's own mapper | 316 of 421 |
+| Hyundai Ioniq 6 USA 260507 | mapped from stock files | 355 of 421 |
+| Hyundai Ioniq 6 USA 260903 | checked on a car | 395 of 421 |
+| Hyundai Elantra N USA 260903 | mapped on cars by HMG-API's own mapper | 355 of 421 |
+| Hyundai Avante KOR 260902 | mapped on cars by HMG-API's own mapper | 355 of 421 |
+| Hyundai Elantra USA 260507 | mapped on cars by HMG-API's own mapper | 395 of 421 |
+| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 CAN 260206 | mapped from stock files | 395 of 421 |
+| Hyundai Sonata, Sonata Hybrid, Santa Fe, Palisade KOR 260902 | mapped on cars by HMG-API's own mapper | 355 of 421 |
+| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260507 | mapped from stock files | 395 of 421 |
+| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260903 | mapped from stock files | 395 of 421 |
+| Hyundai Palisade USA 260507 | mapped from stock files | 355 of 421 |
+| Hyundai Palisade USA 260903 | mapped on cars by HMG-API's own mapper | 355 of 421 |
+| Hyundai Ioniq 5 CAN 260206 | mapped from stock files | 395 of 421 |
+| Hyundai Ioniq 5 KOR 260902 | mapped from stock files | 395 of 421 |
+| Hyundai Ioniq 5 USA 260507 | mapped from stock files | 408 of 421 |
+| Hyundai Ioniq 5 USA 260903 | mapped from stock files | 395 of 421 |
+| Hyundai Kona USA 260903 | mapped on cars by HMG-API's own mapper | 355 of 421 |
+| Hyundai Creta Electric IND 260430 | checked on a car | 408 of 421 |
+| Hyundai Creta Electric IND 260902 | checked on a car | 393 of 421 |
+| Hyundai Creta IND 260430 | mapped on cars by HMG-API's own mapper | 342 of 421 |
+| Kia K3 KOR 260902 | mapped on cars by HMG-API's own mapper | 327 of 421 |
+| Kia EV6 CAN 260206 | mapped from stock files | 395 of 421 |
+| Kia EV6 IND 260430 | mapped on cars by HMG-API's own mapper | 355 of 421 |
+| Kia EV6 KOR 260902 | mapped on cars by HMG-API's own mapper | 322 of 421 |
+| Kia EV6 USA 260507 | checked on a car | 395 of 421 |
+| Kia EV6 USA 260903 | mapped from stock files | 395 of 421 |
+| Kia Carnival USA 260507 | mapped from stock files | 395 of 421 |
+| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-21, Telluride 2020-21 CAN 260206 | mapped from stock files | 395 of 421 |
+| Kia K5, Sorento, Stinger, Seltos, Soul, Niro, Mohave, K7, Morning, Ray KOR 260902 | mapped from stock files | 395 of 421 |
+| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 USA 260507 | mapped from stock files | 395 of 421 |
+| Kia Sportage (and Hybrid, Plug-in Hybrid), Forte, Carnival 2022, Niro Hybrid and Plug-in Hybrid, Soul, Seltos 2024 USA 260507 | mapped from stock files | 395 of 421 |
+| Kia Telluride USA 260507 | mapped from stock files | 395 of 421 |
+| Kia Niro EV CAN 260206 | mapped on cars by HMG-API's own mapper | 355 of 421 |
+| Kia Niro, Sportage, Carnival, Telluride, Forte, Soul, Seltos 2024 CAN 260206 | mapped from stock files | 395 of 421 |
+| Kia Niro EV USA 260507 | mapped from stock files | 395 of 421 |
 
 In the tables, **Cars** is "all" when every car above has the point, otherwise the cars without it.
 
@@ -284,6 +284,7 @@ Android framework and the car's service interfaces (any process).
 | `framework.datc_service.register_listener` | method | `registerDATCListener(framework.datc_listener, android.os.IBinder)` → void |  | all |
 | `framework.datc_service.vr_climate_status` | method | `getVRClimateStatus(int)` → float | (DATCFlag) one climate value from the service's cache: 2 driver set temperature, 5 blower, 6 mode, 8 auto, 9 A/C, 12 on/off, 13 unit; -1 an unsupported flag | not on Genesis G70 CAN 260903, Genesis G70 KOR 260902, Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 KOR 260902, Hyundai Ioniq 6 SGP 260907, Hyundai Ioniq 6 USA 260507, Hyundai Ioniq 6 USA 260903, Hyundai Elantra N USA 260903, Hyundai Avante KOR 260902, Hyundai Elantra USA 260507, Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 CAN 260206, Hyundai Sonata, Sonata Hybrid, Santa Fe, Palisade KOR 260902, Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260507, Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260903, Hyundai Palisade USA 260507, Hyundai Palisade USA 260903, Hyundai Ioniq 5 CAN 260206, Hyundai Ioniq 5 KOR 260902, Hyundai Ioniq 5 USA 260903, Hyundai Kona USA 260903, Hyundai Creta Electric IND 260430, Hyundai Creta IND 260430, Kia K3 KOR 260902, Kia EV6 CAN 260206, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia EV6 USA 260507, Kia EV6 USA 260903, Kia Carnival USA 260507, Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-21, Telluride 2020-21 CAN 260206, Kia K5, Sorento, Stinger, Seltos, Soul, Niro, Mohave, K7, Morning, Ray KOR 260902, Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 USA 260507, Kia Sportage (and Hybrid, Plug-in Hybrid), Forte, Carnival 2022, Niro Hybrid and Plug-in Hybrid, Soul, Seltos 2024 USA 260507, Kia Telluride USA 260507, Kia Niro EV CAN 260206, Kia Niro, Sportage, Carnival, Telluride, Forte, Soul, Seltos 2024 CAN 260206, Kia Niro EV USA 260507 |
 | `framework.datc_service.is_unit_celsius` | method | `isUnitCelsius(int)` → boolean | (unit) whether climate control's temperature unit is Celsius | not on Genesis G70 CAN 260903, Genesis G70 KOR 260902, Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 KOR 260902, Hyundai Ioniq 6 SGP 260907, Hyundai Ioniq 6 USA 260507, Hyundai Ioniq 6 USA 260903, Hyundai Elantra N USA 260903, Hyundai Avante KOR 260902, Hyundai Elantra USA 260507, Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 CAN 260206, Hyundai Sonata, Sonata Hybrid, Santa Fe, Palisade KOR 260902, Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260507, Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260903, Hyundai Palisade USA 260507, Hyundai Palisade USA 260903, Hyundai Ioniq 5 CAN 260206, Hyundai Ioniq 5 KOR 260902, Hyundai Ioniq 5 USA 260903, Hyundai Kona USA 260903, Hyundai Creta Electric IND 260430, Hyundai Creta IND 260430, Kia K3 KOR 260902, Kia EV6 CAN 260206, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia EV6 USA 260507, Kia EV6 USA 260903, Kia Carnival USA 260507, Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-21, Telluride 2020-21 CAN 260206, Kia K5, Sorento, Stinger, Seltos, Soul, Niro, Mohave, K7, Morning, Ray KOR 260902, Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 USA 260507, Kia Sportage (and Hybrid, Plug-in Hybrid), Forte, Carnival 2022, Niro Hybrid and Plug-in Hybrid, Soul, Seltos 2024 USA 260507, Kia Telluride USA 260507, Kia Niro EV CAN 260206, Kia Niro, Sportage, Carnival, Telluride, Forte, Soul, Seltos 2024 CAN 260206, Kia Niro EV USA 260507 |
+| `framework.datc_service.front_control` | method | `setFrontClimateControl(int, int)` → void | one front climate control, as the climate screen sends it (control id, value): Sync 0x16 (2 on, 1 off), Driver Only 0x18 (1 on, 0 off), driver's temperature 0x32 (1 up, 2 down) | not on Genesis G70 CAN 260903, Genesis G70 KOR 260902, Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 KOR 260902, Hyundai Ioniq 6 SGP 260907, Hyundai Ioniq 6 USA 260507, Hyundai Ioniq 6 USA 260903, Hyundai Elantra N USA 260903, Hyundai Avante KOR 260902, Hyundai Elantra USA 260507, Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 CAN 260206, Hyundai Sonata, Sonata Hybrid, Santa Fe, Palisade KOR 260902, Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260507, Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260903, Hyundai Palisade USA 260507, Hyundai Palisade USA 260903, Hyundai Ioniq 5 CAN 260206, Hyundai Ioniq 5 KOR 260902, Hyundai Ioniq 5 USA 260507, Hyundai Ioniq 5 USA 260903, Hyundai Kona USA 260903, Hyundai Creta IND 260430, Kia K3 KOR 260902, Kia EV6 CAN 260206, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia EV6 USA 260507, Kia EV6 USA 260903, Kia Carnival USA 260507, Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-21, Telluride 2020-21 CAN 260206, Kia K5, Sorento, Stinger, Seltos, Soul, Niro, Mohave, K7, Morning, Ray KOR 260902, Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 USA 260507, Kia Sportage (and Hybrid, Plug-in Hybrid), Forte, Carnival 2022, Niro Hybrid and Plug-in Hybrid, Soul, Seltos 2024 USA 260507, Kia Telluride USA 260507, Kia Niro EV CAN 260206, Kia Niro, Sportage, Carnival, Telluride, Forte, Soul, Seltos 2024 CAN 260206, Kia Niro EV USA 260507 |
 | `framework.datc_status` | class | `com.hkmc.datc.DatcStatus` |  | all |
 | `framework.datc_status.creator` | field | `static CREATOR`: android.os.Parcelable$Creator |  | all |
 | `framework.datc_status.ambient_f` | method | `getAmbientTempF()` → float | outside temperature, Fahrenheit (what the cluster shows on a US car: 73.0 for 73 F) | all |

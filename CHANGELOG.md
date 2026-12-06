@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Vehicle command `climate`** (#505, `docs/vehicle-commands.md` section 9): `climate sync
+  on|off`, `climate driver_only on|off`, `climate driver_temp up|down`, the climate screen's
+  own presses through `setFrontClimateControl` (new hook point
+  `framework.datc_service.front_control`). Refused unless the ignition and the climate are
+  on; 3 a second at most. Guards tested off the car (`commands-test.sh`); the same command
+  ran on a Creta Electric through a fork.
 - **EV readings on the Creta Electric India** (`SU2IEV`): `hv.capacity_nominal` counts its
   `BMS_EVENERGYCAPA` in 1 Wh steps (it read 102,800 Wh on a 51.4 kWh car); `range` comes
   from HEV `ADDED_DIST_DATC_OFF` (bits 8-23, as its EV app reads it), since its cluster
