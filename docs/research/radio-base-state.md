@@ -1,6 +1,6 @@
 # Research: a common base state for Wi-Fi and Bluetooth across Gen5W builds
 
-Status: proposal with first results and a decided base state; nothing built yet. Follows #170 (closed), #108, #173 and #517.
+Status: first results and a decided base state; the base state is being built (`feat/radio-base`). Follows #170 (closed), #108, #173 and #517.
 
 ## The question
 
@@ -75,6 +75,14 @@ choice).
 mod's apps they would show an option that doesn't work, so they stay with the mod
 (`feature_flags`), and so do its firewall rules (`"network"`).
 
+**BLE (2.0, #173):** no `/system` change is needed for it (the Bluetooth pieces are the same on
+every build), so it isn't part of the base state. It comes in 2.0 behind its own switch, off by
+default while it's tested (`settings/allow/ble`). The Car Report's "which Bluetooth controller
+answered" item comes with #173.
+
+Built on `feat/radio-base` (into `release/2.0`): the base state in the engine, applied by the
+installer before its restart, with the owner's switch.
+
 ## What to compare, per build
 
 Only what's in the build's stock `/system`, the same files `tools/cars.py` already reads
@@ -118,8 +126,8 @@ per-car data go in the repo.
 - Turning Wi-Fi or Bluetooth on just to see what's there (#170's probe): the owner decides when
   the radio is on.
 - Changing drivers or firmware, or flashing anything.
-- BLE itself (#173, after 2.0) and mod-managed Wi-Fi (#517). This research is meant to give both a
-  map of which cars they can work on.
+- BLE itself (#173, in 2.0 behind a testing switch) and mod-managed Wi-Fi (#517). This research
+  is meant to give both a map of which cars they can work on.
 
 ## Help wanted
 
