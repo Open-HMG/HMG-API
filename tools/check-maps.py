@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the hook point catalogue and every car's map.
 
-usage: check-maps.py [--rebuild [--only CAR[,CAR]]]
+usage: check-maps.py [--rebuild [--only CAR[,CAR]] [-j N]]
 
 - point ids are unique; a member point's "of" is a class point
 - every map (maps/<make>/<model>/<region>/<firmware>/) has every catalogue point,
@@ -88,15 +88,23 @@ for cj in maps:
         if pid not in points:
             problems.append('%s: %s isn\'t in the catalogue' % (rel, pid))
 if '--rebuild' in sys.argv:
+    import concurrent.futures
     only = sys.argv[sys.argv.index('--only') + 1] if '--only' in sys.argv[:-1] else None
+    jobs = int(sys.argv[sys.argv.index('-j') + 1]) if '-j' in sys.argv[:-1] else max(1, min(6, (os.cpu_count() or 2) // 2))
+    todo = []
     for t in cartrees.pick(only):
-        folder, tree, car = t.id, t.path, t.map
-        if car is None:
+        if t.map is None:
             continue
         m = cartrees.match(t)[0]
         if m != 'exact':
-            print('skip  %s: %s tree (tools/cars.py list)' % (folder, m))
+            print('skip  %s: %s tree (tools/cars.py list)' % (t.id, m))
             continue
+        todo.append((t.id, t.path, t.map))
+
+    def rebuild(job):
+        """map one tree into a temp dir: (its problems, its 'ok' line)"""
+        folder, tree, car = job
+        out = []
         with tempfile.TemporaryDirectory() as t:
             mk, mo, rg, fw = folder.split('/')
             r = subprocess.run([sys.executable, os.path.join(HERE, 'map-car.py'), tree, '--make', mk, '--model', mo,
@@ -104,18 +112,34 @@ if '--rebuild' in sys.argv:
                                 '--name', car['name'], '--maps', t, '--work', os.path.join(t, 'work')],
                                capture_output=True, text=True)
             if r.returncode:
-                problems.append('%s: map-car.py failed: %s' % (folder, r.stderr.strip()[-200:]))
-                continue
+                return ['%s: map-car.py failed: %s' % (folder, r.stderr.strip()[-200:])], None
             ca, aa = maplib.load(os.path.join(t, folder), t)
             cb, ab = maplib.load(os.path.join(REPO, 'maps', folder))
             ca = {k: v for k, v in ca.items() if k not in ('status', 'verified')}
             cb = {k: v for k, v in cb.items() if k not in ('status', 'verified')}
             if ca != cb:
-                problems.append('%s: car.json rebuilt differently from the stock tree' % folder)
+                out.append('%s: car.json rebuilt differently from the stock tree' % folder)
             for app in sorted(set(aa) | set(ab)):
                 if aa.get(app) != ab.get(app):
-                    problems.append('%s: %s rebuilt differently from the stock tree' % (folder, app))
-            print('ok    rebuilt %s from %s' % (folder, tree))
+                    out.append('%s: %s rebuilt differently from the stock tree' % (folder, app))
+            # a build in the name set form: its recorded name sets are this tree's
+            recorded = json.load(open(os.path.join(REPO, 'maps', folder, 'car.json'))).get('namesets')
+            if recorded:
+                import nameset
+                now = nameset.namesets(tree, cb.get('app_files'))
+                for app in sorted(set(recorded) | set(now)):
+                    if recorded.get(app) != now.get(app):
+                        out.append('%s: car.json says %s has name set %s, the stock tree gives %s'
+                                   % (folder, app, recorded.get(app), now.get(app)))
+        return out, 'ok    rebuilt %s from %s' % (folder, tree)
+
+    # several trees at once (-j; each map-car.py holds a tree's framework, ~1-2 GB); the
+    # decompile cache (map-car.py, HMGAPI_CACHE) makes repeat runs mostly matching
+    with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
+        for out, ok in ex.map(rebuild, todo):
+            problems.extend(out)
+            if ok:
+                print(ok, flush=True)
 for rel, ids in sorted(unconfirmed.items()):
     print('note  %s: %d smali-only method(s) mapped before code signatures, unconfirmed (a Car Report or the stock'
           ' files confirm them): %s' % (rel, len(ids), ', '.join(sorted(ids))))

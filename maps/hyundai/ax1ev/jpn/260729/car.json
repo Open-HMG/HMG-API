@@ -1,0 +1,175 @@
+{
+  "make": "hyundai",
+  "model": "ax1ev",
+  "name": "Inster",
+  "region": "jpn",
+  "firmware": "260729",
+  "products": [
+    "AX1EV.JPN."
+  ],
+  "status": "mapped",
+  "verified": null,
+  "files": {
+    "/system/app/HKMC_GPM.odex": "a24dc688d3a5a66b21a694fbc4d51578",
+    "/system/app/HKMC_BtSettings.odex": "d3ae147b5674c4a299ab17456f158ceb",
+    "/system/app/ButtonSettings.odex": "527570df37f0e836521f4bc5440efcd2",
+    "/system/app/HKMC_DiPO.odex": "5ee2d9c436374745859fc39632a97861",
+    "/system/framework/com.tcc.iap2.odex": "4c8f6a82f86c8850f1176ec917bf9de6",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
+    "/system/framework/framework.odex": "dbcc26dbdc6a18794db6367fb31f0d9d",
+    "/system/framework/core.odex": "f6bed1998236752a81bdc7a9b76d2769",
+    "/system/framework/framework2.odex": "8a6f97bca65cd3f4de0e04b4d3ba88eb",
+    "/system/framework/automotive.odex": "b40353df66f98555498f862354b9a3b7",
+    "/system/framework/com.hkmc.ext.hcan.odex": "851a78c8d1aecbfbbd2d87bb0e626341",
+    "/system/framework/automotive-service.odex": "a820fa88a5a4150f70f200617c2b1691",
+    "/system/app/HKMC_HomeSetting_WP.odex": "e0317ecc5b525ad942113420d27b94f1",
+    "/system/app/Iap2ServerApp.odex": "633f6e5a507868420a85158209d1658f",
+    "/system/app/Launcher_WP3.odex": "b49a5229f2f67834c6a515e443dee781",
+    "/system/app/RightScreenHome.odex": "f28c44980424d52a51de63da1a1d70f4",
+    "/system/app/Settings_W.odex": "d587acb44e36cc45b1930e925f8b2e87",
+    "/system/app/ThemeSettings.odex": "16c31f44b3b35d969ad02598af5b63e5"
+  },
+  "apps": [
+    "androidauto",
+    "bluetoothsettings",
+    "buttonsettings",
+    "carplay",
+    "framework",
+    "homesettings",
+    "iap2",
+    "launcher",
+    "rightscreen",
+    "systemsettings",
+    "themesettings"
+  ],
+  "app_files": {
+    "androidauto": {
+      "package": "com.google.android.projection.sink",
+      "files": [
+        "/system/app/HKMC_GPM.odex"
+      ]
+    },
+    "bluetoothsettings": {
+      "package": "com.android.btsettings",
+      "files": [
+        "/system/app/HKMC_BtSettings.odex"
+      ]
+    },
+    "buttonsettings": {
+      "package": "com.android.buttonsettings",
+      "files": [
+        "/system/app/ButtonSettings.odex"
+      ]
+    },
+    "carplay": {
+      "package": "com.daudio.app.dipo",
+      "files": [
+        "/system/app/HKMC_DiPO.odex",
+        "/system/framework/com.tcc.iap2.odex",
+        "/system/framework/com.broadcom.bt.jar"
+      ]
+    },
+    "framework": {
+      "package": null,
+      "files": [
+        "/system/framework/framework.odex",
+        "/system/framework/core.odex",
+        "/system/framework/framework2.odex",
+        "/system/framework/automotive.odex",
+        "/system/framework/com.hkmc.ext.hcan.odex",
+        "/system/framework/automotive-service.odex"
+      ]
+    },
+    "homesettings": {
+      "package": "com.hkmc.system.app.homesetting",
+      "files": [
+        "/system/app/HKMC_HomeSetting_WP.odex"
+      ]
+    },
+    "iap2": {
+      "package": "com.tcc.iap2server",
+      "files": [
+        "/system/app/Iap2ServerApp.odex"
+      ]
+    },
+    "launcher": {
+      "package": "com.android.launcher3",
+      "files": [
+        "/system/app/Launcher_WP3.odex"
+      ]
+    },
+    "rightscreen": {
+      "package": "com.mobis.splitscreen.right",
+      "files": [
+        "/system/app/RightScreenHome.odex"
+      ]
+    },
+    "systemsettings": {
+      "package": "com.android.settings",
+      "files": [
+        "/system/app/Settings_W.odex"
+      ]
+    },
+    "themesettings": {
+      "package": "com.android.themesettings",
+      "files": [
+        "/system/app/ThemeSettings.odex"
+      ]
+    }
+  },
+  "missing": {
+    "buttonsettings.Adapter": "0 classes match ()",
+    "buttonsettings.Adapter.setBooleanList": "needs buttonsettings.Adapter",
+    "buttonsettings.Adapter.setListItems": "needs buttonsettings.Adapter",
+    "buttonsettings.HeadScreen.adapter": "0 fields match in com.android.buttonsettings.CustomButtonSetting",
+    "buttonsettings.HeadScreen.checkedList": "0 fields match in com.android.buttonsettings.CustomButtonSetting",
+    "buttonsettings.HeadScreen.curList": "0 fields match in com.android.buttonsettings.CustomButtonSetting",
+    "buttonsettings.HeadScreen.initCustomKey": "0 methods match in com.android.buttonsettings.CustomButtonSetting",
+    "buttonsettings.HeadScreen.keycode": "0 fields match in com.android.buttonsettings.CustomButtonSetting",
+    "buttonsettings.HeadScreen.listItem": "0 methods match in com.android.buttonsettings.CustomButtonSetting",
+    "buttonsettings.HeadScreen.menuList": "0 fields match in com.android.buttonsettings.CustomButtonSetting",
+    "buttonsettings.HeadScreen.setSelected": "0 methods match in com.android.buttonsettings.CustomButtonSetting",
+    "buttonsettings.HeadScreen.titleList": "0 fields match in com.android.buttonsettings.CustomButtonSetting",
+    "buttonsettings.Item": "0 classes match ()",
+    "buttonsettings.Item.getShortcut": "needs buttonsettings.Item",
+    "buttonsettings.Item.new": "needs buttonsettings.Item",
+    "buttonsettings.Row": "0 classes match ()",
+    "buttonsettings.Row.isCheck": "needs buttonsettings.Row",
+    "buttonsettings.Row.setCheck": "needs buttonsettings.Row",
+    "buttonsettings.WheelScreen.adapter": "0 fields match in com.android.buttonsettings.CustomButtonSettingSWRC",
+    "buttonsettings.WheelScreen.checkedList": "0 fields match in com.android.buttonsettings.CustomButtonSettingSWRC",
+    "buttonsettings.WheelScreen.curList": "0 fields match in com.android.buttonsettings.CustomButtonSettingSWRC",
+    "buttonsettings.WheelScreen.initCustomKey": "0 methods match in com.android.buttonsettings.CustomButtonSettingSWRC",
+    "buttonsettings.WheelScreen.keycode": "0 fields match in com.android.buttonsettings.CustomButtonSettingSWRC",
+    "buttonsettings.WheelScreen.listItem": "0 methods match in com.android.buttonsettings.CustomButtonSettingSWRC",
+    "buttonsettings.WheelScreen.menuList": "0 fields match in com.android.buttonsettings.CustomButtonSettingSWRC",
+    "buttonsettings.WheelScreen.setSelected": "0 methods match in com.android.buttonsettings.CustomButtonSettingSWRC",
+    "buttonsettings.WheelScreen.titleList": "0 fields match in com.android.buttonsettings.CustomButtonSettingSWRC",
+    "systemsettings.SplitScreenUtils.supported": "0 methods match in com.android.settings.util.SplitScreenUtils"
+  },
+  "namesets": {
+    "androidauto": "ffb1182163bb",
+    "bluetoothsettings": "04838661b457",
+    "buttonsettings": "b3a4addaa695",
+    "carplay": "85ce32f60123",
+    "framework": "da15f20f98e8",
+    "homesettings": "3cd46f15c443",
+    "iap2": "c39ea47feaf0",
+    "launcher": "aea603cb1c7b",
+    "rightscreen": "132669bc6bb8",
+    "systemsettings": "637a60bca510",
+    "themesettings": "042cbcbd1237"
+  },
+  "sig": {
+    "bluetoothsettings.ProjectionHelper.deviceConnectionsAvailable": "78dd9126b1e70d24",
+    "bluetoothsettings.ProjectionHelper.openDeviceConnections": "3992e4b2185762b2",
+    "bluetoothsettings.ProjectionHelper.openOtherPage": "188748786200352d",
+    "bluetoothsettings.ProjectionHelper.openWirelessPage": "4c117e3a11d56395",
+    "carplay.Iap2Manager.bluetoothAddress": "2edc49e8aa876db7",
+    "carplay.Iap2Manager.setNotifications": "094ff907b5dded7c",
+    "rightscreen.Home.buildViews": "1d313de826db318d",
+    "rightscreen.TestGate.on": "c65792efa099ac9e",
+    "themesettings.SplitItem.type": "4425414b67eb43ee"
+  },
+  "changed": []
+}
