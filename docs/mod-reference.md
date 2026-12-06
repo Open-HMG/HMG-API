@@ -399,6 +399,16 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   Car Report.
 - The keeper: `hmgapi wifi` (`/data/hmgapi/state/wifi.sh`), its log
   `/data/hmgapi/logs/hmgapi/wifi.log`; routing table 95, rule priority 900, mark 0x2951.
+- **Providing home Wi-Fi from a mod:** `"wifi": {"provider": true}` (which comes with
+  `"client": true`; at most one enabled mod may ask). HMG-API's built-in keeper yields while the
+  mod is on (running at boot only if another mod asks for `"projection": true`), while the
+  network keeper still sets up group 2951, mark `0x2951`, table 95 and the cellular block for
+  every mod that asks for `"home": true` (and the provider itself). From its root service, the
+  provider calls `sh /data/hmgapi/state/wifi.sh route-up` once `wlan0` has a lease (and
+  `route-down` when leaving) so table 95, `HMGAPI_HOMEDNS`, `HMGAPI_HOMELO` and
+  `/data/hmgapi/wifi/lease` match HMG-API's own, and `sh /data/hmgapi/state/wifi.sh status
+  <up|searching|waiting|nonetworks|stock|off> [rssi] [freq]` (refreshed at least once a minute
+  while `up` or `searching` so `Wifi.projectionAp` leaves the radio to it).
 
 ## Files and settings that several mods share
 
