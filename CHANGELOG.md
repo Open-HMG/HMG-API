@@ -41,6 +41,154 @@
   points (#325). Its map is now made from the car's stock files: the 354 points of the Car
   Report map come out the same, and the 39 newer ones are found. `hmgapid engine verify-map`
   passed on the car for all of them.
+- **A failed apply is rolled back at once.** When a rename, a dexopt, a remount or a copy
+  failed part-way, /system stayed half-applied (one library new, the next stock, an app's
+  odex deleted) until the next start, and every other engine command was refused. Now the
+  same run puts every file and setting back, last changed first, deletes its temp files
+  (`*.hmgapi-new`, `stage/`), and starts the apps it stopped. Only a power cut, a killed
+  engine or a rollback that fails too leaves the journal for the next start (`engine recover`).
+- **Apps stopped during an apply always come back.** The apps whose files change (GPM,
+  DiPO, iAP2, navigation, BtSettings) are `pm disable`d for the swap, and Android keeps them
+  off across restarts. The list lived only in memory, so a power cut (the driver's door, the
+  battery saver) or a killed engine left them off for good. It's now written to the journal
+  and `state/held.txt` before any is stopped; `engine recover` starts them again, and at boot,
+  once Android is up, `engine release-held` does (only with no unfinished apply left, so they
+  never run on half-changed files). Android itself (`framework-res.apk`), persistent apps
+  (`packages.xml`), OTAClient and apps that were off already are never stopped; an app
+  `pm` won't stop keeps running, as before.
+- **File modes, owners and SELinux labels are kept.** Every file was written, restored and
+  rolled back as 644 root:root, whatever it was: uninstalling a mod that patched a binary in
+  `/system/bin` put the stock one back unable to run. Each file's own mode, owner and label
+  are now read before HMG-API first writes it and put back on restore and rollback; a change
+  with no `"mode"` keeps them. A new file under `/system/bin` or `/system/xbin` with no `"mode"`
+  is refused. Files recorded by an earlier HMG-API get Android's defaults on restore (755
+  root:shell in `/system/bin` and `/system/xbin`, 644 root:root elsewhere).
+  Tested off-car only.
+- **Home Wi-Fi joins on cars whose Wi-Fi library checks a checksum** (Ioniq 5 US 260507). The
+  stock library starts the car's Wi-Fi client only if `wpa_supplicant_crc32.conf` holds the
+  CRC-32 of `wpa_supplicant.conf`; HMG-API's saved networks didn't update it, so the client
+  never started ("Wi-Fi will not be enabled") and home Wi-Fi stayed "searching". Adding or
+  forgetting a network now updates it, and it's checked before each switch to home Wi-Fi.
+  A first network no longer needs `printf` (not on the unit): the config starts from the car's
+  own template, and the whole text is built before the one write that sets Android's owner and
+  mode. A checksum that can't be written (its `chown` or `chmod` failing) is said in the
+  keeper's log and in the answer to adding or forgetting a network, instead of home Wi-Fi only
+  staying "searching".
+- **Mods' connections over home Wi-Fi are no longer refused** (Ioniq 5 US 260507). The block
+  that keeps mods off mobile data was in `filter OUTPUT`, where `-o` is the route a packet had
+  before HMG-API's mark moved it to home Wi-Fi: every connection that started on the main
+  table (mobile data) was refused. With home Wi-Fi on, the block now runs after the move
+  (`mangle POSTROUTING`, `HMGAPI_HOMECELL`: nothing marked for home Wi-Fi leaves on `rmnet`, nor
+  the home group's or the home apps' traffic by owner, so the block holds if the mark rule is lost),
+  and table 95 holds an unreachable default while home Wi-Fi is down, so marked traffic never
+  falls through to mobile data. IPv6, and everything with home Wi-Fi off, stays refused as before.
+  The keeper builds the home Wi-Fi rules (the post-reroute block, the mark, masquerade, table 95
+  and the fwmark rule) before the IPv4 home REJECTs leave, and fills the cellular chain before
+  OUTPUT jumps to it; its check also looks for the DROPs inside `HMGAPI_HOMECELL`. (Repairing
+  the rules still takes them out for a moment, as before.) Home Wi-Fi off
+  and the uninstaller take table 95's unreachable default out.
+- **Mods' services can look names up on home Wi-Fi** (Ioniq 5 US 260507). Their resolver
+  (`ANDROID_DNS_MODE=local`) has no servers in the service's process and asks 127.0.0.1;
+  HMG-API's redirect to home Wi-Fi's DNS server kept that source address, so no query left the
+  unit. While home Wi-Fi is up, `route_localnet` is on for `wlan0` (the queries are
+  masqueraded) and, for 127.x on `wlan0`, only the DNS server's answers (its address, port 53)
+  get in (`HMGAPI_HOMELO`). The guard is checked on every pass, not only when the lease changes,
+  and put back first in INPUT after the stock firewall reloads; `route_localnet` is on only
+  while it's there.
+- **HMG-API's own HTTPS** (`/data/hmgapi/lib/libhmgapi_fetch.so`, `core/fetch`): Android 4.4's
+  Java TLS can't reach GitHub, so the engine uses the unit's own `libssl.so` (TLS 1.2), on a
+  socket marked for home Wi-Fi only, with its own DNS lookup on home Wi-Fi's server. Tested
+  first as a mod on an Ioniq 5 US 260507 (HMG-API rc.10): the catalogue and three packages
+  over home Wi-Fi, each with its SHA-256. Each socket has home Wi-Fi's mark and is bound to
+  `wlan0`, or the call fails (never an unmarked socket on the main table's mobile data, even
+  before the fwmark rule is in), with 20 s send and receive timeouts (connect, the handshake,
+  each read). The DNS server comes from home Wi-Fi's lease (there only while its route is up,
+  not a leftover `dhcp.wlan0.dns1`), asked on the same kind of socket. An answer the server
+  didn't end with a TLS close counts only when its Content-Length or last chunk says it is
+  whole; chunk sizes are hex digits only (a negative one passed the cap), and a broken body
+  leaves no `.part`. Each call has its own answer file, opened `O_EXCL` and `O_NOFOLLOW`.
+- Fix installation on NEMESIS 1.17.1/1.17.2 when LivePatch keeps a destination
+  directory read-only (#477): bypass the farm during install and uninstall, with
+  an ordinary-remount fallback for older NEMESIS. Check all destination directories
+  before installing runtime files. Reinstalling the fixed package completes an
+  incomplete install; package and USB uninstall can remove its leftovers too.
+  Older media retain a newer on-unit uninstaller, and failed remounts restore
+  the LivePatch farms before reporting failure.
+- **A hook map for the US Kia EV6 on 260903** (`maps/kia/ev6/usa/260903`): all 393 hook points,
+  from the stock files of the official 260903 update. An owner's 2022 EV6 on 260903 has the same
+  files (18 of 18) and its own mapper found the same 393 points, identical. Before it, that car
+  had no map, so hooks stayed off and the HMG-API tile didn't appear.
+- **EV readings for routing and charging** (#45):
+  - `hv.energy`, the usable energy left (Wh), and `hv.capacity_nominal`;
+  - `range` as the cluster shows it (km);
+  - the AC and DC charge limits (`charge.target_ac`, `charge.target_dc`) and the car's DC charge time estimate (`charge.minutes_dc`);
+  - live power drawn by climate control, the electronics and the battery's compressor (`aux.*`, W);
+  - `drive_mode`, pushed by body control and never asked for (asking can show the drive mode pop-up).
+
+  Nine new framework hook points, mapped on the US Ioniq 5 260507. On other cars they're listed missing until mapped, and their readings answer `-`. Range and `hv.battery_temp_min` now share one cluster battery info request every 2 s at most. (docs/mod-reference.md, "Vehicle readings")
+
+- **Hook points for EV mods** (#46):
+  - `gpm.sensor_source.shutdown`, Android Auto's sensor service ending (before its native object is freed);
+  - `gpm.sensor_source.report_diagnostics`, the native send a library recipe can repoint for raw sensor data;
+  - `framework.datc_service.vr_climate_status` and `framework.datc_service.is_unit_celsius`, climate control's state.
+
+  Mapped on the US Ioniq 5 260507 and listed missing elsewhere. HMG-API's own Android Auto
+  settings and events (density, sensors, fuel and connector types, projection events) now
+  need only the seven points they hook, so a car missing these new ones keeps them.
+  (docs/hook-points.md)
+- **Raw Android Auto sensor data from hook code** (#44). An EV mod no longer calls
+  `SensorSource` by name. Its library recipes stay its own: HMG-API ships no native patch.
+  - `"projection": {"aa_raw": true}` declares that the mod's hook code sends raw sensor
+    batches. It needs the mod's own `hooks.native` (or `hooks.native_sites`) recipe for
+    `libautoreceiver_infobank.so` (egmp-aa-ev's `ev-sensor-<build>.recipe` are the
+    example), and the plan and the HMG-API app show it;
+  - `ProjectionHooks.sendRaw(mod, message)` sends one sensor batch (`80 03`, then the
+    SensorBatch), and `ProjectionHooks.rawReady(mod)` says whether it can: the mod
+    declares `aa_raw`, one of its recipes for that library is in place, and a session is
+    up. A send never overlaps the session's end;
+  - a sensor type above 21 in `aa_sensors` `add` (the stock library reads up to 21) needs
+    the mod's own recipe for that library, and is offered only where it is in place;
+  - `ModContext.nativePatched(lib)` says whether one of the mod's own `hooks.native`
+    recipes is in place. A second mod's recipe on the same bytes isn't applied, so it's
+    false for that mod;
+  - `ProjectionHooks.addNavigationListener` gives hook code the 0x8006/0x8007 navigation
+    messages apps get as `aa_navigation_message`.
+  (docs/mod-reference.md, Phone projection)
+- **An already patched library reads "already patched".** A memory recipe region that is
+  only checked (the same before and after) counted as stock only, so a library that
+  already had the patches, such as a file patched by another package, read as "not this
+  library's stock bytes". It now counts as both.
+- **Mod SDK: a plan test for mods, with HMG-API's hook maps in the SDK.** The SDK now carries
+  `maps/`, and `test/lib.sh` has `plan_test <mod> [<required mod>...]`: for each car the
+  mod's `"system"` names that has a map, it makes a fake head unit (stand-ins for the stock
+  files, no car files) with the mod and the mods it requires, and runs `engine plan` as
+  that car. It checks that the plan has no problems, the `"system"` takes the unit, every
+  hook point the mod declares is mapped, its hooks load, which points it shares with other
+  mods, and that its native recipes stay clear of a required mod's recipes for the same
+  library build. Mod repos no longer need HMG-API's source for its maps.
+- **Mod SDK: `hmgapi-mod`, a mod's whole loop in one command.** The SDK's `bin/hmgapi-mod` wraps its
+  tools: `new` (a mod folder, its test, the SDK pin and CI), `build`, `check`, `test`
+  (with the plan test), `package` (the signed and the NEMESIS package), and `deps`, which
+  gets the mods `"requires"` names from HMG-API's catalogue, checks each download's SHA-256
+  and author key, and caches it. On a head unit over adb: `install --adb` (install, apply,
+  wait for adb after adbd's restart, restart the unit), `logs` (HMG-API's log file, not
+  logcat's few seconds) and `settings get|set` (pushed as a file, so the JSON keeps its
+  quotes); each with `--dry-run`.
+
+## 1.1.0 (2026-11-28)
+
+1.1.0-rc.10's code: only the version, this heading and the release notes changed. It is the
+last release checked with NEMESIS (1.17.1, on a car with rc.10); HMG-API is separating from
+NEMESIS (Discussion #444), and later releases aren't checked against it. Everything new since
+1.0.2 is in the entries below, from 1.1.0-beta.1 to 1.1.0-rc.10.
+
+**Tested on:** 2023 Hyundai Ioniq 5, US, head unit software 260507, NEMESIS 1.16.9.
+On-car check on 2026-11-28 using signed test build `test-release-110-1` (commit `cdfd4f4`):
+HMG-API and bundled mods updated successfully; the Manager app, wireless connection and ADB
+were confirmed working.
+
+**Bundled mods:** Wireless CarPlay + Android Auto 2.2.0 (2.2.0-rc.9's code), ADB 1.0.1
+(1.0.1-rc.1's code), NEMESIS in the app menu.
 
 ## 1.1.0-rc.10 (2026-11-25)
 
