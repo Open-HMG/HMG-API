@@ -1,0 +1,150 @@
+{
+  "make": "kia",
+  "model": "sg225ev",
+  "name": "Niro 2025, Bongo III",
+  "region": "kor",
+  "firmware": "260902",
+  "products": [
+    "JAPE2.KOR.",
+    "PU24.KOR.",
+    "PU26.KOR.",
+    "PUEV26.KOR.",
+    "SG225EV.KOR.",
+    "SG225HEV.KOR."
+  ],
+  "status": "mapped",
+  "verified": null,
+  "files": {
+    "/system/app/HKMC_GPM.odex": "fdea2a86aaf2af521787edd156507c8c",
+    "/system/app/HKMC_BtSettings.odex": "a42d6d77b3aff88ba2585831f60f4723",
+    "/system/app/ButtonSettings.odex": "9979e142ca20e601310efe1e3c35e026",
+    "/system/app/HKMC_DiPO.odex": "49d35ee2b08c9343f95f7764a6bce67d",
+    "/system/framework/com.tcc.iap2.odex": "16e5547499d5335e269405e20232549f",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
+    "/system/framework/framework.odex": "2ebffa38e97f130d3678fdc75dcc2e1f",
+    "/system/framework/core.odex": "92d6018336be35f90cd1667f7f23177f",
+    "/system/framework/framework2.odex": "136f5d8d45d5e500f256e66f3e4f0b84",
+    "/system/framework/automotive.odex": "9b09a083f8d53837e110829795dfe24d",
+    "/system/framework/com.hkmc.ext.hcan.odex": "7f84adc4ba9ae13085fc00f263bf3a52",
+    "/system/framework/automotive-service.odex": "a7f78e8c2ad9477cab59f79c80551efc",
+    "/system/app/HKMC_HomeSetting_WP.odex": "b3b70a720182a76f521a5a3127005090",
+    "/system/app/Iap2ServerApp.odex": "14d431d9ec3ceb96536203b7a1aa4b7f",
+    "/system/app/Launcher_WP3.odex": "ee4b58480a51998c93f0e71109935378",
+    "/system/app/RightScreenHome.odex": "1be8b821a61535656fdc970468b3a0c9",
+    "/system/app/Settings_W.odex": "39c262b78b119ff3c916435be08704a3",
+    "/system/app/ThemeSettings.odex": "6f5f4875729a3081fe7f43ac735088f0"
+  },
+  "apps": [
+    "androidauto",
+    "bluetoothsettings",
+    "buttonsettings",
+    "carplay",
+    "framework",
+    "homesettings",
+    "iap2",
+    "launcher",
+    "rightscreen",
+    "systemsettings",
+    "themesettings"
+  ],
+  "app_files": {
+    "androidauto": {
+      "package": "com.google.android.projection.sink",
+      "files": [
+        "/system/app/HKMC_GPM.odex"
+      ]
+    },
+    "bluetoothsettings": {
+      "package": "com.android.btsettings",
+      "files": [
+        "/system/app/HKMC_BtSettings.odex"
+      ]
+    },
+    "buttonsettings": {
+      "package": "com.android.buttonsettings",
+      "files": [
+        "/system/app/ButtonSettings.odex"
+      ]
+    },
+    "carplay": {
+      "package": "com.daudio.app.dipo",
+      "files": [
+        "/system/app/HKMC_DiPO.odex",
+        "/system/framework/com.tcc.iap2.odex",
+        "/system/framework/com.broadcom.bt.jar"
+      ]
+    },
+    "framework": {
+      "package": null,
+      "files": [
+        "/system/framework/framework.odex",
+        "/system/framework/core.odex",
+        "/system/framework/framework2.odex",
+        "/system/framework/automotive.odex",
+        "/system/framework/com.hkmc.ext.hcan.odex",
+        "/system/framework/automotive-service.odex"
+      ]
+    },
+    "homesettings": {
+      "package": "com.hkmc.system.app.homesetting",
+      "files": [
+        "/system/app/HKMC_HomeSetting_WP.odex"
+      ]
+    },
+    "iap2": {
+      "package": "com.tcc.iap2server",
+      "files": [
+        "/system/app/Iap2ServerApp.odex"
+      ]
+    },
+    "launcher": {
+      "package": "com.android.launcher3",
+      "files": [
+        "/system/app/Launcher_WP3.odex"
+      ]
+    },
+    "rightscreen": {
+      "package": "com.mobis.splitscreen.right",
+      "files": [
+        "/system/app/RightScreenHome.odex"
+      ]
+    },
+    "systemsettings": {
+      "package": "com.android.settings",
+      "files": [
+        "/system/app/Settings_W.odex"
+      ]
+    },
+    "themesettings": {
+      "package": "com.android.themesettings",
+      "files": [
+        "/system/app/ThemeSettings.odex"
+      ]
+    }
+  },
+  "namesets": {
+    "androidauto": "ffb1182163bb",
+    "bluetoothsettings": "b202d28b1946",
+    "buttonsettings": "c7d4f1cac538",
+    "carplay": "a148c1f28985",
+    "framework": "34f7dc289d6b",
+    "homesettings": "4063c0638883",
+    "iap2": "c39ea47feaf0",
+    "launcher": "aea603cb1c7b",
+    "rightscreen": "4d940ed2beaa",
+    "systemsettings": "0bbc7057c983",
+    "themesettings": "67585931d827"
+  },
+  "sig": {
+    "bluetoothsettings.ProjectionHelper.deviceConnectionsAvailable": "78dd9126b1e70d24",
+    "bluetoothsettings.ProjectionHelper.openDeviceConnections": "3992e4b2185762b2",
+    "bluetoothsettings.ProjectionHelper.openOtherPage": "188748786200352d",
+    "bluetoothsettings.ProjectionHelper.openWirelessPage": "4c117e3a11d56395",
+    "carplay.Iap2Manager.bluetoothAddress": "2edc49e8aa876db7",
+    "carplay.Iap2Manager.setNotifications": "094ff907b5dded7c",
+    "rightscreen.Home.buildViews": "1d313de826db318d",
+    "rightscreen.TestGate.on": "c65792efa099ac9e",
+    "themesettings.SplitItem.type": "4425414b67eb43ee"
+  },
+  "changed": []
+}

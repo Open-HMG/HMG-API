@@ -41,6 +41,7 @@ public final class ModContext {
      * runs after every other hook on that method.
      */
     public java.lang.reflect.Member hook(ClassLoader cl, String point, MethodHook hook) {
+        point = Points.id(point);
         String mode = declared.get(point);
         if (mode == null) throw new IllegalStateException(id + ": hook point " + point + " isn't declared in mod.json");
         Guard g = new Guard(this, point, mode, hook);

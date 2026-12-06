@@ -150,9 +150,9 @@ rcp $P/base/recipes/b.recipe base-x 11111111$H 0x100
 rcp $P/user/recipes/same.recipe user-same 11111111$H 0x108
 rcp $P/user/recipes/other.recipe user-other 22222222$H 0x100
 printf '{"id": "base", "version": "1.0.0", "system": {"product": "CVEV.USA."}, "hooks": {"jar": "hooks.jar", "entry": "b.B",
-  "points": {"gpm.navigation_status.next_turn": "observe"}, "native": {"libx.so": ["recipes/b.recipe"]}}}\n' > $P/base/mod.json
+  "points": {"androidauto.NavigationStatus.nextTurn": "observe"}, "native": {"libx.so": ["recipes/b.recipe"]}}}\n' > $P/base/mod.json
 printf '{"id": "user", "version": "1.0.0", "requires": ["base ^1.0"], "system": {"product": "CVEV.USA."}, "hooks": {"jar": "hooks.jar", "entry": "u.U",
-  "points": {"gpm.navigation_status.next_turn": "observe", "gpm.navigation_status.status": "change"},
+  "points": {"androidauto.NavigationStatus.nextTurn": "observe", "androidauto.NavigationStatus.status": "change"},
   "native": {"libx.so": ["recipes/other.recipe", "recipes/same.recipe"]}}}\n' > $P/user/mod.json
 cat > $P/t.sh <<'EOF'
 set -e
@@ -169,7 +169,7 @@ check "... only the cars it names" "$(grep -l '"CVEV.USA."' $REPO/maps/*/*/*/*/c
 has "... HMG-API uses the car's map" "(kia/ev6/usa/260507): HMG-API uses the car's map" "$o"
 has "... every point mapped" "ok    CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): every hook point user uses is mapped" "$o"
 has "... its hooks load" "ok    CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): user's hooks load" "$o"
-has "... the point it shares, and with whom" "info  CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): shares gpm.navigation_status.next_turn: base (observe)" "$o"
+has "... the point it shares, and with whom" "info  CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): shares androidauto.NavigationStatus.nextTurn: base (observe)" "$o"
 has "... its recipes parse" "ok    user recipes/same.recipe parses" "$o"
 has "... a recipe for another build isn't compared" "info  user user-other and base base-x (libx.so): other library builds" "$o"
 has "... the overlap, named" "FAIL  user user-same and base base-x (libx.so): overlap at 0x108-0x110" "$o"

@@ -1,11 +1,16 @@
 {
   "make": "hyundai",
   "model": "su2iev",
-  "name": "Creta Electric",
+  "name": "Creta Electric, Alcazar, Tucson, Verna, Exter, i20 (V102)",
   "region": "ind",
   "firmware": "260430",
   "products": [
-    "SU2IEV.IND."
+    "AI3.IND.0000.V102.",
+    "BI3PE.IND.0000.V102.",
+    "BN7.IND.0000.V102.",
+    "NX4.IND.0000.V102.",
+    "SU2IEV.IND.",
+    "SU2ILWBFL.IND."
   ],
   "status": "verified",
   "verified": {
@@ -16,6 +21,7 @@
     "report": "hmgapid engine verify-map passed on the car (SU2IEV.IND.0000.V102.001.260430): Sat Nov 21 11:19:33 GMT+05:30 2026, official 1.1.0-rc.7, the 354 points of the Car Report map; Thu Nov 26 11:18:42 GMT+05:30 2026, a build of 1.1.0-rc.10 with extra points, 520 points including all 393 here, same entries"
   },
   "files": {
+    "/system/app/HKMC_GPM.odex": "148ad2739492290f29b56f017810604d",
     "/system/app/HKMC_BtSettings.odex": "8531094e19fd405a7d976c7bcc29e5e0",
     "/system/app/ButtonSettings.odex": "61914038ab617021fef76cb099ebab0f",
     "/system/app/HKMC_DiPO.odex": "2dc0e709b3af80176bb7bbf10234f0c5",
@@ -27,7 +33,6 @@
     "/system/framework/automotive.odex": "6ce5b26455a52f72de69ee0a7e82e861",
     "/system/framework/com.hkmc.ext.hcan.odex": "e8f5d9d7431f4c91b7fb98d2a31740e7",
     "/system/framework/automotive-service.odex": "5dd8b473273ade2987abe6d1d0a961ea",
-    "/system/app/HKMC_GPM.odex": "148ad2739492290f29b56f017810604d",
     "/system/app/HKMC_HomeSetting_WP.odex": "70e1c07ea5cad91418c1fc150312f661",
     "/system/app/Iap2ServerApp.odex": "847da970fe67622188e84b82254506f0",
     "/system/app/Launcher_WP3.odex": "162e1c58e9fbeaa8a922ecfe20e231fe",
@@ -36,20 +41,26 @@
     "/system/app/ThemeSettings.odex": "538ea377526fdd34acbcb78968c94924"
   },
   "apps": [
-    "btsettings",
+    "androidauto",
+    "bluetoothsettings",
     "buttonsettings",
-    "dipo",
+    "carplay",
     "framework",
-    "gpm",
-    "homesetting",
+    "homesettings",
     "iap2",
     "launcher",
-    "panel",
-    "settings",
+    "rightscreen",
+    "systemsettings",
     "themesettings"
   ],
   "app_files": {
-    "btsettings": {
+    "androidauto": {
+      "package": "com.google.android.projection.sink",
+      "files": [
+        "/system/app/HKMC_GPM.odex"
+      ]
+    },
+    "bluetoothsettings": {
       "package": "com.android.btsettings",
       "files": [
         "/system/app/HKMC_BtSettings.odex"
@@ -61,7 +72,7 @@
         "/system/app/ButtonSettings.odex"
       ]
     },
-    "dipo": {
+    "carplay": {
       "package": "com.daudio.app.dipo",
       "files": [
         "/system/app/HKMC_DiPO.odex",
@@ -80,13 +91,7 @@
         "/system/framework/automotive-service.odex"
       ]
     },
-    "gpm": {
-      "package": "com.google.android.projection.sink",
-      "files": [
-        "/system/app/HKMC_GPM.odex"
-      ]
-    },
-    "homesetting": {
+    "homesettings": {
       "package": "com.hkmc.system.app.homesetting",
       "files": [
         "/system/app/HKMC_HomeSetting_WP.odex"
@@ -104,13 +109,13 @@
         "/system/app/Launcher_WP3.odex"
       ]
     },
-    "panel": {
+    "rightscreen": {
       "package": "com.mobis.splitscreen.right",
       "files": [
         "/system/app/RightScreenHome.odex"
       ]
     },
-    "settings": {
+    "systemsettings": {
       "package": "com.android.settings",
       "files": [
         "/system/app/Settings_W.odex"
@@ -123,28 +128,29 @@
       ]
     }
   },
-  "names": {
-    "panel.test_gate.on": {
-      "method": "pz",
-      "params": [],
-      "ret": "boolean",
-      "static": true,
-      "sig": "c65792efa099ac9e"
-    }
+  "namesets": {
+    "androidauto": "6ad524edb8ff",
+    "bluetoothsettings": "638ee9873670",
+    "buttonsettings": "01f8b03686ae",
+    "carplay": "6754597aa91c",
+    "framework": "60eb11e86156",
+    "homesettings": "e4f6369d4182",
+    "iap2": "c39ea47feaf0",
+    "launcher": "82b6fdbad734",
+    "rightscreen": "f2cfa15e232e",
+    "systemsettings": "7a1a7a80cbe2",
+    "themesettings": "089cf280499b"
   },
-  "missing": {
-    "framework.bcm_listener_stub.drive_mode": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.datc_service.is_unit_celsius": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.datc_service.vr_climate_status": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.hev_flag.battery_comp_power": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.climate_power": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.dc_minutes": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.energy_capacity": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.energy_map": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.other_ecu_power": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.target_soc_ac": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.target_soc_dc": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "gpm.sensor_source.report_diagnostics": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "gpm.sensor_source.shutdown": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)"
-  }
+  "sig": {
+    "bluetoothsettings.ProjectionHelper.deviceConnectionsAvailable": "78dd9126b1e70d24",
+    "bluetoothsettings.ProjectionHelper.openDeviceConnections": "3992e4b2185762b2",
+    "bluetoothsettings.ProjectionHelper.openOtherPage": "188748786200352d",
+    "bluetoothsettings.ProjectionHelper.openWirelessPage": "4c117e3a11d56395",
+    "carplay.Iap2Manager.bluetoothAddress": "2edc49e8aa876db7",
+    "carplay.Iap2Manager.setNotifications": "094ff907b5dded7c",
+    "rightscreen.Home.buildViews": "1d313de826db318d",
+    "rightscreen.TestGate.on": "c65792efa099ac9e",
+    "themesettings.SplitItem.type": "4425414b67eb43ee"
+  },
+  "changed": []
 }

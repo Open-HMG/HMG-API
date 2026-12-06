@@ -80,7 +80,8 @@ final class MapCheck {
             try {
                 ClassLoader cl = loaders.get(app);
                 if (cl == null) {
-                    Map<String, Object> af = (Map<String, Object>) appFiles.get(app);
+                    // by the app's id now or before the renames (a map an older HMG-API wrote on this car)
+                    Map<String, Object> af = (Map<String, Object>) CarMap.appFilesOf(appFiles, app);
                     if (af == null || af.get("package") == null) {
                         // the framework: the boot classpath, plus the framework jars the map lists that aren't on it
                         // (com.hkmc.ext.hcan: the telematics CAN service; automotive-service: system_server's own loader)

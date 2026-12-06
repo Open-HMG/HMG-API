@@ -52,9 +52,14 @@ tools/cars.py test [--only kia/ev6/usa/260507] [--suites maps,hooks] [--mods ../
 ```
 
 Every suite that needs stock files, on every tree, one at a time, at the lowest CPU
-priority. It is heavy (a full tree is decompiled several times; each needs ~400 MB in
-the temp dir): start with one car (`--only`). Each suite's output is in
-`out/cars/<car>/<suite>.log`.
+priority. Each suite's output is in `out/cars/<car>/<suite>.log`.
+
+Decompiling a tree is most of the time: `tools/map-car.py` keeps each stock file's
+decompiled classes in a cache keyed by the file's content (`~/.cache/hmgapi/smali`, about
+65 MB per tree; `HMGAPI_CACHE=<dir>` moves it, `HMGAPI_CACHE=off` turns it off). A tree's
+first run takes about 35 s, later runs about 2 s. `check-maps.py --rebuild` and
+`test-hooks.py` map several trees at once (`-j`, default half the CPUs, at most 6; each
+holds a framework in memory, 1-2 GB). Deleting the cache is always safe.
 
 | suite | what | skipped when |
 |---|---|---|
