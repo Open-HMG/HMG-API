@@ -467,6 +467,7 @@ final class ModRuntime {
     /** what the plan shows the owner: each mod's apps, services and USB folders */
     static List<String> describe(Engine e, Map<String, Map<String, Object>> json, Set<String> on) {
         List<String> out = new ArrayList<String>();
+        boolean bleAllowed = bleOn(e);
         for (String id : on) {
             Decl d = of(id, json.get(id), new File(e.data, "mods/" + id));
             for (App a : d.apps) out.add("app      " + a.pkg + " (" + a.apk + ") [" + id + "]");
@@ -481,7 +482,14 @@ final class ModRuntime {
                         + "its apps and hooks hear it [" + id + "]");
             }
             for (String f : d.usb) out.add("usb      " + f + "/ on a stick [" + id + "]");
-            if (d.ble) out.add("ble      BLE scanner and GATT central [" + id + "]");
+            if (d.ble) {
+                if (bleAllowed) {
+                    out.add("ble      BLE scanner and GATT central [" + id + "]");
+                } else {
+                    out.add("ble      BLE scanner and GATT central (BLE is off in HMG-API settings) [" + id + "]");
+                    out.add("WARNING: " + id + ": asks for Bluetooth LE, which is off (owner setting: turn on Bluetooth LE (testing) in HMG-API settings)");
+                }
+            }
             if (!d.readings.isEmpty()) out.add("vehicle  reads " + join(d.readings) + " [" + id + "]");
             for (String c : d.commands) out.add("vehicle  may " + c + " (" + Vehicle.COMMANDS.get(c).guard + ") [" + id + "]");
             for (String p : d.notWhileDriving) out.add("driving  " + p + " closes while the car's driving restriction is on [" + id + "]");
@@ -502,6 +510,11 @@ final class ModRuntime {
         for (String n : notes) out.add("problem  " + n);
         for (String n : Network.settle(e, json, on).notes) out.add(n.startsWith("WARNING") ? n : "problem  " + n);
         return out;
+    }
+
+    /** the owner's switch: the HMG-API app (settings/allow/ble), or hmgapi.json "ble": true */
+    static boolean bleOn(Engine e) {
+        return new File(e.data, "settings/allow/ble").isFile() || (e.hmgapi != null && Boolean.TRUE.equals(e.hmgapi.get("ble")));
     }
 
     @SuppressWarnings("unchecked")

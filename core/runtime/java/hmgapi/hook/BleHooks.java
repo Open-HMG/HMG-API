@@ -26,16 +26,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * HMG-API's BLE central service inside {@code com.android.bluetooth}.
  *
- * When no enabled mod declares {@code "ble": {"central": true}}, {@link #init} only records
- * the process {@link Context} — no {@code @hmgapi-ble} socket, threads, BroadcastReceiver,
- * or native Bluedroid hooks are installed. {@link #sync} starts {@code @hmgapi-ble} when an
- * enabled BLE mod appears in {@code public/state.json}, and tears it down again when the
- * last BLE mod is disabled.
+ * Gated by the owner's testing switch ({@code settings/allow/ble} or {@code hmgapi.json}
+ * {@code "ble": true}, off by default). When the switch is off, nothing runs in
+ * {@code com.android.bluetooth}: no {@code @hmgapi-ble} socket, no {@link BroadcastReceiver},
+ * no {@link BleCentral}, and no native Bluedroid symbol resolution or HCI interposition.
  */
 final class BleHooks {
     private BleHooks() {}
 
-    static final String PACKAGE = "com.android.bluetooth";
+    static final String PACKAGE = BleGate.PACKAGE;
     private static final String ACTION_BT_STATE_CHANGED = "android.bluetooth.adapter.action.STATE_CHANGED";
     private static final String EXTRA_BT_STATE = "android.bluetooth.adapter.extra.STATE";
     private static final int BT_STATE_OFF = 10;
@@ -45,31 +44,68 @@ final class BleHooks {
     private static volatile Context btContext;
     private static volatile BleAuth.State authState = BleAuth.State.EMPTY;
     private static BleCentral central;
+    private static NativeTransport nativeTransport;
     private static LocalServerSocket activeServer;
     private static BroadcastReceiver btStateReceiver;
 
-    static void init(LoadedApp app) {
-        if (app.context != null) {
+    private static void logInfo(String msg) {
+        Bridge.log(4, msg);
+    }
+
+    private static void logError(String msg, Throwable t) {
+        Bridge.log(6, msg + ": " + Bridge.trace(t));
+    }
+
+    static synchronized void init(LoadedApp app, boolean bleAllowed) {
+        if (!bleAllowed) {
+            btContext = null;
+            return;
+        }
+        if (app != null && app.context != null) {
             btContext = app.context;
         }
     }
 
-    static synchronized void sync(Map<String, Object> mods) {
+    static synchronized void sync(boolean bleOn, Map<String, Object> mods) {
         Context ctx = btContext;
         if (ctx == null) return;
+
+        if (!bleOn) {
+            authState = BleAuth.State.EMPTY;
+            stopAllLocked(ctx);
+            return;
+        }
 
         BleAuth.State next = BleAuth.State.fromModsMap(mods);
         authState = next;
 
-        if (!next.enabledBleMods.isEmpty()) {
-            if (central == null) {
-                central = new BleCentral(new NativeTransport());
-            }
-            central.retainEnabledModsAsync(next.enabledBleMods);
-            ensureServerStartedLocked(ctx, central);
-        } else {
-            stopServerLocked(ctx);
+        if (central == null) {
+            nativeTransport = new NativeTransport();
+            central = new BleCentral(nativeTransport);
         }
+        central.retainEnabledModsAsync(next.enabledBleMods);
+        ensureServerStartedLocked(ctx, central);
+    }
+
+    static synchronized boolean isServerRunning() {
+        return activeServer != null;
+    }
+
+    static synchronized boolean hasReceiver() {
+        return btStateReceiver != null;
+    }
+
+    static synchronized boolean hasCentral() {
+        return central != null;
+    }
+
+    static synchronized void resetForTest() {
+        Context ctx = btContext;
+        if (ctx != null) stopAllLocked(ctx);
+        btContext = null;
+        authState = BleAuth.State.EMPTY;
+        central = null;
+        nativeTransport = null;
     }
 
     private static void ensureServerStartedLocked(Context ctx, final BleCentral c) {
@@ -78,7 +114,7 @@ final class BleHooks {
         try {
             srv = new LocalServerSocket(BleCentral.SOCKET);
         } catch (IOException e) {
-            HmgApi.e("ble server bind", e);
+            logError("ble server bind", e);
             return;
         }
         activeServer = srv;
@@ -117,7 +153,7 @@ final class BleHooks {
         Thread accept = new Thread("hmgapi-ble-accept") {
             @Override
             public void run() {
-                HmgApi.i("ble: listening on @" + BleCentral.SOCKET);
+                logInfo("ble: listening on @" + BleCentral.SOCKET);
                 try {
                     while (activeServer == srv) {
                         LocalSocket s = srv.accept();
@@ -125,7 +161,7 @@ final class BleHooks {
                     }
                 } catch (Throwable t) {
                     if (activeServer == srv) {
-                        HmgApi.e("ble server", t);
+                        logError("ble server", t);
                     }
                 } finally {
                     try { srv.close(); } catch (IOException ignored) {}
@@ -136,7 +172,7 @@ final class BleHooks {
         accept.start();
     }
 
-    private static void stopServerLocked(Context ctx) {
+    private static void stopAllLocked(Context ctx) {
         if (btStateReceiver != null) {
             try {
                 ctx.unregisterReceiver(btStateReceiver);
@@ -147,10 +183,26 @@ final class BleHooks {
         activeServer = null;
         if (srv != null) {
             try { srv.close(); } catch (IOException ignored) {}
-            HmgApi.i("ble: stopped @" + BleCentral.SOCKET + " (no enabled BLE mods)");
+            logInfo("ble: stopped @" + BleCentral.SOCKET + " (BLE switch off)");
         }
-        if (central != null) {
-            central.retainEnabledModsAsync(Collections.<String>emptySet());
+        final BleCentral c = central;
+        final NativeTransport nt = nativeTransport;
+        central = null;
+        nativeTransport = null;
+        if (c != null || nt != null) {
+            Thread td = new Thread("hmgapi-ble-off") {
+                @Override
+                public void run() {
+                    if (c != null) {
+                        try { c.shutdownAll(); } catch (Throwable ignored) {}
+                    }
+                    if (nt != null) {
+                        try { nt.shutdown(); } catch (Throwable ignored) {}
+                    }
+                }
+            };
+            td.setDaemon(true);
+            td.start();
         }
     }
 
@@ -182,12 +234,12 @@ final class BleHooks {
             }
             owner = BleAuth.authorize(uid, pid, pkgs, authState, BleAuth.SYSTEM_ENV);
         } catch (Throwable t) {
-            HmgApi.e("ble client", t);
+            logError("ble client", t);
             try { finalCloser.close(); } catch (IOException ignored) {}
             return;
         }
         if (owner == null || !clients.acquire(owner)) {
-            if (owner != null) HmgApi.i("ble: " + owner + " has too many connections open, closing one");
+            if (owner != null) logInfo("ble: " + owner + " has too many connections open, closing one");
             try { finalCloser.close(); } catch (IOException ignored) {}
             return;
         }
@@ -205,7 +257,7 @@ final class BleHooks {
                             }
                         });
                     } catch (Throwable t) {
-                        HmgApi.e("ble client", t);
+                        logError("ble client", t);
                     } finally {
                         try { finalCloser.close(); } catch (IOException ignored) {}
                         clients.release(owner);
@@ -277,7 +329,7 @@ final class BleHooks {
                         libcore.io.Libcore.os.close(fd);
                     }
                 } catch (Throwable t) {
-                    HmgApi.e("ble: close socket fd", t);
+                    logError("ble: close socket fd", t);
                 }
                 try {
                     s.close();
@@ -339,7 +391,7 @@ final class BleHooks {
                     try { Thread.sleep(250); } catch (InterruptedException ignored) { break; }
                 }
             }
-            HmgApi.i("ble: bleInitNative failed after retries: rc=" + lastRc);
+            logInfo("ble: bleInitNative failed after retries: rc=" + lastRc);
             return false;
         }
 
@@ -353,7 +405,7 @@ final class BleHooks {
                             if (receiver != null) receiver.onPacket(p.type, p.payload);
                         }
                     } catch (IOException e) {
-                        if (ready) HmgApi.i("ble: rx pipe closed (" + e.getMessage() + ")");
+                        if (ready) logInfo("ble: rx pipe closed (" + e.getMessage() + ")");
                     } finally {
                         ready = false;
                     }

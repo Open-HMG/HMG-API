@@ -111,6 +111,8 @@ public final class BleTest {
         testPriorLeHostSupportRestoredOnIdle();
         testKitKatSocketOutputStreamNeverClosedByBleSession();
         testCloseThenImmediateReconnectWaitsForDisconnectionComplete();
+        testControllerVersionAndCarReportQuery();
+        testOwnerSwitchClientBehavior();
         System.exit(fail);
     }
 
@@ -1039,6 +1041,119 @@ public final class BleTest {
         sp2.closeAll();
     }
 
+    // -------------------------------------------------------------------------
+    // 14. Car Report controller identification (HCI 0x1001 + CONTROLLER query)
+    // -------------------------------------------------------------------------
+    private static void testControllerVersionAndCarReportQuery() throws Exception {
+        final FakeController ctl = new FakeController();
+        final BleCentral central = new BleCentral(ctl);
+
+        // Non-root mod caller cannot invoke CONTROLLER directly
+        {
+            final QueuePipe c2s = new QueuePipe(1024);
+            final QueuePipe s2c = new QueuePipe(1024);
+            c2s.out.write("CONTROLLER\n".getBytes("UTF-8"));
+            central.serve(c2s.in, s2c.out, new Closeable() {
+                @Override public void close() {}
+            }, "batt");
+            BufferedReader br = new BufferedReader(new InputStreamReader(s2c.in, "UTF-8"));
+            check("controller: non-root caller refused on CONTROLLER", "ERR NOT_ALLOWED", br.readLine());
+        }
+
+        // Root (Car Report) queries CONTROLLER before any BLE session has opened:
+        // probes 0x1001 + 0x2002 read-only without touching LE_Host_Support or event masks, then detaches
+        {
+            final QueuePipe c2s = new QueuePipe(1024);
+            final QueuePipe s2c = new QueuePipe(1024);
+            c2s.out.write("CONTROLLER\n".getBytes("UTF-8"));
+            central.serve(c2s.in, s2c.out, new Closeable() {
+                @Override public void close() {}
+            }, "root");
+            BufferedReader br = new BufferedReader(new InputStreamReader(s2c.in, "UTF-8"));
+            check("controller: root CONTROLLER query identifies Broadcom chip, firmware, LE buffers, and BPlus stack",
+                    "Broadcom (0x000f), BT 5.0, HCI rev 0x0056, LMP subver 0x6606, LE buffers 27x4, stack bplus",
+                    br.readLine());
+            check("controller: idle read-only probe never wrote LE_Host_Support",
+                    Boolean.FALSE, Boolean.valueOf(ctl.leHostSupportEnabled.get()));
+            check("controller: idle read-only probe never changed HCI event mask",
+                    "", ctl.lastEventMaskHex);
+            check("controller: idle read-only probe detached native transport when done",
+                    Boolean.FALSE, Boolean.valueOf(ctl.ready.get()));
+        }
+
+        // STATUS summary includes cached controller string
+        checkTrue("controller: STATUS includes cached controller summary",
+                central.buildStatusSummary().contains(
+                        "controller=Broadcom (0x000f), BT 5.0, HCI rev 0x0056, LMP subver 0x6606, LE buffers 27x4, stack bplus"));
+    }
+
+    // -------------------------------------------------------------------------
+    // 15. Owner switch off in public/state.json -> Ble.connect / Ble.available
+    // -------------------------------------------------------------------------
+    private static void testOwnerSwitchClientBehavior() throws Exception {
+        java.io.File tmpState = java.io.File.createTempFile("hmgapi-ble-state-", ".json");
+        String prevProp = System.getProperty("hmgapi.ble.state");
+        try {
+            // 15a. Switch off in state.json, even while a mod inside "mods" has "ble": true
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(tmpState);
+            fos.write(("{\"serial\":1700000001,\"mods\":{\"batt\":{\"enabled\":true,\"ble\":true}},\"ble\":false}\n")
+                    .getBytes("UTF-8"));
+            fos.close();
+            System.setProperty("hmgapi.ble.state", tmpState.getAbsolutePath());
+
+            android.net.LocalSocket.connectCalls = 0;
+            check("owner-off: top-level ble=false parsed despite nested mod ble=true",
+                    Boolean.FALSE, Ble.ownerSwitchState());
+            check("owner-off: Ble.available() returns false",
+                    Boolean.FALSE, Boolean.valueOf(Ble.available()));
+            check("owner-off: Ble.available() never touches @hmgapi-ble socket",
+                    Integer.valueOf(0), Integer.valueOf(android.net.LocalSocket.connectCalls));
+
+            String errMsg = null;
+            try {
+                Ble.connect(new Ble.SimpleListener());
+            } catch (IOException e) {
+                errMsg = e.getMessage();
+            }
+            checkTrue("owner-off: Ble.connect() answers BLE is off (owner setting)",
+                    errMsg != null && errMsg.contains("BLE is off (owner setting"));
+            check("owner-off: Ble.connect() never touches @hmgapi-ble socket when off",
+                    Integer.valueOf(0), Integer.valueOf(android.net.LocalSocket.connectCalls));
+
+            // 15b. Fresh install (state.json absent -> switch off by default)
+            tmpState.delete();
+            String freshErr = null;
+            try {
+                Ble.connect(new Ble.SimpleListener());
+            } catch (IOException e) {
+                freshErr = e.getMessage();
+            }
+            checkTrue("owner-off: missing state.json also answers BLE is off (owner setting)",
+                    freshErr != null && freshErr.contains("BLE is off (owner setting"));
+
+            // 15c. Switch on in state.json -> proceeds to @hmgapi-ble socket
+            fos = new java.io.FileOutputStream(tmpState);
+            fos.write("{\"serial\":1700000002,\"ble\":true,\"mods\":{\"batt\":{\"enabled\":true,\"ble\":true}}}\n"
+                    .getBytes("UTF-8"));
+            fos.close();
+            android.net.LocalSocket.connectCalls = 0;
+            check("owner-on: top-level ble=true parsed", Boolean.TRUE, Ble.ownerSwitchState());
+            String stubErr = null;
+            try {
+                Ble.connect(new Ble.SimpleListener());
+            } catch (IOException e) {
+                stubErr = e.getMessage();
+            }
+            check("owner-on: Ble.connect() reaches @hmgapi-ble socket when switch is on",
+                    Integer.valueOf(1), Integer.valueOf(android.net.LocalSocket.connectCalls));
+            check("owner-on: socket error is transport error, not owner-off", "stub", stubErr);
+        } finally {
+            tmpState.delete();
+            if (prevProp == null) System.clearProperty("hmgapi.ble.state");
+            else System.setProperty("hmgapi.ble.state", prevProp);
+        }
+    }
+
     private static void waitUntilScanState(FakeController ctl, boolean want) throws InterruptedException {
         for (int i = 0; i < 40 && ctl.scanCurrentlyEnabled.get() != want; i++) {
             Thread.sleep(25);
@@ -1333,6 +1448,7 @@ public final class BleTest {
             if (which == STAT_HOOK_INSTALLED || which == STAT_TX_THREAD) return ready.get() ? 1 : 0;
             if (which == STAT_LISTENING) return listening.get() ? 1 : 0;
             if (which == STAT_LE_HANDLES) return trackedHandles.size();
+            if (which == STAT_CBACKS_WORDS) return 10;
             return 0;
         }
 
@@ -1422,6 +1538,17 @@ public final class BleTest {
         }
 
         private void handleCommand(int opcode, byte[] params) {
+            if (opcode == BleCentral.HCI_READ_LOCAL_VERSION) {
+                emitCommandComplete(opcode, new byte[] {
+                    0x00,
+                    0x09,
+                    0x56, 0x00,
+                    0x09,
+                    0x0F, 0x00,
+                    0x06, 0x66
+                });
+                return;
+            }
             if (opcode == BleCentral.HCI_SET_EVENT_MASK && params.length >= 8) {
                 lastEventMaskHex = Ble.bytesToHex(params);
                 emitCommandComplete(opcode, new byte[] { 0x00 });

@@ -224,6 +224,10 @@ final class Mods {
     static hmgapi.engine.HookPlan plan;
     static final java.util.Set<String> installedIds = new java.util.LinkedHashSet<String>();
 
+    static boolean bleAllowed() {
+        return hmgapiSettings != null && hmgapiSettings.optBoolean("ble", false);
+    }
+
     static void load() {
         try {
             File f = new File(SETTINGS, "hmgapi.json");
@@ -231,6 +235,7 @@ final class Mods {
             // the owner's switch from the HMG-API app (hmgapid allow ota_updates): read here, in the zygote (root)
             if (new File(SETTINGS, "allow/ota_updates").isFile()) hmgapiSettings.put("updates", true);
             if (new File(SETTINGS, "allow/home_wifi").isFile()) hmgapiSettings.put("home_wifi", true);
+            if (BleGate.isAllowed(SETTINGS, hmgapiSettings.optBoolean("ble", false))) hmgapiSettings.put("ble", true);
         } catch (Exception e) {
             HmgApi.e("mods: hmgapi.json", e);
         }

@@ -321,9 +321,11 @@ int main(void)
 
         p_cbacks = g_my_cbacks;
         check_int("native: hook intact when bt_hc_cbacks matches", 1, n_bleStat(0, 0, 0));
+        check_int("native: reports 10-word Broadcom BPlus callback layout", 10, n_bleStat(0, 0, 8));
 
         n_bleShutdown(0, 0);
         check_int("native: n_bleShutdown clears hook_installed", 0, n_bleStat(0, 0, 0));
+        check_int("native: callback layout word count kept across shutdown", 10, n_bleStat(0, 0, 8));
         check_true("native: n_bleShutdown restores original PROT_READ BPlus pointer", p_cbacks == bplus_ro);
 
         /* Bluedroid's receive thread loaded our table before the swap and calls us after

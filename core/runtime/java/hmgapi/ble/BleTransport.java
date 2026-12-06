@@ -24,6 +24,8 @@ public interface BleTransport {
     int STAT_PKT_DROP       = 4;
     int STAT_LISTENING      = 5;
     int STAT_LE_HANDLES     = 6;
+    int STAT_LE_TRACK_FULL  = 7;
+    int STAT_CBACKS_WORDS   = 8;
 
     final class Packet {
         public final int type;

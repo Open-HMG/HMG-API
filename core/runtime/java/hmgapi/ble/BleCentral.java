@@ -55,6 +55,7 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
     public static final int HCI_RESET                 = 0x0C03;
     public static final int HCI_READ_LE_HOST_SUPPORT  = 0x0C6C;
     public static final int HCI_WRITE_LE_HOST_SUPPORT = 0x0C6D;
+    public static final int HCI_READ_LOCAL_VERSION    = 0x1001;
     public static final int HCI_LE_SET_EVENT_MASK     = 0x2001;
     public static final int HCI_LE_READ_BUFFER_SIZE   = 0x2002;
     public static final int HCI_LE_SET_SCAN_PARAMS    = 0x200B;
@@ -87,6 +88,7 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
 
     private volatile boolean leStackInitialized = false;
     private volatile byte[] savedLeHostSupport = null;
+    private volatile String controllerSummary = null;
     private volatile int waitingCmdOpcode = -1;
     private volatile byte[] waitingCmdResult = null;
     private volatile CountDownLatch waitingCmdLatch = null;
@@ -338,6 +340,17 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
             writer.flush();
             return;
         }
+        if ("CONTROLLER".equals(upper)) {
+            if (!"root".equals(owner)) {
+                writer.write("ERR NOT_ALLOWED\n");
+                writer.flush();
+                return;
+            }
+            String ctrl = probeOrGetController();
+            writer.write((ctrl != null ? ctrl : "unknown") + "\n");
+            writer.flush();
+            return;
+        }
         if ("SESSIONS".equals(upper)) {
             writer.write(buildSessionsSummary());
             writer.flush();
@@ -351,10 +364,15 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
         writer.flush();
     }
 
+    public String controllerSummary() {
+        return controllerSummary;
+    }
+
     public String buildStatusSummary() {
         StringBuilder sb = new StringBuilder();
         sb.append("ble_ready=").append(transport.isReady()).append('\n');
         sb.append("le_stack_init=").append(leStackInitialized).append('\n');
+        sb.append("controller=").append(controllerSummary != null ? controllerSummary : "unknown").append('\n');
         sb.append("dedicated_le_buffers=").append(gatt.hasDedicatedLeBuffers()).append('\n');
         sb.append("active_sessions=").append(activeSessions.size()).append('\n');
         sb.append("active_links=").append(linksByHandle.size()).append('\n');
@@ -514,6 +532,11 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
     private void initControllerLeStack(BleSession session) throws IOException {
         gatt.configureLeBuffers(0, 0);
 
+        byte[] verRsp = null;
+        if (controllerSummary == null) {
+            verRsp = sendHciCommandSync(HCI_READ_LOCAL_VERSION, new byte[0], 1500);
+        }
+
         // 1. HCI_Read_LE_Host_Support (0x0C6C): record the controller's prior setting once
         //    before enabling LE host support so idle teardown restores what the car had.
         if (savedLeHostSupport == null) {
@@ -567,8 +590,108 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
             warn("controller reports shared LE/Classic ACL buffers (pktLen=" + pktLen
                     + " credits=" + totalPkts + "); scan-only mode");
         }
+        if (verRsp != null) {
+            recordControllerSummary(formatControllerSummary(verRsp, pktLen, totalPkts,
+                    transport.stat(BleTransport.STAT_CBACKS_WORDS)));
+        }
         if (session != null) {
             info("LE central stack initialized for session #" + session.id);
+        }
+    }
+
+    /**
+     * Returns the cached Bluetooth controller version, or queries read-only HCI 0x1001 + 0x2002
+     * once (without changing event masks or LE_Host_Support) and detaches if idle.
+     */
+    public String probeOrGetController() {
+        String cur = controllerSummary;
+        if (cur != null) return cur;
+        synchronized (stateLock) {
+            if (controllerSummary != null) return controllerSummary;
+            boolean wasReady = transport.isReady();
+            try {
+                if (!transport.ensureReady(this)) return null;
+                transport.setListening(true);
+                byte[] verRsp = sendHciCommandSync(HCI_READ_LOCAL_VERSION, new byte[0], 1500);
+                byte[] bufRsp = sendHciCommandSync(HCI_LE_READ_BUFFER_SIZE, new byte[0], 1500);
+                int pktLen = -1, totalPkts = -1;
+                if (bufRsp != null && bufRsp.length >= 4 && bufRsp[0] == 0x00) {
+                    pktLen = (bufRsp[1] & 0xFF) | ((bufRsp[2] & 0xFF) << 8);
+                    totalPkts = bufRsp[3] & 0xFF;
+                }
+                recordControllerSummary(formatControllerSummary(verRsp, pktLen, totalPkts,
+                        transport.stat(BleTransport.STAT_CBACKS_WORDS)));
+            } catch (IOException e) {
+                warn("controller probe failed: " + e.getMessage());
+            } finally {
+                if (activeSessions.isEmpty() && linksByHandle.isEmpty() && scanSubscribers.isEmpty()) {
+                    transport.setListening(false);
+                    if (!wasReady) transport.shutdown();
+                }
+            }
+            return controllerSummary;
+        }
+    }
+
+    private void recordControllerSummary(String summary) {
+        if (summary == null || summary.isEmpty()) return;
+        String prev = controllerSummary;
+        controllerSummary = summary;
+        if (!summary.equals(prev)) {
+            info("controller: " + summary);
+        }
+    }
+
+    public static String formatControllerSummary(byte[] verRsp, int lePktLen, int leTotalPkts, int cbacksWords) {
+        if (verRsp == null || verRsp.length < 9 || verRsp[0] != 0x00) return null;
+        int hciVer = verRsp[1] & 0xFF;
+        int hciRev = (verRsp[2] & 0xFF) | ((verRsp[3] & 0xFF) << 8);
+        int mfg = (verRsp[5] & 0xFF) | ((verRsp[6] & 0xFF) << 8);
+        int lmpSub = (verRsp[7] & 0xFF) | ((verRsp[8] & 0xFF) << 8);
+
+        StringBuilder sb = new StringBuilder();
+        String mfgName = manufacturerName(mfg);
+        if (mfgName != null) {
+            sb.append(mfgName).append(String.format(Locale.US, " (0x%04x)", Integer.valueOf(mfg)));
+        } else {
+            sb.append(String.format(Locale.US, "mfg 0x%04x", Integer.valueOf(mfg)));
+        }
+        sb.append(", ").append(btSpecVersion(hciVer));
+        sb.append(String.format(Locale.US, ", HCI rev 0x%04x, LMP subver 0x%04x",
+                Integer.valueOf(hciRev), Integer.valueOf(lmpSub)));
+        if (lePktLen >= 0 && leTotalPkts >= 0) {
+            sb.append(", LE buffers ").append(lePktLen).append('x').append(leTotalPkts);
+        }
+        if (cbacksWords == 10) sb.append(", stack bplus");
+        else if (cbacksWords == 7) sb.append(", stack aosp");
+        return sb.toString();
+    }
+
+    private static String manufacturerName(int mfg) {
+        switch (mfg) {
+            case 0x000f: return "Broadcom";
+            case 0x0131: return "Cypress";
+            case 0x001d: return "Qualcomm";
+            case 0x000a: return "CSR";
+            case 0x005d: return "Realtek";
+            case 0x000d: return "TI";
+            case 0x0002: return "Intel";
+            case 0x0046: return "MediaTek";
+            default: return null;
+        }
+    }
+
+    private static String btSpecVersion(int hciVer) {
+        switch (hciVer) {
+            case 6: return "BT 4.0";
+            case 7: return "BT 4.1";
+            case 8: return "BT 4.2";
+            case 9: return "BT 5.0";
+            case 10: return "BT 5.1";
+            case 11: return "BT 5.2";
+            case 12: return "BT 5.3";
+            case 13: return "BT 5.4";
+            default: return "HCI v" + hciVer;
         }
     }
 

@@ -231,8 +231,90 @@ public final class Ble implements Closeable {
         this.listener = listener;
     }
 
+    public static final String OWNER_OFF_MESSAGE =
+            "BLE is off (owner setting: turn on Bluetooth LE (testing) in HMG-API settings)";
+    private static final String DEFAULT_STATE_PATH = "/data/hmgapi/public/state.json";
+
+    /**
+     * Reads the top-level {@code "ble"} owner switch from {@code /data/hmgapi/public/state.json}
+     * (or {@code -Dhmgapi.ble.state=...} in off-car tests). Returns {@code null} if the file does
+     * not exist yet.
+     */
+    public static Boolean ownerSwitchState() {
+        String path = System.getProperty("hmgapi.ble.state", DEFAULT_STATE_PATH);
+        if (path == null || path.isEmpty()) return null;
+        java.io.File f = new java.io.File(path);
+        if (!f.isFile()) return null;
+        java.io.FileInputStream fis = null;
+        try {
+            long flen = f.length();
+            if (flen <= 0 || flen > 512 * 1024) return null;
+            byte[] buf = new byte[(int) flen];
+            fis = new java.io.FileInputStream(f);
+            int off = 0, r;
+            while (off < buf.length && (r = fis.read(buf, off, buf.length - off)) > 0) off += r;
+            return parseTopLevelBleFlag(new String(buf, 0, off, "UTF-8"));
+        } catch (IOException e) {
+            return null;
+        } finally {
+            if (fis != null) {
+                try { fis.close(); } catch (IOException ignored) {}
+            }
+        }
+    }
+
+    /** Parses the depth-1 {@code "ble": true|false} property without external JSON dependencies. */
+    static Boolean parseTopLevelBleFlag(String json) {
+        if (json == null) return null;
+        int n = json.length();
+        int depth = 0;
+        boolean inString = false;
+        boolean escaped = false;
+        int strStart = -1;
+        String pendingTopKey = null;
+        boolean afterColon = false;
+
+        for (int i = 0; i < n; i++) {
+            char c = json.charAt(i);
+            if (inString) {
+                if (escaped) {
+                    escaped = false;
+                } else if (c == '\\') {
+                    escaped = true;
+                } else if (c == '"') {
+                    inString = false;
+                    if (depth == 1 && !afterColon && pendingTopKey == null) {
+                        pendingTopKey = json.substring(strStart, i);
+                    }
+                }
+                continue;
+            }
+            if (c == '"') {
+                inString = true;
+                strStart = i + 1;
+            } else if (c == '{' || c == '[') {
+                depth++;
+            } else if (c == '}' || c == ']') {
+                depth--;
+            } else if (depth == 1) {
+                if (c == ':' && pendingTopKey != null && !afterColon) {
+                    afterColon = true;
+                } else if (c == ',') {
+                    pendingTopKey = null;
+                    afterColon = false;
+                } else if (afterColon && "ble".equals(pendingTopKey) && !Character.isWhitespace(c)) {
+                    if (json.regionMatches(i, "true", 0, 4)) return Boolean.TRUE;
+                    if (json.regionMatches(i, "false", 0, 5)) return Boolean.FALSE;
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
     /** True if HMG-API's BLE service inside {@code com.android.bluetooth} answers. */
     public static boolean available() {
+        if (Boolean.FALSE.equals(ownerSwitchState())) return false;
         LocalSocket sock = new LocalSocket();
         try {
             sock.connect(new LocalSocketAddress(SOCKET, LocalSocketAddress.Namespace.ABSTRACT));
@@ -252,14 +334,26 @@ public final class Ble implements Closeable {
 
     /**
      * Opens a BLE central session on {@code @hmgapi-ble}.
-     * Throws {@link IOException} if {@code com.android.bluetooth} is unavailable or if
-     * this caller's mod is off or didn't declare {@code "ble": {"central": true}}.
+     * Throws {@link IOException} if BLE is off in HMG-API settings, if
+     * {@code com.android.bluetooth} is unavailable, or if this caller's mod is off or
+     * didn't declare {@code "ble": {"central": true}}.
      */
     public static Ble connect(Listener listener) throws IOException {
+        Boolean ownerBle = ownerSwitchState();
+        if (Boolean.FALSE.equals(ownerBle)) {
+            throw new IOException(OWNER_OFF_MESSAGE);
+        }
         final LocalSocket sock = new LocalSocket();
         boolean ok = false;
         try {
-            sock.connect(new LocalSocketAddress(SOCKET, LocalSocketAddress.Namespace.ABSTRACT));
+            try {
+                sock.connect(new LocalSocketAddress(SOCKET, LocalSocketAddress.Namespace.ABSTRACT));
+            } catch (IOException connectErr) {
+                if (!Boolean.TRUE.equals(ownerBle)) {
+                    throw new IOException(OWNER_OFF_MESSAGE, connectErr);
+                }
+                throw connectErr;
+            }
             sock.setSoTimeout(5000);
             Closeable wakeOnly = new Closeable() {
                 @Override

@@ -6,8 +6,12 @@
   `mod.json`, `hmgapi.client.Ble` in `hmgapi-client.jar`): scan for BLE peripherals,
   connect (up to four at once, shared across mods), negotiate ATT MTU and read, write or
   subscribe to 16-bit and 128-bit GATT characteristics without root, alongside Classic
-  Bluetooth phone calls and audio. Shown in the plan, and disconnected at once when a
-  mod is turned off (#173). See "Bluetooth Low Energy" in `docs/mod-reference.md`.
+  Bluetooth phone calls and audio. Behind an owner testing switch that is off by default
+  (**Settings > Vehicle > Bluetooth LE (testing)**, `settings/allow/ble`, or `"ble": true`
+  in `hmgapi.json`): while off, nothing hooks or runs in `com.android.bluetooth`, BLE mods
+  still install and run, `Ble.connect()` answers that BLE is off by owner setting, and the
+  plan and Car Report warn without blocking; while on, the Car Report also records which
+  Bluetooth controller answered (#173). See "Bluetooth Low Energy" in `docs/mod-reference.md`.
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
   memory for up to ~30 s; the wrapper then goes over `app_process` (or `.real`), which reaches

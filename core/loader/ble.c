@@ -144,6 +144,7 @@ static int                      g_data_ind_idx    = -1;
  */
 static data_ind_cb              g_last_data_ind   = 0;
 static dealloc_cb               g_last_dealloc    = 0;
+static int                      g_cbacks_words    = 0;
 #ifndef BLE_HOST_TEST
 static gki_getbuf_fn            g_GKI_getbuf      = 0;
 static gki_send_msg_fn          g_GKI_send_msg    = 0;
@@ -471,6 +472,7 @@ static int install_cbacks_hook(void ***pp_cbacks)
         g_data_ind_idx = data_ind_idx;
         g_last_dealloc = g_orig_dealloc;
         g_last_data_ind = g_orig_data_ind;
+        g_cbacks_words = n_words;
         __sync_synchronize();
     }
 
@@ -763,6 +765,7 @@ int n_bleStat(void *env, void *cls, int which)
     case 5: return g_ble_listening;
     case 6: return count_le_handles();
     case 7: return g_le_track_full;
+    case 8: return g_cbacks_words;
     default: return -1;
     }
 }

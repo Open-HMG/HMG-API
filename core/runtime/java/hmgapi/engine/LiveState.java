@@ -97,6 +97,7 @@ final class LiveState {
         for (String n : notes) e.out.add(n);
         Map<String, Object> state = new LinkedHashMap<String, Object>();
         state.put("serial", System.currentTimeMillis());
+        state.put("ble", ModRuntime.bleOn(e));
         state.put("mods", mods);
         state.put("input", input);   // button bindings, settled: hook.Input in system_server acts on them
         state.put("projection", ModRuntime.projection(e, json, on, notes));   // hook.Projection in GPM

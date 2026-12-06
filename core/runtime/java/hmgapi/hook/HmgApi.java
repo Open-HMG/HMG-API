@@ -136,6 +136,7 @@ final class HmgApi {
     }
 
     static void appLoaded(LoadedApp app) {
+        if (!BleGate.shouldEnterProcess(app.packageName, Mods.bleAllowed())) return;
         i("app " + app.packageName + " (" + app.processName + ")");
         if (app.classLoader == null) return;
         try {
@@ -162,7 +163,7 @@ final class HmgApi {
             } else if ("com.daudio.app.dipo".equals(app.packageName)) {
                 if (Points.need("CarPlay projection", "dipo")) ProjectionHooks.dipo(app);
             } else if (BleHooks.PACKAGE.equals(app.packageName)) {
-                BleHooks.init(app);
+                BleHooks.init(app, Mods.bleAllowed());
             }
             else if (Mods.APP_PACKAGE.equals(app.packageName)) {
                 Hooks.findClass("hmgapi.app.HmgApiStatus", app.classLoader).getField("json")

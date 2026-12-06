@@ -463,10 +463,15 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
 
 Gen5W's Bluetooth app ships with Android's `BluetoothGattService` turned off in its
 resources, so `BluetoothAdapter.startLeScan` and `BluetoothDevice.connectGatt` do
-nothing even though the Broadcom controller supports BLE 4.2 alongside Classic
-Bluetooth. While at least one enabled mod declares `"ble": {"central": true}`,
-HMG-API opens `@hmgapi-ble` inside `com.android.bluetooth` directly on the Bluedroid
-HCI/ACL transport:
+nothing even though the Broadcom controller supports BLE alongside Classic Bluetooth.
+With the owner's **Bluetooth LE (testing)** switch turned on (HMG-API app, Settings >
+Vehicle > Bluetooth LE (testing), `hmgapid allow ble on`, or `"ble": true` in
+`hmgapi.json`, plus a restart; **off by default** in 2.0), HMG-API opens `@hmgapi-ble`
+inside `com.android.bluetooth` on the Bluedroid HCI/ACL transport. While the switch is
+off, HMG-API doesn't touch `com.android.bluetooth` at all: a mod declaring `"ble"` still
+installs and runs, the plan and Car Report show a warning, `Ble.available()` returns
+`false`, and `Ble.connect(...)` throws an `IOException` saying BLE is off by owner
+setting:
 
 ```java
 Ble ble = Ble.connect(new Ble.SimpleListener() {

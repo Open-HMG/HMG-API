@@ -90,7 +90,9 @@ final class Live {
                 ctx.error("onSettingsChanged", t);
             }
         }
-        BleHooks.sync(mods);
+        if (Mods.bleAllowed()) {
+            BleHooks.sync(Boolean.TRUE.equals(state.get("ble")), mods);
+        }
         if (app != null && app.context != null) {
             for (String id : mods.keySet()) Mods.lateLoad(id, app, state, new HashSet<String>());
         }
