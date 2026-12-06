@@ -1,6 +1,6 @@
 # Research: a common base state for Wi-Fi and Bluetooth across Gen5W builds
 
-Status: proposal, nothing built yet. Follows #170 (closed), #108, #173 and #517.
+Status: proposal with first results and a decided base state; nothing built yet. Follows #170 (closed), #108, #173 and #517.
 
 ## The question
 
@@ -30,6 +30,50 @@ not in HMG-API or the mod. The goal is to find those reasons up front.
    supply it" (as #225 does with the hotspot feature file) or "can't work here".
 3. **Checks in HMG-API:** `SystemCheck` and the Car Report say which of these a car has, so a mod
    that needs a feature the car lacks gets a clear answer before install, not a bug report after.
+
+## First results (2026 builds)
+
+From a first pass over the 2026 builds' stock `/system` files:
+
+- **One Wi-Fi chip.** Every build with Wi-Fi drives the same Broadcom combo chip (2.4 and 5 GHz
+  Wi-Fi with Bluetooth) through `bcmdhd`. The builds differ in firmware and calibration files,
+  not in the chip.
+- **The board picks the variant.** At boot the unit reads its radio module's id from the board
+  and links the matching calibration (and, on some builds, firmware) into `/data/misc/wifi`. The
+  variants differ in transmit power tables. So two cars on the same build can use different
+  files, and only the car can say which: a Car Report item.
+- **Two families of Wi-Fi files:**
+  - **A**: most builds (EV6, Ioniq 5 and 6, Genesis, and the newer Hyundai and Kia builds in every
+    region).
+  - **B**: the older generic Kia and Hyundai builds (the US `KMC`/`HMC` ones and their Korean
+    counterparts). Extra firmware and calibration variants and their own `hostapd`, and **no
+    hotspot feature file, even in the US**. The projection hotspot isn't confirmed on these yet.
+- **The hotspot feature file** is on the US family A builds only (and kept there by
+  `featurexml.cfg`). Every other build needs HMG-API's own file (#225).
+- **No build ships** `android.hardware.wifi` or the wireless CarPlay and Android Auto feature
+  files.
+- **Bluetooth is the same everywhere:** the same stack, settings, controller firmware set and BLE
+  feature file on every build. BLE support (#173) is one piece of work for all of them, not one
+  per car. Some units may carry a different Bluetooth controller (the builds ship firmware for
+  more than one), so the Car Report should record which one answered.
+
+## Base state (decided)
+
+What HMG-API brings every supported car to at install, whether or not a mod asks:
+
+1. **Wi-Fi powered**: the hotspot feature live (the stock file where there is one, otherwise
+   HMG-API's own).
+2. **Wi-Fi client available**: `android.hardware.wifi` and `persist.wifi.state=3`, as
+   `"wifi": {"client": true}` does today.
+
+Both go through the same changes mods already use (feature files, `featurexml.cfg` lines,
+properties), are shared with any mod that asks for the same, and are undone at uninstall like
+any other change. On by default; the owner can turn the base state off (a warning, then their
+choice).
+
+**Not in the base state:** the wireless CarPlay and Android Auto features. Without the wireless
+mod's apps they would show an option that doesn't work, so they stay with the mod
+(`feature_flags`), and so do its firewall rules (`"network"`).
 
 ## What to compare, per build
 
