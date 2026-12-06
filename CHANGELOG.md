@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- **Vehicle command `climate`** (#505, `docs/vehicle-commands.md` section 9): `climate sync
+  on|off`, `climate driver_only on|off`, `climate driver_temp up|down`, the climate screen's
+  own presses through `setFrontClimateControl` (new hook point
+  `framework.datc_service.front_control`). Refused unless the ignition and the climate are
+  on; 3 a second at most. Guards tested off the car (`commands-test.sh`); the same command
+  ran on a Creta Electric through a fork.
+- **EV readings on the Creta Electric India** (`SU2IEV`): `hv.capacity_nominal` counts its
+  `BMS_EVENERGYCAPA` in 1 Wh steps (it read 102,800 Wh on a 51.4 kWh car); `range` comes
+  from HEV `ADDED_DIST_DATC_OFF` (bits 8-23, as its EV app reads it), since its cluster
+  battery info never carries one; and a new reading, `aux.compressor_power` (HEV
+  `PWR_E_COMPRESSOR`, 10 W steps), the "Climate" of its consumption screen, since it doesn't
+  send `aux.climate_power`. Three framework hook points, mapped on both Creta maps from their
+  stock files; every other car is unchanged.
+- **Creta Electric India 260902** (`SU2IEV.IND`): a map from stock files, 367 of 395 hook
+  points. The 28 not found are this build's obfuscated button settings (27 ★-key points) and
+  split-screen check (`isSupportViewId` is now `M`); the recipes find them by name. HMG-API
+  1.1.0's on-car mapper agrees on all 364 points it found, with the same 18 file md5s.
+  Checked on the car (`verify-map`: 367 of 367), so the map is verified.
+
+- **New vehicle readings: the ignition, the front seat belts and the front climate** (#505):
+  `ignition` (body control), `belt.driver` and `belt.passenger` (telematics CAN service),
+  and from climate control's pushes `climate.on`, `climate.sync`, `climate.driver_only`,
+  `climate.driver_temp` and `climate.passenger_temp` (`vehicle/Climate`, tested off the car
+  in `commands-test.sh`). Nine new framework hook points, by name; mapped on the Creta
+  Electric India 260430 from its stock files, and on every other car left for its next Car
+  Report (or `map-car.py` on its stock files): until then those readings are `-`. Read on a
+  Creta Electric through a fork since November; this code is tested off the car only.
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
   memory for up to ~30 s; the wrapper then goes over `app_process` (or `.real`), which reaches

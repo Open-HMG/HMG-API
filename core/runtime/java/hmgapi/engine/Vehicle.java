@@ -62,12 +62,13 @@ public final class Vehicle {
         add(m, "conditioning.state", "text", 1000, "HMG-API's conditioning request: off, requested, waiting, active, stopping, ended (by the car), timed_out");
         add(m, "charging", "raw", 5000, "charging status");
         add(m, "hv.energy", "Wh", 5000, "usable energy left in the high-voltage battery (HEV ENERGYMAP_1000MS, 2 Wh steps)");
-        add(m, "hv.capacity_nominal", "Wh", 600000, "the battery's nominal energy (HEV BMS_EVENERGYCAPA, 2 Wh steps); doesn't follow wear");
-        add(m, "range", "km", 5000, "range as the cluster shows it (cluster battery info, VCU_DTE_BASE)");
+        add(m, "hv.capacity_nominal", "Wh", 600000, "the battery's nominal energy (HEV BMS_EVENERGYCAPA: 2 Wh steps, 1 Wh on the Creta Electric); doesn't follow wear");
+        add(m, "range", "km", 5000, "range as the cluster shows it (cluster battery info, VCU_DTE_BASE; on the Creta Electric, which doesn't send it there, HEV ADDED_DIST_DATC_OFF)");
         add(m, "charge.target_ac", "%", 30000, "AC charging target (HEV TARGET_SOC_SLOW, 0.5 steps)");
         add(m, "charge.target_dc", "%", 30000, "DC fast charging target (HEV TARGET_SOC_QUICK, 0.5 steps)");
         add(m, "charge.minutes_dc", "min", 30000, "the car's estimate of a DC fast charge to the DC target (HEV NOT_CHAR_QUICK_REM_TIME_EV)");
         add(m, "aux.climate_power", "W", 2000, "climate control's power draw now (HEV DATC_CLMTPWRCNSMPTN_W, 20 W steps)");
+        add(m, "aux.compressor_power", "W", 2000, "the A/C compressor's power draw now (HEV PWR_E_COMPRESSOR, 10 W steps)");
         add(m, "aux.other_ecu_power", "W", 2000, "electronics' and accessories' power draw now (HEV PWR_OTHER_ECU, 10 W steps)");
         add(m, "aux.battery_conditioning_power", "W", 2000, "the compressor's power draw for the battery now (HEV DATC_BATTERYCOMPPWRCON_W, 20 W steps)");
         add(m, "drive_mode", "raw", 1000, "drive mode, pushed by body control: 0 default, 1 normal, 2 sport, 3 eco, 4 snow; - until it has said (again after a wake from QuickBoot) or while it doesn't know");
@@ -79,6 +80,14 @@ public final class Vehicle {
         }
         add(m, "wheel_heat", "0/1", 200, "steering wheel heat on (body control, pushed)");
         add(m, "defogger", "0/1", 200, "rear defogger on (body control, pushed)");
+        add(m, "ignition", "0/1", 500, "ignition on (body control; accessory reads 0)");
+        add(m, "belt.driver", "0/1", 500, "driver's seat belt buckled (telematics CAN service)");
+        add(m, "belt.passenger", "0/1", 500, "front passenger's seat belt buckled (telematics CAN service; 0 with the ignition off on the Creta Electric)");
+        add(m, "climate.on", "0/1", 100, "the front climate is on (climate control's status, pushed)");
+        add(m, "climate.sync", "0/1", 100, "Sync is on (climate control's status, pushed)");
+        add(m, "climate.driver_only", "0/1", 100, "Driver Only is on (climate control's status, pushed)");
+        add(m, "climate.driver_temp", "C", 100, "the driver's set temperature (climate control's, pushed; seen in Celsius on a car that shows Celsius)");
+        add(m, "climate.passenger_temp", "C", 100, "the front passenger's set temperature (climate control's, pushed; seen in Celsius on a car that shows Celsius)");
         add(m, "outside_temp", "C", 1000, "outside temperature, Celsius (climate control's; converted on a car that shows Fahrenheit)");
         add(m, "outside_temp_f", "F", 1000, "outside temperature, Fahrenheit (climate control's, what the cluster shows)");
         add(m, "guide_lines", "raw", 1000, "rear camera guide lines (1 off, 2 on)");
@@ -108,6 +117,7 @@ public final class Vehicle {
         cmd(m, "ambient_light", "color <rrggbb>|brightness <0-10>|release|owner_change release|keep", "one mod at a time (the first to ask holds it until it releases or is turned off); the owner's light is put back on release, including a change made in the car's menu meanwhile (owner_change release: such a change ends the hold instead); the owner's switch block_ambient_light keeps every mod off it; 10 changes a second at most");
         cmd(m, "guide_lines", "on|off|restore", "the state before the first change comes back when the mod restores, releases or is turned off");
         cmd(m, "rear_camera", "take|release", "one mod at a time (coordination: the car's reverse view always comes first); free again when the mod is turned off");
+        cmd(m, "climate", "sync on|off|driver_only on|off|driver_temp up|down", "the climate screen's own presses only (Sync, Driver Only, the driver's temperature one step); the ignition on and the climate on; 3 a second at most");
         cmd(m, "startup_notice", "dismiss", "only if the owner allowed it (HMG-API app, or hmgapid allow startup_notice on); gear in P; once per start; skips the notice the driver is meant to accept");
         COMMANDS = Collections.unmodifiableMap(m);
     }

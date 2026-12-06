@@ -527,9 +527,12 @@ public final class Hub {
             return dec(c10 != Integer.MIN_VALUE ? c10 / 10f : (f10 / 10f - 32f) * 5f / 9f);
         }
         if ("hv.energy".equals(name)) return scaled(hev("framework.hev_flag.energy_map"), 0xfffe, 2);
-        if ("hv.capacity_nominal".equals(name)) return scaled(hev("framework.hev_flag.energy_capacity"), 0xfffe, 2);
+        if ("hv.capacity_nominal".equals(name)) return scaled(hev("framework.hev_flag.energy_capacity"), 0xfffe, BatteryInfo.capacityWhPerUnit(carModel()));
         if ("range".equals(name)) {
             int km = callbacks.rangeKm(500);
+            if (km < 0 && BatteryInfo.rangeFromHev(carModel())) {
+                km = BatteryInfo.hevRangeKm(hev("framework.hev_flag.added_dist_datc_off"), hev("framework.hev_flag.display_dte_off"));
+            }
             return km < 0 ? null : String.valueOf(km);
         }
         if ("charge.target_ac".equals(name) || "charge.target_dc".equals(name)) {
@@ -538,12 +541,23 @@ public final class Hub {
         }
         if ("charge.minutes_dc".equals(name)) return scaled(hev("framework.hev_flag.dc_minutes"), 0xfffe, 1);
         if ("aux.climate_power".equals(name)) return scaled(hev("framework.hev_flag.climate_power"), 0xfffe, 20);
+        if ("aux.compressor_power".equals(name)) return scaled(hev("framework.hev_flag.e_compressor_power"), 0xfffe, 10);
         if ("aux.other_ecu_power".equals(name)) return scaled(hev("framework.hev_flag.other_ecu_power"), 0xfe, 10);
         if ("aux.battery_conditioning_power".equals(name)) return scaled(hev("framework.hev_flag.battery_comp_power"), 0xfe, 20);
         if ("drive_mode".equals(name)) {
             int m = callbacks.driveMode;
             return m < 0 ? null : String.valueOf(m);   // not heard yet (MIN_VALUE), or the car's "unknown" (-1, outside READY)
         }
+        if ("ignition".equals(name)) {
+            if (!Points.has("framework.bcm_service.ignition")) return null;
+            return bool(Boolean.TRUE.equals(call(bcm(), "framework.bcm_service.ignition")));
+        }
+        if ("belt.driver".equals(name) || "belt.passenger".equals(name)) {
+            String id = "framework.hscan_service." + name.substring(5) + "_belt";
+            if (!Points.has(id)) return null;
+            return valid(num(call(hscan(), id)), 0, 1);
+        }
+        if (name.startsWith("climate.")) return callbacks.climate.read(name.substring(8));   // pushed: CarCallbacks
         if ("odometer".equals(name)) {
             int tenths = hev("framework.hev_flag.odometer");
             return tenths < 0 ? null : dec(tenths / 10f);
@@ -656,6 +670,7 @@ public final class Hub {
                 if ("vr".equals(what)) return must(vr(), what);
                 if ("hev".equals(what)) return must(hev(), what);
                 if ("factory".equals(what)) return must(factory(), what);
+                if ("datc".equals(what)) return must(datc(), what);
                 return must(system(), what);
             } catch (RuntimeException e) {
                 throw e;
@@ -724,8 +739,7 @@ public final class Hub {
         public int packTempMin() { return callbacks.packTempMin(1000); }
 
         public String model() {
-            String m = facts == null ? null : facts.get("model");
-            return m == null ? "" : m;
+            return carModel();
         }
 
         public void lightBrightness(int level) { run(get("system"), "framework.system_service.sml_configuration", 5, level); }
@@ -755,6 +769,20 @@ public final class Hub {
         public void setGuideLines(int state) { run(get("pgs"), "framework.pgs_service.request_guide_lines", state); }
 
         private final java.util.concurrent.atomic.AtomicInteger noticeGen = new java.util.concurrent.atomic.AtomicInteger();
+
+        public int ignition() {
+            try {
+                if (!Points.has("framework.bcm_service.ignition")) return -1;
+                Object v = call(get("bcm"), "framework.bcm_service.ignition");
+                return v instanceof Boolean ? ((Boolean) v ? 1 : 0) : -1;
+            } catch (RuntimeException e) {
+                return -1;
+            }
+        }
+
+        public int climateStatus() { return callbacks.climate.op(); }
+
+        public void climate(int control, int value) { run(get("datc"), "framework.datc_service.front_control", control, value); }
 
         public void hideStartupNotice() {
             final int gen = noticeGen.incrementAndGet();
@@ -867,6 +895,12 @@ public final class Hub {
     }
 
     /** raw (0..max) times scale; null for anything else (the car's "invalid") */
+    /** model code (first field of ro.build.product), "" if not known */
+    static String carModel() {
+        String m = facts == null ? null : facts.get("model");
+        return m == null ? "" : m;
+    }
+
     static String scaled(int raw, int max, int scale) {
         return raw < 0 || raw > max ? null : String.valueOf(raw * scale);
     }
