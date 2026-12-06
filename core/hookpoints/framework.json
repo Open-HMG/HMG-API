@@ -1108,6 +1108,39 @@
       "about": "the electronics' and accessories' power draw now, 10 W steps"
     },
     {
+      "id": "framework.hev_flag.e_compressor_power",
+      "kind": "field",
+      "of": "framework.hev_flag",
+      "find": {
+        "name": "PWR_E_COMPRESSOR",
+        "type": "int",
+        "static": true
+      },
+      "about": "the A/C compressor's power draw now, 10 W steps (the Creta Electric's consumption screen shows it as Climate)"
+    },
+    {
+      "id": "framework.hev_flag.added_dist_datc_off",
+      "kind": "field",
+      "of": "framework.hev_flag",
+      "find": {
+        "name": "ADDED_DIST_DATC_OFF",
+        "type": "int",
+        "static": true
+      },
+      "about": "bits 8-23: the range now, km; bits 0-7: the km the climate's off would add (the Creta Electric's EV app reads its range here)"
+    },
+    {
+      "id": "framework.hev_flag.display_dte_off",
+      "kind": "field",
+      "of": "framework.hev_flag",
+      "find": {
+        "name": "DISPLAY_DTE_OFF",
+        "type": "int",
+        "static": true
+      },
+      "about": "1 while the cluster hides its range"
+    },
+    {
       "id": "framework.hev_flag.battery_comp_power",
       "kind": "field",
       "of": "framework.hev_flag",

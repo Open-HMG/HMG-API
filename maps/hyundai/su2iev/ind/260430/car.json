@@ -183,6 +183,21 @@
       "field": "TRANSACTION_onTemperatureInformation",
       "type": "int",
       "static": true
+    },
+    "framework.hev_flag.e_compressor_power": {
+      "field": "PWR_E_COMPRESSOR",
+      "type": "int",
+      "static": true
+    },
+    "framework.hev_flag.added_dist_datc_off": {
+      "field": "ADDED_DIST_DATC_OFF",
+      "type": "int",
+      "static": true
+    },
+    "framework.hev_flag.display_dte_off": {
+      "field": "DISPLAY_DTE_OFF",
+      "type": "int",
+      "static": true
     }
   },
   "missing": {

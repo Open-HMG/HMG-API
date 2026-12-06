@@ -9,6 +9,15 @@ public final class BatteryInfoTest {
 
     public static void main(String[] args) {
         BatteryInfo info = new BatteryInfo();
+        check("E-GMP's nominal capacity is in 2 Wh steps", BatteryInfo.capacityWhPerUnit("NEEV") == 2 && BatteryInfo.capacityWhPerUnit("") == 2);
+        check("the Creta's is in 1 Wh steps", BatteryInfo.capacityWhPerUnit("SU2IEV") == 1);
+        check("range from HEV only on the Creta", BatteryInfo.rangeFromHev("SU2IEV") && !BatteryInfo.rangeFromHev("CVEV") && !BatteryInfo.rangeFromHev(""));
+        // values logged by the Creta's EV app next to its dte_cur / dte_tot: 46082 -> 180 / 182, 72465 -> 283 / 300
+        check("HEV range: bits 8-23", BatteryInfo.hevRangeKm(46082, 0) == 180 && BatteryInfo.hevRangeKm(72465, 0) == 283);
+        check("HEV range: DISPLAY_DTE_OFF not read doesn't hide it", BatteryInfo.hevRangeKm(65544, -1) == 256);
+        check("HEV range: hidden while DISPLAY_DTE_OFF is 1", BatteryInfo.hevRangeKm(72465, 1) == -1);
+        check("HEV range: unknown when not read, 0 km or over 1000 km", BatteryInfo.hevRangeKm(-1, 0) == -1
+                && BatteryInfo.hevRangeKm(0x7f, 0) == -1 && BatteryInfo.hevRangeKm(1001 << 8, 0) == -1);
         check("first battery-info request is sent", info.beginRequest(0));
         check("a second reader shares the in-flight request", !info.beginRequest(0));
         check("a timeout does not allow a request within 2 s", !info.beginRequest(1999));
