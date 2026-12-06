@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Bluetooth Low Energy scanner and GATT central** (`"ble": {"central": true}` in
+  `mod.json`, `hmgapi.client.Ble` in `hmgapi-client.jar`): scan for BLE peripherals,
+  connect (up to four at once, shared across mods), negotiate ATT MTU and read, write or
+  subscribe to 16-bit and 128-bit GATT characteristics without root, alongside Classic
+  Bluetooth phone calls and audio. Shown in the plan, and disconnected at once when a
+  mod is turned off (#173). See "Bluetooth Low Energy" in `docs/mod-reference.md`.
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
   memory for up to ~30 s; the wrapper then goes over `app_process` (or `.real`), which reaches
