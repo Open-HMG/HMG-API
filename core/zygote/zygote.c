@@ -30,8 +30,17 @@
  * install-recovery.sh). hmgapid is single-instance (its socket bind): a second
  * start, here or from the boot hook, just exits.
  * Every start writes one line to the kernel log (tag "hmgapi-hook").
- * If the exec fails there is nothing left to fall back to, so this file stays
- * as small as possible.
+ * Fallback: if the stock copy is gone, won't run, or is itself a wrapper or NEMESIS
+ * LivePatch's script (both would only come back here: #397, #400), this runs the
+ * install's stock backup (/data/hmgapi/stock/system/bin/app_process) under the same
+ * check, so Android still starts and HMG-API's repair can run from there.
+ * USB rescue: if neither runs, a USB stick (FAT32, exFAT or NTFS) with HMGAPI-RESCUE/app_process whose
+ * md5 is a known stock build (STOCKSUMS, built in from install/common/stock.txt: a
+ * stick can't add to it) becomes the backup and runs. Init starts the zygote again
+ * every few seconds, so a stick plugged in at any time is found at the next start;
+ * the first such start in a boot also sets sys.boot.vbus=on (system_server's job,
+ * which powers the port). Nothing here writes /system. If nothing runs there is
+ * nothing left, so this file stays as small as possible.
  *
  * Builds freestanding for ARM (no libc, raw syscalls). AGPL-3.0-or-later.
  */
@@ -39,6 +48,21 @@ typedef unsigned long ul;
 
 #ifndef STOCK
 #define STOCK "/system/bin/app_process.hmgapi-stock"
+#endif
+#ifndef STOCKBAK
+#define STOCKBAK "/data/hmgapi/stock/system/bin/app_process"
+#endif
+#ifndef STOCKSUMS
+#define STOCKSUMS ""   /* build.sh: the md5s in install/common/stock.txt, comma-separated */
+#endif
+#ifndef USBMNT
+#define USBMNT "/dev/.hmgapi-usb"
+#endif
+#ifndef USBFILE
+#define USBFILE "HMGAPI-RESCUE/app_process"
+#endif
+#ifndef VBUSMARK
+#define VBUSMARK "/dev/.hmgapi-vbus"
 #endif
 #ifndef KMSG
 #define KMSG "/dev/kmsg"
@@ -69,6 +93,14 @@ static long sys3(long n, long a, long b, long c)
     asm volatile("svc 0" : "+r"(r0) : "r"(r7), "r"(r1), "r"(r2) : "memory");
     return r0;
 }
+static long sys5(long n, long a, long b, long c, long d, long e)
+{
+    register long r7 asm("r7") = n; register long r0 asm("r0") = a;
+    register long r1 asm("r1") = b; register long r2 asm("r2") = c;
+    register long r3 asm("r3") = d; register long r4 asm("r4") = e;
+    asm volatile("svc 0" : "+r"(r0) : "r"(r7), "r"(r1), "r"(r2), "r"(r3), "r"(r4) : "memory");
+    return r0;
+}
 static long xopen(const char *p, int fl, int m) { return sys3(5, (long)p, fl, m); }
 static long xread(int fd, void *b, ul n) { return sys3(3, fd, (long)b, n); }
 static long xwrite(int fd, const void *b, ul n) { return sys3(4, fd, (long)b, n); }
@@ -82,13 +114,25 @@ static void xunlink(const char *p) { sys3(10, (long)p, 0, 0); }
 #define O_RDONLY 0
 #define O_WRONLY 1
 #define O_WR 0x241   /* O_WRONLY|O_CREAT|O_TRUNC */
+#define O_APPEND 0x400
+#define O_EXCLNEW 0xc1   /* O_WRONLY|O_CREAT|O_EXCL */
+/* EABI numbers (CLAUDE.md: never OABI-only ones) */
+static void xmkdir(const char *p, int m) { sys3(39, (long)p, m, 0); }
+static long xrename(const char *a, const char *b) { return sys3(38, (long)a, (long)b, 0); }
+static long xfsync(int fd) { return sys3(118, fd, 0, 0); }
+static long xmount(const char *dev, const char *dir, const char *type, ul fl)
+{ return sys5(21, (long)dev, (long)dir, (long)type, fl, 0); }
+static void xumount(const char *dir) { sys3(52, (long)dir, 0, 0); }   /* umount2(dir, 0) */
+#define MS_RDONLY 1
+#define MS_NOSUID 2
+#define MS_NODEV 4
+#define MS_NOEXEC 8
 
-static ul slen(const char *s) { ul n = 0; while (s[n]) n++; return n; }
 static int seq(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
 static int spre(const char *s, const char *p) { while (*p && *s == *p) s++, p++; return !*p; }
 static int exists(const char *p) { long fd = xopen(p, O_RDONLY, 0); if (fd < 0) return 0; xclose(fd); return 1; }
 
-static char line[160];
+static char line[256];
 static ul lpos;
 static void put(const char *s) { while (*s && lpos < sizeof line - 2) line[lpos++] = *s++; }
 static void putn(long v)
@@ -100,7 +144,7 @@ static void putn(long v)
 }
 static void flush(void)
 {
-    long fd = xopen(KMSG, O_WRONLY, 0);
+    long fd = xopen(KMSG, O_WRONLY | O_APPEND, 0);
     line[lpos++] = '\n';
     if (fd >= 0) { xwrite(fd, line, lpos); xclose(fd); }
     lpos = 0;
@@ -225,13 +269,212 @@ static void start_hmgapid(char **ev)
     if (pid > 0) sys3(114, pid, 0, 0);
 }
 
+/* 1 if the file would only run this wrapper again: an HMG-API wrapper (every version
+   names app_process.hmgapi-stock) or NEMESIS LivePatch's script (it runs .real, which
+   is this wrapper under NEMESIS 1.17). Unreadable files return 0: the exec decides.
+   Each pattern is two strings matched back to back, so this binary never holds the
+   LivePatch marker in one piece: NEMESIS's watchdog and our installers recognise its
+   script by that text, and must never take this wrapper for it. */
+static long at(const char *b, long i, long n, const char *s)   /* length of s if b[i..] starts with it, else -1 */
+{
+    long j;
+    for (j = 0; s[j]; j++) if (i + j >= n || b[i + j] != s[j]) return -1;
+    return j;
+}
+static int loops_back(const char *path)
+{
+    static const char *pat[][2] = { { "app_process.hmgapi-stock", "" }, { "# NEMESIS", " LivePatch" } };
+    static char b[4096 + 32];
+    long fd = xopen(path, O_RDONLY, 0), n, keep = 0, i, k, l;
+    if (fd < 0) return 0;
+    while ((n = xread(fd, b + keep, 4096)) > 0) {
+        n += keep;
+        for (k = 0; k < 2; k++)
+            for (i = 0; i < n; i++)
+                if ((l = at(b, i, n, pat[k][0])) >= 0 && at(b, i + l, n, pat[k][1]) >= 0) { xclose(fd); return 1; }
+        keep = n < 31 ? n : 31;            /* a match across two reads */
+        for (i = 0; i < keep; i++) b[i] = b[n - keep + i];
+    }
+    xclose(fd);
+    return 0;
+}
+
+/* exec path unless it loops back; returns only when it didn't run (logs why) */
+static void try_exec(const char *path, char **argv, char **env)
+{
+    long rc;
+    if (loops_back(path)) {
+        put("<3>hmgapi-hook: "); put(path); put(" is a wrapper or LivePatch script, not stock: not running it");
+        flush();
+        return;
+    }
+    rc = xexecve(path, argv, env);
+    put("<3>hmgapi-hook: exec "); put(path); put(" failed, errno "); putn(-rc);
+    flush();
+}
+
+/* MD5 (RFC 1321), for the USB rescue's stock check only */
+static const unsigned MK[64] = {
+    0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
+    0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
+    0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
+    0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a,
+    0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70,
+    0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
+    0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
+    0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391 };
+static const unsigned char MR[16] = { 7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21 };
+static void md5blk(unsigned *h, const unsigned char *p)
+{
+    unsigned w[16], a = h[0], b = h[1], c = h[2], d = h[3], f, t;
+    int i, g;
+    for (i = 0; i < 16; i++) w[i] = p[4 * i] | p[4 * i + 1] << 8 | p[4 * i + 2] << 16 | (unsigned)p[4 * i + 3] << 24;
+    for (i = 0; i < 64; i++) {
+        if (i < 16) { f = (b & c) | (~b & d); g = i; }
+        else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) & 15; }
+        else if (i < 48) { f = b ^ c ^ d; g = (3 * i + 5) & 15; }
+        else { f = c ^ (b | ~d); g = (7 * i) & 15; }
+        t = d; d = c; c = b;
+        f += a + MK[i] + w[g];
+        b += f << MR[(i >> 4) * 4 + (i & 3)] | f >> (32 - MR[(i >> 4) * 4 + (i & 3)]);
+        a = t;
+    }
+    h[0] += a; h[1] += b; h[2] += c; h[3] += d;
+}
+static void md5hex(const unsigned char *m, ul n, char *hex)   /* hex: 33 bytes */
+{
+    unsigned h[4] = { 0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476 };
+    unsigned char t[128];
+    ul i, r = n & 63, tl = r < 56 ? 64 : 128;
+    for (i = 0; i + 64 <= n; i += 64) md5blk(h, m + i);
+    for (i = 0; i < tl; i++) t[i] = i < r ? m[n - r + i] : i == r ? 0x80 : 0;
+    for (i = 0; i < 4; i++) { t[tl - 8 + i] = (unsigned char)((n << 3) >> (8 * i)); t[tl - 4 + i] = (unsigned char)((n >> 29) >> (8 * i)); }
+    md5blk(h, t); if (tl == 128) md5blk(h, t + 64);
+    for (i = 0; i < 16; i++) {
+        unsigned char v = (unsigned char)(h[i / 4] >> (8 * (i % 4)));
+        hex[2 * i] = "0123456789abcdef"[v >> 4]; hex[2 * i + 1] = "0123456789abcdef"[v & 15];
+    }
+    hex[32] = 0;
+}
+static int known_stock(const char *hex)
+{
+    const char *s = STOCKSUMS;
+    int j;
+    while (*s) {
+        for (j = 0; j < 32 && s[j] == hex[j]; j++) ;
+        if (j == 32 && (s[32] == ',' || !s[32])) return 1;
+        while (*s && *s != ',') s++;
+        if (*s) s++;
+    }
+    return 0;
+}
+
+/* sys.boot.vbus=on through init's property socket. prop_msg is cmd, name[32], value[128]: 164 bytes;
+   HKMC raised AOSP's value[92] (stock libc __system_property_set; init refuses any other size) */
+static void set_vbus(void)
+{
+    static struct { unsigned cmd; char name[32]; char value[128]; } m;
+    static const char n[] = "sys.boot.vbus", v[] = "on", sock[] = "/dev/socket/property_service";
+    struct { unsigned short fam; char path[108]; } a;
+    long fd;
+    ul i;
+    if (exists(VBUSMARK)) return;                     /* once per boot (/dev is tmpfs), once it went through */
+    m.cmd = 1;
+    for (i = 0; i < sizeof n; i++) m.name[i] = n[i];
+    for (i = 0; i < sizeof v; i++) m.value[i] = v[i];
+    a.fam = 1;                                        /* AF_UNIX */
+    for (i = 0; i < sizeof sock; i++) a.path[i] = sock[i];
+    fd = sys3(281, 1, 1, 0);                          /* socket(AF_UNIX, SOCK_STREAM, 0) */
+    if (fd < 0) return;
+    if (sys3(283, fd, (long)&a, 2 + sizeof sock) == 0 && xwrite(fd, &m, sizeof m) == (long)sizeof m) {
+        long mk = xopen(VBUSMARK, O_EXCLNEW, 0600);
+        if (mk >= 0) xclose(mk);
+        put("<5>hmgapi-hook: sys.boot.vbus=on (USB port power)"); flush();
+    }
+    xclose(fd);
+}
+
+/* A known stock app_process from a USB stick becomes the backup (STOCKBAK). 1 if it did. */
+static unsigned char ubuf[65536];
+static int usb_rescue(void)
+{
+    static const char *dev[] = { "/dev/block/sda1", "/dev/block/sda", "/dev/block/sdb1", "/dev/block/sdb",
+                                 "/dev/block/sdc1", "/dev/block/sdc", "/dev/block/sdd1", "/dev/block/sdd" };
+    static char path[sizeof USBMNT + sizeof USBFILE + 1], hex[33], hex2[33];
+    long fd, n = 0, r, k;
+    ul i, j;
+    int found = 0, d;
+    for (i = 0, j = 0; USBMNT[j]; j++) path[i++] = USBMNT[j];
+    path[i++] = '/';
+    for (j = 0; USBFILE[j]; j++) path[i++] = USBFILE[j];
+    path[i] = 0;
+#ifndef USBTEST
+    set_vbus();
+    xmkdir(USBMNT, 0700);
+#endif
+    for (d = 0; d < (int)(sizeof dev / sizeof *dev) && !found; d++) {
+#ifndef USBTEST
+        if (!exists(dev[d])) continue;
+        {   /* FAT, then the Tuxera exFAT and NTFS drivers init loads (texfat.ko, tntfs.ko) */
+            static const char *fs[] = { "vfat", "texfat", "tntfs" };
+            int f;
+            for (f = 0; f < 3; f++)
+                if (xmount(dev[d], USBMNT, fs[f], MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC) == 0) break;
+            if (f == 3) continue;
+        }
+#else
+        if (d) break;
+#endif
+        fd = xopen(path, O_RDONLY, 0);
+        if (fd >= 0) {
+            n = 0;
+            while (n < (long)sizeof ubuf && (r = xread(fd, ubuf + n, sizeof ubuf - n)) > 0) n += r;
+            xclose(fd);
+            md5hex(ubuf, n, hex);
+            put("<5>hmgapi-hook: USB "); put(dev[d]); put(": " USBFILE " md5 "); put(hex);
+            if (n >= (long)sizeof ubuf || !known_stock(hex)) { put(", not a known stock build: not used"); n = 0; }
+            else { put(", known stock"); found = 1; }
+            flush();
+        }
+#ifndef USBTEST
+        xumount(USBMNT);
+#endif
+    }
+    if (!found) return 0;
+    /* the backup's folders (install.sh makes them 0700), then write, fsync, rename, read back */
+    {
+        static char dir[sizeof STOCKBAK + 8], tmp[sizeof STOCKBAK + 8];
+        for (i = 0; STOCKBAK[i]; i++) {
+            dir[i] = STOCKBAK[i];
+            if (STOCKBAK[i] == '/' && i) { dir[i] = 0; xmkdir(dir, 0700); dir[i] = '/'; }
+        }
+        for (i = 0; STOCKBAK[i]; i++) tmp[i] = STOCKBAK[i];
+        for (j = 0; ".usb"[j]; j++) tmp[i++] = ".usb"[j];
+        tmp[i] = 0;
+        fd = xopen(tmp, O_WR, 0700);
+        if (fd < 0) { put("<3>hmgapi-hook: can't write " STOCKBAK); flush(); return 0; }
+        k = xwrite(fd, ubuf, n);
+        if (k != n || xfsync(fd) < 0) { xclose(fd); xunlink(tmp); put("<3>hmgapi-hook: writing " STOCKBAK " failed"); flush(); return 0; }
+        xclose(fd);
+        if (xrename(tmp, STOCKBAK) < 0) { xunlink(tmp); put("<3>hmgapi-hook: rename onto " STOCKBAK " failed"); flush(); return 0; }
+        fd = xopen(STOCKBAK, O_RDONLY, 0);
+        k = 0;
+        if (fd >= 0) { while (k < (long)sizeof ubuf && (r = xread(fd, ubuf + k, sizeof ubuf - k)) > 0) k += r; xclose(fd); }
+        md5hex(ubuf, k, hex2);
+        for (j = 0; j < 32 && hex[j] == hex2[j]; j++) ;
+        if (k != n || j != 32) { put("<3>hmgapi-hook: " STOCKBAK " reads back wrong"); flush(); return 0; }
+        put("<5>hmgapi-hook: stock app_process from USB is now " STOCKBAK); flush();
+    }
+    return 1;
+}
+
 static char *env[MAXENV];
 static char preload[] = "LD_PRELOAD=" HOOKLIB;
 
 int main(int argc, char **argv, char **envp)
 {
     int i, n = 0, zygote = 0, use = 0, reexec = 0;
-    long starts = -1, inboot = 0, rc;
+    long starts = -1, inboot = 0;
 
     for (i = 1; i < argc; i++)
         if (seq(argv[i], "--zygote")) zygote = 1;
@@ -264,11 +507,11 @@ int main(int argc, char **argv, char **envp)
     flush();
     if (use) start_watcher();
     if (zygote && !reexec && exists(HMGAPID)) start_hmgapid(envp);
-    rc = xexecve(STOCK, argv, env);
-    put("<3>hmgapi-hook: exec " STOCK " failed, errno ");
-    putn(-rc);
+    try_exec(STOCK, argv, env);
+    put("<4>hmgapi-hook: falling back to " STOCKBAK);
     flush();
-    (void)slen;
+    try_exec(STOCKBAK, argv, env);
+    if (usb_rescue()) try_exec(STOCKBAK, argv, env);
     return 127;
 }
 

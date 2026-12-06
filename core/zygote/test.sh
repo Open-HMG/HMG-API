@@ -17,7 +17,7 @@ chmod +x "$T/stock"
 mkdir -p "$T/hook"
 echo 5e1d0c34-aaaa-4bbb-8ccc-000000000001 > "$T/boot_id"   # one kernel boot, until a test changes it
 . ../../tools/env.sh
-clang $ARM_STATIC -DGUARD_DELAY=1 -DSTOCK="\"$T/stock\"" -DKMSG="\"$T/kmsg\"" -DHOOKDIR="\"$T/hook\"" -DHOOKLIB="\"$T/lib.so\"" -DHMGAPID="\"$T/hmgapid\"" -DBOOTID="\"$T/boot_id\"" \
+clang $ARM_STATIC -DGUARD_DELAY=1 -DSTOCK="\"$T/stock\"" -DSTOCKBAK="\"$T/bak\"" -DKMSG="\"$T/kmsg\"" -DHOOKDIR="\"$T/hook\"" -DHOOKLIB="\"$T/lib.so\"" -DHMGAPID="\"$T/hmgapid\"" -DBOOTID="\"$T/boot_id\"" \
   -o "$T/wrap" zygote.c
 fail=0
 check() {  # name, expected-substring, actual
@@ -106,8 +106,65 @@ echo 0 > "$T/hook/starts"
 sleep 2
 check "watcher: no reset after zygote died" "1" "$(cat "$T/hook/starts")"
 
-rm "$T/stock"
+# fallback to the install's stock backup (#397: stock copy gone; #400: it's a wrapper)
+printf '#!/bin/sh\necho "BAK:$*"\n' > "$T/bak"; chmod +x "$T/bak"
+cp "$T/stock" "$T/stock.good"; rm "$T/stock"
+: > "$T/kmsg"; out=$("$T/wrap" --zygote 2>/dev/null)
+check "stock gone: runs the backup" "BAK:--zygote" "$out"
+check "... logged" "falling back to $T/bak" "$(cat "$T/kmsg")"
+cp "$T/wrap" "$T/stock"
+: > "$T/kmsg"; out=$("$T/wrap" --zygote 2>/dev/null)
+check "stock is a wrapper: not run, backup instead" "BAK:--zygote" "$out"
+check "... logged" "$T/stock is a wrapper or LivePatch script" "$(cat "$T/kmsg")"
+printf '#!/system/bin/sh\n# NEMESIS LivePatch\nexec %s/wrap "$@"\n' "$T" > "$T/stock"; chmod +x "$T/stock"
+out=$("$T/wrap" --zygote 2>/dev/null)
+check "stock is LivePatch's script: backup instead" "BAK:--zygote" "$out"
+: > "$T/stock"; chmod +x "$T/stock"
+out=$("$T/wrap" --zygote 2>/dev/null)
+check "stock empty (exec fails): backup instead" "BAK:--zygote" "$out"
+cp "$T/stock.good" "$T/stock"
+out=$("$T/wrap" --zygote 2>/dev/null)
+check "stock fine: backup not used" "ARGS:--zygote" "$out"
+rm "$T/stock"; cp "$T/wrap" "$T/bak"
+: > "$T/kmsg"; set +e; out=$("$T/wrap" --zygote 2>/dev/null); rc=$?; set -e
+check "backup is a wrapper too: not run, exits 127 (no loop)" "127" "$rc"
+check "... logged" "$T/bak is a wrapper or LivePatch script" "$(cat "$T/kmsg")"
+rm "$T/bak"
 : > "$T/kmsg"; set +e; "$T/wrap" --zygote 2>/dev/null; rc=$?; set -e
 check "exec failure exits 127" "127" "$rc"
 check "exec failure logged" "failed, errno 2" "$(cat "$T/kmsg")"
+
+# USB rescue: a known stock app_process from a stick becomes the backup. USBTEST reads $T/usb
+# instead of mounting sticks (the mount, sys.boot.vbus and /dev/block need a head unit)
+mkdir -p "$T/usb/HMGAPI-RESCUE" "$T/edge"
+for n in 0 55 56 63 64 119 120 9492; do head -c $n /dev/urandom > "$T/edge/$n"; done
+SUMS=$(md5sum < "$T/stock.good" | cut -c1-32)
+for n in 0 55 56 63 64 119 120 9492; do SUMS="$SUMS,$(md5sum < "$T/edge/$n" | cut -c1-32)"; done
+clang $ARM_STATIC -DUSBTEST -DUSBMNT="\"$T/usb\"" -DSTOCKSUMS="\"$SUMS\"" -DSTOCK="\"$T/stock\"" -DSTOCKBAK="\"$T/st/bak/app_process\"" \
+  -DKMSG="\"$T/kmsg\"" -DHOOKDIR="\"$T/hook\"" -DHOOKLIB="\"$T/lib.so\"" -DHMGAPID="\"$T/hmgapid\"" -DBOOTID="\"$T/boot_id\"" \
+  -o "$T/wrapu" zygote.c
+urun() { : > "$T/kmsg"; set +e; out=$("$T/wrapu" "$@" 2>/dev/null); rc=$?; set -e; }
+urun --zygote
+check "USB: no stick file, nothing to run: 127" "127" "$rc"
+printf '#!/bin/sh\necho NOT-STOCK\n' > "$T/usb/HMGAPI-RESCUE/app_process"
+urun --zygote
+check "USB: unknown file not used: 127" "127" "$rc"
+check "... logged" "not a known stock build: not used" "$(cat "$T/kmsg")"
+check "... no backup written" no "$([ -e "$T/st/bak/app_process" ] && echo yes || echo no)"
+cp "$T/stock.good" "$T/usb/HMGAPI-RESCUE/app_process"
+urun -Xzygote /system/bin --zygote
+check "USB: known stock runs, same arguments" "ARGS:-Xzygote /system/bin --zygote" "$out"
+check "... logged" "is now $T/st/bak/app_process" "$(cat "$T/kmsg")"
+check "... it is the backup now (folders made)" "$(md5sum < "$T/stock.good")" "$(md5sum < "$T/st/bak/app_process")"
+rm "$T/usb/HMGAPI-RESCUE/app_process"
+urun --zygote
+check "USB: next start runs the backup, no stick needed" "ARGS:--zygote" "$out"
+cp "$T/wrapu" "$T/st/bak/app_process"; cp "$T/wrapu" "$T/usb/HMGAPI-RESCUE/app_process"
+urun --zygote
+check "USB: a wrapper on the stick is not stock: 127" "127" "$rc"
+for n in 0 55 56 63 64 119 120 9492; do
+    rm -f "$T/st/bak/app_process"; cp "$T/edge/$n" "$T/usb/HMGAPI-RESCUE/app_process"
+    urun --zygote
+    check "md5 matches md5sum, $n bytes" "known stock" "$(cat "$T/kmsg")"
+done
 exit $fail

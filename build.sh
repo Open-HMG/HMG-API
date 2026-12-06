@@ -19,7 +19,9 @@ mkdir -p "$OUT"
 hmgapid() { OUT="$OUT" sh core/hmgapid/build.sh; }
 
 zygote() {
-    clang $ARM_STATIC -Wall -o "$OUT/app_process" core/zygote/zygote.c
+    # the known stock app_process md5s, built in for the USB rescue (a stick can't add to them)
+    sums=$(grep -v '^#' install/common/stock.txt | while read -r m _; do [ -n "$m" ] && printf '%s,' "$m"; done)
+    clang $ARM_STATIC -Wall -DSTOCKSUMS="\"${sums%,}\"" -o "$OUT/app_process" core/zygote/zygote.c
     md5sum "$OUT/app_process"
 }
 
