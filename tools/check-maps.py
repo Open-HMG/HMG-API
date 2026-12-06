@@ -4,6 +4,8 @@
 usage: check-maps.py [--rebuild [--only CAR[,CAR]] [-j N]]
 
 - point ids are unique; a member point's "of" is a class point
+- "allow" (method and constructor points only) is observe or change; "safety" is a list
+  of known tags (SAFETY)
 - every map (maps/<make>/<model>/<region>/<firmware>/) has every catalogue point,
   with an entry of the right kind, or lists it in car.json "missing" (with why), and
   a valid car.json
@@ -26,6 +28,8 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import cartrees
 import maplib
+# the catalogue's safety tags (core/hookpoints/README.md): what a point touches that the car relies on
+SAFETY = {'camera', 'call_audio', 'driving', 'power', 'telematics'}
 problems = []
 unconfirmed = {}
 points = {}
@@ -40,6 +44,16 @@ for p in points.values():
         o = points.get(p.get('of'))
         if o is None or o['kind'] != 'class':
             problems.append('%s: "of" %s isn\'t a class point' % (p['id'], p.get('of')))
+for p in points.values():
+    if 'allow' in p:
+        if p['kind'] not in ('method', 'ctor'):
+            problems.append('%s: "allow" is for method and constructor points (a %s can\'t be hooked)' % (p['id'], p['kind']))
+        elif p['allow'] not in ('observe', 'change'):
+            problems.append('%s: "allow" %r (observe or change; leave it out to allow all three)' % (p['id'], p['allow']))
+    if 'safety' in p:
+        s = p['safety']
+        if not isinstance(s, list) or not s or any(t not in SAFETY for t in s) or len(set(s)) != len(s):
+            problems.append('%s: "safety" %r (a list of %s, each once)' % (p['id'], s, ', '.join(sorted(SAFETY))))
 members = {}   # class point -> its member points
 for p in points.values():
     if p['kind'] != 'class' and p.get('of') in points:

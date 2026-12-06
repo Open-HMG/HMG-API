@@ -129,6 +129,7 @@ final class Report {
                     m.put("supports_this_car", sys == null);
                     if (sys != null) m.put("why_not", sys);
                     if (plan.refused.containsKey(d.getName())) m.put("hooks_not_loaded", plan.refused.get(d.getName()));
+                    if (plan.capped.containsKey(d.getName())) m.put("hooks_capped", new LinkedHashMap<String, Object>(plan.capped.get(d.getName())));
                 } catch (Exception x) {
                     m.put("id", d.getName());
                     m.put("error", scrub(String.valueOf(x)));
@@ -310,6 +311,7 @@ final class Report {
             s.append("- ").append(m.get("id")).append(' ').append(m.get("version")).append(Boolean.TRUE.equals(m.get("on")) ? " (on)" : " (off)");
             if (m.get("why_not") != null) s.append(": not for this car (").append(m.get("why_not")).append(")");
             if (m.get("hooks_not_loaded") != null) s.append(": hooks not loaded (").append(m.get("hooks_not_loaded")).append(")");
+            if (m.get("hooks_capped") != null) s.append(": some hooks off (").append(((Map<String, Object>) m.get("hooks_capped")).keySet()).append(" allow less than it declared)");
             s.append("\n");
         }
         Map<String, Object> net = (Map<String, Object>) r.get("network");

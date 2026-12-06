@@ -36,6 +36,10 @@ import java.util.TreeSet;
  *     loads, whichever of them lists the other, so when both list each other the
  *     outcome is the same;
  *   - it and a mod before it that loads both replace the same point.
+ *
+ * A point's catalogue "allow" (CarMap.allow) is the highest mode a mod may hook it with.
+ * A mod that declares more for that point doesn't hook it (capped says why: the plan and
+ * the Car Report show it, ModContext.hook logs it); the mod and its other hooks load as usual.
  */
 public final class HookPlan {
     public static final String OBSERVE = "observe", CHANGE = "change", REPLACE = "replace";
@@ -46,6 +50,8 @@ public final class HookPlan {
     public final Map<String, String> refused = new LinkedHashMap<String, String>();
     /** point -> (mod -> mode), loaded mods only */
     public final Map<String, Map<String, String>> points = new TreeMap<String, Map<String, String>>();
+    /** mod -> (point -> why it doesn't hook it): it declared more than the point's "allow" */
+    public final Map<String, Map<String, String>> capped = new TreeMap<String, Map<String, String>>();
 
     /**
      * mods: id -> mod.json (enabled mods only). known: the point ids this car's map
@@ -57,12 +63,18 @@ public final class HookPlan {
     }
 
     public static HookPlan of(Map<String, Map<String, Object>> mods, Set<String> known, Map<String, String> missing) {
-        return plan(mods, null, known, missing, null);
+        return plan(mods, null, known, missing, null, null);
     }
 
     /** observeOnly: points mapped on this unit only (CarMap.localOnly), which only observe hooks may use */
     public static HookPlan of(Map<String, Map<String, Object>> mods, Set<String> known, Map<String, String> missing, Set<String> observeOnly) {
-        return plan(mods, null, known, missing, observeOnly);
+        return plan(mods, null, known, missing, observeOnly, null);
+    }
+
+    /** allow: point -> the highest mode a mod may hook it with (CarMap.allow; null: no limits) */
+    public static HookPlan of(Map<String, Map<String, Object>> mods, Set<String> known, Map<String, String> missing, Set<String> observeOnly,
+            Map<String, String> allow) {
+        return plan(mods, null, known, missing, observeOnly, allow);
     }
 
     /**
@@ -99,22 +111,29 @@ public final class HookPlan {
      */
     public static HookPlan late(Map<String, Map<String, Object>> loaded, String id, Map<String, Object> mod,
             Map<String, String> on, Set<String> known, Map<String, String> missing) {
-        return late(loaded, id, mod, on, known, missing, null);
+        return late(loaded, id, mod, on, known, missing, null, null);
     }
 
     public static HookPlan late(Map<String, Map<String, Object>> loaded, String id, Map<String, Object> mod,
             Map<String, String> on, Set<String> known, Map<String, String> missing, Set<String> observeOnly) {
+        return late(loaded, id, mod, on, known, missing, observeOnly, null);
+    }
+
+    public static HookPlan late(Map<String, Map<String, Object>> loaded, String id, Map<String, Object> mod,
+            Map<String, String> on, Set<String> known, Map<String, String> missing, Set<String> observeOnly, Map<String, String> allow) {
         Map<String, String> present = new LinkedHashMap<String, String>(on);
         for (Map.Entry<String, Map<String, Object>> m : loaded.entrySet()) present.put(m.getKey(), version(m.getValue()));
         present.put(id, version(mod));
         Map<String, Map<String, Object>> all = new LinkedHashMap<String, Map<String, Object>>(loaded);
         all.put(id, mod);
-        HookPlan before = plan(loaded, present, known, missing, observeOnly), p = plan(all, present, known, missing, observeOnly);
+        HookPlan before = plan(loaded, present, known, missing, observeOnly, allow),
+                p = plan(all, present, known, missing, observeOnly, allow);
         if (p.refused.containsKey(id)) return p;
         for (String other : loaded.keySet()) {
             if (p.refused.containsKey(other) && !before.refused.containsKey(other)) {
                 p.refused.put(id, p.refused.get(other) + " (" + other + " is loaded in this app already: the next restart settles it)");
                 for (Map<String, String> on2 : p.points.values()) on2.remove(id);
+                p.capped.remove(id);
                 break;
             }
         }
@@ -141,7 +160,7 @@ public final class HookPlan {
     /** present: id -> version of the mods "requires" may name (null: the mods themselves) */
     @SuppressWarnings("unchecked")
     static HookPlan plan(Map<String, Map<String, Object>> mods, Map<String, String> present, Set<String> known, Map<String, String> missing,
-            Set<String> observeOnly) {
+            Set<String> observeOnly, Map<String, String> allow) {
         if (present == null) {
             present = new LinkedHashMap<String, String>();
             for (Map.Entry<String, Map<String, Object>> m : mods.entrySet()) present.put(m.getKey(), version(m.getValue()));
@@ -163,7 +182,7 @@ public final class HookPlan {
             if (decl != null && !(decl instanceof Map)) {
                 why = "\"hooks\": \"points\" must be an object: {\"<point id>\": \"observe|change|replace\"}";
             }
-            if (why == null && decl != null) why = p.pointProblem(id, (Map<String, Object>) decl, known, missing, observeOnly);
+            if (why == null && decl != null) why = p.pointProblem(id, (Map<String, Object>) decl, known, missing, observeOnly, allow);
             if (why == null) why = p.requiresProblem(id, mod, present);
             if (why == null) why = p.conflict(id, mods);
             if (why != null) {
@@ -172,6 +191,13 @@ public final class HookPlan {
             }
             if (decl == null) continue;
             for (Map.Entry<String, Object> e : ((Map<String, Object>) decl).entrySet()) {
+                String cap = capWhy(e.getKey(), String.valueOf(e.getValue()), allow);
+                if (cap != null) {
+                    Map<String, String> c = p.capped.get(id);
+                    if (c == null) p.capped.put(id, c = new TreeMap<String, String>());
+                    c.put(e.getKey(), cap);
+                    continue;
+                }
                 Map<String, String> on = p.points.get(e.getKey());
                 if (on == null) p.points.put(e.getKey(), on = new LinkedHashMap<String, String>());
                 on.put(id, String.valueOf(e.getValue()));
@@ -187,6 +213,7 @@ public final class HookPlan {
                     if (p.refused.containsKey(d.id)) {
                         p.refused.put(id, "requires " + d.id + ", which isn't loaded (" + p.refused.get(d.id) + ")");
                         for (Map<String, String> on : p.points.values()) on.remove(id);
+                        p.capped.remove(id);
                         more = true;
                         break;
                     }
@@ -196,8 +223,22 @@ public final class HookPlan {
         return p;
     }
 
+    /** observe < change < replace */
+    static int rank(String mode) {
+        return OBSERVE.equals(mode) ? 0 : CHANGE.equals(mode) ? 1 : REPLACE.equals(mode) ? 2 : 3;
+    }
+
+    /** a mode above the point's "allow": why the mod doesn't hook that point, or null */
+    public static String capWhy(String point, String mode, Map<String, String> allow) {
+        String most = allow == null ? null : allow.get(point);
+        if (most == null || rank(mode) <= rank(most)) return null;
+        return "hook point " + point + " allows " + (OBSERVE.equals(most) ? "observe hooks only" : "observe and change hooks, not replace")
+                + " (other parts of the car act on what it returns): this mod's " + mode + " hook on it is off, its other hooks load";
+    }
+
     /** a declared point this mod can't hook here, or replaces after a loaded mod: why, or null */
-    String pointProblem(String id, Map<String, Object> decl, Set<String> known, Map<String, String> missing, Set<String> observeOnly) {
+    String pointProblem(String id, Map<String, Object> decl, Set<String> known, Map<String, String> missing, Set<String> observeOnly,
+            Map<String, String> allow) {
         for (Map.Entry<String, Object> e : decl.entrySet()) {
             String mode = String.valueOf(e.getValue());
             if (!OBSERVE.equals(mode) && !CHANGE.equals(mode) && !REPLACE.equals(mode)) {
@@ -209,6 +250,7 @@ public final class HookPlan {
                                 + "): its hooks are off here, its other parts still apply"
                         : "hook point " + e.getKey() + " isn't one HMG-API has (a new one can be added to HMG-API)";
             }
+            if (capWhy(e.getKey(), mode, allow) != null) continue;   // capped: not hooked, so no conflict either
             if (observeOnly != null && observeOnly.contains(e.getKey()) && !OBSERVE.equals(mode)) {
                 return "hook point " + e.getKey() + " is mapped on this car only, which is enough for observe hooks: a " + mode
                         + " hook needs it in HMG-API's map, or the owner's \"Try unchecked maps\"";
@@ -299,6 +341,9 @@ public final class HookPlan {
     public List<String> report() {
         List<String> out = new ArrayList<String>();
         for (Map.Entry<String, String> r : refused.entrySet()) out.add("hooks    " + r.getKey() + " won't load: " + r.getValue());
+        for (Map.Entry<String, Map<String, String>> c : capped.entrySet()) {
+            for (String why : c.getValue().values()) out.add("hooks    " + c.getKey() + ": " + why);
+        }
         for (Map.Entry<String, Map<String, String>> e : points.entrySet()) {
             if (e.getValue().size() < 2) continue;
             StringBuilder b = new StringBuilder();

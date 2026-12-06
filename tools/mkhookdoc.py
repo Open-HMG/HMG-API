@@ -50,6 +50,19 @@ def shape(p):
     return '`%s%s(%s)` → %s' % ('static ' if f.get('static') else '', f.get('name', '?'), params, ret)
 
 
+ALLOW = {'observe': 'mods: observe only', 'change': 'mods: observe or change, not replace'}
+
+
+def limits(p):
+    """the point's "allow" and "safety", for its About cell"""
+    out = []
+    if 'allow' in p:
+        out.append('**%s**' % ALLOW[p['allow']])
+    if 'safety' in p:
+        out.append('safety: %s' % ', '.join(p['safety']))
+    return ' · '.join(out)
+
+
 def cell(s):
     return s.replace('|', '\\|').replace('\n', ' ')
 
@@ -66,6 +79,9 @@ def render():
          '`ctx.hook(cl, "<point>", new MethodHook() {...})` to hook a method, and',
          '`hmgapi.hook.Points` (`call`, `get`, `cls`, `method`, `field`, `newInstance`, `has`) to',
          'use one. A point a car\'s map lacks is off on that car, and the HMG-API app says so.', '',
+         'Some points limit what a mod may do with them (**mods: observe only**): other parts of the',
+         'car act on what they return. A mod that declares more for one doesn\'t hook it, and its',
+         'other hooks load as usual. **safety** says what a point touches that the car relies on.', '',
          'How points are described and found: [core/hookpoints/README.md](../core/hookpoints/README.md).',
          'Need one that isn\'t here? Open a "New hook point" issue.', '',
          'Every point and map lives here, in HMG-API, including the ones only a mod in its own repo',
@@ -85,7 +101,8 @@ def render():
         for p in cat['points']:
             without = [label for label, _, mapped in cs if p['id'] not in mapped]
             where = 'all' if not without else 'not on ' + ', '.join(without)
-            L.append('| `%s` | %s | %s | %s | %s |' % (p['id'], p['kind'], cell(shape(p)), cell(p.get('about', '')), where))
+            about = ' · '.join(x for x in (p.get('about', ''), limits(p)) if x)
+            L.append('| `%s` | %s | %s | %s | %s |' % (p['id'], p['kind'], cell(shape(p)), cell(about), where))
         L.append('')
     return '\n'.join(L)
 

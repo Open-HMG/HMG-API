@@ -10,6 +10,10 @@ one, and each car's map says what the name is on that car. In a mod's hooks:
 `hmgapi.hook.Points` (`call`, `get`, `cls`, `method`, `field`, `newInstance`, `has`) to
 use one. A point a car's map lacks is off on that car, and the HMG-API app says so.
 
+Some points limit what a mod may do with them (**mods: observe only**): other parts of the
+car act on what they return. A mod that declares more for one doesn't hook it, and its
+other hooks load as usual. **safety** says what a point touches that the car relies on.
+
 How points are described and found: [core/hookpoints/README.md](../core/hookpoints/README.md).
 Need one that isn't here? Open a "New hook point" issue.
 
@@ -111,14 +115,14 @@ Android framework and the car's service interfaces (any process).
 | `framework.GpmManager.new` | ctor | `new (android.content.Context)` |  | all |
 | `framework.GpmManager.isGuiding` | method | `isGpmNaviGuidance()` → boolean | Android Auto is guiding | all |
 | `framework.GpmManager.isActivated` | method | `isGpmActivated()` → boolean | Android Auto is connected | all |
-| `framework.GpmManager.isInCall` | method | `isGpmCall()` → boolean | an Android Auto call | all |
+| `framework.GpmManager.isInCall` | method | `isGpmCall()` → boolean | an Android Auto call · **mods: observe only** · safety: call_audio | all |
 | `framework.GpmManager.isAssistantOpen` | method | `isGpmVR()` → boolean | Android Auto's assistant is open (the voice button then goes to Android Auto only) | all |
 | `framework.DipoManager` | class | `android.dipo.DiPOManager` | CarPlay's (DiPO) API; Context.getSystemService("dipo") | all |
 | `framework.DipoManager.isTurnByTurn` | method | `isDiPOTurnByTurnMode()` → boolean | CarPlay is guiding | all |
 | `framework.DipoManager.connectionState` | method | `getCurrentDiPOStat()` → int | 1: CarPlay is connected | all |
 | `framework.DipoManager.currentMode` | method | `getCurrentDiPOMode()` → framework.DipoMode |  | all |
 | `framework.DipoMode` | class | `android.dipo.DiPOMode` | CarPlay's current resources (speech, phone call) | all |
-| `framework.DipoMode.phoneCall` | method | `getPhoneCall()` → int | not 0: a CarPlay call | all |
+| `framework.DipoMode.phoneCall` | method | `getPhoneCall()` → int | not 0: a CarPlay call · **mods: observe only** · safety: call_audio | all |
 | `framework.DipoMode.speech` | method | `getSpeech()` → int | 1: Siri is open (the voice button then goes to CarPlay only) | all |
 | `framework.NavigationCluster.updateNextTurn` | method | `updateTBTInfo(int, int, float, float, int, int, int, int, int)` → void | turn-by-turn to the cluster/HUD | all |
 | `framework.NavigationCluster.updateArrival` | method | `updateTBTSubInfo(float, int, int, int, int, int, int, float, int)` → void | turn-by-turn to the cluster/HUD | all |
@@ -166,8 +170,8 @@ Android framework and the car's service interfaces (any process).
 | `framework.SystemService` | class | `com.hkmc.micom.ISystemService` | the car system service (com.hkmc.micom.system) | all |
 | `framework.SystemServiceStub` | class | `com.hkmc.micom.ISystemService$Stub` |  | all |
 | `framework.SystemServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.SystemService |  | all |
-| `framework.SystemService.gearParkStatus` | method | `getGearPStatus()` → int | 1 when the gear is in P | all |
-| `framework.SystemService.parkingBrakeStatus` | method | `getEPBStatus()` → int | electronic parking brake status (2 with it on, EV6 2026-10-31; getParkingBrakeStatus stays 0 on the EV6) | all |
+| `framework.SystemService.gearParkStatus` | method | `getGearPStatus()` → int | 1 when the gear is in P · **mods: observe only** · safety: driving | all |
+| `framework.SystemService.parkingBrakeStatus` | method | `getEPBStatus()` → int | electronic parking brake status (2 with it on, EV6 2026-10-31; getParkingBrakeStatus stays 0 on the EV6) · **mods: observe only** · safety: driving | all |
 | `framework.HevService` | class | `com.hkmc.hev.IHEVService` | the EV/hybrid service (com.hkmc.micom.hev) | all |
 | `framework.HevServiceStub` | class | `com.hkmc.hev.IHEVService$Stub` |  | all |
 | `framework.HevServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.HevService |  | all |
@@ -187,16 +191,16 @@ Android framework and the car's service interfaces (any process).
 | `framework.HevFlag.batteryCompressorPower` | field | `static DATC_BATTERYCOMPPWRCON_W`: int | the compressor's power draw for the battery now (conditioning or cooling), 20 W steps | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.RegulationActivityManager` | class | `com.hkmc.regulation.RegulationActivityManager` | the car's driving restriction (video and the like while moving) | all |
 | `framework.RegulationActivityManager.getInstance` | method | `static getInstance(android.content.Context)` → framework.RegulationActivityManager |  | all |
-| `framework.RegulationActivityManager.status` | method | `getStatus()` → int | 1 while the driving restriction is on | all |
-| `framework.RegulationActivityManager.showPopup` | method | `showRegulationPopup(String)` → void | the car's own "not while driving" popup | all |
+| `framework.RegulationActivityManager.status` | method | `getStatus()` → int | 1 while the driving restriction is on · **mods: observe only** · safety: driving | all |
+| `framework.RegulationActivityManager.showPopup` | method | `showRegulationPopup(String)` → void | the car's own "not while driving" popup · **mods: observe only** · safety: driving | all |
 | `framework.HscanService` | class | `com.hkmc.telematics.hscan.tm_interface.ITM_HSCANService` | the telematics CAN readings (tm_hscan_service, com.hkmc.ext.hcan library) | all |
 | `framework.HscanServiceStub` | class | `com.hkmc.telematics.hscan.tm_interface.ITM_HSCANService$Stub` |  | all |
 | `framework.HscanServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.HscanService |  | all |
-| `framework.HscanService.carSpeed` | method | `getCarSpeed(byte)` → float | speed; argument 0 = km/h | all |
-| `framework.HscanService.isMoving` | method | `IsCarMoving()` → boolean |  | all |
-| `framework.HscanService.steeringAngle` | method | `navi_getSasAngleVal()` → float | raw steering angle: signed 16-bit, 0.1 degree (Steering Arcade's, checked on a car; getSasAngleVal gives degrees but its left-turn form is unseen) | all |
-| `framework.HscanService.acceleratorPedal` | method | `getAccelPdlVal()` → float |  | all |
-| `framework.HscanService.brakePressure` | method | `getCylPrsrVal()` → float |  | all |
+| `framework.HscanService.carSpeed` | method | `getCarSpeed(byte)` → float | speed; argument 0 = km/h · **mods: observe only** · safety: driving | all |
+| `framework.HscanService.isMoving` | method | `IsCarMoving()` → boolean | **mods: observe only** · safety: driving | all |
+| `framework.HscanService.steeringAngle` | method | `navi_getSasAngleVal()` → float | raw steering angle: signed 16-bit, 0.1 degree (Steering Arcade's, checked on a car; getSasAngleVal gives degrees but its left-turn form is unseen) · **mods: observe only** · safety: driving | all |
+| `framework.HscanService.acceleratorPedal` | method | `getAccelPdlVal()` → float | **mods: observe only** · safety: driving | all |
+| `framework.HscanService.brakePressure` | method | `getCylPrsrVal()` → float | **mods: observe only** · safety: driving | all |
 | `framework.HscanService.battery12vStateOfCharge` | method | `getBatSoc()` → int | 12V battery state of charge, % | all |
 | `framework.HscanService.highVoltageBatteryHealth` | method | `getXEV_Bms_GDS_SOH()` → int |  | all |
 | `framework.HscanService.chargingStatus` | method | `getChargingStatus()` → int |  | all |
@@ -213,7 +217,7 @@ Android framework and the car's service interfaces (any process).
 | `framework.RegulationService` | class | `com.hkmc.regulation.IRegulationManager` |  | all |
 | `framework.RegulationServiceStub` | class | `com.hkmc.regulation.IRegulationManager$Stub` |  | all |
 | `framework.RegulationServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.RegulationService |  | all |
-| `framework.RegulationService.status` | method | `getStatus()` → int | 1 while the driving restriction is on | all |
+| `framework.RegulationService.status` | method | `getStatus()` → int | 1 while the driving restriction is on · **mods: observe only** · safety: driving | all |
 | `framework.HkmcLoader` | class | `com.hkmc.internal.Loader` | loads the car's own framework jars in system_server | all |
 | `framework.HkmcLoader.automotiveService` | method | `static getAutomotiveServiceJar(android.content.Context)` → framework.HkmcLoader | system_server's loader for automotive-service.jar (the car services, key dispatch) | all |
 | `framework.HkmcLoader.classLoader` | field | `mClassLoader`: ClassLoader |  | all |
@@ -254,9 +258,9 @@ Android framework and the car's service interfaces (any process).
 | `framework.HevService.batteryConditioningRemainingTime` | method | `setBattCondRemainTime(int)` → void |  | all |
 | `framework.PgsService` | class | `com.hkmc.pgs.IPgsService` | parking guidance (cameras) | all |
 | `framework.PgsServiceStub` | class | `com.hkmc.pgs.IPgsService$Stub` |  | all |
-| `framework.PgsServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.PgsService |  | all |
-| `framework.PgsService.requestGuideLines` | method | `requestGuideLineState(int)` → void | rear camera guide lines: 1 off, 2 on | all |
-| `framework.PgsService.guideLines` | method | `getRvmGuideLineState()` → int |  | all |
+| `framework.PgsServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.PgsService | safety: camera | all |
+| `framework.PgsService.requestGuideLines` | method | `requestGuideLineState(int)` → void | rear camera guide lines: 1 off, 2 on · **mods: observe only** · safety: camera | all |
+| `framework.PgsService.guideLines` | method | `getRvmGuideLineState()` → int | **mods: observe only** · safety: camera | all |
 | `framework.FactoryService` | class | `com.hkmc.factory.IMicomFactoryService` | factory functions (Engineering Mode) | all |
 | `framework.FactoryServiceStub` | class | `com.hkmc.factory.IMicomFactoryService$Stub` |  | all |
 | `framework.FactoryServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.FactoryService |  | all |
@@ -316,10 +320,10 @@ Android framework and the car's service interfaces (any process).
 | `framework.PowerService` | class | `com.hkmc.power.IMicomPowerService` | the head unit's power service (com.hkmc.micom.power): power status, and the system-off responders it waits for before it shuts down | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PowerServiceStub` | class | `com.hkmc.power.IMicomPowerService$Stub` |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PowerServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.PowerService |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
-| `framework.PowerService.powerStatus` | method | `getPowerStatus()` → int | 0 ACC on (the car is on), 1 logic on (off, the head unit still up), 2 ADM, 5 system ready, 6 delay mode, 7 preparing system off, 255 off (MicomPowerConstants.AccStatus) | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
-| `framework.PowerService.registerSystemOffResponder` | method | `registerSystemOffResponder(framework.PowerListener, String)` → void | the service then tells the listener onSystemOff and waits for its confirmSystemOff (10 s at most) before it shuts the system down; dropped when the listener's process dies | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
-| `framework.PowerService.unregisterSystemOffResponder` | method | `unregisterSystemOffResponder(framework.PowerListener, String)` → void |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
-| `framework.PowerService.confirmSystemOff` | method | `confirmSystemOff(framework.PowerListener, String)` → void | a responder is done: once every responder has confirmed, the shutdown starts | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PowerService.powerStatus` | method | `getPowerStatus()` → int | 0 ACC on (the car is on), 1 logic on (off, the head unit still up), 2 ADM, 5 system ready, 6 delay mode, 7 preparing system off, 255 off (MicomPowerConstants.AccStatus) · **mods: observe only** · safety: power | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PowerService.registerSystemOffResponder` | method | `registerSystemOffResponder(framework.PowerListener, String)` → void | the service then tells the listener onSystemOff and waits for its confirmSystemOff (10 s at most) before it shuts the system down; dropped when the listener's process dies · safety: power | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PowerService.unregisterSystemOffResponder` | method | `unregisterSystemOffResponder(framework.PowerListener, String)` → void | safety: power | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PowerService.confirmSystemOff` | method | `confirmSystemOff(framework.PowerListener, String)` → void | a responder is done: once every responder has confirmed, the shutdown starts · safety: power | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PowerListener` | class | `com.hkmc.power.IMicomPowerStatusListener` |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PowerListenerStub` | class | `com.hkmc.power.IMicomPowerStatusListener$Stub` | HMG-API answers its callbacks with a plain binder (only the ones it reads); every callback is one-way | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PowerListenerStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.PowerListener |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |

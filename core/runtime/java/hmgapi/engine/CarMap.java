@@ -60,6 +60,12 @@ public final class CarMap {
     public final Map<String, String> missing = new LinkedHashMap<String, String>();
     /** points this unit mapped itself (state/local-map.json "points"), not in HMG-API's map */
     public final java.util.Set<String> local = new java.util.TreeSet<String>();
+    /**
+     * point id -> the highest mode a mod may hook it with ("observe" or "change"), from the
+     * catalogue's "allow" (maps/point-allow.txt, written by build.sh); a point not listed
+     * allows all three. HMG-API's own hooks and calls through Points aren't limited by it.
+     */
+    public final Map<String, String> allow = new LinkedHashMap<String, String>();
     /** the owner's "Try unchecked maps" */
     public boolean testing;
     /** this unit's product and firmware */
@@ -68,6 +74,24 @@ public final class CarMap {
     public String localWhy;
 
     static final String LOCAL = "/data/hmgapi/state/local-map.json";
+
+    /** beside points.txt: "<point id> <observe|change>" per line, the catalogue's "allow" */
+    public static final String ALLOW = "point-allow.txt";
+
+    /** maps/point-allow.txt as point -> mode (empty when it isn't there or can't be read: no limits) */
+    public static Map<String, String> readAllow(File f) {
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        if (!f.isFile()) return out;
+        try {
+            for (String line : Engine.read(f).split("\n")) {
+                String[] w = line.trim().split("\\s+");
+                if (w.length == 2 && (HookPlan.OBSERVE.equals(w[1]) || HookPlan.CHANGE.equals(w[1]))) out.put(w[0], w[1]);
+            }
+        } catch (Exception ignored) {
+            // unreadable: no limits, as before point-allow.txt
+        }
+        return out;
+    }
 
     /** the reasons a shipped map gives for a point that's only newer than the map (what a unit may map itself) */
     public static boolean olderMap(String why) {
@@ -114,6 +138,7 @@ public final class CarMap {
     public static CarMap load(String root, SystemCheck.Facts facts, Map<String, Object> hmgapi, boolean useLocal) {
         CarMap m = new CarMap();
         File maps = new File(root + "/data/hmgapi/maps");
+        m.allow.putAll(readAllow(new File(maps, ALLOW)));
         String product = facts.get("product"), firmware = facts.get("firmware");
         m.product = product;
         m.firmware = firmware;

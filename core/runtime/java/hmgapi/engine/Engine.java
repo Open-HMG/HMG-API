@@ -76,7 +76,7 @@ public final class Engine {
         CarMap map = CarMap.load(root, facts, hmgapi);
         if (host && "1".equals(env("HMGAPI_TEST_ANY_CAR", ""))) return HookPlan.of(enabled, null);   // desktop tests: no map
         if (!map.runnable) return HookPlan.of(enabled, java.util.Collections.<String>emptySet(), offMissing(map));
-        return HookPlan.of(enabled, map.points.keySet(), map.missing, map.localOnly());
+        return HookPlan.of(enabled, map.points.keySet(), map.missing, map.localOnly(), map.allow);
     }
 
     /** hooks off on this car: every catalogue point counts as missing, with the map's reason */

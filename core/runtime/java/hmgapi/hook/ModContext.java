@@ -26,6 +26,8 @@ public final class ModContext {
 
     /** point id -> declared mode (mod.json hooks.points) */
     final Map<String, String> declared = new HashMap<String, String>();
+    /** point id -> why this mod doesn't hook it: it declared more than the point allows (HookPlan.capped) */
+    final Map<String, String> capped = new HashMap<String, String>();
 
     ModContext(String id, String version, File dir, JSONObject settings) {
         this.id = id;
@@ -39,9 +41,17 @@ public final class ModContext {
      * ("hooks": {"points": {"<id>": "observe|change|replace"}}), and the hook may do
      * only what its mode allows: HMG-API undoes the rest and logs it. A replace hook
      * runs after every other hook on that method.
+     *
+     * A point whose catalogue "allow" is lower than the declared mode isn't hooked: this
+     * logs why and returns null, and the mod's other hooks work as usual.
      */
     public java.lang.reflect.Member hook(ClassLoader cl, String point, MethodHook hook) {
         point = Points.id(point);
+        String cap = capped.get(point);
+        if (cap != null) {
+            error(cap, null);
+            return null;
+        }
         String mode = declared.get(point);
         if (mode == null) throw new IllegalStateException(id + ": hook point " + point + " isn't declared in mod.json");
         Guard g = new Guard(this, point, mode, hook);

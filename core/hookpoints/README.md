@@ -21,7 +21,7 @@ One file per app: `<app>.json`:
       "app": "launcher",
       "package": "com.android.launcher3",          (null for the framework)
       "files": ["/system/app/Launcher_WP3.odex"],  the stock files the names come from
-      "points": [ { "id", "kind", "of", "find", "about" }, ... ]
+      "points": [ { "id", "kind", "of", "find", "about", "allow"?, "safety"? }, ... ]
     }
 
 `kind`: `class`, `method`, `ctor` or `field`. `of`: the class point a member belongs to.
@@ -32,6 +32,20 @@ build (it must match exactly once, or the car isn't mapped):
   `ctors` (lists of parameter types), `fields` (`{name?, type, static?}`),
   `methods` (`{name?, params, ret?, static?}`), `strings` (string constants in its code)
 - method: `name?`, `params`, `ret?`, `static?`, `strings?`; ctor: `params`; field: `name?`, `type`, `static?`
+
+`allow` (method and constructor points): the highest mode a mod may declare for the
+point in its mod.json, `"observe"` or `"change"`; left out, all three. Set it on a point
+whose answer other parts of the car act on (gear, speed, the driving restriction, camera
+state, power state, a call in progress): a mod that changed it would make them believe
+something else. A mod that declares more doesn't hook that point (the plan, the Car Report
+and the mod's log say why) and its other hooks load as usual. It limits mods only: HMG-API's
+own hooks and calls through `Points` aren't affected. `build.sh` writes the list to
+`maps/point-allow.txt`, which the unit reads (`CarMap.allow`).
+
+`safety`: what the point touches that the car relies on, from a fixed list: `camera`,
+`call_audio`, `driving`, `power`, `telematics` (`tools/check-maps.py` checks it). HMG-API's
+safety rules and `docs/hook-points.md` read it. A new point that touches one of these gets
+the tag, and usually `"allow": "observe"` for a getter.
 
 Types are Java names (`int`, `java.lang.String`, `android.content.Context`);
 `@<point id>` is another class point's class.

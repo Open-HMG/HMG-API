@@ -137,7 +137,7 @@ final class Mods {
             }
             hmgapi.engine.HookPlan p = hmgapi.engine.HookPlan.late(rawOf, id, raw, on,
                     Points.map == null ? null : Points.map.points.keySet(), Points.map == null ? null : Points.map.missing,
-                    Points.map == null ? null : Points.map.localOnly());
+                    Points.map == null ? null : Points.map.localOnly(), Points.map == null ? null : Points.map.allow);
             if (p.refused.containsKey(id)) {
                 HmgApi.i("mods: " + id + " not loaded live: " + p.refused.get(id));
                 return;
@@ -251,7 +251,7 @@ final class Mods {
         DexCacheCleanup.reconcile(DEX_CACHE, installedIds);
         Map<String, Map<String, Object>> enabled = hmgapi.engine.HookPlan.enabled(MODS);   // an unreadable mod.json: reported when it's loaded
         plan = hmgapi.engine.HookPlan.of(enabled, Points.map == null ? null : Points.map.points.keySet(), Points.map == null ? null : Points.map.missing,
-                Points.map == null ? null : Points.map.localOnly());
+                Points.map == null ? null : Points.map.localOnly(), Points.map == null ? null : Points.map.allow);
         List<String> order = new ArrayList<String>(plan.order);
         for (String id : dirOf.keySet()) if (!order.contains(id)) order.add(id);   // disabled ones, for the list
         for (String id : order) {
@@ -311,6 +311,11 @@ final class Mods {
         for (Map.Entry<String, Map<String, String>> e : plan.points.entrySet()) {
             String mode = e.getValue().get(id);
             if (mode != null) ctx.declared.put(e.getKey(), mode);
+        }
+        Map<String, String> capped = plan.capped.get(id);
+        if (capped != null) {
+            ctx.capped.putAll(capped);
+            for (String why : capped.values()) HmgApi.i("mods: " + id + ": " + why);
         }
 
         JSONObject provides = mod.optJSONObject("provides");

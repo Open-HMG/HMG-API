@@ -152,6 +152,43 @@ public final class HookPlanTest {
         loaded.put("r2", r2);
         p = HookPlan.late(loaded, "r1", r1, on, KNOWN, null);
         check("live: a second replace hook on a point isn't loaded, even first in load order", has(why(p, "r1"), "both replace framework.ContextImpl.startService"), why(p, "r1"));
+
+        // a point's "allow": a mod declaring more doesn't hook that point, its other hooks do
+        Map<String, String> allow = new LinkedHashMap<String, String>();
+        allow.put("launcher.MenuList.load", "observe");
+        Map<String, Map<String, Object>> two = new LinkedHashMap<String, Map<String, Object>>();
+        two.put("cap", Json.object("{\"id\": \"cap\", \"version\": \"1.0.0\", \"hooks\": {\"points\": "
+                + "{\"launcher.menu_list.load\": \"change\", \"framework.ContextImpl.startService\": \"replace\"}}}"));
+        two.put("obs", Json.object("{\"id\": \"obs\", \"version\": \"1.0.0\", \"hooks\": {\"points\": {\"launcher.MenuList.load\": \"observe\"}}}"));
+        p = HookPlan.of(two, KNOWN, null, null, allow);
+        check("allow: a mod declaring more than a point allows still loads", why(p, "cap") == null, p.refused);
+        check("... without that point (an old id counts as the new one)", !p.points.get("launcher.MenuList.load").containsKey("cap"), p.points);
+        check("... with its other hooks", "replace".equals(p.points.get("framework.ContextImpl.startService").get("cap")), p.points);
+        check("... and says why", p.capped.containsKey("cap") && has(p.capped.get("cap").get("launcher.MenuList.load"), "allows observe hooks only"), p.capped);
+        check("... in the plan", has(String.valueOf(p.report()), "hooks    cap: hook point launcher.MenuList.load allows observe hooks only"), p.report());
+        check("allow: an observe hook on it loads", "observe".equals(p.points.get("launcher.MenuList.load").get("obs")) && !p.capped.containsKey("obs"), p.points);
+        allow.put("framework.ContextImpl.startService", "change");
+        p = HookPlan.of(two, KNOWN, null, null, allow);
+        check("allow change: a replace hook is off, with why", has(p.capped.get("cap").get("framework.ContextImpl.startService"), "observe and change hooks, not replace"), p.capped);
+        check("allow: no limits without the list", HookPlan.of(two, KNOWN, null, null, null).capped.isEmpty(), "");
+        // a capped replace hook doesn't conflict with another mod's replace
+        loaded.clear();
+        loaded.put("r2", r2);
+        allow.clear();
+        allow.put("framework.ContextImpl.startService", "change");
+        p = HookPlan.late(loaded, "r1", r1, on, KNOWN, null, null, allow);
+        check("allow: a capped replace hook doesn't count as a second one", why(p, "r1") == null && p.capped.containsKey("r1"), p.refused);
+        check("allow: CarMap reads point-allow.txt", allowFile(), "");
         System.exit(fail);
+    }
+
+    static boolean allowFile() throws Exception {
+        File f = new File(mods, "../point-allow.txt");
+        FileOutputStream o = new FileOutputStream(f);
+        o.write("framework.HscanService.carSpeed observe\nframework.X.y change\nbad line here\nframework.X.z replace\n".getBytes("UTF-8"));
+        o.close();
+        Map<String, String> m = CarMap.readAllow(f);
+        return m.size() == 2 && "observe".equals(m.get("framework.HscanService.carSpeed")) && "change".equals(m.get("framework.X.y"))
+                && CarMap.readAllow(new File(mods, "../none.txt")).isEmpty();
     }
 }

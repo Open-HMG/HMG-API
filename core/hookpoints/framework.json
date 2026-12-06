@@ -305,7 +305,11 @@
         "params": [],
         "ret": "boolean"
       },
-      "about": "an Android Auto call"
+      "about": "an Android Auto call",
+      "allow": "observe",
+      "safety": [
+        "call_audio"
+      ]
     },
     {
       "id": "framework.GpmManager.isAssistantOpen",
@@ -375,7 +379,11 @@
         "params": [],
         "ret": "int"
       },
-      "about": "not 0: a CarPlay call"
+      "about": "not 0: a CarPlay call",
+      "allow": "observe",
+      "safety": [
+        "call_audio"
+      ]
     },
     {
       "id": "framework.DipoMode.speech",
@@ -926,7 +934,11 @@
         "params": [],
         "ret": "int"
       },
-      "about": "1 when the gear is in P"
+      "about": "1 when the gear is in P",
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.SystemService.parkingBrakeStatus",
@@ -937,7 +949,11 @@
         "params": [],
         "ret": "int"
       },
-      "about": "electronic parking brake status (2 with it on, EV6 2026-10-31; getParkingBrakeStatus stays 0 on the EV6)"
+      "about": "electronic parking brake status (2 with it on, EV6 2026-10-31; getParkingBrakeStatus stays 0 on the EV6)",
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.HevService",
@@ -1148,7 +1164,11 @@
         "params": [],
         "ret": "int"
       },
-      "about": "1 while the driving restriction is on"
+      "about": "1 while the driving restriction is on",
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.RegulationActivityManager.showPopup",
@@ -1161,7 +1181,11 @@
         ],
         "ret": "void"
       },
-      "about": "the car's own \"not while driving\" popup"
+      "about": "the car's own \"not while driving\" popup",
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.HscanService",
@@ -1202,7 +1226,11 @@
         ],
         "ret": "float"
       },
-      "about": "speed; argument 0 = km/h"
+      "about": "speed; argument 0 = km/h",
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.HscanService.isMoving",
@@ -1212,7 +1240,11 @@
         "name": "IsCarMoving",
         "params": [],
         "ret": "boolean"
-      }
+      },
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.HscanService.steeringAngle",
@@ -1223,7 +1255,11 @@
         "params": [],
         "ret": "float"
       },
-      "about": "raw steering angle: signed 16-bit, 0.1 degree (Steering Arcade's, checked on a car; getSasAngleVal gives degrees but its left-turn form is unseen)"
+      "about": "raw steering angle: signed 16-bit, 0.1 degree (Steering Arcade's, checked on a car; getSasAngleVal gives degrees but its left-turn form is unseen)",
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.HscanService.acceleratorPedal",
@@ -1233,7 +1269,11 @@
         "name": "getAccelPdlVal",
         "params": [],
         "ret": "float"
-      }
+      },
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.HscanService.brakePressure",
@@ -1243,7 +1283,11 @@
         "name": "getCylPrsrVal",
         "params": [],
         "ret": "float"
-      }
+      },
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.HscanService.battery12vStateOfCharge",
@@ -1412,7 +1456,11 @@
         "params": [],
         "ret": "int"
       },
-      "about": "1 while the driving restriction is on"
+      "about": "1 while the driving restriction is on",
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.HkmcLoader",
@@ -1872,7 +1920,10 @@
         ],
         "ret": "@framework.PgsService",
         "static": true
-      }
+      },
+      "safety": [
+        "camera"
+      ]
     },
     {
       "id": "framework.PgsService.requestGuideLines",
@@ -1885,7 +1936,11 @@
         ],
         "ret": "void"
       },
-      "about": "rear camera guide lines: 1 off, 2 on"
+      "about": "rear camera guide lines: 1 off, 2 on",
+      "allow": "observe",
+      "safety": [
+        "camera"
+      ]
     },
     {
       "id": "framework.PgsService.guideLines",
@@ -1895,7 +1950,11 @@
         "name": "getRvmGuideLineState",
         "params": [],
         "ret": "int"
-      }
+      },
+      "allow": "observe",
+      "safety": [
+        "camera"
+      ]
     },
     {
       "id": "framework.FactoryService",
@@ -2515,7 +2574,11 @@
         "params": [],
         "ret": "int"
       },
-      "about": "0 ACC on (the car is on), 1 logic on (off, the head unit still up), 2 ADM, 5 system ready, 6 delay mode, 7 preparing system off, 255 off (MicomPowerConstants.AccStatus)"
+      "about": "0 ACC on (the car is on), 1 logic on (off, the head unit still up), 2 ADM, 5 system ready, 6 delay mode, 7 preparing system off, 255 off (MicomPowerConstants.AccStatus)",
+      "allow": "observe",
+      "safety": [
+        "power"
+      ]
     },
     {
       "id": "framework.PowerService.registerSystemOffResponder",
@@ -2529,7 +2592,10 @@
         ],
         "ret": "void"
       },
-      "about": "the service then tells the listener onSystemOff and waits for its confirmSystemOff (10 s at most) before it shuts the system down; dropped when the listener's process dies"
+      "about": "the service then tells the listener onSystemOff and waits for its confirmSystemOff (10 s at most) before it shuts the system down; dropped when the listener's process dies",
+      "safety": [
+        "power"
+      ]
     },
     {
       "id": "framework.PowerService.unregisterSystemOffResponder",
@@ -2542,7 +2608,10 @@
           "java.lang.String"
         ],
         "ret": "void"
-      }
+      },
+      "safety": [
+        "power"
+      ]
     },
     {
       "id": "framework.PowerService.confirmSystemOff",
@@ -2556,7 +2625,10 @@
         ],
         "ret": "void"
       },
-      "about": "a responder is done: once every responder has confirmed, the shutdown starts"
+      "about": "a responder is done: once every responder has confirmed, the shutdown starts",
+      "safety": [
+        "power"
+      ]
     },
     {
       "id": "framework.PowerListener",
