@@ -108,6 +108,30 @@ echo 999999 > "$D/state/hook-check.pid"
 HC > /dev/null
 check "hook-check: a stale lock (after a restart) doesn't stop it" "1" "$(grep -c 'HMGAPI_HOOK begin' "$T/system/etc/install-recovery.sh")"
 
+# nemesis_installed / hmgapi_on_unit (lib.sh): the 2.0 install gate's two questions
+NI() { env ROOT="$T/ni" $SH -c ". $PWD/lib.sh; $1 && echo yes || echo no"; }
+rm -rf "$T/ni"; mkdir -p "$T/ni/system/bin" "$T/ni/system/xbin" "$T/ni/system/app" "$T/ni/data/hmgapi"
+printf '\177ELFstock' > "$T/ni/system/bin/app_process"
+check "gate: a stock unit: no NEMESIS, no HMG-API" "no no" "$(NI nemesis_installed) $(NI hmgapi_on_unit)"
+: > "$T/ni/system/xbin/nemesis"
+check "gate: NEMESIS's binary: installed" "yes" "$(NI nemesis_installed)"
+check "... the stop says to uninstall NEMESIS with its Manager first" "yes" "$(NI nemesis_stop | grep -q 'uninstall NEMESIS first with NEMESIS Manager (Wipe NEMESIS)' && echo yes)"
+rm "$T/ni/system/xbin/nemesis"; : > "$T/ni/system/app/NEMESIS.apk"
+check "gate: NEMESIS's app: installed" "yes" "$(NI nemesis_installed)"
+rm "$T/ni/system/app/NEMESIS.apk"
+mv "$T/ni/system/bin/app_process" "$T/ni/system/bin/app_process.real"
+printf '#!/system/bin/sh\n# NEMESIS LivePatch\nexec /system/bin/app_process.real "$@"\n' > "$T/ni/system/bin/app_process"
+check "gate: NEMESIS's LivePatch script at app_process: installed" "yes" "$(NI nemesis_installed)"
+check "... the stop names the leftover script, not NEMESIS" "yes no" "$(NI nemesis_stop | grep -q 'LivePatch script is still at /system/bin/app_process' && echo yes) $(NI nemesis_stop | grep -q 'NEMESIS is installed' && echo yes || echo no)"
+check "... HMG-API not on it (stock .real)" "no" "$(NI hmgapi_on_unit)"
+printf '\177ELFwrapper app_process.hmgapi-stock' > "$T/ni/system/bin/app_process.real"
+check "gate: HMG-API's wrapper in .real, its stock copy gone (#397, before the restart): HMG-API on the unit" "yes" "$(NI hmgapi_on_unit)"
+printf '\177ELFstock' > "$T/ni/system/bin/app_process.real"; : > "$T/ni/data/hmgapi/installed.txt"
+check "gate: HMG-API's install record: on the unit" "yes" "$(NI hmgapi_on_unit)"
+mkdir -p "$T/ni/data/local/tmp/nemesis"; : > "$T/ni/data/local/tmp/nemesis/nemesis"
+rm -f "$T/ni/system/bin/app_process" "$T/ni/data/hmgapi/installed.txt"; mv "$T/ni/system/bin/app_process.real" "$T/ni/system/bin/app_process"
+check "gate: only the factory slot's file (/data/local/tmp/nemesis): not NEMESIS" "no" "$(NI nemesis_installed)"
+
 # boot.sh: an apply that was cut off (or a trial) is rolled back, then one restart. A
 # recover that fails part-way keeps its journal, so restarting on it would loop.
 mkdir -p "$T/system/bin"
