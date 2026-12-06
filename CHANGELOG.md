@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **Android still starts when the zygote wrapper's stock copy is missing or wrong.** The
+  wrapper used to stop when `app_process.hmgapi-stock` was gone, empty or itself a wrapper
+  (#397, #400): no zygote, Android never came up, and only adb (if it was already on) or the
+  dealer could fix it. It now falls back to the stock backup the install keeps in
+  `/data/hmgapi/stock/system/bin/app_process`, so Android starts and the unit can be repaired
+  from there. It never runs a file that is an HMG-API wrapper or NEMESIS LivePatch's script,
+  either as the stock copy or as the backup, so it can't loop; the kernel log says which one
+  ran (`hmgapi-hook: falling back to ...`). If the backup is gone too, a USB stick (FAT32,
+  exFAT or NTFS) with `HMGAPI-RESCUE/app_process` is used when its md5 is a known stock
+  build (the list in `install/common/stock.txt`, built into the wrapper: a stick can't add
+  to it). It becomes the backup and Android starts. Nothing else on the unit is needed,
+  hmgapid included: the zygote is started again every few seconds, so a stick plugged in
+  at any time is found, and the first try in a boot also sets `sys.boot.vbus=on`
+  (otherwise set by Android) so the port has power. Nothing is written to `/system`.
+  The USB stick installer now leaves that file on its own stick: after an install or
+  update it copies the unit's stock `app_process` (only a known stock build) to
+  `HMGAPI-RESCUE/app_process`, so the install stick is the unit's rescue stick (the stick's
+  README says to keep it). Any time after an install, Settings > Recovery stick in the
+  HMG-API app makes one on whatever stick is plugged in (`hmgapid engine rescue-stick`).
+  Tested off-car (stock copy deleted with hmgapid gone, stock copy
+  replaced by a wrapper, and stock copy, backup and hmgapid all gone, with the stick in at
+  power-on and plugged in later, on FAT32, exFAT and NTFS sticks; Android finished
+  starting each time). Not yet on a car; whether the port gets power this early on a real
+  unit is the open question.
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
   memory for up to ~30 s; the wrapper then goes over `app_process` (or `.real`), which reaches
