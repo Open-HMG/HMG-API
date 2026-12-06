@@ -83,6 +83,7 @@ backup() {
 }
 
 capcheck
+install_lock
 log "HMG-API $VERSION install $(date)"
 
 # the payload is whole
