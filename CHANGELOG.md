@@ -23,6 +23,12 @@
   changes phone projection, as it does with mods that don't. The USB folder announcer skips
   a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
   260903) right after a USB install; the fix is tested off-car only (not compiled here).
+
+- **A Car Report is enough to mark a car's map verified.** Its `verify_map` now carries the
+  map's stock-file md5s and the product, as `map-check.json` does, and
+  `tools/mark-verified.py` takes the report itself (older reports: those two come from the same
+  report's `map_car` and `unit`, and it says so).
+
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
 - **New hook point `dipo.service.reset_usb`** (with its class, `dipo.service`): DipoService's

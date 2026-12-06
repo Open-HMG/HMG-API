@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Mark a car's hook map verified, from `hmgapid engine verify-map` run on that car.
 
-usage: tools/mark-verified.py <map-check.json> --by <who> [--maps DIR]
+usage: tools/mark-verified.py <map-check.json | car-report.json> --by <who> [--maps DIR]
 
   <map-check.json>  the car's /data/hmgapi/state/map-check.json, copied off the unit
                     right after `hmgapid engine verify-map` passed there:
                       adb shell "hmgapid sh 'cat /data/hmgapi/state/map-check.json'" > map-check.json
+  <car-report.json> or the owner's Car Report (car-report-*.json): its "verify_map" is that
+                    file. Reports from before it carried "files" and "product" take them from
+                    the same report ("map_car" files, "unit" product), and say so.
 
 Checks that the report passed (ok, nothing failed), names a map in this repo, was made
 from the same stock files as that map (car.json "files"), and comes from one of the
@@ -32,6 +35,18 @@ except ValueError:
              % (a.report, "it's empty" if not raw else "it starts with %r" % raw[:200]))
 if not isinstance(rep, dict):
     sys.exit("%s isn't verify-map's report (not a JSON object)" % a.report)
+if str(rep.get("report", "")).startswith("hmgapi car report"):
+    whole = rep
+    rep = whole.get("verify_map")
+    if not isinstance(rep, dict):
+        sys.exit("%s: this Car Report has no verify-map result (the car ran no map check)" % a.report)
+    rep = dict(rep)
+    if rep.get("files") is None and isinstance(whole.get("map_car"), dict) and isinstance(whole["map_car"].get("files"), dict):
+        rep["files"] = whole["map_car"]["files"]
+        print("note: stock files from the report's map_car (a report from before verify_map carried them)")
+    if rep.get("product") is None and isinstance(whole.get("unit"), dict) and whole["unit"].get("product"):
+        rep["product"] = whole["unit"]["product"]
+        print("note: product from the report's unit (a report from before verify_map carried it)")
 folder = str(rep.get("folder") or "")
 if not folder or ".." in folder.split("/") or folder.startswith("/"):
     sys.exit("the report names no map folder")
