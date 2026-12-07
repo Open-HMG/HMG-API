@@ -16,7 +16,7 @@ ID=$(cat mod/id)
 if [ "$HMGAPI_NEMESIS_SYNC" = 1 ]; then echo "HMG-API's NEMESIS sync: list only, $ID stays as it is in HMG-API"; exit 0; fi
 PKG=hmgapi.$ID
 STAGE=${ROOT:-}/data/local/tmp/nemesis/stage/$PKG
-caller=$(cat /proc/$PPID/cmdline 2>/dev/null)
+{ caller=$(cat /proc/$PPID/cmdline); } 2>/dev/null   # cmdline is NUL-separated: bash warns that it drops them (dash and mksh say nothing)
 case $caller in
     *uninstall*) ;;
     *)

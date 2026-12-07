@@ -35,6 +35,32 @@
   points (#325). Its map is now made from the car's stock files: the 354 points of the Car
   Report map come out the same, and the 39 newer ones are found. `hmgapid engine verify-map`
   passed on the car for all of them.
+- Fix installation on NEMESIS 1.17.1/1.17.2 when LivePatch keeps a destination
+  directory read-only (#477): bypass the farm during install and uninstall, with
+  an ordinary-remount fallback for older NEMESIS. Check all destination directories
+  before installing runtime files. Reinstalling the fixed package completes an
+  incomplete install; package and USB uninstall can remove its leftovers too.
+  Older media retain a newer on-unit uninstaller, and failed remounts restore
+  the LivePatch farms before reporting failure.
+- **A hook map for the US Kia EV6 on 260903** (`maps/kia/ev6/usa/260903`): all 393 hook points,
+  from the stock files of the official 260903 update. An owner's 2022 EV6 on 260903 has the same
+  files (18 of 18) and its own mapper found the same 393 points, identical. Before it, that car
+  had no map, so hooks stayed off and the HMG-API tile didn't appear.
+
+## 1.1.0 (2026-11-28)
+
+1.1.0-rc.10's code: only the version, this heading and the release notes changed. It is the
+last release checked with NEMESIS (1.17.1, on a car with rc.10); HMG-API is separating from
+NEMESIS (Discussion #444), and later releases aren't checked against it. Everything new since
+1.0.2 is in the entries below, from 1.1.0-beta.1 to 1.1.0-rc.10.
+
+**Tested on:** 2023 Hyundai Ioniq 5, US, head unit software 260507, NEMESIS 1.16.9.
+On-car check on 2026-11-28 using signed test build `test-release-110-1` (commit `cdfd4f4`):
+HMG-API and bundled mods updated successfully; the Manager app, wireless connection and ADB
+were confirmed working.
+
+**Bundled mods:** Wireless CarPlay + Android Auto 2.2.0 (2.2.0-rc.9's code), ADB 1.0.1
+(1.0.1-rc.1's code), NEMESIS in the app menu.
 
 ## 1.1.0-rc.10 (2026-11-25)
 
