@@ -26,8 +26,9 @@
 
 - **A Car Report is enough to mark a car's map verified.** Its `verify_map` now carries the
   map's stock-file md5s and the product, as `map-check.json` does, and
-  `tools/mark-verified.py` takes the report itself (older reports: those two come from the same
-  report's `map_car` and `unit`, and it says so).
+  `tools/mark-verified.py` takes the report itself. A report from before this carries no record
+  of which map files its check ran against, so it isn't accepted: the car runs the map check
+  again and sends a new report (the product alone may still come from the report's `unit`).
 
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
