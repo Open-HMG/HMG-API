@@ -632,6 +632,62 @@ static void publish_state(void)
     x_exit(run_env(-1, a, extra, 1));
 }
 
+/* The engine commands hmgapid passes on, one per line: the command, then its arguments as
+   the usage shows them; "-" first: passed on but not in the usage. A new command is a line
+   of its own, so two changes adding one don't touch the same line. */
+static const char *const ENGINE_OPS[] = {
+    "plan",
+    "apply [--trial] [--force]",
+    "keep",
+    "restore",
+    "status",
+    "recover",
+    "install <zip>",
+    "remove <id>",
+    "nemesis-sync",
+    "map",
+    "map-car [--local | --write | --forget]",
+    "verify-map",
+    "report [--usb]",
+    "problem record [--no-log] [--crash-dumps] [--crash-reports] [--kernel] [--usb] [--seconds N]",
+    "problem stop",
+    "sites",
+    "-usb-scan",
+    "-update-hmgapi",
+    "-apps",
+    "-probe",
+    0
+};
+
+/* sub is the first word of an ENGINE_OPS line */
+static int engine_op(const char *sub)
+{
+    int i;
+    for (i = 0; ENGINE_OPS[i]; i++) {
+        const char *o = ENGINE_OPS[i], *p = sub;
+        if (*o == '-') o++;
+        while (*p && *p == *o) p++, o++;
+        if (!*p && (!*o || *o == ' ')) return 1;
+    }
+    return 0;
+}
+
+static void engine_usage(int fd)
+{
+    static char u[1024];
+    sl n = 0, i;
+    const char *o;
+    for (o = "usage: engine "; *o; o++) u[n++] = *o;
+    for (i = 0; ENGINE_OPS[i]; i++) {
+        if (ENGINE_OPS[i][0] == '-') continue;
+        if (n > 14) { u[n++] = ' '; u[n++] = '|'; u[n++] = ' '; }
+        for (o = ENGINE_OPS[i]; *o && n < (sl)sizeof u - 2; o++) u[n++] = *o;
+    }
+    u[n++] = '\n';
+    u[n] = 0;
+    say(fd, u);
+}
+
 /* The patch engine (Java): app_process /system/bin hmgapi.engine.Engine <args> */
 static int op_engine(int fd, int argc, char **argv)
 {
@@ -639,13 +695,8 @@ static int op_engine(int fd, int argc, char **argv)
     static char *extra[] = { "CLASSPATH=" ENGINE_JAR, "ANDROID_ROOT=/system", "ANDROID_DATA=/data", 0 };
     int i, n = 0;
     const char *sub = argc > 1 ? argv[1] : "";
-    if (!(seq(sub, "plan") || seq(sub, "apply") || seq(sub, "keep") || seq(sub, "restore") || seq(sub, "status")
-          || seq(sub, "recover") || seq(sub, "install") || seq(sub, "remove") || seq(sub, "map") || seq(sub, "verify-map")
-          || seq(sub, "usb-scan") || seq(sub, "update-hmgapi") || seq(sub, "apps") || seq(sub, "probe")
-          || seq(sub, "map-car") || seq(sub, "report") || seq(sub, "problem") || seq(sub, "nemesis-sync") || seq(sub, "sites"))) {
-        say(fd, "usage: engine plan | apply [--trial] [--force] | keep | restore | status | recover | install <zip> | remove <id>"
-                " | nemesis-sync | map | map-car [--local | --write | --forget] | verify-map | report [--usb]"
-                " | problem record [--no-log] [--crash-dumps] [--crash-reports] [--kernel] [--usb] [--seconds N] | problem stop | sites\n");
+    if (!engine_op(sub)) {
+        engine_usage(fd);
         return 2;
     }
     a[n++] = APP_PROCESS;
