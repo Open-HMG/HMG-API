@@ -6,29 +6,29 @@
   wrapper used to stop when `app_process.hmgapi-stock` was gone, empty or itself a wrapper
   (#397, #400): no zygote, Android never came up, and only adb (if it was already on) or the
   dealer could fix it. It now falls back to the stock backup the install keeps in
-  `/data/hmgapi/stock/system/bin/app_process`, so Android starts and the unit can be repaired
-  from there. It never runs a file that is an HMG-API wrapper or NEMESIS LivePatch's script,
-  either as the stock copy or as the backup, so it can't loop; the kernel log says which one
-  ran (`hmgapi-hook: falling back to ...`). Every `app_process` caller then runs the backup,
-  the shell user's `am` and `pm` too, so it is runnable by anyone (its folders can be passed
-  through but not listed, the file is 0755 as on `/system`; only root can change either).
-  If the backup is gone too, a USB stick (FAT32,
-  exFAT or NTFS) with `HMGAPI-RESCUE/app_process` is used when its md5 is a known stock
-  build (the list in `install/common/stock.txt`, built into the wrapper: a stick can't add
-  to it). It becomes the backup and Android starts. Nothing else on the unit is needed,
-  hmgapid included: the zygote is started again every few seconds, so a stick plugged in
-  at any time is found, and the first try in a boot also sets `sys.boot.vbus=on`
-  (otherwise set by Android) so the port has power. Nothing is written to `/system`.
-  The USB stick installer now leaves that file on its own stick: after an install or
-  update it copies the unit's stock `app_process` (only a known stock build) to
+  `/data/hmgapi/stock/system/bin/app_process`, so Android starts and the unit can be
+  repaired from there. It never runs a file that is an HMG-API wrapper or NEMESIS
+  LivePatch's script, either as the stock copy or as the backup, so it can't loop; the
+  kernel log says which one ran (`hmgapi-hook: falling back to ...`). (The fallback started
+  in #436, which ran an ELF backup; this one also refuses a wrapper or LivePatch's script
+  there.) Every `app_process` caller then runs the backup, the shell user's `am` and `pm`
+  too, so it is runnable by anyone (its folders can be passed through but not listed, the
+  file is 0755 as on `/system`; only root can change either). If the backup is gone too, a
+  USB stick (FAT32, exFAT or NTFS) with `HMGAPI-RESCUE/app_process` is used when its md5 is
+  a known stock build (the list in `install/common/stock.txt`, built into the wrapper: a
+  stick can't add to it). It becomes the backup and Android starts. Nothing else on the unit
+  is needed, hmgapid included: the zygote is started again every few seconds, so a stick
+  plugged in at any time is found, and the first try in a boot also sets `sys.boot.vbus=on`
+  (otherwise set by Android) so the port has power. Nothing is written to `/system`. The USB
+  stick installer now leaves that file on its own stick: after an install or update it
+  copies the unit's stock `app_process` (only a known stock build) to
   `HMGAPI-RESCUE/app_process`, so the install stick is the unit's rescue stick (the stick's
   README says to keep it). Any time after an install, Settings > Recovery stick in the
   HMG-API app makes one on whatever stick is plugged in (`hmgapid engine rescue-stick`).
-  Tested off-car (stock copy deleted with hmgapid gone, stock copy
-  replaced by a wrapper, and stock copy, backup and hmgapid all gone, with the stick in at
-  power-on and plugged in later, on FAT32, exFAT and NTFS sticks; Android finished
-  starting each time). Not yet on a car; whether the port gets power this early on a real
-  unit is the open question.
+  Tested off-car (stock copy deleted with hmgapid gone, stock copy replaced by a wrapper,
+  and stock copy, backup and hmgapid all gone, with the stick in at power-on and plugged in
+  later, on FAT32, exFAT and NTFS sticks; Android finished starting each time). Not yet on a
+  car; whether the port gets power this early on a real unit is the open question.
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
   memory for up to ~30 s; the wrapper then goes over `app_process` (or `.real`), which reaches
@@ -222,21 +222,6 @@
   wait for adb after adbd's restart, restart the unit), `logs` (HMG-API's log file, not
   logcat's few seconds) and `settings get|set` (pushed as a file, so the JSON keeps its
   quotes); each with `--dry-run`.
-
-## 1.1.0 (2026-11-28)
-
-1.1.0-rc.10's code: only the version, this heading and the release notes changed. It is the
-last release checked with NEMESIS (1.17.1, on a car with rc.10); HMG-API is separating from
-NEMESIS (Discussion #444), and later releases aren't checked against it. Everything new since
-1.0.2 is in the entries below, from 1.1.0-beta.1 to 1.1.0-rc.10.
-
-**Tested on:** 2023 Hyundai Ioniq 5, US, head unit software 260507, NEMESIS 1.16.9.
-On-car check on 2026-11-28 using signed test build `test-release-110-1` (commit `cdfd4f4`):
-HMG-API and bundled mods updated successfully; the Manager app, wireless connection and ADB
-were confirmed working.
-
-**Bundled mods:** Wireless CarPlay + Android Auto 2.2.0 (2.2.0-rc.9's code), ADB 1.0.1
-(1.0.1-rc.1's code), NEMESIS in the app menu.
 - **The boot hook keeps the boot scripts' other lines as they are.** Putting HMG-API's block
   into NEMESIS's `install-recovery.sh` and the stock `qb_runtime.sh` (every install, and
   `hook-check.sh` at boot) wrote each line again with `echo`, which expands backslashes in the
@@ -254,17 +239,26 @@ were confirmed working.
   that isn't a known build comes back from the stock backup when that is one, and with no
   stock backup the update is refused with nothing changed, as a new install is
   (`HMGAPI_FORCE=1` stays for maintainers). Tested off-car only.
-- **The zygote wrapper falls back to the stock backup.** When the stock copy won't run (lost
-  or damaged on `/system`), the wrapper runs the install's backup of the stock binary,
-  `/data/hmgapi/stock/system/bin/app_process` (made executable first, and only if it starts
-  like an ELF binary), so Android still starts and an install or uninstall can put `/system`
-  right. Where SELinux refuses an exec from `/data` (an Enforcing unit) it exits as before.
-  Not yet tested on a car.
 - **Hooks stay off on a Dalvik other than the EV6's.** The hook runtime's struct offsets come
   from the EV6's libdvm. Before the first hook it now reads them back from Bridge's own
   methods (class, name, shorty, flags, argument count, native function), the primitive types
   and an array's length; on a mismatch it logs which one and leaves hooks off, so the unit runs
   stock instead of crashing each app as it starts. Not yet tested on a car.
+
+## 1.1.0 (2026-11-28)
+
+1.1.0-rc.10's code: only the version, this heading and the release notes changed. It is the
+last release checked with NEMESIS (1.17.1, on a car with rc.10); HMG-API is separating from
+NEMESIS (Discussion #444), and later releases aren't checked against it. Everything new since
+1.0.2 is in the entries below, from 1.1.0-beta.1 to 1.1.0-rc.10.
+
+**Tested on:** 2023 Hyundai Ioniq 5, US, head unit software 260507, NEMESIS 1.16.9.
+On-car check on 2026-11-28 using signed test build `test-release-110-1` (commit `cdfd4f4`):
+HMG-API and bundled mods updated successfully; the Manager app, wireless connection and ADB
+were confirmed working.
+
+**Bundled mods:** Wireless CarPlay + Android Auto 2.2.0 (2.2.0-rc.9's code), ADB 1.0.1
+(1.0.1-rc.1's code), NEMESIS in the app menu.
 
 ## 1.1.0-rc.10 (2026-11-25)
 
