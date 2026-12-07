@@ -25,10 +25,11 @@
   `HMGAPI-RESCUE/app_process`, so the install stick is the unit's rescue stick (the stick's
   README says to keep it). Any time after an install, Settings > Recovery stick in the
   HMG-API app makes one on whatever stick is plugged in (`hmgapid engine rescue-stick`).
-  Tested off-car (stock copy deleted with hmgapid gone, stock copy replaced by a wrapper,
-  and stock copy, backup and hmgapid all gone, with the stick in at power-on and plugged in
-  later, on FAT32, exFAT and NTFS sticks; Android finished starting each time). Not yet on a
-  car; whether the port gets power this early on a real unit is the open question.
+  Tested on a Gen5W head unit emulator, not a car (stock copy deleted with hmgapid gone,
+  stock copy replaced by a wrapper, and stock copy, backup and hmgapid all gone, with the
+  stick in at power-on and plugged in later, on FAT32, exFAT and NTFS sticks; Android
+  finished starting each time). Not yet on a car: the emulator can't show whether a real
+  unit powers the USB port this early.
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
   memory for up to ~30 s; the wrapper then goes over `app_process` (or `.real`), which reaches
