@@ -18,8 +18,10 @@ import hmgapi.engine.MemRecipe;
  * Mixing: each recipe owns its verify regions in the library; a recipe overlapping
  * another mod's on the same library isn't applied, and the log names both. The first
  * of a mod's recipes that fits the library (its stock bytes) is the one used, so one
- * mod can carry a recipe per build of a library. HMG-API itself ships no recipe: native
- * patches stay in the mods. Who owns what: NativeOwners.
+ * mod can carry a recipe per build of a library. Its relocatable recipes (native_sites,
+ * hmgapi.engine.SiteRecipes) come after its fixed ones, each as the plain recipe resolved
+ * for this build of the library, and go through the same checks. HMG-API itself ships no
+ * recipe: native patches stay in the mods. Who owns what: NativeOwners.
  */
 final class NativePatch {
     private NativePatch() {}
@@ -43,7 +45,7 @@ final class NativePatch {
 
     static boolean hooked;
 
-    static synchronized void request(final ModContext mod, String lib, List<MemRecipe> recipes) {
+    static synchronized void request(final ModContext mod, String lib, List<MemRecipe> recipes, List<String[]> sites) {
         hookLoads();
         NativeOwners.Log log = new NativeOwners.Log() {
             @Override
@@ -56,7 +58,13 @@ final class NativePatch {
                 mod.error(msg, t);
             }
         };
-        NativeOwners.add(new NativeOwners.Want(mod.id, lib, recipes, log));
+        NativeOwners.Sites resolver = new NativeOwners.Sites() {
+            @Override
+            public MemRecipe resolve(String name, String text, String path, String md5, String[] why) {
+                return hmgapi.engine.SiteRecipes.forLibrary(Mods.ROOT, mod.id, name, text, path, md5, why);
+            }
+        };
+        NativeOwners.add(new NativeOwners.Want(mod.id, lib, recipes, sites, resolver, log));
         tryAll();
     }
 
@@ -125,6 +133,13 @@ final class NativePatch {
     static List<MemRecipe> read(ModContext mod, List<String> files) throws Exception {
         List<MemRecipe> r = new ArrayList<MemRecipe>();
         for (String f : files) r.add(MemRecipe.parse(Mods.read(new File(mod.dir, f))));
+        return r;
+    }
+
+    /** a mod's relocatable recipe files: {name, text}, resolved when the library is loaded */
+    static List<String[]> readSites(ModContext mod, List<String> files) throws Exception {
+        List<String[]> r = new ArrayList<String[]>();
+        for (String f : files) r.add(new String[] { f, Mods.read(new File(mod.dir, f)) });
         return r;
     }
 }

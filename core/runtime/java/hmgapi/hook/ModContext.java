@@ -19,7 +19,7 @@ public final class ModContext {
     volatile JSONObject settings;
     /** off: its hooks pass straight through (the owner turned it off, or a mod it requires) */
     volatile boolean enabled = true;
-    /** mods this one declared in "requires": the only ones whose API it may use */
+    /** mods this one declared in "requires" (optional ones too): the only ones whose API it may use */
     final java.util.Set<String> requires = new java.util.HashSet<String>();
     /** objects mods hand to the mods that require them: mod id -> name -> object */
     static final Map<String, Map<String, Object>> published = new java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>>();
@@ -124,20 +124,29 @@ public final class ModContext {
      * lpatch recipes, see hmgapi.engine.MemRecipe). The first that fits this build of the
      * library is applied once it's loaded (now, if it already is). A recipe overlapping
      * another mod's on the same library isn't applied (logged). Call it in appLoaded.
+     * Recipes under "native_sites" find their offsets on the unit (hmgapi.engine.SiteFind)
+     * and are tried after the fixed ones: one recipe for every build whose code around the
+     * patch is the same.
      */
     @SuppressWarnings("unchecked")
     public void nativePatch(LoadedApp app, String lib) {
         try {
             Object hooks = Mods.rawOf.get(id) == null ? null : Mods.rawOf.get(id).get("hooks");
-            Object nat = hooks instanceof Map ? ((Map<String, Object>) hooks).get("native") : null;
-            Object files = nat instanceof Map ? ((Map<String, Object>) nat).get(lib) : null;
-            if (!(files instanceof java.util.List)) throw new IllegalStateException(id + ": no recipes for " + lib + " in mod.json hooks.native");
-            java.util.List<String> names = new java.util.ArrayList<String>();
-            for (Object o : (java.util.List<Object>) files) names.add(String.valueOf(o));
-            NativePatch.request(this, lib, NativePatch.read(this, names));
+            java.util.List<String> names = names(hooks, "native", lib), sites = names(hooks, "native_sites", lib);
+            if (names.isEmpty() && sites.isEmpty()) throw new IllegalStateException(id + ": no recipes for " + lib + " in mod.json hooks.native or hooks.native_sites");
+            NativePatch.request(this, lib, NativePatch.read(this, names), NativePatch.readSites(this, sites));
         } catch (Throwable t) {
             error("native patch " + lib + " in " + app.processName, t);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    static java.util.List<String> names(Object hooks, String key, String lib) {
+        java.util.List<String> names = new java.util.ArrayList<String>();
+        Object nat = hooks instanceof Map ? ((Map<String, Object>) hooks).get(key) : null;
+        Object files = nat instanceof Map ? ((Map<String, Object>) nat).get(lib) : null;
+        if (files instanceof java.util.List) for (Object o : (java.util.List<Object>) files) names.add(String.valueOf(o));
+        return names;
     }
 
     /**
@@ -168,6 +177,17 @@ public final class ModContext {
     }
 
     /**
+     * Is another mod on here: installed, turned on, and loaded in this process (at start,
+     * or live)? So a mod can do more when another one is there (an optional "requires"
+     * entry) or stand back for it, without reading HMG-API's files. It follows the owner's
+     * switches while the app runs, so ask when you need it. In zygoteInit only the mods
+     * loaded before this one count: the ones it requires, optional ones included.
+     */
+    public boolean modOn(String modId) {
+        return hmgapi.engine.HookPlan.on(modId, Mods.loadedIds, Live.stateMods);
+    }
+
+    /**
      * Hands an object to the mods that require this one (they get it with use()).
      * Its type should come from this mod's exported API packages (mod.json "api").
      */
@@ -177,7 +197,10 @@ public final class ModContext {
         m.put(name, api);
     }
 
-    /** An object another mod published; that mod must be in this one's "requires". Null if it hasn't published it. */
+    /**
+     * An object another mod published; that mod must be in this one's "requires" (an
+     * optional entry counts). Null if it hasn't published it, or isn't loaded here.
+     */
     public Object use(String modId, String name) {
         if (!requires.contains(modId)) throw new IllegalStateException(id + " uses " + modId + "'s API but doesn't require it in mod.json");
         Map<String, Object> m = published.get(modId);
