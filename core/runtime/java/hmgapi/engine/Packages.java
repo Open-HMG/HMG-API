@@ -165,6 +165,9 @@ final class Packages {
         if (need != null && !Version.meetsHmgapi(Engine.HMGAPI_VERSION, String.valueOf(need))) {
             return refuse(v, v.id + " " + v.version + " needs HMG-API " + need + " (this is " + Engine.HMGAPI_VERSION + ")");
         }
+        if (need != null && Version.meetsHmgapiByModApi(Engine.HMGAPI_VERSION, String.valueOf(need))) {
+            v.notes.add("note     " + v.id + " " + v.version + " asks for HMG-API " + need + ": " + Engine.HMGAPI_VERSION + " keeps that mod API, so it installs");
+        }
         Map<String, Object> car = (Map<String, Object>) e.hmgapi.get("car");
         String sys = SystemCheck.check(mod.get("system"), new SystemCheck.Facts(e.root, car), SystemCheck.asksHotspot(mod));
         if (sys != null) {

@@ -7,28 +7,33 @@
   "products": [
     "SU2IEV.IND."
   ],
-  "status": "probed",
-  "verified": null,
+  "status": "verified",
+  "verified": {
+    "by": "sirishant",
+    "date": "2026-12-03",
+    "product": "SU2IEV.IND.0000.V102.001.260430",
+    "points": 393,
+    "report": "hmgapid engine verify-map passed on the car (SU2IEV.IND.0000.V102.001.260430): Sat Nov 21 11:19:33 GMT+05:30 2026, official 1.1.0-rc.7, the 354 points of the Car Report map; Thu Nov 26 11:18:42 GMT+05:30 2026, a build of 1.1.0-rc.10 with extra points, 520 points including all 393 here, same entries"
+  },
   "files": {
-    "/system/app/ButtonSettings.odex": "61914038ab617021fef76cb099ebab0f",
     "/system/app/HKMC_BtSettings.odex": "8531094e19fd405a7d976c7bcc29e5e0",
+    "/system/app/ButtonSettings.odex": "61914038ab617021fef76cb099ebab0f",
     "/system/app/HKMC_DiPO.odex": "2dc0e709b3af80176bb7bbf10234f0c5",
+    "/system/framework/com.tcc.iap2.odex": "ec4f688b5e56625172dc6f9137263b62",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
+    "/system/framework/framework.odex": "b95b09a1dd1c4bae07660b5201c11c50",
+    "/system/framework/core.odex": "32356300937df9a063b09e2d03f2c6d4",
+    "/system/framework/framework2.odex": "5b7d9498d4f01137e2ca2de11e54711d",
+    "/system/framework/automotive.odex": "6ce5b26455a52f72de69ee0a7e82e861",
+    "/system/framework/com.hkmc.ext.hcan.odex": "e8f5d9d7431f4c91b7fb98d2a31740e7",
+    "/system/framework/automotive-service.odex": "5dd8b473273ade2987abe6d1d0a961ea",
     "/system/app/HKMC_GPM.odex": "148ad2739492290f29b56f017810604d",
     "/system/app/HKMC_HomeSetting_WP.odex": "70e1c07ea5cad91418c1fc150312f661",
     "/system/app/Iap2ServerApp.odex": "847da970fe67622188e84b82254506f0",
     "/system/app/Launcher_WP3.odex": "162e1c58e9fbeaa8a922ecfe20e231fe",
-    "/system/app/PhoneProjection.odex": "6cc03cbbc48c0b026ecb9ebf69af3956",
     "/system/app/RightScreenHome.odex": "d75dc142e79b131d6b071750ac54ed6b",
     "/system/app/Settings_W.odex": "ce4f9cc6b9fc188024f2d9a84e98cfb9",
-    "/system/app/ThemeSettings.odex": "538ea377526fdd34acbcb78968c94924",
-    "/system/framework/automotive-service.odex": "5dd8b473273ade2987abe6d1d0a961ea",
-    "/system/framework/automotive.odex": "6ce5b26455a52f72de69ee0a7e82e861",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
-    "/system/framework/com.hkmc.ext.hcan.odex": "e8f5d9d7431f4c91b7fb98d2a31740e7",
-    "/system/framework/com.tcc.iap2.odex": "ec4f688b5e56625172dc6f9137263b62",
-    "/system/framework/core.odex": "32356300937df9a063b09e2d03f2c6d4",
-    "/system/framework/framework.odex": "b95b09a1dd1c4bae07660b5201c11c50",
-    "/system/framework/framework2.odex": "5b7d9498d4f01137e2ca2de11e54711d"
+    "/system/app/ThemeSettings.odex": "538ea377526fdd34acbcb78968c94924"
   },
   "apps": [
     "btsettings",
@@ -40,7 +45,6 @@
     "iap2",
     "launcher",
     "panel",
-    "phoneprojection",
     "settings",
     "themesettings"
   ],
@@ -48,8 +52,7 @@
     "btsettings": {
       "package": "com.android.btsettings",
       "files": [
-        "/system/app/HKMC_BtSettings.odex",
-        "/system/framework/com.broadcom.bt.jar"
+        "/system/app/HKMC_BtSettings.odex"
       ]
     },
     "buttonsettings": {
@@ -92,8 +95,7 @@
     "iap2": {
       "package": "com.tcc.iap2server",
       "files": [
-        "/system/app/Iap2ServerApp.odex",
-        "/system/framework/com.tcc.iap2.odex"
+        "/system/app/Iap2ServerApp.odex"
       ]
     },
     "launcher": {
@@ -106,12 +108,6 @@
       "package": "com.mobis.splitscreen.right",
       "files": [
         "/system/app/RightScreenHome.odex"
-      ]
-    },
-    "phoneprojection": {
-      "package": "com.daudio.app.phoneprojection",
-      "files": [
-        "/system/app/PhoneProjection.odex"
       ]
     },
     "settings": {
@@ -127,62 +123,6 @@
       ]
     }
   },
-  "missing": {
-    "dipo.carplay.disconnect": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "dipo.carplay.restart_bonjour": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.bcm_listener_stub.doors": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.car_services.power": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.network_management_service": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.network_management_service.start_access_point": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.power_listener": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.power_listener_stub": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.power_listener_stub.as_interface": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.power_listener_stub.power_status_changed": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.power_listener_stub.system_off": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.power_service": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.power_service.confirm_system_off": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.power_service.power_status": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.power_service.register_system_off_responder": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.power_service.unregister_system_off_responder": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.power_service_stub": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.power_service_stub.as_interface": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.pp_service": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.pp_service.aa_connected_address": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.pp_service.cancel_connection_pp": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.pp_service.connect_pp": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.pp_service.cp_connected_address": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.pp_service.disconnect_pp": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.pp_service.on_wireless_connected": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.pp_service.on_wireless_disconnected": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.pp_service.send_connect_pp_from_bt": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.wifi_configuration": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.wifi_configuration.ap_mode": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.wifi_configuration.connectivity_psk": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.wifi_configuration.connectivity_ssid": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.wifi_configuration.is_24ghz_band": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "gpm.connection_manager": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "gpm.connection_manager.send_byebye": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "gpm.receiver_service.connect_wireless_session": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "gpm.receiver_service.connection_manager": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "gpm.receiver_service.wireless_explorer": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "gpm.wireless_explorer": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "gpm.wireless_explorer.connected_device": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)"
-  },
-  "by_reference": [
-    "btsettings.projection_helper",
-    "btsettings.projection_helper.device_connections_available",
-    "btsettings.projection_helper.open_device_connections",
-    "btsettings.projection_helper.open_other_page",
-    "btsettings.projection_helper.open_wireless_page",
-    "dipo.iap2.bt_address",
-    "dipo.iap2.set_notify_on",
-    "panel.home.build_views",
-    "panel.home.test_page",
-    "panel.test_gate",
-    "panel.test_gate.on",
-    "panel.test_page",
-    "themesettings.split_item.type"
-  ],
   "names": {
     "panel.test_gate.on": {
       "method": "pz",
@@ -191,5 +131,20 @@
       "static": true,
       "sig": "c65792efa099ac9e"
     }
+  },
+  "missing": {
+    "framework.bcm_listener_stub.drive_mode": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.datc_service.is_unit_celsius": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
+    "framework.datc_service.vr_climate_status": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
+    "framework.hev_flag.battery_comp_power": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.hev_flag.climate_power": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.hev_flag.dc_minutes": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.hev_flag.energy_capacity": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.hev_flag.energy_map": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.hev_flag.other_ecu_power": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.hev_flag.target_soc_ac": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.hev_flag.target_soc_dc": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "gpm.sensor_source.report_diagnostics": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
+    "gpm.sensor_source.shutdown": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)"
   }
 }

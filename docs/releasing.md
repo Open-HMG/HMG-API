@@ -107,6 +107,11 @@ alongside core 1.1.0-rc.1).
   release a pre-release leads to). The mod's CI accepts a final floor on that release's
   rc SDK, with that SDK's hook points (the final is the last rc's code), so a mod's final
   can come out before core's.
+- **2.x keeps 1.x's mod API** (`mod.json`, hook point ids, `ModEntry`/`ModContext`, the client
+  jar): 2.0 is a major release for owners, not for mods. A range made for 1.x (`"^1.0.0"`,
+  `"<2.0.0"`, `">=1.1.0 <2.0.0"`) is met on 2.x as on 1.x's newest, and the plan notes it. A range
+  that leaves out newer 1.x releases too (`"~1.1.0"`, `"<1.5.0"`) isn't. 3.x makes no such
+  promise yet (`Version.modApi`).
 - **A mod pre-release may ask for a core pre-release** (`">=1.1.0-rc.1"`) when it needs
   something only that rc has. Such a floor is checked against the full core version:
   1.1.0-rc.2 and 1.1.0 meet it, 1.1.0-beta.1 doesn't. A mod's **final** release can't
