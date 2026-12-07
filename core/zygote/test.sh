@@ -122,6 +122,9 @@ check "stock is LivePatch's script: backup instead" "BAK:--zygote" "$out"
 : > "$T/stock"; chmod +x "$T/stock"
 out=$("$T/wrap" --zygote 2>/dev/null)
 check "stock empty (exec fails): backup instead" "BAK:--zygote" "$out"
+printf 'short' > "$T/stock"; chmod 755 "$T/stock"   # cut short: no binary, not a script (#436)
+: > "$T/kmsg"; out=$("$T/wrap" -Xzygote --zygote 2>/dev/null)
+check "stock cut short (exec: wrong format): backup instead, same arguments" "BAK:-Xzygote --zygote" "$out"
 cp "$T/stock.good" "$T/stock"
 out=$("$T/wrap" --zygote 2>/dev/null)
 check "stock fine: backup not used" "ARGS:--zygote" "$out"
@@ -129,6 +132,10 @@ rm "$T/stock"; cp "$T/wrap" "$T/bak"
 : > "$T/kmsg"; set +e; out=$("$T/wrap" --zygote 2>/dev/null); rc=$?; set -e
 check "backup is a wrapper too: not run, exits 127 (no loop)" "127" "$rc"
 check "... logged" "$T/bak is a wrapper or LivePatch script" "$(cat "$T/kmsg")"
+{ printf '\177ELF'; printf 'garbage'; } > "$T/bak"; chmod 600 "$T/bak"   # a backup that won't exec either (#436)
+: > "$T/kmsg"; set +e; "$T/wrap" --zygote 2>/dev/null; rc=$?; set -e
+check "backup won't exec either: exits 127" "127" "$rc"
+check "... the backup's failure logged, with its errno" "exec $T/bak failed, errno 8" "$(cat "$T/kmsg")"
 rm "$T/bak"
 : > "$T/kmsg"; set +e; "$T/wrap" --zygote 2>/dev/null; rc=$?; set -e
 check "exec failure exits 127" "127" "$rc"
