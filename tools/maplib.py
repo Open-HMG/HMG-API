@@ -267,7 +267,27 @@ def to_namesets(sets_of, maps=MAPS):
     """Move builds to the name set form. sets_of: {folder: {app: name set}} (tools/nameset.py
     on each build's stock tree). Builds that share an app's name set must already have the same
     names for it (code signatures may differ): any disagreement is returned, and nothing is
-    written. Returns (written folders, problems)."""
+    written. Returns (written folders, problems).
+
+    A name set file is shared: builds already in the name set form that share a name set with
+    one of these are taken in too (and the builds they share with, and so on), so the file is
+    rewritten from every build that reads it, never from the selected ones alone. A point one
+    build of a name set has and another doesn't becomes the other's "missing", so no build
+    gains or loses a point."""
+    named = {}
+    for f in folders(maps):
+        car = json.load(open(os.path.join(f, 'car.json')))
+        if 'namesets' in car:
+            named[os.path.normpath(f)] = car['namesets']
+    sets_of = {os.path.normpath(f): s for f, s in sets_of.items()}
+    grew = True
+    while grew:
+        grew = False
+        wanted = {(a, ns) for s in sets_of.values() for a, ns in s.items()}
+        for f, s in named.items():
+            if f not in sets_of and any((a, ns) in wanted for a, ns in s.items()):
+                sets_of[f] = s
+                grew = True
     full = {f: load(f, maps) for f in sets_of}
     groups = collections.defaultdict(dict)        # (app, ns) -> {folder: {pid: entry without sig}}
     for f, (car, apps) in full.items():
@@ -286,6 +306,12 @@ def to_namesets(sets_of, maps=MAPS):
         union[(a, ns)] = {pid: v[1] for pid, v in sorted(merged.items())}
     if problems:
         return [], problems
+    for f, (car, apps) in full.items():
+        for a, es in apps.items():
+            gone = [pid for pid in union[(a, sets_of[f][a])] if pid not in es and pid not in car.get('missing', {})]
+            if gone:
+                car['missing'] = dict(sorted(dict(car.get('missing', {}), **{
+                    pid: 'not on this build: another build with the same names has it' for pid in gone}).items()))
     # code signatures: the one most builds of a name set have; the others are "changed"
     sig_votes = collections.defaultdict(collections.Counter)
     for f, (car, apps) in full.items():

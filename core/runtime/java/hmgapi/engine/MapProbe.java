@@ -44,6 +44,8 @@ public final class MapProbe {
     public final Set<String> byReference = new java.util.TreeSet<String>();
     /** points whose names came from a build with the same name set (NameSet): exact, not probed */
     public final Set<String> byNameSet = new java.util.TreeSet<String>();
+    /** point id -> the code signatures the builds with this car's name set have for it */
+    final Map<String, Set<String>> nameSetSigs = new java.util.HashMap<String, Set<String>>();
     /** catalogue app -> this car's name set for it (the Car Report carries them) */
     public final Map<String, String> namesets = new TreeMap<String, String>();
     /** app -> name set -> the map folders that have it (maps/namesets.json, maplib expand) */
@@ -225,8 +227,10 @@ public final class MapProbe {
     }
 
     /**
-     * The entries of a build whose name set for this app is this car's (NameSet), or null: then
-     * this car has exactly those names. The car's own name set is kept for the report either way.
+     * The entries of the builds whose name set for this app is this car's (NameSet), or null: then
+     * this car has exactly those names. Each point's entry is the first build's that has it, and
+     * every build's code signature for it is kept (nameSetSigs). The car's own name set is kept
+     * for the report either way.
      */
     @SuppressWarnings("unchecked")
     Map<String, Object> sameNameSet(String app, List<Object> catFiles) {
@@ -239,22 +243,35 @@ public final class MapProbe {
         namesets.put(app, ns);
         Object byNs = namesetIndex.get(app);
         if (!(byNs instanceof Map) || !(((Map<String, Object>) byNs).get(ns) instanceof List)) return null;
+        Map<String, Object> out = null;
         for (Object folder : (List<Object>) ((Map<String, Object>) byNs).get(ns)) {
             File f = new File(new File(mapsDir, String.valueOf(folder)), app + ".json");
             if (!f.isFile()) continue;   // that build's map isn't here (a test leaves a car's own map out)
+            Map<String, Object> es;
             try {
-                return Json.object(Engine.read(f));
+                es = Json.object(Engine.read(f));
             } catch (Exception ignored) {
-                // a broken file: try another build
+                continue;   // a broken file: the other builds
+            }
+            if (out == null) out = new LinkedHashMap<String, Object>();
+            for (Map.Entry<String, Object> x : es.entrySet()) {
+                if (!out.containsKey(x.getKey())) out.put(x.getKey(), x.getValue());
+                Object sig = x.getValue() instanceof Map ? ((Map<String, Object>) x.getValue()).get("sig") : null;
+                if (sig == null) continue;
+                Set<String> s = nameSetSigs.get(x.getKey());
+                if (s == null) nameSetSigs.put(x.getKey(), s = new java.util.HashSet<String>());
+                s.add(String.valueOf(sig));
             }
         }
-        return null;
+        return out;
     }
 
     /**
      * A point from a build with this car's name set: the names are this car's, so the entry is
-     * checked against this car's classes (it must be there, exactly) and a smali-only method's
-     * code signature is this car's own. null: not usable here, probe it as before.
+     * checked against this car's classes (it must be there, exactly). A smali-only method (one
+     * with a code signature) must also have the code one of those builds has: same names don't
+     * prove the same method, as an obfuscated build can give two methods' code each other's
+     * names. null: not usable here, probe it as before.
      */
     @SuppressWarnings("unchecked")
     Object fromNameSet(Map<String, Dex.Cls> classes, Map<String, Object> pt, Map<String, Object> e) throws Miss {
@@ -279,7 +296,12 @@ public final class MapProbe {
         if (e.containsKey("method")) {
             for (Dex.Member m : c.methods) {
                 if (!m.name.equals(e.get("method")) || !m.params.equals(e.get("params")) || !m.ret.equals(e.get("ret")) || !sameStatic(e, m)) continue;
-                if (e.containsKey("sig")) out.put("sig", Dex.sigHex(m.sig));
+                if (e.containsKey("sig")) {
+                    String sig = Dex.sigHex(m.sig);
+                    Set<String> known = nameSetSigs.get(id);
+                    if (known == null || !known.contains(sig)) return null;   // other code: probe it
+                    out.put("sig", sig);
+                }
                 memberOwner.put(id, (String) owner);
                 return out;
             }

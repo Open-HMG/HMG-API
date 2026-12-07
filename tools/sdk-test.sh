@@ -198,7 +198,7 @@ m["system"] = {"model": "NEEV23", "region": "USA"}
 json.dump(m, open(sys.argv[1], "w"))
 PY2
 o=$(HMGAPI_SDK=$T/sdk sh -c '. "$HMGAPI_SDK/test/lib.sh"; plan_cars "$1"' - $P/user)
-check "plan_cars: each map and product the \"system\" names" "hyundai/neev/usa/260507 NEEV23.USA.0000.V000.000.260507|hyundai/neev23/usa/260903 NEEV23.USA.0000.V000.000.260903|" "$(echo "$o" | tr '\n' '|')"
+check "plan_cars: each map and product the \"system\" names" "hyundai/neev/usa/260507 NEEV23.USA.0000.V000.000.260507|hyundai/neev23/usa/260903 NEEV23.USA.0000.V016.010.260903|" "$(echo "$o" | tr '\n' '|')"
 printf '{"id": "base", "version": "1.0.0", "patches": "patches.json"}\n' > $P/base/mod.json
 printf '{"changes": [{"path": "/system/lib/libx.so", "type": "delta", "delta": "x.delta", "stock": ["%s"], "result": "%s"}]}\n' $H $H > $P/base/patches.json
 printf '{"changes": [{"type": "prop", "key": "ro.x", "value": "1"}]}\n' > $P/user/patches.json

@@ -117,7 +117,37 @@ public final class MapProbeMethodTest {
         if (want.equals(Dex.sigHex(sign(units)))) throw new AssertionError("Dex.walk: a quickened operand didn't change the signature");
         checks++;
         sites();
+        nameSet(root, gate);
         System.out.println("ok    by-reference methods by their code and call sites (" + checks + " checks)");
+    }
+
+    /**
+     * A build with this car's name set has this car's names, but an obfuscated build can still
+     * give two methods' code each other's names: a smali-only method is taken by name set only
+     * when its code here is one those builds have, else it is probed by its code like any other.
+     */
+    @SuppressWarnings("unchecked")
+    static void nameSet(File root, String gate) throws Exception {
+        MapProbe p = new MapProbe(root.getPath(), null, new File(root, "maps"));
+        Dex.Cls c = new Dex.Cls();
+        c.name = "sample.w";
+        c.methods.add(method("py", 0x2222L));   // the other builds' gate name, here other code
+        c.methods.add(method("pz", 0x1111L));   // the gate's code
+        Map<String, Dex.Cls> classes = java.util.Collections.singletonMap(c.name, c);
+        p.found.put("test.gate", c.name);
+        Map<String, Object> pt = Json.object("{\"id\":\"test.gate.on\",\"kind\":\"method\",\"of\":\"test.gate\"}");
+        Map<String, Object> e = Json.object("{\"method\":\"py\",\"params\":[],\"ret\":\"boolean\",\"static\":true,\"sig\":\"" + gate + "\"}");
+        p.nameSetSigs.put("test.gate.on", new java.util.HashSet<String>(Arrays.asList(gate)));
+        if (p.fromNameSet(classes, pt, e) != null) throw new AssertionError("name set: took py, whose code isn't the gate's here");
+        checks++;
+        c.methods.get(0).sig = 0x1111L;   // py has the gate's code here too
+        Object got = p.fromNameSet(classes, pt, e);
+        if (!(got instanceof Map) || !"py".equals(((Map<String, Object>) got).get("method")) || !gate.equals(((Map<String, Object>) got).get("sig")))
+            throw new AssertionError("name set: py with the gate's code not taken: " + got);
+        checks++;
+        p.nameSetSigs.remove("test.gate.on");   // no build of the name set has a code signature for it
+        if (p.fromNameSet(classes, pt, e) != null) throw new AssertionError("name set: took py with no code to compare");
+        checks++;
     }
 
     static void put4(byte[] b, int o, int v) {

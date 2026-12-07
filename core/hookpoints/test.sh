@@ -6,6 +6,8 @@
 cd "$(dirname "$0")/../.."
 python3 tools/report-map-test.py || exit 1
 echo "ok    Car Reports preserve missing points and explicit car identities"
+python3 tools/maplib-test.py 2>/dev/null || { python3 tools/maplib-test.py; exit 1; }
+echo "ok    maplib namesets: converting some builds keeps every other build's map"
 python3 tools/maplib.py check || exit 1
 python3 tools/check-maps.py --rebuild || exit 1
 python3 tools/mkhookdoc.py --check || exit 1
