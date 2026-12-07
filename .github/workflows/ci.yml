@@ -101,6 +101,23 @@ jobs:
         run: |
           if [ "$TESTS" = all ]; then tools/test-all.sh; else tools/test-all.sh $TESTS; fi | tee "$RUNNER_TEMP/tests.txt"
 
+      # Contributors on Fedora, Arch and others have bash as sh, whose echo leaves backslashes
+      # as they are (dash's and the unit's mksh's don't): the installers' own suites under bash
+      # too, so a script that only works in dash fails here and not on their machine
+      - name: Installer tests with bash as the shell
+        if: steps.pick.outputs.tests != ''
+        env:
+          TESTS: ${{ steps.pick.outputs.tests }}
+        run: |
+          case " $TESTS " in *" all "*|*install/*) ;; *) exit 0 ;; esac
+          fail=0
+          for t in install/common/test.sh install/common/install-test.sh install/usb/test.sh install/nemesis/sync-test.sh; do
+            [ -f "$t" ] || continue
+            if UNIT_SH=bash sh "$t" > "$RUNNER_TEMP/bash.out" 2>&1; then echo "ok    $t (bash): $(grep -c '^ok' "$RUNNER_TEMP/bash.out") checks"
+            else echo "FAIL  $t (bash)"; grep '^FAIL' "$RUNNER_TEMP/bash.out" || tail -15 "$RUNNER_TEMP/bash.out"; fail=1; fi
+          done
+          exit $fail
+
       - name: Test results in the summary
         if: always() && steps.pick.outputs.tests != ''
         run: |
