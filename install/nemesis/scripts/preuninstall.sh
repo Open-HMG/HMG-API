@@ -22,6 +22,31 @@ case $caller in
             exit 0
         fi ;;
 esac
-[ -f "${ROOT:-}/data/hmgapi/installed.txt" ] && [ -f "${ROOT:-}/data/hmgapi/uninstall.sh" ] || { echo "HMG-API isn't installed"; exit 0; }
 export HMGAPI_FROM_NEMESIS=1   # uninstall.sh: NEMESIS is unlisting it already, no NEMESIS sync
-exec sh "${ROOT:-}/data/hmgapi/uninstall.sh"
+ON_UNIT=${ROOT:-}/data/hmgapi/uninstall.sh
+UNINSTALL=$ON_UNIT
+# A newer installed release knows its own file list and stock builds best.
+# Use package recovery for equal/newer payloads or a missing on-unit script.
+if [ -f ./payload/uninstall.sh ] && [ -f ./payload/lib.sh ] && [ -s ./payload/stock.txt ]; then
+    if [ ! -f "$ON_UNIT" ] || sh -c '. "$1/lib.sh"; payload_uninstaller_ok "$@"' sh ./payload "${ROOT:-}/data/hmgapi/installed.txt" "$ON_UNIT" 2>/dev/null; then
+        UNINSTALL=./payload/uninstall.sh
+    fi
+fi
+if [ -f "${ROOT:-}/data/hmgapi/installed.txt" ] && [ -f "$UNINSTALL" ]; then
+    exec sh "$UNINSTALL"
+fi
+# #477: the hook-library copy failed after hmgapid/lpatch but before the record
+# and on-unit uninstaller existed. Recovery still validates the stock binary.
+# A nonzero result keeps NEMESIS's package listed for another recovery attempt.
+if [ -e "${ROOT:-}/system/bin/hmgapid" ] || [ -e "${ROOT:-}/system/bin/lpatch" ] \
+    || [ -e "${ROOT:-}/system/bin/app_process.hmgapi-stock" ] \
+    || [ -f "${ROOT:-}/data/hmgapi/installed.txt" ]; then
+    if [ -f "$UNINSTALL" ] && [ -s "${ROOT:-}/data/hmgapi/stock/system/bin/app_process" ]; then
+        echo "HMG-API's install is incomplete: removing it with the recovery uninstaller"
+        exec sh "$UNINSTALL"
+    fi
+    echo "HMG-API files remain, but the recovery uninstaller or stock backup is missing. Nothing was removed. See https://github.com/Open-HMG/HMG-API/issues/477"
+    exit 1
+fi
+echo "HMG-API isn't installed"
+exit 0
