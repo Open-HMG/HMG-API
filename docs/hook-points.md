@@ -259,7 +259,7 @@ Android framework and the car's service interfaces (any process).
 | `framework.PgsService` | class | `com.hkmc.pgs.IPgsService` | parking guidance (cameras) | all |
 | `framework.PgsServiceStub` | class | `com.hkmc.pgs.IPgsService$Stub` |  | all |
 | `framework.PgsServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.PgsService | safety: camera | all |
-| `framework.PgsService.requestGuideLines` | method | `requestGuideLineState(int)` → void | rear camera guide lines: 1 off, 2 on · **mods: observe only** · safety: camera | all |
+| `framework.PgsService.requestGuideLines` | method | `requestGuideLineState(int)` → void | rear camera guide lines: 1 off, 2 on (mods turn them on and off with the guide_lines command, which keeps the owner's setting) · **mods: observe only** · safety: camera | all |
 | `framework.PgsService.guideLines` | method | `getRvmGuideLineState()` → int | **mods: observe only** · safety: camera | all |
 | `framework.FactoryService` | class | `com.hkmc.factory.IMicomFactoryService` | factory functions (Engineering Mode) | all |
 | `framework.FactoryServiceStub` | class | `com.hkmc.factory.IMicomFactoryService$Stub` |  | all |

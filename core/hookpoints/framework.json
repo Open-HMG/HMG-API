@@ -1936,7 +1936,7 @@
         ],
         "ret": "void"
       },
-      "about": "rear camera guide lines: 1 off, 2 on",
+      "about": "rear camera guide lines: 1 off, 2 on (mods turn them on and off with the guide_lines command, which keeps the owner's setting)",
       "allow": "observe",
       "safety": [
         "camera"

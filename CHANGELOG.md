@@ -12,7 +12,9 @@
   - Observe-only from now on:
     - the gear, parking brake, speed, steering, pedal and brake readings;
     - the driving restriction's status and its popup;
-    - the rear camera guide lines (state and request);
+    - the rear camera guide lines' hook points (state and request). Mods still turn guide
+      lines on and off with the `guide_lines` command, which keeps the owner's setting and
+      puts it back.
     - the power state;
     - whether an Android Auto or CarPlay call is on.
   - No mod in the catalogue declared more than that on any of them. Tested off-car only.
