@@ -170,6 +170,10 @@ final class Catalog {
             e.out.add("an earlier apply isn't finished or is a trial: run `engine keep` (trial) or `engine recover` first");
             return 1;
         }
+        if (swapFile(e).exists()) {   // an apply cut off before its journal: recover puts its staged updates back first
+            e.out.add("an earlier apply's staged updates aren't settled: run `engine recover` first");
+            return 1;
+        }
         return c.execute(p);
     }
 
@@ -991,7 +995,7 @@ final class Catalog {
             }
             String st = status(i == null ? null : i.version, String.valueOf(en.get("version")));
             if ("same".equals(st) || "older".equals(st)) {
-                if (i != null && !i.enabled && !update) add(new Step(id, "enable", i.version, i.version, null, en));
+                if (i != null && !i.enabled && !update) enable(id, i, null, en);
                 else notes.add(id + " " + i.version + " is installed" + ("older".equals(st) ? " (newer than the catalogue's " + en.get("version") + ")" : ""));
                 return;
             }
@@ -1011,7 +1015,7 @@ final class Catalog {
                 return;
             }
             if (i != null && sat(i.version, d.range)) {
-                if (!i.enabled && p == null) add(new Step(d.id, "enable", i.version, i.version, who, cat.get(d.id)));
+                if (!i.enabled && p == null) enable(d.id, i, who, cat.get(d.id));
                 return;
             }
             Map<String, Object> en = cat.get(d.id);
@@ -1035,9 +1039,30 @@ final class Catalog {
             }
         }
 
+        /**
+         * An installed mod that's off, turned on as it is: what it requires is planned first (turned on, or
+         * installed), as for a mod the plan installs.
+         */
+        void enable(String id, Inst i, String who, Map<String, Object> en) {
+            if (planned(id) != null) return;
+            if (!visiting.add(id)) {
+                problem("a requires loop: " + visiting + " -> " + id);
+                return;
+            }
+            for (Version.Dep d : checked(i.requires, id + " " + i.version, "requires", new ArrayList<Version.Dep>())) need(d, id);
+            visiting.remove(id);
+            add(new Step(id, "enable", i.version, i.version, who, en));
+        }
+
         void take(Map<String, Object> en, String who) {
             String id = String.valueOf(en.get("id"));
-            if (planned(id) != null) return;
+            Step prev = planned(id);
+            if (prev != null) {
+                if (!"enable".equals(prev.action)) return;
+                // only turned on so far (another mod needs it as it is): the owner's request for the
+                // catalogue's version replaces that step, and the mod is still turned on
+                steps.remove(prev);
+            }
             if (!visiting.add(id)) {
                 problem("a requires loop: " + visiting + " -> " + id);
                 return;
@@ -1046,7 +1071,9 @@ final class Catalog {
             if (i == null) trust(id, en);
             for (Version.Dep d : requires(id, en)) need(d, id);
             visiting.remove(id);
-            add(new Step(id, i == null ? "install" : "update", String.valueOf(en.get("version")), i == null ? null : i.version, who, en));
+            Step s = new Step(id, i == null ? "install" : "update", String.valueOf(en.get("version")), i == null ? null : i.version, who, en);
+            if (i != null && !i.enabled) s.turnOn = true;
+            add(s);
         }
 
         /**

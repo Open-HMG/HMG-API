@@ -147,6 +147,13 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
 | `hv.conditioning_failure` | raw | the BMS's conditioning failure popup flag (HEV `BMS_BATTCONDFAILPOPUP`); meaning of the values not known yet |
 | `conditioning.state` | text | HMG-API's conditioning request: `off`, `requested` (the indicator can't be read), `waiting`, `active`, `stopping`, `ended` (by the car), `timed_out` |
 | `odometer` | km | HEV service, `ODOMETER` |
+| `hv.energy` | Wh | usable energy left in the battery (HEV `ENERGYMAP_1000MS`, 2 Wh steps; the BMS's own figure, so it follows wear) |
+| `hv.capacity_nominal` | Wh | the battery's nominal energy (HEV `BMS_EVENERGYCAPA`, 77400 on a 77.4 kWh Ioniq 5); doesn't follow wear |
+| `range` | km | range as the cluster shows it (cluster battery info `VCU_DTE_BASE`, asked for at most every 2 s) |
+| `charge.target_ac`, `charge.target_dc` | %, 0.5 steps | the AC and DC charge limits in the EV settings (HEV `TARGET_SOC_SLOW`, `TARGET_SOC_QUICK`) |
+| `charge.minutes_dc` | min | the car's estimate of a DC fast charge to the DC limit, as on the EV screen (HEV `NOT_CHAR_QUICK_REM_TIME_EV`) |
+| `aux.climate_power`, `aux.other_ecu_power`, `aux.battery_conditioning_power` | W | power drawn now by climate control (20 W steps), the electronics and accessories (10 W steps), and the compressor for the battery (20 W steps): HEV `DATC_CLMTPWRCNSMPTN_W`, `PWR_OTHER_ECU`, `DATC_BATTERYCOMPPWRCON_W` |
+| `drive_mode` | raw | body control's drive mode, pushed by the car (0 default, 1 normal, 2 sport, 3 eco, 4 snow); `-` until it has said, again after a wake from QuickBoot, and while the car doesn't know (its `-1`, outside READY). HMG-API never asks for it: asking can show the drive mode pop-up |
 | `seat_heat.<seat>` (driver, passenger, rear_left, rear_right), `seat_vent.<seat>` (driver, passenger: the rear seats have none) | level 0-3 | body control's seat climate step (one value per seat: off, ventilation 1-3 or heat 1-3) |
 | `wheel_heat`, `defogger` | raw | body control's heating status: steering wheel heat (0 off), rear defogger (1 on, 0 off); pushed by the car, `-` until it has said |
 | `seat_state.<seat>` | raw | that step: 2 off, 3-5 ventilation, 6-8 heat |
@@ -155,6 +162,9 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
 | `power` | text | the power service's status: `on`, `logic_on` (the car is off, the head unit still up), `adm`, `system_ready`, `delay_mode`, `preparing_off`, `off` |
 | `doors.closed` | 0/1 | all four doors closed (body control, pushed; the trunk and hood don't count); `-` until the car has said |
 | `parked` | 0/1 | HMG-API's parked state, by the owner's rule (the `parked` / `unparked` car events) |
+
+Mods that need an auxiliary power total can sum the individual power readings
+their consumption model uses.
 
 Each value is read through the car's own interface, by method name from the car's
 hook map, and kept for a short time (100 ms for steering and pedals, up to 60 s
@@ -258,6 +268,7 @@ A car without a button ignores bindings to it. The key names are the car's own
   "aa_density": 200,
   "aa_sensors": {"remove": ["speed"], "add": [23]},
   "aa_fuel_types": [10], "aa_ev_connectors": [4, 1],
+  "aa_raw": true,
   "events": true
 }
 ```
@@ -268,9 +279,13 @@ A car without a button ignores bindings to it. The key names are the car's own
   (`overrides.projection {"aa_density": "<mod>"}`).
 - `aa_sensors`: `remove: ["speed"]` doesn't offer the phone the speed sensor (no
   tap/scroll limit while moving; for every mod, the plan says so); `add` offers more
-  sensor types (23: EV data). Library changes a new type needs stay the mod's own
-  native patches (`hooks.native`).
+  sensor types (1-64). The stock library reads types up to 21. A type above 21 (23: EV
+  energy model) needs your own recipe for Android Auto's library (below), and is
+  offered only where it is in place.
 - `aa_fuel_types`, `aa_ev_connectors`: instead of GPM's "unknown".
+- `aa_raw`: your hook code sends raw sensor batches (`ProjectionHooks.sendRaw`,
+  below). Needs your own recipe for Android Auto's library. The plan and the HMG-API
+  app show it.
 - `events`: your apps hear `hmgapi.intent.action.PROJECTION` with `event`
   `aa_connected`, `aa_disconnected`, `aa_navigation_focus` (value: who navigates),
   `aa_guidance` (1 active, 2 inactive, 3 rerouting) and `aa_navigation_message`
@@ -279,6 +294,55 @@ A car without a button ignores bindings to it. The key names are the car's own
   library patch (the Wireless CarPlay/AA mod): require it to get them.
 
 Settings apply through hooks when GPM starts, and every mod's asks are combined.
+
+**Your own recipe for Android Auto's library.** HMG-API ships no native patch: they stay
+in the mods. A type above 21 and raw sends need changes to
+`libautoreceiver_infobank.so` that only your mod's recipes make: `hooks.native`, one per
+build of the library, or `hooks.native_sites`, which find their own sites (#230); either
+counts:
+
+```json
+"hooks": {"native": {"libautoreceiver_infobank.so": ["recipes/ev-sensor-48ee793a.recipe", "recipes/ev-sensor-dbfe7bd2.recipe"]}}
+```
+
+Call `mod.nativePatch(app, "libautoreceiver_infobank.so")` in `appLoaded` for GPM.
+egmp-aa-ev's `ev-sensor-<build>.recipe` files are the example: they let the library read
+sensor types up to 26, answer SUCCESS to the phone for a registered type above 21, and
+turn `SensorSource.nativeReportDiagnosticsData` into a send of the whole message.
+HMG-API checks only that one of your recipes for the library is in place, not what it
+changes: without the `reportDiagnosticsData` change, `sendRaw` hands your bytes to the
+library as a diagnostics report. Without
+`hooks.native` or `hooks.native_sites` recipes for that library, `aa_raw` and types above 21 are left out, and
+the plan says why. On a build none of your recipes fits, nothing is patched:
+your types above 21 aren't offered, `rawReady(mod)` stays false, and the log says
+`native patch libautoreceiver_infobank.so not applied`.
+
+Two mods' recipes on the same bytes don't both go on: the one asked for first applies,
+and the other's log says `not applied; <recipe>: conflict with <mod>'s <recipe>`. For
+that other mod, `nativePatched` and `rawReady` stay false, and its types above 21 aren't
+offered, even though the library is patched. Mods that patch the same sites should say
+so in `"conflicts"`.
+
+**From hook code** (GPM's process, `hmgapi.hook.ProjectionHooks`):
+
+- `rawReady(mod)`: true while your mod is on and declares `aa_raw`, one of your recipes
+  for `libautoreceiver_infobank.so` is in place, an Android Auto session is up, and this
+  car's map has `gpm.sensor_source.report_diagnostics`.
+- `sendRaw(mod, byte[] message)`: one sensor batch, the whole message with its type
+  first (`80 03`, then the SensorBatch). True when handed to the library; false, and
+  nothing sent, when not ready (the first time for a reason other than the session, your
+  log says why). Other message types throw `IllegalArgumentException`. Safe from any
+  thread: a send never overlaps the session's end. A session starts when
+  `gpm.sensor_source.init` returns true: `rawReady(mod)` is already true in your own
+  after hook on it. It can end at any moment, so check the result of each send.
+- `addNavigationListener(mod, listener)`: the navigation messages apps get as
+  `aa_navigation_message` (`onNavigationMessage(type, data)`: 0x8006 or 0x8007),
+  while your mod is on. Called on Android Auto's thread: return quickly. They come from
+  the Wireless CarPlay/AA mod's library patch: require it.
+- `mod.nativePatched(lib)` (`ModContext`): whether one of your own `hooks.native`
+  recipes for `lib` is in place in this process (applied, already there, or built into
+  that build of the library). False until the library is loaded, and false when another
+  mod's recipe on the same bytes went on first.
 
 ## Network
 
@@ -596,7 +660,36 @@ A mod whose `build.sh` compiles native code can ask for an Android NDK with
 `with: ndk: "<version>"`, as `sdkmanager` names it (hmgapi-adbd: `21.4.7075529`, r21e).
 The workflow installs it before the build, with `NDK` and `ANDROID_NDK_HOME` pointing at it.
 
-On your machine, with the SDK unpacked in `$HMGAPI_SDK` and the Android SDK in `ANDROID_HOME`:
+On your machine, with the SDK unpacked in `$HMGAPI_SDK` and the Android SDK in
+`ANDROID_HOME`, `hmgapi-mod` runs the whole loop from the repository's root:
+
+```
+$HMGAPI_SDK/bin/hmgapi-mod new my-mod --name "My mod"   # my-mod/, hmgapi-sdk.json, CI
+$HMGAPI_SDK/bin/hmgapi-mod build                        # out/build/my-mod
+$HMGAPI_SDK/bin/hmgapi-mod check                        # the "hmgapi" floor, points, scripts
+$HMGAPI_SDK/bin/hmgapi-mod test                         # build, deps, my-mod/test.sh
+$HMGAPI_SDK/bin/hmgapi-mod package --key ~/keys/me.key  # out/packages, out/dist (NEMESIS)
+$HMGAPI_SDK/bin/hmgapi-mod install --adb                # on the head unit, then it restarts
+$HMGAPI_SDK/bin/hmgapi-mod logs my-mod
+$HMGAPI_SDK/bin/hmgapi-mod settings set my-mod my-settings.json
+```
+
+Your author key: `java -cp $HMGAPI_SDK/lib/hmgapi-engine.jar hmgapi.engine.Signing keygen <file>`,
+kept out of the repository. `deps` gets each mod your `"requires"` names from HMG-API's
+catalogue (`catalog/`): the download, checked against the entry's SHA-256 and signed by its
+author key, which must be on HMG-API's author list; cached in `.hmgapi/deps`. A required
+mod's pre-release isn't in the catalogue: pin it in `hmgapi-deps.txt` at the root,
+`<id> <version> <url> <sha256>`, from a release of that mod's own repository. `test` passes
+the folders to your `test.sh` in `HMGAPI_MOD_DEPS`, for `plan_test` (below).
+
+`install --adb` pushes `out/packages/<id>-<version>.zip`, runs `hmgapid engine install` and
+`engine apply`, waits for adb to come back (an apply can restart adbd: then it asks
+`engine status` how the apply went), and restarts the head unit (`--no-reboot` to skip).
+`logs` reads HMG-API's log file, as logcat holds only seconds on these units. `settings set`
+pushes the file and reads it on the unit: JSON written through a shell command line loses
+its quotes. Each takes `--dry-run`, which prints the adb commands and runs none.
+
+The same steps by hand, which is what `hmgapi-mod` runs:
 
 ```
 $HMGAPI_SDK/bin/build-mod.sh my-mod out/build/my-mod
@@ -608,6 +701,28 @@ $HMGAPI_SDK/bin/mkmodpkg.sh my-mod <your key>
 A `test.sh` sources `$HMGAPI_SDK/test/lib.sh` for `check`, `has`, `eng` (the engine on
 your machine, on a fake head unit in `$R`) and `tree`. `mods/examples/hello/test.sh` is
 the template. The README in the SDK lists the rest.
+
+`plan_test` (in the same `lib.sh`) runs your mod through `engine plan` on a fake head unit
+for each car its `"system"` names that HMG-API has a hook map for (the SDK carries the
+maps): no problems in the plan, the `"system"` takes the unit, HMG-API uses the car's
+map, every point in `hooks.points` is mapped there, your hooks load, which points you
+share with other mods, and your native recipes (`hooks.native`) stay clear of the
+recipes of the mods you require for the same library build. Give it your mod's folder
+and the folder of each mod in `"requires"` (each with its `mod.json` and the files it
+names, such as recipes; no build needed):
+
+```
+. "$HMGAPI_SDK/test/lib.sh"
+plan_test "$(dirname "$0")" ../other-mod/other-mod
+exit $fail
+```
+
+The `test.sh` that `hmgapi-mod new` writes takes them from `HMGAPI_MOD_DEPS` (set by
+`hmgapi-mod test`), or runs `hmgapi-mod deps` itself (HMG-API's mod workflow, in CI).
+
+A unit there has stand-ins, not the car's files, so file changes (`patches.json`) are
+left to the stock-file tests below. `PLAN_POINTS` adds points your code reads by name
+(through `Points`) to the mapped check; `HMGAPI_MAPS` uses another HMG-API's `maps/`.
 
 A test that needs a car's stock files gets them from `car_tree` (and `car_prop`), and
 skips without them; never a path of your own. `tools/cars.py test --mods <your repo>`

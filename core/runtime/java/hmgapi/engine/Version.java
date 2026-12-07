@@ -90,7 +90,13 @@ public final class Version implements Comparable<Version> {
     /** why a range can't be read ("^x.y"), or null when it can */
     public static String rangeError(String range) {
         try {
-            satisfies("0.0.0", range);
+            // every part read, not only until one fails to match (">=1.0.0 ^x.y" was let through)
+            if (range == null) return null;
+            Version zero = new Version("0.0.0");
+            for (String part : range.trim().split("\\s+")) {
+                if (part.isEmpty() || "*".equals(part)) continue;
+                one(zero, part);
+            }
             return null;
         } catch (IllegalArgumentException x) {
             return "\"" + range + "\" isn't a version range (" + x.getMessage() + ")";
@@ -105,6 +111,28 @@ public final class Version implements Comparable<Version> {
      * 1.1.0-beta.1 doesn't meet it and 1.1.0-rc.2 and 1.1.0 do.
      */
     public static boolean meetsHmgapi(String core, String range) {
+        if (meetsVersion(core, range)) return true;
+        String api = modApi(core);
+        return api != null && meetsVersion(api, range);
+    }
+
+    /** Met only through the mod API a release keeps (modApi), not by its own version: worth a note. */
+    public static boolean meetsHmgapiByModApi(String core, String range) {
+        return !meetsVersion(core, range) && meetsHmgapi(core, range);
+    }
+
+    /**
+     * The mod API a release keeps from the one before: 2.x keeps 1.x's (mod.json, hook point ids,
+     * ModEntry/ModContext, the client jar). 2.0 is a major release for owners (HMG-API stopped
+     * installing through NEMESIS), not for mods, so a mod made for 1.x ("^1.0.0", "<2.0.0",
+     * ">=1.1.0 <2.0.0") still installs on 2.x, as if on 1.x's newest. A range that excludes newer
+     * 1.x releases too ("~1.1.0", "<1.5.0") doesn't. Null: no such promise (3.x makes none yet).
+     */
+    static String modApi(String core) {
+        return core.startsWith("2.") ? "1.999.999" : null;
+    }
+
+    private static boolean meetsVersion(String core, String range) {
         if (range == null || range.indexOf('-') < 0) core = core.replaceFirst("-.*$", "");
         return satisfies(core, range);
     }
