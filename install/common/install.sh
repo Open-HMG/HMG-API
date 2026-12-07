@@ -174,6 +174,25 @@ if [ -n "$LPFIX" ]; then
 elif [ -f "$KEEP" ] && { [ "$HAVE" = "$WRAP" ] || [ -f "$BAK" ] || is_wrapper "$B"; }; then
     log "app_process: HMG-API's wrapper is in place (stock kept as app_process.hmgapi-stock)"
     UPDATE=1
+    # the stock copy by the md5 of the whole file, as a new install checks app_process: not_stock
+    # below only sees whether it starts like a binary, and a copy cut short, zero-filled or
+    # otherwise damaged would pass that, then start no zygote. One that isn't a known stock build
+    # comes back from the backup when that is one (as RESCUE does for a missing copy); with
+    # neither known, refused as a new install is (HMGAPI_FORCE: maintainers only)
+    KS=$(sum "$KEEP"); kk=
+    while read m label; do [ "$m" = "$KS" ] && kk=$label; done < "$P/stock.txt"
+    RBAK=$(sum "$BAK"); rk=
+    [ -n "$RBAK" ] && while read m label; do [ "$m" = "$RBAK" ] && rk=$label; done < "$P/stock.txt"
+    if [ -n "$kk" ]; then
+        log "app_process.hmgapi-stock: stock ($kk)"
+    elif [ -n "$rk" ]; then
+        log "app_process.hmgapi-stock md5 $KS isn't a known stock build (a copy cut short or damaged?): putting it back from the stock backup ($rk)"
+        RESCUE=1
+    elif [ "$HMGAPI_FORCE" = 1 ]; then
+        log "WARNING: app_process.hmgapi-stock md5 $KS isn't a known stock build, and there's no stock backup to put back; HMGAPI_FORCE=1, going on at your own risk"
+    else
+        fail "app_process.hmgapi-stock, the stock copy HMG-API's wrapper runs, has md5 $KS, which isn't a known stock build (it may have been cut short or damaged), and there's no stock backup to put it back from, so nothing was changed. $ASK_BUILD, and we'll add your build."
+    fi
 elif [ ! -f "$KEEP" ] && { [ "$HAVE" = "$WRAP" ] || is_wrapper "$B"; }; then
     # an HMG-API wrapper (this release's, or an older one: every version names
     # app_process.hmgapi-stock) with its stock copy gone: what an older uninstall leaves on NEMESIS
@@ -253,7 +272,12 @@ if [ -s "$BAK" ] && is_livepatch_script "$BAK"; then
 fi
 # ... and one that isn't the bytes it was taken from: an install that failed or was cut off while
 # copying it left a short file, which "once" would keep and an uninstall could put back. On an
-# update a known stock build stays (it is what the stock copy came from)
+# update a backup that is a known stock build stays, even when it differs from the stock copy:
+# this is about a short or damaged copy, and one of those never has a build's md5 from stock.txt,
+# so a known build is a whole stock app_process. The stock copy may also be the one stock.txt
+# doesn't know (a forced install), and then the backup is the only bytes here known to be good.
+# No order of events is known to leave the two different: a firmware install takes the stock copy
+# away with the wrapper, and the install after it takes both again.
 if [ -n "$UPDATE" ] && [ -z "$RESCUE" ]; then BSRC=$KEEP; else BSRC=$B; fi
 if [ -s "$BAK" ] && [ -z "$RESCUE" ] && [ "$(sum "$BAK")" != "$(sum "$BSRC")" ]; then
     bk=

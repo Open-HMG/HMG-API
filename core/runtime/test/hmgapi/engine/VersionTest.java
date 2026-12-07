@@ -38,6 +38,7 @@ public final class VersionTest {
             for (String v : ORDER) System.out.println(v);
             return;
         }
+
         if (a.length > 0 && "pv".equals(a[0])) {
             for (int i = 1; i < a.length; i++) {
                 try {
@@ -102,6 +103,25 @@ public final class VersionTest {
         core("1.1.0", "", true);
         core("1.1.0", null, true);
 
+        // 2.x keeps 1.x's mod API: a range made for 1.x is met on 2.x as on 1.x's newest
+        core("2.0.0", "^1.0.0", true);
+        core("2.0.0", "<2.0.0", true);
+        core("2.0.0", ">=1.1.0 <2.0.0", true);
+        core("2.0.0", ">=1.0.0", true);
+        core("2.0.0-beta.1", "^1.1.0", true);
+        core("2.3.1", ">=1.1.0-rc.3 <2.0.0-0", true);
+        core("2.0.0", ">=2.0.0", true);
+        core("2.0.0", "^2.0.0", true);
+        core("2.0.0", "~1.1.0", false);        // only 1.1.x: would refuse 1.2 too
+        core("2.0.0", "<1.5.0", false);
+        core("2.0.0", "=1.1.0", false);
+        core("2.0.0", ">=2.1.0", false);       // a newer HMG-API than this
+        core("3.0.0", "^1.0.0", false);        // 3.x makes no such promise
+        core("1.1.0", "<2.0.0", true);
+        core("1.1.0", ">=2.0.0", false);
+        check("byModApi: 2.0.0, \"^1.0.0\": met only through the kept mod API", Version.meetsHmgapiByModApi("2.0.0", "^1.0.0"));
+        check("byModApi: 2.0.0, \">=1.0.0\": met by the version itself", !Version.meetsHmgapiByModApi("2.0.0", ">=1.0.0"));
+        check("byModApi: 2.0.0, \"~1.1.0\": not met at all", !Version.meetsHmgapiByModApi("2.0.0", "~1.1.0"));
         if (fail != 0) System.exit(1);
     }
 }
