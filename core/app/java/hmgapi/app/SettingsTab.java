@@ -211,8 +211,10 @@ final class SettingsTab {
     void projection() {
         Ui.text(page, "What mods change in Android Auto and CarPlay (set in each mod's settings). Changes take effect the "
                 + "next time the phone connects after a restart.", 16, false, Ui.GREY);
+        File state = new File("/data/hmgapi/public/state.json");
         try {
-            JSONObject p = new JSONObject(read(new File("/data/hmgapi/public/state.json"))).optJSONObject("projection");
+            // written at the first mod change or Apply: a fresh install has none yet, and no mod either
+            JSONObject p = state.exists() ? new JSONObject(read(state)).optJSONObject("projection") : null;
             if (p == null || p.length() == 0) {
                 Ui.text(page, "No mod changes phone projection.", 19, false, Ui.TEXT);
                 return;
@@ -220,6 +222,12 @@ final class SettingsTab {
             if (p.has("aa_density")) fact("Android Auto density", p.optInt("aa_density") + " DPI (stock 240), set by " + p.optString("aa_density_by"));
             JSONArray rm = p.optJSONArray("aa_sensors_remove");
             if (rm != null) fact("Sensors not offered to the phone", rm.join(", ").replace("\"", ""));
+            JSONArray add = p.optJSONArray("aa_sensors_add");
+            if (add != null) fact("Sensors offered as well", add.join(", "));
+            JSONObject own = p.optJSONObject("aa_sensors_add_patched");
+            if (own != null) fact("Sensors offered with a mod's own library patch", own.toString().replaceAll("[{}\"]", "").replace(":", ": ").replace("],", "], "));
+            JSONArray raw = p.optJSONArray("aa_raw");
+            if (raw != null) fact("Raw sensor data sent by", raw.join(", ").replace("\"", "") + " (with its own library patch)");
             JSONArray ev = p.optJSONArray("events");
             if (ev != null) fact("Apps told about connections", ev.join(", ").replace("\"", ""));
         } catch (Exception e) {
