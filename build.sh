@@ -13,7 +13,6 @@ set -e
 cd "$(dirname "$0")"
 REPO=$PWD
 . tools/env.sh
-jdk_check || exit 1
 OUT=${OUT:-$REPO/out}
 mkdir -p "$OUT"
 
@@ -171,7 +170,10 @@ if [ $# -eq 0 ]; then
 fi
 for part in "$@"; do
     case $part in
-        hmgapid|zygote|loader|runtime|client|mods|app|lpatch|payload|sdk) $part ;;
+        # only the parts that compile Java need JDK 17 (d8 can't read javac 21+ output);
+        # hmgapid, zygote, loader, lpatch and payload build without any JDK
+        runtime|client|mods|app|sdk) [ -n "$JDK_OK" ] || { jdk_check || exit 1; JDK_OK=1; }; $part ;;
+        hmgapid|zygote|loader|lpatch|payload) $part ;;
         *) echo "unknown part: $part"; exit 2 ;;
     esac
 done
