@@ -142,10 +142,20 @@ hook_echo() {
     case "$_o" in -*) _o="\\0055${_o#-}" ;; esac
     echo "$_o"
 }
+# hook_cat: a here-document, exact in any shell (an expanded parameter's backslashes aren't read
+# again), for a shell with neither (bash, whose echo leaves backslashes as they are): one cat per
+# line, so only where the two above don't fit
+hook_cat() {
+    cat <<HMGAPI_LINE
+$1
+HMGAPI_LINE
+}
 if [ "$(print -r -- 'a\\c\n' 2>/dev/null)" = 'a\\c\n' ]; then
     hook_line() { print -r -- "$1"; }
 elif [ "$(hook_echo 'a\\c\n\x41')" = 'a\\c\n\x41' ] && [ "$(hook_echo '-n')" = '-n' ] && [ "$(hook_echo '-e \\')" = '-e \\' ]; then
     hook_line() { hook_echo "$1"; }
+elif [ "$(hook_cat 'a\\c\n\x41')" = 'a\\c\n\x41' ] && [ "$(hook_cat '-n')" = '-n' ] && [ "$(hook_cat '-e \\')" = '-e \\' ]; then
+    hook_line() { hook_cat "$1"; }
 else
     hook_line() { return 1; }
 fi
