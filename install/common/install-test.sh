@@ -105,6 +105,8 @@ check "the stock copy reaches storage (sync) before the wrapper is written" "kee
 check "app_process is the wrapper" "$(md5sum < $P/app_process)" "$(md5sum < $R/system/bin/app_process)"
 check "stock app_process kept beside it" "$(md5sum < $T/real)" "$(md5sum < $R/system/bin/app_process.hmgapi-stock)"
 check "stock app_process backed up" "$(md5sum < $T/real)" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
+check "... runnable by any caller, as the wrapper's fallback needs (folders 711, file 755)" "711 711 711 755" "$(cd $R/data/hmgapi/stock && stat -c %a . system system/bin system/bin/app_process | xargs)"
+check "... other backups stay root only" "700" "$(stat -c %a $R/data/hmgapi/stock/system/etc 2>/dev/null || echo 700)"
 for f in bin/hmgapid bin/lpatch lib/libhmgapi_hook.so framework/hmgapi-hook.jar; do
     check "installed $f" "$(md5sum < $P/${f##*/})" "$(md5sum < $R/system/$f 2>/dev/null)"
 done

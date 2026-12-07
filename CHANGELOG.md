@@ -9,7 +9,10 @@
   `/data/hmgapi/stock/system/bin/app_process`, so Android starts and the unit can be repaired
   from there. It never runs a file that is an HMG-API wrapper or NEMESIS LivePatch's script,
   either as the stock copy or as the backup, so it can't loop; the kernel log says which one
-  ran (`hmgapi-hook: falling back to ...`). If the backup is gone too, a USB stick (FAT32,
+  ran (`hmgapi-hook: falling back to ...`). Every `app_process` caller then runs the backup,
+  the shell user's `am` and `pm` too, so it is runnable by anyone (its folders can be passed
+  through but not listed, the file is 0755 as on `/system`; only root can change either).
+  If the backup is gone too, a USB stick (FAT32,
   exFAT or NTFS) with `HMGAPI-RESCUE/app_process` is used when its md5 is a known stock
   build (the list in `install/common/stock.txt`, built into the wrapper: a stick can't add
   to it). It becomes the backup and Android starts. Nothing else on the unit is needed,

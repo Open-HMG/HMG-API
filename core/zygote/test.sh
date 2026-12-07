@@ -17,7 +17,7 @@ chmod +x "$T/stock"
 mkdir -p "$T/hook"
 echo 5e1d0c34-aaaa-4bbb-8ccc-000000000001 > "$T/boot_id"   # one kernel boot, until a test changes it
 . ../../tools/env.sh
-clang $ARM_STATIC -DGUARD_DELAY=1 -DSTOCK="\"$T/stock\"" -DSTOCKBAK="\"$T/bak\"" -DKMSG="\"$T/kmsg\"" -DHOOKDIR="\"$T/hook\"" -DHOOKLIB="\"$T/lib.so\"" -DHMGAPID="\"$T/hmgapid\"" -DBOOTID="\"$T/boot_id\"" \
+clang $ARM_STATIC -DGUARD_DELAY=1 -DSTOCK="\"$T/stock\"" -DSTOCKBAK="\"$T/bak\"" -DBAKDIRS=0 -DKMSG="\"$T/kmsg\"" -DHOOKDIR="\"$T/hook\"" -DHOOKLIB="\"$T/lib.so\"" -DHMGAPID="\"$T/hmgapid\"" -DBOOTID="\"$T/boot_id\"" \
   -o "$T/wrap" zygote.c
 fail=0
 check() {  # name, expected-substring, actual
@@ -140,7 +140,7 @@ mkdir -p "$T/usb/HMGAPI-RESCUE" "$T/edge"
 for n in 0 55 56 63 64 119 120 9492; do head -c $n /dev/urandom > "$T/edge/$n"; done
 SUMS=$(md5sum < "$T/stock.good" | cut -c1-32)
 for n in 0 55 56 63 64 119 120 9492; do SUMS="$SUMS,$(md5sum < "$T/edge/$n" | cut -c1-32)"; done
-clang $ARM_STATIC -DUSBTEST -DUSBMNT="\"$T/usb\"" -DSTOCKSUMS="\"$SUMS\"" -DSTOCK="\"$T/stock\"" -DSTOCKBAK="\"$T/st/bak/app_process\"" \
+clang $ARM_STATIC -DUSBTEST -DUSBMNT="\"$T/usb\"" -DSTOCKSUMS="\"$SUMS\"" -DSTOCK="\"$T/stock\"" -DSTOCKBAK="\"$T/st/bak/app_process\"" -DBAKDIRS=2 \
   -DKMSG="\"$T/kmsg\"" -DHOOKDIR="\"$T/hook\"" -DHOOKLIB="\"$T/lib.so\"" -DHMGAPID="\"$T/hmgapid\"" -DBOOTID="\"$T/boot_id\"" \
   -o "$T/wrapu" zygote.c
 urun() { : > "$T/kmsg"; set +e; out=$("$T/wrapu" "$@" 2>/dev/null); rc=$?; set -e; }
@@ -156,9 +156,12 @@ urun -Xzygote /system/bin --zygote
 check "USB: known stock runs, same arguments" "ARGS:-Xzygote /system/bin --zygote" "$out"
 check "... logged" "is now $T/st/bak/app_process" "$(cat "$T/kmsg")"
 check "... it is the backup now (folders made)" "$(md5sum < "$T/stock.good")" "$(md5sum < "$T/st/bak/app_process")"
+check "... any caller can run it (am, pm): folders 711, file 755" "711 711 755" "$(stat -c %a "$T/st" "$T/st/bak" "$T/st/bak/app_process" | xargs)"
 rm "$T/usb/HMGAPI-RESCUE/app_process"
+chmod 600 "$T/st/bak/app_process"; chmod 700 "$T/st/bak" "$T/st"   # as an older install left them
 urun --zygote
 check "USB: next start runs the backup, no stick needed" "ARGS:--zygote" "$out"
+check "... root-only backup opened before running it" "711 711 755" "$(stat -c %a "$T/st" "$T/st/bak" "$T/st/bak/app_process" | xargs)"
 cp "$T/wrapu" "$T/st/bak/app_process"; cp "$T/wrapu" "$T/usb/HMGAPI-RESCUE/app_process"
 urun --zygote
 check "USB: a wrapper on the stick is not stock: 127" "127" "$rc"

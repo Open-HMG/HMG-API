@@ -33,7 +33,11 @@
  * Fallback: if the stock copy is gone, won't run, or is itself a wrapper or NEMESIS
  * LivePatch's script (both would only come back here: #397, #400), this runs the
  * install's stock backup (/data/hmgapi/stock/system/bin/app_process) under the same
- * check, so Android still starts and HMG-API's repair can run from there.
+ * check, so Android still starts and HMG-API's repair can run from there. Every
+ * app_process caller then runs the backup, not only the root zygote (the shell user's
+ * am and pm are app_process too), so before running it this opens its last BAKDIRS
+ * folders to traversal (0711: anyone may reach the file, nobody but root may list or
+ * change them) and the file to 0755, the modes /system gives it.
  * USB rescue: if neither runs, a USB stick (FAT32, exFAT or NTFS) with HMGAPI-RESCUE/app_process whose
  * md5 is a known stock build (STOCKSUMS, built in from install/common/stock.txt: a
  * stick can't add to it) becomes the backup and runs. Init starts the zygote again
@@ -54,6 +58,9 @@ typedef unsigned long ul;
 #endif
 #ifndef STOCKSUMS
 #define STOCKSUMS ""   /* build.sh: the md5s in install/common/stock.txt, comma-separated */
+#endif
+#ifndef BAKDIRS
+#define BAKDIRS 3   /* stock, system and bin under /data/hmgapi (itself 0711 since install) */
 #endif
 #ifndef USBMNT
 #define USBMNT "/dev/.hmgapi-usb"
@@ -118,6 +125,7 @@ static void xunlink(const char *p) { sys3(10, (long)p, 0, 0); }
 #define O_EXCLNEW 0xc1   /* O_WRONLY|O_CREAT|O_EXCL */
 /* EABI numbers (CLAUDE.md: never OABI-only ones) */
 static void xmkdir(const char *p, int m) { sys3(39, (long)p, m, 0); }
+static void xchmod(const char *p, int m) { sys3(15, (long)p, m, 0); }
 static long xrename(const char *a, const char *b) { return sys3(38, (long)a, (long)b, 0); }
 static long xfsync(int fd) { return sys3(118, fd, 0, 0); }
 static long xmount(const char *dev, const char *dir, const char *type, ul fl)
@@ -441,17 +449,17 @@ static int usb_rescue(void)
 #endif
     }
     if (!found) return 0;
-    /* the backup's folders (install.sh makes them 0700), then write, fsync, rename, read back */
+    /* the backup's folders (0711: see bak_modes), then write, fsync, rename, read back */
     {
         static char dir[sizeof STOCKBAK + 8], tmp[sizeof STOCKBAK + 8];
         for (i = 0; STOCKBAK[i]; i++) {
             dir[i] = STOCKBAK[i];
-            if (STOCKBAK[i] == '/' && i) { dir[i] = 0; xmkdir(dir, 0700); dir[i] = '/'; }
+            if (STOCKBAK[i] == '/' && i) { dir[i] = 0; xmkdir(dir, 0711); dir[i] = '/'; }
         }
         for (i = 0; STOCKBAK[i]; i++) tmp[i] = STOCKBAK[i];
         for (j = 0; ".usb"[j]; j++) tmp[i++] = ".usb"[j];
         tmp[i] = 0;
-        fd = xopen(tmp, O_WR, 0700);
+        fd = xopen(tmp, O_WR, 0755);
         if (fd < 0) { put("<3>hmgapi-hook: can't write " STOCKBAK); flush(); return 0; }
         k = xwrite(fd, ubuf, n);
         if (k != n || xfsync(fd) < 0) { xclose(fd); xunlink(tmp); put("<3>hmgapi-hook: writing " STOCKBAK " failed"); flush(); return 0; }
@@ -466,6 +474,19 @@ static int usb_rescue(void)
         put("<5>hmgapi-hook: stock app_process from USB is now " STOCKBAK); flush();
     }
     return 1;
+}
+
+/* the backup runnable by any caller: its last BAKDIRS folders 0711, the file 0755. Only root
+ * can change them (the zygote's first start does); for anyone else these calls just fail */
+static void bak_modes(void)
+{
+    static char dir[sizeof STOCKBAK];
+    int i, n = 0;
+    for (i = 0; STOCKBAK[i]; i++) dir[i] = STOCKBAK[i];
+    dir[i] = 0;
+    xchmod(dir, 0755);
+    for (i--; i > 0 && n < BAKDIRS; i--)
+        if (dir[i] == '/') { dir[i] = 0; xchmod(dir, 0711); n++; }
 }
 
 static char *env[MAXENV];
@@ -510,8 +531,9 @@ int main(int argc, char **argv, char **envp)
     try_exec(STOCK, argv, env);
     put("<4>hmgapi-hook: falling back to " STOCKBAK);
     flush();
+    bak_modes();
     try_exec(STOCKBAK, argv, env);
-    if (usb_rescue()) try_exec(STOCKBAK, argv, env);
+    if (usb_rescue()) { bak_modes(); try_exec(STOCKBAK, argv, env); }
     return 127;
 }
 
