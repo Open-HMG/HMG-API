@@ -24,6 +24,9 @@ import java.util.TreeSet;
  *   observe  reads only (arguments, result)
  *   change   may change arguments (before) or the result (after)
  *   replace  may skip the original method (sets the result before it runs)
+ * Optional hooks use the same modes under "optional_points". A point listed as
+ * missing, or only mapped on this car and unusable in that mode, is left out of
+ * the plan. On cars that can use it, it participates in the usual conflicts.
  *
  * Order: mods a mod requires come before it, otherwise by id. On one method, every
  * observe/change hook runs before a replace hook, so a replacement never hides
@@ -142,23 +145,21 @@ public final class HookPlan {
         for (String id : p.order) {
             Map<String, Object> mod = mods.get(id);
             Object hooks = mod.get("hooks");
-            Object decl = hooks instanceof Map ? ((Map<String, Object>) hooks).get("points") : null;
-            String why = null;
-            if (decl != null && !(decl instanceof Map)) {
-                why = "\"hooks\": \"points\" must be an object: {\"<point id>\": \"observe|change|replace\"}";
-            }
-            if (why == null && decl != null) why = p.pointProblem(id, (Map<String, Object>) decl, known, missing, observeOnly);
+            Map<String, Object> declarations = hooks instanceof Map ? (Map<String, Object>) hooks
+                    : java.util.Collections.<String, Object>emptyMap();
+            Map<String, String> usable = new LinkedHashMap<String, String>();
+            String why = p.planPoints(id, declarations.get("points"), false, known, missing, observeOnly, usable);
+            if (why == null) why = p.planPoints(id, declarations.get("optional_points"), true, known, missing, observeOnly, usable);
             if (why == null) why = p.requiresProblem(id, mod, present);
             if (why == null) why = p.conflict(id, mods);
             if (why != null) {
                 p.refused.put(id, why);
                 continue;
             }
-            if (decl == null) continue;
-            for (Map.Entry<String, Object> e : ((Map<String, Object>) decl).entrySet()) {
+            for (Map.Entry<String, String> e : usable.entrySet()) {
                 Map<String, String> on = p.points.get(e.getKey());
                 if (on == null) p.points.put(e.getKey(), on = new LinkedHashMap<String, String>());
-                on.put(id, String.valueOf(e.getValue()));
+                on.put(id, e.getValue());
             }
         }
         // a mod that requires a refused mod can't load either (one that comes later: a requires loop)
@@ -180,32 +181,46 @@ public final class HookPlan {
         return p;
     }
 
-    /** a declared point this mod can't hook here, or replaces after a loaded mod: why, or null */
-    String pointProblem(String id, Map<String, Object> decl, Set<String> known, Map<String, String> missing, Set<String> observeOnly) {
-        for (Map.Entry<String, Object> e : decl.entrySet()) {
+    /** Validates one declaration object and adds its usable points to this mod's proposed hooks. */
+    @SuppressWarnings("unchecked")
+    private String planPoints(String id, Object decl, boolean optional, Set<String> known, Map<String, String> missing,
+            Set<String> observeOnly, Map<String, String> usable) {
+        if (decl == null) return null;
+        if (!(decl instanceof Map)) {
+            return "\"hooks\": \"" + (optional ? "optional_points" : "points")
+                    + "\" must be an object: {\"<point id>\": \"observe|change|replace\"}";
+        }
+        for (Map.Entry<String, Object> e : ((Map<String, Object>) decl).entrySet()) {
+            String point = e.getKey();
             String mode = String.valueOf(e.getValue());
             if (!OBSERVE.equals(mode) && !CHANGE.equals(mode) && !REPLACE.equals(mode)) {
-                return "hook point " + e.getKey() + ": mode \"" + mode + "\" (observe, change or replace)";
+                return "hook point " + point + ": mode \"" + mode + "\" (observe, change or replace)";
             }
-            if (known != null && !known.contains(e.getKey())) {
-                return missing != null && missing.containsKey(e.getKey())
-                        ? "hook point " + e.getKey() + " isn't mapped on this car (" + missing.get(e.getKey())
-                                + "): its hooks are off here, its other parts still apply"
-                        : "hook point " + e.getKey() + " isn't one HMG-API has (a new one can be added to HMG-API)";
+            if (usable.containsKey(point)) return "hook point " + point + " is declared in both points and optional_points";
+            if (known != null && !known.contains(point)) {
+                if (missing == null || !missing.containsKey(point)) {
+                    return "hook point " + point + " isn't one HMG-API has (a new one can be added to HMG-API)";
+                }
+                if (optional) continue;
+                return "hook point " + point + " isn't mapped on this car (" + missing.get(point)
+                        + "): its hooks are off here, its other parts still apply";
             }
-            if (observeOnly != null && observeOnly.contains(e.getKey()) && !OBSERVE.equals(mode)) {
-                return "hook point " + e.getKey() + " is mapped on this car only, which is enough for observe hooks: a " + mode
+            if (observeOnly != null && observeOnly.contains(point) && !OBSERVE.equals(mode)) {
+                if (optional) continue;
+                return "hook point " + point + " is mapped on this car only, which is enough for observe hooks: a " + mode
                         + " hook needs it in HMG-API's map, or the owner's \"Try unchecked maps\"";
             }
             if (REPLACE.equals(mode)) {
-                Map<String, String> on = points.get(e.getKey());
-                if (on == null) continue;
-                for (Map.Entry<String, String> o : on.entrySet()) {
-                    if (REPLACE.equals(o.getValue())) {
-                        return "conflict: " + id + " and " + o.getKey() + " both replace " + e.getKey() + "; turn one of them off";
+                Map<String, String> on = points.get(point);
+                if (on != null) {
+                    for (Map.Entry<String, String> o : on.entrySet()) {
+                        if (REPLACE.equals(o.getValue())) {
+                            return "conflict: " + id + " and " + o.getKey() + " both replace " + point + "; turn one of them off";
+                        }
                     }
                 }
             }
+            usable.put(point, mode);
         }
         return null;
     }

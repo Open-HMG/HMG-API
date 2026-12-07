@@ -80,6 +80,21 @@ For a mod:
 The owner can turn local points off ("Use points mapped on this car"), and
 `map-car --forget` deletes them.
 
+### Optional hooks
+
+When a feature can run only on some cars, declare its method and constructor hooks
+in `hooks.optional_points`. This object takes the same point IDs and modes as
+`hooks.points`. Give each point one declaration. An optional point listed as
+missing in the car's map is skipped. A point mapped on the car itself is also skipped
+when the requested mode needs a supplied map. Unknown IDs and invalid modes are
+errors. Available optional hooks follow the normal mode and conflict rules.
+
+Before installing a set of related optional hooks, use `mod.canHook(point)` for
+each point that the feature needs. A point can be on the car's map but unavailable
+for the mode your mod declared. Keep essential hooks in `hooks.points` so that
+the plan continues to require them. Set the mod's `hmgapi` floor to a release that
+supports optional hooks and includes the declared point IDs.
+
 ## Talking to HMG-API from your app or service
 
 Compile against `hmgapi-client.jar` (`./build.sh client`) and bundle it:

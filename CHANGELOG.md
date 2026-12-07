@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Mods can declare optional hooks.** When the car lacks an optional point,
+  `hooks.optional_points` lets the rest of the mod load. Mod authors can check
+  what their hook plan admits with `ModContext.canHook`.
+
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
   memory for up to ~30 s; the wrapper then goes over `app_process` (or `.real`), which reaches

@@ -24,7 +24,7 @@ public final class ModContext {
     /** objects mods hand to the mods that require them: mod id -> name -> object */
     static final Map<String, Map<String, Object>> published = new java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>>();
 
-    /** point id -> declared mode (mod.json hooks.points) */
+    /** point id -> admitted mode (mod.json hooks.points or hooks.optional_points) */
     final Map<String, String> declared = new HashMap<String, String>();
 
     ModContext(String id, String version, File dir, JSONObject settings) {
@@ -34,15 +34,20 @@ public final class ModContext {
         this.settings = settings;
     }
 
+    /** Does this mod's hook plan admit this declared point on the current map? */
+    public boolean canHook(String point) {
+        return declared.containsKey(point);
+    }
+
     /**
      * Hooks one of HMG-API's hook points. It must be declared in mod.json
-     * ("hooks": {"points": {"<id>": "observe|change|replace"}}), and the hook may do
+     * ("hooks.points" or "hooks.optional_points"), admitted by the plan, and the hook may do
      * only what its mode allows: HMG-API undoes the rest and logs it. A replace hook
      * runs after every other hook on that method.
      */
     public java.lang.reflect.Member hook(ClassLoader cl, String point, MethodHook hook) {
         String mode = declared.get(point);
-        if (mode == null) throw new IllegalStateException(id + ": hook point " + point + " isn't declared in mod.json");
+        if (mode == null) throw new IllegalStateException(id + ": hook point " + point + " isn't in this mod's hook plan");
         Guard g = new Guard(this, point, mode, hook);
         g.priority = "replace".equals(mode) ? 1 : 0;
         return Points.hookAs(cl, point, g, mode);

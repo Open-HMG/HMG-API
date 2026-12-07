@@ -70,6 +70,12 @@ printf '{"id": "m", "version": "2.2.0", "hmgapi": ">=1.1.0", "hooks": {"points":
 check "check-points: ... its points from the SDK's own list" 0 "$(set +e; python3 "$CP/sdk/bin/check-points.py" "$CP/m/m" >/dev/null 2>&1; echo $?)"
 printf '{"id": "m", "version": "2.2.0", "hmgapi": ">=1.1.0", "hooks": {"points": {"c.point": "observe"}}}\n' > "$CP/m/m/mod.json"
 check "check-points: ... a point it doesn't have: fails" 1 "$(set +e; python3 "$CP/sdk/bin/check-points.py" "$CP/m/m" >/dev/null 2>&1; echo $?)"
+printf '{"id": "m", "version": "2.2.0", "hmgapi": ">=1.1.0", "hooks": {"points": {"a.point": "observe"}, "optional_points": {"b.point": "change"}}}\n' > "$CP/m/m/mod.json"
+check "check-points: checks both declaration lists against the floor" 0 "$(set +e; python3 "$CP/sdk/bin/check-points.py" "$CP/m/m" >/dev/null 2>&1; echo $?)"
+printf '{"id": "m", "version": "2.2.0", "hmgapi": ">=1.1.0", "hooks": {"optional_points": {"c.point": "observe"}}}\n' > "$CP/m/m/mod.json"
+check "check-points: an optional point missing from the floor fails" 1 "$(set +e; python3 "$CP/sdk/bin/check-points.py" "$CP/m/m" >/dev/null 2>&1; echo $?)"
+printf '{"id": "m", "version": "2.2.0", "hmgapi": ">=1.1.0", "hooks": {"points": {"a.point": "observe"}, "optional_points": {"a.point": "observe"}}}\n' > "$CP/m/m/mod.json"
+check "check-points: duplicate required and optional point fails" 1 "$(set +e; python3 "$CP/sdk/bin/check-points.py" "$CP/m/m" >/dev/null 2>&1; echo $?)"
 
 # NEMESIS's package-version
 pv() { python3 tools/nemesis-version.py "$1" 2>/dev/null || echo none; }

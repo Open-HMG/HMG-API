@@ -8,7 +8,8 @@ workflow runs it on every mod before building.
 For each mod: the floor (the lower bound of "hmgapi": ">=1.0.2", "^1.0.2", "~1.0.2",
 "=1.0.2" or "1.0.2"; a mod's pre-release may name a core pre-release, ">=1.1.0-rc.1")
 is at or below this SDK's VERSION (semver precedence: an rc.2 SDK meets an rc.1 floor),
-a mod's final release has a final floor (docs/releasing.md), and every point in hooks.points is in the floor release's list of points. That list is the release's SDK
+a mod's final release has a final floor (docs/releasing.md), and every point in
+hooks.points and hooks.optional_points is in the floor release's list of points. That list is the release's SDK
 points.txt (its hmgapi-mod-sdk zip, checked against the release's SHA256SUMS); a
 release before 1.1.0-beta.1 has no SDK, so it's the core/hookpoints/*.json at its tag.
 A final floor is met by a pre-release SDK of that release, as the engine takes it
@@ -102,7 +103,17 @@ def main(argv):
     for d in argv:
         m = json.load(open(os.path.join(d, "mod.json")))
         mid, rng = m.get("id", d), m.get("hmgapi", "")
-        points = sorted(((m.get("hooks") or {}).get("points") or {}))
+        hooks = m.get("hooks") or {}
+        required, optional = hooks.get("points"), hooks.get("optional_points")
+        if any(p is not None and not isinstance(p, dict) for p in (required, optional)):
+            print("FAIL  %s: hooks.points and hooks.optional_points must be objects" % mid)
+            bad = 1; continue
+        required, optional = set(required or {}), set(optional or {})
+        if required & optional:
+            print("FAIL  %s: declared in both hooks.points and hooks.optional_points: %s" % (mid, ", ".join(sorted(required & optional))))
+            bad = 1
+            continue
+        points = required | optional
         try:
             f = floor(rng)
         except ValueError as e:
@@ -136,7 +147,7 @@ def main(argv):
                 print("FAIL  %s: \"hmgapi\": %r: can't get HMG-API %s's hook points (%s). Is %s a HMG-API release? "
                       "Its floor is the release that first has the mod's hook points." % (mid, rng, text(f), e, text(f)))
                 bad = 1; continue
-        missing = [p for p in points if p not in cache[text(f)]]
+        missing = sorted(points - cache[text(f)])
         if missing:
             print("FAIL  %s: not in HMG-API %s's hook points: %s (raise \"hmgapi\" to the release that has them)"
                   % (mid, text(f), ", ".join(missing)))

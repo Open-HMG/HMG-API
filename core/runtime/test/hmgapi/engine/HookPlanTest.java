@@ -3,6 +3,7 @@ package hmgapi.engine;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -55,6 +56,48 @@ public final class HookPlanTest {
 
     static Map<String, Object> json(String id) throws Exception {
         return Json.object(HookPlan.read(new File(mods, id + "/mod.json")));
+    }
+
+    static void optionalPoints() throws Exception {
+        String primary = "launcher.menu_list.load";
+        String extra = "framework.context_impl.start_service";
+        Set<String> partial = Collections.singleton(primary);
+        Map<String, String> missing = Collections.singletonMap(extra, "no stock method");
+        Map<String, Map<String, Object>> enabled = new LinkedHashMap<String, Map<String, Object>>();
+        Map<String, Object> feature = Json.object("{\"id\": \"feature\", \"hooks\": {\"points\": {\"" + primary
+                + "\": \"observe\"}, \"optional_points\": {\"" + extra + "\": \"replace\"}}}");
+        enabled.put("feature", feature);
+        HookPlan p = HookPlan.of(enabled, partial, missing);
+        check("optional point missing: required hook still loads",
+                p.refused.isEmpty() && p.points.get(primary).containsKey("feature") && !p.points.containsKey(extra), p.points);
+        p = HookPlan.of(enabled, KNOWN, null, Collections.singleton(extra));
+        check("optional replacement is excluded on a local-only point without changing its declared mode",
+                p.refused.isEmpty() && p.points.get(primary).containsKey("feature") && !p.points.containsKey(extra), p.points);
+        p = HookPlan.of(enabled, KNOWN);
+        check("present optional point uses its declared mode", "replace".equals(p.points.get(extra).get("feature")), p.points);
+        p = HookPlan.of(enabled, partial, null);
+        check("unknown optional point is refused", has(why(p, "feature"), "isn't one HMG-API has"), p.refused);
+        Map<String, Object> other = Json.object("{\"id\": \"a\", \"hooks\": {\"points\": {\"" + extra + "\": \"replace\"}}}");
+        enabled.put("a", other);
+        p = HookPlan.of(enabled, KNOWN);
+        check("an optional replacement still conflicts with another replacement", has(why(p, "feature"), "both replace " + extra), p.refused);
+        p = HookPlan.of(enabled, partial, missing);
+        check("required point missing: the mod is still refused", has(why(p, "a"), "isn't mapped on this car"), p.refused);
+        p = HookPlan.late(Collections.<String, Map<String, Object>>emptyMap(), "feature", feature,
+                Collections.<String, String>emptyMap(), partial, missing);
+        check("live load drops only the missing optional point",
+                p.refused.isEmpty() && p.points.get(primary).containsKey("feature") && !p.points.containsKey(extra), p.points);
+        enabled.clear();
+        enabled.put("bad", Json.object("{\"hooks\": {\"optional_points\": {\"" + extra + "\": \"rewrite\"}}}"));
+        p = HookPlan.of(enabled, partial, missing);
+        check("invalid optional mode is refused even on a missing point", has(why(p, "bad"), "mode \"rewrite\""), p.refused);
+        enabled.put("bad", Json.object("{\"hooks\": {\"points\": {\"" + primary + "\": \"observe\"},"
+                + " \"optional_points\": {\"" + primary + "\": \"observe\"}}}"));
+        p = HookPlan.of(enabled, partial, missing);
+        check("a point in both declarations is refused", has(why(p, "bad"), "declared in both"), p.refused);
+        enabled.put("bad", Json.object("{\"hooks\": {\"optional_points\": {\"" + extra + "\": \"observe\"}}}"));
+        p = HookPlan.of(enabled, KNOWN, null, Collections.singleton(extra));
+        check("optional observe can use a local-only point", "observe".equals(p.points.get(extra).get("bad")), p.points);
     }
 
     public static void main(String[] a) throws Exception {
@@ -152,6 +195,7 @@ public final class HookPlanTest {
         loaded.put("r2", r2);
         p = HookPlan.late(loaded, "r1", r1, on, KNOWN, null);
         check("live: a second replace hook on a point isn't loaded, even first in load order", has(why(p, "r1"), "both replace framework.context_impl.start_service"), why(p, "r1"));
+        optionalPoints();
         System.exit(fail);
     }
 }

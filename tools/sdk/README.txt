@@ -14,7 +14,7 @@ the Android SDK (build-tools, a platform android.jar) and set ANDROID_HOME.
   bin/mkmodpkg.sh <mod> <key>   the signed package, out/packages/<id>-<version>.zip
   bin/mknemesismod.sh <zip>     the same mod as a NEMESIS package, out/dist/
   bin/check-scripts.sh <mod>    unit-only commands in the mod's scripts (unit-commands.txt)
-  bin/check-points.py <mod>     the "hmgapi" floor and hooks.points against HMG-API's releases
+  bin/check-points.py <mod>     the "hmgapi" floor and required/optional hook points against HMG-API's releases
   bin/lpatch-host, src/lpatch/  lpatch for host tests (src/lpatch/build.sh builds it elsewhere)
   bin/mkrecipe.py, mkdelta.py, mkmemrecipe.py, mkicon.sh, mod-draft.py   as in HMG-API's tools/
   test/lib.sh                   check/has/eng/tree for a mod's test.sh; car_tree/car_prop: the

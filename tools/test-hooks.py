@@ -50,7 +50,7 @@ def matrix(tree):
 
 
 def mods():
-    """{mod id: [hook points it declares]}"""
+    """{mod id: [required hook points it declares]}"""
     out = {}
     for mj in sorted(glob.glob(os.path.join(REPO, 'mods', '**', 'mod.json'), recursive=True)):
         m = json.load(open(mj))
@@ -102,7 +102,7 @@ def main():
                     print('    %-62s %s' % (p, v))
     print()
     ms = mods()
-    print('mod hooks (y: every point it declares is found; -: some app has no files in the tree; n: a point isn\'t found)')
+    print('mod hooks (y: every required point is found; -: some app has no files in the tree; n: a required point isn\'t found)')
     short = ['-'.join(l.split('/')[1:]) if l.count('/') == 3 else l for l, _ in cars]   # ev6-usa-260507
     print('%-24s %s' % ('', ' '.join('%-16s' % l[:16] for l in short)))
     for mid, pts in ms.items():
