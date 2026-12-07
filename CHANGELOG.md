@@ -114,6 +114,15 @@
   from the stock files of the official 260903 update. An owner's 2022 EV6 on 260903 has the same
   files (18 of 18) and its own mapper found the same 393 points, identical. Before it, that car
   had no map, so hooks stayed off and the HMG-API tile didn't appear.
+- **Optional requirements.** A `"requires"` entry in object form can say
+  `"optional": true` (and `"adds"`: what it brings): the mod loads after that one when
+  it's there, may use its API, and runs without it otherwise, never turned off for it.
+  `engine plan` says what a mod runs without, and the HMG-API app lists the mods it
+  works with on its page, with what each adds and whether it's on. HMG-API before 2.0
+  reads such an entry as a plain requirement.
+- **`ModContext.modOn(id)`**: whether another mod is installed, turned on and loaded in
+  this process, following the owner's switches, so hook code no longer reads
+  `/data/hmgapi/public/state.json` itself.
 - **EV readings for routing and charging** (#45):
   - `hv.energy`, the usable energy left (Wh), and `hv.capacity_nominal`;
   - `range` as the cluster shows it (km);
@@ -767,6 +776,7 @@ NEMESIS in the app menu.
   build, the stock-file md5s give `mismatch`, never another build's names.
   `SystemCheck` knows the new model codes. None of the four builds has the Wi-Fi hotspot
   feature file, so the wireless mods can't use the hotspot there yet.
+
 ### Fixes
 
 - **The USB install puts the HMG-API app in right away** (#187). With Android up, the
