@@ -40,8 +40,17 @@ capcheck() {
 # mount (refused on these units, even as root, except in the DSP OTA's process,
 # where the USB installer runs)
 remount() {
-    [ -n "$ROOT" ] && return 0
-    if [ -x /system/xbin/nemesis ] && nemesis remount "$1" >/dev/null 2>&1; then return 0; fi
+    [ -n "$ROOT" ] && [ "$HMGAPI_TEST_REMOUNT" != 1 ] && return 0
+    # NEMESIS 1.17.1+ keeps LivePatch farms read-only after a plain remount.
+    # Bypass them while writing; ordinary remount ro restores them. Older
+    # NEMESIS rejects the flag, so fall back to its existing remount command.
+    if [ -x "$ROOT/system/xbin/nemesis" ]; then
+        if [ "$1" = rw ]; then
+            "$ROOT/system/xbin/nemesis" remount rw --bypass-livepatch >/dev/null 2>&1 && return 0
+        fi
+        "$ROOT/system/xbin/nemesis" remount "$1" >/dev/null 2>&1 && return 0
+    fi
+    [ -n "$ROOT" ] && return 1
     "$P/hmgapid" remount "$1" >/dev/null 2>&1 && return 0
     mount -o remount,"$1" /system >/dev/null 2>&1
 }
@@ -243,7 +252,12 @@ if [ -s "$BAK" ] && is_livepatch_script "$BAK"; then
 fi
 # ... and one that isn't the bytes it was taken from: an install that failed or was cut off while
 # copying it left a short file, which "once" would keep and an uninstall could put back. On an
-# update a known stock build stays (it is what the stock copy came from)
+# update a backup that is a known stock build stays, even when it differs from the stock copy:
+# this is about a short or damaged copy, and one of those never has a build's md5 from stock.txt,
+# so a known build is a whole stock app_process. The stock copy may also be the one stock.txt
+# doesn't know (a forced install), and then the backup is the only bytes here known to be good.
+# No order of events is known to leave the two different: a firmware install takes the stock copy
+# away with the wrapper, and the install after it takes both again.
 if [ -n "$UPDATE" ] && [ -z "$RESCUE" ]; then BSRC=$KEEP; else BSRC=$B; fi
 if [ -s "$BAK" ] && [ -z "$RESCUE" ] && [ "$(sum "$BAK")" != "$(sum "$BSRC")" ]; then
     bk=
@@ -261,9 +275,28 @@ fi
 [ -s "$BAK" ] && not_stock "$BAK" && fail "the app_process backup isn't a stock binary (an HMG-API wrapper, NEMESIS LivePatch's script or not a binary), so nothing on /system was changed. Please send this line to the HMG-API maintainers."
 backup /system/etc/install-recovery.sh
 backup /system/etc/qb_runtime.sh
+# the engine's HTTPS (the catalogue and updates over home Wi-Fi, Catalog): in /data, nothing on
+# /system for it. Before /system changes: a failure here would otherwise stop the install with
+# the wrapper and boot hook in but the maps, the app and the records after it skipped
+if [ -f "$P/libhmgapi_fetch.so" ]; then
+    mkdir -p "$D/lib" && cp "$P/libhmgapi_fetch.so" "$D/lib/libhmgapi_fetch.so.new" && chmod 644 "$D/lib/libhmgapi_fetch.so.new" \
+        && mv "$D/lib/libhmgapi_fetch.so.new" "$D/lib/libhmgapi_fetch.so" || fail "keep the engine's HTTPS library in $D/lib, so nothing on /system was changed"
+fi
 
-remount rw || fail "can't remount /system rw (needs NEMESIS or a running hmgapid)"
+# NEMESIS may take farms down before its underlying remount fails. fail()
+# must restore them even when no writable remount ultimately succeeds.
 REMOUNTED=1
+remount rw || fail "can't remount /system rw (needs NEMESIS or a running hmgapid)"
+# Check every destination before putting any runtime files on /system. A
+# successful remount alone does not prove that each directory accepts writes.
+for d in /system/bin /system/lib /system/framework /system/etc; do
+    t=$ROOT$d/.hmgapi-write-test-$$
+    if (set -C; : > "$t") 2>/dev/null; then
+        rm -f "$t" || fail "can't remove the write check in $d; no runtime files were installed"
+    else
+        fail "can't write $d; no runtime files were installed on /system. See https://github.com/Open-HMG/HMG-API/issues/477"
+    fi
+done
 put hmgapid /system/bin/hmgapid 755 shell
 put lpatch /system/bin/lpatch 755 shell
 put libhmgapi_hook.so /system/lib/libhmgapi_hook.so 644 root
@@ -284,6 +317,12 @@ elif [ -n "$RESCUE" ]; then
     mv "$KEEP.hmgapi-new" "$KEEP" || fail "keep stock app_process"
     log "app_process.hmgapi-stock: back from the stock backup ($RBAK)"
 fi
+# on storage before anything runs it: a new file's data can stay in memory for up to ~30 s
+# (the kernel's writeback; a rename onto a new name doesn't force it out, a rename over an
+# existing file does). The wrapper below goes over app_process (or .real) and so reaches
+# storage at once; a hard reset (Reset pinhole, power loss) before this sync could then leave
+# the wrapper running an empty stock copy: no zygote, and no stock app_process left on /system
+sync
 # the last word before the wrapper goes in: it runs app_process.hmgapi-stock, which must be a
 # stock binary, or no zygote starts
 [ -f "$KEEP" ] && ! not_stock "$KEEP" || fail "app_process.hmgapi-stock isn't a stock binary, so the wrapper wasn't written (HMG-API's other files are, harmless without it). Please send this line to the HMG-API maintainers."

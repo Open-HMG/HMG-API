@@ -195,4 +195,50 @@ rm $R/data/local/tmp/nemesis/stage/hmgapi/NEMESIS.data   # left over from an int
 CWD=$A; run scripts/preuninstall.sh; CWD=
 has "NEMESIS uninstall: uninstalled (a leftover stage doesn't stop it)" "HMG-API uninstalled" "$out"
 check "/system byte-identical to stock again" "$BEFORE" "$(tree)"
+# #477: USB recovery must work without installed.txt or the on-unit uninstaller.
+NLP='#!/system/bin/sh
+# NEMESIS LivePatch: apply patches before the zygote starts, then run the real binary.
+exec /system/bin/app_process.real "$@"'
+cp $R/system/bin/app_process $R/system/bin/app_process.real
+printf '%s\n' "$NLP" > $R/system/bin/app_process
+rm -rf $R/data/hmgapi
+mkdir -p $R/data/hmgapi/stock/system/bin $R/data/hmgapi/hook
+cp $R/system/bin/app_process.real $R/data/hmgapi/stock/system/bin/app_process
+cp $P/hmgapid $R/system/bin/hmgapid; cp $P/lpatch $R/system/bin/lpatch
+: > $S/HMGAPI/UNINSTALL
+run $TS
+check "partial install: USB uninstall succeeds" 0 $rc
+has "... recovery log copied to the stick" "HMG-API uninstalled" "$(cat $S/HMGAPI/install.log)"
+check "... daemon and patcher removed" no "$([ -e $R/system/bin/hmgapid ] || [ -e $R/system/bin/lpatch ] && echo yes || echo no)"
+check "... NEMESIS script preserved" "$NLP" "$(cat $R/system/bin/app_process)"
+check "... stock .real preserved" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)" "$(md5sum < $R/system/bin/app_process.real)"
+check "... recovery staging removed" no "$([ -e $R/data/local/tmp/hmgapi-usb ] && echo yes || echo no)"
+cp $P/hmgapid $R/system/bin/hmgapid
+rm $R/data/hmgapi/stock/system/bin/app_process
+B4=$(tree); run $TS
+check "partial install without backup: USB recovery fails" 1 $rc
+check "... /system unchanged" "$B4" "$(tree)"
+mv $P $P.away
+run $TS
+check "partial install without recovery payload: refuses" 1 $rc
+has "... asks for the full download" "recovery payload is missing" "$out"
+check "... /system unchanged" "$B4" "$(tree)"
+mv $P.away $P
+# A complete newer install keeps its on-unit uninstaller even with older
+# recovery media. Equal/newer media use their own recovery script.
+cp $P/uninstall.sh $T/uninstall.real; cp $P/VERSION $T/version.real
+printf '#!/system/bin/sh\necho payload-uninstaller\n' > $P/uninstall.sh
+printf '#!/system/bin/sh\necho on-unit-uninstaller\n' > $R/data/hmgapi/uninstall.sh
+for installed in 1.0.2 1.1.0 2.0.0 unknown; do
+    echo 1.1.0 > $P/VERSION
+    echo "version $installed" > $R/data/hmgapi/installed.txt
+    case $installed in 1.0.2|1.1.0) want=payload-uninstaller ;; *) want=on-unit-uninstaller ;; esac
+    run $TS
+    check "USB 1.1.0, installed $installed: uninstaller selection" "$want" "$(cat $S/HMGAPI/install.log)"
+    check "... succeeds" 0 $rc
+done
+rm $R/data/hmgapi/uninstall.sh
+run $TS
+check "USB with missing on-unit script: payload recovery selected" payload-uninstaller "$(cat $S/HMGAPI/install.log)"
+mv $T/uninstall.real $P/uninstall.sh; mv $T/version.real $P/VERSION
 exit $fail

@@ -93,6 +93,56 @@ gear_gate() {
     esac
 }
 
+# Installer versions: the release forms emitted by HMG-API (x.y.z and
+# x.y.z-alpha.N/-beta.N/-rc.N). Unknown forms keep the on-unit uninstaller.
+# Build metadata does not change precedence. Bounded decimal fields also avoid
+# octal interpretation and overflow in the head unit's shell arithmetic/tests.
+uninstall_version_key() {
+    local v=${1%%+*} core pre stage=3 n=0 part key= oldifs=$IFS
+    core=${v%%-*}
+    case "$core" in ''|*[!0-9.]*|.*|*.|*..*) return 1 ;; esac
+    IFS=.; set -- $core; IFS=$oldifs
+    [ $# = 3 ] || return 1
+    for part in "$@"; do
+        [ ${#part} -le 9 ] || return 1
+        while [ "${part#0}" != "$part" ]; do part=${part#0}; done
+        key="$key${part:-0} "
+    done
+    case "$v" in
+        *-*)
+            pre=${v#*-}
+            case "$pre" in
+                alpha.*) stage=0; n=${pre#alpha.} ;;
+                beta.*) stage=1; n=${pre#beta.} ;;
+                rc.*) stage=2; n=${pre#rc.} ;;
+                *) return 1 ;;
+            esac
+            case "$n" in ''|*[!0-9]*|0?*) return 1 ;; esac
+            [ ${#n} -le 9 ] || return 1 ;;
+    esac
+    echo "$key$stage $n"
+}
+# payload_uninstaller_ok <payload dir> <installed.txt> <on-unit uninstall.sh>:
+# a missing on-unit script needs recovery regardless of the recorded version.
+# Otherwise only use a payload whose version is known to be at least as new.
+payload_uninstaller_ok() {
+    local k v rest pv a b x y
+    [ -f "$3" ] || return 0
+    [ -f "$2" ] || return 1
+    while read -r k v rest; do [ "$k" = version ] && break; done < "$2"
+    [ "$k" = version ] && [ -n "$v" ] || return 1
+    pv=$(cat "$1/VERSION" 2>/dev/null)
+    a=$(uninstall_version_key "$pv") || return 1
+    b=$(uninstall_version_key "$v") || return 1
+    while :; do
+        x=${a%% *}; y=${b%% *}
+        [ "$x" -gt "$y" ] && return 0
+        [ "$x" -lt "$y" ] && return 1
+        [ "$a" != "${a#* }" ] || return 0
+        a=${a#* }; b=${b#* }
+    done
+}
+
 # The boot hook: `hmgapid boot`, which returns at once (the boot script goes straight on
 # to NEMESIS's start) and, detached, starts hmgapid and runs /data/hmgapi/boot.sh
 # (HMG-API's boot steps) once per boot.
