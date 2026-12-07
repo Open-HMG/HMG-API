@@ -517,6 +517,9 @@ public final class Engine {
                     problems.add(m.id + " " + m.version + ": needs HMG-API " + need + " (this is " + HMGAPI_VERSION + ")");
                     continue;
                 }
+                if (need != null && Version.meetsHmgapiByModApi(HMGAPI_VERSION, String.valueOf(need))) {
+                    out.add("note     " + m.id + " " + m.version + " asks for HMG-API " + need + ": " + HMGAPI_VERSION + " keeps that mod API, so it runs");
+                }
             } catch (IllegalArgumentException e) {
                 problems.add(m.id + ": " + e.getMessage());
                 continue;

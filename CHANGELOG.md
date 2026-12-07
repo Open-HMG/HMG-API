@@ -16,13 +16,15 @@
   current mobile-data address and its carrier's servers. The rules are now scrubbed like the
   routes: public and carrier-NAT addresses become `a.b.x.x`, private ones and everything else in
   the rules stay.
-
 - **A fresh install's Settings → Phone projection no longer shows an error.** The page read
   `/data/hmgapi/public/state.json`, which HMG-API writes at the first mod change or Apply, so
   before then it said "Can't read HMG-API's state: … ENOENT". With no file it now says no mod
   changes phone projection, as it does with mods that don't. The USB folder announcer skips
   a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
   260903) right after a USB install; the fix is tested off-car only (not compiled here).
+- **Mods made for 1.x install on 2.x.** 2.x keeps 1.x's mod API, so a mod whose `"hmgapi"`
+  range stops before 2.0 (`"^1.0.0"`, `"<2.0.0"`) installs and loads as on 1.x's newest; the
+  plan notes it. A range that leaves out newer 1.x releases too (`"~1.1.0"`) still doesn't.
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
 - **New hook point `dipo.service.reset_usb`** (with its class, `dipo.service`): DipoService's
