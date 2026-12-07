@@ -121,6 +121,46 @@
 - **`ModContext.modOn(id)`**: whether another mod is installed, turned on and loaded in
   this process, following the owner's switches, so hook code no longer reads
   `/data/hmgapi/public/state.json` itself.
+- **EV readings for routing and charging** (#45):
+  - `hv.energy`, the usable energy left (Wh), and `hv.capacity_nominal`;
+  - `range` as the cluster shows it (km);
+  - the AC and DC charge limits (`charge.target_ac`, `charge.target_dc`) and the car's DC charge time estimate (`charge.minutes_dc`);
+  - live power drawn by climate control, the electronics and the battery's compressor (`aux.*`, W);
+  - `drive_mode`, pushed by body control and never asked for (asking can show the drive mode pop-up).
+
+  Nine new framework hook points, mapped on the US Ioniq 5 260507. On other cars they're listed missing until mapped, and their readings answer `-`. Range and `hv.battery_temp_min` now share one cluster battery info request every 2 s at most. (docs/mod-reference.md, "Vehicle readings")
+
+- **Hook points for EV mods** (#46):
+  - `gpm.sensor_source.shutdown`, Android Auto's sensor service ending (before its native object is freed);
+  - `gpm.sensor_source.report_diagnostics`, the native send a library recipe can repoint for raw sensor data;
+  - `framework.datc_service.vr_climate_status` and `framework.datc_service.is_unit_celsius`, climate control's state.
+
+  Mapped on the US Ioniq 5 260507 and listed missing elsewhere. HMG-API's own Android Auto
+  settings and events (density, sensors, fuel and connector types, projection events) now
+  need only the seven points they hook, so a car missing these new ones keeps them.
+  (docs/hook-points.md)
+- **Raw Android Auto sensor data from hook code** (#44). An EV mod no longer calls
+  `SensorSource` by name. Its library recipes stay its own: HMG-API ships no native patch.
+  - `"projection": {"aa_raw": true}` declares that the mod's hook code sends raw sensor
+    batches. It needs the mod's own `hooks.native` (or `hooks.native_sites`) recipe for
+    `libautoreceiver_infobank.so` (egmp-aa-ev's `ev-sensor-<build>.recipe` are the
+    example), and the plan and the HMG-API app show it;
+  - `ProjectionHooks.sendRaw(mod, message)` sends one sensor batch (`80 03`, then the
+    SensorBatch), and `ProjectionHooks.rawReady(mod)` says whether it can: the mod
+    declares `aa_raw`, one of its recipes for that library is in place, and a session is
+    up. A send never overlaps the session's end;
+  - a sensor type above 21 in `aa_sensors` `add` (the stock library reads up to 21) needs
+    the mod's own recipe for that library, and is offered only where it is in place;
+  - `ModContext.nativePatched(lib)` says whether one of the mod's own `hooks.native`
+    recipes is in place. A second mod's recipe on the same bytes isn't applied, so it's
+    false for that mod;
+  - `ProjectionHooks.addNavigationListener` gives hook code the 0x8006/0x8007 navigation
+    messages apps get as `aa_navigation_message`.
+  (docs/mod-reference.md, Phone projection)
+- **An already patched library reads "already patched".** A memory recipe region that is
+  only checked (the same before and after) counted as stock only, so a library that
+  already had the patches, such as a file patched by another package, read as "not this
+  library's stock bytes". It now counts as both.
 - **Mod SDK: a plan test for mods, with HMG-API's hook maps in the SDK.** The SDK now carries
   `maps/`, and `test/lib.sh` has `plan_test <mod> [<required mod>...]`: for each car the
   mod's `"system"` names that has a map, it makes a fake head unit (stand-ins for the stock
@@ -770,17 +810,6 @@ NEMESIS in the app menu.
   outside the version range it asked for ran; the HMG-API app showed it as on. It now
   isn't loaded, and the app shows why. This also keeps such a mod from winning a
   conflict it then can't use.
-
-### For mod authors
-
-- **EV readings for routing and charging** (#45):
-  - `hv.energy`, the usable energy left (Wh), and `hv.capacity_nominal`;
-  - `range` as the cluster shows it (km);
-  - the AC and DC charge limits (`charge.target_ac`, `charge.target_dc`) and the car's DC charge time estimate (`charge.minutes_dc`);
-  - live power drawn by climate control, the electronics and the battery's compressor (`aux.*`, W);
-  - `drive_mode`, pushed by body control and never asked for (asking can show the drive mode pop-up).
-
-  Nine new framework hook points, mapped on the US Ioniq 5 260507. On other cars they're listed missing until mapped, and their readings answer `-`. Range and `hv.battery_temp_min` now share one cluster battery info request every 2 s at most. (docs/mod-reference.md, "Vehicle readings")
 
 ## 1.1.0-rc.2 (2026-11-15)
 
