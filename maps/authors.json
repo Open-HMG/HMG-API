@@ -30,6 +30,8 @@
       "name": "AMDHome",
       "repos": [
         "https://github.com/AMDHome/hmgapi-per-source-volume"
+      ]
+    },
     "49624245-2eef-8b12-b385-823361d61309": {
       "name": "zpoon",
       "repos": [
