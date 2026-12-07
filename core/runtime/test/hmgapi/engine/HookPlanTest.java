@@ -160,7 +160,7 @@ public final class HookPlanTest {
         }
         mod("ev", ", \"requires\": [{\"id\": \"zwire\", \"version\": \">=2\", \"optional\": true, \"adds\": \"preconditioning\"}, \"wire\"]");
         p = boot();
-        check("optional, not installed: loads", why(p, "ev") == null && p.points.get("launcher.menu_list.load").containsKey("ev"), p.refused);
+        check("optional, not installed: loads", why(p, "ev") == null && p.points.get("launcher.MenuList.load").containsKey("ev"), p.refused);
         check("... and says what it goes without", p.without.get("ev") != null && p.without.get("ev").contains("zwire (adds: preconditioning): isn't installed and turned on"), p.without);
         check("... in the plan's lines", p.report().contains("optional ev runs without zwire (adds: preconditioning): isn't installed and turned on"), p.report());
         mod("zwire", ", \"version\": \"2.1.0\"");
