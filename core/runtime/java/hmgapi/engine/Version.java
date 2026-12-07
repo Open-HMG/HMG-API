@@ -90,7 +90,13 @@ public final class Version implements Comparable<Version> {
     /** why a range can't be read ("^x.y"), or null when it can */
     public static String rangeError(String range) {
         try {
-            satisfies("0.0.0", range);
+            // every part read, not only until one fails to match (">=1.0.0 ^x.y" was let through)
+            if (range == null) return null;
+            Version zero = new Version("0.0.0");
+            for (String part : range.trim().split("\\s+")) {
+                if (part.isEmpty() || "*".equals(part)) continue;
+                one(zero, part);
+            }
             return null;
         } catch (IllegalArgumentException x) {
             return "\"" + range + "\" isn't a version range (" + x.getMessage() + ")";

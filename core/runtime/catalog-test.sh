@@ -121,6 +121,42 @@ check "install tool" 0 $rc
 has "... base turned on for it" "turned on base 1.0.0 (tool needs it)" "$out"
 check "... base on" no "$([ -f $D/mods/base/.disabled ] && echo yes || echo no)"
 
+# ---- turning a mod on turns on what it requires too (review #423: B on, C left off)
+pkg chainc 1.0.0
+ENTRY=', "requires": ["chainc"]'; pkg chainb 1.0.0 ', "requires": ["chainc"]'
+ENTRY=', "requires": ["chainb"]'; pkg chaina 1.0.0 ', "requires": ["chainb"]'; listing
+eng catalog --refresh
+eng catalog-install chainb
+: > "$D/mods/chainb/.disabled"; : > "$D/mods/chainc/.disabled"
+eng catalog-install chaina
+check "a requirement that's off and needs another that's off: installed" 0 $rc
+has "... chainc turned on for chainb" "turned on chainc 1.0.0 (chainb needs it)" "$out"
+check "... chainb and chainc on" "no no" "$([ -f $D/mods/chainb/.disabled ] && echo yes || echo no) $([ -f $D/mods/chainc/.disabled ] && echo yes || echo no)"
+
+# ---- an update asked for by name isn't lost to an earlier "turn it on" step for the same mod
+pkg bumpb 1.0.0; listing; eng catalog --refresh; eng catalog-install bumpb
+: > "$D/mods/bumpb/.disabled"
+pkg bumpb 2.0.0
+ENTRY=', "requires": ["bumpb"]'; pkg bumpa 1.0.0 ', "requires": ["bumpb"]'; listing
+eng catalog --refresh
+eng catalog-install bumpa bumpb
+check "install bumpa and bumpb (bumpb 1.0.0 off, 2.0.0 listed)" 0 $rc
+check "... bumpb updated to the catalogue's, not only turned on" "2.0.0 no" "$(installed bumpb) $([ -f $D/mods/bumpb/.disabled ] && echo yes || echo no)"
+
+# ---- a requirement range with a part that can't be read is refused, not thrown on later
+ENTRY=', "requires": ["base >=1.0.0 ^x.y"]'; pkg oddrange 1.0.0 ''; listing
+eng catalog --refresh
+eng catalog-install oddrange
+has "a compound range with an unreadable part: said" "can't be read" "$out"
+check "... not installed" none "$(installed oddrange)"
+
+# ---- an apply cut off before its journal (staged-swap.json): catalogue changes wait for recover
+mkdir -p "$D/state"; echo '{"staged": []}' > "$D/state/staged-swap.json"
+eng catalog-install oddrange
+check "staged updates not settled: refused" 1 $rc
+has "... why" "staged updates aren't settled: run \`engine recover\` first" "$out"
+rm -f "$D/state/staged-swap.json"
+
 # ---- the zip requires more than its entry says (an older entry): learned, installed first
 pkg helper 1.0.0
 pkg extra 1.0.0 ', "requires": ["helper"]'; listing
