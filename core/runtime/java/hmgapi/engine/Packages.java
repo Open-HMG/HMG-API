@@ -26,6 +26,12 @@ import java.util.zip.ZipInputStream;
  * the owner's settings and whether the mod is on. Files change only at the
  * next `engine apply`. --force: an older version, or (with
  * hmgapi.json overrides.allow_unsigned) an unsigned package, at the owner's risk.
+ *
+ * A new author key: an update signed with another key than the installed mod's goes
+ * in only when the mod's key-handover.json leads from the installed key to it, each
+ * step signed by the key it leaves (Signing.handoverChain). The installed key itself
+ * says what comes next, so nobody else can take a mod over; afterwards the new key
+ * is the installed one, and only it updates the mod.
  */
 final class Packages {
     private Packages() {}
@@ -120,8 +126,20 @@ final class Packages {
         File old = new File(installed, "mod.json");
         v.installedVersion = old.isFile() ? String.valueOf(Json.object(Engine.read(old)).get("version")) : null;
 
-        // signature and author
-        Signing.Result sig = Signing.verify(dir, haveUuid);
+        // signature and author: the installed key, or a key it handed the mod over to
+        Signing.Result sig = Signing.verify(dir, null);
+        boolean moved = false;
+        if (sig.ok && haveUuid != null && !haveUuid.equalsIgnoreCase(sig.uuid)) {
+            String why = Signing.handoverChain(dir, sig.id, haveUuid, sig.uuid);
+            if (why == null) {
+                moved = true;
+                String who = trustedAuthor(e, sig.uuid);
+                v.notes.add("key      " + v.id + " moves to author key " + sig.uuid + (who != null ? " (" + who + ")" : "")
+                        + ", handed over by the installed key " + haveUuid + " (" + Signing.HANDOVER + "); its updates now come from the new key");
+            } else {
+                Signing.fail(sig, "signed by a different author (uuid " + sig.uuid + ", installed mod has " + haveUuid + "); " + why);
+            }
+        }
         if (sig.ok) v.uuid = sig.uuid;
         if (!sig.ok) {
             boolean unsigned = !new File(dir, Signing.DIR + "/signature").isFile();
@@ -178,7 +196,7 @@ final class Packages {
         } else {
             v.status = "new";
         }
-        if (sig.ok && uuid != null && !uuid.equalsIgnoreCase(sig.uuid)) {
+        if (sig.ok && uuid != null && !uuid.equalsIgnoreCase(sig.uuid) && !(moved && uuid.equalsIgnoreCase(haveUuid))) {
             return refuse(v, v.id + " is signed by author key " + sig.uuid + ", not the expected " + uuid);
         }
         if (sig.ok && haveUuid == null) {   // a first install: its key is recorded, and said

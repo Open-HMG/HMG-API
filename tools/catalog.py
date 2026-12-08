@@ -7,7 +7,8 @@ carries the list. The wiki's Community mods page is made from the entries.
 
   tools/catalog.py add <zip> --download <url> [--repo <url>]
         write catalog/<id>.json from a signed package (tools/mkmodpkg.sh) and list its
-        author key in maps/authors.json; an update keeps the entry's author key
+        author key in maps/authors.json; an update keeps the entry's author key, or moves
+        it to a new one the zip's key-handover.json leads to (recorded in "key_from")
   tools/catalog.py check [--download] [--base <git ref>]
         every entry well-formed and its key listed; --download fetches each zip, checks
         its SHA-256 and signature and that it is the mod and version the entry says;
@@ -23,6 +24,11 @@ carries the list. The wiki's Community mods page is made from the entries.
         A list line "<id> <version> <url> <sha256>" pins a pre-release of a catalogue
         mod instead, for a HMG-API pre-release only: from the entry's repo's releases,
         newer than the entry, signed with the entry's author key
+  tools/catalog.py updates [--apply <id>]
+        each entry whose repo has a newer final release: "<id> <old> <new> <download>"
+        lines (the zip named as the entry's download, or <id>-<version>.zip /
+        <id>-v<version>.zip; withdrawn versions skipped). --apply writes that entry from
+        the release's zip, as add does: the Catalogue updates workflow opens it as a bump
   tools/catalog.py wiki <out.md>
         the Community mods page
   tools/catalog.py index [<out>]
@@ -42,7 +48,7 @@ VERSION = re.compile(r'^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$')
 FINAL = re.compile(r'^\d+\.\d+\.\d+$')   # what an entry's "version" is: no pre-releases (docs/releasing.md)
 HTTPS = re.compile(r'^https://[A-Za-z0-9.-]+(:\d+)?/[^\s<>()\[\]"\']*$')
 FIELDS = {'id', 'name', 'description', 'authors', 'license', 'uuid', 'version', 'repo', 'download', 'sha256', 'system', 'hmgapi',
-          'requires', 'conflicts', 'wifi'}   # requires/conflicts: as the zip's mod.json (HMG-API's catalogue installs requires first);
+          'requires', 'conflicts', 'wifi', 'key_from'}   # requires/conflicts: as the zip's mod.json (HMG-API's catalogue installs requires first);
 #                                            wifi: {"hotspot": true} as mod.json (a chip the unit never powers will do, SystemCheck)
 # the only hosts the head unit downloads from (Http.HOSTS): a download anywhere else could never install
 GITHUB = {'github.com', 'api.github.com', 'raw.githubusercontent.com', 'objects.githubusercontent.com',
@@ -126,6 +132,15 @@ def verify(moddir, uuid=None):
         subprocess.run(['javac', '--release', '8', '-Xlint:-options', '-nowarn', '-d', _engine] + src,
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     r = subprocess.run(['java', '-cp', _engine, 'hmgapi.engine.Signing', 'verify', moddir] + ([uuid] if uuid else []),
+                       capture_output=True, text=True)
+    return r.returncode == 0, (r.stdout + r.stderr).strip()
+
+
+def handover(moddir, from_uuid):
+    """hmgapi.engine.Signing handover-check: moddir verifies, and its key-handover.json leads from
+    from_uuid to the key it's signed with (as the head unit checks an update by a new key)"""
+    verify(moddir)   # the engine compiled
+    r = subprocess.run(['java', '-cp', _engine, 'hmgapi.engine.Signing', 'handover-check', moddir, from_uuid],
                        capture_output=True, text=True)
     return r.returncode == 0, (r.stdout + r.stderr).strip()
 
@@ -215,11 +230,23 @@ def cmd_add(a):
     if not authors:
         die('mod.json has no "authors"')
     path = os.path.join(CATALOG, mid + '.json')
+    key_from = []
     if os.path.exists(path):
         old = load(path)
-        if old.get('uuid', '').lower() != uuid:
-            die(f'{mid} is in the catalogue under author key {old.get("uuid")}; this package is signed with {uuid}. '
-                'Only the same key updates a mod (owners would have to remove it first): pick a new id, or sign with the original key.')
+        key_from = [k for k in old.get('key_from') or [] if isinstance(k, str)]
+        was = old.get('uuid', '').lower()
+        if was != uuid:
+            work = tempfile.mkdtemp(prefix='catalog-handover-')
+            try:
+                ok, out = handover(unpack(a.zip, work), was)
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
+            if not ok:
+                die(f'{mid} is in the catalogue under author key {was}; this zip is signed with {uuid} ({out}). '
+                    'Only the same key updates a mod, unless the old key hands it over: key-handover.json in the mod, made with '
+                    'Signing handover <mod folder> <old key> <new key> (the mod reference\'s "Moving to a new key").')
+            key_from.append(was)
+            print(f'{mid}: author key {was} hands over to {uuid} (key-handover.json)')
         if vkey(ver) < vkey(old.get('version', '0.0.0')):
             die(f'{mid} {ver} is older than the catalogue\'s {old.get("version")}')
     e = {'id': mid, 'name': mod.get('name', mid), 'description': mod.get('description', ''), 'authors': authors,
@@ -233,6 +260,8 @@ def cmd_add(a):
             e[k] = mod[k]
     if isinstance(mod.get('wifi'), dict) and mod['wifi'].get('hotspot') is True:
         e['wifi'] = {'hotspot': True}   # so the head unit judges "system" as the install will (an unpowered chip will do)
+    if key_from:
+        e['key_from'] = list(dict.fromkeys(key_from))
     if not e['license']:
         del e['license']
     os.makedirs(CATALOG, exist_ok=True)
@@ -300,6 +329,9 @@ def check_entry(name, e, authors):
             why = dep_error(d)
             if why:
                 say(f'"{k}": {why}')
+    if 'key_from' in e and (not isinstance(e['key_from'], list) or not e['key_from']
+                            or not all(isinstance(k, str) and UUID.match(k) and k != e.get('uuid') for k in e['key_from'])):
+        say('"key_from" is the list of earlier author key UUIDs (lowercase), not this one')
     if 'hmgapi' in e and range_error(e['hmgapi']):
         say(f'"hmgapi": {range_error(e["hmgapi"])}')
     if 'wifi' in e and e['wifi'] != {'hotspot': True}:
@@ -352,8 +384,15 @@ def check_base(es, au, ref):
         changed.add(str(e.get('uuid', '')).lower())
         if old is None:
             continue
-        if str(old.get('uuid', '')).lower() != str(e.get('uuid', '')).lower():
-            p.append(f'catalog/{name}.json: the author key changed ({old.get("uuid")} to {e.get("uuid")}); only the same key updates a mod')
+        was = str(old.get('uuid', '')).lower()
+        if was != str(e.get('uuid', '')).lower():
+            if was in (e.get('key_from') or []):
+                changed.add(was)   # the old key's author entry may change too
+            else:
+                p.append(f'catalog/{name}.json: the author key changed ({old.get("uuid")} to {e.get("uuid")}); only the same key '
+                         'updates a mod, unless its zip hands the old key over (key-handover.json, then "key_from" names the old key)')
+        elif (old.get('key_from') or []) != (e.get('key_from') or []):
+            p.append(f'catalog/{name}.json: "key_from" changed without a key change')
         if vkey(str(e.get('version', ''))) < vkey(str(old.get('version', ''))):
             p.append(f'catalog/{name}.json: version went back ({old.get("version")} to {e.get("version")})')
     r = subprocess.run(['git', '-C', REPO, 'ls-tree', '--name-only', ref, 'catalog/'], capture_output=True, text=True)
@@ -481,7 +520,12 @@ def download(n, e, work):
     man = load(os.path.join(d, 'META-HMGAPI', 'manifest.json'))
     if (man['id'], man['version']) != (e['id'], e['version']):
         return None, f'catalog/{n}.json: the download is {man["id"]} {man["version"]}, the entry says {e["id"]} {e["version"]}'
-    print(f'ok    {n} {e["version"]}: downloaded, SHA-256 and signature match (author key {e["uuid"]})')
+    for k in e.get('key_from') or []:   # every earlier key leads here: cars still on it follow
+        ok, out = handover(d, k)
+        if not ok:
+            return None, f'catalog/{n}.json: "key_from" names {k}, but {out}'
+    print(f'ok    {n} {e["version"]}: downloaded, SHA-256 and signature match (author key {e["uuid"]}'
+          + (f', handed over from {", ".join(e["key_from"])}' if e.get('key_from') else '') + ')')
     return z, None
 
 
@@ -630,6 +674,107 @@ def cmd_wiki(a):
     print(f'{a.out}: {len(es)} mods')
 
 
+# ---- updates (the Catalogue updates workflow: a version bump pull request for each newer release)
+
+
+def satisfies(v, r):
+    """version v is in range r, as hmgapi.engine.Version.satisfies reads it"""
+    def full(x):
+        x = x[1:] if x[:1] == 'v' else x
+        m = re.match(r'^(\d+)(?:\.(\d+))?(?:\.(\d+))?(.*)$', x)
+        return f'{m[1]}.{m[2] or 0}.{m[3] or 0}{m[4]}' if m else x
+    r = (r or '').strip()
+    if r in ('', '*'):
+        return True
+    v = full(v)
+    have = vkey(v)
+    for c in r.split():
+        op = c[:2] if c[:2] in ('>=', '<=') else c[:1] if c[:1] in ('<', '>', '=', '^', '~') else ''
+        w = full(c[len(op):])
+        want = vkey(w)
+        cmp = (have > want) - (have < want)
+        hn, wn = [int(x) for x in v.split('.')[:2]], [int(re.match(r'\d+', x)[0]) for x in w.split('.')[:2]]
+        ok = {'>=': cmp >= 0, '<=': cmp <= 0, '>': cmp > 0, '<': cmp < 0, '=': cmp == 0, '': cmp == 0}.get(op)
+        if ok is None:   # ^ and ~: at least want, and the same major (^; minor too under 1.0) or major.minor (~)
+            same = (hn[0] == 0 and hn[1] == wn[1]) if op == '^' and wn[0] == 0 else hn[0] == wn[0]
+            ok = cmp >= 0 and same and (op == '^' or hn[1] == wn[1])
+        if not ok:
+            return False
+    return True
+
+
+def github_json(url):
+    h = {'User-Agent': 'HMG-API catalog updates', 'Accept': 'application/vnd.github+json'}
+    token = os.environ.get('GH_TOKEN') or os.environ.get('GITHUB_TOKEN')
+    if token:
+        h['Authorization'] = 'Bearer ' + token
+    with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=60) as r:
+        return json.load(r)
+
+
+def newer_release(n, e, withdrawn):
+    """the newest final release of entry e's repo that is newer than e and not withdrawn:
+    ((version, zip url), None), (None, None) when there is none, or (None, why)"""
+    m = re.match(r'^https://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?$', str(e.get('repo', '')))
+    if not m:
+        return None, f'{n}: its repo {e.get("repo")} isn\'t a GitHub repository'
+    try:
+        rels = github_json(f'https://api.github.com/repos/{m[1]}/{m[2]}/releases?per_page=20')
+    except Exception as x:
+        return None, f'{n}: {m[1]}/{m[2]}\'s releases: {x}'
+    best = None
+    for rel in rels if isinstance(rels, list) else []:
+        if not isinstance(rel, dict) or rel.get('draft') or rel.get('prerelease'):
+            continue
+        v = str(rel.get('tag_name', ''))
+        v = v[1:] if v[:1] == 'v' else v
+        if not FINAL.match(v) or vkey(v) <= vkey(e['version']):
+            continue
+        if any(isinstance(w, dict) and w.get('id') == n and satisfies(v, str(w.get('versions', ''))) for w in withdrawn):
+            continue
+        if best is None or vkey(v) > vkey(best[0]):
+            best = (v, rel)
+    if best is None:
+        return None, None
+    v, rel = best
+    assets = {str(x.get('name')): x.get('browser_download_url') for x in rel.get('assets') or [] if isinstance(x, dict)}
+    old = str(e.get('download', '')).rsplit('/', 1)[-1]
+    names = list(dict.fromkeys(([old.replace(e['version'], v)] if e['version'] in old else []) + [f'{n}-{v}.zip', f'{n}-v{v}.zip']))
+    for x in names:
+        if assets.get(x):
+            return (v, assets[x]), None
+    return None, f'{n} {v}: the release has no zip named {" or ".join(names)}'
+
+
+def cmd_updates(a):
+    w = load(WITHDRAWN) if os.path.exists(WITHDRAWN) else {}
+    w = (w.get('withdrawn') if isinstance(w, dict) else w) or []
+    es = entries()
+    if a.apply and a.apply not in es:
+        die(f'{a.apply}: not in the catalogue')
+    for n in [a.apply] if a.apply else sorted(es):
+        got, why = newer_release(n, es[n], w)
+        if why:
+            print('skip  ' + why, file=sys.stderr)
+        if not got:
+            if a.apply:
+                die(f'{n}: no newer release to write')
+            continue
+        v, url = got
+        if not a.apply:
+            print(f'{n} {es[n]["version"]} {v} {url}')
+            continue
+        if not HTTPS.match(url) or host(url) not in GITHUB:
+            die(f'{n} {v}: {url} isn\'t a GitHub download')
+        work = tempfile.mkdtemp(prefix='catalog-update-')
+        try:
+            z = os.path.join(work, f'{n}-{v}.zip')
+            fetch(url, z)
+            cmd_add(argparse.Namespace(zip=z, download=url, repo=es[n]['repo']))
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -647,6 +792,8 @@ def main():
     s.add_argument('dir')
     s.add_argument('ids', nargs='*')
     s.add_argument('--list', help='the ids (and pre-release pins) from this file, e.g. tools/release-mods.txt')
+    s = sub.add_parser('updates')
+    s.add_argument('--apply', metavar='ID', help='write this entry from its newer release (as add does)')
     s = sub.add_parser('wiki')
     s.add_argument('out')
     s = sub.add_parser('index')
@@ -658,7 +805,7 @@ def main():
         die(f'--download is on {host(a.download)}: the head unit only downloads from GitHub ({", ".join(sorted(GITHUB))})')
     if a.cmd == 'add' and a.repo and not HTTPS.match(a.repo):
         die('--repo is an https:// link')
-    {'add': cmd_add, 'check': cmd_check, 'bump': cmd_bump, 'fetch': cmd_fetch, 'wiki': cmd_wiki, 'index': cmd_index}[a.cmd](a)
+    {'add': cmd_add, 'check': cmd_check, 'bump': cmd_bump, 'fetch': cmd_fetch, 'wiki': cmd_wiki, 'index': cmd_index, 'updates': cmd_updates}[a.cmd](a)
     if _engine and _engine != os.environ.get('HMGAPI_ENGINE_CLASSES'):   # ours, not the caller's
         shutil.rmtree(_engine, ignore_errors=True)
 
