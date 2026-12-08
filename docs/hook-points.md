@@ -22,8 +22,8 @@ mod SDK ([mod-repos.md](mod-repos.md), section 4).
 | Car | Map | Points |
 |---|---|---|
 | Genesis G70 BRA 260415 | mapped from stock files | 423 of 423 |
-| Genesis G70 CAN 260903 | mapped from stock files | 423 of 423 |
-| Genesis G70 KOR 260902 | mapped from stock files | 423 of 423 |
+| Genesis G70 CAN 260903 | mapped on cars by HMG-API's own mapper | 423 of 423 |
+| Genesis G70 KOR 260902 | mapped on cars by HMG-API's own mapper | 423 of 423 |
 | Genesis G70 MES 260326 | mapped from stock files | 423 of 423 |
 | Genesis G70 USA 260507 | mapped on cars by HMG-API's own mapper | 357 of 423 |
 | Genesis G70 2023 KOR 260902 | mapped from stock files | 423 of 423 |
@@ -31,36 +31,36 @@ mod SDK ([mod-repos.md](mod-repos.md), section 4).
 | Genesis G70 2025-26 USA 260903 | mapped from stock files | 423 of 423 |
 | Hyundai Inster JPN 260729 | mapped from stock files | 395 of 423 |
 | Hyundai Ioniq 6 CAN 260206 | checked on a car | 397 of 423 |
-| Hyundai Ioniq 6 KOR 260902 | mapped from stock files | 423 of 423 |
-| Hyundai Ioniq 6 SGP 260907 | mapped from stock files | 385 of 423 |
+| Hyundai Ioniq 6 KOR 260902 | mapped on cars by HMG-API's own mapper | 423 of 423 |
+| Hyundai Ioniq 6 SGP 260907 | mapped on cars by HMG-API's own mapper | 385 of 423 |
 | Hyundai Ioniq 6 USA 260507 | mapped from stock files | 357 of 423 |
-| Hyundai Ioniq 6 USA 260903 | mapped from stock files | 423 of 423 |
-| Hyundai Elantra N USA 260903 | mapped from stock files | 423 of 423 |
-| Hyundai Avante 2023+, Casper Electric, Porter II KOR 260902 | mapped from stock files | 423 of 423 |
+| Hyundai Ioniq 6 USA 260903 | checked on a car | 423 of 423 |
+| Hyundai Elantra N USA 260903 | mapped on cars by HMG-API's own mapper | 423 of 423 |
+| Hyundai Avante 2023+, Casper Electric, Porter II KOR 260902 | mapped on cars by HMG-API's own mapper | 423 of 423 |
 | Hyundai Elantra USA 260507 | mapped on cars by HMG-API's own mapper | 397 of 423 |
 | Hyundai Creta, Kona Electric, Palisade BRA 260415 | mapped from stock files | 423 of 423 |
 | Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 CAN 260206 | mapped from stock files | 423 of 423 |
-| Hyundai Avante, Sonata, Grandeur, Santa Fe, Palisade, Ioniq, Kona, Veloster N, Venue KOR 260902 | mapped from stock files | 423 of 423 |
+| Hyundai Avante, Sonata, Grandeur, Santa Fe, Palisade, Ioniq, Kona, Veloster N, Venue KOR 260902 | mapped on cars by HMG-API's own mapper | 423 of 423 |
 | Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260507 | mapped from stock files | 423 of 423 |
 | Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260903 | mapped from stock files | 423 of 423 |
 | Hyundai Stargazer Cartenz X IDN 260907 | mapped from stock files | 385 of 423 |
 | Hyundai Palisade USA 260507 | mapped from stock files | 357 of 423 |
-| Hyundai Tucson (and Hybrid, Plug-in Hybrid), Santa Cruz, Palisade 2023, Kona Electric 2022-23, Kona N, Elantra N, Venue USA 260903 | mapped from stock files | 423 of 423 |
+| Hyundai Tucson (and Hybrid, Plug-in Hybrid), Santa Cruz, Palisade 2023, Kona Electric 2022-23, Kona N, Elantra N, Venue USA 260903 | mapped on cars by HMG-API's own mapper | 423 of 423 |
 | Hyundai Ioniq 5 CAN 260206 | mapped from stock files | 423 of 423 |
 | Hyundai Ioniq 5 KOR 260902 | mapped from stock files | 423 of 423 |
 | Hyundai Ioniq 5 USA 260507 | mapped from stock files | 423 of 423 |
-| Hyundai Ioniq 5 USA 260903 | mapped from stock files | 423 of 423 |
+| Hyundai Ioniq 5 USA 260903 | checked on a car | 423 of 423 |
 | Hyundai Tucson, Palisade, Staria, Casper, Venue, Avante N, Kona N, Porter II EV KOR 260902 | mapped from stock files | 423 of 423 |
-| Hyundai Kona USA 260903 | mapped from stock files | 423 of 423 |
+| Hyundai Kona USA 260903 | mapped on cars by HMG-API's own mapper | 423 of 423 |
 | Hyundai Creta 2025, Exter, Verna IND 260430 | mapped from stock files | 423 of 423 |
-| Hyundai Creta Electric, Alcazar, Tucson, Verna, Exter, i20 (V102) IND 260430 | mapped from stock files | 423 of 423 |
+| Hyundai Creta Electric, Alcazar, Tucson, Verna, Exter, i20 (V102) IND 260430 | checked on a car | 423 of 423 |
 | Hyundai Creta Electric IND 260902 | mapped from stock files | 382 of 423 |
-| Hyundai Creta, Tucson, Venue, Verna, Exter, i20 (V010) IND 260430 | mapped from stock files | 423 of 423 |
-| Kia K3, K8, Carnival, Sportage, Niro, Mohave, Seltos, Ray, Bongo III EV KOR 260902 | mapped from stock files | 423 of 423 |
+| Hyundai Creta, Tucson, Venue, Verna, Exter, i20 (V010) IND 260430 | mapped on cars by HMG-API's own mapper | 423 of 423 |
+| Kia K3, K8, Carnival, Sportage, Niro, Mohave, Seltos, Ray, Bongo III EV KOR 260902 | mapped on cars by HMG-API's own mapper | 423 of 423 |
 | Kia EV6 CAN 260206 | mapped from stock files | 423 of 423 |
 | Kia EV6 IND 260430 | mapped on cars by HMG-API's own mapper | 357 of 423 |
 | Kia EV6 KOR 260902 | mapped on cars by HMG-API's own mapper | 324 of 423 |
-| Kia EV6 USA 260507 | mapped from stock files | 423 of 423 |
+| Kia EV6 USA 260507 | checked on a car | 423 of 423 |
 | Kia EV6 USA 260903 | mapped from stock files | 423 of 423 |
 | Kia Carnival USA 260507 | mapped from stock files | 423 of 423 |
 | Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-21, Telluride 2020-21 CAN 260206 | mapped from stock files | 423 of 423 |

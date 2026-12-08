@@ -22,11 +22,11 @@
   "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "c4f751a36be916e72cf93df0436d63c2",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/app/HKMC_BtSettings.odex": "10499006defefddd6cd375620dfbdce8",
     "/system/app/ButtonSettings.odex": "f239d4bbb4f78d637bcf20b653254b16",
     "/system/app/HKMC_DiPO.odex": "49e892b7790c19548a2e1f7141987ca3",
     "/system/framework/com.tcc.iap2.odex": "3a72f2b6e0cfc7b165aa928c6ceea6f1",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/framework/framework.odex": "c242edf3aa6cffc93f6d62fb7e2f86a1",
     "/system/framework/core.odex": "b16fa6517d7f6fb98dd5a77d7640fd53",
     "/system/framework/framework2.odex": "cca8a5ddb7cd3382706940195a72b5c0",

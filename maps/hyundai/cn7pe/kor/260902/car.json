@@ -14,15 +14,15 @@
     "HR26.KOR.",
     "HREV26.KOR."
   ],
-  "status": "mapped",
+  "status": "probed",
   "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "6f0fe85bcf1930267734a614653dba11",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/app/HKMC_BtSettings.odex": "31fa31cce337fbb0c8874531e203ce36",
     "/system/app/ButtonSettings.odex": "11e5bba572d2257207a538b658800f64",
     "/system/app/HKMC_DiPO.odex": "bbda8ef8d0847cfb477d9725e12075a2",
     "/system/framework/com.tcc.iap2.odex": "eb31466e927346a32e95e71339956c95",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/framework/framework.odex": "485d91670a6385c1a02677cf1c00b721",
     "/system/framework/core.odex": "6ffe1827275fb6109d58573f46923638",
     "/system/framework/framework2.odex": "59a082b1a31b332ad4bfa313d9fa8ddd",

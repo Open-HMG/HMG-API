@@ -10,15 +10,21 @@
     "NEEV23SE.USA.",
     "NEEV.CAN."
   ],
-  "status": "mapped",
-  "verified": null,
+  "status": "verified",
+  "verified": {
+    "by": "DBCooper",
+    "date": "2026-12-01",
+    "product": "NEEV23.USA.0000.V016.010.260903",
+    "points": 393,
+    "report": "hmgapid engine verify-map passed on the car (NEEV23.USA.0000.V016.010.260903, Tue Dec 01 18:38:47 GMT-05:00 2026)"
+  },
   "files": {
     "/system/app/HKMC_GPM.odex": "4978a2e09ce8473551236abd45a49112",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/app/HKMC_BtSettings.odex": "2bf9327137ccabfbbd5a2664cbbfb7bd",
     "/system/app/ButtonSettings.odex": "f0867c1b46d33fdc6849d7128e9661c3",
     "/system/app/HKMC_DiPO.odex": "92ff2fce2914aa3194c94aaf44f208be",
     "/system/framework/com.tcc.iap2.odex": "4a5748a26caabf2e84ad994fe0ac3d14",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/framework/framework.odex": "609320d659e7629328f49d960ce8ec56",
     "/system/framework/core.odex": "708d846a8fc3a86c1f75d47be61dc2b1",
     "/system/framework/framework2.odex": "96e3d3923b985278b951850de8ea5648",

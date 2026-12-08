@@ -7,15 +7,15 @@
   "products": [
     "CEEV.SGP."
   ],
-  "status": "mapped",
+  "status": "probed",
   "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "787675f3fbadc4d908ebecf5cd618b45",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/app/HKMC_BtSettings.odex": "ea69bb9a2c30137c19bd817300efb201",
     "/system/app/ButtonSettings.odex": "32d1c05edc971f6906b8ae056bd6a085",
     "/system/app/HKMC_DiPO.odex": "36bee627fe331fbd19f79fa5722fc171",
     "/system/framework/com.tcc.iap2.odex": "912d2ad604534b55b62e119ec622d2c1",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/framework/framework.odex": "645df0eb02f892c93d0a9f7d235cf419",
     "/system/framework/core.odex": "aa7fcd3b610f3fc6f18f067be3e638a2",
     "/system/framework/framework2.odex": "1626e83de2ff7096fc048944c475cb22",

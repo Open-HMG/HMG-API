@@ -8,15 +8,21 @@
     "CEEV.CAN.",
     "CEEV.USA."
   ],
-  "status": "mapped",
-  "verified": null,
+  "status": "verified",
+  "verified": {
+    "by": "ianpf",
+    "date": "2026-11-17",
+    "product": "CEEV.USA.0000.V016.010.260903",
+    "points": 351,
+    "report": "hmgapid engine verify-map passed on the car (CEEV.USA.0000.V016.010.260903, Mon Nov 16 18:27:56 GMT-05:00 2026)"
+  },
   "files": {
     "/system/app/HKMC_GPM.odex": "2f61381ea334d91019e3b51a59ec21b8",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/app/HKMC_BtSettings.odex": "1153269091ff27d5f4dcefd259b87648",
     "/system/app/ButtonSettings.odex": "f0867c1b46d33fdc6849d7128e9661c3",
     "/system/app/HKMC_DiPO.odex": "14383f8e014921fa30797b23a17b10a4",
     "/system/framework/com.tcc.iap2.odex": "db6066b0d3d2f72c23240f5d13b0ffab",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/framework/framework.odex": "4bfb7a93ce01fa510df3b9d1c8be41a5",
     "/system/framework/core.odex": "eaf8c0ac1d4a38c6332d0dfb43766db5",
     "/system/framework/framework2.odex": "90f92ea8f6ea62f933b2b3199576b532",

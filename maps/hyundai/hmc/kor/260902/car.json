@@ -33,15 +33,15 @@
     "TMFL.KOR.",
     "TMHEV.KOR."
   ],
-  "status": "mapped",
+  "status": "probed",
   "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "49a27677b0a7077225eb4f1c32645df9",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/app/HKMC_BtSettings.odex": "65ef437611b420003e0e325aaa1ea916",
     "/system/app/ButtonSettings.odex": "c4b87488ddb9a5eec2fe644debc64f29",
     "/system/app/HKMC_DiPO.odex": "97f866a940b9477746d997b58f8e8d01",
     "/system/framework/com.tcc.iap2.odex": "b9c27940c31e35b9cd96eb05fa766e76",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/framework/framework.odex": "d80d8279ccd3bee40e73b1f4220d7ee3",
     "/system/framework/core.odex": "aaf74a403fbc4d4056f7cc7680351db6",
     "/system/framework/framework2.odex": "a0a12adc1340153e908b830472e21f88",

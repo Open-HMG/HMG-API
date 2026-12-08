@@ -7,15 +7,15 @@
   "products": [
     "CEEV.KOR."
   ],
-  "status": "mapped",
+  "status": "probed",
   "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "24889def8c0cd3a081140ca44b0eec73",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/app/HKMC_BtSettings.odex": "8f8ab17a340a151f27449de50f218764",
     "/system/app/ButtonSettings.odex": "ea2e733ea011d05246c76e1b1a9116ea",
     "/system/app/HKMC_DiPO.odex": "4f7cd19e3be8889edd58c047374748c2",
     "/system/framework/com.tcc.iap2.odex": "c6280c263312170efb31ba718268f923",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/framework/framework.odex": "7f9e2cd61ec6305e259489ff21b01980",
     "/system/framework/core.odex": "c270504559723316eea8b27fdcd12c44",
     "/system/framework/framework2.odex": "8767dc45113a00792fd8e32029bc133c",

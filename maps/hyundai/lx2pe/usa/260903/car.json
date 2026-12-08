@@ -40,15 +40,15 @@
     "QX27.CAN.",
     "QX27.USA."
   ],
-  "status": "mapped",
+  "status": "probed",
   "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "d85a9abde998f310ba287b7c8a91293f",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/app/HKMC_BtSettings.odex": "04adbc53da61ea3f2d24f7ba55b85050",
     "/system/app/ButtonSettings.odex": "1e404818e5f7394a34edc9252d3ca218",
     "/system/app/HKMC_DiPO.odex": "fd5cb1fc065bac2743424f364dc830ac",
     "/system/framework/com.tcc.iap2.odex": "77897927afce4f1aec85b71afe374ac4",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/framework/framework.odex": "4b2d4268750468c8c9aeb3764c9018eb",
     "/system/framework/core.odex": "814d25facc2eaddb46cadbd0d50329eb",
     "/system/framework/framework2.odex": "9f73ccb3efb26e60010a9cbed9f9e57b",
