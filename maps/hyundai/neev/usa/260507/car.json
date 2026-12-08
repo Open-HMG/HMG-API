@@ -118,5 +118,13 @@
         "/system/app/ThemeSettings.odex"
       ]
     }
+  },
+  "missing": {
+    "framework.navi_tbt_trap_info": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.navi_tbt_trap_info.bar_graph_level": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.navi_tbt_trap_info.new": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.navigation_cluster.update_tbt_trap_info": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.navigation_cluster.update_tbt_trap_info_new": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.usm_manager.hud_ar_view": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it"
   }
 }

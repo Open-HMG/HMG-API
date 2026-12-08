@@ -559,34 +559,6 @@
       "about": "the navigation's warning frame (speed limit, cameras, the distance bar's level): turn-by-turn's bar"
     },
     {
-      "id": "framework.navi_tbt_trap_info",
-      "kind": "class",
-      "find": {
-        "name": "com.hkmc.cluster.NavigationCluster$NaviTbtTrapInfo"
-      },
-      "about": "the warning frame as one Parcelable (updateTBTTrapInfoNew)"
-    },
-    {
-      "id": "framework.navi_tbt_trap_info.from_parcel",
-      "kind": "ctor",
-      "of": "framework.navi_tbt_trap_info",
-      "find": {
-        "params": [
-          "android.os.Parcel"
-        ]
-      }
-    },
-    {
-      "id": "framework.navi_tbt_trap_info.bar_graph_level",
-      "kind": "field",
-      "of": "framework.navi_tbt_trap_info",
-      "find": {
-        "name": "barGraphLevel",
-        "type": "int"
-      },
-      "about": "the distance bar's level, 0-100"
-    },
-    {
       "id": "framework.navigation_cluster.update_tbt_trap_info_new",
       "kind": "method",
       "of": "framework.navigation_cluster",
@@ -776,6 +748,34 @@
       }
     },
     {
+      "id": "framework.navi_tbt_trap_info",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.cluster.NavigationCluster$NaviTbtTrapInfo"
+      },
+      "about": "the warning frame as one Parcelable (updateTBTTrapInfoNew)"
+    },
+    {
+      "id": "framework.navi_tbt_trap_info.new",
+      "kind": "ctor",
+      "of": "framework.navi_tbt_trap_info",
+      "find": {
+        "params": [
+          "android.os.Parcel"
+        ]
+      }
+    },
+    {
+      "id": "framework.navi_tbt_trap_info.bar_graph_level",
+      "kind": "field",
+      "of": "framework.navi_tbt_trap_info",
+      "find": {
+        "name": "barGraphLevel",
+        "type": "int"
+      },
+      "about": "the distance bar's level, 0-100"
+    },
+    {
       "id": "framework.destination_name",
       "kind": "class",
       "find": {
@@ -870,7 +870,7 @@
         "params": [],
         "ret": "int"
       },
-      "about": "the AR HUD's view setting: whether the car has an AR HUD (turn-by-turn's format)"
+      "about": "the AR HUD's view setting: 1-6 and 0x11-0x15 are AR views, any other value means no AR HUD (250 on a Creta Electric), -1 no value yet (early after a start); turn-by-turn's format"
     },
     {
       "id": "framework.build_info",

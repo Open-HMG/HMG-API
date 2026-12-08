@@ -5,27 +5,13 @@
 - **Hook points for turn-by-turn's distance bar and AR HUD check.** The car navigation's
   warning frame, in both its forms (`framework.navigation_cluster.update_tbt_trap_info`, 17
   ints, and `update_tbt_trap_info_new` with `framework.navi_tbt_trap_info`, its Parcel
-  constructor and `bar_graph_level`), and the owner's AR HUD view
+  constructor `.new` and `bar_graph_level`), and the owner's AR HUD view
   (`framework.usm_manager.hud_ar_view`). Phone Turn-by-Turn reaches them by name today
   (projection-tbt #7); with these it goes through the maps like every other point. The names
-  aren't obfuscated, so they're in `maps/base`; found in the Creta Electric India 260430 and 260902 stock
-  files. Tested off-car only.
-- **A base state for every car (#528).** On every head unit with Wi-Fi, HMG-API now turns on
-  the Wi-Fi hotspot feature (without it the unit never powers its Wi-Fi chip: Korean builds and
-  the older generic Kia and Hyundai builds) and the Wi-Fi client feature itself, at install,
-  whether or not a mod asks. They are the same changes mods ask for (`"wifi": {"hotspot"}`,
-  `{"client"}`), shared with any mod that does, and undone at uninstall. The client feature
-  only makes the client available; it stays off until the owner turns it on. Wireless CarPlay
-  and Android Auto stay with the wireless mod. On by default; the HMG-API app's Settings > Wi-Fi
-  ("Turn on the car's Wi-Fi") or `hmgapi.json` `"base": false` turns it off, with a warning in the plan. Tested off-car only.
-- **Creta Electric India 260902** (`SU2IEV.IND`): a map from stock files, 386 of 414 hook
-  points. The 28 not found are this build's obfuscated button settings (27 ★-key points) and
-  split-screen check (`isSupportViewId` is now `M`); the recipes find them by name. HMG-API
-  1.1.0's on-car mapper agrees on all 364 points it found, with the same 18 file md5s. The
-  367 points the map had before release/2.0's EV and sensor points passed `verify-map` on the
-  car. The 19 newer ones (13 EV and sensor points, 6 for turn-by-turn) come out the same from the stock files but haven't been checked on
-  the car yet, so the map is `mapped` (the car checks it before hooking) until a new Car
-  Report.
+  aren't obfuscated, so they're in `maps/base`, found in the Creta Electric India 260430 and
+  260902 stock files. On the other 38 maps they're listed missing until the car's stock tree
+  (`map-car.py`, the Map check) or a Car Report from a newer HMG-API maps them, so a build
+  without one of them doesn't fail its map. Tested off-car only.
 
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in

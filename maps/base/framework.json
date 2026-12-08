@@ -874,19 +874,6 @@
     "ret": "void",
     "static": false
   },
-  "framework.navi_tbt_trap_info": {
-    "class": "com.hkmc.cluster.NavigationCluster$NaviTbtTrapInfo"
-  },
-  "framework.navi_tbt_trap_info.bar_graph_level": {
-    "field": "barGraphLevel",
-    "type": "int",
-    "static": false
-  },
-  "framework.navi_tbt_trap_info.from_parcel": {
-    "ctor": [
-      "android.os.Parcel"
-    ]
-  },
   "framework.navigation_cluster.update_tbt_info": {
     "method": "updateTBTInfo",
     "params": [
@@ -1254,6 +1241,19 @@
     "field": "unit",
     "type": "int",
     "static": false
+  },
+  "framework.navi_tbt_trap_info": {
+    "class": "com.hkmc.cluster.NavigationCluster$NaviTbtTrapInfo"
+  },
+  "framework.navi_tbt_trap_info.bar_graph_level": {
+    "field": "barGraphLevel",
+    "type": "int",
+    "static": false
+  },
+  "framework.navi_tbt_trap_info.new": {
+    "ctor": [
+      "android.os.Parcel"
+    ]
   },
   "framework.usm_manager": {
     "class": "com.hkmc.usm.USMManager"
