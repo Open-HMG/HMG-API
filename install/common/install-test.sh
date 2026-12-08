@@ -67,6 +67,20 @@ cp install/nemesis/bin/open.sh install/nemesis/bin/start.sh $P/nemesis/bin/; cp 
 (cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh boot.sh MAPS.md5 > MANIFEST)
 
 # refusals first: nothing may change
+# NEMESIS is installed here (the fake nemesis above): a new install stops (2.0: never alongside NEMESIS)
+run $P/install.sh $P
+check "NEMESIS installed, HMG-API not: new install refused" 1 $rc
+has "... saying why" "NEMESIS is installed on this unit, and HMG-API isn't installed alongside NEMESIS, so nothing was changed." "$out"
+check "... and names no way around it" "" "$(echo "$out" | grep -i -e force -e WITH_NEMESIS || true)"
+check "... nothing changed" "$BEFORE" "$(tree)"
+mv $R/system/xbin/nemesis $T/nemesis.off; mkdir -p $R/system/app; : > $R/system/app/NEMESIS.apk
+run $P/install.sh $P
+has "NEMESIS's app alone: still NEMESIS, refused" "HMG-API isn't installed alongside NEMESIS" "$out"
+rm $R/system/app/NEMESIS.apk; rmdir $R/system/app 2>/dev/null || true; mv $T/nemesis.off $R/system/xbin/nemesis
+BEFORE=$(tree)
+# from here on, the maintainers' variable: the tests below check HMG-API's work under NEMESIS
+# (the "keep NEMESIS, remove HMG-API" path and units that have both from older releases need it)
+HMGAPI_WITH_NEMESIS=1; export HMGAPI_WITH_NEMESIS
 cp $R/system/bin/app_process $T/real; echo x >> $R/system/bin/app_process
 run $P/install.sh $P
 has "unknown app_process refused" "isn't a known stock build, so nothing was changed" "$out"
