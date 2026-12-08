@@ -80,6 +80,13 @@ final class NemesisSync {
             return 1;
         }
         Map<String, String> listed = listed(e);
+        // every listed package's hooks are HMG-API's current ones, not only the ones re-listed below:
+        // NEMESIS runs the copies a package got when it was listed, and an older one doesn't know a
+        // wipe (Wipe NEMESIS would uninstall HMG-API and remove every mod)
+        for (String pkg : listed.keySet()) {
+            if (pkg.equals("hmgapi")) refresh(e, pkg, new File(tpl, "scripts"));
+            else if (pkg.startsWith("hmgapi.")) refresh(e, pkg, new File(tpl, "mod/scripts"));
+        }
         Map<String, String> conflicts = conflicts(new File(tpl, "conflicts.txt"));
         int bad = 0;
         // HMG-API first: the mods' packages depend on it

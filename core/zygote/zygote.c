@@ -43,15 +43,24 @@
  * after HANG_MS means the zygote hung before forking it (a mod's zygoteInit): the
  * watcher kills the zygote, init starts it again, and that start counts. Not booted
  * after GIVEUP_MS: the watcher exits and the start stays counted.
+ * Safe mode (SAFEFILE, /data/hmgapi/SAFE): the runtime loads no mod, hmgapid runs no
+ * mod's service, the engine publishes every mod as off. The preload stays, so HMG-API's
+ * own hooks (its tile, its ★ choice, the update block) still run. The boot guard
+ * reaching a limit with no SAFEFILE writes it ("boot guard") and gives the counters a
+ * fresh start instead of tripping: HMG-API alone gets another try. Reaching a limit again
+ * in safe mode trips the guard (hook/tripped, hooks off) until the owner resets it;
+ * turning safe mode off resets it too.
  * Stock ARM app_process re-execs /system/bin/app_process once with
  * NO_ADDR_COMPAT_LAYOUT_FIXUP=1 (ADDR_COMPAT_LAYOUT personality), so the zygote
  * passes through here twice per start. Only the first pass counts and sets the
  * preload; the second passes the environment through (LD_PRELOAD included).
- * hmgapid: every zygote start (first pass, hooks on or off) also starts
- * /system/bin/hmgapid daemon, double-forked, so the root daemon runs even when a
+ * hmgapid: every zygote start (first pass, hooks on or off) also runs
+ * /system/bin/hmgapid boot, double-forked: it starts the root daemon and, once per
+ * boot (/dev/.hmgapi-boot), HMG-API's boot steps (boot.sh), so both run even when a
  * boot script lost HMG-API's hook (reinstalling NEMESIS rewrites
- * install-recovery.sh). hmgapid is single-instance (its socket bind): a second
- * start, here or from the boot hook, just exits.
+ * install-recovery.sh, and NEMESIS's wipe deletes it); the boot steps put the hook
+ * back. hmgapid is single-instance (its socket bind) and boot.sh runs once: a
+ * second start, here or from the boot hook, just exits.
  * Every start writes one line to the kernel log (tag "hmgapi-hook").
  * If the exec fails (the stock copy lost or damaged on /system: a copy that never
  * reached storage before a power loss), the install's backup of the stock binary,
@@ -99,6 +108,9 @@ typedef unsigned long ul;
 #endif
 #ifndef LAUNCHER
 #define LAUNCHER "com.android.launcher3"   /* every Gen5W build mapped so far (maps/base/launcher.json) */
+#endif
+#ifndef SAFEFILE
+#define SAFEFILE "/data/hmgapi/SAFE"
 #endif
 #define MAXSTARTS 3   /* in one kernel boot */
 #define MAXBOOTS 6    /* in a row, across restarts */
@@ -266,6 +278,19 @@ static long bump_starts(long *inboot)
         if (put_file(HOOKDIR "/boot", HOOKDIR "/boot.tmp", saved, w) < 0) return -1;
     }
     return v;
+}
+/* safe mode on: SAFEFILE, saying why ("boot guard"), written whole */
+static int safe_on(void)
+{
+    return put_file(SAFEFILE, SAFEFILE ".tmp", "boot guard\n", 11) == 0;
+}
+
+/* the guard's first limit, safe mode's own try: the counters from 0 (this start then counts as the first) */
+static int fresh_counts(void)
+{
+    if (put_file(HOOKDIR "/starts", HOOKDIR "/starts.tmp", "0\n", 2) < 0) return 0;
+    xunlink(HOOKDIR "/boot");
+    return 1;
 }
 
 /* the guard tripped: "boot|row <starts> <this boot>", kept until the owner resets it */
@@ -465,13 +490,14 @@ static void start_watcher(char **ev)
     if (pid > 0) xwait(pid);
 }
 
-/* hmgapid daemon, double-forked like the watcher (it detaches by itself too) */
+/* hmgapid boot (the daemon, and boot.sh once per boot), double-forked like the watcher
+ * (it detaches by itself too) */
 static void start_hmgapid(char **ev)
 {
     long pid = xfork();
     if (pid == 0) {
         if (xfork() == 0) {
-            static char *av[] = { HMGAPID, "daemon", 0 };
+            static char *av[] = { HMGAPID, "boot", 0 };
             sys3(66, 0, 0, 0);                 /* setsid */
             xexecve(HMGAPID, av, ev);
         }
@@ -501,13 +527,29 @@ int main(int argc, char **argv, char **envp)
         else if (!exists(HOOKLIB)) put(", hooks off (no " HOOKLIB ")");
         else if (exists(HOOKDIR "/tripped")) put(", hooks off (boot guard tripped earlier: hook/tripped)");
         else {
+            int safe = exists(SAFEFILE);
             starts = bump_starts(&inboot);
             if (starts < 0) put(", hooks off (can't read or write the boot guard's counters)");
-            else if (inboot >= MAXSTARTS || starts >= MAXBOOTS) {
-                put(", hooks off (boot guard, starts="); putn(starts); put(", this boot "); putn(inboot); put(")");
+            else if ((inboot >= MAXSTARTS || starts >= MAXBOOTS) && safe) {
+                /* safe mode didn't help either: the guard trips, hooks off until the owner resets it */
+                put(", hooks off (boot guard, starts="); putn(starts); put(", this boot "); putn(inboot); put("; in safe mode)");
                 trip(inboot >= MAXSTARTS ? "boot" : "row", starts, inboot);
             }
-            else { use = 1; put(", hooks on, start "); putn(starts + 1); put(" (this boot "); putn(inboot + 1); put(")"); }
+            else if (inboot >= MAXSTARTS || starts >= MAXBOOTS) {
+                /* the first time: safe mode (no mod runs) instead of tripping, counted from 0 again */
+                long was = starts, wasin = inboot;
+                put(", boot guard (starts="); putn(starts); put(", this boot "); putn(inboot); put(")");
+                if (safe_on() && fresh_counts() && (starts = bump_starts(&inboot)) >= 0) {
+                    use = 1; put(": safe mode on, hooks on without mods");
+                } else {
+                    put(": hooks off (can't write " SAFEFILE " or the counters)");
+                    trip(wasin >= MAXSTARTS ? "boot" : "row", was, wasin);
+                }
+            }
+            else {
+                use = 1; put(", hooks on, start "); putn(starts + 1); put(" (this boot "); putn(inboot + 1); put(")");
+                if (safe) put(", safe mode: no mods");
+            }
         }
     }
 
