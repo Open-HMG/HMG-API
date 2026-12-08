@@ -45,4 +45,34 @@ cp -r "$T/hello" "$T/t6"; S sign "$T/t6" "$T/forger.key" > /dev/null
 v "$T/t6" "$U"; check "update by another key refused" 1 $rc
 cp -r "$T/hello" "$T/t7"; sed 's/"version": "1.0.0"/"version": "9.9.9"/' "$T/t7/mod.json" > "$T/t7/mod.json.new" && mv "$T/t7/mod.json.new" "$T/t7/mod.json"
 v "$T/t7"; check "edited mod.json refused" 1 $rc
+
+# key handover: the installed key says which key the mod moves to (key-handover.json)
+S keygen "$T/new.key" > /dev/null; S keygen "$T/newer.key" > /dev/null; N=$(S uuid "$T/new.key")
+hc() { set +e; out=$(S handover-check "$@" 2>&1); rc=$?; set -e; }
+cp -r mods/examples/hello "$T/h"; rm -rf "$T/h/META-HMGAPI"
+has "handover" "key-handover hello: $U to $N (1 step)" "$(S handover "$T/h" "$T/author.key" "$T/new.key.pub")"
+S sign "$T/h" "$T/new.key" > /dev/null
+v "$T/h"; check "... the handover file is signed with the mod" 0 $rc
+hc "$T/h" "$U"; check "handover-check: the old key to the new one" 0 $rc; has "says so" "ok: hello 1.0.0 key $U to $N" "$out"
+hc "$T/h" "00000000-0000-8000-8000-000000000000"; check "... from a key it doesn't name: refused" 1 $rc
+has "... says why" "has no step from key 00000000-0000-8000-8000-000000000000" "$out"
+set +e; S handover "$T/h" "$T/author.key" "$T/newer.key" > /dev/null 2>&1; rc=$?; set -e
+check "... the same old key can't hand over twice" 1 $rc
+has "a second step" "(2 steps)" "$(S handover "$T/h" "$T/new.key" "$T/newer.key")"
+S sign "$T/h" "$T/newer.key" > /dev/null
+hc "$T/h" "$U"; check "a chain: old to new to newer" 0 $rc
+hc "$T/h" "$N"; check "... and from the middle" 0 $rc
+# a forger's step: their own signature, claiming to leave the real key
+cp -r mods/examples/hello "$T/f"; rm -rf "$T/f/META-HMGAPI"; S handover "$T/f" "$T/forger.key" "$T/new.key.pub" > /dev/null
+python3 - "$T/f/key-handover.json" "$U" "$(cat "$T/author.key.pub")" <<'P'
+import json, sys
+d = json.load(open(sys.argv[1])); d['steps'][0]['from'] = sys.argv[2]; d['steps'][0]['from_key'] = sys.argv[3].strip()
+json.dump(d, open(sys.argv[1], 'w'))
+P
+S sign "$T/f" "$T/new.key" > /dev/null
+hc "$T/f" "$U"; check "a step not signed by the key it leaves: refused" 1 $rc; has "... says why" "isn't signed by that key" "$out"
+# another mod's handover doesn't move this one
+cp -r "$T/h" "$T/o"; sed 's/"id": "hello"/"id": "other"/' "$T/o/mod.json" > "$T/o/mod.json.new" && mv "$T/o/mod.json.new" "$T/o/mod.json"
+S sign "$T/o" "$T/newer.key" > /dev/null
+hc "$T/o" "$U"; check "another mod's handover: refused" 1 $rc; has "... says why" "is for hello, not other" "$out"
 exit $fail
