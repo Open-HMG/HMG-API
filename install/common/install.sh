@@ -34,6 +34,13 @@ capcheck() {
 # remount rw|ro: NEMESIS if it's there, else a running hmgapid, else toolbox
 # mount (refused on these units, even as root, except in the DSP OTA's process,
 # where the USB installer runs)
+# hmgapid's remount is a socket call, not a system call: the payload's hmgapid is the
+# client here and it needs a daemon listening on @hmgapid. One is up already on a unit
+# that has HMG-API (the zygote wrapper starts it), and on a NEMESIS unit the first line
+# does the work -- but on a first install with neither there is none, because this script
+# only starts one further down, after the remount. So start the payload's own when
+# nothing answers, once per run.
+DAEMON_TRIED=
 remount() {
     [ -n "$ROOT" ] && [ "$HMGAPI_TEST_REMOUNT" != 1 ] && return 0
     # NEMESIS 1.17.1+ keeps LivePatch farms read-only after a plain remount.
@@ -46,6 +53,10 @@ remount() {
         "$ROOT/system/xbin/nemesis" remount "$1" >/dev/null 2>&1 && return 0
     fi
     [ -n "$ROOT" ] && return 1
+    if [ -z "$DAEMON_TRIED" ] && ! "$P/hmgapid" ping >/dev/null 2>&1; then
+        DAEMON_TRIED=1
+        "$P/hmgapid" daemon >/dev/null 2>&1 && log "started hmgapid from the payload (nothing was listening)"
+    fi
     "$P/hmgapid" remount "$1" >/dev/null 2>&1 && return 0
     mount -o remount,"$1" /system >/dev/null 2>&1
 }
@@ -84,6 +95,14 @@ backup() {
 
 capcheck
 log "HMG-API $VERSION install $(date)"
+
+# NEMESIS installed: a new install stops before anything changes (lib.sh, nemesis_installed). Every
+# route (USB, adb, the app, NEMESIS's own package) ends here. HMG-API already on the unit: updated
+# or repaired as before (hmgapi_on_unit)
+if [ "$HMGAPI_WITH_NEMESIS" != 1 ] && nemesis_installed; then
+    hmgapi_on_unit || fail "$(nemesis_stop)"
+    log "NEMESIS is installed too: updating the HMG-API that's already here (a new install wouldn't go ahead)"
+fi
 
 # the payload is whole
 while read m f; do
@@ -166,6 +185,25 @@ if [ -n "$LPFIX" ]; then
 elif [ -f "$KEEP" ] && { [ "$HAVE" = "$WRAP" ] || [ -f "$BAK" ] || is_wrapper "$B"; }; then
     log "app_process: HMG-API's wrapper is in place (stock kept as app_process.hmgapi-stock)"
     UPDATE=1
+    # the stock copy by the md5 of the whole file, as a new install checks app_process: not_stock
+    # below only sees whether it starts like a binary, and a copy cut short, zero-filled or
+    # otherwise damaged would pass that, then start no zygote. One that isn't a known stock build
+    # comes back from the backup when that is one (as RESCUE does for a missing copy); with
+    # neither known, refused as a new install is (HMGAPI_FORCE: maintainers only)
+    KS=$(sum "$KEEP"); kk=
+    while read m label; do [ "$m" = "$KS" ] && kk=$label; done < "$P/stock.txt"
+    RBAK=$(sum "$BAK"); rk=
+    [ -n "$RBAK" ] && while read m label; do [ "$m" = "$RBAK" ] && rk=$label; done < "$P/stock.txt"
+    if [ -n "$kk" ]; then
+        log "app_process.hmgapi-stock: stock ($kk)"
+    elif [ -n "$rk" ]; then
+        log "app_process.hmgapi-stock md5 $KS isn't a known stock build (a copy cut short or damaged?): putting it back from the stock backup ($rk)"
+        RESCUE=1
+    elif [ "$HMGAPI_FORCE" = 1 ]; then
+        log "WARNING: app_process.hmgapi-stock md5 $KS isn't a known stock build, and there's no stock backup to put back; HMGAPI_FORCE=1, going on at your own risk"
+    else
+        fail "app_process.hmgapi-stock, the stock copy HMG-API's wrapper runs, has md5 $KS, which isn't a known stock build (it may have been cut short or damaged), and there's no stock backup to put it back from, so nothing was changed. $ASK_BUILD, and we'll add your build."
+    fi
 elif [ ! -f "$KEEP" ] && { [ "$HAVE" = "$WRAP" ] || is_wrapper "$B"; }; then
     # an HMG-API wrapper (this release's, or an older one: every version names
     # app_process.hmgapi-stock) with its stock copy gone: what an older uninstall leaves on NEMESIS
@@ -326,7 +364,7 @@ REMOUNTED=
 
 # hooks on at the next restart (the zygote wrapper's boot guard counts from 0)
 echo 0 > "$D/hook/starts"
-rm -f "$D/hook/boot" "$D/hook/disable"
+rm -f "$D/hook/boot" "$D/hook/tripped" "$D/hook/disable"
 : > "$D/hook/enable"
 
 # what's installed, for uninstall.sh and the app
@@ -395,6 +433,27 @@ else
     [ -n "$ROOT" ] || /system/bin/hmgapid sh "sh /data/hmgapi/app-pending.sh </dev/null >/dev/null 2>&1 &" >/dev/null 2>&1
     log "Android isn't up: the HMG-API app installs by itself once it is"
 fi
+# the base state (#528: Wi-Fi powered, the client available) and the installed mods' changes,
+# now, so they're in at the restart the install asks for anyway (new feature files are read at
+# boot). HMG-API's own files are in already, so this never fails the install: a failed apply is
+# rolled back by the engine itself (and a cut-off one by boot.sh's recover), and the owner's next
+# Apply tries again. The base state's switch: the app's Settings > Wi-Fi, or hmgapi.json "base": false.
+r=
+if [ -z "$ROOT" ]; then
+    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine apply 2>&1)
+    rc=$?
+elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
+    r=$($HMGAPI_TEST_ENGINE apply 2>&1)
+    rc=$?
+else
+    rc=skip
+fi
+case $rc in
+    0) log "engine apply (the base state and the mods' changes):"; log "$r" ;;
+    skip) ;;
+    *) log "WARNING: engine apply didn't finish ($rc): $r"
+       log "HMG-API itself is installed; nothing the engine changed stays. Apply changes in the HMG-API app to try again." ;;
+esac
 # NEMESIS's package list: HMG-API and its mods listed there too (not when NEMESIS runs this: it's listing it already)
 if [ "$HMGAPI_FROM_NEMESIS" != 1 ] && [ -x "$ROOT/system/xbin/nemesis" ]; then
     if [ -z "$ROOT" ]; then

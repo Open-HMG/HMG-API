@@ -59,7 +59,8 @@ without new features is still a PATCH.
    that's another rc.
 
 The release PR for each (branch `release/v<version>`, as for 1.0.2): `HMGAPI_VERSION`,
-the CHANGELOG ("Unreleased" becomes "<version> (date)"), and
+the CHANGELOG (`tools/changelog.py release <version>`: what's under "Unreleased" and every
+`changelog.d/` entry, oldest first, go under "<version> (date)", and those files are deleted), and
 `.github/release-notes/v<version>.md`. A maintainer merges it and pushes the tag; the
 release workflow builds a **draft** once its `release` environment is approved. A
 maintainer checks the draft off-car: every file in `SHA256SUMS`, the version in the
@@ -88,7 +89,7 @@ A hotfix is a PATCH release for a bug in the current final.
 
    Then cherry-pick the fix from `main` (`git cherry-pick -x <commit>`), open the release PR
    against `release/1.1`, and tag `v1.1.1` on that branch. Later hotfixes for 1.1 go on the
-   same branch. The CHANGELOG entry goes on both branches.
+   same branch. The changelog entry (`changelog.d/`) goes on both branches.
 4. A hotfix can have its own rc (`1.1.1-rc.1`) when the fix is risky; usually it doesn't.
 
 A hotfix for an older line (1.0.3 after 1.1.0 is out) is published but not "Latest":
@@ -107,6 +108,11 @@ alongside core 1.1.0-rc.1).
   release a pre-release leads to). The mod's CI accepts a final floor on that release's
   rc SDK, with that SDK's hook points (the final is the last rc's code), so a mod's final
   can come out before core's.
+- **2.x keeps 1.x's mod API** (`mod.json`, hook point ids, `ModEntry`/`ModContext`, the client
+  jar): 2.0 is a major release for owners, not for mods. A range made for 1.x (`"^1.0.0"`,
+  `"<2.0.0"`, `">=1.1.0 <2.0.0"`) is met on 2.x as on 1.x's newest, and the plan notes it. A range
+  that leaves out newer 1.x releases too (`"~1.1.0"`, `"<1.5.0"`) isn't. 3.x makes no such
+  promise yet (`Version.modApi`).
 - **A mod pre-release may ask for a core pre-release** (`">=1.1.0-rc.1"`) when it needs
   something only that rc has. Such a floor is checked against the full core version:
   1.1.0-rc.2 and 1.1.0 meet it, 1.1.0-beta.1 doesn't. A mod's **final** release can't
