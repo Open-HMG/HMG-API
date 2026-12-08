@@ -425,6 +425,27 @@ else
     [ -n "$ROOT" ] || /system/bin/hmgapid sh "sh /data/hmgapi/app-pending.sh </dev/null >/dev/null 2>&1 &" >/dev/null 2>&1
     log "Android isn't up: the HMG-API app installs by itself once it is"
 fi
+# the base state (#528: Wi-Fi powered, the client available) and the installed mods' changes,
+# now, so they're in at the restart the install asks for anyway (new feature files are read at
+# boot). HMG-API's own files are in already, so this never fails the install: a failed apply is
+# rolled back by the engine itself (and a cut-off one by boot.sh's recover), and the owner's next
+# Apply tries again. The base state's switch: the app's Settings > Wi-Fi, or hmgapi.json "base": false.
+r=
+if [ -z "$ROOT" ]; then
+    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine apply 2>&1)
+    rc=$?
+elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
+    r=$($HMGAPI_TEST_ENGINE apply 2>&1)
+    rc=$?
+else
+    rc=skip
+fi
+case $rc in
+    0) log "engine apply (the base state and the mods' changes):"; log "$r" ;;
+    skip) ;;
+    *) log "WARNING: engine apply didn't finish ($rc): $r"
+       log "HMG-API itself is installed; nothing the engine changed stays. Apply changes in the HMG-API app to try again." ;;
+esac
 # NEMESIS's package list: HMG-API and its mods listed there too (not when NEMESIS runs this: it's listing it already)
 if [ "$HMGAPI_FROM_NEMESIS" != 1 ] && [ -x "$ROOT/system/xbin/nemesis" ]; then
     if [ -z "$ROOT" ]; then
