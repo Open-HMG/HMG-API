@@ -48,8 +48,10 @@ VERSION = re.compile(r'^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$')
 FINAL = re.compile(r'^\d+\.\d+\.\d+$')   # what an entry's "version" is: no pre-releases (docs/releasing.md)
 HTTPS = re.compile(r'^https://[A-Za-z0-9.-]+(:\d+)?/[^\s<>()\[\]"\']*$')
 FIELDS = {'id', 'name', 'description', 'authors', 'license', 'uuid', 'version', 'repo', 'download', 'sha256', 'system', 'hmgapi',
-          'requires', 'conflicts', 'replaces', 'wifi', 'key_from'}   # requires/conflicts: as the zip's mod.json (HMG-API's catalogue installs requires first);
+          'requires', 'conflicts', 'replaces', 'replaces_keys', 'wifi', 'key_from'}   # requires/conflicts: as the zip's mod.json (HMG-API's catalogue installs requires first);
 #                                            replaces: the mods it takes over from under a new id (installing it removes them)
+#                                            replaces_keys: {old id: [its author keys]}, each with a step for that id in the
+#                                            zip's key-handover.json (a head unit offers it only to an old mod by such a key)
 #                                            wifi: {"hotspot": true} as mod.json (a chip the unit never powers will do, SystemCheck)
 # the only hosts the head unit downloads from (Http.HOSTS): a download anywhere else could never install
 GITHUB = {'github.com', 'api.github.com', 'raw.githubusercontent.com', 'objects.githubusercontent.com',
@@ -137,11 +139,12 @@ def verify(moddir, uuid=None):
     return r.returncode == 0, (r.stdout + r.stderr).strip()
 
 
-def handover(moddir, from_uuid):
+def handover(moddir, from_uuid, mid=None):
     """hmgapi.engine.Signing handover-check: moddir verifies, and its key-handover.json leads from
-    from_uuid to the key it's signed with (as the head unit checks an update by a new key)"""
+    from_uuid to the key it's signed with (as the head unit checks an update by a new key); with mid,
+    the steps for that id (a mod moddir replaces)"""
     verify(moddir)   # the engine compiled
-    r = subprocess.run(['java', '-cp', _engine, 'hmgapi.engine.Signing', 'handover-check', moddir, from_uuid],
+    r = subprocess.run(['java', '-cp', _engine, 'hmgapi.engine.Signing', 'handover-check', moddir, from_uuid] + ([mid] if mid else []),
                        capture_output=True, text=True)
     return r.returncode == 0, (r.stdout + r.stderr).strip()
 
@@ -217,6 +220,39 @@ def entries():
 # ---- add
 
 
+def replaced_ids(rep):
+    return [d.strip().partition(' ')[0] if isinstance(d, str) else str(d.get('id')) for d in rep or [] if isinstance(d, (str, dict))]
+
+
+def replaces_keys(zpath, mod, uuid):
+    """{old id: [keys]} for each mod the zip replaces whose author handed it over: a step for that id in the
+    zip's key-handover.json, leading from that key to the zip's (checked). An old mod by the zip's own key needs none."""
+    ids = replaced_ids(mod.get('replaces'))
+    if not ids:
+        return {}
+    work = tempfile.mkdtemp(prefix='catalog-replaces-')
+    try:
+        d = unpack(zpath, work)
+        hf = os.path.join(d, 'key-handover.json')
+        steps = load(hf).get('steps') or [] if os.path.isfile(hf) else []
+        out = {}
+        for old in ids:
+            for st in steps:
+                k = str(st.get('from', '')).lower() if isinstance(st, dict) and st.get('id') == old else None
+                if not k or k == uuid or k in out.get(old, []):
+                    continue
+                ok, why = handover(d, k, old)
+                if not ok:
+                    die(f'{mod["id"]}: key-handover.json\'s step for {old} from {k} doesn\'t check: {why}')
+                out.setdefault(old, []).append(k)
+            if old not in out:
+                print(f'note: {mod["id"]} replaces {old}, but no key hands {old} over (key-handover.json): head units offer it '
+                      f'in place of {old} only where {old} is signed with {mod["id"]}\'s own key ({uuid})')
+        return out
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def cmd_add(a):
     mod, man, sha = package(a.zip)
     mid, ver, uuid = man['id'], man['version'], man['uuid'].lower()
@@ -259,6 +295,9 @@ def cmd_add(a):
     for k in ('requires', 'conflicts', 'replaces'):   # what the head unit's catalogue resolves before downloading
         if mod.get(k):
             e[k] = mod[k]
+    rk = replaces_keys(a.zip, mod, uuid)
+    if rk:
+        e['replaces_keys'] = rk
     if isinstance(mod.get('wifi'), dict) and mod['wifi'].get('hotspot') is True:
         e['wifi'] = {'hotspot': True}   # so the head unit judges "system" as the install will (an unpowered chip will do)
     if key_from:
@@ -332,6 +371,12 @@ def check_entry(name, e, authors):
                 say(f'"{k}": {why}')
             elif k == 'replaces' and (d.strip().partition(' ')[0] if isinstance(d, str) else str(d.get('id'))) == e.get('id'):
                 say('"replaces" names the mod itself')
+    if 'replaces_keys' in e:
+        rk, ids = e['replaces_keys'], replaced_ids(e.get('replaces') if isinstance(e.get('replaces'), list) else [])
+        if not isinstance(rk, dict) or not rk or not all(
+                k in ids and isinstance(v, list) and v and all(isinstance(u, str) and UUID.match(u) and u != e.get('uuid') for u in v)
+                for k, v in rk.items()):
+            say('"replaces_keys" is {"<an id in replaces>": [author key UUIDs (lowercase), not this one]}')
     if 'key_from' in e and (not isinstance(e['key_from'], list) or not e['key_from']
                             or not all(isinstance(k, str) and UUID.match(k) and k != e.get('uuid') for k in e['key_from'])):
         say('"key_from" is the list of earlier author key UUIDs (lowercase), not this one')
@@ -436,7 +481,7 @@ def cmd_check(a):
 
 
 BUMP = {'version', 'download', 'sha256', 'description', 'requires', 'conflicts', 'wifi'}   # what a version bump may change
-# ("replaces" isn't: a bump that starts removing another mod on install is a maintainer's to review)
+# ("replaces" and "replaces_keys" aren't: a bump that starts removing another mod on install is a maintainer's to review)
 
 
 def cmd_bump(a):
@@ -528,6 +573,11 @@ def download(n, e, work):
         ok, out = handover(d, k)
         if not ok:
             return None, f'catalog/{n}.json: "key_from" names {k}, but {out}'
+    for old, ks in (e.get('replaces_keys') or {}).items():   # each old mod's key handed it over, for its id
+        for k in ks:
+            ok, out = handover(d, k, old)
+            if not ok:
+                return None, f'catalog/{n}.json: "replaces_keys" names {k} for {old}, but {out}'
     print(f'ok    {n} {e["version"]}: downloaded, SHA-256 and signature match (author key {e["uuid"]}'
           + (f', handed over from {", ".join(e["key_from"])}' if e.get('key_from') else '') + ')')
     return z, None

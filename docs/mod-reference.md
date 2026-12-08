@@ -134,15 +134,25 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
   `"hmgapi"` floor to the first 2.0 release if your mod must run without it.
 - **`replaces`**: your mod takes over from another under a new id (a key handover can't
   change an id): `"replaces": ["egmp-carplay-ev-routing <1.0.0"]`, ids or ranges as above.
-  HMG-API's catalogue offers your mod in the owner's Updates list in place of the installed
-  one ("Replaces <name> <version>"), and `update <old id>` installs yours instead. Installing
-  yours removes the one it replaces in the same plan, after yours is in, and the next apply
-  puts both into effect together. Each setting the owner changed in the old mod is carried
-  over where yours has the same key with the same kind of default (true/false, a number,
-  text); the old mod's settings file stays. A mod that requires the replaced one stops the
-  plan until that's settled. The automatic update check never stages a replacement: the
-  owner chooses it. Also list it in `"conflicts"` if the two must never run together
-  (installed by hand from a stick, for example): `replaces` only acts through the catalogue.
+  The old mod's author has to agree. An old mod signed with your own key needs nothing more.
+  Otherwise its author signs a step for the old id into your mod's `key-handover.json`
+  (`java -cp <engine classes> hmgapi.engine.Signing handover <your mod folder> <their key>
+  <your key>.pub <old id>`; your `mod.json` must already list the old id), and you keep the
+  file in every release. `catalog.py add` checks each such step and records its key in the
+  entry's `"replaces_keys"`. HMG-API's catalogue then offers your mod in the owner's Updates
+  list in place of the installed one ("Replaces <name> <version>") only where that copy is
+  signed with your key or one of those, and checks the step itself before anything is
+  installed. Where neither holds, yours is an ordinary mod next to the old one. `update <old
+  id>` installs yours instead once the old mod is out of the catalogue (until then it updates
+  the old mod). Installing yours removes the one it replaces in the same plan, after yours is
+  in, and the next apply puts both into effect together. If that removal fails, yours stays
+  off, so no apply runs both: remove the old one, then turn yours on. Each setting the owner
+  changed in the old mod is carried over where yours has the same key with the same kind of
+  default (true/false, a number, text), a choice only when its value is one of your options;
+  the old mod's settings file stays. A mod that requires the replaced one stops the plan until
+  that's settled. The automatic update check never stages a replacement: the owner chooses
+  it. Also list it in `"conflicts"` if the two must never run together (installed by hand from
+  a stick, for example): `replaces` only acts through the catalogue.
 - **Is another mod on?** In hook code, `mod.modOn("<id>")` (`ModContext`): installed,
   turned on and loaded in this process. It follows the owner's switches while apps run,
   so ask when you need it rather than once. In `zygoteInit` only the mods loaded before

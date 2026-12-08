@@ -328,4 +328,39 @@ J $R/catalog/hello.json "del d['key_from']"
 C check --base main; check "check --base: a key change without key_from refused" 1 $rc; has "... says why" "unless its zip hands the old key over" "$out"
 G checkout -q -- .
 
+# a mod replacing another under a new id (review #543): the old mod's key hands its id over in key-handover.json,
+# add records it in "replaces_keys", check --download checks it in the zip
+G checkout -q main 2>/dev/null; G checkout -q -- .
+pkgr() {   # pkgr <handover: yes|no> <zip>: hello 1.3.0 replacing old-hello (whose key is b.key), signed with a.key
+    rm -rf $T/hr; cp -r mods/examples/hello $T/hr; rm -rf $T/hr/META-HMGAPI
+    python3 - $T/hr/mod.json <<'P'
+import json, sys
+m = json.load(open(sys.argv[1])); m['version'] = '1.3.0'; m['authors'] = ['Test Author']; m['repo'] = 'https://github.com/example/hello'
+m['replaces'] = ['old-hello <2.0.0']
+json.dump(m, open(sys.argv[1], 'w'))
+P
+    [ $1 = yes ] && S handover $T/hr $T/b.key $T/a.key.pub old-hello > /dev/null
+    S sign $T/hr $T/a.key > /dev/null
+    (cd $T/hr && rm -f $2 && zip -qr $2 .)
+}
+RD=https://github.com/example/hello/releases/download/v1.3.0/hello-1.3.0.zip
+rk() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("replaces_keys"))' $R/catalog/hello.json; }
+pkgr no $T/hr0.zip
+C add $T/hr0.zip --download $RD; check "add: replaces, no handover from the old mod's key" 0 $rc
+has "... says it's offered only where the old mod has this key" "no key hands old-hello over" "$out"
+check "... no replaces_keys" None "$(rk)"
+G checkout -q -- .
+pkgr yes $T/hr1.zip
+C add $T/hr1.zip --download $RD; check "add: replaces, handed over by the old mod's key" 0 $rc
+check "... replaces_keys names that key for old-hello" "{'old-hello': ['$UB']}" "$(rk)"
+C check; check "check: replaces_keys" 0 $rc
+cp $T/hr1.zip $T/dl/hello-1.3.0.zip
+F check --download --base main; check "check --download: the replaced id's handover checked" 0 $rc
+cp $T/hr0.zip $T/dl/hello-1.3.0.zip; J $R/catalog/hello.json "d['sha256']='$(sha256sum $T/hr0.zip | cut -d' ' -f1)'"
+F check --download --base main; check "check --download: replaces_keys but no such step in the zip refused" 1 $rc
+has "... says why" "\"replaces_keys\" names $UB for old-hello" "$out"
+J $R/catalog/hello.json "d['replaces_keys']={'other-mod': ['$UB']}"
+C check; check "check: replaces_keys for an id it doesn't replace refused" 1 $rc; has "... says why" '"replaces_keys" is {' "$out"
+G checkout -q -- .
+
 [ $fail = 0 ] && echo "catalog: all ok" || { echo "catalog: FAILED"; exit 1; }
