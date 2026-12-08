@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -485,7 +486,7 @@ final class Catalog {
     // ---- what's installed, and what the catalogue offers each
 
     static final class Inst {
-        String version;
+        String version, name, uuid;   // uuid: its author key (signature), null if it has none
         boolean enabled;
         Object requires, conflicts;
     }
@@ -501,9 +502,11 @@ final class Catalog {
                 Map<String, Object> j = Json.object(Engine.read(mj));
                 Inst i = new Inst();
                 i.version = String.valueOf(j.get("version"));
+                i.name = j.get("name") instanceof String ? (String) j.get("name") : null;
                 i.enabled = !new File(d, ".disabled").exists();
                 i.requires = j.get("requires");
                 i.conflicts = j.get("conflicts");
+                i.uuid = Packages.installedUuid(d);
                 m.put(d.getName(), i);
             } catch (Exception x) {
                 // a broken mod.json: the engine's other checks say so
@@ -652,6 +655,114 @@ final class Catalog {
         return out;
     }
 
+    /**
+     * The mods an entry replaces ("replaces": ids, or "id range", as in requires): a mod that took over
+     * another one's job under a new id (a key handover can't change an id). Installing it removes the
+     * installed mod it replaces in the same apply, its settings carried over where the new mod has the
+     * same key; the Updates list offers it to owners of the old one.
+     */
+    static List<Version.Dep> replaces(Map<String, Object> en) {
+        List<Version.Dep> out = new ArrayList<Version.Dep>();
+        for (Version.Dep d : deps(en == null ? null : en.get("replaces")))
+            if (d.id.matches(ID) && !d.id.equals(en.get("id")) && (d.range == null || Version.rangeError(d.range) == null)) out.add(d);
+        return out;
+    }
+
+    /**
+     * The installed mods en replaces, by id (in its range), and only those whose author agreed (review #543):
+     * signed with en's key, or with a key en's "replaces_keys" lists for that id (catalog.py records each key
+     * whose step in the new mod's key-handover.json names the old id; the install checks the step itself,
+     * replaceRefused()). Another author's mod can still be installed, just not in place of this one.
+     */
+    static List<String> replacing(Map<String, Object> en, Map<String, Inst> inst) {
+        List<String> out = new ArrayList<String>();
+        for (Version.Dep d : replaces(en)) {
+            Inst i = inst.get(d.id);
+            if (i != null && sat(i.version, d.range) && !out.contains(d.id) && replaceKeyed(en, d.id, i.uuid)) out.add(d.id);
+        }
+        return out;
+    }
+
+    /** the installed old mod's key is en's, or one en's "replaces_keys" names for it (a hint: the catalogue isn't signed) */
+    @SuppressWarnings("unchecked")
+    static boolean replaceKeyed(Map<String, Object> en, String old, String oldUuid) {
+        if (oldUuid == null) return false;
+        if (oldUuid.equalsIgnoreCase(String.valueOf(en.get("uuid")))) return true;
+        Object rk = en.get("replaces_keys");
+        Object ks = rk instanceof Map ? ((Map<String, Object>) rk).get(old) : null;
+        if (ks instanceof List) for (Object k : (List<Object>) ks) if (oldUuid.equalsIgnoreCase(String.valueOf(k))) return true;
+        return false;
+    }
+
+    /**
+     * Before anything is installed: the downloaded mod (dir, signed with newUuid) may remove the installed old
+     * one only when the old one is signed with the same key, or the new mod's key-handover.json carries a step
+     * for the old id from the old mod's key, signed by it. null when it may, else why not.
+     */
+    static String replaceRefused(Engine e, File dir, String old, String newUuid) {
+        String have = Packages.installedUuid(new File(e.data, "mods/" + old));
+        if (have == null) return "the installed " + old + " has no author key";
+        if (have.equalsIgnoreCase(newUuid)) return null;
+        String why = Signing.handoverChain(dir, old, have, newUuid);
+        return why == null ? null : old + "'s author (key " + have + ") hasn't handed it over: " + why;
+    }
+
+    /** the catalogue entry that replaces the installed mod id (the first by id), or null */
+    static Map<String, Object> replacement(Map<String, Map<String, Object>> cat, Map<String, Inst> inst, String id) {
+        for (Map<String, Object> en : cat.values()) {
+            if (inst.containsKey(String.valueOf(en.get("id")))) continue;
+            if (replacing(en, inst).contains(id)) return en;
+        }
+        return null;
+    }
+
+    /**
+     * A replaced mod's settings carried to the mod replacing it: each value the owner set (settings/<from>.json)
+     * whose key the new mod has (its settings.json), with the same kind of value as its default, and that
+     * isn't set for the new mod already. Returns the keys carried.
+     */
+    @SuppressWarnings("unchecked")
+    static List<String> carrySettings(Engine e, String from, String to) throws IOException {
+        List<String> carried = new ArrayList<String>();
+        File old = new File(e.data, "settings/" + from + ".json"), mine = new File(e.data, "settings/" + to + ".json");
+        File schema = new File(e.data, "mods/" + to + "/settings.json");
+        if (!old.isFile() || !schema.isFile()) return carried;
+        Map<String, Object> was, have = new LinkedHashMap<String, Object>(), defaults = new LinkedHashMap<String, Object>();
+        Map<String, Set<String>> options = new HashMap<String, Set<String>>();   // a choice's values
+        try {
+            was = Json.object(Engine.read(old));
+            Object list = Json.object(Engine.read(schema)).get("settings");
+            if (list instanceof List)
+                for (Object o : (List<Object>) list)
+                    if (o instanceof Map && ((Map<String, Object>) o).get("key") != null) {
+                        Map<String, Object> st = (Map<String, Object>) o;
+                        String k = String.valueOf(st.get("key"));
+                        defaults.put(k, st.get("default"));
+                        if (st.get("options") instanceof List) {
+                            Set<String> vals = new HashSet<String>();
+                            for (Object op : (List<Object>) st.get("options"))
+                                if (op instanceof Map && ((Map<String, Object>) op).get("value") != null) vals.add(String.valueOf(((Map<String, Object>) op).get("value")));
+                            options.put(k, vals);
+                        }
+                    }
+            if (mine.isFile()) have = Json.object(Engine.read(mine));
+        } catch (Exception x) {
+            return carried;   // unreadable: the new mod starts from its defaults
+        }
+        for (Map.Entry<String, Object> x : was.entrySet()) {
+            String k = x.getKey();
+            Object v = x.getValue(), d = defaults.get(k);
+            if (!defaults.containsKey(k) || have.containsKey(k) || v == null) continue;
+            if (d != null && !(d instanceof Boolean ? v instanceof Boolean : d instanceof Number ? v instanceof Number
+                    : d instanceof String ? v instanceof String : d.getClass().isInstance(v))) continue;
+            if (options.containsKey(k) && !options.get(k).contains(String.valueOf(v))) continue;   // not one of the new mod's choices
+            have.put(k, v);
+            carried.add(k);
+        }
+        if (!carried.isEmpty()) writeWhole(mine, Json.write(have), false);
+        return carried;
+    }
+
     /** deps(), the unreadable ones (bad id or range) left out: for what's installed, which the engine's plan reports itself */
     static List<Version.Dep> readable(Object list) {
         List<Version.Dep> out = new ArrayList<Version.Dep>();
@@ -792,6 +903,32 @@ final class Catalog {
                 }
                 list.add(m);
             }
+            Map<String, Inst> inst = installed();
+            for (Map<String, Object> en : cat.values()) {   // a catalogue mod replacing one that's installed
+                String id = String.valueOf(en.get("id"));
+                if (inst.containsKey(id)) continue;
+                for (String old : replacing(en, inst)) {
+                    if (FROM_NONE.equals(choices().get(old))) continue;   // the owner turned its updates off (not merely no source)
+                    String unfit = unfit(en);
+                    if (unfit != null && !unfit.startsWith("car: ")) continue;
+                    Map<String, Object> m = new LinkedHashMap<String, Object>();
+                    m.put("id", id);
+                    m.put("name", en.get("name") == null ? id : en.get("name"));
+                    m.put("installed", inst.get(old).version);
+                    m.put("version", en.get("version"));
+                    Map<String, Object> r = new LinkedHashMap<String, Object>();
+                    r.put("id", old);
+                    r.put("name", inst.get(old).name != null ? inst.get(old).name : old);
+                    r.put("version", inst.get(old).version);
+                    m.put("replaces", r);
+                    if (en.get("description") != null) m.put("description", en.get("description"));
+                    List<Object> req = new ArrayList<Object>();
+                    for (Version.Dep d : deps(en.get("requires"))) req.add(d.toString());
+                    if (!req.isEmpty()) m.put("requires", req);
+                    list.add(m);
+                    break;   // one row per new mod
+                }
+            }
             List<Object> wd = new ArrayList<Object>();   // what's installed that a maintainer withdrew
             for (Map.Entry<String, Inst> i : installed().entrySet()) {
                 String why = withdrawn(i.getKey(), i.getValue().version);
@@ -897,6 +1034,8 @@ final class Catalog {
     static final class Fin {
         String version;
         boolean on, changed;
+        /** removed by the plan: another mod replaces it (its "replaces") */
+        String removedFor;
         List<Version.Dep> requires, conflicts;
     }
 
@@ -985,6 +1124,12 @@ final class Catalog {
             if (!wanted.contains(id)) wanted.add(id);
             Map<String, Object> en = cat.get(id);
             Inst i = inst.get(id);
+            if (en == null && i != null && replacement(cat, inst, id) != null) {
+                Map<String, Object> r = replacement(cat, inst, id);   // updating it means its replacement
+                notes.add(id + " is replaced by " + r.get("id") + " " + r.get("version") + ": installing it removes " + id);
+                if (fits(r, null)) take(r, null);
+                return;
+            }
             if (en == null) {
                 Releases.Mod m = i == null ? null : Releases.mod(e, id);
                 String src = m == null ? null : source(id, m, listed().keySet());
@@ -999,7 +1144,7 @@ final class Catalog {
                 else notes.add(id + " " + i.version + " is installed" + ("older".equals(st) ? " (newer than the catalogue's " + en.get("version") + ")" : ""));
                 return;
             }
-            if (update && i == null) {
+            if (update && i == null && replacing(en, inst).isEmpty()) {
                 problem(id + " isn't installed: install it from the catalogue");
                 return;
             }
@@ -1077,6 +1222,14 @@ final class Catalog {
             // an installed mod that's off stays off: only a mod that needs it (need()) or the owner's own
             // install of it (want()) turns it on, never an update
             add(new Step(id, i == null ? "install" : "update", String.valueOf(en.get("version")), i == null ? null : i.version, who, en));
+            for (String old : replacing(en, inst)) {   // after it: its settings go to the new mod first
+                Step p = planned(old);
+                if (p != null && !"remove".equals(p.action)) {
+                    problem(id + " replaces " + old + ", which this plan also " + ("enable".equals(p.action) ? "turns on" : "installs"));
+                    continue;
+                }
+                add(new Step(old, "remove", null, inst.get(old).version, id, null));
+            }
         }
 
         /**
@@ -1120,6 +1273,14 @@ final class Catalog {
             }
             for (Step s : steps) {
                 Fin old = fin.get(s.id);
+                if ("remove".equals(s.action)) {
+                    if (old != null) {
+                        old.on = false;
+                        old.changed = true;
+                        old.removedFor = s.because;
+                    }
+                    continue;
+                }
                 if ("enable".equals(s.action)) {
                     if (old != null) old.on = old.changed = true;
                     continue;
@@ -1147,6 +1308,7 @@ final class Catalog {
                     if (!a.changed && (b == null || !b.changed)) continue;
                     if (b != null && b.on && sat(b.version, d.range)) continue;
                     problem(who + " needs " + d + ", but " + (b == null ? d.id + " wouldn't be installed"
+                            : b.removedFor != null ? d.id + " would be removed (" + b.removedFor + " replaces it)"
                             : !b.on ? d.id + " would stay turned off" : d.id + " " + b.version + " would be " + (b.changed ? "the one installed" : "installed")));
                 }
                 for (Version.Dep c : a.conflicts) {
@@ -1177,9 +1339,11 @@ final class Catalog {
                 x.put("action", s.action);
                 x.put("version", s.version);
                 if (s.installed != null) x.put("installed", s.installed);
-                if (s.because != null) x.put("for", s.because);
+                if ("remove".equals(s.action)) x.put("replaced_by", s.because);
+                else if (s.because != null) x.put("for", s.because);
                 if (s.turnOn) x.put("turn_on", true);
                 if (s.entry != null) x.put("trusted", Packages.trustedAuthor(e, String.valueOf(s.entry.get("uuid"))) != null);
+                if (s.entry != null && !replacing(s.entry, inst).isEmpty()) x.put("replaces", replacing(s.entry, inst));
                 if (ov.car(s.id)) x.put("any_car", true);
                 st.add(x);
             }
@@ -1298,7 +1462,7 @@ final class Catalog {
             Map<String, Map<String, Object>> pkgs = new LinkedHashMap<String, Map<String, Object>>();
             boolean more = false;
             for (Step s : p.steps) {
-                if ("enable".equals(s.action)) continue;
+                if ("enable".equals(s.action) || "remove".equals(s.action)) continue;
                 if (http == null && (http = http(dl)) == null) return 1;
                 String bad = fetch(http, dl, s, pkgs);
                 if (bad != null) {
@@ -1328,6 +1492,15 @@ final class Catalog {
             }
             // every mod zip checked as its install will check it (signature, author key, HMG-API, car), before the first goes in
             for (Step s : p.steps) {
+                if ("remove".equals(s.action)) {   // its author agreed: the same key, or a handover step for its id
+                    Step by = p.planned(s.because);
+                    String why = by == null || by.dir == null ? "nothing replaces it" : replaceRefused(e, by.dir, s.id, String.valueOf(by.entry.get("uuid")));
+                    if (why != null) {
+                        e.out.add("refused " + s.because + ": it can't replace " + s.id + " (" + why + ") (nothing was installed)");
+                        return 3;
+                    }
+                    continue;
+                }
                 if ("enable".equals(s.action)) continue;
                 Packages.Verdict v = Packages.check(e, s.dir, String.valueOf(s.entry.get("uuid")), false, p.ov.car(s.id));
                 if (v.code != 0) {
@@ -1338,6 +1511,37 @@ final class Catalog {
             for (String n : p.notes) e.out.add(n);
             int done = 0;
             for (Step s : p.steps) {
+                if ("remove".equals(s.action)) {   // after the mod replacing it is in (the steps' order)
+                    List<String> carried = carrySettings(e, s.id, s.because);
+                    e.out.add("replacing " + s.id + " " + s.installed + " with " + s.because
+                            + (carried.isEmpty() ? "" : ": its settings carried over (" + join(carried, ", ") + ")"));
+                    int rc;
+                    try {
+                        rc = Packages.remove(e, s.id);
+                    } catch (Exception x) {
+                        e.out.add("can't remove " + s.id + ": " + x);
+                        rc = 1;
+                    }
+                    if (rc != 0) {
+                        // the new mod stays off, so an apply never runs both (the same hooks twice): turning it
+                        // on, or the next install, takes over once the old one is gone
+                        File mark = new File(e.data, "mods/" + s.because + "/.disabled");
+                        try {
+                            mark.createNewFile();
+                        } catch (IOException x) {
+                            // not turned off: said below
+                        }
+                        boolean newOff = mark.exists();
+                        e.out.add("stopped at removing " + s.id + ": the " + done + " before it are installed (not applied yet)"
+                                + (newOff ? ", " + s.because + " turned off" : "") + "; remove " + s.id + " yourself (engine remove " + s.id + "), then "
+                                + (newOff ? "turn " + s.because + " on" : "apply"));
+                        NemesisSync.run(e);
+                        writeUpdates();
+                        return rc;
+                    }
+                    done++;
+                    continue;
+                }
                 if ("enable".equals(s.action)) {
                     new File(e.data, "mods/" + s.id + "/.disabled").delete();
                     e.out.add("turned on " + s.id + " " + s.version + (s.because != null ? " (" + s.because + " needs it)" : ""));
@@ -1386,7 +1590,7 @@ final class Catalog {
     }
 
     static boolean needsDownload(Plan p) {
-        for (Step s : p.steps) if (!"enable".equals(s.action)) return true;
+        for (Step s : p.steps) if (!"enable".equals(s.action) && !"remove".equals(s.action)) return true;
         return false;
     }
 
@@ -1525,6 +1729,11 @@ final class Catalog {
                         Map<String, Object> m = (Map<String, Object>) o;
                         if (Boolean.TRUE.equals(m.get("staged"))) continue;
                         String id = String.valueOf(m.get("id"));
+                        if (m.get("replaces") != null) {   // a new mod in place of an installed one: the owner's to choose
+                            log.add("not staged: " + id + " replaces " + ((Map<String, Object>) m.get("replaces")).get("id")
+                                    + ": install it yourself (Updates in the Mods tab)");
+                            continue;
+                        }
                         int before = e.out.size();
                         String why = stage(id);
                         log.addAll(e.out.subList(before, e.out.size()));
@@ -1554,8 +1763,8 @@ final class Catalog {
         List<String> more = new ArrayList<String>();
         for (Step s : p.steps) {
             if (s.id.equals(id) && "update".equals(s.action) && !s.turnOn) continue;
-            more.add(("enable".equals(s.action) || s.turnOn ? "turning on " : "install".equals(s.action) ? "installing " : "updating ") + s.id
-                    + ("enable".equals(s.action) ? "" : " " + s.version));
+            more.add(("remove".equals(s.action) ? "removing " : "enable".equals(s.action) || s.turnOn ? "turning on " : "install".equals(s.action) ? "installing " : "updating ")
+                    + s.id + ("enable".equals(s.action) || "remove".equals(s.action) ? "" : " " + s.version));
         }
         if (p.steps.isEmpty()) return "nothing to update";
         if (!more.isEmpty()) return "it takes " + join(more, ", ") + " too: update it yourself (Updates in the Mods tab)";

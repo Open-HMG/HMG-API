@@ -75,4 +75,19 @@ hc "$T/f" "$U"; check "a step not signed by the key it leaves: refused" 1 $rc; h
 cp -r "$T/h" "$T/o"; sed 's/"id": "hello"/"id": "other"/' "$T/o/mod.json" > "$T/o/mod.json.new" && mv "$T/o/mod.json.new" "$T/o/mod.json"
 S sign "$T/o" "$T/newer.key" > /dev/null
 hc "$T/o" "$U"; check "another mod's handover: refused" 1 $rc; has "... says why" "is for hello, not other" "$out"
+# a mod taking over another under a new id (review #543): the old mod's key signs a step for the old id
+cp -r mods/examples/hello "$T/r"; rm -rf "$T/r/META-HMGAPI"
+set +e; out=$(S handover "$T/r" "$T/forger.key" "$T/new.key.pub" old-hello 2>&1); rc=$?; set -e
+check "a step for an id the mod doesn't replace: refused" 1 $rc; has "... says why" "doesn't list old-hello in \"replaces\"" "$out"
+python3 - "$T/r/mod.json" <<'P'
+import json, sys
+d = json.load(open(sys.argv[1])); d['replaces'] = ['old-hello <2.0.0']; json.dump(d, open(sys.argv[1], 'w'))
+P
+F=$(S uuid "$T/forger.key")
+has "a step for the mod it replaces" "key-handover old-hello: $F to $N (1 step)" "$(S handover "$T/r" "$T/forger.key" "$T/new.key.pub" old-hello)"
+has "... and one for itself from the same key" "key-handover hello: $F to $N (2 steps)" "$(S handover "$T/r" "$T/forger.key" "$T/new.key.pub")"
+S sign "$T/r" "$T/new.key" > /dev/null
+hc "$T/r" "$F" old-hello; check "handover-check for the replaced id" 0 $rc; has "... says so" "key $F to $N (for old-hello)" "$out"
+hc "$T/r" "$F"; check "... the mod's own step still checks" 0 $rc
+hc "$T/r" "$U" old-hello; check "... from a key with no step for it: refused" 1 $rc
 exit $fail

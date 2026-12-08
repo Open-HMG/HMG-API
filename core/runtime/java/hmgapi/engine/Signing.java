@@ -28,12 +28,14 @@ import java.util.Map;
  *   sign <mod folder> <key file>         writes META-HMGAPI/manifest.json and META-HMGAPI/signature
  *   sign-hmgapi <payload folder> <key>   the same for a HMG-API release (id "hmgapi", version from VERSION)
  *   verify <mod folder> [<expected uuid>] checks every file, the signature, and the UUID
- *   handover <mod folder> <old key file> <new key file or .pub>
+ *   handover <mod folder> <old key file> <new key file or .pub> [<replaced id>]
  *                                        adds a step to <mod folder>/key-handover.json: the old key
- *                                        says the mod's updates now come from the new key
- *   handover-check <mod folder> <installed uuid>
+ *                                        says the mod's updates now come from the new key. With a
+ *                                        replaced id (a mod the folder's "replaces"): the old key,
+ *                                        that mod's, says this mod may take over from it
+ *   handover-check <mod folder> <installed uuid> [<replaced id>]
  *                                        verify, and that key-handover.json leads from that key to
- *                                        the one the folder is signed with
+ *                                        the one the folder is signed with (for the replaced id's steps)
  *
  * A mod's UUID is derived from its author's public key (SHA-256 of the encoded
  * key, first 16 bytes, as a version-8 UUID), so only the key holder can sign a
@@ -77,11 +79,12 @@ public final class Signing {
             File d = new File(a[1]);
             System.out.println(signAs(d, new File(a[2]), "hmgapi", Engine.read(new File(d, "VERSION")).trim()));
         } else if (a.length >= 4 && "handover".equals(a[0])) {
-            System.out.println(handover(new File(a[1]), new File(a[2]), new File(a[3])));
+            System.out.println(handover(new File(a[1]), new File(a[2]), new File(a[3]), a.length > 4 ? a[4] : null));
         } else if (a.length >= 3 && "handover-check".equals(a[0])) {
             Result r = verify(new File(a[1]), null);
-            String why = !r.ok ? r.error : handoverChain(new File(a[1]), r.id, a[2], r.uuid);
-            System.out.println(why == null ? "ok: " + r.id + " " + r.version + " key " + a[2] + " to " + r.uuid : "FAILED: " + why);
+            String id = a.length > 3 ? a[3] : r.id;
+            String why = !r.ok ? r.error : handoverChain(new File(a[1]), id, a[2], r.uuid);
+            System.out.println(why == null ? "ok: " + r.id + " " + r.version + " key " + a[2] + " to " + r.uuid + (id.equals(r.id) ? "" : " (for " + id + ")") : "FAILED: " + why);
             System.exit(why == null ? 0 : 1);
         } else if (a.length >= 2 && "verify".equals(a[0])) {
             Result r = verify(new File(a[1]), a.length > 2 ? a[2] : null);
@@ -89,7 +92,7 @@ public final class Signing {
             System.exit(r.ok ? 0 : 1);
         } else {
             System.err.println("usage: keygen <key> | uuid <key|pub> | sign <mod dir> <key> | verify <mod dir> [uuid]"
-                    + " | handover <mod dir> <old key> <new key|pub> | handover-check <mod dir> <installed uuid>");
+                    + " | handover <mod dir> <old key> <new key|pub> [<replaced id>] | handover-check <mod dir> <installed uuid> [<replaced id>]");
             System.exit(2);
         }
     }
@@ -159,10 +162,20 @@ public final class Signing {
         return "HMG-API key handover\nid " + id + "\nfrom " + from + "\nto " + to + "\n";
     }
 
-    /** Adds a step from oldKey to newKey (a key file or its .pub) to mod's key-handover.json. */
+    /**
+     * Adds a step from oldKey to newKey (a key file or its .pub) to mod's key-handover.json: for the mod
+     * itself, or (replaced, not null) for a mod it replaces, whose key says it may take over.
+     */
     @SuppressWarnings("unchecked")
-    public static String handover(File mod, File oldKey, File newKey) throws Exception {
-        String id = String.valueOf(Json.object(Engine.read(new File(mod, "mod.json"))).get("id"));
+    public static String handover(File mod, File oldKey, File newKey, String replaced) throws Exception {
+        Map<String, Object> mj = Json.object(Engine.read(new File(mod, "mod.json")));
+        String id = String.valueOf(mj.get("id"));
+        if (replaced != null) {
+            boolean listed = false;
+            for (Version.Dep d : Catalog.deps(mj.get("replaces"))) listed |= d.id.equals(replaced);
+            if (!listed) throw new IOException(id + "'s mod.json doesn't list " + replaced + " in \"replaces\"");
+            id = replaced;
+        }
         PublicKey oldPub = publicOf(oldKey);
         String from = uuid(oldPub.getEncoded()), to = uuid(publicOf(newKey).getEncoded());
         if (from.equals(to)) throw new IOException("the old and new keys are the same key");
@@ -174,7 +187,8 @@ public final class Signing {
         Map<String, Object> doc = f.isFile() ? Json.object(Engine.read(f)) : new LinkedHashMap<String, Object>();
         List<Object> steps = doc.get("steps") instanceof List ? (List<Object>) doc.get("steps") : new ArrayList<Object>();
         for (Object o : steps) {
-            if (o instanceof Map && from.equals(((Map<String, Object>) o).get("from"))) throw new IOException(HANDOVER + " already hands " + from + " over");
+            if (o instanceof Map && from.equals(((Map<String, Object>) o).get("from")) && id.equals(((Map<String, Object>) o).get("id")))
+                throw new IOException(HANDOVER + " already hands " + from + " over for " + id);
         }
         Map<String, Object> step = new LinkedHashMap<String, Object>();
         step.put("id", id);
@@ -204,9 +218,10 @@ public final class Signing {
             List<Object> steps = st instanceof List ? (List<Object>) st : new ArrayList<Object>();
             String cur = from.toLowerCase();
             for (int hops = 0; hops < 16 && !cur.equalsIgnoreCase(to); hops++) {
-                Map<String, Object> next = null;
+                Map<String, Object> next = null;   // the step from cur for id; else any from cur (to say why not)
                 for (Object o : steps) {
-                    if (o instanceof Map && cur.equals(((Map<String, Object>) o).get("from"))) next = (Map<String, Object>) o;
+                    if (!(o instanceof Map) || !cur.equals(((Map<String, Object>) o).get("from"))) continue;
+                    if (next == null || !id.equals(next.get("id"))) next = (Map<String, Object>) o;
                 }
                 if (next == null) return HANDOVER + " has no step from key " + cur;
                 if (!id.equals(next.get("id"))) return HANDOVER + ": the step from " + cur + " is for " + next.get("id") + ", not " + id;
