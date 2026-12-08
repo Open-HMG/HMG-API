@@ -164,6 +164,17 @@ run $TS
 has "UNINSTALL on the stick: uninstalled" "HMG-API uninstalled, restarting" "$out"
 check "/system byte-identical to stock" "$BEFORE" "$(tree)"
 has "uninstall log on the stick" "HMG-API uninstalled" "$(cat $S/HMGAPI/install.log)"
+# out of P: the uninstall goes on (back to stock is never refused), the restart doesn't
+rm $S/HMGAPI/UNINSTALL
+run $TS
+check "stick install again: HMG-API is in" yes "$(installed)"
+printf '#!/bin/sh\n[ "$*" = "vehicle gear.park" ] && echo "gear.park 0"\n' > $T/gear0; chmod 755 $T/gear0
+: > $S/HMGAPI/UNINSTALL
+export HMGAPI_HMGAPID=$T/gear0; run $TS; unset HMGAPI_HMGAPID
+check "UNINSTALL, the car not in P: uninstalled all the same" "0|no" "$rc|$(installed)"
+has "... saying it isn't restarting" "the head unit isn't restarting: with the car in P, restart it to finish" "$out"
+has "... and the log warns" "warning: the car doesn't read as in P; going on, since the uninstall goes back to stock" "$(cat $S/HMGAPI/install.log)"
+check "... /system byte-identical to stock" "$BEFORE" "$(tree)"
 rm -r $R/data/hmgapi
 run $TS
 has "UNINSTALL with nothing installed: says so" "HMG-API isn't installed. Nothing was changed" "$out"
@@ -173,6 +184,7 @@ rm $S/HMGAPI/UNINSTALL
 cp $R/system/bin/app_process $R/../app_process.mine
 echo "another car" >> $R/system/bin/app_process
 OTHER=$(tree)
+rm -rf $S/HMGAPI-RESCUE   # an earlier install in this test left one; the check is that this run writes none
 run $TS
 has "unknown app_process: refused, asks for an issue" "isn't a known stock build, so nothing was changed. HMG-API only takes app_process builds it has checked, and this one isn't checked yet. Please open an issue at https://github.com/Open-HMG/HMG-API/issues/new/choose" "$(cat $S/HMGAPI/install.log)"
 has "... the toast says what happened and what to send" "HMG-API hasn't checked your car's software build yet, so nothing was changed. Please open an issue at github.com/Open-HMG/HMG-API with HMGAPI/install.log from this stick." "$out"
