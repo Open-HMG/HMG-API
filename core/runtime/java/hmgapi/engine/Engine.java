@@ -377,6 +377,7 @@ public final class Engine {
         if ("problem".equals(cmd)) return ProblemLog.run(this, args);
         if ("usb-scan".equals(cmd)) return UsbUpdates.scan(this);
         if ("publish-state".equals(cmd)) return LiveState.publish(this);
+        if ("sites".equals(cmd)) return SiteRecipes.run(this);
         if ("apps".equals(cmd)) return ModApps.sync(this);
         if ("probe".equals(cmd)) {   // a mod's install-time probe again (its answer is kept until then)
             if (args.length < 2 || !args[1].matches("[a-z0-9][a-z0-9-]*")) { out.add("usage: probe <mod id>"); return 2; }
@@ -439,7 +440,7 @@ public final class Engine {
             if (!map.runnable) out.add("hooks are off on this car (" + map.reason + "): mods apply without their hooks");
         }
         if (!restoreAll && !"plan".equals(cmd) && !"apply".equals(cmd)) {
-            out.add("usage: engine plan | apply [--trial] | keep | restore | status | recover | release-held | firmware-reset | install <zip|dir> | remove <id> | nemesis-sync | map | map-car [--local [--if-needed] | --write | --forget] | verify-map | report [--usb] | usb-scan | update-hmgapi <zip> | publish-state | apps");
+            out.add("usage: engine plan | apply [--trial] | keep | restore | status | recover | release-held | firmware-reset | install <zip|dir> | remove <id> | nemesis-sync | map | map-car [--local [--if-needed] | --write | --forget] | verify-map | report [--usb] | usb-scan | update-hmgapi <zip> | publish-state | apps | sites");
             return 2;
         }
         Plan p = plan(restoreAll, force);
@@ -517,6 +518,9 @@ public final class Engine {
                 if (need != null && !Version.meetsHmgapi(HMGAPI_VERSION, String.valueOf(need))) {
                     problems.add(m.id + " " + m.version + ": needs HMG-API " + need + " (this is " + HMGAPI_VERSION + ")");
                     continue;
+                }
+                if (need != null && Version.meetsHmgapiByModApi(HMGAPI_VERSION, String.valueOf(need))) {
+                    out.add("note     " + m.id + " " + m.version + " asks for HMG-API " + need + ": " + HMGAPI_VERSION + " keeps that mod API, so it runs");
                 }
             } catch (IllegalArgumentException e) {
                 problems.add(m.id + ": " + e.getMessage());
@@ -830,6 +834,10 @@ public final class Engine {
         }
         for (Version.Dep r : m.requires) {
             Mod dep = byId.get(r.id);
+            if (r.optional) {   // after it when it's there and in range; never a problem, not even a loop
+                if (dep != null && !path.contains(dep.id) && Version.satisfies(dep.version, r.range)) visit(dep, byId, seen, out, path);
+                continue;
+            }
             if (dep == null) problems.add(m.id + ": requires " + r + ", which isn't installed and enabled");
             else if (!Version.satisfies(dep.version, r.range)) {
                 problems.add(m.id + ": requires " + r + ", but " + dep.id + " " + dep.version + " is installed");
