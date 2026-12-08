@@ -114,6 +114,8 @@ public final class ProtectedTest {
                 + "egmp-aa-ev hooked X.shutdown in com.google.android.projection.sink directly, not through a hook point it declared in mod.json"), d == null ? null : d.line);
         check("protected points: the guide lines", Protected.point("framework.pgs_service.request_guide_lines") != null, null);
         check("... the service stub", Protected.point("framework.pgs_service_stub.as_interface") != null, null);
+        check("... the stub listed by its own id, so renaming the points keeps it (VysseCodes on #431)",
+                Protected.POINTS.containsKey("framework.pgs_service_stub") && Protected.point("framework.pgs_service_stub") != null, null);
         check("... the service's name", Protected.point("framework.car_services.pgs") != null, null);
         check("... not another car service", Protected.point("framework.car_services.power") == null, null);
     }

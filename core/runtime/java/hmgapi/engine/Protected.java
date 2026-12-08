@@ -89,6 +89,9 @@ public final class Protected {
     static {
         Map<String, String> p = new LinkedHashMap<String, String>();
         p.put("framework.pgs_service", "the parking guide lines and cameras (use the vehicle commands guide_lines and rear_camera)");
+        // the stub by name, not only through the "_" prefix rule: #524's renames (tools/rename-points.py
+        // rewrites exact quoted ids) make it framework.PgsServiceStub, which no prefix of PgsService covers
+        p.put("framework.pgs_service_stub", "the parking guide lines and cameras (use the vehicle commands guide_lines and rear_camera)");
         p.put("framework.car_services.pgs", "the parking guide lines and cameras (use the vehicle commands guide_lines and rear_camera)");
         p.put("framework.tmu", "the telematics unit (SOS, eCall)");
         POINTS = Collections.unmodifiableMap(p);
