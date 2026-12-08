@@ -122,6 +122,7 @@ payload() {
     # reads every build's full per-app files, as before
     python3 tools/maplib.py expand "$P/maps" || exit 1
     rm -f "$P/maps/coverage.json"   # tools/test-hooks.py's baseline, for the repo only
+    rm -f "$P/maps/cars.json"       # tools/carcounts.py's car folders, for the docs only
     # the catalogue itself: the on-car mapper (engine map-car) finds points by their shapes
     mkdir -p "$P/maps/catalogue" && cp core/hookpoints/*.json "$P/maps/catalogue/"
     python3 -c 'import glob,json; [print(p["id"]) for f in sorted(glob.glob("core/hookpoints/*.json")) for p in json.load(open(f))["points"]]' > "$P/maps/points.txt"
@@ -176,6 +177,7 @@ sdk() {
     # every build's full per-app files, as the unit reads them (tools/maplib.py)
     python3 tools/maplib.py expand "$S/maps" || exit 1
     rm -f "$S/maps/coverage.json"   # tools/test-hooks.py's baseline, for the repo only
+    rm -f "$S/maps/cars.json"       # tools/carcounts.py's car folders, for the docs only
     cp tools/sdk/README.txt LICENSE "$S/"
     cp core/hookpoints/*.json "$S/catalogue/"
     cp core/hookpoints-aliases.json "$S/aliases.json"

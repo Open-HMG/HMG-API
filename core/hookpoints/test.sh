@@ -12,6 +12,7 @@ python3 tools/maplib.py check || exit 1
 python3 tools/check-maps.py --rebuild || exit 1
 python3 tools/mkhookdoc.py --check || exit 1
 [ -n "$(python3 tools/cars.py ids)" ] || { echo "skip  coverage and the on-car mapper (no stock trees, docs/car-trees.md)"; exit 0; }
+python3 tools/carcounts.py --check || exit 1
 python3 tools/test-hooks.py || exit 1
 echo "ok    hook coverage on every car"
 python3 tools/probe-test.py || exit 1
