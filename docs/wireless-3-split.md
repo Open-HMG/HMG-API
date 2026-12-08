@@ -110,7 +110,7 @@ three repositories, and what owners are told. Rules are [releasing.md](releasing
       ```
 
       (the same commands as the two release runs' summaries).
-- [ ] Around publishing Wireless `3.0.0`: if the hourly bump job (#457, `catalog-bump.yml`)
+- [ ] Around publishing Wireless `3.0.0`: if the hourly bump job (#457, `catalog-update.yml`)
       is on `main` by then, it opens Wireless 3.0's bump PR on its own within the hour, and
       a pure version bump auto-merges, listing Wireless 3.0 before `projection-tbt`, which
       this PR exists to prevent. Turn that workflow off for the release (Actions → disable)
