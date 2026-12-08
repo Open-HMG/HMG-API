@@ -17,9 +17,9 @@ import java.util.Map;
  *
  *   none        no map for this car (make/model/region/firmware): hooks off
  *   mismatch    a map, but the car's framework isn't the one it was made from: hooks off
- *   mapped      points found from the car's stock files, not checked on a car yet:
- *               runs if hmgapi.json "testing_maps" is true, or after this car passed
- *               `engine verify-map` (state/map-check.json)
+ *   mapped      points found from the car's stock files, not checked on a car yet: runs
+ *               (its stock files match, or it would be mismatch), unless this car failed
+ *               `engine verify-map` on it (state/map-check.json); nothing overrides that
  *   probed      made on the car itself (engine map-car --write, from its own files): as mapped
  *   verified    checked on a real car: runs
  *
@@ -237,16 +237,20 @@ public final class CarMap {
                     m.local.clear();
                 }
             }
-            boolean testing = m.testing;
             if ("verified".equals(m.status)) {
                 m.runnable = true;
-            } else if (("mapped".equals(m.status) || "probed".equals(m.status)) && (m.checkedHere || testing)) {
-                m.runnable = true;
+            } else if ("mapped".equals(m.status) || "probed".equals(m.status)) {
+                // the owner's call (2026-11-30): a map whose stock files match runs without a
+                // check; only a failed check here stops it, and nothing overrides that (2026-12-01):
+                // a failed check is evidence the map is wrong for this car, and a wrong hook in
+                // system_server crash-loops Android until the boot guard turns hooks off.
+                boolean failed = !m.checkedHere && checkFailedHere(root, m);
+                m.runnable = !failed;
                 m.reason = m.checkedHere ? "map checked on this car (not yet marked verified)"
-                        : "map not checked on a car yet; running because hmgapi.json testing_maps is on";
+                        : failed ? "the map for " + m.car + " failed `hmgapid engine verify-map` on this car (state/map-check.json)"
+                        : "map not checked on a car yet (its stock files match this car)";
             } else {
-                m.reason = "the map for " + m.car + " isn't checked on a car yet: run `hmgapid engine verify-map`"
-                        + " (or set hmgapi.json testing_maps to try it)";
+                m.reason = "the map for " + m.car + " has status " + m.status + ": hooks off";
             }
         } catch (Exception e) {
             m.status = "none";
@@ -374,6 +378,19 @@ public final class CarMap {
             m.points.remove(e.getKey());
             m.missing.put(e.getKey(), why);
             it.remove();
+        }
+    }
+
+    /** this map, as it is now, failed `engine verify-map` on this unit */
+    static boolean checkFailedHere(String root, CarMap m) {
+        try {
+            File f = new File(root + "/data/hmgapi/state/map-check.json");
+            if (!f.isFile()) return false;
+            Map<String, Object> c = Json.object(Engine.read(f));
+            return Boolean.FALSE.equals(c.get("ok")) && m.folder.equals(c.get("folder"))
+                    && String.valueOf(m.carJson.get("files")).equals(String.valueOf(c.get("files")));
+        } catch (Exception e) {
+            return false;
         }
     }
 

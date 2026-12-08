@@ -173,6 +173,30 @@ public final class MapProbeMethodTest {
             throw new AssertionError("name set: qb, which holds the string, not taken: " + byName);
         checks++;
 
+        // two stubs with the same code that only the call site tells apart (rightscreen.TestGate.on):
+        // the name set's name is taken only while the site still picks it here. A firmware update
+        // can change just the caller and keep the name set and the code (isaacwisdom on #524)
+        Dex.Cls st = new Dex.Cls();
+        st.name = "sample.s";
+        Dex.Member sa = method("sa", 0x1111L), sb = method("sb", 0x1111L);
+        sb.isVirtual = true;   // what the pattern calls (invoke-virtual)
+        st.methods.add(sa);
+        st.methods.add(sb);
+        Map<String, Dex.Cls> cls3 = new java.util.HashMap<String, Dex.Cls>(classes);
+        cls3.put(st.name, st);
+        p.found.put("test.stub", st.name);
+        Map<String, Object> vp = Json.object("{\"id\":\"test.stub.on\",\"kind\":\"method\",\"of\":\"test.stub\","
+                + "\"find\":{\"pattern\":\"gate\",\"group\":\"m\",\"params\":[],\"ret\":\"boolean\",\"static\":true,\"site\":{\"virtual\":true}}}");
+        Map<String, Object> ve = Json.object("{\"method\":\"sa\",\"params\":[],\"ret\":\"boolean\",\"static\":true,\"sig\":\"" + gate + "\"}");
+        p.nameSetSigs.put("test.stub.on", new java.util.HashSet<String>(Arrays.asList(gate)));
+        if (p.fromNameSet(cls3, vp, ve) != null) throw new AssertionError("name set: took sa, which the call site no longer picks");
+        checks++;
+        ve.put("method", "sb");
+        Object bySiteName = p.fromNameSet(cls3, vp, ve);
+        if (!(bySiteName instanceof Map) || !"sb".equals(((Map<String, Object>) bySiteName).get("method")))
+            throw new AssertionError("name set: sb, which the call site picks, not taken: " + bySiteName);
+        checks++;
+
         // a class found by its shape: taken by name set only while that shape holds here
         Dex.Cls home = new Dex.Cls();
         home.name = "sample.h";

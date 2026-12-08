@@ -195,5 +195,18 @@
     "params": [],
     "ret": "void",
     "static": false
+  },
+  "androidauto.BtcmManager": {
+    "class": "com.broadcom.bt.hfdevice.hfbtcm.HfDeviceBTCMManager"
+  },
+  "androidauto.BtcmManager.connectivityStatus": {
+    "method": "IbtcmSetupConnectivityConnectionStatus",
+    "params": [
+      "int",
+      "boolean",
+      "int"
+    ],
+    "ret": "void",
+    "static": false
   }
 }

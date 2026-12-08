@@ -380,6 +380,8 @@ point's id doesn't follow them, so a word choice the rules can't make goes in it
 | `framework.wifi_configuration.is_24ghz_band` | `framework.WifiConfiguration.is24GhzBand` |  |
 | `framework.window_manager_service` | `framework.WindowManagerService` |  |
 | `framework.window_manager_service.intercept_key` | `framework.WindowManagerService.interceptKey` |  |
+| `gpm.btcm` | `androidauto.BtcmManager` | yes |
+| `gpm.btcm.connectivity_status` | `androidauto.BtcmManager.connectivityStatus` | yes |
 | `gpm.cluster_type` | `androidauto.ClusterType` |  |
 | `gpm.cluster_type.enum` | `androidauto.ClusterType.turnData` | yes |
 | `gpm.cluster_type.image` | `androidauto.ClusterType.pictures` | yes |

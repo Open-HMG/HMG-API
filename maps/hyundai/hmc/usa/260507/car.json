@@ -70,7 +70,8 @@
     "androidauto": {
       "package": "com.google.android.projection.sink",
       "files": [
-        "/system/app/HKMC_GPM.odex"
+        "/system/app/HKMC_GPM.odex",
+        "/system/framework/com.broadcom.bt.jar"
       ]
     },
     "bluetoothsettings": {
@@ -142,7 +143,7 @@
     }
   },
   "namesets": {
-    "androidauto": "45d35f243cf3",
+    "androidauto": "84a6c591f199",
     "bluetoothsettings": "d8536b85b64d",
     "buttonsettings": "55d5c24fbcbe",
     "carplay": "26b0a0684628",
