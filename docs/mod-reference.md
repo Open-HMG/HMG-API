@@ -121,6 +121,28 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
   off to use it instead. A mod turned on while apps run (`"live"`) doesn't load next to one
   it conflicts with that those apps loaded, even one turned off since; the next restart
   settles it by the order.
+- **Optional** (`requires` object form, `"optional": true`): a mod yours does more with,
+  but runs without:
+  `{"id": "wireless-carplay-aa", "version": ">=2.2", "optional": true, "adds": "battery preconditioning on the way to a charger"}`.
+  When it's there, on and in range, yours loads after it and may use its API as for a
+  plain `requires`. When it isn't (or it's out of range, or not loaded), yours loads
+  anyway; `engine plan` says `optional <id> runs without <other> (adds: …): <why>`, and
+  the HMG-API app lists it on your mod's page as "Works with <name> (on | off | not
+  installed): <adds>". It never turns your mod off or stops an apply. HMG-API
+  before 2.0 reads it as a plain `requires` (and turns your mod off without it): set your
+  `"hmgapi"` floor to the first 2.0 release if your mod must run without it.
+- **Is another mod on?** In hook code, `mod.modOn("<id>")` (`ModContext`): installed,
+  turned on and loaded in this process. It follows the owner's switches while apps run,
+  so ask when you need it rather than once. In `zygoteInit` only the mods loaded before
+  yours count (those you require, optional ones too): ask from `appLoaded` on for any
+  other. Use it with an optional requirement to do the extra part only when it's there.
+  Two limits. It follows the owner's switches only in apps that load mods' hooks; in other
+  processes it says whether the mod loaded there at start. And an optional mod loaded live
+  after yours (turned on while apps run) reads as on, but its API isn't visible to your code
+  until the next restart. Keep code that names an optional mod's API types in a class of its
+  own, reached only after `modOn` says true, and expect that API only from optional mods
+  loaded before yours: Dalvik checks a class's references when it loads it, so a class that
+  names types it can't find can fail as a whole.
 - These hold for every mod, with or without `patches.json`. A mod HMG-API's engine
   applies (`patches.json`, `feature_flags`, `probe`, `wifi`) that is missing a
   requirement or conflicts with another such mod also stops the apply until it's settled.
@@ -268,6 +290,7 @@ A car without a button ignores bindings to it. The key names are the car's own
   "aa_density": 200,
   "aa_sensors": {"remove": ["speed"], "add": [23]},
   "aa_fuel_types": [10], "aa_ev_connectors": [4, 1],
+  "aa_raw": true,
   "events": true
 }
 ```
@@ -278,9 +301,13 @@ A car without a button ignores bindings to it. The key names are the car's own
   (`overrides.projection {"aa_density": "<mod>"}`).
 - `aa_sensors`: `remove: ["speed"]` doesn't offer the phone the speed sensor (no
   tap/scroll limit while moving; for every mod, the plan says so); `add` offers more
-  sensor types (23: EV data). Library changes a new type needs stay the mod's own
-  native patches (`hooks.native`).
+  sensor types (1-64). The stock library reads types up to 21. A type above 21 (23: EV
+  energy model) needs your own recipe for Android Auto's library (below), and is
+  offered only where it is in place.
 - `aa_fuel_types`, `aa_ev_connectors`: instead of GPM's "unknown".
+- `aa_raw`: your hook code sends raw sensor batches (`ProjectionHooks.sendRaw`,
+  below). Needs your own recipe for Android Auto's library. The plan and the HMG-API
+  app show it.
 - `events`: your apps hear `hmgapi.intent.action.PROJECTION` with `event`
   `aa_connected`, `aa_disconnected`, `aa_navigation_focus` (value: who navigates),
   `aa_guidance` (1 active, 2 inactive, 3 rerouting) and `aa_navigation_message`
@@ -289,6 +316,129 @@ A car without a button ignores bindings to it. The key names are the car's own
   library patch (the Wireless CarPlay/AA mod): require it to get them.
 
 Settings apply through hooks when GPM starts, and every mod's asks are combined.
+
+## Native patches
+
+A mod patches a native library in an app's memory, never its file:
+
+```json
+"hooks": {
+  "native": {"libautoreceiver_infobank.so": ["recipes/ev-sensor-48ee793a.recipe"]},
+  "native_sites": {"libautoreceiver_infobank.so": ["recipes/ev-sensor.sites"]}
+}
+```
+
+and calls `mod.nativePatch(app, "libautoreceiver_infobank.so")` in `appLoaded`. The
+recipes are the mod's: HMG-API ships the mechanism, never a patch.
+
+- **`native`**: fixed recipes (`tools/mkrecipe.py`, `tools/mkmemrecipe.py`), one per build
+  of the library. The first whose stock bytes are in memory is applied.
+- **`native_sites`** (HMG-API 2.0 and later): relocatable recipes, tried after every fixed
+  one. Their offsets are found on the unit by what the code looks like. One recipe then
+  works on every build whose code around the patch is the same, without a new release of the
+  mod. Older HMG-API versions ignore the key, so keep a fixed recipe for them in `native`,
+  or set the mod's `"hmgapi"` floor.
+
+A relocatable recipe is a fixed one with sites (`hmgapi.engine.SiteFind`):
+
+```
+site v0 36 <md5> in AirPlayReceiverSessionStart   # a window found by its md5, in that function
+verify v0 36                                      # its md5s are taken from the library
+jump v0+0x10                                      # the beq.w there made a b.w, same target
+```
+
+- `site <name> <len> <md5> [mask <hex>] [in <function> | at sym:<function>+<off>]`: a
+  window of the library found where exactly one window has that md5. A `mask` bit 0 is a
+  wildcard byte (counted as 0). `in` searches only an exported function, `at` only that
+  place (a symbol plus an offset, still checked by its md5). It compares 16 bytes at least.
+- `verify <ref> <len>`, `patch <ref> <hex>`, `branch`, `rel32`, `segment`: as in a fixed
+  recipe, with `<ref>` a `<site>+<off>` or `sym:<function>+<off>`.
+- `jump <ref>` (a conditional `b<c>.w` made a `b.w`, same target), `bw <ref> <target>` and
+  `bl <ref> <target>`: branches whose bytes are computed for each build.
+- `built-for <md5>`: a plain offset is allowed only on that build.
+
+Nothing is written unless all of this holds:
+- every site matches exactly once;
+- a plain patch writes no wildcard byte;
+- a plain patch has no instruction whose target leaves its site (a branch, a literal load:
+  those are `jump`/`bw`/`bl`, or the recipe is pinned with `built-for`);
+- no site is in an exported function whose symbol says ARM code: the checks read Thumb-2,
+  as these libraries are. Code no exported symbol covers is taken as Thumb, so a site
+  outside every function must be in Thumb code;
+- the bytes the resolver saw are the bytes in memory (`MemRecipe`'s verify, as for every recipe).
+
+The engine finds the sites when a mod is installed, applied or turned on, and at every
+start for a library that changed. It keeps the result by the recipe's and the library's md5
+in `/data/hmgapi/public/sites/`. Sites with `in` or `at` are found right away; a whole-library
+search runs in the background (`engine sites`), so an install or a switch never waits on it,
+and its result is used from the apps' next start. A slow search never runs in the app.
+When every site has `in` or `at`, an app that has no result yet finds the sites itself (it's
+quick). Otherwise the patch waits for the engine, at the next start.
+
+Making one: `tools/sitefind.py relocate <recipe> --lib <the stock library it was made from>`
+turns a fixed recipe into a relocatable one. It:
+- makes each site unique, inside its function where it can;
+- writes branches as `jump`/`bw`/`bl`;
+- names call targets by symbol or by a site of their own;
+- pins (`built-for`) whatever still depends on where it is.
+
+`tools/sitefind.py make <lib> <off> <len> --also <other builds>` makes a site with
+wildcards where builds differ. `java -cp <sdk>/lib/hmgapi-engine.jar:<sdk>/test/hmgapi-engine-test.jar
+hmgapi.engine.SiteFindTest --same <relocatable> <stock lib> <fixed recipe>` checks it comes
+out as the fixed recipe on its own build. `--fuzz <n> <lib>...` checks random sites in your
+libraries are found only where they are.
+
+Added code written into a library's free space (a code cave) uses PC-relative calls and
+can't move; put such code in a `segment` (`tools/mkmemrecipe.py`), with calls into the library
+as `rel32 … sym:<function>`.
+**Your own recipe for Android Auto's library.** HMG-API ships no native patch: they stay
+in the mods. A type above 21 and raw sends need changes to
+`libautoreceiver_infobank.so` that only your mod's recipes make: `hooks.native`, one per
+build of the library, or `hooks.native_sites`, which find their own sites (#230); either
+counts:
+
+```json
+"hooks": {"native": {"libautoreceiver_infobank.so": ["recipes/ev-sensor-48ee793a.recipe", "recipes/ev-sensor-dbfe7bd2.recipe"]}}
+```
+
+Call `mod.nativePatch(app, "libautoreceiver_infobank.so")` in `appLoaded` for GPM.
+egmp-aa-ev's `ev-sensor-<build>.recipe` files are the example: they let the library read
+sensor types up to 26, answer SUCCESS to the phone for a registered type above 21, and
+turn `SensorSource.nativeReportDiagnosticsData` into a send of the whole message.
+HMG-API checks only that one of your recipes for the library is in place, not what it
+changes: without the `reportDiagnosticsData` change, `sendRaw` hands your bytes to the
+library as a diagnostics report. Without
+`hooks.native` or `hooks.native_sites` recipes for that library, `aa_raw` and types above 21 are left out, and
+the plan says why. On a build none of your recipes fits, nothing is patched:
+your types above 21 aren't offered, `rawReady(mod)` stays false, and the log says
+`native patch libautoreceiver_infobank.so not applied`.
+
+Two mods' recipes on the same bytes don't both go on: the one asked for first applies,
+and the other's log says `not applied; <recipe>: conflict with <mod>'s <recipe>`. For
+that other mod, `nativePatched` and `rawReady` stay false, and its types above 21 aren't
+offered, even though the library is patched. Mods that patch the same sites should say
+so in `"conflicts"`.
+
+**From hook code** (GPM's process, `hmgapi.hook.ProjectionHooks`):
+
+- `rawReady(mod)`: true while your mod is on and declares `aa_raw`, one of your recipes
+  for `libautoreceiver_infobank.so` is in place, an Android Auto session is up, and this
+  car's map has `gpm.sensor_source.report_diagnostics`.
+- `sendRaw(mod, byte[] message)`: one sensor batch, the whole message with its type
+  first (`80 03`, then the SensorBatch). True when handed to the library; false, and
+  nothing sent, when not ready (the first time for a reason other than the session, your
+  log says why). Other message types throw `IllegalArgumentException`. Safe from any
+  thread: a send never overlaps the session's end. A session starts when
+  `gpm.sensor_source.init` returns true: `rawReady(mod)` is already true in your own
+  after hook on it. It can end at any moment, so check the result of each send.
+- `addNavigationListener(mod, listener)`: the navigation messages apps get as
+  `aa_navigation_message` (`onNavigationMessage(type, data)`: 0x8006 or 0x8007),
+  while your mod is on. Called on Android Auto's thread: return quickly. They come from
+  the Wireless CarPlay/AA mod's library patch: require it.
+- `mod.nativePatched(lib)` (`ModContext`): whether one of your own `hooks.native`
+  recipes for `lib` is in place in this process (applied, already there, or built into
+  that build of the library). False until the library is loaded, and false when another
+  mod's recipe on the same bytes went on first.
 
 ## Network
 
@@ -363,7 +513,7 @@ For internet, a mod asks for **home Wi-Fi**:
 "wifi": {"home": true}
 ```
 
-With the owner's switch on (HMG-API app, Settings > Home Wi-Fi; it turns the car's own Wi-Fi
+With the owner's switch on (HMG-API app, Settings > Wi-Fi; it turns the car's own Wi-Fi
 client feature on: one file, a restart), the head unit joins the owner's home network **while
 the car is off**: switched off for 30 s (its screen goes dark with it, and the stock apps end
 projection then), or `parked` (car events), whichever comes first. Then the hotspot wireless
@@ -405,6 +555,16 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
 - **Feature flags:** `"feature_flags": ["com.hkmc.software.connectivity.carplay_wireless"]`.
   HMG-API writes the same permissions file for every mod that asks and comments out
   its `featurexml.cfg` line; it stays while any mod wants it.
+- **Base state (HMG-API's own, no mod needed):** on every unit with Wi-Fi (the Broadcom
+  driver, its firmware and `hostapd` in `/system`), HMG-API itself turns on the Wi-Fi
+  hotspot feature and the Wi-Fi client feature below, the same changes a mod would ask for.
+  So a mod no longer needs `"wifi": {"hotspot": true}` or `{"client": true}` just to have
+  Wi-Fi, and `"features": ["hmgapi.wifi"]` in `"system"` is met on a unit where the chip
+  hasn't been seen yet. Asking anyway is fine (shared, nothing changes), and keeps the mod
+  working for an owner who has turned the base state off (HMG-API app, Settings > Wi-Fi, or
+  `hmgapi.json` `"base": false`).
+  The wireless CarPlay and Android Auto features are not part of it: those stay with the
+  mod (`feature_flags`).
 - **Wi-Fi client:** `"wifi": {"client": true}` (the `android.hardware.wifi` feature
   and `persist.wifi.state=3`, as Tilepad's toggle does); any number of mods can ask. The
   stock client and the hotspot don't run together (the stock Wi-Fi stack ignores the
@@ -415,7 +575,7 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   Korean units and some US trims ship without it, or delete it at boot from
   `featurexml.cfg`. Where the stock file is there, HMG-API only comments out its
   `featurexml.cfg` line; where it isn't, HMG-API's own file goes in. Shared by every mod
-  that asks, and back to stock when none does. Both asks can go together.
+  that asks (and the base state), and back to stock when nothing does. Both asks can go together.
   A mod that asks for the hotspot and lists `"features": ["hmgapi.wifi"]` in `"system"`
   also runs on a unit where the chip hasn't been seen yet but its driver, firmware and
   `com.hkmc.software.wifi.module` feature are there (`hmgapi.wifi.unpowered`): the mod
@@ -561,9 +721,10 @@ yours again.
 
 A mod in its own repository builds with the HMG-API mod SDK, `hmgapi-mod-sdk-<version>.zip`
 on each HMG-API release from 1.1.0, its betas and release candidates included (or `./build.sh sdk` here, into `out/dist`). Put the
-mod in a folder named by its id (`my-mod/mod.json`), with `README.md`, `LICENSE` and
+mod in its own folder (`my-mod/mod.json`), with `README.md`, `LICENSE` and
 `.github/` at the repository root: everything in the mod folder but `build.sh`,
-`test.sh`, `src`, `tools` and `native` goes into the package.
+`test.sh`, `src`, `tools` and `native` goes into the package. The folder is usually
+named by the mod's id, but needn't be: the id is always `mod.json`'s `"id"`.
 
 Pin the SDK in `hmgapi-sdk.json` at the root, and call HMG-API's mod workflow from
 `.github/workflows/ci.yml` (`jobs: mod: uses: Open-HMG/HMG-API/.github/workflows/mod.yml@<same pin>`):
@@ -574,10 +735,52 @@ Pin the SDK in `hmgapi-sdk.json` at the root, and call HMG-API's mod workflow fr
 | a release (from 1.1.0-beta.1) | `{"version": "1.1.0", "sha256": "<the zip's, from SHA256SUMS>"}` | `@v1.1.0` |
 
 The workflow checks the mod's `"hmgapi"` floor (at or below the SDK; every
-`hooks.points` entry in that release's points), builds it, runs its `test.sh` and
-`tools/*/test.sh`, checks its scripts, and packages it with a throwaway key. Your
+`hooks.points` entry in that release's points), builds it (into `out/build/<id>`), runs its
+`test.sh` and `tools/*/test.sh` (with that build in `HMGAPI_MOD_BUILD`), checks its scripts,
+and packages that build with a throwaway key. Your
 release workflow signs with your own key. A new hook point is a HMG-API pull request
 first (`docs/mod-repos.md`, section 4).
+
+`build-mod.sh` builds `hooks.jar` from `src/` and the app from `app/`. Anything else the
+package needs (a service's jar, a native binary, files made from others) comes from the
+mod's own build step: an executable `build.sh` in the mod folder (`chmod +x`, and
+`git update-index --chmod=+x`; one that isn't executable is skipped, with a warning).
+`build-mod.sh` runs it last, as `sh <mod>/build.sh <out dir>` (SDKs after 1.1.0-rc.2; older
+ones run it only in `mkmodpkg.sh`, on the package's folder):
+
+- `<out dir>` is an absolute path, and already holds the mod's `*.json`, `hooks.jar` and
+  the APK, nothing else from the folder. Whatever the script writes there goes into the
+  package, over the folder's own file at the same path: a `hooks.jar` built its own way,
+  a script edited at build time. It can't take one of the folder's files out.
+- It runs from the directory `build-mod.sh` was run in (the repository root in the
+  workflow), so it finds its own folder with `$(dirname "$0")`.
+- It gets `HMGAPI_SDK`, `HMGAPI_CP` (HMG-API's runtime, compile only), `HMGAPI_CLIENT`
+  (`hmgapi-client.jar`, for a service or app to bundle), `HMGAPI_MOD_CP`, `ANDROID_JAR`,
+  `D8` and `BT` (the build-tools folder).
+- Its sources stay out of the package: in `tools/` or outside the mod folder. Not in
+  `src/` if `build.sh` builds `hooks.jar` itself: `build-mod.sh` compiles `src/` alone
+  first, with nothing but HMG-API and `stubs/` on the class path.
+
+`mkmodpkg.sh` packages the mod folder with the build on top: from `HMGAPI_MOD_BUILD`
+(as the workflow does, so the package is what the tests saw), or it runs `build-mod.sh`
+itself.
+
+A `build.sh` written for older SDKs: their `mkmodpkg.sh` ran it on the package's folder, a
+copy of the whole mod folder (`scripts/` and all), and `build-mod.sh` didn't run it. Now it
+gets `build-mod.sh`'s out dir, which has no copy of the folder's other files. One that only
+adds files (hmgapi-adbd's `files/hmgapi-adbd`) works as it is. One that changed a file of
+the folder in place (a script, an asset) now finds nothing there to change: have it read
+the folder's file and write the changed one to the same path in `<out dir>` instead, for
+example `mkdir -p "$1/scripts" && sed 's/x/y/' "$(dirname "$0")/scripts/a.sh" > "$1/scripts/a.sh"`. For example, a service jar with `hmgapi-client.jar` inside, from `tools/relay/src`:
+
+```
+#!/bin/sh
+set -e
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+(cd "$W" && jar xf "$HMGAPI_CLIENT" hmgapi)
+javac --release 8 -cp "$ANDROID_JAR:$HMGAPI_CLIENT" -d "$W" $(find "$(dirname "$0")/tools/relay/src" -name '*.java')
+"$D8" --release --min-api 19 --lib "$ANDROID_JAR" --output "$1/relay.jar" $(find "$W" -name '*.class')
+```
 
 A mod whose `build.sh` compiles native code can ask for an Android NDK with
 `with: ndk: "<version>"`, as `sdkmanager` names it (hmgapi-adbd: `21.4.7075529`, r21e).
@@ -612,13 +815,14 @@ the folders to your `test.sh` in `HMGAPI_MOD_DEPS`, for `plan_test` (below).
 pushes the file and reads it on the unit: JSON written through a shell command line loses
 its quotes. Each takes `--dry-run`, which prints the adb commands and runs none.
 
-The same steps by hand, which is what `hmgapi-mod` runs:
+The same steps by hand, which is what `hmgapi-mod` runs (`my-mod` is the folder, `<id>` its
+`mod.json` id):
 
 ```
-$HMGAPI_SDK/bin/build-mod.sh my-mod out/build/my-mod
-HMGAPI_SDK=$HMGAPI_SDK HMGAPI_MOD_BUILD=out/build/my-mod sh my-mod/test.sh
+$HMGAPI_SDK/bin/build-mod.sh my-mod out/build/<id>
+HMGAPI_SDK=$HMGAPI_SDK HMGAPI_MOD_BUILD=$PWD/out/build/<id> sh my-mod/test.sh
 $HMGAPI_SDK/bin/check-scripts.sh my-mod
-$HMGAPI_SDK/bin/mkmodpkg.sh my-mod <your key>
+HMGAPI_MOD_BUILD=$PWD/out/build/<id> $HMGAPI_SDK/bin/mkmodpkg.sh my-mod <your key>
 ```
 
 A `test.sh` sources `$HMGAPI_SDK/test/lib.sh` for `check`, `has`, `eng` (the engine on
