@@ -216,6 +216,7 @@
     "iap2.service.native_lock": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
     "iap2.service.on_bind": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
     "iap2.service.on_destroy": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
+    "launcher.menu_list.new": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
     "panel.test_gate.on": "not confirmed: this map's name (py) was borrowed from the US maps; on this build the borrowed split_item.type didn't fit either, as on the Korean 260902 builds read from stock files, where py is another method (the switch is pB there); a Car Report from HMG-API with code signatures maps it",
     "themesettings.split_item.type": "0 methods match in com.android.themesettings.splitscreensettings.SplitScreenItem"
   },
