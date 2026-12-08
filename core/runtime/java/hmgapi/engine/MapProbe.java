@@ -271,14 +271,22 @@ public final class MapProbe {
      * checked against this car's classes (it must be there, exactly). A smali-only method (one
      * with a code signature) must also have the code one of those builds has: same names don't
      * prove the same method, as an obfuscated build can give two methods' code each other's
-     * names. null: not usable here, probe it as before.
+     * names. And the entry must still pass the catalogue's own checks for the point (its "find":
+     * the strings a method or class must hold, its shape): a firmware update can move code between
+     * methods of the same shape while the tables the name set is hashed from stay the same, and a
+     * method found by its strings has no code signature to catch that. null: not usable here,
+     * probe it as before.
      */
     @SuppressWarnings("unchecked")
     Object fromNameSet(Map<String, Dex.Cls> classes, Map<String, Object> pt, Map<String, Object> e) throws Miss {
         String id = String.valueOf(pt.get("id")), kind = String.valueOf(pt.get("kind"));
+        Map<String, Object> f = pt.get("find") instanceof Map ? (Map<String, Object>) pt.get("find") : new LinkedHashMap<String, Object>();
+        boolean smali = f.containsKey("pattern") || f.containsKey("code");
         if ("class".equals(kind)) {
             Object name = e.get("class");
-            return name != null && classes.containsKey(String.valueOf(name)) ? String.valueOf(name) : null;
+            Dex.Cls k = name == null ? null : classes.get(String.valueOf(name));
+            if (k == null || (!smali && !classMatches(k, f))) return null;   // a class found by its shape: still that shape here
+            return k.name;
         }
         Object owner = found.get(String.valueOf(pt.get("of")));
         if (!(owner instanceof String)) throw new Miss("its class " + pt.get("of") + " isn't mapped", true);
@@ -286,7 +294,7 @@ public final class MapProbe {
         if (c == null) return null;
         Map<String, Object> out = new LinkedHashMap<String, Object>(e);
         if (e.containsKey("field")) {
-            for (Dex.Member m : c.fields) if (m.name.equals(e.get("field")) && m.type.equals(e.get("type")) && sameStatic(e, m)) return out;
+            for (Dex.Member m : c.fields) if (m.name.equals(e.get("field")) && m.type.equals(e.get("type")) && sameStatic(e, m) && fieldOk(m, f)) return out;
             return null;
         }
         if (e.containsKey("ctor")) {
@@ -296,6 +304,7 @@ public final class MapProbe {
         if (e.containsKey("method")) {
             for (Dex.Member m : c.methods) {
                 if (!m.name.equals(e.get("method")) || !m.params.equals(e.get("params")) || !m.ret.equals(e.get("ret")) || !sameStatic(e, m)) continue;
+                if (!methodOk(m, f)) return null;   // the catalogue's strings or shape don't hold here: probe it
                 if (e.containsKey("sig")) {
                     String sig = Dex.sigHex(m.sig);
                     Set<String> known = nameSetSigs.get(id);
