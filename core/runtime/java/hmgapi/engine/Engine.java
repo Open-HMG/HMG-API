@@ -490,7 +490,7 @@ public final class Engine {
         try {
             apply(p, trial);
         } catch (Throwable x) {
-            Catalog.stagedBack(this, staged);
+            Catalog.stagedBack(this, stagedNow);   // what apply didn't already put back (it does, before the held apps start)
             throw x;
         }
         // a trial's staged updates stay on the record with it: `engine keep` keeps them, undoing the trial puts them back
@@ -2072,6 +2072,10 @@ public final class Engine {
                 journalFile.delete();
                 rm(prevDir);
                 out.add("rolled back: every file is as it was before this apply");
+                // the staged updates' code back too, before the finally starts the held apps again: a
+                // restarted app must never load a staged mod's code on the /system files before it
+                Catalog.stagedBack(this, stagedNow);
+                stagedNow = new ArrayList<String>();
             } else {
                 keepHeld = true;
                 out.add("NOT rolled back: " + left);
