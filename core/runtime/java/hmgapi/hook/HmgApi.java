@@ -158,7 +158,7 @@ final class HmgApi {
             } else if ("com.android.settings".equals(app.packageName)) {
                 if (Points.need("split-screen settings", "settings")) Panel.settings(app.classLoader);
             } else if ("com.google.android.projection.sink".equals(app.packageName)) {
-                if (Points.need("Android Auto projection", "gpm")) ProjectionHooks.gpm(app);
+                ProjectionHooks.gpm(app);   // needs only the points it hooks (ProjectionHooks.GPM_POINTS)
             } else if ("com.daudio.app.dipo".equals(app.packageName)) {
                 if (Points.need("CarPlay projection", "dipo")) ProjectionHooks.dipo(app);
             }
@@ -198,7 +198,9 @@ final class HmgApi {
     static final Uri ALL_MENU = Uri.parse("content://com.hkmc.system.app.homesetting.provider/all_menu");
 
     static volatile Context appContext;   // this process's context, for icons and labels
+    static volatile Context launcherContext;
     static volatile boolean savedSynced;
+    private static final Object SAVED_MENU_LOCK = new Object();
 
     static void launcher(ClassLoader cl) throws Exception {
         final ClassLoader loader = cl;
@@ -228,11 +230,17 @@ final class HmgApi {
                     savedSynced = true;
                     syncSavedMenu(ctx);
                 }
+                launcherContext = ctx;
             }
         };
         loadHook.priority = MethodHook.PRIORITY_CORE_AFTER;
         Points.hook(cl, "launcher.menu_list.load", loadHook);
         i("launcher: hooked menu list and entry resources");
+    }
+
+    static void onLiveModsChanged() {
+        Context ctx = launcherContext;
+        if (ctx != null) syncSavedMenu(ctx);
     }
 
     static void editor(ClassLoader cl) throws Exception {
@@ -303,45 +311,46 @@ final class HmgApi {
 
     /** Seeds new active entries into each profile's saved menu once and empties HMG-API items whose mod is gone. */
     static void syncSavedMenu(Context ctx) {
-        ContentResolver cr = ctx.getContentResolver();
-        Cursor cur = null;
-        try {
-            cur = cr.query(ALL_MENU, null, null, null, null);
-            if (cur == null) return;
-            List<Mods.LauncherEntry> all = Mods.launcherEntries();
-            List<SavedMenuSync.Spec> specs = new java.util.ArrayList<SavedMenuSync.Spec>(all.size());
-            for (int i = 0; i < all.size(); i++) {
-                Mods.LauncherEntry m = all.get(i);
-                boolean presentOnDisk = Mods.modInstalled(m.mod) && installed(ctx, m);
-                specs.add(new SavedMenuSync.Spec(m.packageName, m.className, ITEM_ID_BASE + i,
-                        Mods.modEnabled(m.mod), presentOnDisk));
-            }
-            Set<String> disabledClasses = Mods.disabledLauncherClasses();
-            java.io.File seededFile = new java.io.File(ctx.getFilesDir(), SavedMenuSync.SEEDED_FILE);
-            java.util.Map<String, Set<String>> seededByProfile = SavedMenuSync.readSeeded(seededFile);
-            boolean seededDirty = false;
-            int userCol = cur.getColumnIndex("userName"), itemsCol = cur.getColumnIndex("menu_items");
-            while (cur.moveToNext()) {
-                String user = cur.getString(userCol);
-                String json = cur.getString(itemsCol);
-                if (user == null || json == null) continue;
-                Set<String> seeded = seededByProfile.get(user);
-                if (seeded == null) seededByProfile.put(user, seeded = new java.util.LinkedHashSet<String>());
-                SavedMenuSync.ProfileResult r = SavedMenuSync.syncProfile(user, json, specs, disabledClasses, seeded);
-                for (String line : r.logs) i(line);
-                if (r.seededChanged) seededDirty = true;
-                if (r.updatedMenuJson != null) {
-                    ContentValues v = new ContentValues();
-                    v.put("menu_items", r.updatedMenuJson);
-                    cr.update(ALL_MENU, v, "userName=?", new String[] { user });
+        synchronized (SAVED_MENU_LOCK) {
+            ContentResolver cr = ctx.getContentResolver();
+            Cursor cur = null;
+            try {
+                cur = cr.query(ALL_MENU, null, null, null, null);
+                if (cur == null) return;
+                List<Mods.LauncherEntry> all = Mods.launcherEntries();
+                List<SavedMenuSync.Spec> specs = new java.util.ArrayList<SavedMenuSync.Spec>(all.size());
+                for (int i = 0; i < all.size(); i++) {
+                    Mods.LauncherEntry m = all.get(i);
+                    boolean presentOnDisk = Mods.modInstalled(m.mod) && installed(ctx, m);
+                    specs.add(new SavedMenuSync.Spec(m.packageName, m.className, ITEM_ID_BASE + i,
+                            Mods.modEnabled(m.mod), presentOnDisk));
                 }
+                Set<String> disabledClasses = Mods.disabledLauncherClasses();
+                java.io.File seededFile = new java.io.File(ctx.getFilesDir(), SavedMenuSync.SEEDED_FILE);
+                SavedMenuSync.SeededState state = SavedMenuSync.readState(seededFile);
+                boolean stateDirty = false;
+                int userCol = cur.getColumnIndex("userName"), itemsCol = cur.getColumnIndex("menu_items");
+                while (cur.moveToNext()) {
+                    String user = cur.getString(userCol);
+                    String json = cur.getString(itemsCol);
+                    if (user == null || json == null) continue;
+                    SavedMenuSync.ProfileResult r = SavedMenuSync.syncProfile(
+                            user, json, specs, disabledClasses, state.seededFor(user), state.parkedFor(user));
+                    for (String line : r.logs) i(line);
+                    if (r.seededChanged) stateDirty = true;
+                    if (r.updatedMenuJson != null) {
+                        ContentValues v = new ContentValues();
+                        v.put("menu_items", r.updatedMenuJson);
+                        cr.update(ALL_MENU, v, "userName=?", new String[] { user });
+                    }
+                }
+                // Small atomic write + fsync on a background thread (menu load or hmgapi-live), only when state changes.
+                if (stateDirty) SavedMenuSync.writeState(seededFile, state);
+            } catch (Throwable t) {
+                e("saved menu", t);
+            } finally {
+                if (cur != null) cur.close();
             }
-            // Small atomic write + fsync on the launcher's background load task, only when seeded changes.
-            if (seededDirty) SavedMenuSync.writeSeeded(seededFile, seededByProfile);
-        } catch (Throwable t) {
-            e("saved menu", t);
-        } finally {
-            if (cur != null) cur.close();
         }
     }
 
