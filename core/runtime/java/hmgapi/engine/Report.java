@@ -152,6 +152,7 @@ final class Report {
             net.put("error", scrub(String.valueOf(t)));
         }
         r.put("network", net);
+        r.put("options", options(e));
 
         // out: public/reports (the Car Report app reads it), and USB sticks
         String name = "car-report-" + safe(e.facts.get("model")) + "-" + safe(e.facts.get("region")) + "-"
@@ -206,6 +207,49 @@ final class Report {
         Map<String, Object> m = new TreeMap<String, Object>();
         for (Map.Entry<String, String> x : missing.entrySet()) if (!x.getValue().startsWith("no stock ")) m.put(x.getKey(), x.getValue());
         return m;
+    }
+
+    /**
+     * The car's trim and options (Vehicle.READINGS "option.*") through the vehicle service, so
+     * Car Reports show how cars on one build differ. Raw values; "-" where the car doesn't say.
+     * Empty when the service isn't running (its answer says why, under "error").
+     */
+    static Map<String, Object> options(Engine e) {
+        Map<String, Object> out = new java.util.TreeMap<String, Object>();
+        if (e.host && Engine.env("HMGAPI_HMGAPID", "").isEmpty()) return out;   // desktop tests: no car
+        List<String> cmd = new ArrayList<String>();
+        cmd.add(Engine.env("HMGAPI_HMGAPID", "/system/bin/hmgapid"));
+        cmd.add("vehicle");
+        for (String n : Vehicle.READINGS.keySet()) if (n.startsWith("option.")) cmd.add(n);
+        try {
+            Engine.Run run = Engine.exec(cmd.toArray(new String[0]));
+            parse(run.text, out);
+            if (out.isEmpty() && !e.host) {
+                // the vehicle service runs only while a mod reads the car: one read of its own instead
+                List<String> one = new ArrayList<String>(java.util.Arrays.asList("/system/bin/app_process", "/system/bin", "hmgapi.vehicle.Hub", "read"));
+                one.addAll(cmd.subList(2, cmd.size()));
+                ProcessBuilder pb = new ProcessBuilder(one);
+                pb.environment().put("CLASSPATH", "/system/framework/hmgapi-hook.jar");
+                pb.redirectErrorStream(true);
+                Process pr = pb.start();
+                String text = new String(Engine.readAll(pr.getInputStream()), "UTF-8");
+                pr.waitFor();
+                parse(text, out);
+                if (out.isEmpty()) out.put("error", scrub((run.text + " " + text).trim()));
+            } else if (out.isEmpty() && !run.text.trim().isEmpty()) {
+                out.put("error", scrub(run.text.trim()));
+            }
+        } catch (Exception x) {
+            out.put("error", scrub(String.valueOf(x)));
+        }
+        return out;
+    }
+
+    static void parse(String text, Map<String, Object> out) {
+        for (String l : text.split("\n")) {
+            String[] w = l.trim().split(" ", 2);
+            if (w.length == 2 && Vehicle.READINGS.containsKey(w[0])) out.put(w[0], w[1]);
+        }
     }
 
     static String safe(String s) {
@@ -352,6 +396,13 @@ final class Report {
         if (nf != null && !nf.isEmpty()) {
             s.append("## Hook points not found\n\n");
             for (Map.Entry<String, Object> x : nf.entrySet()) s.append("- `").append(x.getKey()).append("`: ").append(x.getValue()).append("\n");
+            s.append("\n");
+        }
+        Object opts = r.get("options");
+        if (opts instanceof Map && !((Map<String, Object>) opts).isEmpty()) {
+            s.append("## What this car was built with\n\n");
+            s.append("Its trim and options as the head unit knows them (raw: Car Reports from other trims tell what they mean).\n\n");
+            for (Map.Entry<String, Object> o : ((Map<String, Object>) opts).entrySet()) s.append("- `").append(o.getKey()).append("`: ").append(o.getValue()).append("\n");
             s.append("\n");
         }
         s.append("## Mods\n\n");

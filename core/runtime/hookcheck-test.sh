@@ -59,6 +59,12 @@ hasnt "the loader loads it" "m3 won't load" "$out"
 has "... and the plan says which hook never runs" "hooks    m3: hook point climate.C.on never runs here" "$out"
 eng report
 has "... and the Car Report lists it" "some hooks never run on this car ([climate.C.on]" "$(cat $R/data/hmgapi/public/reports/*.md 2>/dev/null)"
+# the Car Report's options (the car's trim as the head unit knows it), through hmgapid vehicle
+printf '#!/bin/sh\n[ "$1" = vehicle ] && printf "option.doors 4\\noption.trim 2\\n"\n' > $T/fake-hmgapid; chmod +x $T/fake-hmgapid
+rm -rf $R/data/hmgapi/public/reports
+set +e; out=$(HMGAPI_HMGAPID=$T/fake-hmgapid HMGAPI_ROOT=$R HMGAPI_HOST=1 java -cp "$CP" hmgapi.engine.Engine report 2>&1); set -e
+has "the Car Report lists the car's options" "- \`option.doors\`: 4" "$(cat $R/data/hmgapi/public/reports/*.md 2>/dev/null)"
+has "... in its JSON too" '"option.trim": "2"' "$(cat $R/data/hmgapi/public/reports/*.json 2>/dev/null)"
 rm -r $R/data/hmgapi/mods/m1 $R/data/hmgapi/mods/m2 $R/data/hmgapi/mods/m3
 
 mk m4 '{"jar": "h.jar", "entry": "h.H", "points": {"framework.PgsService": "observe", "test.nope": "observe", "test.a.set": "change"}}'

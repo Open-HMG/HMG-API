@@ -224,6 +224,14 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
 | `power` | text | the power service's status: `on`, `logic_on` (the car is off, the head unit still up), `adm`, `system_ready`, `delay_mode`, `preparing_off`, `off` |
 | `doors.closed` | 0/1 | all four doors closed (body control, pushed; the trunk and hood don't count); `-` until the car has said |
 | `parked` | 0/1 | HMG-API's parked state, by the owner's rule (the `parked` / `unparked` car events) |
+| `option.trim` | raw | the trim byte the MICOM reports for this car (system service `getVehicleTrimInfo`) |
+| `option.doors`, `option.rear_camera`, `option.right_hand_drive` | raw | the head unit's variant options (`VehicleOptionManager` `CPU_VAR_OPT2_DOOR`, `OPT3_RRCAM`, `OPT4_RHD`, through the vehicle option service) |
+
+The `option.*` readings say what this car was built with. One system build serves many
+cars and trims, and its files can't tell them apart (HUD, cameras, seat options), so the
+head unit's own option data is the only source. Their values are raw until Car Reports
+from different trims show what each means; every Car Report lists them under "What this
+car was built with".
 
 Mods that need an auxiliary power total can sum the individual power readings
 their consumption model uses.

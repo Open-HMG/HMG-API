@@ -335,6 +335,11 @@
       "type": "java.lang.String",
       "static": true
     },
+    "framework.CarServices.vehicleOption": {
+      "field": "VEHICLEOPTION_SERVICE",
+      "type": "java.lang.String",
+      "static": true
+    },
     "framework.CarServices.vr": {
       "field": "VR_SERVICE",
       "type": "java.lang.String",
@@ -1655,6 +1660,12 @@
       "ret": "int",
       "static": false
     },
+    "framework.SystemService.vehicleTrimInfo": {
+      "method": "getVehicleTrimInfo",
+      "params": [],
+      "ret": "int",
+      "static": false
+    },
     "framework.SystemServiceStub": {
       "class": "com.hkmc.micom.ISystemService$Stub"
     },
@@ -1874,6 +1885,46 @@
         "android.os.IBinder"
       ],
       "ret": "com.hkmc.usm.IUSMService",
+      "static": true
+    },
+    "framework.VehicleOptionManager": {
+      "class": "com.hkmc.vehicleoption.VehicleOptionManager"
+    },
+    "framework.VehicleOptionManager.doors": {
+      "field": "CPU_VAR_OPT2_DOOR",
+      "type": "int",
+      "static": true
+    },
+    "framework.VehicleOptionManager.rearCamera": {
+      "field": "CPU_VAR_OPT3_RRCAM",
+      "type": "int",
+      "static": true
+    },
+    "framework.VehicleOptionManager.rightHandDrive": {
+      "field": "CPU_VAR_OPT4_RHD",
+      "type": "int",
+      "static": true
+    },
+    "framework.VehicleOptionService": {
+      "class": "com.hkmc.vehicleoption.IVehicleOptionService"
+    },
+    "framework.VehicleOptionService.getVehicleOption": {
+      "method": "getVehicleOption",
+      "params": [
+        "int"
+      ],
+      "ret": "int",
+      "static": false
+    },
+    "framework.VehicleOptionServiceStub": {
+      "class": "com.hkmc.vehicleoption.IVehicleOptionService$Stub"
+    },
+    "framework.VehicleOptionServiceStub.asInterface": {
+      "method": "asInterface",
+      "params": [
+        "android.os.IBinder"
+      ],
+      "ret": "com.hkmc.vehicleoption.IVehicleOptionService",
       "static": true
     },
     "framework.VideoView": {
