@@ -10,6 +10,14 @@
   only makes the client available; it stays off until the owner turns it on. Wireless CarPlay
   and Android Auto stay with the wireless mod. On by default; the HMG-API app's Settings > Wi-Fi
   ("Turn on the car's Wi-Fi") or `hmgapi.json` `"base": false` turns it off, with a warning in the plan. Tested off-car only.
+- **Creta Electric India 260902** (`SU2IEV.IND`): a map from stock files, 380 of 408 hook
+  points. The 28 not found are this build's obfuscated button settings (27 ★-key points) and
+  split-screen check (`isSupportViewId` is now `M`); the recipes find them by name. HMG-API
+  1.1.0's on-car mapper agrees on all 364 points it found, with the same 18 file md5s. The
+  367 points the map had before release/2.0's EV and sensor points passed `verify-map` on the
+  car. The 13 newer ones come out the same from the stock files but haven't been checked on
+  the car yet, so the map is `mapped` (the car checks it before hooking) until a new Car
+  Report.
 
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
@@ -31,26 +39,11 @@
   changes phone projection, as it does with mods that don't. The USB folder announcer skips
   a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
   260903) right after a USB install; the fix is tested off-car only (not compiled here).
-- **After NEMESIS is removed, HMG-API checks itself.** On a unit that had both, the first start
-  after NEMESIS is gone (the owner's Wipe NEMESIS in NEMESIS Manager) runs `after-nemesis.sh`, after
-  `hook-check.sh` has put the boot line back. It checks `app_process` (HMG-API's wrapper with a
-  known stock binary behind it), the boot line in both boot scripts, HMG-API's `/system` files
-  against its install record, and that the hooks are on. It names what NEMESIS left: a LivePatch
-  script still at `app_process` is a problem; `/data/nemesis`, NEMESIS's boot lines (which do
-  nothing without it) and SELinux now Enforcing are notes. HMG-API never removes or changes any of
-  NEMESIS's files. The app shows a pill with the result; an all-clear can be hidden, and problems
-  are checked again at every start until they're gone. Off-car tested only.
-- **HMG-API no longer installs through NEMESIS.** No NEMESIS downloads in a release
-  (`hmgapi-<v>-nemesis.zip`, `-nemesis-package.zip`, mods' NEMESIS packages), no NEMESIS package
-  of HMG-API or of a mod, and the engine never lists HMG-API or its mods in NEMESIS. The mod SDK
-  drops `mknemesismod.sh`, `nemesis-meta.py` and `nemesis-version.py`, and the mod workflow no
-  longer builds NEMESIS packages. Install from the USB stick; over adb, `hmgapi-adb.sh` needs
-  HMG-API running already (it no longer borrows NEMESIS's root). On a unit that already has both
-  from HMG-API 1.x, the listings 1.x made keep working until the owner moves off NEMESIS:
-  `engine nemesis-sync` keeps their uninstall hooks current and unlists mods removed in HMG-API,
-  and uninstalling a listing in NEMESIS Manager still removes the mod, or HMG-API. A mod's own
-  NEMESIS package (made for 1.x) no longer installs it: the engine refuses and says the mod's zip
-  is inside it (`mod/package.zip`), for `HMGAPI/updates` on a USB stick.
+- **Every catalogue mod is checked against the engine before a release** (`tools/mod-compat.sh`,
+  the Mod compatibility workflow): each mod's listed release is downloaded (checked against the
+  catalogue's sha256), installed, planned and removed on a made-up head unit, and its hook points
+  must be ones this HMG-API has. On PRs and pushes that change the engine, the hook points or the
+  catalogue, weekly, and on demand.
 - **Mods made for 1.x install on 2.x.** 2.x keeps 1.x's mod API, so a mod whose `"hmgapi"`
   range stops before 2.0 (`"^1.0.0"`, `"<2.0.0"`) installs and loads as on 1.x's newest; the
   plan notes it. A range that leaves out newer 1.x releases too (`"~1.1.0"`) still doesn't.
@@ -70,12 +63,15 @@
   off the car only, on stock CarPlay libraries and NEMESIS's `libautoreceiver_infobank.so`
   build: the Wireless CarPlay/AA and EGMP Android Auto EV recipes come out the same, and the
   matcher never matched once in a wrong place under fuzzing.
-- **One install or uninstall at a time.** The USB stick carried both the Engineering Mode
-  install and a `NEMESIS.data`, so on a unit with NEMESIS both could start the same install at
-  once, each swapping `app_process`. `install.sh` and `uninstall.sh` now take a lock first
-  (`/dev/.hmgapi-install`, gone at every restart, taken over when its holder has ended) and
-  refuse with "another HMG-API install or uninstall is running" while it's held. The stick no
-  longer has a `NEMESIS.data` or the NEMESIS package (HMG-API isn't installed alongside NEMESIS).
+- **The gear reading works on cars without a map.** HMG-API read "in P" through the hook map,
+  so a car with no map had no gear reading. The reading now falls back to the car's own system
+  service (`com.hkmc.micom.system`, `getGearPStatus`), which needs no map, hook or patched file.
+  The vehicle service (`hmgapid vehicle gear.park`) takes the transaction number from the car's
+  own framework (`ISystemService.Stub.TRANSACTION_getGearPStatus`), so on a build without it
+  there is no reading and no other call is made. `lib.sh`'s `stock_gear_park` gives the reading
+  to the installer and boot scripts even when the vehicle service isn't running, only on builds
+  whose `automotive.odex` md5 is on its list: the 25 builds whose maps come from stock files,
+  each checked to have 36 there. No reading counts as "not in P" everywhere.
 - **HMG-API isn't installed alongside NEMESIS.** On a unit with NEMESIS (its binary, its app
   or its LivePatch script at `app_process`), a new install stops before anything changes, on
   every route, and the USB stick's toast says why. A unit that already has HMG-API on it (from
