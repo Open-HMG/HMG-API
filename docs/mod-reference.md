@@ -139,7 +139,9 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
   (`java -cp <engine classes> hmgapi.engine.Signing handover <your mod folder> <their key>
   <your key>.pub <old id>`; your `mod.json` must already list the old id), and you keep the
   file in every release. `catalog.py add` checks each such step and records its key in the
-  entry's `"replaces_keys"`. HMG-API's catalogue then offers your mod in the owner's Updates
+  entry's `"replaces_keys"`. Such a step reads the same as the old mod's own key rotation
+  ("<old id>: key A → key B"): both say key B may act for that id. So an author who moves
+  their own mod to a new key also lets anything that key signs replace it. HMG-API's catalogue then offers your mod in the owner's Updates
   list in place of the installed one ("Replaces <name> <version>") only where that copy is
   signed with your key or one of those, and checks the step itself before anything is
   installed. Where neither holds, yours is an ordinary mod next to the old one. `update <old
