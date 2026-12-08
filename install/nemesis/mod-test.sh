@@ -12,6 +12,7 @@ R=$T/root S=$T/stick
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
+hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
 sig() { java -cp "$CP" hmgapi.engine.Signing "$@"; }
 tree() { (cd $R/system && find . -type f | sort | while read f; do echo "$(md5sum < "$f" | cut -c1-32) $f"; done) }
 mods() { ls $R/data/hmgapi/mods 2>/dev/null | grep -v '^\.' | tr '\n' ' '; }
@@ -249,6 +250,18 @@ for how in $hows; do
      env HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015.012.260507 java -cp $CP hmgapi.engine.Engine apply) > /dev/null
 done
 [ -f /proc/self/cmdline ] || echo "skip  NEMESIS wipe by its command line only (no /proc here)"
+# an uninstall with "wipe" later on its command line (as "nemesis uninstall hmgapi.wipe" has; the fake
+# nemesis ignores the extra word) is an uninstall: the mod goes from HMG-API and /system is stock again
+if [ -f /proc/self/cmdline ]; then
+    nem install $P
+    nem uninstall hmgapi.demo wipe
+    check "uninstall with \"wipe\" in its command line: goes through" 0 $rc
+    hasnt "... not taken for a wipe" "NEMESIS wipe" "$out"
+    check "... gone from HMG-API" "" "$(mods)"
+    check "... back to stock" "$STOCK" "$(tree)"
+else
+    echo "skip  uninstall with \"wipe\" in its command line (no /proc here)"
+fi
 
 # removed in the HMG-API app first: the package uninstalls without touching anything
 nem install $P
