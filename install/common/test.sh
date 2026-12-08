@@ -196,6 +196,56 @@ mkdir -p "$T/ni/data/local/tmp/nemesis"; : > "$T/ni/data/local/tmp/nemesis/nemes
 rm -f "$T/ni/system/bin/app_process" "$T/ni/data/hmgapi/installed.txt"; mv "$T/ni/system/bin/app_process.real" "$T/ni/system/bin/app_process"
 check "gate: only the factory slot's file (/data/local/tmp/nemesis): not NEMESIS" "no" "$(NI nemesis_installed)"
 
+# progress (lib.sh): the file the HMG-API app's progress screen reads, and when the screen is started
+PR=$T/pr; rm -rf "$PR"; mkdir -p "$PR/bin" "$PR/root/data/hmgapi"
+PF=$PR/root/data/hmgapi/public/progress
+# stand-ins: getprop (Android up?), service (the stock gear reading), am (calls logged), hmgapid (its gear reading)
+mkstub() { printf '#!/bin/sh\n%s\n' "$2" > "$PR/bin/$1"; chmod +x "$PR/bin/$1"; }
+mkstub getprop 'cat '"$PR"'/boot 2>/dev/null'
+mkstub service 'cat '"$PR"'/gear 2>/dev/null'
+mkstub am 'echo "am $*" >> '"$PR"'/am.log'
+mkstub md5 '[ -f "$1" ] || exit 1; set -- $(md5sum "$1"); echo "$1 $2"'
+# a framework whose gear transaction is checked (lib.sh GEAR_BUILDS): the stock reading is asked
+mkdir -p "$PR/root/system/framework"; echo "a checked build's framework" > "$PR/root/system/framework/automotive.odex"
+PRGEAR=$(md5sum < "$PR/root/system/framework/automotive.odex" | cut -c1-32)
+PG() { env ROOT="$PR/root" LOG="$PR/log" HMGAPI_TEST_SHOW=1 HMGAPI_SOURCE=usb VERSION=2.0.0 GEAR_BUILDS="$PRGEAR" PATH="$PR/bin:$PATH" D="$PR/root/data/hmgapi" \
+       $SH -c ". $PWD/lib.sh; D=$PR/root/data/hmgapi; $*" > /dev/null 2>&1; }
+val() { while IFS='=' read -r k v; do [ "$k" = "$1" ] && { echo "$v"; return; }; done < "$PF"; }
+echo 1 > "$PR/boot"; echo "Result: Parcel(00000000 00000001   '........')" > "$PR/gear"; mkdir -p "$PR/root/data/data/hmgapi.app"
+PG 'progress_begin install 6; progress 2 "Saving stock copies"'
+check "progress: begun, at step 2 of 6" "install 2 6 running Saving stock copies usb 2.0.0" "$(val op) $(val step) $(val steps) $(val state) $(val text) $(val source) $(val version)"
+mode() { set -- $(ls -ld "$1"); echo "${1%[.+@]}"; }   # not stat -c: macOS
+check "... the app can read it (public 755, the file 644, /data/hmgapi 711)" "drwxr-xr-x -rw-r--r-- drwx--x--x" "$(mode "${PF%/*}") $(mode "$PF") $(mode "$PR/root/data/hmgapi")"
+check "... Android up, the app there, in P: the screen started" "am start -n hmgapi.app/.ProgressActivity|1" "$(cat "$PR/am.log" | tr '\n' '|')$(val shown)"
+check "... each step logged" "[2/6] Saving stock copies" "$(grep '^\[' "$PR/log")"
+PG 'progress_begin install 6; progress 6 "Installing the app"; progress_end done "HMG-API 2.0.0 installed." auto'
+check "progress_end done: the last step, the result and who restarts" "6 done HMG-API 2.0.0 installed. auto" "$(val step) $(val state) $(val result) $(val restart)"
+PG 'progress_begin update 6; progress 3 "Putting files"; fail "can'"'"'t remount /system rw"' || true
+check "fail(): the screen says failed, with the reason, at the step it was" "update failed can't remount /system rw 3" "$(val op) $(val state) $(val result) $(val step)"
+: > "$PR/am.log"; echo "Result: Parcel(00000000 00000000   '........')" > "$PR/gear"
+PG 'progress_begin install 6'
+check "not in P (the stock reading): the screen isn't started" "|" "$(cat "$PR/am.log")|$(val shown)"
+check "... and the log says why" "yes" "$(grep -q "not shown (the car isn't in P" "$PR/log" && echo yes)"
+: > "$PR/gear"; mkdir -p "$PR/root/system/bin"
+printf '#!/bin/sh\necho "gear.park 1"\n' > "$PR/root/system/bin/hmgapid"; chmod +x "$PR/root/system/bin/hmgapid"
+PG 'progress_begin install 6'
+check "no stock reading, HMG-API's says P: started" "yes" "$(grep -q ProgressActivity "$PR/am.log" && echo yes)"
+: > "$PR/am.log"; printf '#!/bin/sh\necho "gear.park 0"\n' > "$PR/root/system/bin/hmgapid"
+PG 'progress_begin install 6'
+check "no stock reading, HMG-API's says not P: not started" "" "$(cat "$PR/am.log")"
+rm "$PR/root/system/bin/hmgapid"
+PG 'progress_begin install 6'
+check "no reading at all: never taken for P, not started" "" "$(cat "$PR/am.log")"
+echo "Result: Parcel(00000000 00000001   '........')" > "$PR/gear"; echo 0 > "$PR/boot"
+PG 'progress_begin install 6'
+check "Android not up: not started" "" "$(cat "$PR/am.log")"
+echo 1 > "$PR/boot"; rmdir "$PR/root/data/data/hmgapi.app"
+PG 'progress_begin install 6'
+check "the app not installed yet (a first install): not started" "" "$(cat "$PR/am.log")"
+mkdir -p "$PR/root/data/data/hmgapi.app"
+PG 'progress_begin install 6; progress_show'
+check "... progress_show once it is (after the app install): started" "yes" "$(grep -q ProgressActivity "$PR/am.log" && echo yes)"
+
 # boot.sh: an apply that was cut off (or a trial) is rolled back, then one restart. A
 # recover that fails part-way keeps its journal, so restarting on it would loop.
 mkdir -p "$T/system/bin"
