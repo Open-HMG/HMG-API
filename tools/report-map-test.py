@@ -144,6 +144,27 @@ class ReportMapTest(unittest.TestCase):
         self.assertEqual(self.car()['files'], self.report['map_car']['files'])
         self.assertIn('outvoted: report-2.json', result.stdout)
 
+    def test_name_sets_come_from_the_reports_with_the_winning_files(self):
+        # an outvoted report first: its name set must not be the build's (isaacwisdom on #524)
+        other = copy.deepcopy(self.report)
+        other['map_car']['files']['/system/app/BtSettings.odex'] = '1' * 32
+        other['map_car']['namesets'] = {'bluetoothsettings': 'ffffffffffff'}
+        good = copy.deepcopy(self.report)
+        good['map_car']['namesets'] = {'bluetoothsettings': 'abcdef012345'}
+        result = self.run_import([other, good, good])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.car()['files'], self.report['map_car']['files'])
+        self.assertEqual(self.car()['reported_namesets'], {'bluetoothsettings': 'abcdef012345'})
+
+    def test_name_sets_that_disagree_on_the_same_files_are_left_out(self):
+        a, b = copy.deepcopy(self.report), copy.deepcopy(self.report)
+        a['map_car']['namesets'] = {'bluetoothsettings': 'abcdef012345'}
+        b['map_car']['namesets'] = {'bluetoothsettings': '0123456789ab'}
+        result = self.run_import([a, b])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('reported_namesets', self.car())
+        self.assertIn('name sets: bluetoothsettings left out', result.stdout)
+
     # by-reference classes the import doesn't keep (#47: a borrowed name, a different class)
     MEMBERS = ['bluetoothsettings.ProjectionHelper.deviceConnectionsAvailable',
                'bluetoothsettings.ProjectionHelper.openDeviceConnections',

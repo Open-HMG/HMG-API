@@ -212,7 +212,18 @@ def main():
         car['by_reference'] = sorted(by_ref)
     # the unit's name sets (Car Reports from HMG-API 2.0 on): known ones mean the names are already
     # mapped; `maplib.py namesets` moves the build to the name set form with them
-    ns = {app: n for app, n in (mc.get('namesets') or {}).items() if app in by_app}
+    # Each app's name set from the reports whose files for that app are the winning md5s, never
+    # from an outvoted one (isaacwisdom on #524): its names may be another build's. Reports that
+    # agree on the files but not on the name set: that app's is left out (the stock files settle it).
+    ns = {}
+    for app in sorted(by_app):
+        paths = (mc['app_files'].get(app) or {}).get('files') or []
+        sets = {r['map_car'].get('namesets', {}).get(app) for _, r in reps
+                if all(r['map_car']['files'].get(p) == files.get(p) for p in paths)} - {None}
+        if len(sets) == 1:
+            ns[app] = sets.pop()
+        elif len(sets) > 1:
+            print('name sets: %s left out: the reports with its winning files disagree (%s)' % (app, ', '.join(sorted(sets))))
     if ns:
         car['reported_namesets'] = dict(sorted(ns.items()))
         known = [app for app, n in sorted(ns.items()) if os.path.isfile(maplib.names_file(a.maps, app, n))]

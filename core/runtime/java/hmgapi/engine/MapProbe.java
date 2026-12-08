@@ -311,11 +311,36 @@ public final class MapProbe {
                     if (known == null || !known.contains(sig)) return null;   // other code: probe it
                     out.put("sig", sig);
                 }
+                if (f.get("site") instanceof Map && !siteHolds(classes, c, m, e, f)) return null;   // the call site picks another: probe it
                 memberOwner.put(id, (String) owner);
                 return out;
             }
         }
         return null;
+    }
+
+    /**
+     * A point whose catalogue "find" has a call site ("site": methods with the same code that only
+     * the caller tells apart, like rightscreen.TestGate.on's boolean stubs): the name set's method
+     * is taken only if the call site, read in this car's code, still picks it out of the methods
+     * of its shape and code (isaacwisdom on #524). A firmware update can change only the caller,
+     * keeping the name set and every code signature, and point it at the other stub. Anything the
+     * site can't settle here (another point it needs, a class it can't read): probe it as before.
+     */
+    @SuppressWarnings("unchecked")
+    boolean siteHolds(Map<String, Dex.Cls> classes, Dex.Cls c, Dex.Member m, Map<String, Object> e, Map<String, Object> f) {
+        List<Dex.Member> same = new ArrayList<Dex.Member>();
+        try {
+            for (Dex.Member x : c.methods) {
+                if (!x.params.equals(m.params) || !x.ret.equals(m.ret) || !sameStatic(e, x) || !methodOk(x, f)) continue;
+                if (e.containsKey("sig") && x.sig != m.sig) continue;
+                same.add(x);
+            }
+            List<Dex.Member> left = bySite(classes, c, same, (Map<String, Object>) f.get("site"));
+            return left.size() == 1 && left.get(0) == m;
+        } catch (Miss x) {
+            return false;
+        }
     }
 
     /** a name set covers names, not access flags: the other build's "static" must hold on this car too */
