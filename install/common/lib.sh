@@ -9,6 +9,38 @@ HOOK_END="# HMGAPI_HOOK end"
 log() { echo "$1"; echo "$1" >> "$LOG" 2>/dev/null; }
 sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 
+# The gear from the car's own system service, with no map, hook or patched file (and no
+# HMG-API vehicle service): com.hkmc.micom.system's getGearPStatus, transaction 36. The number
+# comes from the build (ISystemService.Stub's TRANSACTION_getGearPStatus), so it's asked only on
+# a build checked from its stock files: GEAR_BUILDS, the md5s of /system/framework/automotive.odex
+# where it is 36: the builds in maps/ made from stock files (25). Any other
+# build gets no reading, which every caller treats as not in P: on an unknown build 36 could be
+# another method. hmgapi.vehicle.Hub.gearP reads the number from the framework itself.
+# Prints 1 in P, 0 not in P, nothing when there's no reading (an unchecked build, Android not up,
+# the service not answering). Toolbox's `service`; the reply is
+# `Result: Parcel(00000000 00000001 '........')`.
+if [ -z "${GEAR_BUILDS:-}" ]; then
+    GEAR_BUILDS="$GEAR_BUILDS 031c413cad00994e47abf7b0cb0a1b91 05a63aacb68fddd4f31f3ab737638c77 0991b7af01146bf54f3fcc8e1b73ca68"
+    GEAR_BUILDS="$GEAR_BUILDS 154d71db3bf9e7560758e323af6482a4 1eda44002b70be8bd693cbe9cb2d6742 2c432b9b9187b5e79937dbaa88ce0618"
+    GEAR_BUILDS="$GEAR_BUILDS 2e86536759f7f00c16ad111c69f6b41e 3062920642cde523a17b500740d109cb 3f6c3bf1258723cfa2a6dc75280f19fb"
+    GEAR_BUILDS="$GEAR_BUILDS 6547c9802fefc0b217bb83829f0ad2ad 6835278a0bf38a81aaf54c6b4387c9f8 6a8b149291a76de52a00656728f4017e"
+    GEAR_BUILDS="$GEAR_BUILDS 6ce5b26455a52f72de69ee0a7e82e861 7c99638e39c369c45fab9c485b103cf0 7e24fd9ed2b763e4437b387606f7ecc8"
+    GEAR_BUILDS="$GEAR_BUILDS 85f94dc6b9f7b331b8edcb0ec2183261 8be85094a396c2a62380e32974befd7f a0de8ed6a423c24af19565b184fd112e"
+    GEAR_BUILDS="$GEAR_BUILDS c08ee753b357b2b88c27972ddef895e1 c76b8209ef171739b177eb14e8df61dd da5c4d37f1b5509cc74af65245292a32"
+    GEAR_BUILDS="$GEAR_BUILDS e4228caf0c7296955647cfd161c31d31 efbfceed274a0b58d092e89aeaa8c66e fbde8503ded1f0575b9be2d866af9b29"
+    GEAR_BUILDS="$GEAR_BUILDS fd4b72063da9bbd799b4cbe14319468b"
+fi
+stock_gear_park() {
+    local m r
+    m=$(sum "$ROOT/system/framework/automotive.odex")
+    [ -n "$m" ] || return 0
+    case "$GEAR_BUILDS" in *"$m"*) ;; *) return 0 ;; esac
+    r=$(service call com.hkmc.micom.system 36 2>/dev/null) || return 0
+    case "$r" in
+        *"Parcel(00000000 00000001"*) echo 1 ;;
+        *"Parcel(00000000 00000000"*) echo 0 ;;
+    esac
+}
 # HMG-API isn't installed alongside NEMESIS (2.0): the two take different approaches to the same
 # core files (app_process, install-recovery.sh), and keeping both has been behind the worst failures
 # (#397). Any of NEMESIS's own files on /system says it's installed: its binary, its app, or its
