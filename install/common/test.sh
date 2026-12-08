@@ -282,9 +282,13 @@ an_setup; : > "$AD/state/nemesis.seen"
 mv "$AN/system/bin/app_process" "$AN/system/bin/app_process.real"
 printf '#!/system/bin/sh\n# NEMESIS LivePatch\nexec /system/bin/app_process.real "$@"\n' > "$AN/system/bin/app_process"
 AR
-check "after-nemesis: a LivePatch script left: a leftover, named, not touched" "result problems|yes|yes" "$(ao | grep '^result')|$(ao | grep -q "^leftover NEMESIS's LivePatch script is still at /system/bin/app_process" && echo yes)|$(grep -q 'NEMESIS LivePatch' "$AN/system/bin/app_process" && echo yes)"
+check "after-nemesis: a LivePatch script left: a leftover, named, not touched" "result leftovers|yes|yes" "$(ao | grep '^result')|$(ao | grep -q "^leftover NEMESIS's LivePatch script is still at /system/bin/app_process" && echo yes)|$(grep -q 'NEMESIS LivePatch' "$AN/system/bin/app_process" && echo yes)"
 check "... the wrapper found in .real" "yes" "$(ao | grep -q '^ok app_process: HMG-API.s wrapper (/system/bin/app_process.real)' && echo yes)"
-check "... NEMESIS's to remove, so not checked again at every start; the result stays for the app" "no yes" "$([ -f "$AD/state/nemesis.seen" ] && echo yes || echo no) $([ -f "$AD/public/after-nemesis" ] && echo yes || echo no)"
+check "... checked again at the next start, so removing it clears the notice" "yes yes" "$([ -f "$AD/state/nemesis.seen" ] && echo yes || echo no) $([ -f "$AD/public/after-nemesis" ] && echo yes || echo no)"
+w1=$(ao | grep '^when'); sleep 1; AR
+check "... the same findings at the next start: the file as it was (a hidden notice stays hidden)" "$w1" "$(ao | grep '^when')"
+mv "$AN/system/bin/app_process.real" "$AN/system/bin/app_process"; AR
+check "... the script removed: ok now, a new notice, and it runs no more" "result ok|yes|no" "$(ao | grep '^result')|$([ "$(ao | grep '^when')" != "$w1" ] && echo yes)|$([ -f "$AD/state/nemesis.seen" ] && echo yes || echo no)"
 # HMG-API's own state not right: each named
 an_setup; : > "$AD/state/nemesis.seen"
 printf '#!/system/bin/sh\nnemesis watchdog\n' > "$AN/system/etc/install-recovery.sh"
@@ -296,12 +300,19 @@ check "... the boot script named" "yes" "$(ao | grep -q "^problem HMG-API's boot
 check "... the changed file named" "yes" "$(ao | grep -q '^problem changed or missing since HMG-API installed them: /system/bin/hmgapid\.' && echo yes)"
 check "... NEMESIS's own lines: a note (they do nothing now)" "yes" "$(ao | grep -q "^note NEMESIS's lines are still in /system/etc/install-recovery.sh" && echo yes)"
 check "... HMG-API's own state not right: checked again at the next start" "yes" "$([ -f "$AD/state/nemesis.seen" ] && echo yes)"
-# hooks off by the owner's own switch: a note, not a problem, and not checked again
+# hook/disable (an uninstall that didn't finish leaves it): a problem, named as what it is
 an_setup; : > "$AD/state/nemesis.seen"; : > "$AD/hook/disable"
 AR
-check "after-nemesis: hooks switched off by the owner: a note, result ok" "result ok|yes|0" "$(ao | grep '^result')|$(ao | grep -q "^note hooks are switched off (the owner's switch" && echo yes)|$(ao | grep -c '^problem ')"
-check "... not checked again" "no" "$([ -f "$AD/state/nemesis.seen" ] && echo yes || echo no)"
+check "after-nemesis: hook/disable there: a problem, result problems" "result problems|yes|1" "$(ao | grep '^result')|$(ao | grep -q "^problem hooks are off: /data/hmgapi/hook/disable is there (an uninstall that didn't finish" && echo yes)|$(ao | grep -c '^problem ')"
+check "... checked again" "yes" "$([ -f "$AD/state/nemesis.seen" ] && echo yes || echo no)"
 rm -f "$AD/hook/disable"
+# the boot guard tripped (#429: hook/tripped, hook/enable kept): never "hooks on"
+an_setup; : > "$AD/state/nemesis.seen"; echo "row 6 2" > "$AD/hook/tripped"
+AR
+check "after-nemesis: a tripped boot guard: a problem, not hooks on" "result problems|yes|no" "$(ao | grep '^result')|$(ao | grep -q '^problem hooks are off: the boot guard turned them off' && echo yes)|$(ao | grep -q '^ok hooks on' && echo yes || echo no)"
+check "... checked again, so the reset clears it" "yes" "$([ -f "$AD/state/nemesis.seen" ] && echo yes || echo no)"
+rm -f "$AD/hook/tripped"; AR
+check "... reset: hooks on, result ok" "result ok|yes" "$(ao | grep '^result')|$(ao | grep -q '^ok hooks on' && echo yes)"
 # harmless leftovers and SELinux: notes, still ok
 an_setup; : > "$AD/state/nemesis.seen"; mkdir -p "$AN/data/nemesis"; echo '# NEMESIS_QB_HOOK' >> "$AN/system/etc/qb_runtime.sh"
 printf '#!/bin/sh\necho Enforcing\n' > "$AN/bin/getenforce"

@@ -221,8 +221,10 @@ public class MainActivity extends Activity {
     /**
      * After NEMESIS was removed, HMG-API checks its own state once at the next start
      * (after-nemesis.sh, /data/hmgapi/public/after-nemesis): a pill with what it found. HMG-API
-     * names what NEMESIS left and doesn't touch it. An all-clear can be hidden; problems stay
-     * until a later start finds them gone.
+     * names what NEMESIS left and doesn't touch it. An all-clear, or only what NEMESIS left, can be
+     * hidden; HMG-API's own problems stay until a later start finds them gone. The script checks
+     * again at each start while anything is off, and rewrites the file (a new "when", so a hidden
+     * notice shows again) only when what it found changes.
      */
     static final String AFTER_NEMESIS = "/data/hmgapi/public/after-nemesis";
 
@@ -254,10 +256,12 @@ public class MainActivity extends Activity {
             else if ("note".equals(k)) notes.append("• ").append(v).append('\n');
         }
         final boolean ok = "ok".equals(result);
+        final boolean hideable = !"problems".equals(result);   // only what NEMESIS left, or nothing: the owner may hide it
         final String key = when;
         final SharedPreferences prefs = getSharedPreferences("hmgapi", MODE_PRIVATE);
-        if (ok && key.equals(prefs.getString("after_nemesis_hidden", null))) return;
-        TextView pill = Ui.pill(pills, ok ? "NEMESIS removed: HMG-API checked" : "After NEMESIS: " + n + " to look at",
+        if (hideable && key.equals(prefs.getString("after_nemesis_hidden", null))) return;
+        TextView pill = Ui.pill(pills, ok ? "NEMESIS removed: HMG-API checked"
+                : hideable ? "After NEMESIS: " + n + " left by NEMESIS" : "After NEMESIS: " + n + " to look at",
                 ok ? Ui.ACCENT : Ui.WARN);
         final String text = "HMG-API checked its own state after NEMESIS was removed (" + when + ").\n\n"
                 + "HMG-API:\n" + own
@@ -269,7 +273,7 @@ public class MainActivity extends Activity {
                 AlertDialog.Builder d = new AlertDialog.Builder(MainActivity.this)
                         .setTitle(ok ? "NEMESIS removed" : "After removing NEMESIS").setMessage(text.trim())
                         .setPositiveButton("OK", null);
-                if (ok) {
+                if (hideable) {
                     d.setNegativeButton("Hide this", new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface x, int which) {

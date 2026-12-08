@@ -4,11 +4,14 @@
 # HMG-API never removes NEMESIS and never fixes what NEMESIS leaves behind: it names it.
 # Run by boot.sh after hook-check.sh (which puts HMG-API's boot line back first). While NEMESIS
 # is on the unit it only remembers that (state/nemesis.seen; install.sh marks it too).
-# Writes /data/hmgapi/public/after-nemesis for the app: "when <date>", "result ok|problems",
+# Writes /data/hmgapi/public/after-nemesis for the app: "when <date>", "result ok|leftovers|problems",
 # then one line per finding: "ok <text>", "problem <text>" (HMG-API's own state isn't right),
 # "leftover <text>" (something NEMESIS left that changes how the unit starts: NEMESIS's to remove),
-# "note <text>" (left behind but harmless, or worth knowing).
-# Everything right: it runs no more (the mark goes). Anything not: checked again at every start.
+# "note <text>" (left behind but harmless, or worth knowing). Result: problems when there's a
+# problem, leftovers when there are only leftovers, else ok. The app can hide anything but problems.
+# Everything right: it runs no more (the mark goes). A problem or a leftover: checked again at the
+# next start, so fixing it (or NEMESIS's leftover being removed) clears the notice. The file is
+# only rewritten when what it found changes, so its "when" stays and a hidden notice stays hidden.
 # ROOT prefixes every path, for off-car tests only.
 exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-   # hmgapid waits for its pipe to close: don't hold it
 umask 077
@@ -19,7 +22,9 @@ D=$ROOT/data/hmgapi
 SEEN=$D/state/nemesis.seen
 OUT=$D/public/after-nemesis
 
-# NEMESIS still there (its binary or its app): remember it, nothing to check yet
+# NEMESIS still there (its binary or its app): remember it, nothing to check yet. Not lib.sh's
+# nemesis_installed: that counts a LivePatch script at app_process too, and a script left after
+# the wipe would then keep this from ever checking (it's a leftover, named below)
 if [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; then
     mkdir -p "$D/state" && : > "$SEEN"
     exit 0
@@ -63,10 +68,13 @@ done < "$D/installed.txt"
 if [ -z "$bad" ]; then ok "HMG-API's files in /system, as installed"
 else problem "changed or missing since HMG-API installed them:$bad. Install HMG-API again with the USB stick."; fi
 
-# 4. the hooks
-if [ -f "$D/hook/disable" ]; then note "hooks are switched off (the owner's switch in the HMG-API app)"
+# 4. the hooks: the boot guard's trip (#429: hook/tripped, with hook/enable kept), the disable an
+# uninstall writes (step 3; left behind when a later step fails), or no enable at all
+if [ -f "$D/hook/tripped" ]; then problem "hooks are off: the boot guard turned them off after starts that failed (hook/tripped). The HMG-API app says why and can reset it."
+elif [ -f "$D/hook/disable" ]; then problem "hooks are off: /data/hmgapi/hook/disable is there (an uninstall that didn't finish leaves it). Install HMG-API again with the USB stick, or uninstall it."
 elif [ -f "$D/hook/enable" ]; then ok "hooks on"
-else problem "hooks are off (the boot guard, after starts that failed): the HMG-API app says why"; fi
+else problem "hooks are off: /data/hmgapi/hook/enable is missing. Install HMG-API again with the USB stick."; fi
+[ -f "$D/SAFE" ] && note "safe mode is on: no mod runs (Settings > Safe mode turns it off)"
 
 # 5. what NEMESIS left that does nothing now (named, not touched): its boot lines check for its
 # binary first
@@ -79,12 +87,25 @@ grep -q -i -e 'nemesis watchdog' -e 'xbin/nemesis' "$ROOT/system/etc/install-rec
 [ "$(getenforce 2>/dev/null)" = Enforcing ] \
     && note "SELinux is Enforcing (NEMESIS may have kept it Permissive). If HMG-API's hooks stop working, send a Car Report."
 
-if [ $n = 0 ]; then result=ok; else result=problems; fi
+if [ $fix != 0 ]; then result=problems; elif [ $n != 0 ]; then result=leftovers; else result=ok; fi
 mkdir -p "$D/public" && chmod 755 "$D/public"
-{ echo "when $(date)"; echo "result $result"; echo "${found#?}"; } > "$OUT.new" && chmod 644 "$OUT.new" && mv "$OUT.new" "$OUT"
-echo "$(date) after NEMESIS: $result ($n to look at)" >> "$D/install.log" 2>/dev/null
-# checked again at the next start only while HMG-API's own state isn't right (a problem): the
-# owner's switch is a note, and what NEMESIS left is NEMESIS's, so neither keeps it running.
-# The result file stays for the app either way.
-[ $fix = 0 ] && rm -f "$SEEN"
+body="result $result
+${found#?}"
+# the same findings as last time: the file as it is (its "when" is the app's key to hide it)
+old=
+if [ -f "$OUT" ]; then
+    first=1
+    while IFS= read -r l; do
+        if [ $first = 1 ]; then first=0; continue; fi
+        old="$old
+$l"
+    done < "$OUT"
+fi
+if [ "${old#?}" != "$body" ]; then
+    { echo "when $(date)"; echo "$body"; } > "$OUT.new" && chmod 644 "$OUT.new" && mv "$OUT.new" "$OUT"
+    echo "$(date) after NEMESIS: $result ($n to look at)" >> "$D/install.log" 2>/dev/null
+fi
+# checked again at the next start while anything is off (a problem, or a leftover NEMESIS's to
+# remove), so the notice clears once it's gone. The result file stays for the app either way.
+[ $n = 0 ] && rm -f "$SEEN"
 exit 0
