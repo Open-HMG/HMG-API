@@ -19,8 +19,9 @@ import java.util.Set;
  *
  * Home Wi-Fi (the HMG-API app's switch, settings/allow/home_wifi, or hmgapi.json "home_wifi": true;
  * off by default): while the car is parked (car events), the keeper turns the projection hotspot
- * off and the car's own Wi-Fi client on (the stock client feature, android.hardware.wifi, comes on
- * with the switch: one file, a restart), which joins the networks in Android's own Wi-Fi config
+ * off and the car's own Wi-Fi client on (the stock client feature, android.hardware.wifi, is part of
+ * the base state, BaseState, and comes on with the switch where that's off: one file, a restart),
+ * which joins the networks in Android's own Wi-Fi config
  * (the HMG-API app adds and forgets them through hmgapid wifi). When the car is on again, the
  * client goes off and the hotspot comes back as it was. A client next to the hotspot (a second
  * interface) didn't hold up on the US EV6's driver (2026-11-18), the stock path does. While
@@ -78,24 +79,6 @@ final class HomeWifi {
     static boolean asks(Map<String, Object> mj) {
         Object w = mj == null ? null : mj.get("wifi");
         return w instanceof Map && Boolean.TRUE.equals(((Map<String, Object>) w).get("home"));
-    }
-
-    /** the owner's switch as HMG-API's own change set (id "hmgapi"): the stock client feature, in state/core */
-    static Engine.Mod coreMod(Engine e) {
-        if (!on(e)) return null;
-        Engine.Mod m = new Engine.Mod();
-        m.id = "hmgapi";
-        m.dir = new File(e.stateDir, "core");
-        m.dir.mkdirs();
-        m.json = new LinkedHashMap<String, Object>();
-        m.json.put("id", "hmgapi");
-        Map<String, Object> wifi = new LinkedHashMap<String, Object>();
-        wifi.put("client", Boolean.TRUE);
-        m.json.put("wifi", wifi);
-        m.patches = new LinkedHashMap<String, Object>();
-        m.version = Engine.HMGAPI_VERSION;
-        m.set = "";
-        return m;
     }
 
     /** what each enabled mod gets: "home", "block" or "allow" */

@@ -1106,7 +1106,10 @@ final class Catalog {
                 problem(id + " isn't installed: install it from the catalogue");
                 return;
             }
-            if (fits(en, null)) take(en, null);
+            if (!fits(en, null)) return;
+            take(en, null);
+            Step s = planned(id);   // install <id> of a mod that's off asks for it on, as for the same version above
+            if (s != null && i != null && !i.enabled && !update) s.turnOn = true;
         }
 
         /** a requirement: met by what's installed (turned on if it's off) or planned, else the catalogue's */
@@ -1174,9 +1177,9 @@ final class Catalog {
             if (i == null) trust(id, en);
             for (Version.Dep d : requires(id, en)) need(d, id);
             visiting.remove(id);
-            Step s = new Step(id, i == null ? "install" : "update", String.valueOf(en.get("version")), i == null ? null : i.version, who, en);
-            if (i != null && !i.enabled) s.turnOn = true;
-            add(s);
+            // an installed mod that's off stays off: only a mod that needs it (need()) or the owner's own
+            // install of it (want()) turns it on, never an update
+            add(new Step(id, i == null ? "install" : "update", String.valueOf(en.get("version")), i == null ? null : i.version, who, en));
             for (String old : replacing(en, inst)) {   // after it: its settings go to the new mod first
                 Step p = planned(old);
                 if (p != null && !"remove".equals(p.action)) {
@@ -1488,7 +1491,7 @@ final class Catalog {
                     return rc;
                 }
                 if (s.turnOn && new File(e.data, "mods/" + s.id + "/.disabled").delete()) {
-                    e.out.add("turned on " + s.id + " (" + s.because + " needs it)");
+                    e.out.add("turned on " + s.id + (s.because != null ? " (" + s.because + " needs it)" : ""));
                 }
                 done++;
             }
