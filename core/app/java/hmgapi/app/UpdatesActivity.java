@@ -3,6 +3,7 @@ package hmgapi.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
@@ -219,6 +220,9 @@ public class UpdatesActivity extends Activity {
 
     private void updateHmgApi(final JSONObject p, final boolean unknownOk) {
         message.setText("Updating HMG-API… " + Park.STAY);
+        // the installer's steps on their own screen; its app install replaces this app partway, and
+        // install.sh opens the screen again from the new one
+        ProgressActivity.openFor(this);
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
@@ -231,6 +235,12 @@ public class UpdatesActivity extends Activity {
                     message.setText("Lost contact while updating (" + e.getMessage() + "). The installer finishes on its "
                             + "own; restart the head unit once it's done.");
                     return;
+                }
+                if (r.code == Park.NOT_PARKED || r.code == Park.UNKNOWN) {
+                    // refused before the installer ran (not in P, or no reading): the progress screen
+                    // would wait on "Starting…" over this one's answer; back to this screen first
+                    startActivity(new Intent(UpdatesActivity.this, UpdatesActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
                 }
                 if (Park.refused(UpdatesActivity.this, r, UPDATING, new Park.Go() {
                     @Override

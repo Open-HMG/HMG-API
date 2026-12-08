@@ -101,7 +101,10 @@ backup() {
 
 capcheck
 log "HMG-API $VERSION install $(date)"
-gear_gate "the install"   # only in P, before anything changes (lib.sh)
+# the progress screen (lib.sh, progress_begin): 6 steps
+if [ -f "$D/installed.txt" ]; then progress_begin update 6; else progress_begin install 6; fi
+gear_gate "the install"   # only in P, before anything changes (lib.sh); a refusal shows on the progress screen
+progress 1 "Checking the download and this head unit"
 
 # NEMESIS installed: a new install stops before anything changes (lib.sh, nemesis_installed). Every
 # route (USB, adb, the app, NEMESIS's own package) ends here. HMG-API already on the unit: updated
@@ -268,6 +271,7 @@ fi
 # boot.sh's engine recover would then undo a waiting trial in the middle of this install
 echo > "$ROOT/dev/.hmgapi-boot" 2>/dev/null || true   # not ":": a failed redirect on a special builtin ends the script
 
+progress 2 "Saving stock copies of the files HMG-API changes"
 # /data/hmgapi: root only (NEMESIS runs commands with umask 0)
 for d in "" /stock /state /mods /settings /hook /inbox /dalvik-cache /public; do
     mkdir -p "$D$d" && chmod 700 "$D$d" || fail "make $D$d"
@@ -321,6 +325,7 @@ if [ -f "$P/libhmgapi_fetch.so" ]; then
         && mv "$D/lib/libhmgapi_fetch.so.new" "$D/lib/libhmgapi_fetch.so" || fail "keep the engine's HTTPS library in $D/lib, so nothing on /system was changed"
 fi
 
+progress 3 "Putting HMG-API's files on /system"
 # NEMESIS may take farms down before its underlying remount fails. fail()
 # must restore them even when no writable remount ultimately succeeds.
 REMOUNTED=1
@@ -365,6 +370,7 @@ sync
 # stock binary, or no zygote starts
 [ -f "$KEEP" ] && ! not_stock "$KEEP" || fail "app_process.hmgapi-stock isn't a stock binary, so the wrapper wasn't written (HMG-API's other files are, harmless without it). Please send this line to the HMG-API maintainers."
 for z in $ZS; do put app_process "$z" 755 shell; done
+progress 4 "Adding HMG-API's boot step"
 hook_add /system/etc/install-recovery.sh top || fail "boot hook in install-recovery.sh"
 hook_add /system/etc/qb_runtime.sh end || fail "boot hook in qb_runtime.sh"
 sync
@@ -389,12 +395,15 @@ rm -f "$D/hook/boot" "$D/hook/tripped" "$D/hook/disable"
 cp "$P/uninstall.sh" "$P/lib.sh" "$P/stock.txt" "$P/app-pending.sh" "$P/hook-check.sh" "$P/boot.sh" "$D/" && chmod 700 "$D/uninstall.sh" "$D/app-pending.sh" "$D/hook-check.sh" "$D/boot.sh"
 # open.sh (NEMESIS Manager's Launch, adb) installs the app from this copy if it's missing, then opens it
 cp "$P/app-open.sh" "$D/open.sh" && chmod 700 "$D/open.sh" || fail "keep open.sh"
+# boot.sh opens the app once after the restart, so the owner sees HMG-API's status without the tile
+mkdir -p "$D/state" && : > "$D/state/open-once" || log "note: the app won't open by itself after the restart (open it from its tile)"
 cp "$P/HmgApi.apk" "$D/HmgApi.apk" && chmod 644 "$D/HmgApi.apk" || fail "keep a copy of the app"
 # HMG-API's NEMESIS scripts and incompatible packages: engine nemesis-sync lists HMG-API and its mods in NEMESIS with them
 if [ -d "$P/nemesis" ]; then
     rm -rf "$D/nemesis" && cp -r "$P/nemesis" "$D/nemesis" && chmod -R 700 "$D/nemesis" || fail "keep the NEMESIS scripts"
 fi
 
+progress 5 "Copying the hook maps"
 # the hook maps (HMG-API runs only on a car with a good one): replaced as a whole
 if [ -d "$P/maps" ]; then
     rm -r "$D/maps.new" 2>/dev/null
@@ -426,13 +435,15 @@ fi
 # that isn't root, and $P can be root-only (the USB installer stages it with umask 077:
 # INSTALL_FAILED_INVALID_URI, #187).
 # HMGAPI_TEST_ANDROID: off-car tests take this branch with stand-ins for pm, getprop and am.
+progress 6 "Installing the HMG-API app"
 cp "$P/HmgApi.apk" "$D/public/HmgApi.apk" && chmod 644 "$D/public/HmgApi.apk" || fail "keep the app for later"
 if { [ -z "$ROOT" ] || [ "$HMGAPI_TEST_ANDROID" = 1 ]; } && [ "$(getprop sys.boot_completed)" = 1 ]; then
     setprop sys.boot_completed 0
     r=$(pm install -r "$D/public/HmgApi.apk" 2>&1)
     setprop sys.boot_completed 1
     case "$r" in
-        *Success*) rm -f "$D/public/HmgApi.apk"; log "installed the HMG-API app" ;;
+        *Success*) rm -f "$D/public/HmgApi.apk"; log "installed the HMG-API app"
+            progress_show ;;   # now there's an app to show it (an update's install closed the old one)
         *)
             log "WARNING: the HMG-API app didn't install: $r. It's tried again at the next restart; or NEMESIS Manager > HMG-API > Launch, or over adb: hmgapid sh 'sh /data/hmgapi/open.sh'"
             t="HMG-API: the app didn't install. Restart the head unit to try again, or use Launch in NEMESIS Manager."
@@ -463,6 +474,18 @@ case $rc in
     *) log "WARNING: engine apply didn't finish ($rc): $r"
        log "HMG-API itself is installed; nothing the engine changed stays. Apply changes in the HMG-API app to try again." ;;
 esac
+# the hook map, checked on this car now if it isn't yet (hooks run only with a checked map, and
+# the zygote decides at the next start), and the Car Report when the map isn't verified: no app
+# needed (its tile needs the hooks), no adb, no NEMESIS. HMGAPI_FROM_USB: the report goes on the stick too.
+ICUSB=; [ "$HMGAPI_FROM_USB" = 1 ] && ICUSB=--usb
+if [ -z "$ROOT" ]; then
+    log "checking this car's hook map (this can take a minute)"
+    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine install-check $ICUSB 2>&1)
+    log "$r"
+elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
+    r=$($HMGAPI_TEST_ENGINE install-check $ICUSB 2>&1)
+    log "$r"
+fi
 # NEMESIS's package list: HMG-API and its mods listed there too (not when NEMESIS runs this: it's listing it already)
 if [ "$HMGAPI_FROM_NEMESIS" != 1 ] && [ -x "$ROOT/system/xbin/nemesis" ]; then
     if [ -z "$ROOT" ]; then
@@ -474,3 +497,7 @@ if [ "$HMGAPI_FROM_NEMESIS" != 1 ] && [ -x "$ROOT/system/xbin/nemesis" ]; then
     fi
 fi
 log "HMG-API $VERSION installed. Restart the head unit to turn it on."
+# the USB stick restarts the head unit itself; every other route leaves it to the owner
+if [ "$HMGAPI_SOURCE" = usb ]; then RESTART_BY=auto; else RESTART_BY=owner; fi
+if [ "$P_OP" = update ]; then progress_end done "HMG-API $VERSION updated. Your mods and settings stay." $RESTART_BY
+else progress_end done "HMG-API $VERSION installed." $RESTART_BY; fi

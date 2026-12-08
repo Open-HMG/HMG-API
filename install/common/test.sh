@@ -230,6 +230,56 @@ mkdir -p "$T/ni/data/local/tmp/nemesis"; : > "$T/ni/data/local/tmp/nemesis/nemes
 rm -f "$T/ni/system/bin/app_process" "$T/ni/data/hmgapi/installed.txt"; mv "$T/ni/system/bin/app_process.real" "$T/ni/system/bin/app_process"
 check "gate: only the factory slot's file (/data/local/tmp/nemesis): not NEMESIS" "no" "$(NI nemesis_installed)"
 
+# progress (lib.sh): the file the HMG-API app's progress screen reads, and when the screen is started
+PR=$T/pr; rm -rf "$PR"; mkdir -p "$PR/bin" "$PR/root/data/hmgapi"
+PF=$PR/root/data/hmgapi/public/progress
+# stand-ins: getprop (Android up?), service (the stock gear reading), am (calls logged), hmgapid (its gear reading)
+mkstub() { printf '#!/bin/sh\n%s\n' "$2" > "$PR/bin/$1"; chmod +x "$PR/bin/$1"; }
+mkstub getprop 'cat '"$PR"'/boot 2>/dev/null'
+mkstub service 'cat '"$PR"'/gear 2>/dev/null'
+mkstub am 'echo "am $*" >> '"$PR"'/am.log'
+mkstub md5 '[ -f "$1" ] || exit 1; set -- $(md5sum "$1"); echo "$1 $2"'
+# a framework whose gear transaction is checked (lib.sh GEAR_BUILDS): the stock reading is asked
+mkdir -p "$PR/root/system/framework"; echo "a checked build's framework" > "$PR/root/system/framework/automotive.odex"
+PRGEAR=$(md5sum < "$PR/root/system/framework/automotive.odex" | cut -c1-32)
+PG() { env ROOT="$PR/root" LOG="$PR/log" HMGAPI_TEST_SHOW=1 HMGAPI_SOURCE=usb VERSION=2.0.0 GEAR_BUILDS="$PRGEAR" PATH="$PR/bin:$PATH" D="$PR/root/data/hmgapi" \
+       $SH -c ". $PWD/lib.sh; D=$PR/root/data/hmgapi; $*" > /dev/null 2>&1; }
+val() { while IFS='=' read -r k v; do [ "$k" = "$1" ] && { echo "$v"; return; }; done < "$PF"; }
+echo 1 > "$PR/boot"; echo "Result: Parcel(00000000 00000001   '........')" > "$PR/gear"; mkdir -p "$PR/root/data/data/hmgapi.app"
+PG 'progress_begin install 6; progress 2 "Saving stock copies"'
+check "progress: begun, at step 2 of 6" "install 2 6 running Saving stock copies usb 2.0.0" "$(val op) $(val step) $(val steps) $(val state) $(val text) $(val source) $(val version)"
+mode() { set -- $(ls -ld "$1"); echo "${1%[.+@]}"; }   # not stat -c: macOS
+check "... the app can read it (public 755, the file 644, /data/hmgapi 711)" "drwxr-xr-x -rw-r--r-- drwx--x--x" "$(mode "${PF%/*}") $(mode "$PF") $(mode "$PR/root/data/hmgapi")"
+check "... Android up, the app there, in P: the screen started" "am start -n hmgapi.app/.ProgressActivity|1" "$(cat "$PR/am.log" | tr '\n' '|')$(val shown)"
+check "... each step logged" "[2/6] Saving stock copies" "$(grep '^\[' "$PR/log")"
+PG 'progress_begin install 6; progress 6 "Installing the app"; progress_end done "HMG-API 2.0.0 installed." auto'
+check "progress_end done: the last step, the result and who restarts" "6 done HMG-API 2.0.0 installed. auto" "$(val step) $(val state) $(val result) $(val restart)"
+PG 'progress_begin update 6; progress 3 "Putting files"; fail "can'"'"'t remount /system rw"' || true
+check "fail(): the screen says failed, with the reason, at the step it was" "update failed can't remount /system rw 3" "$(val op) $(val state) $(val result) $(val step)"
+: > "$PR/am.log"; echo "Result: Parcel(00000000 00000000   '........')" > "$PR/gear"
+PG 'progress_begin install 6'
+check "not in P (the stock reading): the screen isn't started" "|" "$(cat "$PR/am.log")|$(val shown)"
+check "... and the log says why" "yes" "$(grep -q "not shown (the car isn't in P" "$PR/log" && echo yes)"
+: > "$PR/gear"; mkdir -p "$PR/root/system/bin"
+printf '#!/bin/sh\necho "gear.park 1"\n' > "$PR/root/system/bin/hmgapid"; chmod +x "$PR/root/system/bin/hmgapid"
+PG 'progress_begin install 6'
+check "no stock reading, HMG-API's says P: started" "yes" "$(grep -q ProgressActivity "$PR/am.log" && echo yes)"
+: > "$PR/am.log"; printf '#!/bin/sh\necho "gear.park 0"\n' > "$PR/root/system/bin/hmgapid"
+PG 'progress_begin install 6'
+check "no stock reading, HMG-API's says not P: not started" "" "$(cat "$PR/am.log")"
+rm "$PR/root/system/bin/hmgapid"
+PG 'progress_begin install 6'
+check "no reading at all: never taken for P, not started" "" "$(cat "$PR/am.log")"
+echo "Result: Parcel(00000000 00000001   '........')" > "$PR/gear"; echo 0 > "$PR/boot"
+PG 'progress_begin install 6'
+check "Android not up: not started" "" "$(cat "$PR/am.log")"
+echo 1 > "$PR/boot"; rmdir "$PR/root/data/data/hmgapi.app"
+PG 'progress_begin install 6'
+check "the app not installed yet (a first install): not started" "" "$(cat "$PR/am.log")"
+mkdir -p "$PR/root/data/data/hmgapi.app"
+PG 'progress_begin install 6; progress_show'
+check "... progress_show once it is (after the app install): started" "yes" "$(grep -q ProgressActivity "$PR/am.log" && echo yes)"
+
 # boot.sh: an apply that was cut off (or a trial) is rolled back, then one restart, in the
 # background once the car is parked (never holding the boot). A recover that fails part-way
 # keeps its journal, so restarting on it would loop.
@@ -331,6 +381,70 @@ env ROOT="$T" PATH="$T/fakebin:$PATH" $SH "$PWD/boot.sh" > /dev/null 2>&1
 n=0; until grep -q release-held "$T/hmgapid.calls" 2>/dev/null || [ $n -ge 50 ]; do sleep 0.1; n=$((n + 1)); done
 check "boot: apps left held: engine release-held once Android is up (no recover without a journal)" "engine release-held|" "$(calls)"
 rm -f "$D/state/held.txt"
+
+
+# boot.sh, once after an install: opens the app (open.sh) when Android is up, the app is
+# installed and, with a gear reading, the car is in P. Then never again.
+mkdir -p "$T/bin"
+cat > "$T/bin/getprop" <<EOF
+#!/bin/sh
+cat "$T/boot_completed" 2>/dev/null
+EOF
+chmod +x "$T/bin/getprop"
+cat > "$T/system/bin/hmgapid" <<EOF
+#!/bin/sh
+echo "\$*" >> "$T/hmgapid.calls"
+[ "\$1 \$2" = "vehicle gear.park" ] && cat "$T/gear" 2>/dev/null
+exit 0
+EOF
+echo 'echo opened >> "$ROOT/opened"' > "$D/open.sh"
+# boot.sh leaves the job running: wait for its last line (opened, or given up), or 30 s with no flag
+OB() {
+    rm -f "$T/opened" "$D/open-once.log"
+    env PATH="$T/bin:$PATH" ROOT="$T" HMGAPI_TEST_STEP=0.1 HMGAPI_TEST_TRIES=${1:-20} HMGAPI_TEST_SETTLE=${SETTLE:-0} $SH "$PWD/boot.sh" > /dev/null 2>&1; wait
+    [ -f "$D/state/open-once" ] || return 0
+    i=0; while [ $i -lt 300 ] && ! grep -q -e "open-once: opened" -e "next start" "$D/open-once.log" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+    sleep 0.3
+}
+opened() { [ -f "$T/opened" ] && wc -l < "$T/opened" | tr -d ' ' || echo 0; }
+echo 1 > "$T/boot_completed"; rm -f "$T/gear"
+: > "$D/state/open-once"; OB 10
+check "open-once: Android up, no gear reading at all: not opened (never taken for P)" "0 yes" "$(opened) $([ -f "$D/state/open-once" ] && echo yes || echo no)"
+# the car's own system service (lib.sh stock_gear_park, #489) when the vehicle service gives nothing
+cp "$D/lib.sh" "$T/lib.keep" 2>/dev/null || true
+printf 'stock_gear_park() { cat %s/stockgear 2>/dev/null; }\n' "$T" > "$D/lib.sh"
+echo 0 > "$T/stockgear"; OB 10
+check "open-once: no vehicle reading, the car's service says not in P: not opened" "0" "$(opened)"
+echo 1 > "$T/stockgear"; OB
+check "open-once: no vehicle reading, the car's service says P: opened" "1" "$(opened)"
+check "... once: the flag is gone" "no" "$([ -f "$D/state/open-once" ] && echo yes || echo no)"
+OB
+check "... and not at the next start" "0" "$(opened)"
+: > "$D/state/open-once"; echo "gear.park 0" > "$T/gear"; echo 1 > "$T/stockgear"; OB 10
+check "open-once: the vehicle service says not in P: not opened, whatever the other says" "0" "$(opened)"
+rm -f "$T/stockgear" "$D/lib.sh" "$D/state/open-once"; [ -f "$T/lib.keep" ] && mv "$T/lib.keep" "$D/lib.sh"; rm -f "$T/gear"
+: > "$D/state/open-once"; echo "gear.park 0" > "$T/gear"; OB 10
+check "open-once: not in P: not opened" "0" "$(opened)"
+check "... the flag kept for the next start" "yes" "$([ -f "$D/state/open-once" ] && echo yes || echo no)"
+echo "gear.park 1" > "$T/gear"; OB
+check "open-once: in P: opened" "1" "$(opened)"
+: > "$D/state/open-once"; rm -f "$T/gear"; echo 0 > "$T/boot_completed"; OB 10
+check "open-once: Android not up: not opened, kept" "0 yes" "$(opened) $([ -f "$D/state/open-once" ] && echo yes || echo no)"
+echo 1 > "$T/boot_completed"; mkdir -p "$D/public"; : > "$D/public/HmgApi.apk"; OB 10
+check "open-once: the app's own install still waiting: not opened" "0" "$(opened)"
+rm -f "$D/public/HmgApi.apk" "$D/state/open-once"
+# P when Android and the app are ready, out of P before the 20 s are up: P is checked after
+# the wait, right before opening, so the app doesn't open over a moving car
+: > "$D/state/open-once"; echo "gear.park 1" > "$T/gear"
+( sleep 0.5; echo "gear.park 0" > "$T/gear" ) & SETTLE=2 OB 10; wait
+check "open-once: in P at first, out of P during the 20 s wait: not opened" "0" "$(opened)"
+check "... the flag kept" "yes" "$([ -f "$D/state/open-once" ] && echo yes || echo no)"
+# open.sh fails (am start refused, the app not installable): the flag stays for the next start
+echo "gear.park 1" > "$T/gear"; mv "$D/open.sh" "$T/open.keep"; echo 'echo tried >> "$ROOT/tried"; exit 1' > "$D/open.sh"
+rm -f "$T/tried"; OB 10
+check "open-once: open.sh fails: the flag kept for the next start" "1 yes" "$(cat "$T/tried" 2>/dev/null | wc -l | tr -d ' ') $([ -f "$D/state/open-once" ] && echo yes || echo no)"
+check "... and the log says so" "1" "$(grep -c 'open.sh failed' "$D/open-once.log")"
+mv "$T/open.keep" "$D/open.sh"; rm -f "$D/state/open-once" "$T/gear" "$T/tried"
 # Recovery media may replace the on-unit uninstaller only at equal/newer
 # precedence. An unknown recorded or payload version keeps the on-unit script.
 mkdir -p "$T/payload"

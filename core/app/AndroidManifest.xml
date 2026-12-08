@@ -26,6 +26,12 @@
         <activity
             android:name=".UpdatesActivity"
             android:label="@string/app_name" />
+        <!-- an install, update or uninstall in progress (install.sh/uninstall.sh start it with the car in P) -->
+        <activity
+            android:name=".ProgressActivity"
+            android:label="@string/app_name"
+            android:theme="@android:style/Theme.Holo.NoActionBar.Fullscreen"
+            android:launchMode="singleTop" />
         <!-- the owner's OK for a mod's first car command (opened by the vehicle service) -->
         <activity
             android:name=".AskActivity"

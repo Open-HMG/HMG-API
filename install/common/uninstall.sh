@@ -53,6 +53,11 @@ capcheck() {
 }
 capcheck
 log "HMG-API uninstall $(date)"
+# the progress screen (lib.sh, progress_begin): 4 steps; at the last the app itself goes, and
+# its screen with it (the USB stick's toast and adb's output say how it ended)
+VERSION=
+[ -f "$D/installed.txt" ] && while read k v; do [ "$k" = version ] && { VERSION=$v; break; }; done < "$D/installed.txt"
+progress_begin uninstall 4
 gear_gate "the uninstall" warn   # back to stock: out of P a warning, and on (lib.sh)
 
 # the zygote binaries the install wrapped: app_process unless it's NEMESIS 1.17's LivePatch script,
@@ -118,6 +123,7 @@ else
     fi
 fi
 
+progress 1 "Putting back the files and settings your mods changed"
 # 1. mods: every changed file and setting back to stock, while the engine is still here
 if [ -n "$RESET" ]; then
     # the next install drops the old firmware's records and backups (install.sh, engine firmware-reset)
@@ -131,11 +137,12 @@ elif [ -z "$ROOT" ] && [ -f "$D/state/files.json" ]; then
     # to stock, warns out of P and goes on, like gear_gate)
     if ! r=$(/system/bin/hmgapid engine restore --gear-unknown-ok 2>&1); then
         echo "$r"
-        fail "engine restore didn't finish, so HMG-API stays installed (mods' files must go back first). See the lines above."
+        fail "engine restore didn't put every file back to stock, so HMG-API stays installed (mods' files must go back first). See the lines above."
     fi
     log "mods' changes back to stock"
 fi
 
+progress 2 "Putting back the star keys and update settings"
 # 2. star keys and OTA updates back to the owner's stock settings (needs Android up)
 if [ -z "$ROOT" ] && [ "$(getprop sys.boot_completed)" = 1 ]; then
     case "$(getprop persist.sys.key.swrccustom)" in
@@ -175,6 +182,7 @@ fi
 # 3. hooks off at the next start even if a step below fails
 : > "$D/hook/disable" 2>/dev/null
 
+progress 3 "Putting back the stock /system files"
 # 4. /system back
 # NEMESIS may take farms down before its underlying remount fails. fail()
 # must restore them even when no writable remount ultimately succeeds.
@@ -218,6 +226,7 @@ if [ -z "$RESET" ]; then
 fi
 log "/system: HMG-API's files removed, app_process and boot scripts stock"
 
+progress 4 "Removing the HMG-API app (this screen closes)"
 # 5. the app
 if [ -z "$ROOT" ]; then
     pm uninstall hmgapi.app >/dev/null 2>&1 && log "removed the HMG-API app"
@@ -253,6 +262,8 @@ if [ "$HMGAPI_FROM_NEMESIS" != 1 ] && [ -x "$N" ] && [ -d "$ROOT/data/nemesis/ap
     done
     for a in "$ROOT"/data/nemesis/apps/hmgapi.* "$ROOT/data/nemesis/apps/hmgapi"; do unlist "$a"; done
 fi
+if [ "$HMGAPI_SOURCE" = usb ]; then RESTART_BY=auto; else RESTART_BY=owner; fi
+progress_end done "HMG-API uninstalled." $RESTART_BY
 if [ "$1" = --purge ]; then
     rm -r "$D"
     echo "removed /data/hmgapi (mods, settings, backups)"
