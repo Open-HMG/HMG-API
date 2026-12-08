@@ -22,6 +22,9 @@ cat > "$R/CHANGELOG.md" <<'EOF'
 
 - **Old style.** Written into the file
   before entries had files.
+- **Two paragraphs.** The first.
+
+  The second, after a blank line.
 
 ## 1.0.0 (2026-01-01)
 
@@ -72,8 +75,11 @@ sleep 1
 printf -- '- **Second fragment.**\n' > "$R/changelog.d/a-later.md"
 g add -A && g commit -qm later
 out=$(cl show)
-check "show: old entries, then files oldest first (not by name)" "- **Old style.** Written into the file
+check "show: old entries (a second paragraph kept), then files oldest first (not by name)" "- **Old style.** Written into the file
   before entries had files.
+- **Two paragraphs.** The first.
+
+  The second, after a blank line.
 - **First fragment.** Two
   lines.
 - **Second fragment.**" "$out"
@@ -88,6 +94,9 @@ check "... CHANGELOG.md" "# Changelog
 
 - **Old style.** Written into the file
   before entries had files.
+- **Two paragraphs.** The first.
+
+  The second, after a blank line.
 - **First fragment.** Two
   lines.
 - **Second fragment.**

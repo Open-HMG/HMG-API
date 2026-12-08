@@ -63,7 +63,7 @@ def split(log):
 
 
 def entries(section):
-    """a section's list items ("- ..." and their continuation lines)"""
+    """a section's list items ("- ..." and their continuation lines, blank lines between indented paragraphs included)"""
     out, cur = [], None
     for line in section.split('\n'):
         if line.startswith('- '):
@@ -71,6 +71,8 @@ def entries(section):
             out.append(cur)
         elif cur is not None and (line.startswith(' ') or line.startswith('\t')):
             cur.append(line)
+        elif cur is not None and not line.strip():
+            cur.append(line)   # kept only if an indented line follows (a second paragraph); trailing blanks go below
         else:
             cur = None
     return ['\n'.join(e).rstrip() for e in out]
