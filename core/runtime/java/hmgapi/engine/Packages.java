@@ -240,6 +240,7 @@ final class Packages {
             e.out.add(id + " isn't installed");
             return 1;
         }
+        e.testFail("remove", id);
         Engine.rm(installed);
         Engine.rm(new File(e.data, "pending/" + id));
         File cache = new File(e.data, "dalvik-cache");

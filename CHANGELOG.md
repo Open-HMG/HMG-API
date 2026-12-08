@@ -101,6 +101,19 @@
   would do here; Install downloads it over home Wi-Fi and installs it. No server of our own:
   the catalogue comes from `catalog/index.json` when there is one (`tools/catalog.py index`),
   else from GitHub's listing of the folder. Engine: `catalog`, `catalog-plan`, `catalog-install`.
+- **A mod can take over from another under a new id** (`"replaces"` in mod.json and its
+  catalogue entry, as `requires`), when the old mod's author agrees: both signed with the same
+  key, or the old key signs a step for the old id into the new mod's `key-handover.json`
+  (`Signing handover <folder> <old key> <new key> <old id>`; `catalog.py add` records it in
+  `"replaces_keys"`, and the install checks it). The Updates list offers it to owners of the
+  mod it replaces ("Replaces <name> <version>"), and once the old mod is out of the catalogue
+  `update <old id>` installs it instead. Installing it removes the replaced mod in the same
+  plan, after the new one is in, carrying over each setting the owner changed where the new
+  mod has the same key and kind of value (a choice only if it's one of the new options); the
+  next apply puts both into effect together. If the removal fails, the new mod stays off. A
+  mod requiring the replaced one stops the plan, and the automatic check never stages a
+  replacement. `catalog.py` checks the fields and copies them from the zip; a version bump
+  adding them isn't auto-merged.
 - **A mod can move to a new author key** without owners removing it: the old key signs
   `key-handover.json` (`Signing handover`), and an update by the new key goes in only when
   those steps lead from the installed key to it. The catalogue takes the new key the same way
