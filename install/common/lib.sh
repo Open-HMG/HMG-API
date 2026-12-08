@@ -126,6 +126,38 @@ fail() {
     exit 1
 }
 
+# gear_gate <what> [warn]: an install only starts in P (the engine's ParkGate, hmgapid reboot):
+# shifting into reverse while one runs can cut it off half done (2026-11-27: a NEMESIS install,
+# no HMG-API, cut off that way left a unit that didn't start). Read through a running hmgapid
+# (`vehicle gear.park`, HMG-API's vehicle service); with no answer there (no hmgapid yet, as on
+# a first install, or its vehicle service isn't up), the car's own system service, read
+# straight (stock_gear_park, #489). Not
+# in P: exit 75, nothing changed, no override. warn (the uninstall, the way back to stock): not
+# in P is a warning, and on, so a car whose map reads P wrong is never kept from stock. No
+# reading from either: a warning to keep the car in P, and on: these routes (USB stick,
+# NEMESIS, adb) have no one to ask, and the owner who started it is the override. HMGAPI_HMGAPID: a stand-in, for off-car
+# tests (with ROOT and none, no check).
+gear_gate() {
+    local what=$1 mode=${2:-} h=${HMGAPI_HMGAPID:-} g=
+    if [ -z "$h" ]; then
+        [ -n "$ROOT" ] && return 0
+        h=/system/bin/hmgapid
+    fi
+    [ -x "$h" ] && set -- $("$h" vehicle gear.park 2>/dev/null) && [ "$1" = gear.park ] && g=$2
+    case "$g" in 0|1) ;; *) if type stock_gear_park >/dev/null 2>&1; then g=$(stock_gear_park); fi ;; esac
+    case "$g" in
+        1) log "in P: keep the car in P until $what is done" ;;
+        0) if [ "$mode" = warn ]; then
+               log "warning: the car doesn't read as in P; going on, since $what goes back to stock (a wrong reading mustn't keep a car from stock). Shift to P and keep it there until $what is done."
+               return 0
+           fi
+           log "FAIL: the car isn't in P, and $what only starts in P (shifting into reverse while it runs can cut it off half done). Shift to P, stay there, and start again. Nothing was changed."
+           progress_end failed "The car isn't in P: shift to P and start again. Nothing was changed."
+           exit 75 ;;
+        *) log "warning: the gear can't be read, so HMG-API can't check that the car is in P: keep it in P until $what is done" ;;
+    esac
+}
+
 # ---- Progress: what the HMG-API app's progress screen (ProgressActivity) shows, for
 # install.sh and uninstall.sh on every route. One file, /data/hmgapi/public/progress, replaced
 # whole at each step (written beside it, then renamed), readable by the app:
@@ -335,6 +367,7 @@ hook_add() {
         chmod 755 "$_t"
         [ -x "$_f" ] || chmod 644 "$_t"
     fi
+    sync   # whole on disk before it replaces the boot script
     mv "$_t" "$_f"
 }
 
@@ -376,6 +409,7 @@ hook_restore() {
     chmod 755 "$_f.hmgapi-new"
     [ -x "$_f" ] || chmod 644 "$_f.hmgapi-new"
     [ "$(sum "$_f.hmgapi-new")" = "$(sum "$_b")" ] || { rm -f "$_f.hmgapi-new"; return 1; }
+    sync
     mv "$_f.hmgapi-new" "$_f"
 }
 
@@ -391,5 +425,6 @@ hook_remove() {
     hook_strip "$_f" > "$_f.hmgapi-new" || return 1
     chmod 755 "$_f.hmgapi-new"
     [ -x "$_f" ] || chmod 644 "$_f.hmgapi-new"
+    sync
     mv "$_f.hmgapi-new" "$_f"
 }

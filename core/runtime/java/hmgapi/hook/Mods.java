@@ -551,7 +551,9 @@ final class Mods {
                     File mj = new File(dir, "mod.json");
                     if (mj.isFile()) {
                         Map<String, Object> raw = Json.object(read(mj));
-                        launcher.addAll(launcherEntriesOf(id, dir, raw, false));
+                        synchronized (launcherMods) {
+                            launcher.addAll(launcherEntriesOf(id, dir, raw, false));
+                        }
                     }
                 } catch (Exception ex) {
                     HmgApi.e("mods: live launcher entries of " + id, ex);
