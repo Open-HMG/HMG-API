@@ -831,6 +831,28 @@ eng remove unified; cpev on
 eng update cpev
 check "update cpev (on): the replacement in and on" "1.0.0 on none" "$(onoff)"
 eng remove unified
+# ... but a mod updated with it that needs the replacement turns it on, whichever of the two is planned
+# first (review #423: otherwise the replacement went in off and the plan refused its own batch)
+needsuni() { rm -rf "$D/mods/needsuni"; mkdir -p "$D/mods/needsuni"; echo '{"id": "needsuni", "version": "1.0.0"}' > "$D/mods/needsuni/mod.json"
+             sig sign "$D/mods/needsuni" $T/author.key > /dev/null; }
+PREPKG=''; ENTRY=', "requires": ["unified >=1.0.0"]'; pkg needsuni 1.1.0 ', "requires": ["unified >=1.0.0"]'
+listing; eng catalog --refresh
+needsuni; cpev off
+eng catalog-plan needsuni cpev --update
+check "cpev off, needsuni (needs unified) updated with it: unified planned on" "True False" \
+    "$(j '[s for s in d["steps"] if s["id"]=="unified"][0].get("turn_on")') $(j '[s for s in d["steps"] if s["id"]=="unified"][0].get("stays_off", False)')"
+check "... the plan ok" True "$(j 'd["ok"]')"
+eng catalog-plan cpev needsuni --update
+check "... planned the other way round: on too, ok" "True True" "$(j '[s for s in d["steps"] if s["id"]=="unified"][0].get("turn_on")') $(j 'd["ok"]')"
+eng update cpev needsuni
+check "update cpev needsuni: unified in and on, cpev out, needsuni updated" "0 1.0.0 on none 1.1.0" "$rc $(onoff) $(installed needsuni)"
+eng remove unified; needsuni; cpev off
+eng update needsuni cpev
+check "update needsuni cpev: the same" "0 1.0.0 on none 1.1.0" "$rc $(onoff) $(installed needsuni)"
+eng remove unified; needsuni; cpev off
+eng update --all
+check "update --all: the same" "0 1.0.0 on none 1.1.0" "$rc $(onoff) $(installed needsuni)"
+eng remove unified; eng remove needsuni; rm -f "$CAT/needsuni.json"; listing; eng catalog --refresh
 
 # ---- HMG-API's own update waits for staged mod updates to be settled, as the rest does (review #423)
 echo '{"ids": ["stg"]}' > "$D/state/staged-swap.json"

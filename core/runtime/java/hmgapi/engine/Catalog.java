@@ -1186,20 +1186,31 @@ final class Catalog {
          */
         void keepOffLike(String id) {
             Step s = planned(id);
-            if (s == null || !"install".equals(s.action) || s.entry == null) return;
+            if (!replacesOnlyOff(s)) return;
             List<String> olds = replacing(s.entry, inst);
-            if (olds.isEmpty()) return;
-            for (String o : olds) if (inst.get(o) == null || inst.get(o).enabled) return;
             s.keepOff = true;
             notes.add(id + " goes in off, as " + join(olds, ", ") + (olds.size() == 1 ? " is" : " are") + ": turn it on in the HMG-API app when you want it");
         }
 
-        /** a requirement: met by what's installed (turned on if it's off) or planned, else the catalogue's */
+        /** an install that replaces installed mods, all of them off (keepOffLike would keep it off) */
+        boolean replacesOnlyOff(Step s) {
+            if (s == null || !"install".equals(s.action) || s.entry == null) return false;
+            List<String> olds = replacing(s.entry, inst);
+            if (olds.isEmpty()) return false;
+            for (String o : olds) if (inst.get(o) == null || inst.get(o).enabled) return false;
+            return true;
+        }
+
+        /**
+         * a requirement: met by what's installed (turned on if it's off) or planned, else the catalogue's.
+         * A replacement it pulls in goes on even where the mods it replaces are off (turnOn wins over
+         * keepOffLike, whichever of the two is planned first).
+         */
         void need(Version.Dep d, String who) {
             Inst i = inst.get(d.id);
             Step p = planned(d.id);
             if (p != null && !"enable".equals(p.action)) {   // its version: settle() checks it against everything that will be on
-                if (i != null && !i.enabled) p.turnOn = true;
+                if ((i != null && !i.enabled) || replacesOnlyOff(p)) p.turnOn = true;
                 return;
             }
             if (i != null && sat(i.version, d.range)) {
@@ -1223,7 +1234,7 @@ final class Catalog {
             if (fits(en, who)) {
                 take(en, who);
                 Step s = planned(d.id);
-                if (s != null && i != null && !i.enabled) s.turnOn = true;
+                if (s != null && ((i != null && !i.enabled) || replacesOnlyOff(s))) s.turnOn = true;
             }
         }
 
