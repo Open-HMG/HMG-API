@@ -118,6 +118,20 @@ has "no HMGAPI folder: says so" "no HMGAPI folder on the USB stick. Nothing was 
 check "... and fails" 1 $rc
 mv $S/X $S/HMGAPI
 
+# NEMESIS installed (its binary), HMG-API not: refused, nothing changed, the toast says why
+mkdir -p $R/system/xbin; : > $R/system/xbin/nemesis; NB4=$(tree)
+run $TS
+has "NEMESIS installed: the stick's install is refused, saying to uninstall NEMESIS first" "Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS)" "$out"
+check "... nothing changed, HMG-API not in" "yes no" "$([ "$(tree)" = "$NB4" ] && echo yes || echo no) $(installed)"
+rm $R/system/xbin/nemesis
+# only NEMESIS's LivePatch script left at app_process: refused, its own toast
+mv $R/system/bin/app_process $T/ap.keep; printf '#!/system/bin/sh\n# NEMESIS LivePatch\nexec /system/bin/app_process.real "$@"\n' > $R/system/bin/app_process
+cp $T/ap.keep $R/system/bin/app_process.real; NB4=$(tree)
+run $TS
+has "only the LivePatch script left: refused, naming it" "NEMESIS's LivePatch script is still on this unit" "$out"
+check "... nothing changed" "yes no" "$([ "$(tree)" = "$NB4" ] && echo yes || echo no) $(installed)"
+rm $R/system/bin/app_process.real; mv $T/ap.keep $R/system/bin/app_process
+
 run $TS
 has "stick install: done" "HMG-API installed, restarting" "$out"
 check "stick install: exit 0" 0 $rc
