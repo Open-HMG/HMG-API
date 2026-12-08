@@ -1,0 +1,59 @@
+# Every catalogue mod's listed release against this branch's engine (tools/mod-compat.sh):
+# what a mod that never updates gets from this HMG-API. On a PR or push that changes the
+# engine, the hook points or the catalogue, weekly, and on demand. A mod that fails is a
+# release blocker (#468); release.yml runs it again on the tag. On a release/X.Y branch (or a
+# PR into one) whose engine still has an older version, it tests against X.Y.0, the release
+# being made; a manual run can name any version. A mod whose download fails is a warning.
+name: Mod compatibility
+
+on:
+  push:
+    branches: [main, "release/**"]
+    paths: ["core/runtime/java/hmgapi/engine/**", "core/hookpoints/**", "catalog/**", "tools/mod-compat.sh", "tools/engine-classes.sh", ".github/workflows/mod-compat.yml"]
+  pull_request:
+    paths: ["core/runtime/java/hmgapi/engine/**", "core/hookpoints/**", "catalog/**", "tools/mod-compat.sh", "tools/engine-classes.sh", ".github/workflows/mod-compat.yml"]
+  schedule:
+    - cron: "41 6 * * 1"   # Mondays: mods release on their own schedule
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "HMG-API version to test against (empty: the branch's)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mod-compat-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  mods:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Every catalogue mod on this engine
+        env:
+          WANT: ${{ inputs.version }}
+          BRANCH: ${{ github.base_ref || github.ref_name }}
+        run: |
+          v=$WANT
+          if [ -z "$v" ]; then
+            tree=$(sed -n 's/.*HMGAPI_VERSION = "\(.*\)";/\1/p' core/runtime/java/hmgapi/engine/Engine.java)
+            case "$BRANCH" in
+              release/[0-9]*.[0-9]*)
+                xy=${BRANCH#release/}
+                case "$tree" in "$xy".*) ;; *) v=$xy.0 ;; esac ;;
+            esac
+          fi
+          sh tools/mod-compat.sh ${v:+--version "$v"}

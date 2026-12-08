@@ -17,6 +17,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
+import hmgapi.engine.BaseState;
 import hmgapi.engine.DexCacheCleanup;
 import hmgapi.engine.Json;
 import hmgapi.engine.SystemCheck;
@@ -378,6 +379,7 @@ final class Mods {
     private static SystemCheck.Facts facts(Map<String, Object> hmgapi) {
         if (facts == null) {
             facts = new SystemCheck.Facts("", (Map<String, Object>) hmgapi.get("car"));
+            facts.basePowersWifi = BaseState.powersWifi("", hmgapi);
             HmgApi.i("mods: this unit: " + facts.describe());
         }
         return facts;
