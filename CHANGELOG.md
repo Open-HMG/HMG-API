@@ -10,6 +10,14 @@
   only makes the client available; it stays off until the owner turns it on. Wireless CarPlay
   and Android Auto stay with the wireless mod. On by default; the HMG-API app's Settings > Wi-Fi
   ("Turn on the car's Wi-Fi") or `hmgapi.json` `"base": false` turns it off, with a warning in the plan. Tested off-car only.
+- **Creta Electric India 260902** (`SU2IEV.IND`): a map from stock files, 382 of 410 hook
+  points. The 28 not found are this build's obfuscated button settings (27 ★-key points) and
+  split-screen check (`isSupportViewId` is now `M`); the recipes look for them by name.
+  HMG-API 1.1.0's on-car mapper agrees on all 364 points it found, with the same 18 file
+  md5s. The 367 points the map had before release/2.0's EV and sensor points passed
+  `verify-map` on the car. The 15 newer ones (those and `gpm.btcm`) come out the same from
+  the stock files but haven't been checked on the car yet, so the map is `mapped` (the car
+  checks it before hooking) until a new Car Report.
 
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in

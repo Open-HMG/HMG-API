@@ -44,6 +44,7 @@ mod SDK ([mod-repos.md](mod-repos.md), section 4).
 | Hyundai Ioniq 5 USA 260903 | mapped from stock files | 397 of 410 |
 | Hyundai Kona USA 260903 | mapped on cars by HMG-API's own mapper | 357 of 410 |
 | Hyundai Creta Electric IND 260430 | checked on a car | 397 of 410 |
+| Hyundai Creta Electric IND 260902 | mapped from stock files | 382 of 410 |
 | Hyundai Creta IND 260430 | mapped on cars by HMG-API's own mapper | 344 of 410 |
 | Kia K3 KOR 260902 | mapped on cars by HMG-API's own mapper | 329 of 410 |
 | Kia EV6 CAN 260206 | mapped from stock files | 397 of 410 |
@@ -340,37 +341,37 @@ App `com.android.buttonsettings`.
 
 | Point | Kind | Looks for | About | Cars |
 |---|---|---|---|---|
-| `buttonsettings.item` | class | `com.android.buttonsettings.customviews.CustomItem` | one ★ key choice: title, summary and icon resource ids, and the action it stores | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.item.new` | ctor | `new (int, int, int, String)` |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.item.get_shortcut` | method | `getShortCut()` → String |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.row` | class | `com.android.buttonsettings.util.IconTextItem` |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.row.set_check` | method | `setCheck(boolean)` → void |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.row.is_check` | method | `isCheck()` → boolean |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.adapter` | class | `com.android.buttonsettings.util.IconTextListAdapter` |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.adapter.set_boolean_list` | method | `setBooleanList(boolean[])` → void |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.adapter.set_list_items` | method | `setListItems(java.util.List)` → void |  | not on Hyundai Ioniq 6 SGP 260907 |
+| `buttonsettings.item` | class | `com.android.buttonsettings.customviews.CustomItem` | one ★ key choice: title, summary and icon resource ids, and the action it stores | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.item.new` | ctor | `new (int, int, int, String)` |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.item.get_shortcut` | method | `getShortCut()` → String |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.row` | class | `com.android.buttonsettings.util.IconTextItem` |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.row.set_check` | method | `setCheck(boolean)` → void |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.row.is_check` | method | `isCheck()` → boolean |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.adapter` | class | `com.android.buttonsettings.util.IconTextListAdapter` |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.adapter.set_boolean_list` | method | `setBooleanList(boolean[])` → void |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.adapter.set_list_items` | method | `setListItems(java.util.List)` → void |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
 | `buttonsettings.head_screen` | class | `com.android.buttonsettings.CustomButtonSetting` | the head unit ★ key's list of choices | all |
-| `buttonsettings.head_screen.menu_list` | field | `mMenuList`: java.util.ArrayList |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.head_screen.cur_list` | field | `mCurList`: java.util.List |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.head_screen.title_list` | field | `mCustomKeyTitleList`: int[] |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.head_screen.checked_list` | field | `mCheckedList`: boolean[] |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.head_screen.adapter` | field | `adapter`: buttonsettings.adapter |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.head_screen.keycode` | field | `static mKeycode`: String |  | not on Hyundai Ioniq 6 SGP 260907 |
+| `buttonsettings.head_screen.menu_list` | field | `mMenuList`: java.util.ArrayList |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.head_screen.cur_list` | field | `mCurList`: java.util.List |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.head_screen.title_list` | field | `mCustomKeyTitleList`: int[] |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.head_screen.checked_list` | field | `mCheckedList`: boolean[] |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.head_screen.adapter` | field | `adapter`: buttonsettings.adapter |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.head_screen.keycode` | field | `static mKeycode`: String |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
 | `buttonsettings.head_screen.init_list` | method | `initList()` → void |  | all |
-| `buttonsettings.head_screen.init_custom_key` | method | `initCustomKey()` → void |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.head_screen.list_item` | method | `getListItem(int, String, int)` → buttonsettings.row |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.head_screen.set_selected` | method | `setSelectedIdem(int)` → void |  | not on Hyundai Ioniq 6 SGP 260907 |
+| `buttonsettings.head_screen.init_custom_key` | method | `initCustomKey()` → void |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.head_screen.list_item` | method | `getListItem(int, String, int)` → buttonsettings.row |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.head_screen.set_selected` | method | `setSelectedIdem(int)` → void |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
 | `buttonsettings.wheel_screen` | class | `com.android.buttonsettings.CustomButtonSettingSWRC` | the steering wheel ★ key's list of choices | all |
-| `buttonsettings.wheel_screen.menu_list` | field | `mMenuList`: java.util.ArrayList |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.wheel_screen.cur_list` | field | `mCurList`: java.util.List |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.wheel_screen.title_list` | field | `mCustomKeyTitleList`: int[] |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.wheel_screen.checked_list` | field | `mCheckedList`: boolean[] |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.wheel_screen.adapter` | field | `adapter`: buttonsettings.adapter |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.wheel_screen.keycode` | field | `static mKeycode`: String |  | not on Hyundai Ioniq 6 SGP 260907 |
+| `buttonsettings.wheel_screen.menu_list` | field | `mMenuList`: java.util.ArrayList |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.wheel_screen.cur_list` | field | `mCurList`: java.util.List |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.wheel_screen.title_list` | field | `mCustomKeyTitleList`: int[] |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.wheel_screen.checked_list` | field | `mCheckedList`: boolean[] |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.wheel_screen.adapter` | field | `adapter`: buttonsettings.adapter |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.wheel_screen.keycode` | field | `static mKeycode`: String |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
 | `buttonsettings.wheel_screen.init_list` | method | `initList()` → void |  | all |
-| `buttonsettings.wheel_screen.init_custom_key` | method | `initCustomKey()` → void |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.wheel_screen.list_item` | method | `getListItem(int, String, int)` → buttonsettings.row |  | not on Hyundai Ioniq 6 SGP 260907 |
-| `buttonsettings.wheel_screen.set_selected` | method | `setSelectedIdem(int)` → void |  | not on Hyundai Ioniq 6 SGP 260907 |
+| `buttonsettings.wheel_screen.init_custom_key` | method | `initCustomKey()` → void |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.wheel_screen.list_item` | method | `getListItem(int, String, int)` → buttonsettings.row |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.wheel_screen.set_selected` | method | `setSelectedIdem(int)` → void |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
 
 ## dipo
 
@@ -533,7 +534,7 @@ App `com.android.settings`.
 | Point | Kind | Looks for | About | Cars |
 |---|---|---|---|---|
 | `settings.split_screen` | class | `com.android.settings.util.SplitScreenUtils` | Settings' split-screen page list helpers | all |
-| `settings.split_screen.supported` | method | `static isSupportViewId(android.content.Context, int)` → boolean | is a panel view id supported here (unsupported ones are dropped from the page lists) | not on Hyundai Ioniq 6 SGP 260907 |
+| `settings.split_screen.supported` | method | `static isSupportViewId(android.content.Context, int)` → boolean | is a panel view id supported here (unsupported ones are dropped from the page lists) | not on Hyundai Ioniq 6 SGP 260907, Hyundai Creta Electric IND 260902 |
 
 ## themesettings
 
