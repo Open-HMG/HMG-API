@@ -1,8 +1,10 @@
 #!/system/bin/sh
-# HMG-API at boot, once hmgapid is up. Run by `hmgapid boot` (the boot hook's one line
-# in install-recovery.sh and qb_runtime.sh, and HMG-API's NEMESIS service), detached
-# from the boot script, and once per boot: the call that started hmgapid runs this,
-# the others stop there. So nothing here holds a boot script or NEMESIS's start.
+# HMG-API at boot, once hmgapid is up. Run by `hmgapid boot` (the zygote wrapper at every
+# zygote start, the boot hook's one line in install-recovery.sh and qb_runtime.sh, and
+# HMG-API's NEMESIS service), detached from its caller, and once per boot: the first call
+# runs this, the others stop there. The zygote wrapper's call keeps these steps running
+# when a boot script lost the hook (NEMESIS's wipe deletes install-recovery.sh), and
+# hook-check.sh below puts the hook back. So nothing here holds a boot script or NEMESIS's start.
 # Output: /data/hmgapi/boot.log.
 #
 # The app's installer if the app is still waiting; hook-check.sh, which puts the boot

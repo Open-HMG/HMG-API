@@ -47,11 +47,13 @@
  * NO_ADDR_COMPAT_LAYOUT_FIXUP=1 (ADDR_COMPAT_LAYOUT personality), so the zygote
  * passes through here twice per start. Only the first pass counts and sets the
  * preload; the second passes the environment through (LD_PRELOAD included).
- * hmgapid: every zygote start (first pass, hooks on or off) also starts
- * /system/bin/hmgapid daemon, double-forked, so the root daemon runs even when a
+ * hmgapid: every zygote start (first pass, hooks on or off) also runs
+ * /system/bin/hmgapid boot, double-forked: it starts the root daemon and, once per
+ * boot (/dev/.hmgapi-boot), HMG-API's boot steps (boot.sh), so both run even when a
  * boot script lost HMG-API's hook (reinstalling NEMESIS rewrites
- * install-recovery.sh). hmgapid is single-instance (its socket bind): a second
- * start, here or from the boot hook, just exits.
+ * install-recovery.sh, and NEMESIS's wipe deletes it); the boot steps put the hook
+ * back. hmgapid is single-instance (its socket bind) and boot.sh runs once: a
+ * second start, here or from the boot hook, just exits.
  * Every start writes one line to the kernel log (tag "hmgapi-hook").
  * If the exec fails (the stock copy lost or damaged on /system: a copy that never
  * reached storage before a power loss), the install's backup of the stock binary,
@@ -465,13 +467,14 @@ static void start_watcher(char **ev)
     if (pid > 0) xwait(pid);
 }
 
-/* hmgapid daemon, double-forked like the watcher (it detaches by itself too) */
+/* hmgapid boot (the daemon, and boot.sh once per boot), double-forked like the watcher
+ * (it detaches by itself too) */
 static void start_hmgapid(char **ev)
 {
     long pid = xfork();
     if (pid == 0) {
         if (xfork() == 0) {
-            static char *av[] = { HMGAPID, "daemon", 0 };
+            static char *av[] = { HMGAPID, "boot", 0 };
             sys3(66, 0, 0, 0);                 /* setsid */
             xexecve(HMGAPID, av, ev);
         }
