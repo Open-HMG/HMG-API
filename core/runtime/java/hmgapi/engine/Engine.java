@@ -443,7 +443,7 @@ public final class Engine {
             if (!map.runnable) out.add("hooks are off on this car (" + map.reason + "): mods apply without their hooks");
         }
         if (!restoreAll && !"plan".equals(cmd) && !"apply".equals(cmd)) {
-            out.add("usage: engine plan | apply [--trial] | keep | restore | status | recover | release-held | firmware-reset | install <zip|dir> | remove <id> | nemesis-sync | map | map-car [--local [--if-needed] | --write | --forget] | verify-map | report [--usb] | boot-guard [reset] | usb-scan | update-hmgapi <zip> | publish-state | apps | sites");
+            out.add("usage: engine plan | apply [--trial] | keep | restore | status | recover | release-held | firmware-reset | install <zip|dir> | remove <id> | nemesis-sync | map | map-car [--local [--if-needed] | --write | --forget] | verify-map | report [--usb] | install-check [--usb] | boot-guard [reset] | usb-scan | update-hmgapi <zip> | publish-state | apps | sites");
             return 2;
         }
         Plan p = plan(restoreAll, force);

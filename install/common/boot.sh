@@ -64,7 +64,8 @@ if [ -f $D/state/open-once ]; then (
         rm -f $D/state/open-once
         echo "$(date) open-once: opened"
     else
-        echo "$(date) open-once: open.sh failed (exit $?): next start"
+        rc=$?
+        echo "$(date) open-once: open.sh failed (exit $rc): next start"
     fi
 ) </dev/null >$D/open-once.log 2>&1 & fi
 if [ -f $D/state/journal.json ]; then
