@@ -245,6 +245,12 @@
       "field": "DISPLAY_DTE_OFF",
       "type": "int",
       "static": true
+    },
+    "framework.hev_service.can_db_generation": {
+      "method": "getCanDBGenerationInfo",
+      "params": [],
+      "ret": "int",
+      "static": false
     }
   }
 }

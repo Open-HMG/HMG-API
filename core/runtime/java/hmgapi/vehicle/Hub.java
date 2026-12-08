@@ -526,11 +526,15 @@ public final class Hub {
             if ("outside_temp_f".equals(name)) return dec(f10 / 10f);
             return dec(c10 != Integer.MIN_VALUE ? c10 / 10f : (f10 / 10f - 32f) * 5f / 9f);
         }
+        if ("can_db_generation".equals(name)) {
+            int g = canDbGeneration();
+            return g < 0 ? null : String.valueOf(g);
+        }
         if ("hv.energy".equals(name)) return scaled(hev("framework.hev_flag.energy_map"), 0xfffe, 2);
-        if ("hv.capacity_nominal".equals(name)) return scaled(hev("framework.hev_flag.energy_capacity"), 0xfffe, BatteryInfo.capacityWhPerUnit(carModel()));
+        if ("hv.capacity_nominal".equals(name)) return scaled(hev("framework.hev_flag.energy_capacity"), 0xfffe, BatteryInfo.capacityWhPerUnit(canDbGeneration()));
         if ("range".equals(name)) {
             int km = callbacks.rangeKm(500);
-            if (km < 0 && BatteryInfo.rangeFromHev(carModel())) {
+            if (km < 0 && BatteryInfo.rangeFromHev(canDbGeneration())) {
                 km = BatteryInfo.hevRangeKm(hev("framework.hev_flag.added_dist_datc_off"), hev("framework.hev_flag.display_dte_off"));
             }
             return km < 0 ? null : String.valueOf(km);
@@ -568,8 +572,24 @@ public final class Hub {
     static int hev(String flag) throws Exception {
         if (!Points.has(flag)) return -1;   // not in this car's map yet: "-", without a failed call
         int f = (Integer) Points.get(null, flag, null);
-        int v = num(call(service("framework.car_services.hev", "framework.hev_service_stub.as_interface", null), "framework.hev_service.hev_status", f));
+        int v = num(call(hevService(), "framework.hev_service.hev_status", f));
         return v == 0xffff ? -1 : v;   // the car's "invalid"
+    }
+
+    static Object hevService() throws Exception {
+        return service("framework.car_services.hev", "framework.hev_service_stub.as_interface", null);
+    }
+
+    private static volatile int canDbGeneration = -1;
+
+    /** the car's CAN database generation (HEV getCanDBGenerationInfo), once known it doesn't
+     *  change; -1 while the HEV service hasn't answered or the car's map doesn't have the point */
+    static int canDbGeneration() throws Exception {
+        int g = canDbGeneration;
+        if (g >= 0 || !Points.has("framework.hev_service.can_db_generation")) return g;
+        g = num(call(hevService(), "framework.hev_service.can_db_generation"));
+        if (g >= 0) canDbGeneration = g;
+        return g < 0 ? -1 : g;
     }
 
     static String hevRaw(String flag) throws Exception {
@@ -738,7 +758,8 @@ public final class Hub {
         public int packTempMin() { return callbacks.packTempMin(1000); }
 
         public String model() {
-            return carModel();
+            String m = facts == null ? null : facts.get("model");
+            return m == null ? "" : m;
         }
 
         public void lightBrightness(int level) { run(get("system"), "framework.system_service.sml_configuration", 5, level); }
@@ -880,12 +901,6 @@ public final class Hub {
     }
 
     /** raw (0..max) times scale; null for anything else (the car's "invalid") */
-    /** model code (first field of ro.build.product), "" if not known */
-    static String carModel() {
-        String m = facts == null ? null : facts.get("model");
-        return m == null ? "" : m;
-    }
-
     static String scaled(int raw, int max, int scale) {
         return raw < 0 || raw > max ? null : String.valueOf(raw * scale);
     }

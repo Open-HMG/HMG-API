@@ -9,9 +9,10 @@ public final class BatteryInfoTest {
 
     public static void main(String[] args) {
         BatteryInfo info = new BatteryInfo();
-        check("E-GMP's nominal capacity is in 2 Wh steps", BatteryInfo.capacityWhPerUnit("NEEV") == 2 && BatteryInfo.capacityWhPerUnit("") == 2);
-        check("the Creta's is in 1 Wh steps", BatteryInfo.capacityWhPerUnit("SU2IEV") == 1);
-        check("range from HEV only on the Creta", BatteryInfo.rangeFromHev("SU2IEV") && !BatteryInfo.rangeFromHev("CVEV") && !BatteryInfo.rangeFromHev(""));
+        check("nominal capacity in 2 Wh steps from CAN database generation 2 (E-GMP)", BatteryInfo.capacityWhPerUnit(2) == 2 && BatteryInfo.capacityWhPerUnit(3) == 2);
+        check("in 1 Wh steps below it (the Creta Electric)", BatteryInfo.capacityWhPerUnit(1) == 1 && BatteryInfo.capacityWhPerUnit(0) == 1);
+        check("generation not known: as E-GMP", BatteryInfo.capacityWhPerUnit(-1) == 2 && !BatteryInfo.rangeFromHev(-1));
+        check("range from HEV only below generation 2", BatteryInfo.rangeFromHev(1) && BatteryInfo.rangeFromHev(0) && !BatteryInfo.rangeFromHev(2));
         // values logged by the Creta's EV app next to its dte_cur / dte_tot: 46082 -> 180 / 182, 72465 -> 283 / 300
         check("HEV range: bits 8-23", BatteryInfo.hevRangeKm(46082, 0) == 180 && BatteryInfo.hevRangeKm(72465, 0) == 283);
         check("HEV range: DISPLAY_DTE_OFF not read doesn't hide it", BatteryInfo.hevRangeKm(65544, -1) == 256);

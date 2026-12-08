@@ -2,13 +2,19 @@
 
 ## Unreleased
 
-- **EV readings on the Creta Electric India** (`SU2IEV`): `hv.capacity_nominal` counts its
-  `BMS_EVENERGYCAPA` in 1 Wh steps (it read 102,800 Wh on a 51.4 kWh car); `range` comes
-  from HEV `ADDED_DIST_DATC_OFF` (bits 8-23, as its EV app reads it), since its cluster
-  battery info never carries one; and a new reading, `aux.compressor_power` (HEV
-  `PWR_E_COMPRESSOR`, 10 W steps), the "Climate" of its consumption screen, since it doesn't
-  send `aux.climate_power`. Three framework hook points, mapped on both Creta maps from their
-  stock files; every other car is unchanged.
+- **`can_db_generation`** (new reading and hook point `framework.hev_service.can_db_generation`,
+  `IHEVService.getCanDBGenerationInfo`): the car's CAN database generation. The stock EV,
+  navigation, launcher and settings apps pick which signals to read by it; 2 on E-GMP, below
+  2 on the Creta Electric. HMG-API now does too (below), mods can, and Car Reports show it per
+  car. Mapped on both Creta maps from their stock files; every other map lists it as newer
+  than the map, and until it's mapped a car reads as E-GMP.
+- **EV readings below CAN database generation 2** (the Creta Electric India, `SU2IEV`):
+  `hv.capacity_nominal` counts `BMS_EVENERGYCAPA` in 1 Wh steps (the Creta read 102,800 Wh on a
+  51.4 kWh car); `range`, when the cluster battery info doesn't carry one (the Creta's never
+  does), comes from HEV `ADDED_DIST_DATC_OFF` (bits 8-23, as its EV app reads it); and a new
+  reading, `aux.compressor_power` (HEV `PWR_E_COMPRESSOR`, 10 W steps), the "Climate" of the
+  Creta's consumption screen, since it doesn't send `aux.climate_power`. Three framework hook
+  points, mapped on both Creta maps from their stock files; E-GMP cars are unchanged.
 - **Creta Electric India 260902** (`SU2IEV.IND`): a map from stock files, 367 of 395 hook
   points. The 28 not found are this build's obfuscated button settings (27 ★-key points) and
   split-screen check (`isSupportViewId` is now `M`); the recipes find them by name. HMG-API

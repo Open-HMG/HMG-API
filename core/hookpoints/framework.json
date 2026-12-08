@@ -981,6 +981,17 @@
       "about": "one HEV value by its HEVFlag"
     },
     {
+      "id": "framework.hev_service.can_db_generation",
+      "kind": "method",
+      "of": "framework.hev_service",
+      "find": {
+        "name": "getCanDBGenerationInfo",
+        "params": [],
+        "ret": "int"
+      },
+      "about": "the car's CAN database generation: the stock apps (EV, navigation, launcher, settings) pick which signals to read by it; 2 on E-GMP"
+    },
+    {
       "id": "framework.hev_flag",
       "kind": "class",
       "find": {

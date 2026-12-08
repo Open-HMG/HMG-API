@@ -43,18 +43,28 @@ final class BatteryInfo {
         return values[6];
     }
 
-    /** Wh per HEV BMS_EVENERGYCAPA unit: 2 (E-GMP: 38700 on a 77.4 kWh Ioniq 5); 1 on the Creta Electric (51400 on its 51.4 kWh pack). */
-    static int capacityWhPerUnit(String model) {
-        return model.startsWith("SU2IEV") ? 1 : 2;
+    /** a CAN database generation below 2: the car's stock apps read its EV signals the older way (-1: not known) */
+    static boolean olderCanDb(int generation) {
+        return generation >= 0 && generation < 2;
     }
 
     /**
-     * A car whose cluster battery info never carries the range (the Creta Electric: its range,
-     * energy and SOC bytes are always 0xff), and whose EV app reads it from HEV
-     * ADDED_DIST_DATC_OFF instead.
+     * Wh per HEV BMS_EVENERGYCAPA unit, by the car's CAN database generation: 2 from generation 2
+     * (E-GMP: 38700 on a 77.4 kWh Ioniq 5) and when it isn't known; 1 below it (the Creta
+     * Electric: 51400 on its 51.4 kWh pack; the only car below 2 seen so far).
      */
-    static boolean rangeFromHev(String model) {
-        return model.startsWith("SU2IEV");
+    static int capacityWhPerUnit(int generation) {
+        return olderCanDb(generation) ? 1 : 2;
+    }
+
+    /**
+     * Whether a range the cluster battery info doesn't carry comes from HEV ADDED_DIST_DATC_OFF:
+     * below CAN database generation 2, as the Creta Electric's EV app reads it (its cluster
+     * battery info's range, energy and SOC bytes are always 0xff). Only a fallback: a car whose
+     * cluster sends the range keeps it.
+     */
+    static boolean rangeFromHev(int generation) {
+        return olderCanDb(generation);
     }
 
     /**
