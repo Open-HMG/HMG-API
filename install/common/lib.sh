@@ -41,6 +41,36 @@ stock_gear_park() {
         *"Parcel(00000000 00000000"*) echo 0 ;;
     esac
 }
+# HMG-API isn't installed alongside NEMESIS (2.0): the two take different approaches to the same
+# core files (app_process, install-recovery.sh), and keeping both has been behind the worst failures
+# (#397). Any of NEMESIS's own files on /system says it's installed: its binary, its app, or its
+# LivePatch script at app_process. Not the factory `nemesis` service slot (init.daudio.rc), which is
+# stock. Only a new install stops: a unit with HMG-API already on it (hmgapi_on_unit) is updated or
+# repaired as before. HMGAPI_WITH_NEMESIS=1: install anyway, for maintainers and the off-car tests only (no stick
+# file sets it, no message names it), as HMGAPI_FORCE is.
+# what the stop says: NEMESIS itself, or only its LivePatch script left at app_process by an earlier
+# removal (that script would run whatever is in .real, so it stops too). Both keep the words
+# "HMG-API isn't installed alongside NEMESIS": the USB stick's toast looks for them.
+nemesis_stop() {
+    if [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; then
+        echo "NEMESIS is installed on this unit, and HMG-API isn't installed alongside NEMESIS, so nothing was changed. To move to HMG-API, uninstall NEMESIS first with NEMESIS Manager (Wipe NEMESIS), restart the head unit, then install HMG-API."
+    else
+        echo "NEMESIS's LivePatch script is still at /system/bin/app_process (left from an earlier NEMESIS removal), and HMG-API isn't installed alongside NEMESIS, so nothing was changed. Ask for help: https://github.com/Open-HMG/HMG-API/issues/new/choose"
+    fi
+}
+nemesis_installed() {
+    [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ] || nemesis_livepatch
+}
+# HMG-API already on the unit: its wrapper anywhere in the zygote chain, its stock copy, or its
+# install record. Such a unit (both installed by an older release, or left by an older uninstall
+# under NEMESIS 1.17) still gets updates and repairs, or the #397 rescue (install again before the
+# next restart) couldn't run and the unit wouldn't start.
+hmgapi_on_unit() {
+    local f
+    [ -e "$ROOT/system/bin/app_process.hmgapi-stock" ] || [ -f "$ROOT/data/hmgapi/installed.txt" ] && return 0
+    for f in $(zygote_files); do is_wrapper "$ROOT$f" && return 0; done
+    return 1
+}
 
 # NEMESIS 1.17's LivePatch puts its own shell script at /system/bin/app_process (its watchdog
 # writes it again on every boot, LivePatch package or not) and runs app_process.real, which
@@ -175,10 +205,20 @@ hook_echo() {
     case "$_o" in -*) _o="\\0055${_o#-}" ;; esac
     echo "$_o"
 }
+# hook_cat: a here-document, exact in any shell (an expanded parameter's backslashes aren't read
+# again), for a shell with neither (bash, whose echo leaves backslashes as they are): one cat per
+# line, so only where the two above don't fit
+hook_cat() {
+    cat <<HMGAPI_LINE
+$1
+HMGAPI_LINE
+}
 if [ "$(print -r -- 'a\\c\n' 2>/dev/null)" = 'a\\c\n' ]; then
     hook_line() { print -r -- "$1"; }
 elif [ "$(hook_echo 'a\\c\n\x41')" = 'a\\c\n\x41' ] && [ "$(hook_echo '-n')" = '-n' ] && [ "$(hook_echo '-e \\')" = '-e \\' ]; then
     hook_line() { hook_echo "$1"; }
+elif [ "$(hook_cat 'a\\c\n\x41')" = 'a\\c\n\x41' ] && [ "$(hook_cat '-n')" = '-n' ] && [ "$(hook_cat '-e \\')" = '-e \\' ]; then
+    hook_line() { hook_cat "$1"; }
 else
     hook_line() { return 1; }
 fi

@@ -77,6 +77,13 @@ if [ "${SH##*/}" != mksh ] && command -v mksh >/dev/null 2>&1; then
 else
     echo "skip  backslashes in mksh (no mksh here)"
 fi
+# bash as sh (Fedora and others): its echo leaves backslashes as they are, so hook_line
+# needs its third way there
+if [ "${SH##*/}" != bash ] && command -v bash >/dev/null 2>&1; then
+    SH0=$SH; SH=bash; bs_checks; SH=$SH0
+else
+    echo "skip  backslashes in bash (no bash here, or it already ran as sh)"
+fi
 
 # hook_restore (the uninstall): the install's backup byte for byte, for a stock file the
 # shell can't write back exactly (backslashes, as the EV6's qb_runtime.sh has; no newline
@@ -165,6 +172,29 @@ rm "$T/system/framework/automotive.odex"
 check "stock_gear_park: no framework file: no reading, no call" "|no" "$(GP "echo \"Result: Parcel(00000000 00000001   '........')\"")|$([ -f "$T/gb/args" ] && echo yes || echo no)"
 check "the shipped list holds the US EV6 260903 build (from its map)" "1" "$(. ./lib.sh; echo "$GEAR_BUILDS" | grep -c fd4b72063da9bbd799b4cbe14319468b)"
 rm -rf "$T/gb"
+# nemesis_installed / hmgapi_on_unit (lib.sh): the 2.0 install gate's two questions
+NI() { env ROOT="$T/ni" $SH -c ". $PWD/lib.sh; $1 && echo yes || echo no"; }
+rm -rf "$T/ni"; mkdir -p "$T/ni/system/bin" "$T/ni/system/xbin" "$T/ni/system/app" "$T/ni/data/hmgapi"
+printf '\177ELFstock' > "$T/ni/system/bin/app_process"
+check "gate: a stock unit: no NEMESIS, no HMG-API" "no no" "$(NI nemesis_installed) $(NI hmgapi_on_unit)"
+: > "$T/ni/system/xbin/nemesis"
+check "gate: NEMESIS's binary: installed" "yes" "$(NI nemesis_installed)"
+check "... the stop says to uninstall NEMESIS with its Manager first" "yes" "$(NI nemesis_stop | grep -q 'uninstall NEMESIS first with NEMESIS Manager (Wipe NEMESIS)' && echo yes)"
+rm "$T/ni/system/xbin/nemesis"; : > "$T/ni/system/app/NEMESIS.apk"
+check "gate: NEMESIS's app: installed" "yes" "$(NI nemesis_installed)"
+rm "$T/ni/system/app/NEMESIS.apk"
+mv "$T/ni/system/bin/app_process" "$T/ni/system/bin/app_process.real"
+printf '#!/system/bin/sh\n# NEMESIS LivePatch\nexec /system/bin/app_process.real "$@"\n' > "$T/ni/system/bin/app_process"
+check "gate: NEMESIS's LivePatch script at app_process: installed" "yes" "$(NI nemesis_installed)"
+check "... the stop names the leftover script, not NEMESIS" "yes no" "$(NI nemesis_stop | grep -q 'LivePatch script is still at /system/bin/app_process' && echo yes) $(NI nemesis_stop | grep -q 'NEMESIS is installed' && echo yes || echo no)"
+check "... HMG-API not on it (stock .real)" "no" "$(NI hmgapi_on_unit)"
+printf '\177ELFwrapper app_process.hmgapi-stock' > "$T/ni/system/bin/app_process.real"
+check "gate: HMG-API's wrapper in .real, its stock copy gone (#397, before the restart): HMG-API on the unit" "yes" "$(NI hmgapi_on_unit)"
+printf '\177ELFstock' > "$T/ni/system/bin/app_process.real"; : > "$T/ni/data/hmgapi/installed.txt"
+check "gate: HMG-API's install record: on the unit" "yes" "$(NI hmgapi_on_unit)"
+mkdir -p "$T/ni/data/local/tmp/nemesis"; : > "$T/ni/data/local/tmp/nemesis/nemesis"
+rm -f "$T/ni/system/bin/app_process" "$T/ni/data/hmgapi/installed.txt"; mv "$T/ni/system/bin/app_process.real" "$T/ni/system/bin/app_process"
+check "gate: only the factory slot's file (/data/local/tmp/nemesis): not NEMESIS" "no" "$(NI nemesis_installed)"
 
 # boot.sh: an apply that was cut off (or a trial) is rolled back, then one restart. A
 # recover that fails part-way keeps its journal, so restarting on it would loop.
