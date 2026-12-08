@@ -90,5 +90,12 @@ whether HMG-API's hooks are on for your car:
   services), but mods that change the car's own apps wait for your car's hook map.
   Make a [Car Report](Car-Report) and send it: that's what's needed to add your car.
 
+**Wi-Fi is turned on for mods.** On every head unit with Wi-Fi, HMG-API turns on the car's
+Wi-Fi hotspot feature (some cars ship with it off, so the Wi-Fi chip never powers up) and
+makes the car's own Wi-Fi client available. Nothing connects until you or a mod use it.
+Uninstalling puts both back as they were. To keep Wi-Fi as the car had it, turn off
+**HMG-API → Settings → Wi-Fi → Turn on the car's Wi-Fi** (then apply and restart); mods that
+need Wi-Fi may then not work.
+
 A USB stick left in the port can start wired Android Auto and keep wireless from
 connecting, so take it out after installing.

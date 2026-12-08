@@ -454,6 +454,76 @@ has "bad Wi-Fi declaration reported against its mod" 'hc: "wifi":' "$out"
 hasnt "bad Wi-Fi declaration doesn't crash plan" 'engine error:' "$out"
 rm -rf $R/data/hmgapi/mods/hc
 
+# ---- base state (#528): Wi-Fi powered and the client available on every unit with Wi-Fi, no mod needed
+rm -rf $R/data/hmgapi/mods/* $R/data/hmgapi/state $R/data/hmgapi/stock
+HS=$R/system/etc/permissions/com.hkmc.software.wifihotspot.xml
+CL=$R/system/etc/permissions/android.hardware.wifi.xml
+CFG=$(md5 $R/system/onebin/cvev_us/featurexml.cfg)
+eng plan
+has "no Wi-Fi driver in /system: base state leaves Wi-Fi alone" "base state: no Wi-Fi driver" "$out"
+check "... nothing added" absent "$(md5 $HS)"
+# the unit's Wi-Fi pieces: driver, firmware, hostapd; the wifi.module feature and no stock hotspot (Korean units, the older generic builds)
+mkdir -p $R/system/wifi $R/system/bin
+printf 'ko' > $R/system/wifi/bcmdhd.ko; printf 'fw' > $R/system/wifi/fw_bcmdhd.bin; printf 'hostapd' > $R/system/bin/hostapd
+printf '<permissions>\n<feature name="com.hkmc.software.wifi.module"/>\n</permissions>\n' > $R/system/etc/permissions/com.hkmc.software.wifi.module.xml
+eng apply
+check "base state, no mods: applies" 0 $rc
+check "... HMG-API's hotspot file" '<permissions>
+    <feature name="com.hkmc.software.wifihotspot" />
+</permissions>' "$(cat $HS 2>/dev/null)"
+has "... its featurexml line commented" "#-/system/etc/permissions/com.hkmc.software.wifihotspot.xml" "$(cat $R/system/onebin/cvev_us/featurexml.cfg)"
+has "... the client feature" '<feature name="android.hardware.wifi" />' "$(cat $CL 2>/dev/null)"
+check "... persist.wifi.state=3" "prop/persist.wifi.state=3" "$(grep persist.wifi.state $R/settings.txt)"
+HSB=$(md5 $HS)
+# a mod asking the same: shared, nothing new
+mkdir -p $R/data/hmgapi/mods/hw; printf '{"id": "hw", "version": "1.0.0", "wifi": {"hotspot": true, "client": true}}\n' > $R/data/hmgapi/mods/hw/mod.json
+eng apply
+check "a mod asking the same: applies" 0 $rc
+check "... the same hotspot file" "$HSB" "$(md5 $HS)"
+check "... one featurexml line" 1 "$(grep -c 'wifihotspot' $R/system/onebin/cvev_us/featurexml.cfg)"
+rm -rf $R/data/hmgapi/mods/hw
+# a mod that needs Wi-Fi and doesn't ask for it: the base state powers the chip, so it installs
+mkdir -p $R/data/hmgapi/mods/nw; printf '{"id": "nw", "version": "1.0.0", "system": {"features": ["hmgapi.wifi"]}, "feature_flags": ["com.hkmc.x.nw"]}\n' > $R/data/hmgapi/mods/nw/mod.json
+eng plan
+hasnt "a mod needing hmgapi.wifi on an unpowered unit: met by the base state" "nw: needs hmgapi.wifi" "$out"
+# the owner turns it off (hmgapi.json): warned, back to stock
+printf '{"base": false}\n' > $R/data/hmgapi/settings/hmgapi.json
+eng plan
+has "base off: warned" "WARNING: base state off" "$out"
+has "... the mod needing Wi-Fi refused" "nw: needs hmgapi.wifi" "$out"
+rm -rf $R/data/hmgapi/mods/nw
+eng apply
+check "base off: applies" 0 $rc
+check "... hotspot file gone" absent "$(md5 $HS)"
+check "... client feature gone" absent "$(md5 $CL)"
+check "... featurexml.cfg stock again" "$CFG" "$(md5 $R/system/onebin/cvev_us/featurexml.cfg)"
+check "... state back" "" "$(grep persist.wifi.state $R/settings.txt)"
+rm -f $R/data/hmgapi/settings/hmgapi.json
+# or the app's switch (hmgapid allow no_base_state)
+mkdir -p $R/data/hmgapi/settings/allow; touch $R/data/hmgapi/settings/allow/no_base_state
+eng plan
+has "base off (app switch): warned" "WARNING: base state off" "$out"
+rm -f $R/data/hmgapi/settings/allow/no_base_state
+eng apply
+check "base back on: applies" 0 $rc
+check "... the same hotspot file again" "$HSB" "$(md5 $HS)"
+# a car with the stock hotspot file (US builds): the file stays as it is, only its line is commented
+eng restore
+printf '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n<feature name="com.hkmc.software.wifihotspot"/>\n</permissions>\n' > $HS
+HSM=$(md5 $HS)
+eng apply
+check "stock hotspot file: base applies" 0 $rc
+check "... the stock file stays as it is" "$HSM" "$(md5 $HS)"
+has "... the client feature" '<feature name="android.hardware.wifi" />' "$(cat $CL 2>/dev/null)"
+# uninstall: everything back to stock
+eng restore
+check "restore: hotspot file stock" "$HSM" "$(md5 $HS)"
+check "... client feature gone" absent "$(md5 $CL)"
+check "... featurexml.cfg stock" "$CFG" "$(md5 $R/system/onebin/cvev_us/featurexml.cfg)"
+check "... state back" "" "$(grep persist.wifi.state $R/settings.txt)"
+# leave the unit as the later tests expect: no Wi-Fi pieces, no base state
+rm -rf $R/system/wifi $R/system/bin/hostapd $HS $R/system/etc/permissions/com.hkmc.software.wifi.module.xml $R/data/hmgapi/state $R/data/hmgapi/stock
+
 # ---- one engine run at a time (rc.5: the app's two plans after a USB install raced on .features/*.tmp)
 rm -rf $R/data/hmgapi/mods/* $R/data/hmgapi/state $R/data/hmgapi/stock
 mkdir -p $R/data/hmgapi/mods/wa $R/data/hmgapi/state
