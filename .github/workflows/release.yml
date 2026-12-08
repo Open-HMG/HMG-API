@@ -56,6 +56,10 @@ jobs:
           echo "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$' || { echo "$v: x.y.z or x.y.z-alpha.N, -beta.N, -rc.N (docs/releasing.md)"; exit 1; }
           echo "VERSION=$v" >> "$GITHUB_ENV"
 
+      - name: Every catalogue mod on this release
+        if: startsWith(github.ref_name, 'v')
+        run: sh tools/mod-compat.sh --version "$VERSION"   # a mod that fails blocks the release (#468); one that can't be downloaded is a warning
+
       - name: Keys
         env:
           APP_P12: ${{ secrets.HMGAPI_APP_P12 }}
