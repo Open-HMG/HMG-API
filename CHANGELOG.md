@@ -10,6 +10,14 @@
   only makes the client available; it stays off until the owner turns it on. Wireless CarPlay
   and Android Auto stay with the wireless mod. On by default; the HMG-API app's Settings > Wi-Fi
   ("Turn on the car's Wi-Fi") or `hmgapi.json` `"base": false` turns it off, with a warning in the plan. Tested off-car only.
+- **Creta Electric India 260902** (`SU2IEV.IND`): a map from stock files, 380 of 408 hook
+  points. The 28 not found are this build's obfuscated button settings (27 ★-key points) and
+  split-screen check (`isSupportViewId` is now `M`); the recipes find them by name. HMG-API
+  1.1.0's on-car mapper agrees on all 364 points it found, with the same 18 file md5s. The
+  367 points the map had before release/2.0's EV and sensor points passed `verify-map` on the
+  car. The 13 newer ones come out the same from the stock files but haven't been checked on
+  the car yet, so the map is `mapped` (the car checks it before hooking) until a new Car
+  Report.
 
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
@@ -31,6 +39,11 @@
   changes phone projection, as it does with mods that don't. The USB folder announcer skips
   a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
   260903) right after a USB install; the fix is tested off-car only (not compiled here).
+- **Every catalogue mod is checked against the engine before a release** (`tools/mod-compat.sh`,
+  the Mod compatibility workflow): each mod's listed release is downloaded (checked against the
+  catalogue's sha256), installed, planned and removed on a made-up head unit, and its hook points
+  must be ones this HMG-API has. On PRs and pushes that change the engine, the hook points or the
+  catalogue, weekly, and on demand.
 - **Mods made for 1.x install on 2.x.** 2.x keeps 1.x's mod API, so a mod whose `"hmgapi"`
   range stops before 2.0 (`"^1.0.0"`, `"<2.0.0"`) installs and loads as on 1.x's newest; the
   plan notes it. A range that leaves out newer 1.x releases too (`"~1.1.0"`) still doesn't.
@@ -50,6 +63,15 @@
   off the car only, on stock CarPlay libraries and NEMESIS's `libautoreceiver_infobank.so`
   build: the Wireless CarPlay/AA and EGMP Android Auto EV recipes come out the same, and the
   matcher never matched once in a wrong place under fuzzing.
+- **The gear reading works on cars without a map.** HMG-API read "in P" through the hook map,
+  so a car with no map had no gear reading. The reading now falls back to the car's own system
+  service (`com.hkmc.micom.system`, `getGearPStatus`), which needs no map, hook or patched file.
+  The vehicle service (`hmgapid vehicle gear.park`) takes the transaction number from the car's
+  own framework (`ISystemService.Stub.TRANSACTION_getGearPStatus`), so on a build without it
+  there is no reading and no other call is made. `lib.sh`'s `stock_gear_park` gives the reading
+  to the installer and boot scripts even when the vehicle service isn't running, only on builds
+  whose `automotive.odex` md5 is on its list: the 25 builds whose maps come from stock files,
+  each checked to have 36 there. No reading counts as "not in P" everywhere.
 - **HMG-API isn't installed alongside NEMESIS.** On a unit with NEMESIS (its binary, its app
   or its LivePatch script at `app_process`), a new install stops before anything changes, on
   every route, and the USB stick's toast says why. A unit that already has HMG-API on it (from
@@ -96,64 +118,6 @@
   is refused. Files recorded by an earlier HMG-API get Android's defaults on restore (755
   root:shell in `/system/bin` and `/system/xbin`, 644 root:root elsewhere).
   Tested off-car only.
-- **Get mods: HMG-API's catalogue on the head unit.** Mods tab → Get mods lists `catalog/`
-  (each mod's own GitHub release, pinned by SHA-256 and author key) with what installing it
-  would do here; Install downloads it over home Wi-Fi and installs it. No server of our own:
-  the catalogue comes from `catalog/index.json` when there is one (`tools/catalog.py index`),
-  else from GitHub's listing of the folder. Engine: `catalog`, `catalog-plan`, `catalog-install`.
-- **A mod can take over from another under a new id** (`"replaces"` in mod.json and its
-  catalogue entry, as `requires`), when the old mod's author agrees: both signed with the same
-  key, or the old key signs a step for the old id into the new mod's `key-handover.json`
-  (`Signing handover <folder> <old key> <new key> <old id>`; `catalog.py add` records it in
-  `"replaces_keys"`, and the install checks it). The Updates list offers it to owners of the
-  mod it replaces ("Replaces <name> <version>"), and once the old mod is out of the catalogue
-  `update <old id>` installs it instead. Installing it removes the replaced mod in the same
-  plan, after the new one is in, carrying over each setting the owner changed where the new
-  mod has the same key and kind of value (a choice only if it's one of the new options); the
-  next apply puts both into effect together. If the removal fails, the new mod stays off. A
-  mod requiring the replaced one stops the plan, and the automatic check never stages a
-  replacement. `catalog.py` checks the fields and copies them from the zip; a version bump
-  adding them isn't auto-merged.
-- **A mod can move to a new author key** without owners removing it: the old key signs
-  `key-handover.json` (`Signing handover`), and an update by the new key goes in only when
-  those steps lead from the installed key to it. The catalogue takes the new key the same way
-  (`"key_from"`), always through a maintainer. So each mod can have its own key.
-- **Dependencies are installed with a mod.** A mod's `requires` (copied into its catalogue
-  entry by `catalog.py add`, and read again from the downloaded zip's `mod.json`) are met
-  by what's installed, or by the catalogue's version, installed first; a required mod that's
-  turned off is turned on. Loops, conflicts, a requirement newer than the catalogue's or not
-  in it, an unreadable range, and a mod for a newer HMG-API are refused before anything is
-  downloaded or installed. The result is checked as a whole: every mod that will be on keeps
-  what it requires (an update that breaks another mod's range is refused), and conflicts count
-  whichever side lists them. Every mod zip is downloaded and checked (SHA-256, signature,
-  author key, HMG-API, car) before the first install. When a mod zip requires more than the
-  plan said, nothing is installed and the new plan is shown for a second OK. Removing a mod
-  others require says which won't load.
-- **A first install from the catalogue needs a known author.** The catalogue isn't signed, so
-  a new mod's author key from it must already be on the head unit's trusted author list (which
-  only HMG-API's releases bring), or the owner says yes for that mod.
-- **Staged updates wait for apply.** The automatic check stages only plain updates (nothing new
-  installed or turned on, signed with the installed key) into `/data/hmgapi/pending/`, which
-  nothing loads; `engine apply` puts them in place first and keeps the previous version in
-  `/data/hmgapi/previous/`.
-- **Updates.** Mods tab → Updates (with how many) lists installed mods with a newer catalogue
-  version, and a newer HMG-API release (on a pre-release, only that version's next ones), with
-  its release notes, Update and Update all (each mod that can go; the ones that can't are listed
-  with why). "Install anyway" is per mod and says for what: not listed for this head unit, or an
-  author who isn't on the trusted list. A mod's row in the list says "update x.y.z". A new mod
-  that takes over from an installed one (its `"replaces"`) shows as "Replaces <name> <version>
-  → <version>" with a Replace button, and the confirmation lists the old mod's removal. HMG-API checks by itself each time
-  home Wi-Fi comes up, at most every 6 hours (owner switch `no_update_check` turns that off), and
-  can also download and stage the mods' plain updates then (`auto_stage_updates`, off by
-  default): they wait aside until the owner applies.
-  HMG-API itself only updates on the owner's tap: its update zip is checked against its
-  release's `SHA256SUMS`, then against the release key as from a USB stick. Engine: `updates`,
-  `update <id>... | --all | hmgapi`, `update-check`; `logs/hmgapi/updates.log`.
-- **HMG-API's own HTTPS** (`/data/hmgapi/lib/libhmgapi_fetch.so`, `core/fetch`): Android 4.4's
-  Java TLS can't reach GitHub, so the engine uses the unit's own `libssl.so` (TLS 1.2), on a
-  socket marked for home Wi-Fi only, with its own DNS lookup on home Wi-Fi's server. Tested
-  first as a mod on an Ioniq 5 US 260507 (HMG-API rc.10): the catalogue and three packages
-  over home Wi-Fi, each with its SHA-256.
 - **Home Wi-Fi joins on cars whose Wi-Fi library checks a checksum** (Ioniq 5 US 260507). The
   stock library starts the car's Wi-Fi client only if `wpa_supplicant_crc32.conf` holds the
   CRC-32 of `wpa_supplicant.conf`; HMG-API's saved networks didn't update it, so the client
@@ -188,7 +152,7 @@
 - **HMG-API's own HTTPS** (`/data/hmgapi/lib/libhmgapi_fetch.so`, `core/fetch`): Android 4.4's
   Java TLS can't reach GitHub, so the engine uses the unit's own `libssl.so` (TLS 1.2), on a
   socket marked for home Wi-Fi only, with its own DNS lookup on home Wi-Fi's server. Tested
-  first as a mod on an Ioniq 5 US 260507 (HMG-API rc.10): the catalogue and three mods
+  first as a mod on an Ioniq 5 US 260507 (HMG-API rc.10): the catalogue and three packages
   over home Wi-Fi, each with its SHA-256. Each socket has home Wi-Fi's mark and is bound to
   `wlan0`, or the call fails (never an unmarked socket on the main table's mobile data, even
   before the fwmark rule is in), with 20 s send and receive timeouts (connect, the handshake,
