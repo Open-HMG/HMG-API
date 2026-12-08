@@ -7,12 +7,32 @@
 # Each test: "ok" (its checks, and how many it skipped), "skip" (it skipped everything,
 # and why) or "FAIL" (its failed checks).
 cd "$(dirname "$0")/.."
-ALL="core/hmgapid/test.sh core/client/test.sh core/zygote/test.sh tools/lpatch/test.sh core/runtime/engine-test.sh core/runtime/signing-test.sh core/runtime/system-test.sh core/runtime/safety-test.sh core/runtime/packages-test.sh core/runtime/map-test.sh core/runtime/local-map-test.sh core/runtime/usb-test.sh core/runtime/hooks-test.sh core/runtime/mod-dex-test.sh core/runtime/live-test.sh core/runtime/native-test.sh core/runtime/aa-raw-test.sh core/runtime/runtime-test.sh core/runtime/net-test.sh core/runtime/problem-test.sh core/runtime/homewifi-test.sh core/runtime/fetch-test.sh core/runtime/catalog-test.sh core/runtime/overlap-test.sh core/runtime/keys-test.sh core/runtime/commands-test.sh core/runtime/scriptcheck-test.sh core/runtime/sitefind-test.sh core/hookpoints/test.sh core/app/qr-test.sh install/common/test.sh install/common/install-test.sh install/common/orders-test.sh install/usb/test.sh install/nemesis/mod-test.sh install/nemesis/sync-test.sh tools/mod-draft-test.sh tools/catalog-test.sh tools/mod-compat-test.sh tools/car-triage-test.sh tools/version-test.sh tools/mkicon-test.sh tools/micom-decode-test.sh tools/cars-test.sh tools/sdk-test.sh tools/check-scripts.sh"
-# no build, no ARM toolchain: all but hmgapid, the zygote wrapper, lpatch, the installers and the SDK
-FAST="core/client/test.sh core/runtime/engine-test.sh core/runtime/signing-test.sh core/runtime/system-test.sh core/runtime/safety-test.sh core/runtime/packages-test.sh core/runtime/map-test.sh core/runtime/local-map-test.sh core/runtime/usb-test.sh core/runtime/hooks-test.sh core/runtime/mod-dex-test.sh core/runtime/live-test.sh core/runtime/native-test.sh core/runtime/aa-raw-test.sh core/runtime/runtime-test.sh core/runtime/net-test.sh core/runtime/problem-test.sh core/runtime/homewifi-test.sh core/runtime/fetch-test.sh core/runtime/catalog-test.sh core/runtime/overlap-test.sh core/runtime/keys-test.sh core/runtime/commands-test.sh core/runtime/scriptcheck-test.sh core/runtime/sitefind-test.sh core/hookpoints/test.sh core/app/qr-test.sh install/common/test.sh install/nemesis/mod-test.sh install/nemesis/sync-test.sh tools/mod-draft-test.sh tools/catalog-test.sh tools/mod-compat-test.sh tools/car-triage-test.sh tools/version-test.sh tools/mkicon-test.sh tools/micom-decode-test.sh tools/check-scripts.sh"
+# Every test: each test.sh or *-test.sh under core/, install/ and tools/, plus
+# tools/check-scripts.sh, found here rather than listed, so a new test needs no edit here
+# (and two PRs adding tests don't touch the same line). `--list` prints them
+# (tools/test-select.py reads it).
+ALL="$(find core install tools -type f \( -name test.sh -o -name '*-test.sh' \) | LC_ALL=C sort | tr '\n' ' ')tools/check-scripts.sh"
+# not in --fast: the ones that need the build or the ARM toolchain (hmgapid, the zygote
+# wrapper, lpatch, the installers, the SDK) or the stock car trees. One per line.
+SLOW="
+core/hmgapid/test.sh
+core/zygote/test.sh
+install/common/install-test.sh
+install/common/orders-test.sh
+install/usb/test.sh
+tools/cars-test.sh
+tools/lpatch/test.sh
+tools/sdk-test.sh
+"
+FAST=
+for t in $ALL; do case "$SLOW" in *"
+$t
+"*) ;; *) FAST="$FAST $t" ;; esac; done
 # these write out/ (usb: out/payload and out/dist; sdk: out/mods, out/packages, out/dist) or read
 # what another writes (install-test: out/payload), so they run one after another
 SERIAL="install/common/install-test.sh install/usb/test.sh tools/sdk-test.sh"
+
+[ "$1" = --list ] && { printf '%s\n' $ALL; exit 0; }
 
 # --run <dir> <test[,test...]>: run them in turn, each one's output and exit code in <dir>
 if [ "$1" = --run ]; then
