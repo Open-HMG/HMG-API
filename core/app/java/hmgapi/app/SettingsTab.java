@@ -327,7 +327,8 @@ final class SettingsTab {
                         a.needRestart();
                     }
                 });
-        owner("Maps not checked on a car yet", "For a car HMG-API is new on: hooks run with a map nobody has checked on this car. "
+        owner("Maps not checked on a car yet", "For a car HMG-API is new on: every hook may use the points HMG-API found on this "
+                + "car itself, not only readings and mods that watch. A map that failed its check on this car stays off either way. "
                 + "If Android has to start again three times in one boot with its hooks (it crashed or hung, at any time), or six "
                 + "starts in a row don't get to the home screen, HMG-API's boot guard turns its hooks off until you reset it "
                 + "(tap \"Hooks off: boot guard\" at the top). Takes effect at the next restart.",

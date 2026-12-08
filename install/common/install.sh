@@ -386,6 +386,8 @@ rm -f "$D/hook/boot" "$D/hook/tripped" "$D/hook/disable"
 cp "$P/uninstall.sh" "$P/lib.sh" "$P/stock.txt" "$P/app-pending.sh" "$P/hook-check.sh" "$P/boot.sh" "$D/" && chmod 700 "$D/uninstall.sh" "$D/app-pending.sh" "$D/hook-check.sh" "$D/boot.sh"
 # open.sh (NEMESIS Manager's Launch, adb) installs the app from this copy if it's missing, then opens it
 cp "$P/app-open.sh" "$D/open.sh" && chmod 700 "$D/open.sh" || fail "keep open.sh"
+# boot.sh opens the app once after the restart, so the owner sees HMG-API's status without the tile
+mkdir -p "$D/state" && : > "$D/state/open-once" || log "note: the app won't open by itself after the restart (open it from its tile)"
 cp "$P/HmgApi.apk" "$D/HmgApi.apk" && chmod 644 "$D/HmgApi.apk" || fail "keep a copy of the app"
 # HMG-API's NEMESIS scripts and incompatible packages: engine nemesis-sync lists HMG-API and its mods in NEMESIS with them
 if [ -d "$P/nemesis" ]; then
@@ -463,6 +465,18 @@ case $rc in
     *) log "WARNING: engine apply didn't finish ($rc): $r"
        log "HMG-API itself is installed; nothing the engine changed stays. Apply changes in the HMG-API app to try again." ;;
 esac
+# the hook map, checked on this car now if it isn't yet (hooks run only with a checked map, and
+# the zygote decides at the next start), and the Car Report when the map isn't verified: no app
+# needed (its tile needs the hooks), no adb, no NEMESIS. HMGAPI_FROM_USB: the report goes on the stick too.
+ICUSB=; [ "$HMGAPI_FROM_USB" = 1 ] && ICUSB=--usb
+if [ -z "$ROOT" ]; then
+    log "checking this car's hook map (this can take a minute)"
+    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine install-check $ICUSB 2>&1)
+    log "$r"
+elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
+    r=$($HMGAPI_TEST_ENGINE install-check $ICUSB 2>&1)
+    log "$r"
+fi
 # NEMESIS's package list: HMG-API and its mods listed there too (not when NEMESIS runs this: it's listing it already)
 if [ "$HMGAPI_FROM_NEMESIS" != 1 ] && [ -x "$ROOT/system/xbin/nemesis" ]; then
     if [ -z "$ROOT" ]; then

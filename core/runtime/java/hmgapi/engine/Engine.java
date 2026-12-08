@@ -77,6 +77,7 @@ public final class Engine {
         "map-car [--local [--if-needed] | --write | --forget]",
         "verify-map",
         "report [--usb]",
+        "install-check [--usb]",
         "boot-guard [reset]",
         "usb-scan",
         "update-hmgapi <zip>",
@@ -404,6 +405,7 @@ public final class Engine {
 
         if ("status".equals(cmd)) return status();
         if ("verify-map".equals(cmd)) return MapCheck.run(this);
+        if ("install-check".equals(cmd)) return MapCheck.afterInstall(this, args.length > 1 && "--usb".equals(args[1]));
         if ("map-car".equals(cmd)) return MapProbe.run(this, args);
         if ("report".equals(cmd)) return Report.run(this, args.length > 1 && "--usb".equals(args[1]));
         if ("problem".equals(cmd)) return ProblemLog.run(this, args);
