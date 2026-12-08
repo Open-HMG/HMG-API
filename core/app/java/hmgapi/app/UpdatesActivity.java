@@ -199,6 +199,9 @@ public class UpdatesActivity extends Activity {
 
     private void updateHmgApi(final JSONObject p) {
         message.setText("Updating HMG-API…");
+        // the installer's steps on their own screen; its app install replaces this app partway, and
+        // install.sh opens the screen again from the new one
+        ProgressActivity.openFor(this);
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
