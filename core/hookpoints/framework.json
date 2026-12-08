@@ -3564,6 +3564,28 @@
         "static": true
       },
       "about": "a mode's name"
+    },
+    {
+      "id": "framework.WindowManagerImpl",
+      "kind": "class",
+      "find": {
+        "name": "android.view.WindowManagerImpl"
+      }
+    },
+    {
+      "id": "framework.WindowManagerImpl.addView",
+      "kind": "method",
+      "of": "framework.WindowManagerImpl",
+      "find": {
+        "name": "addView",
+        "params": [
+          "android.view.View",
+          "android.view.ViewGroup$LayoutParams"
+        ],
+        "ret": "void"
+      },
+      "about": "every window an app adds (popups, OSDs, the panel's windows); the params carry its type and title",
+      "allow": "change"
     }
   ]
 }

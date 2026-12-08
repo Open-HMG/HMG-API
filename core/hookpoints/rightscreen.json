@@ -254,6 +254,37 @@
         "ret": "void"
       },
       "about": "called only right after show"
+    },
+    {
+      "id": "rightscreen.SplitScreenService.setButtonShow",
+      "kind": "method",
+      "of": "rightscreen.SplitScreenService",
+      "find": {
+        "params": [
+          "boolean",
+          "boolean"
+        ],
+        "ret": "boolean",
+        "strings": [
+          "setButtonShow isOn = "
+        ]
+      },
+      "about": "shows or hides the panel's button (tab)"
+    },
+    {
+      "id": "rightscreen.SplitScreenService.setSplitScreenShow",
+      "kind": "method",
+      "of": "rightscreen.SplitScreenService",
+      "find": {
+        "params": [
+          "boolean"
+        ],
+        "ret": "void",
+        "strings": [
+          "setSplitSeenShow mbToggle : "
+        ]
+      },
+      "about": "shows or hides the panel"
     }
   ]
 }

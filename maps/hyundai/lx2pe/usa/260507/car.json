@@ -372,8 +372,16 @@
     "bluetoothsettings.ProjectionHelper.openDeviceConnections",
     "bluetoothsettings.ProjectionHelper.openOtherPage",
     "bluetoothsettings.ProjectionHelper.openWirelessPage",
+    "buttonsettings.Adapter.setBooleanList",
+    "buttonsettings.Adapter.setListItems",
+    "buttonsettings.Row.isCheck",
+    "buttonsettings.Row.setCheck",
+    "buttonsettings.WheelScreen.setSelected",
     "carplay.Iap2Manager.bluetoothAddress",
     "carplay.Iap2Manager.setNotifications",
+    "iap2.Iap2Service.getComponent",
+    "iap2.Iap2Service.receiveConnect",
+    "iap2.Iap2Service.receiveDisconnect",
     "rightscreen.Home.buildViews",
     "themesettings.SplitItem.type"
   ]

@@ -81,6 +81,23 @@
     "ret": "boolean",
     "static": false
   },
+  "rightscreen.SplitScreenService.setButtonShow": {
+    "method": "f",
+    "params": [
+      "boolean",
+      "boolean"
+    ],
+    "ret": "boolean",
+    "static": false
+  },
+  "rightscreen.SplitScreenService.setSplitScreenShow": {
+    "method": "bh",
+    "params": [
+      "boolean"
+    ],
+    "ret": "void",
+    "static": false
+  },
   "rightscreen.TestGate": {
     "class": "com.mobis.splitscreen.right.n.v"
   },

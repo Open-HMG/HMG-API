@@ -141,6 +141,13 @@ if '--rebuild' in sys.argv:
             cb, ab = maplib.load(os.path.join(REPO, 'maps', folder))
             ca = {k: v for k, v in ca.items() if k not in ('status', 'verified')}
             cb = {k: v for k, v in cb.items() if k not in ('status', 'verified')}
+            # a partial tree lacks some of the car's apps: where it says "no stock <file> in the tree"
+            # and the map says "newer than this map" (the car has the app; units map it themselves),
+            # the map knows more than the tree, and that's no difference
+            ma, mb = ca.get('missing') or {}, cb.get('missing') or {}
+            for p, why in list(ma.items()):
+                if why.startswith('no stock ') and why.endswith(' in the tree') and str(mb.get(p, '')).startswith('newer than'):
+                    ma[p] = mb[p]
             if ca != cb:
                 out.append('%s: car.json rebuilt differently from the stock tree' % folder)
             for app in sorted(set(aa) | set(ab)):

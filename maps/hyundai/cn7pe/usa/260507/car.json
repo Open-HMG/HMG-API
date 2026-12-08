@@ -334,5 +334,15 @@
       "static": true,
       "sig": "c65792efa099ac9e"
     }
-  }
+  },
+  "unconfirmed": [
+    "buttonsettings.Adapter.setBooleanList",
+    "buttonsettings.Adapter.setListItems",
+    "buttonsettings.Row.isCheck",
+    "buttonsettings.Row.setCheck",
+    "buttonsettings.WheelScreen.setSelected",
+    "iap2.Iap2Service.getComponent",
+    "iap2.Iap2Service.receiveConnect",
+    "iap2.Iap2Service.receiveDisconnect"
+  ]
 }

@@ -1933,6 +1933,18 @@
       "type": "boolean",
       "static": false
     },
+    "framework.WindowManagerImpl": {
+      "class": "android.view.WindowManagerImpl"
+    },
+    "framework.WindowManagerImpl.addView": {
+      "method": "addView",
+      "params": [
+        "android.view.View",
+        "android.view.ViewGroup$LayoutParams"
+      ],
+      "ret": "void",
+      "static": false
+    },
     "framework.WindowManagerService": {
       "class": "com.android.server.wm.WindowManagerService"
     },

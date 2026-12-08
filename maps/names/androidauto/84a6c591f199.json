@@ -43,6 +43,71 @@
       "ret": "void",
       "static": false
     },
+    "androidauto.InputSource": {
+      "class": "com.google.android.projection.protocol.InputSource"
+    },
+    "androidauto.InputSource.registerKeyCodes": {
+      "method": "registerKeyCodes",
+      "params": [
+        "int[]"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "androidauto.InputSource.sendBackEvent": {
+      "method": "sendBackEvent",
+      "params": [],
+      "ret": "void",
+      "static": false
+    },
+    "androidauto.InputSource.sendKeyEvent": {
+      "method": "sendKeyEvent",
+      "params": [
+        "int"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "androidauto.InputSource.sendKeyEventB": {
+      "method": "sendKeyEvent",
+      "params": [
+        "int",
+        "int",
+        "int"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "androidauto.MediaPlaybackStatus": {
+      "class": "com.google.android.projection.protocol.MediaPlaybackStatus"
+    },
+    "androidauto.MediaPlaybackStatus.metadataCallback": {
+      "method": "mediaPlaybackMetadataCallback",
+      "params": [
+        "java.lang.String",
+        "java.lang.String",
+        "java.lang.String",
+        "byte[]",
+        "java.lang.String",
+        "int",
+        "int"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "androidauto.MediaPlaybackStatus.statusCallback": {
+      "method": "mediaPlaybackStatusCallback",
+      "params": [
+        "int",
+        "java.lang.String",
+        "int",
+        "boolean",
+        "boolean",
+        "boolean"
+      ],
+      "ret": "void",
+      "static": false
+    },
     "androidauto.NavigationStatus": {
       "class": "com.google.android.projection.protocol.NavigationStatus"
     },
@@ -95,6 +160,17 @@
         "int"
       ],
       "ret": "void",
+      "static": false
+    },
+    "androidauto.PhoneStatus": {
+      "class": "com.google.android.projection.protocol.PhoneStatus"
+    },
+    "androidauto.PhoneStatus.phoneStatusCallback": {
+      "method": "phoneStatusCallback",
+      "params": [
+        "byte[]"
+      ],
+      "ret": "int",
       "static": false
     },
     "androidauto.Receiver": {
@@ -178,6 +254,82 @@
         "byte[]"
       ],
       "ret": "int",
+      "static": false
+    },
+    "androidauto.SensorSource.reportDrivingStatusData": {
+      "method": "reportDrivingStatusData",
+      "params": [
+        "int"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "androidauto.SensorSource.reportEnvironmentData": {
+      "method": "reportEnvironmentData",
+      "params": [
+        "float",
+        "float"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "androidauto.SensorSource.reportFuelData": {
+      "method": "reportFuelData",
+      "params": [
+        "int",
+        "int",
+        "boolean"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "androidauto.SensorSource.reportGearData": {
+      "method": "reportGearData",
+      "params": [
+        "int"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "androidauto.SensorSource.reportHvacData": {
+      "method": "reportHvacData",
+      "params": [
+        "float",
+        "float"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "androidauto.SensorSource.reportLocation": {
+      "method": "reportLocation",
+      "params": [
+        "android.location.Location"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "androidauto.SensorSource.reportNightModeData": {
+      "method": "reportNightModeData",
+      "params": [
+        "boolean"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "androidauto.SensorSource.reportOdometerData": {
+      "method": "reportOdometerData",
+      "params": [
+        "double"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "androidauto.SensorSource.reportParkingBrakeData": {
+      "method": "reportParkingBrakeData",
+      "params": [
+        "boolean"
+      ],
+      "ret": "void",
       "static": false
     },
     "androidauto.SensorSource.shutdown": {
