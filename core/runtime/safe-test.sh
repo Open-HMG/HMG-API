@@ -84,7 +84,9 @@ hasnt "... nor udp" "-p udp" "$(cat $D/state/net.rules)"
 check "no mod's app has access" "" "$(cat $D/state/apps.txt)"
 check "no readings" "" "$(cat $D/state/vehicle.txt)"
 check "no priority lines" "" "$(cat $D/state/service-priority.txt)"
-hasnt "no vehicle service for mods" "hmgapi vehicle" "$(cat $D/state/services.txt)"
+# HMG-API's own vehicle service runs in safe mode too (#433: the P checks of restarts, applies and
+# installs read the gear through it); "no readings" above says no mod reads the car through it
+has "HMG-API's own vehicle service still runs, for the P checks" "hmgapi vehicle root android yes jar /system/framework/hmgapi-hook.jar hmgapi.vehicle.Hub" "$(cat $D/state/services.txt)"
 has "public state: safe" '"safe": true' "$(cat $D/public/state.json)"
 has "public state: why" '"safe_why": "owner"' "$(cat $D/public/state.json)"
 has "public state: the mod off" '"enabled": false' "$(cat $D/public/state.json)"
