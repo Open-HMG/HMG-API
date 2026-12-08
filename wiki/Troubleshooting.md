@@ -128,20 +128,39 @@ The first time a mod uses a car command, HMG-API asks you on screen. If you said
 
 ## The head unit restarted over and over
 
-When Android fails to start three times during one boot with HMG-API's hooks (a
-hook crashing the system), or the head unit restarts six times in a row less than
-two minutes after starting, HMG-API's boot guard turns **safe mode** on by itself: no
-mod runs, and HMG-API's own hooks (its tile, its ★ choice) get one more try. The top bar
-says "Safe mode: mods off". If Android still fails to start in safe mode, the boot guard
-turns HMG-API's hooks off too, and the app says the hooks aren't running (open it from
-NEMESIS Manager → My Packages → HMG-API → Launch).
+HMG-API's boot guard steps in by itself when either happens:
 
-Turn off or remove the mod you added or changed last, then turn safe mode off (Settings
-→ Safe mode) and restart; that resets the boot guard's counters too. Over adb:
+- Android has to start again three times in one boot of the head unit with
+  HMG-API's hooks: it crashed or hung each time. Any time counts, not only while
+  it starts: a phone connecting, CarPlay starting, an hour into a drive. Once
+  Android has stayed up an hour, the count starts again, so crashes days apart
+  don't add up.
+- Six starts in a row with the hooks don't get to the home screen (the head unit
+  restarted or was switched off before, or it hung on a black screen).
+
+A start counts as good once the home screen has been up for 30 seconds. A hang
+before Android gets going (no system server after two minutes) is stopped and
+counts as a failed start.
+
+The first time, it turns **safe mode** on: no mod runs, and HMG-API's own hooks
+(its tile, its ★ choice) get one more try. The top bar says "Safe mode: mods off".
+Turn off or remove the mod you added or changed last, then turn safe mode off
+(Settings → Safe mode) and restart; that resets the boot guard too. Over adb:
 
 ```
 adb shell "hmgapid engine safe off"
 ```
+
+If Android still fails in safe mode, the guard turns HMG-API's hooks off too, and
+they stay off through restarts until you reset it. The app says "Hooks off: boot
+guard" at the top; tap it to see which limit was reached, then **Reset and
+restart**. Turning safe mode off or reinstalling HMG-API resets it too, or over adb:
+
+```
+adb shell hmgapid engine boot-guard reset
+```
+
+and restart the head unit. A [Car Report](Car-Report) helps find which mod.
 
 Releases before 1.1.0 have no safe mode: reset the counter by reinstalling HMG-API, or
 `adb shell "hmgapid sh 'echo 0 > /data/hmgapi/hook/starts; rm -f /data/hmgapi/hook/boot'"`.

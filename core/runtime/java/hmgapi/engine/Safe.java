@@ -138,13 +138,9 @@ public final class Safe {
                 e.out.add("can't remove " + f);
                 return 1;
             }
-            // the boot guard counts from 0 again: a trip left the counters high, and HMG-API's hooks
-            // stay off until they're reset
-            File hook = new File(e.data, "hook");
-            if (hook.isDirectory()) {
-                Engine.write(new File(hook, "starts"), "0");
-                new File(hook, "boot").delete();
-            }
+            // the boot guard counts from 0 again and isn't tripped: a trip in safe mode left HMG-API's
+            // hooks off until the owner resets it
+            if (new File(e.data, "hook").isDirectory()) BootGuard.reset(e);   // tripped too (#429), as the owner's reset
             e.out.add("safe mode off: the mods run again (their hooks from the next restart).");
         }
         // what hmgapid acts on; it also notices the file by itself within a second

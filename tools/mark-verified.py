@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """Mark a car's hook map verified, from `hmgapid engine verify-map` run on that car.
 
-usage: tools/mark-verified.py <map-check.json> --by <who> [--maps DIR]
+usage: tools/mark-verified.py <map-check.json | car-report.json> --by <who> [--maps DIR]
 
   <map-check.json>  the car's /data/hmgapi/state/map-check.json, copied off the unit
                     right after `hmgapid engine verify-map` passed there:
                       adb shell "hmgapid sh 'cat /data/hmgapi/state/map-check.json'" > map-check.json
+  <car-report.json> or the owner's Car Report (car-report-*.json): its "verify_map" is that
+                    file. A report from before verify_map carried "files" is refused: nothing
+                    in it says which map files that check ran against (the report's "map_car"
+                    files are read when the report is made, maybe after the map changed), so
+                    the car runs verify-map again and sends a new report. Only "product" may
+                    come from the report's "unit" (it names the car, not the map).
 
 Checks that the report passed (ok, nothing failed), names a map in this repo, was made
 from the same stock files as that map (car.json "files"), and comes from one of the
@@ -32,6 +38,19 @@ except ValueError:
              % (a.report, "it's empty" if not raw else "it starts with %r" % raw[:200]))
 if not isinstance(rep, dict):
     sys.exit("%s isn't verify-map's report (not a JSON object)" % a.report)
+if str(rep.get("report", "")).startswith("hmgapi car report"):
+    whole = rep
+    rep = whole.get("verify_map")
+    if not isinstance(rep, dict):
+        sys.exit("%s: this Car Report has no verify-map result (the car ran no map check)" % a.report)
+    rep = dict(rep)
+    if rep.get("files") is None:
+        sys.exit("%s: this Car Report's map check is from before reports carried the files it checked, so\n"
+                 "it can't be tied to this map: not marked verified. On the car, run the map check again\n"
+                 "(`hmgapid engine verify-map`) and make a new Car Report, or send map-check.json." % a.report)
+    if rep.get("product") is None and isinstance(whole.get("unit"), dict) and whole["unit"].get("product"):
+        rep["product"] = whole["unit"]["product"]
+        print("note: product from the report's unit (a report from before verify_map carried it)")
 folder = str(rep.get("folder") or "")
 if not folder or ".." in folder.split("/") or folder.startswith("/"):
     sys.exit("the report names no map folder")
