@@ -43,7 +43,7 @@ import java.util.Set;
  * services can ask about (hmgapid `usb`), and that the launcher announces
  * (hmgapi.intent.action.USB_FOLDER to the mod's apps). vehicle read: the readings
  * (Vehicle.READINGS) the mod's app and services may ask hmgapid for, answered by
- * HMG-API's vehicle service (always run: the gear check, Gear). not_while_driving:
+ * HMG-API's vehicle service (always run: the gear check, ParkGate). not_while_driving:
  * the mod's own apps that follow the car's driving restriction (hook.Driving).
  * provides.panel: app widgets (AppWidgetProvider) of the mod's own apps, shown in
  * the right-hand split-screen panel (hook.Panel). input: button bindings (Keys),
@@ -450,7 +450,7 @@ final class ModRuntime {
             for (String c : d.commands) cmd.append(id).append(' ').append(c).append('\n');
             for (Event x : d.events) evs.append(id).append(' ').append(x.event).append(' ').append(x.service == null ? "-" : x.service.name).append('\n');
         }
-        // always: the gear check before a restart, an apply or an install reads gear.park through it (Gear,
+        // always: the gear check before a restart, an apply or an install reads gear.park through it (ParkGate,
         // hmgapid reboot, lib.sh gear_gate), on a unit with no mod reading the car too; and mods' readings,
         // commands and car events, the owner's MICOM recorder, home Wi-Fi (parked and power)
         svcs.append(VEHICLE_SERVICE).append('\n');

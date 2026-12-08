@@ -11,7 +11,7 @@ import android.content.DialogInterface;
  * done. The gear comes from HMG-API's vehicle reading (hmgapid `vehicle gear.park`). Not in P:
  * the owner is told to shift to P, and nothing starts. No reading on this car: the warning
  * plus override (the owner says the car is in P, and the step runs with --gear-unknown-ok).
- * hmgapid's reboot and the engine check again (hmgapi.engine.Gear: exit codes 75 and 76), so
+ * hmgapid's reboot and the engine check again (hmgapi.engine.ParkGate: exit codes 75 and 76), so
  * a shift between the check here and the step still stops it.
  */
 final class Park {

@@ -11,10 +11,11 @@
   engine refuse (exit 76) unless told `--gear-unknown-ok`, which the app passes once the owner
   says the car is in P; the USB, NEMESIS and adb routes, with no one to ask, warn and go on. The
   app tells the owner to stay in P until it's done, as does the USB installer's toast.
-- **HMG-API's vehicle service always runs**, not only while a mod reads the car, so the checks
-  above get the gear wherever the car gives it. Before HMG-API's own service is up (a first
-  install from the USB stick), the installers read the car's system service straight, once
-  #489's `stock_gear_park` is in `lib.sh`.
+- **HMG-API's vehicle service always runs** (`hmgapi.vehicle.Hub` in `ps`), not only while a
+  mod reads the car, so the checks above get the gear wherever the car gives it: one more
+  process on every unit, with no mod needed. Before HMG-API's own service is up (a first
+  install from the USB stick), the installers read the car's system service straight
+  (#489's `stock_gear_park`).
 - **The restart after a boot-time rollback waits for the car to be parked**, in the background
   (the boot never waits): HMG-API's parked state, or in P with the car off (in P for two minutes
   when the power status can't be read). Until then the app shows Restart needed; with no gear

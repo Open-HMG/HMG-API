@@ -126,7 +126,7 @@ fail() {
     exit 1
 }
 
-# gear_gate <what> [warn]: an install only starts in P (the engine's Gear, hmgapid reboot):
+# gear_gate <what> [warn]: an install only starts in P (the engine's ParkGate, hmgapid reboot):
 # shifting into reverse while one runs can cut it off half done (2026-11-27: a NEMESIS install,
 # no HMG-API, cut off that way left a unit that didn't start). Read through a running hmgapid
 # (`vehicle gear.park`, HMG-API's vehicle service); with no answer there (no hmgapid yet, as on

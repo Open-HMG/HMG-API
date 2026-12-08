@@ -148,7 +148,7 @@ check "disable modb" 0 $rc
 check "library without modb" "$(md5 $T/lib.a)" "$(md5 $R/system/lib/libtest.so)"
 check "modb's prop gone" "" "$(grep persist.modb $R/system/build.prop || true)"
 
-# ---- only in P (Gear): a change to /system starts only with the car in P; no reading: the owner's go-ahead
+# ---- only in P (ParkGate): a change to /system starts only with the car in P; no reading: the owner's go-ahead
 printf '#!/bin/sh\n[ "$*" = "vehicle gear.park" ] || exit 0\ncat "%s/gear.out"\ncase "$(cat "%s/gear.out")" in gear.park*) exit 0 ;; esac\nexit 69\n' "$T" "$T" > $T/hmgapid
 chmod +x $T/hmgapid
 export HMGAPI_HMGAPID=$T/hmgapid

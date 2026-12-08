@@ -1815,7 +1815,7 @@ static int op_vehicle(int fd, const char *mod, int argc, char **argv)
     return n < 0 ? 1 : 0;
 }
 
-/* The gear, for a restart (as hmgapi.engine.Gear): 1 in P, 0 not in P, -1 no reading (the
+/* The gear, for a restart (as hmgapi.engine.ParkGate): 1 in P, 0 not in P, -1 no reading (the
    vehicle service isn't up yet, or the car didn't answer: "-"). */
 static int gear_park(void)
 {

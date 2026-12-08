@@ -23,7 +23,7 @@ import java.util.TreeMap;
  *
  *   engine plan                what would change, conflicts, restarts (writes nothing)
  *   engine apply [--trial]     build and install; --trial: undone at the next start unless kept
- *                              (a change to /system only starts in P: Gear; --gear-unknown-ok
+ *                              (a change to /system only starts in P: ParkGate; --gear-unknown-ok
  *                              when the car gives no gear reading)
  *   engine keep                keep a trial apply
  *   engine restore             every file and setting HMG-API changed back to stock
@@ -106,7 +106,7 @@ public final class Engine {
     public static final String HMGAPI_API = HMGAPI_VERSION.replaceFirst("-.*$", "");
     final String root = env("HMGAPI_ROOT", "");
     final boolean host = "1".equals(env("HMGAPI_HOST", ""));
-    boolean gearUnknownOk;   // --gear-unknown-ok: the owner's go-ahead when the car gives no gear reading (Gear)
+    boolean gearUnknownOk;   // --gear-unknown-ok: the owner's go-ahead when the car gives no gear reading (ParkGate)
     final String lpatch = env("HMGAPI_LPATCH", "/system/bin/lpatch");
     /** How the enabled mods' hooks fit together (the same rules the zygote's loader uses). */
     HookPlan hookPlan() {
@@ -401,7 +401,7 @@ public final class Engine {
         for (int i = 1; i < args.length; i++) {
             if ("--trial".equals(args[i])) trial = true;
             else if ("--force".equals(args[i])) force = true;
-            else if (Gear.OVERRIDE.equals(args[i])) gearUnknownOk = true;
+            else if (ParkGate.OVERRIDE.equals(args[i])) gearUnknownOk = true;
         }
         stateDir.mkdirs();
         boolean safeCmd = "safe".equals(cmd);   // never waits for another run (an apply can take minutes): Safe.run
@@ -513,10 +513,10 @@ public final class Engine {
             out.add("nothing to do");
             if ("apply".equals(cmd)) LiveState.publish(this);   // a switch with no file change still reaches running apps
         } else {
-            // files on /system change (and apps may be held): only in P (Gear). The restore (back
+            // files on /system change (and apps may be held): only in P (ParkGate). The restore (back
             // to stock, uninstall's first half) warns out of P and goes on
             if (p.filesChange()) {
-                int g = restoreAll ? Gear.check(this, "the restore", gearUnknownOk, true) : Gear.check(this, "the apply", gearUnknownOk);
+                int g = restoreAll ? ParkGate.check(this, "the restore", gearUnknownOk, true) : ParkGate.check(this, "the apply", gearUnknownOk);
                 if (g != 0) return g;
             }
             rc = apply(p, trial);
@@ -2674,7 +2674,7 @@ public final class Engine {
      * app that was off already (it stays off). Each app goes into the caller's held set before
      * its pm disable, so one that stopped is started again even if a later one throws; one
      * whose disable failed is dropped from it (it kept running, as before this change). Only
-     * in P: run() checked the gear first (Gear).
+     * in P: run() checked the gear first (ParkGate).
      */
     void hold(List<Target> changed, Map<String, Object> j, Set<String> held) throws Exception {
         String pm = pm();

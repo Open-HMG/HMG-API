@@ -436,7 +436,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton("OK", null).show();
     }
 
-    /** Does an engine plan change files on /system (only in P: hmgapi.engine.Gear)? */
+    /** Does an engine plan change files on /system (only in P: hmgapi.engine.ParkGate)? */
     static boolean filesChange(String out) {
         for (String l : out.split("\n")) {
             if (l.startsWith("change ") || l.startsWith("update ") || l.startsWith("restore ")) return true;

@@ -39,7 +39,8 @@ toast() {
 # restart once the DSP agent has the result; the rest runs from /data (deleting
 # /storage/upgrade cuts off this script, which lives there). Not out of P: a restart takes the
 # reverse camera's picture away for about a minute, so while HMG-API's vehicle reading says
-# the car isn't in P, it waits (no reading, as on a first install: restarts as before).
+# the car isn't in P, it waits (no reading, as on a first install: restarts as before). That
+# wait has no time limit, on purpose: the restart happens the next time the car is in P.
 # finish <rc> norestart: the clean-up only (an uninstall out of P: the owner restarts).
 finish() {
     [ -n "$ROOT" ] && exit "$1"

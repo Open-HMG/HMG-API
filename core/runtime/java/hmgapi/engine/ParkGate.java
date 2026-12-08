@@ -17,8 +17,8 @@ package hmgapi.engine;
  * half of uninstall.sh): a warning, and on, so a wrong gear.park reading (a car whose map
  * reads P wrong) never locks the owner out of stock. The fix for such a car is its map.
  */
-final class Gear {
-    private Gear() {}
+final class ParkGate {
+    private ParkGate() {}
 
     static final int NOT_PARKED = 75;
     static final int UNKNOWN = 76;
