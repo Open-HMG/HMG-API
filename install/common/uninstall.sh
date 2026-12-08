@@ -48,6 +48,11 @@ capcheck() {
 }
 capcheck
 log "HMG-API uninstall $(date)"
+# the progress screen (lib.sh, progress_begin): 4 steps; at the last the app itself goes, and
+# its screen with it (the USB stick's toast and adb's output say how it ended)
+VERSION=
+[ -f "$D/installed.txt" ] && while read k v; do [ "$k" = version ] && { VERSION=$v; break; }; done < "$D/installed.txt"
+progress_begin uninstall 4
 
 # the zygote binaries the install wrapped: app_process unless it's NEMESIS 1.17's LivePatch script,
 # and app_process.real whenever it's there (lib.sh, zygote_files). The stock bytes go back into each,
@@ -112,6 +117,7 @@ else
     fi
 fi
 
+progress 1 "Putting back the files and settings your mods changed"
 # 1. mods: every changed file and setting back to stock, while the engine is still here
 if [ -n "$RESET" ]; then
     # the next install drops the old firmware's records and backups (install.sh, engine firmware-reset)
@@ -123,11 +129,12 @@ elif [ -z "$ROOT" ] && [ -f "$D/state/files.json" ]; then
     if [ -f "$D/state/journal.json" ] || [ -f "$D/state/held.txt" ]; then /system/bin/hmgapid engine recover; fi
     if ! r=$(/system/bin/hmgapid engine restore 2>&1); then
         echo "$r"
-        fail "engine restore didn't finish, so HMG-API stays installed (mods' files must go back first). See the lines above."
+        fail "engine restore didn't put every file back to stock, so HMG-API stays installed (mods' files must go back first). See the lines above."
     fi
     log "mods' changes back to stock"
 fi
 
+progress 2 "Putting back the star keys and update settings"
 # 2. star keys and OTA updates back to the owner's stock settings (needs Android up)
 if [ -z "$ROOT" ] && [ "$(getprop sys.boot_completed)" = 1 ]; then
     case "$(getprop persist.sys.key.swrccustom)" in
@@ -139,6 +146,14 @@ if [ -z "$ROOT" ] && [ "$(getprop sys.boot_completed)" = 1 ]; then
     if [ "$(getprop persist.sys.hmgapi.otaoff)" = 1 ]; then pm enable com.hkmc.system.app.OTAClient >/dev/null && setprop persist.sys.hmgapi.otaoff ""; fi
     p=$(getprop persist.sys.hmgapi.autoupd)
     [ -n "$p" ] && settings put system gen_auto_update "$p" && setprop persist.sys.hmgapi.autoupd ""
+    # the parking guide lines a mod changed (vehicle command guide_lines): their stock state back
+    if [ -f "$D/state/guide-lines.stock" ]; then
+        if r=$(CLASSPATH=/system/framework/hmgapi-hook.jar app_process /system/bin hmgapi.vehicle.Hub restore-lines 2>&1); then
+            log "parking guide lines: back to stock ($r)"
+        else
+            log "parking guide lines: couldn't put them back ($r); set them in the camera settings"
+        fi
+    fi
     # the side panel's page lists: HMG-API's page (slot 22) out
     for k in ss_list ss_list_dr1 ss_list_dr2 ss_setting ss_setting_dr1 ss_setting_dr2; do
         v=$(settings get system $k)
@@ -167,6 +182,7 @@ fi
 # 3. hooks off at the next start even if a step below fails
 : > "$D/hook/disable" 2>/dev/null
 
+progress 3 "Putting back the stock /system files"
 # 4. /system back
 # NEMESIS may take farms down before its underlying remount fails. fail()
 # must restore them even when no writable remount ultimately succeeds.
@@ -209,6 +225,7 @@ if [ -z "$RESET" ]; then
 fi
 log "/system: HMG-API's files removed, app_process and boot scripts stock"
 
+progress 4 "Removing the HMG-API app (this screen closes)"
 # 5. the app
 if [ -z "$ROOT" ]; then
     pm uninstall hmgapi.app >/dev/null 2>&1 && log "removed the HMG-API app"
@@ -245,6 +262,8 @@ if [ "$HMGAPI_FROM_NEMESIS" != 1 ] && [ -x "$N" ] && [ -d "$ROOT/data/nemesis/ap
     done
     for a in "$ROOT"/data/nemesis/apps/hmgapi.* "$ROOT/data/nemesis/apps/hmgapi"; do unlist "$a"; done
 fi
+if [ "$HMGAPI_SOURCE" = usb ]; then RESTART_BY=auto; else RESTART_BY=owner; fi
+progress_end done "HMG-API uninstalled." $RESTART_BY
 if [ "$1" = --purge ]; then
     rm -r "$D"
     echo "removed /data/hmgapi (mods, settings, backups)"

@@ -16,6 +16,8 @@ public abstract class MethodHook {
 
     /** order on one method: beforeHookedMethod runs low-to-high, afterHookedMethod high-to-low */
     int priority;
+    /** whose hook this is: a mod's id, or null for HMG-API's own (Bridge.hookMethod sets it) */
+    String owner;
 
     protected void beforeHookedMethod(Param param) throws Throwable {}
 
