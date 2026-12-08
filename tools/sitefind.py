@@ -28,7 +28,10 @@ usage:
                                            instructions, rel32 targets as sym: or new sites.
                                            Anything still a plain offset pins it (built-for).
   sitefind.py fits <recipe> <lib>          "fits" (every verify region's stock bytes there),
-                                           "applied" (every region's fixed "after" there), or "no"
+                                           "applied" (every region's fixed "after" there), or "no".
+                                           A relocatable recipe (site lines): "fits" when every
+                                           site matches exactly once (where each one is goes to
+                                           stderr); the unit's SiteFind then resolves the rest
   sitefind.py scan <recipe>... --libs <dir|lib>...
                                            every verify region as a site, against every
                                            library of that name: where it matches, how often
@@ -211,16 +214,20 @@ def parse_site(line):
     return s
 
 
-def search_range(b, s):
+def search_range(b, s, found=None):
+    """found: the sites already resolved (name -> offset), for at <site>+off"""
     if s['at']:
         r = s['at']
         base, _, add = r.partition('+')
-        if not base.startswith('sym:'):
+        if base.startswith('sym:'):
+            f = function_named(b, base[4:])
+            if f is None:
+                return None
+            p = f[1] + (int(add, 0) if add else 0)
+        elif found is not None and base in found:
+            p = found[base] + (int(add, 0) if add else 0)
+        else:
             return None
-        f = function_named(b, base[4:])
-        if f is None:
-            return None
-        p = f[1] + (int(add, 0) if add else 0)
         return p, p + s['len']
     if s['within']:
         f = function_named(b, s['within'])
@@ -228,9 +235,9 @@ def search_range(b, s):
     return 0, len(b)
 
 
-def find(b, s):
+def find(b, s, found=None):
     """every file offset where the site's window matches"""
-    r = search_range(b, s)
+    r = search_range(b, s, found)
     if r is None:
         return []
     lo, hi = r
@@ -313,7 +320,27 @@ def built_md5(text):
     return m.group(1) if m else None
 
 
+def relocatable(text):
+    return any(w and w[0] == 'site' for _, w in recipe_lines(text))
+
+
+def sites_fit(text, b):
+    """a relocatable recipe's sites in this library, in order: [(name, hits)]"""
+    found, out = {}, []
+    for l, w in recipe_lines(text):
+        if not w or w[0] != 'site':
+            continue
+        s = parse_site(l)
+        hits = find(b, s, found)
+        out.append((s['name'], hits))
+        if len(hits) == 1:
+            found[s['name']] = hits[0]
+    return out
+
+
 def fits(text, b):
+    if relocatable(text):
+        return 'fits' if all(len(h) == 1 for _, h in sites_fit(text, b)) else 'no'
     regions = [(int(w[1], 0), int(w[2], 0), w[3], w[4]) for _, w in recipe_lines(text) if w and w[0] == 'verify']
     md5 = lambda o, n: hashlib.md5(b[o:o + n]).hexdigest()
     if regions and all(o + n <= len(b) and md5(o, n) == before for o, n, before, _ in regions):
@@ -326,6 +353,8 @@ def fits(text, b):
 
 def relocate(text, lib=None):
     """(relocatable text, notes); lib: the library the recipe was made for (its stock bytes)"""
+    if relocatable(text):
+        raise ValueError('it is relocatable already (site lines): `fits` checks it against a library')
     regions = [(int(w[1], 0), int(w[2], 0), w[3]) for _, w in recipe_lines(text) if w and w[0] == 'verify']
     notes, pinned = [], []
     if lib is not None and fits(text, lib) != 'fits':
@@ -489,7 +518,7 @@ def recipe_regions(path):
             rid = w[1]
         elif w[0] == 'file':
             file = w[1]
-        elif w[0] == 'verify':
+        elif w[0] == 'verify' and re.match(r'(0x[0-9a-fA-F]+|[0-9]+)$', w[1]) and len(w) > 3:
             regions.append((int(w[1], 0), int(w[2], 0), w[3]))
     return rid, file, regions
 
@@ -624,7 +653,11 @@ def main():
         for n in notes:
             print('note: ' + n, file=sys.stderr)
     elif a.cmd == 'fits':
-        print(fits(open(a.recipe).read(), open(a.lib, 'rb').read()))
+        text, b = open(a.recipe).read(), open(a.lib, 'rb').read()
+        if relocatable(text):
+            for name, hits in sites_fit(text, b):
+                print('site %-12s %s' % (name, '%#x' % hits[0] if len(hits) == 1 else '%d matches' % len(hits)), file=sys.stderr)
+        print(fits(text, b))
     elif a.cmd == 'scan':
         libs = libs_in(a.libs)
         if not libs:
