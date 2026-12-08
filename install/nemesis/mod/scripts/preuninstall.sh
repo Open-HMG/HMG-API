@@ -25,7 +25,7 @@ case "$NEMESIS_JOB|$(cat /proc/$PPID/cmdline 2>/dev/null)" in
 esac
 PKG=hmgapi.$ID
 STAGE=${ROOT:-}/data/local/tmp/nemesis/stage/$PKG
-caller=$(cat /proc/$PPID/cmdline 2>/dev/null)
+{ caller=$(cat /proc/$PPID/cmdline); } 2>/dev/null   # cmdline is NUL-separated: bash warns that it drops them (dash and mksh say nothing)
 case $caller in
     *uninstall*) ;;
     *)
