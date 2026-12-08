@@ -9,6 +9,37 @@ HOOK_END="# HMGAPI_HOOK end"
 log() { echo "$1"; echo "$1" >> "$LOG" 2>/dev/null; }
 sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 
+# HMG-API isn't installed alongside NEMESIS (2.0): the two take different approaches to the same
+# core files (app_process, install-recovery.sh), and keeping both has been behind the worst failures
+# (#397). Any of NEMESIS's own files on /system says it's installed: its binary, its app, or its
+# LivePatch script at app_process. Not the factory `nemesis` service slot (init.daudio.rc), which is
+# stock. Only a new install stops: a unit with HMG-API already on it (hmgapi_on_unit) is updated or
+# repaired as before. HMGAPI_WITH_NEMESIS=1: install anyway, for maintainers and the off-car tests only (no stick
+# file sets it, no message names it), as HMGAPI_FORCE is.
+# what the stop says: NEMESIS itself, or only its LivePatch script left at app_process by an earlier
+# removal (that script would run whatever is in .real, so it stops too). Both keep the words
+# "HMG-API isn't installed alongside NEMESIS": the USB stick's toast looks for them.
+nemesis_stop() {
+    if [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; then
+        echo "NEMESIS is installed on this unit, and HMG-API isn't installed alongside NEMESIS, so nothing was changed. To move to HMG-API, uninstall NEMESIS first with NEMESIS Manager (Wipe NEMESIS), restart the head unit, then install HMG-API."
+    else
+        echo "NEMESIS's LivePatch script is still at /system/bin/app_process (left from an earlier NEMESIS removal), and HMG-API isn't installed alongside NEMESIS, so nothing was changed. Ask for help: https://github.com/Open-HMG/HMG-API/issues/new/choose"
+    fi
+}
+nemesis_installed() {
+    [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ] || nemesis_livepatch
+}
+# HMG-API already on the unit: its wrapper anywhere in the zygote chain, its stock copy, or its
+# install record. Such a unit (both installed by an older release, or left by an older uninstall
+# under NEMESIS 1.17) still gets updates and repairs, or the #397 rescue (install again before the
+# next restart) couldn't run and the unit wouldn't start.
+hmgapi_on_unit() {
+    local f
+    [ -e "$ROOT/system/bin/app_process.hmgapi-stock" ] || [ -f "$ROOT/data/hmgapi/installed.txt" ] && return 0
+    for f in $(zygote_files); do is_wrapper "$ROOT$f" && return 0; done
+    return 1
+}
+
 # NEMESIS 1.17's LivePatch puts its own shell script at /system/bin/app_process (its watchdog
 # writes it again on every boot, LivePatch package or not) and runs app_process.real, which
 # holds whatever binary it found there first: stock, or HMG-API's wrapper. Under that script
