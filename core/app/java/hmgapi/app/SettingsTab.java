@@ -21,7 +21,7 @@ import java.io.FileInputStream;
  * (allow <name>).
  */
 final class SettingsTab {
-    static final String[] CATS = { "Vehicle", "Updates", "Home Wi-Fi", "Phone projection", "Hook map", "About" };
+    static final String[] CATS = { "Vehicle", "Updates", "Wi-Fi", "Phone projection", "Hook map", "About" };
     final MainActivity a;
     LinearLayout cats, page;
     static int current;   // the category shown last, kept while the app runs
@@ -105,18 +105,12 @@ final class SettingsTab {
         owner("Ambient light", "Mods that change the ambient light put your colour or theme and brightness back when they let "
                 + "go; a change you make in the car's menu becomes the one they put back. Turn this on to keep every mod off the light.",
                 "Block mod light control", "block_ambient_light", false, null);
-        owner("Bluetooth LE (testing)", "Off (the default): HMG-API leaves the car's Bluetooth app untouched. "
+        owner("Bluetooth LE (testing)", "Off (the default): HMG-API starts no Bluetooth LE code in the car's Bluetooth app. "
                 + "On: mods that declare Bluetooth LE (OBD-II adapters, sensors, relays) can scan and connect alongside phone calls "
                 + "and wireless CarPlay and Android Auto. Takes effect at the next restart.",
                 "Bluetooth LE (testing)", "ble", false, new Runnable() {
                     @Override
                     public void run() {
-                        new Thread("hmgapi-ble-publish") {
-                            @Override
-                            public void run() {
-                                try { Hmgapid.call("engine", "publish-state"); } catch (Exception ignored) {}
-                            }
-                        }.start();
                         a.needRestart();
                         a.plan();
                     }
@@ -196,6 +190,17 @@ final class SettingsTab {
     }
 
     void homeWifi() {
+        owner("Car Wi-Fi", "On (the default): HMG-API makes sure the car's Wi-Fi can be used: it turns on the car's Wi-Fi "
+                + "hotspot feature (some cars ship with it off, so their Wi-Fi never powers up) and makes the car's own Wi-Fi "
+                + "client available. Nothing connects until you or a mod use it. Off: Wi-Fi stays as the car had it, and mods "
+                + "that need Wi-Fi may not work. Needs applying and a restart.",
+                "Turn on the car's Wi-Fi", "no_base_state", true, new Runnable() {
+                    @Override
+                    public void run() {
+                        a.needRestart();   // feature files: read at boot
+                        a.plan();
+                    }
+                });
         new HomeWifiPage(a, page).show(this);
     }
 
@@ -333,8 +338,9 @@ final class SettingsTab {
                     }
                 });
         owner("Maps not checked on a car yet", "For a car HMG-API is new on: hooks run with a map nobody has checked on this car. "
-                + "If Android fails to start three times during one boot with its hooks, or the head unit restarts six times in a row "
-                + "within two minutes of starting, HMG-API's boot guard turns its hooks off. Takes effect at the next restart.",
+                + "If Android has to start again three times in one boot with its hooks (it crashed or hung, at any time), or six "
+                + "starts in a row don't get to the home screen, HMG-API's boot guard turns its hooks off until you reset it "
+                + "(tap \"Hooks off: boot guard\" at the top). Takes effect at the next restart.",
                 "Try unchecked maps", "testing_maps", false, new Runnable() {
                     @Override
                     public void run() {

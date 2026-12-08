@@ -115,6 +115,14 @@ has "log runs logcat" "fake logcat -d -v time -s HMG-API:V" "$(run root log)"
 check "unknown op" "2" "$(code root frobnicate)"
 check "engine runs app_process" "app_process /system/bin hmgapi.engine.Engine apply --trial CLASSPATH=/system/framework/hmgapi-hook.jar ROOT=/system KEEP=yes PRELOAD=none" "$(run root engine apply --trial)"
 check "engine refuses other subcommands" "2" "$(code root engine rm -rf)"
+check "... and says which it takes (ENGINE_OPS, the same text as before it was a table)" \
+  "usage: engine plan | apply [--trial] [--force] | keep | restore | status | recover | install <zip> | remove <id> | nemesis-sync | map | map-car [--local | --write | --forget] | verify-map | report [--usb] | problem record [--no-log] [--crash-dumps] [--crash-reports] [--kernel] [--usb] [--seconds N] | problem stop | boot-guard [reset] | sites" \
+  "$(run root engine rm -rf 2>&1)"
+check "engine: a command listed but not in the usage (probe) runs" "0" "$(code root engine probe)"
+check "engine: a command with its arguments (map-car --local) runs" "0" "$(code root engine map-car --local)"
+check "engine: a longer name than a listed one (map-carx) is refused" "2" "$(code root engine map-carx)"
+check "engine: the table's hidden mark isn't part of a name (-probe)" "2" "$(code root engine -probe)"
+check "engine: no command is refused" "2" "$(code root engine)"
 check "root dir mode (traverse only for apps)" "drwx--x--x" "$(ls -ld "$T/root/root" | cut -c1-10)"
 has "log file" "(root) disable -> 0" "$(cat "$T/root/root/hmgapid.log")"
 
@@ -222,12 +230,18 @@ check "started again" running "$(st loop)"
 check "a link in place of the service's dalvik-cache: what it points at is untouched" "-rw-r--r--" "$(ls -l "$T/private" | cut -c1-10)"
 check "... and the link is replaced by the folder" "drwx------" "$(ls -ld "$S/run/svc/loop/dalvik-cache" | cut -c1-10)"
 pid=$(run root services svc | awk '$2 == "loop" { print $4 }')
-has "public/services.txt lists running mod service pid" "$pid svc" "$(cat "$S/public/services.txt")"
+check "public/services.txt absent while ble is off" no "$([ -e "$S/public/services.txt" ] && echo yes || echo no)"
+run root allow ble on >/dev/null
+waitfor '[ -f "$S/public/services.txt" ]' || true
+has "public/services.txt lists running mod service pid when ble is on" "$pid svc" "$(cat "$S/public/services.txt")"
 check "public/services.txt leaves out core hmgapi services" "" "$(grep ' hmgapi$' "$S/public/services.txt" || true)"
 grep -v '^svc loop ' "$S/state/services.txt" > "$S/state/s.tmp" && mv "$S/state/s.tmp" "$S/state/services.txt"
 waitfor '[ -z "$(st loop)" ]' || true
 check "mod turned off (line gone): service stopped and dropped" "" "$(st loop)"
 check "public/services.txt drops stopped service" "" "$(grep "^$pid svc$" "$S/public/services.txt" || true)"
+run root allow ble off >/dev/null
+waitfor '[ ! -e "$S/public/services.txt" ]' || true
+check "public/services.txt removed when ble goes off again" no "$([ -e "$S/public/services.txt" ] && echo yes || echo no)"
 check "... its process ended" no "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
 check "app may list services" 0 "$(code app services)"
 check "other may not" 13 "$(code other services)"
@@ -296,11 +310,33 @@ check "allow: only known switches" 2 "$(code root allow everything on)"
 check "allow: block_ambient_light off by default" off "$(run root allow block_ambient_light)"
 check "allow: block_ambient_light on" on "$(run root allow block_ambient_light on)"
 run root allow block_ambient_light off >/dev/null
+JAVA=$(command -v java)
+mkdir -p "$T/engcp" "$T/app/data"
+javac --release 8 -Xlint:-options -nowarn -d "$T/engcp" ../runtime/java/hmgapi/engine/*.java
+ln -s "$T/app/root" "$T/app/data/hmgapi"
+cat > "$T/app/app_process" <<EOF
+#!/bin/sh
+echo "\$*" >> "$T/app/engine.log"
+if [ "\$3" = "publish-state" ]; then
+    export HMGAPI_ROOT="$T/app" HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1
+    exec "$JAVA" -cp "$T/engcp" "\$2" "\$3"
+fi
+echo "app_process \$* CLASSPATH=\$CLASSPATH ROOT=\$ANDROID_ROOT KEEP=\$KEEPME PRELOAD=\${LD_PRELOAD:-none}"
+EOF
+chmod +x "$T/app/app_process"
+ble_state() { python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['ble'])" "$T/app/root/public/state.json" 2>/dev/null; }
 check "allow: ble off by default" off "$(run root allow ble)"
 check "allow: the HMG-API app turns ble on" on "$(run app allow ble on)"
 check "... saved in settings/allow/ble" yes "$([ -f "$T/app/root/settings/allow/ble" ] && echo yes || echo no)"
+waitfor '[ "$(ble_state)" = "True" ]' || true
+check "... and publishes ble: true in public/state.json" True "$(ble_state)"
 check "allow: a mod's app can't turn ble on" 13 "$(code mod allow ble on)"
 check "allow: ble off again" no "$(run app allow ble off >/dev/null; [ -f "$T/app/root/settings/allow/ble" ] && echo yes || echo no)"
+waitfor '[ "$(ble_state)" = "False" ]' || true
+check "... and publishes ble: false in public/state.json" False "$(ble_state)"
+check "allow: no_base_state off by default (base state on)" off "$(run root allow no_base_state)"
+check "allow: the owner turns the base state off" yes "$(run root allow no_base_state on >/dev/null; [ -f "$T/root/root/settings/allow/no_base_state" ] && echo yes || echo no)"
+check "allow: and back on" no "$(run root allow no_base_state off >/dev/null; [ -f "$T/root/root/settings/allow/no_base_state" ] && echo yes || echo no)"
 check "allow: off again" no "$(run root allow startup_notice off >/dev/null; [ -f "$T/root/root/settings/allow/startup_notice" ] && echo yes || echo no)"
 check "park-rule: door by default" door "$(run root park-rule)"
 check "park-rule: closed" closed "$(run root park-rule closed)"

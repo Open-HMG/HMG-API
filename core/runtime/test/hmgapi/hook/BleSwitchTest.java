@@ -9,10 +9,20 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Off-car test verifying that when the owner's BLE testing switch is off (the default),
- * HMG-API does not touch {@code com.android.bluetooth} at all — even when an enabled mod
- * declares {@code "ble": {"central": true}} — and starts {@code @hmgapi-ble} only when
- * {@code settings/allow/ble} or {@code hmgapi.json} {@code "ble": true} is set.
+ * Off-car test verifying the owner's BLE testing switch ({@code settings/allow/ble} or
+ * {@code hmgapi.json} {@code "ble": true}, off by default) end-to-end through
+ * {@link HmgApi#appLoaded}, {@link Live#start}, {@link Live#sync}, and {@link BleHooks}:
+ *   1. When off at boot, {@code HmgApi.appLoaded} still runs {@code Mods.appLoaded},
+ *      {@code Driving.appLoaded}, and {@code Live.start} in {@code com.android.bluetooth}
+ *      (matching {@code release/2.0}), while gating {@code BleHooks} completely (zero
+ *      {@code @hmgapi-ble} sockets, BT state receivers, {@code BleCentral} instances, or
+ *      native Bluedroid calls — even if {@code state.json} flips {@code "ble": true} before
+ *      a restart).
+ *   2. When on at boot, {@code HmgApi.appLoaded} + {@code Live.start} open {@code @hmgapi-ble}
+ *      even before a BLE mod is enabled (so Car Reports can query {@code CONTROLLER}), while
+ *      leaving native Bluedroid HCI interposition unattached until the first session opens.
+ *   3. Toggling {@code "ble"} off and back on again live via {@code state.json} /
+ *      {@code Live.sync} cleanly stops and restarts {@code @hmgapi-ble} without a restart.
  */
 public final class BleSwitchTest {
     private static int fail = 0;
@@ -26,16 +36,22 @@ public final class BleSwitchTest {
         }
     }
 
+    private static void writeState(File stateFile, long serial, boolean ble) throws Exception {
+        String json = "{\"serial\":" + serial + ",\"ble\":" + ble
+                + ",\"mods\":{\"batt\":{\"enabled\":true,\"ble\":true,\"apps\":[\"dev.example.batt\"]}}}\n";
+        java.io.FileOutputStream out = new java.io.FileOutputStream(stateFile);
+        try {
+            out.write(json.getBytes("UTF-8"));
+        } finally {
+            out.close();
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         File settingsDir = new File(args[0]);
         settingsDir.mkdirs();
-
-        Map<String, Object> modsWithBle = new LinkedHashMap<String, Object>();
-        Map<String, Object> batt = new LinkedHashMap<String, Object>();
-        batt.put("enabled", Boolean.TRUE);
-        batt.put("ble", Boolean.TRUE);
-        batt.put("apps", Collections.singletonList("dev.example.batt"));
-        modsWithBle.put("batt", batt);
+        File stateFile = new File(settingsDir, "state.json");
+        Live.STATE = stateFile;
 
         Context btCtx = new Context();
         LoadedApp btApp = new LoadedApp("com.android.bluetooth", "com.android.bluetooth",
@@ -44,28 +60,37 @@ public final class BleSwitchTest {
         // 1. Default state: settings/allow/ble absent and hmgapi.json "ble" not set
         BleHooks.resetForTest();
         resetCounters(btCtx);
+        Mods.testBleAllowed = false;
+        Live.serial = -1;
+        writeState(stateFile, 1001L, false);
+
         check("switch-off: BleGate.isAllowed is false by default",
                 Boolean.FALSE, Boolean.valueOf(BleGate.isAllowed(settingsDir, false)));
-        check("switch-off: HmgApi.appLoaded skips com.android.bluetooth completely",
-                Boolean.FALSE, Boolean.valueOf(BleGate.shouldEnterProcess("com.android.bluetooth", false)));
-        check("switch-off: other app processes still enter HmgApi.appLoaded",
-                Boolean.TRUE, Boolean.valueOf(BleGate.shouldEnterProcess("com.android.launcher3", false)));
 
-        // Even if BleHooks.init / BleHooks.sync are called directly with bleAllowed=false,
-        // nothing binds, registers, or calls native Bluedroid functions.
-        BleHooks.init(btApp, false);
-        BleHooks.sync(false, modsWithBle);
-        BleHooks.sync(true, modsWithBle);   // btContext stayed null because init saw bleAllowed=false
+        HmgApi.appLoaded(btApp);
+        check("switch-off: HmgApi.appLoaded still calls Mods.appLoaded in com.android.bluetooth",
+                Integer.valueOf(1), Integer.valueOf(Mods.appLoadedCalls));
+        check("switch-off: HmgApi.appLoaded still calls Driving.appLoaded in com.android.bluetooth",
+                Integer.valueOf(1), Integer.valueOf(Driving.appLoadedCalls));
+        check("switch-off: HmgApi.appLoaded still starts Live receiver in com.android.bluetooth",
+                Integer.valueOf(1), Integer.valueOf(btCtx.registeredReceivers));
         check("switch-off: zero @hmgapi-ble LocalServerSocket binds",
                 Integer.valueOf(0), Integer.valueOf(LocalServerSocket.bindCalls));
-        check("switch-off: zero BroadcastReceiver registrations in com.android.bluetooth",
-                Integer.valueOf(0), Integer.valueOf(btCtx.registeredReceivers));
+        check("switch-off: zero BleHooks BT state receivers",
+                Boolean.FALSE, Boolean.valueOf(BleHooks.hasReceiver()));
         check("switch-off: zero BleCentral instances created",
                 Boolean.FALSE, Boolean.valueOf(BleHooks.hasCentral()));
         check("switch-off: zero Bridge.bleInitNative / HCI interposition calls",
                 Integer.valueOf(0), Integer.valueOf(Bridge.bleInitCalls + Bridge.bleStateCalls + Bridge.bleStatCalls));
 
-        // 2. Owner turns on settings/allow/ble (or hmgapi.json "ble": true)
+        // Even if state.json is published with "ble": true before the unit restarts,
+        // a Bluetooth process booted with bleAllowed=false stays inert until restart.
+        writeState(stateFile, 1002L, true);
+        Live.sync();
+        check("switch-off-boot: live publish before restart keeps @hmgapi-ble off",
+                Boolean.FALSE, Boolean.valueOf(BleHooks.isServerRunning()));
+
+        // 2. Owner turns on settings/allow/ble (or hmgapi.json "ble": true) and restarts
         File allowDir = new File(settingsDir, "allow");
         allowDir.mkdirs();
         File allowBle = new File(allowDir, "ble");
@@ -75,29 +100,47 @@ public final class BleSwitchTest {
         allowBle.delete();
         check("switch-on: hmgapi.json \"ble\": true also enables BleGate",
                 Boolean.TRUE, Boolean.valueOf(BleGate.isAllowed(settingsDir, true)));
-        check("switch-on: com.android.bluetooth enters HmgApi.appLoaded when switch is on",
-                Boolean.TRUE, Boolean.valueOf(BleGate.shouldEnterProcess("com.android.bluetooth", true)));
 
-        // Boot with switch on: @hmgapi-ble binds, while native HCI hook stays lazy until a session
         BleHooks.resetForTest();
         resetCounters(btCtx);
-        BleHooks.init(btApp, true);
-        BleHooks.sync(true, modsWithBle);
-        check("switch-on: @hmgapi-ble LocalServerSocket bound once",
+        Mods.testBleAllowed = true;
+        Live.serial = -1;
+        // Empty mods map: @hmgapi-ble still binds so Car Report CONTROLLER queries work
+        java.io.FileOutputStream emptyModsOut = new java.io.FileOutputStream(stateFile);
+        emptyModsOut.write("{\"serial\":2001,\"ble\":true,\"mods\":{}}\n".getBytes("UTF-8"));
+        emptyModsOut.close();
+
+        HmgApi.appLoaded(btApp);
+        check("switch-on: @hmgapi-ble LocalServerSocket bound via HmgApi.appLoaded -> Live.start",
                 Integer.valueOf(1), Integer.valueOf(LocalServerSocket.bindCalls));
-        check("switch-on: BT state BroadcastReceiver registered once",
-                Integer.valueOf(1), Integer.valueOf(btCtx.registeredReceivers));
-        check("switch-on: server running", Boolean.TRUE, Boolean.valueOf(BleHooks.isServerRunning()));
+        check("switch-on: Live + BT state BroadcastReceivers both registered",
+                Integer.valueOf(2), Integer.valueOf(btCtx.registeredReceivers));
+        check("switch-on: server running even with no BLE mod enabled (for CONTROLLER)",
+                Boolean.TRUE, Boolean.valueOf(BleHooks.isServerRunning()));
         check("switch-on: native Bluedroid HCI hook still unattached while idle",
                 Integer.valueOf(0), Integer.valueOf(Bridge.bleInitCalls));
 
-        // Live toggle off in public/state.json tears down @hmgapi-ble and unregisters receiver
-        BleHooks.sync(false, modsWithBle);
+        // 3. Live toggle off -> on -> off via state.json + Live.sync without restarting
+        writeState(stateFile, 2002L, false);
+        Live.sync();
         for (int i = 0; i < 40 && Bridge.bleShutdownCalls == 0; i++) Thread.sleep(10);
-        check("live-off: @hmgapi-ble server stopped", Boolean.FALSE, Boolean.valueOf(BleHooks.isServerRunning()));
+        check("live-off: @hmgapi-ble server stopped and listening fd shut down",
+                Boolean.FALSE, Boolean.valueOf(BleHooks.isServerRunning()));
         check("live-off: BT state BroadcastReceiver unregistered",
                 Integer.valueOf(1), Integer.valueOf(btCtx.unregisteredReceivers));
         check("live-off: BleCentral cleared", Boolean.FALSE, Boolean.valueOf(BleHooks.hasCentral()));
+
+        writeState(stateFile, 2003L, true);
+        Live.sync();
+        check("live-on-again: @hmgapi-ble rebinds cleanly after live off->on",
+                Integer.valueOf(2), Integer.valueOf(LocalServerSocket.bindCalls));
+        check("live-on-again: server running and BT state receiver re-registered",
+                Boolean.TRUE, Boolean.valueOf(BleHooks.isServerRunning() && BleHooks.hasReceiver()));
+
+        writeState(stateFile, 2004L, false);
+        Live.sync();
+        check("live-off-again: second off stops re-bound @hmgapi-ble server",
+                Boolean.FALSE, Boolean.valueOf(BleHooks.isServerRunning()));
 
         BleHooks.resetForTest();
         System.exit(fail);
@@ -107,6 +150,8 @@ public final class BleSwitchTest {
         LocalServerSocket.bindCalls = 0;
         ctx.registeredReceivers = 0;
         ctx.unregisteredReceivers = 0;
+        Mods.appLoadedCalls = 0;
+        Driving.appLoadedCalls = 0;
         Bridge.bleInitCalls = 0;
         Bridge.bleStateCalls = 0;
         Bridge.bleStatCalls = 0;

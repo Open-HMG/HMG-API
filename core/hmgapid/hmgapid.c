@@ -632,6 +632,63 @@ static void publish_state(void)
     x_exit(run_env(-1, a, extra, 1));
 }
 
+/* The engine commands hmgapid passes on, one per line: the command, then its arguments as
+   the usage shows them; "-" first: passed on but not in the usage. A new command is a line
+   of its own, so two changes adding one don't touch the same line. */
+static const char *const ENGINE_OPS[] = {
+    "plan",
+    "apply [--trial] [--force]",
+    "keep",
+    "restore",
+    "status",
+    "recover",
+    "install <zip>",
+    "remove <id>",
+    "nemesis-sync",
+    "map",
+    "map-car [--local | --write | --forget]",
+    "verify-map",
+    "report [--usb]",
+    "problem record [--no-log] [--crash-dumps] [--crash-reports] [--kernel] [--usb] [--seconds N]",
+    "problem stop",
+    "boot-guard [reset]",
+    "sites",
+    "-usb-scan",
+    "-update-hmgapi",
+    "-apps",
+    "-probe",
+    0
+};
+
+/* sub is the first word of an ENGINE_OPS line */
+static int engine_op(const char *sub)
+{
+    int i;
+    for (i = 0; ENGINE_OPS[i]; i++) {
+        const char *o = ENGINE_OPS[i], *p = sub;
+        if (*o == '-') o++;
+        while (*p && *p == *o) p++, o++;
+        if (!*p && (!*o || *o == ' ')) return 1;
+    }
+    return 0;
+}
+
+static void engine_usage(int fd)
+{
+    static char u[1024];
+    sl n = 0, i;
+    const char *o;
+    for (o = "usage: engine "; *o; o++) u[n++] = *o;
+    for (i = 0; ENGINE_OPS[i]; i++) {
+        if (ENGINE_OPS[i][0] == '-') continue;
+        if (n > 14) { u[n++] = ' '; u[n++] = '|'; u[n++] = ' '; }
+        for (o = ENGINE_OPS[i]; *o && n < (sl)sizeof u - 2; o++) u[n++] = *o;
+    }
+    u[n++] = '\n';
+    u[n] = 0;
+    say(fd, u);
+}
+
 /* The patch engine (Java): app_process /system/bin hmgapi.engine.Engine <args> */
 static int op_engine(int fd, int argc, char **argv)
 {
@@ -639,13 +696,8 @@ static int op_engine(int fd, int argc, char **argv)
     static char *extra[] = { "CLASSPATH=" ENGINE_JAR, "ANDROID_ROOT=/system", "ANDROID_DATA=/data", 0 };
     int i, n = 0;
     const char *sub = argc > 1 ? argv[1] : "";
-    if (!(seq(sub, "plan") || seq(sub, "apply") || seq(sub, "keep") || seq(sub, "restore") || seq(sub, "status")
-          || seq(sub, "recover") || seq(sub, "install") || seq(sub, "remove") || seq(sub, "map") || seq(sub, "verify-map")
-          || seq(sub, "usb-scan") || seq(sub, "update-hmgapi") || seq(sub, "apps") || seq(sub, "probe")
-          || seq(sub, "map-car") || seq(sub, "report") || seq(sub, "problem") || seq(sub, "nemesis-sync") || seq(sub, "sites"))) {
-        say(fd, "usage: engine plan | apply [--trial] [--force] | keep | restore | status | recover | install <zip> | remove <id>"
-                " | nemesis-sync | map | map-car [--local | --write | --forget] | verify-map | report [--usb]"
-                " | problem record [--no-log] [--crash-dumps] [--crash-reports] [--kernel] [--usb] [--seconds N] | problem stop | sites\n");
+    if (!engine_op(sub)) {
+        engine_usage(fd);
         return 2;
     }
     a[n++] = APP_PROCESS;
@@ -1067,13 +1119,31 @@ static void mkdir_owned(const char *p, int mode, int uid, int gid)
     x_close(fd);
 }
 
+static int ble_enabled(void)
+{
+    unsigned long long st[16];
+    char b[512];
+    sl n, i;
+    if (x_stat64(ROOTDIR "/settings/allow/ble", st) == 0) return 1;
+    n = read_small(ROOTDIR "/public/state.json", b, sizeof b);
+    for (i = 0; i + 10 < n; i++) {
+        if (b[i] == '"' && b[i + 1] == 'b' && b[i + 2] == 'l' && b[i + 3] == 'e' && b[i + 4] == '"' && b[i + 5] == ':') {
+            sl j = i + 6;
+            while (j < n && b[j] == ' ') j++;
+            return j + 4 <= n && b[j] == 't' && b[j + 1] == 'r' && b[j + 2] == 'u' && b[j + 3] == 'e';
+        }
+    }
+    return 0;
+}
+
 static void write_status(void)
 {
-    /* last_pub: public/services.txt as last written ("" = not there: the daemon removes it
-       at start). It only changes when a service starts or stops, so it's rewritten (with an
-       fsync) only then, not on every state change. */
+    /* last_pub: public/services.txt as last written (only while BLE is on, for BleAuth).
+       It only changes when a service starts or stops (or the BLE switch flips), so it's
+       rewritten (with an fsync) only then, not on every state change. */
     static char st[8192], pub[4096], last_pub[4096];
-    int i;
+    static int pub_there;
+    int i, ble = ble_enabled();
     st[0] = 0; pub[0] = 0;
     for (i = 0; i < nsvc; i++) {
         line_t l; l.n = 0; l.b[0] = 0;
@@ -1081,19 +1151,26 @@ static void write_status(void)
         lput(&l, svcs[i].f[0]); lput(&l, " "); lput(&l, svcs[i].f[1]); lput(&l, " ");
         lput(&l, s_names[svcs[i].state]); lput(&l, " "); lnum(&l, svcs[i].pid); lput(&l, " "); lnum(&l, svcs[i].fails);
         apnd(st, sizeof st, l.b);
-        if (svcs[i].state == S_RUN && svcs[i].pid > 0 && !seq(svcs[i].f[0], "hmgapi")) {
+        if (ble && svcs[i].state == S_RUN && svcs[i].pid > 0 && !seq(svcs[i].f[0], "hmgapi")) {
             l.n = 0; l.b[0] = 0;
             lnum(&l, svcs[i].pid); lput(&l, " "); lput(&l, svcs[i].f[0]);
             apnd(pub, sizeof pub, l.b);
         }
     }
     write_small(ROOTDIR "/state/services.status", st);
-    if (!seq(pub, last_pub)) {
+    if (!ble) {
+        if (pub_there) {
+            x_unlink(ROOTDIR "/public/services.txt");
+            last_pub[0] = 0;
+            pub_there = 0;
+        }
+    } else if (!pub_there || !seq(pub, last_pub)) {
         mkdir_owned(ROOTDIR "/public", 0755, -1, -1);
         if (write_mode(ROOTDIR "/public/services.txt", pub, 0644) == 0) {
             ul k = 0;
             while (pub[k] && k + 1 < sizeof last_pub) { last_pub[k] = pub[k]; k++; }
             last_pub[k] = 0;
+            pub_there = 1;
         }
     }
     status_dirty = 0;
@@ -1453,6 +1530,11 @@ static void svc_tick(void)
         }
         if (v->state == S_WAIT && v->pid == 0 && v->next && now >= v->next && (seq(v->f[3], "boot") || android_up)) svc_start(v, now);
     }
+    {
+        static int last_ble = -1;
+        int ble = ble_enabled();
+        if (ble != last_ble) { last_ble = ble; status_dirty = 1; }
+    }
     if (status_dirty) write_status();
 }
 
@@ -1741,8 +1823,10 @@ static int op_allow(int fd, int argc, char **argv)
     unsigned long long st[16];
     if (seq(argv[1], "commands_reset") && argc == 3 && seq(argv[2], "on")) return forget_answers(fd);
     if (!seq(argv[1], "startup_notice") && !seq(argv[1], "block_ambient_light") && !seq(argv[1], "trust_commands")
-        && !seq(argv[1], "ota_updates") && !seq(argv[1], "home_wifi") && !seq(argv[1], "ble") && !seq(argv[1], "testing_maps") && !seq(argv[1], "no_local_points") && !answer_name(argv[1])) {
-        say(fd, "unknown switch (startup_notice, block_ambient_light, trust_commands, ota_updates, home_wifi, ble, testing_maps, no_local_points, cmd.<mod>.<command>, "
+        && !seq(argv[1], "ota_updates") && !seq(argv[1], "home_wifi") && !seq(argv[1], "ble")
+        && !seq(argv[1], "testing_maps") && !seq(argv[1], "no_local_points") && !seq(argv[1], "no_base_state")
+        && !answer_name(argv[1])) {
+        say(fd, "unknown switch (startup_notice, block_ambient_light, trust_commands, ota_updates, home_wifi, ble, testing_maps, no_local_points, no_base_state, cmd.<mod>.<command>, "
                 "nocmd.<mod>.<command>, commands_reset)\n");
         return 2;
     }
@@ -1763,6 +1847,8 @@ static int op_allow(int fd, int argc, char **argv)
         say(fd, "allow <what> on|off\n");
         return 2;
     }
+    if (seq(argv[1], "ble")) status_dirty = 1;
+    publish_state();
     say(fd, argv[2]);
     say(fd, "\n");
     return 0;

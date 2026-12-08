@@ -55,6 +55,14 @@ final class BleSession {
     volatile boolean multiConnMode = false;
     volatile int preferredMaxServerMtu = BleGatt.ATT_MAX_SUPPORTED_MTU;
     final Set<String> ownedMacs = Collections.synchronizedSet(new HashSet<String>());
+    boolean terminated = false;   // guarded by synchronized (ownedMacs)
+
+    boolean isClosing() {
+        if (closed.get()) return true;
+        synchronized (ownedMacs) {
+            return terminated || closed.get();
+        }
+    }
 
     /**
      * A session's GATT and connect work runs here, not on a thread per command: at most

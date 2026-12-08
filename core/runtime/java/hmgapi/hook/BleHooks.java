@@ -27,9 +27,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * HMG-API's BLE central service inside {@code com.android.bluetooth}.
  *
  * Gated by the owner's testing switch ({@code settings/allow/ble} or {@code hmgapi.json}
- * {@code "ble": true}, off by default). When the switch is off, nothing runs in
+ * {@code "ble": true}, off by default). When the switch is off, no BLE code runs in
  * {@code com.android.bluetooth}: no {@code @hmgapi-ble} socket, no {@link BroadcastReceiver},
  * no {@link BleCentral}, and no native Bluedroid symbol resolution or HCI interposition.
+ * When the switch is on, {@code @hmgapi-ble} starts even before any BLE mod is enabled so
+ * Car Reports ({@code CONTROLLER}) can identify the Bluetooth chip, while native Bluedroid
+ * HCI interposition attaches lazily only when the first session opens.
  */
 final class BleHooks {
     private BleHooks() {}
@@ -45,8 +48,12 @@ final class BleHooks {
     private static volatile BleAuth.State authState = BleAuth.State.EMPTY;
     private static BleCentral central;
     private static NativeTransport nativeTransport;
-    private static LocalServerSocket activeServer;
+    private static volatile LocalServerSocket activeServer;
+    private static Thread acceptThread;
     private static BroadcastReceiver btStateReceiver;
+    private static volatile Thread pendingTeardown;
+    private static final Object NATIVE_LOCK = new Object();
+    private static NativeTransport activeNativeOwner;
 
     private static void logInfo(String msg) {
         Bridge.log(4, msg);
@@ -102,6 +109,14 @@ final class BleHooks {
     static synchronized void resetForTest() {
         Context ctx = btContext;
         if (ctx != null) stopAllLocked(ctx);
+        Thread td = pendingTeardown;
+        if (td != null && td != Thread.currentThread()) {
+            try { td.join(1000); } catch (InterruptedException ignored) {}
+        }
+        pendingTeardown = null;
+        synchronized (NATIVE_LOCK) {
+            activeNativeOwner = null;
+        }
         btContext = null;
         authState = BleAuth.State.EMPTY;
         central = null;
@@ -157,6 +172,10 @@ final class BleHooks {
                 try {
                     while (activeServer == srv) {
                         LocalSocket s = srv.accept();
+                        if (activeServer != srv) {
+                            try { singleClose(s).close(); } catch (IOException ignored) {}
+                            break;
+                        }
                         dispatchClient(c, s);
                     }
                 } catch (Throwable t) {
@@ -169,7 +188,17 @@ final class BleHooks {
             }
         };
         accept.setDaemon(true);
+        acceptThread = accept;
         accept.start();
+    }
+
+    private static void shutdownServerFd(LocalServerSocket srv) {
+        try {
+            java.io.FileDescriptor fd = srv.getFileDescriptor();
+            if (fd != null && fd.valid() && libcore.io.Libcore.os != null) {
+                libcore.io.Libcore.os.shutdown(fd, SHUT_RDWR);
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static void stopAllLocked(Context ctx) {
@@ -180,9 +209,15 @@ final class BleHooks {
             btStateReceiver = null;
         }
         LocalServerSocket srv = activeServer;
+        Thread acc = acceptThread;
         activeServer = null;
+        acceptThread = null;
         if (srv != null) {
+            shutdownServerFd(srv);
             try { srv.close(); } catch (IOException ignored) {}
+            if (acc != null && acc != Thread.currentThread()) {
+                try { acc.join(300); } catch (InterruptedException ignored) {}
+            }
             logInfo("ble: stopped @" + BleCentral.SOCKET + " (BLE switch off)");
         }
         final BleCentral c = central;
@@ -190,9 +225,13 @@ final class BleHooks {
         central = null;
         nativeTransport = null;
         if (c != null || nt != null) {
+            final Thread prev = pendingTeardown;
             Thread td = new Thread("hmgapi-ble-off") {
                 @Override
                 public void run() {
+                    if (prev != null && prev != Thread.currentThread()) {
+                        try { prev.join(5000); } catch (InterruptedException ignored) {}
+                    }
                     if (c != null) {
                         try { c.shutdownAll(); } catch (Throwable ignored) {}
                     }
@@ -202,6 +241,7 @@ final class BleHooks {
                 }
             };
             td.setDaemon(true);
+            pendingTeardown = td;
             td.start();
         }
     }
@@ -357,42 +397,49 @@ final class BleHooks {
 
         @Override
         public synchronized boolean ensureReady(final Receiver receiver) throws IOException {
-            if (isBluetoothAdapterOff()) {
-                if (ready) shutdown();
+            Thread pending = pendingTeardown;
+            if (pending != null && pending != Thread.currentThread()) {
+                try { pending.join(5000); } catch (InterruptedException ignored) {}
+            }
+            synchronized (NATIVE_LOCK) {
+                if (isBluetoothAdapterOff()) {
+                    if (ready) shutdown();
+                    return false;
+                }
+                if (isReady() && txOut != null) return true;
+                if (ready) {
+                    if (listening) {
+                        Bridge.bleStateNative(1, -1);
+                        if (isReady() && txOut != null) return true;
+                    }
+                    shutdown();
+                }
+                int lastRc = 0;
+                for (int attempt = 0; attempt < 6; attempt++) {
+                    if (isBluetoothAdapterOff()) return false;
+                    ParcelFileDescriptor[] tx = ParcelFileDescriptor.createPipe();
+                    ParcelFileDescriptor[] rx = ParcelFileDescriptor.createPipe();
+                    int rc = Bridge.bleInitNative(tx[0].getFd(), rx[1].getFd());
+                    lastRc = rc;
+                    try { tx[0].close(); } catch (IOException ignored) {}
+                    try { rx[1].close(); } catch (IOException ignored) {}
+                    if (rc == 0) {
+                        txOut = new ParcelFileDescriptor.AutoCloseOutputStream(tx[1]);
+                        rxIn = new ParcelFileDescriptor.AutoCloseInputStream(rx[0]);
+                        ready = true;
+                        activeNativeOwner = this;
+                        startRxPump(rxIn, receiver);
+                        return true;
+                    }
+                    try { tx[1].close(); } catch (IOException ignored) {}
+                    try { rx[0].close(); } catch (IOException ignored) {}
+                    if (attempt < 5) {
+                        try { Thread.sleep(250); } catch (InterruptedException ignored) { break; }
+                    }
+                }
+                logInfo("ble: bleInitNative failed after retries: rc=" + lastRc);
                 return false;
             }
-            if (isReady() && txOut != null) return true;
-            if (ready) {
-                if (listening) {
-                    Bridge.bleStateNative(1, -1);
-                    if (isReady() && txOut != null) return true;
-                }
-                shutdown();
-            }
-            int lastRc = 0;
-            for (int attempt = 0; attempt < 6; attempt++) {
-                if (isBluetoothAdapterOff()) return false;
-                ParcelFileDescriptor[] tx = ParcelFileDescriptor.createPipe();
-                ParcelFileDescriptor[] rx = ParcelFileDescriptor.createPipe();
-                int rc = Bridge.bleInitNative(tx[0].getFd(), rx[1].getFd());
-                lastRc = rc;
-                try { tx[0].close(); } catch (IOException ignored) {}
-                try { rx[1].close(); } catch (IOException ignored) {}
-                if (rc == 0) {
-                    txOut = new ParcelFileDescriptor.AutoCloseOutputStream(tx[1]);
-                    rxIn = new ParcelFileDescriptor.AutoCloseInputStream(rx[0]);
-                    ready = true;
-                    startRxPump(rxIn, receiver);
-                    return true;
-                }
-                try { tx[1].close(); } catch (IOException ignored) {}
-                try { rx[0].close(); } catch (IOException ignored) {}
-                if (attempt < 5) {
-                    try { Thread.sleep(250); } catch (InterruptedException ignored) { break; }
-                }
-            }
-            logInfo("ble: bleInitNative failed after retries: rc=" + lastRc);
-            return false;
         }
 
         private void startRxPump(final InputStream in, final Receiver receiver) {
@@ -424,19 +471,24 @@ final class BleHooks {
 
         @Override
         public synchronized void shutdown() {
-            ready = false;
-            listening = false;
-            OutputStream out = txOut;
-            InputStream in = rxIn;
-            txOut = null;
-            rxIn = null;
-            if (out != null) {
-                try { out.close(); } catch (IOException ignored) {}
+            synchronized (NATIVE_LOCK) {
+                ready = false;
+                listening = false;
+                OutputStream out = txOut;
+                InputStream in = rxIn;
+                txOut = null;
+                rxIn = null;
+                if (out != null) {
+                    try { out.close(); } catch (IOException ignored) {}
+                }
+                if (in != null) {
+                    try { in.close(); } catch (IOException ignored) {}
+                }
+                if (activeNativeOwner == null || activeNativeOwner == this) {
+                    activeNativeOwner = null;
+                    Bridge.bleShutdownNative();
+                }
             }
-            if (in != null) {
-                try { in.close(); } catch (IOException ignored) {}
-            }
-            Bridge.bleShutdownNative();
         }
 
         @Override

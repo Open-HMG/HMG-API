@@ -27,7 +27,7 @@ final class Live {
     private Live() {}
 
     static final String ACTION = "hmgapi.intent.action.STATE_CHANGED";
-    static final File STATE = new File("/data/hmgapi/public/state.json");
+    static File STATE = new File("/data/hmgapi/public/state.json");
     static long serial = -1;
     static LoadedApp app;
     /** the last public state's "mods" read in this app (null before the first), for ModContext.modOn */

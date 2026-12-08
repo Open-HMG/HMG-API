@@ -136,7 +136,6 @@ final class HmgApi {
     }
 
     static void appLoaded(LoadedApp app) {
-        if (!BleGate.shouldEnterProcess(app.packageName, Mods.bleAllowed())) return;
         i("app " + app.packageName + " (" + app.processName + ")");
         if (app.classLoader == null) return;
         try {

@@ -111,6 +111,7 @@ public final class BleTest {
         testPriorLeHostSupportRestoredOnIdle();
         testKitKatSocketOutputStreamNeverClosedByBleSession();
         testCloseThenImmediateReconnectWaitsForDisconnectionComplete();
+        testSessionClosedMidConnectDoesNotLeakLink();
         testControllerVersionAndCarReportQuery();
         testOwnerSwitchClientBehavior();
         System.exit(fail);
@@ -1042,6 +1043,71 @@ public final class BleTest {
     }
 
     // -------------------------------------------------------------------------
+    // 13b. Session closed mid-CONNECT (before 0x3E or during GATT discovery) never leaks link
+    // -------------------------------------------------------------------------
+    private static void testSessionClosedMidConnectDoesNotLeakLink() throws Exception {
+        // Case A: session closes while HCI_LE_Create_Connection is still in flight;
+        // 0x3E LE Connection Complete arrives after cleanupSession already finished.
+        {
+            final FakeController ctl = new FakeController();
+            ctl.createConnCompleteDelayMs = 120L;
+            final BleCentral central = new BleCentral(ctl);
+
+            StreamPair sp = new StreamPair(32768);
+            startServerWorker(central, sp, "batt");
+            Ble ble = Ble.attach(sp.clientIn, sp.clientOut, sp.clientClose, new Ble.SimpleListener());
+            ble.connectDevice("AA:BB:CC:11:22:33", 0, "fff0");
+            checkTrue("mid-connect-close: HCI_LE_Create_Connection sent",
+                    ctl.createConnStartedLatch.await(2, TimeUnit.SECONDS));
+
+            // Close session before 0x3E arrives
+            ble.close();
+            Thread.sleep(40);
+
+            checkTrue("mid-connect-close: late 0x3E link disconnected immediately instead of attaching",
+                    ctl.disconnectHandle41Latch.await(3, TimeUnit.SECONDS));
+            for (int i = 0; i < 60 && ctl.listening.get(); i++) Thread.sleep(25);
+            check("mid-connect-close: zero live handles left on controller",
+                    Boolean.TRUE, Boolean.valueOf(ctl.liveControllerHandles.isEmpty()));
+            check("mid-connect-close: LE_Host_Support restored to (0, 0) on idle",
+                    "0,0", ctl.leSupportedHost + "," + ctl.simultaneousLeHost);
+            sp.closeAll();
+            central.shutdownAll();
+        }
+
+        // Case B: 0x3E completes while session is alive, then session closes during the
+        // 120 ms post-connect settle / GATT discovery window.
+        {
+            final FakeController ctl = new FakeController();
+            final BleCentral central = new BleCentral(ctl);
+
+            StreamPair sp = new StreamPair(32768);
+            startServerWorker(central, sp, "batt");
+            final CountDownLatch connected = new CountDownLatch(1);
+            Ble ble = Ble.attach(sp.clientIn, sp.clientOut, sp.clientClose, new Ble.SimpleListener() {
+                @Override
+                public void onConnectionStateChanged(String mac, boolean isConn, int handleOrReason) {
+                    if (isConn) connected.countDown();
+                }
+            });
+            ble.connectDevice("AA:BB:CC:11:22:33", 0, "fff0");
+            checkTrue("mid-discovery-close: reached CONNECTED before discovery completes",
+                    connected.await(2, TimeUnit.SECONDS));
+            ble.close();
+
+            checkTrue("mid-discovery-close: link disconnected cleanly",
+                    ctl.disconnectHandle41Latch.await(3, TimeUnit.SECONDS));
+            for (int i = 0; i < 60 && ctl.listening.get(); i++) Thread.sleep(25);
+            check("mid-discovery-close: zero live handles left on controller",
+                    Boolean.TRUE, Boolean.valueOf(ctl.liveControllerHandles.isEmpty()));
+            check("mid-discovery-close: LE_Host_Support restored to (0, 0) on idle",
+                    "0,0", ctl.leSupportedHost + "," + ctl.simultaneousLeHost);
+            sp.closeAll();
+            central.shutdownAll();
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // 14. Car Report controller identification (HCI 0x1001 + CONTROLLER query)
     // -------------------------------------------------------------------------
     private static void testControllerVersionAndCarReportQuery() throws Exception {
@@ -1351,6 +1417,8 @@ public final class BleTest {
         final CountDownLatch ltkNegReplyLatch = new CountDownLatch(1);
         final CountDownLatch localGattServerRspLatch = new CountDownLatch(1);
         final CountDownLatch writeCmd41WireLatch = new CountDownLatch(1);
+        final CountDownLatch createConnStartedLatch = new CountDownLatch(1);
+        volatile long createConnCompleteDelayMs = 0L;
 
         final byte[] longReadData = new byte[220];
         volatile byte[] lastWrittenValue41;
@@ -1604,23 +1672,18 @@ public final class BleTest {
                     emitCommandStatus(opcode, 0x0C);
                     return;
                 }
-                int addrType = params[5] & 0xFF;
-                byte[] peerLe = Arrays.copyOfRange(params, 6, 12);
-                int handle = (peerLe[5] == (byte) 0xAA || peerLe[5] == (byte) 0x66) ? 0x0041 : 0x0042;
+                final int addrType = params[5] & 0xFF;
+                final byte[] peerLe = Arrays.copyOfRange(params, 6, 12);
+                final int handle = (peerLe[5] == (byte) 0xAA || peerLe[5] == (byte) 0x66) ? 0x0041 : 0x0042;
                 if (liveControllerHandles.contains(Integer.valueOf(handle))) {
                     rejected0BCount.incrementAndGet();
                     emitCommandStatus(opcode, 0x0B);
                     return;
                 }
                 emitCommandStatus(opcode, 0x00);
-                int connStatus = 0x00;
-                if (veepeakRequiresRandomAddr && peerLe[5] == (byte) 0x66 && addrType == 0) {
-                    connStatus = 0x02;
-                } else {
-                    lastConnectedAddrType.set(addrType);
-                    liveControllerHandles.add(Integer.valueOf(handle));
-                }
-                byte[] connEvt = new byte[21];
+                createConnStartedLatch.countDown();
+                final int connStatus = (veepeakRequiresRandomAddr && peerLe[5] == (byte) 0x66 && addrType == 0) ? 0x02 : 0x00;
+                final byte[] connEvt = new byte[21];
                 connEvt[0] = 0x3E;
                 connEvt[1] = 19;
                 connEvt[2] = 0x01;
@@ -1633,7 +1696,28 @@ public final class BleTest {
                 connEvt[14] = 0x10;
                 connEvt[18] = (byte) 0x90;
                 connEvt[19] = 0x01;
-                emitEvent(connEvt);
+                final long delay = createConnCompleteDelayMs;
+                if (delay > 0L) {
+                    Thread t = new Thread("fake-hci-conn") {
+                        @Override
+                        public void run() {
+                            try { Thread.sleep(delay); } catch (InterruptedException ignored) {}
+                            if (connStatus == 0x00) {
+                                lastConnectedAddrType.set(addrType);
+                                liveControllerHandles.add(Integer.valueOf(handle));
+                            }
+                            emitEvent(connEvt);
+                        }
+                    };
+                    t.setDaemon(true);
+                    t.start();
+                } else {
+                    if (connStatus == 0x00) {
+                        lastConnectedAddrType.set(addrType);
+                        liveControllerHandles.add(Integer.valueOf(handle));
+                    }
+                    emitEvent(connEvt);
+                }
                 return;
             }
             if (opcode == BleCentral.HCI_LE_CONN_UPDATE) {

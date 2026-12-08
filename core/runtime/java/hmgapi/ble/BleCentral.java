@@ -279,6 +279,8 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
         linksByHandle.clear();
         linksByMac.clear();
         reconcileIdleController();
+        idleExecutor.shutdown();
+        gatt.shutdown();
     }
 
     private void wakePendingLatches() {
@@ -445,12 +447,19 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
         }
     }
 
+    private void submitIdle(Runnable r) {
+        try {
+            idleExecutor.execute(r);
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {}
+    }
+
     private void cleanupSession(BleSession session) {
         activeSessions.remove(session);
         removeScanSubscriber(session);
 
         List<String> macsSnapshot;
         synchronized (session.ownedMacs) {
+            session.terminated = true;
             macsSnapshot = new ArrayList<String>(session.ownedMacs);
             session.ownedMacs.clear();
         }
@@ -463,7 +472,7 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
 
     private void reconcileListeningState() {
         if (Boolean.TRUE.equals(inPacketCallback.get())) {
-            idleExecutor.execute(new Runnable() {
+            submitIdle(new Runnable() {
                 @Override
                 public void run() {
                     reconcileIdleController();
@@ -1042,6 +1051,7 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
     }
 
     private void performConnectAndDiscover(BleSession session, String mac, int requestedAddrType, String svcFilter) {
+        if (session.isClosing()) return;
         BleGatt.Link existing = linksByMac.get(mac);
         if (existing != null) {
             if (existing.connected && existing.gattReady) {
@@ -1085,6 +1095,7 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
         BleGatt.Link createdLink = null;
         int rejectCode = 0;
         synchronized (connectInitLock) {
+            if (session.isClosing()) return;
             existing = linksByMac.get(mac);
             if (existing != null) {
                 if (existing.connected && existing.gattReady) {
@@ -1143,7 +1154,7 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
                 createdLink = attemptHciLeConnectOnce(session, mac, firstType, 5500);
                 if (createdLink == null
                         && lastConnectRejectStatus != 0x0B
-                        && !session.closed.get()
+                        && !session.isClosing()
                         && transport.isReady()) {
                     info("retrying LE connect to " + mac + " with addrType=" + fallbackType);
                     createdLink = attemptHciLeConnectOnce(session, mac, fallbackType, 4500);
@@ -1167,7 +1178,7 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
         }
 
         if (createdLink == null) {
-            if (!session.closed.get()) {
+            if (!session.isClosing()) {
                 if (rejectCode == 0x0B) {
                     session.sendDeviceEvent(mac, "ERR CONNECT_ALREADY_EXISTS " + mac);
                 } else {
@@ -1176,13 +1187,20 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
                 if (!session.multiConnMode) {
                     session.sendLine("STATE DISCONNECTED");
                 }
+            } else {
+                reconcileIdleController();
             }
             return;
         }
 
         createdLink.maxServerMtu = session.preferredMaxServerMtu;
-        createdLink.owners.add(session);
-        session.ownedMacs.add(mac);
+        if (!tryAttachSessionToLink(session, createdLink)) {
+            if (createdLink.owners.isEmpty()) {
+                disconnectLinkInternal(createdLink, "session closed during connect");
+            }
+            reconcileIdleController();
+            return;
+        }
 
         session.sendDeviceEvent(mac, String.format(Locale.US, "CONN_STATE CONNECTED %s 0x%04x", mac, createdLink.connHandle));
         if (!session.multiConnMode) {
@@ -1192,8 +1210,18 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
         try {
             try { Thread.sleep(120); } catch (InterruptedException ignored) {}
             if (!createdLink.connected) return;
+            if (session.isClosing()) {
+                detachSessionFromLink(session, createdLink);
+                reconcileIdleController();
+                return;
+            }
             gatt.discoverGattHierarchy(createdLink, svcFilter);
             if (!createdLink.connected) return;
+            if (session.isClosing()) {
+                detachSessionFromLink(session, createdLink);
+                reconcileIdleController();
+                return;
+            }
             createdLink.gattReady = true;
             gatt.emitGattCatalogToSession(session, createdLink);
         } catch (Exception e) {
@@ -1203,9 +1231,19 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
         }
     }
 
+    private boolean tryAttachSessionToLink(BleSession session, BleGatt.Link link) {
+        synchronized (session.ownedMacs) {
+            if (session.terminated || session.closed.get()) {
+                return false;
+            }
+            link.owners.add(session);
+            session.ownedMacs.add(link.mac);
+            return true;
+        }
+    }
+
     private void attachSessionToExistingLink(BleSession session, BleGatt.Link link) {
-        link.owners.add(session);
-        session.ownedMacs.add(link.mac);
+        if (!tryAttachSessionToLink(session, link)) return;
         session.sendDeviceEvent(link.mac, String.format(Locale.US, "CONN_STATE CONNECTED %s 0x%04x", link.mac, link.connHandle));
         if (!session.multiConnMode) {
             session.sendLine(String.format(Locale.US, "STATE CONNECTED %s 0x%04x", link.mac, link.connHandle));
@@ -1259,10 +1297,10 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
             pendingConnectLatch = latch;
             cmdStatus = sendHciCommandSync(HCI_LE_CREATE_CONN, params, 2000);
         } else if (cmdStatus != null && cmdStatus.length >= 1 && (cmdStatus[0] & 0xFF) == 0x0B
-                && !session.closed.get() && transport.isReady()) {
+                && !session.isClosing() && transport.isReady()) {
             // 0x0B ACL Connection Already Exists: radio teardown still completing; wait briefly and retry once
             try { Thread.sleep(250); } catch (InterruptedException ignored) {}
-            if (!session.closed.get() && transport.isReady()) {
+            if (!session.isClosing() && transport.isReady()) {
                 latch = new CountDownLatch(1);
                 pendingConnectMac = mac;
                 pendingConnectResultHandle = -1;
@@ -1281,9 +1319,16 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
         }
 
         boolean completed = false;
-        try {
-            completed = latch.await(timeoutMs, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException ignored) {}
+        long deadline = System.currentTimeMillis() + Math.max(0L, timeoutMs);
+        while (!completed && !session.isClosing()) {
+            long rem = deadline - System.currentTimeMillis();
+            if (rem <= 0) break;
+            try {
+                completed = latch.await(Math.min(250L, rem), TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ignored) {
+                break;
+            }
+        }
 
         if (!completed && transport.isReady()) {
             sendHciCommandSync(HCI_LE_CREATE_CONN_CANCEL, new byte[0], 1500);
@@ -1438,7 +1483,7 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
                             "stock Bluedroid issued opcode 0x%04x; scheduling LE mask refresh", opcode));
                     leStackInitialized = false;
                     if (!activeSessions.isEmpty() || !scanSubscribers.isEmpty()) {
-                        idleExecutor.execute(new Runnable() {
+                        submitIdle(new Runnable() {
                             @Override
                             public void run() {
                                 refreshLeAfterExternalReset();
@@ -1508,7 +1553,7 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
                 final byte hHi = (byte) (evt[4] & 0x0F);
                 int h = ((hHi & 0xFF) << 8) | (hLo & 0xFF);
                 if (linksByHandle.containsKey(Integer.valueOf(h))) {
-                    idleExecutor.execute(new Runnable() {
+                    submitIdle(new Runnable() {
                         @Override
                         public void run() {
                             try {

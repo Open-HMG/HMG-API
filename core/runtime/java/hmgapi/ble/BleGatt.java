@@ -173,6 +173,16 @@ final class BleGatt {
         this.hci = hci;
     }
 
+    void shutdown() {
+        rxReplyExecutor.shutdown();
+    }
+
+    private void submitRxReply(Runnable r) {
+        try {
+            rxReplyExecutor.execute(r);
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {}
+    }
+
     void configureLeBuffers(int pktLen, int totalPkts) {
         if (pktLen >= 27 && totalPkts >= 1) {
             dedicatedLeBuffers = true;
@@ -752,7 +762,7 @@ final class BleGatt {
         // Reply Pairing Not Supported immediately to SMP Security_Request (0x0B) / Pairing_Request (0x01)
         // so peripherals (e.g. Realtek RTL8762) terminate their 30s SMP timer instead of stalling GATT.
         if (code == SMP_SECURITY_REQ || code == SMP_PAIRING_REQ) {
-            rxReplyExecutor.execute(new Runnable() {
+            submitRxReply(new Runnable() {
                 @Override
                 public void run() {
                     if (!link.connected) return;
@@ -779,7 +789,7 @@ final class BleGatt {
             final int timeout = u16le(sig, 10);
             final boolean accept = shouldAcceptConnParamUpdate(minInt, maxInt, latency, timeout);
 
-            rxReplyExecutor.execute(new Runnable() {
+            submitRxReply(new Runnable() {
                 @Override
                 public void run() {
                     if (!link.connected) return;
@@ -817,7 +827,7 @@ final class BleGatt {
         // Reject unsupported L2CAP LE Signaling requests (e.g. 0x14 LE Credit Based Connection Request)
         if (code != 0x01 && code != 0x07 && code != 0x13 && code != 0x15) {
             final byte[] cmdRej = new byte[] { 0x01, (byte) identifier, 0x02, 0x00, 0x00, 0x00 };
-            rxReplyExecutor.execute(new Runnable() {
+            submitRxReply(new Runnable() {
                 @Override
                 public void run() {
                     if (!link.connected) return;
@@ -851,7 +861,7 @@ final class BleGatt {
                 notifyMtu = -1;
                 rsp = attErrorRsp(ATT_OP_MTU_REQ, 0x0000, 0x04);
             }
-            rxReplyExecutor.execute(new Runnable() {
+            submitRxReply(new Runnable() {
                 @Override
                 public void run() {
                     if (!link.connected) return;
@@ -876,7 +886,7 @@ final class BleGatt {
             int valHandle = u16le(att, 1);
             byte[] value = Arrays.copyOfRange(att, 3, att.length);
             if (opcode == ATT_OP_HANDLE_VALUE_IND) {
-                rxReplyExecutor.execute(new Runnable() {
+                submitRxReply(new Runnable() {
                     @Override
                     public void run() {
                         if (!link.connected) return;
@@ -931,7 +941,7 @@ final class BleGatt {
 
         final byte[] serverRsp = buildLocalGattServerResponse(att);
         if (serverRsp != null) {
-            rxReplyExecutor.execute(new Runnable() {
+            submitRxReply(new Runnable() {
                 @Override
                 public void run() {
                     if (!link.connected) return;
