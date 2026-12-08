@@ -171,8 +171,16 @@ final class UpdatesTab {
     private void row(final JSONObject m, boolean online) {
         Ui.gap(rows, 14);
         Ui.text(rows, m.optString("name", m.optString("id")), 22, true, Color.WHITE);
-        Ui.text(rows, m.optString("installed") + "  →  " + m.optString("version") + (m.optBoolean("prerelease") ? "  (pre-release)" : ""),
-                16, false, Ui.GREEN);
+        final JSONObject rp = m.optJSONObject("replaces");   // a new mod taking over from an installed one (its "replaces")
+        if (rp != null) {
+            String old = rp.optString("name", rp.optString("id"));
+            Ui.text(rows, "Replaces " + old + " " + rp.optString("version") + "  →  " + m.optString("version"), 16, false, Ui.GREEN);
+            Ui.text(rows, "A new mod that takes over from " + old + ": installing it removes " + old
+                    + " and keeps the settings the two share.", 15, false, Ui.WARN);
+        } else {
+            Ui.text(rows, m.optString("installed") + "  →  " + m.optString("version") + (m.optBoolean("prerelease") ? "  (pre-release)" : ""),
+                    16, false, Ui.GREEN);
+        }
         if (m.optString("description").length() > 0) Ui.text(rows, m.optString("description"), 15, false, Color.GRAY);
         if ("release".equals(m.optString("source"))) {
             Ui.text(rows, "From " + m.optString("repo").replace("https://github.com/", "") + "'s releases on GitHub: signed by the same author as "
@@ -186,7 +194,7 @@ final class UpdatesTab {
             Ui.text(rows, "Needs " + b + " (installed or updated with it if needed)", 15, false, Color.GRAY);
         }
         LinearLayout buttons = Ui.row(a);
-        Button b = Ui.button(buttons, "Update", new View.OnClickListener() {
+        Button b = Ui.button(buttons, rp != null ? "Replace" : "Update", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 update(Arrays.asList(m.optString("id")));

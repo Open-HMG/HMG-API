@@ -127,7 +127,9 @@
   version, and a newer HMG-API release (on a pre-release, only that version's next ones), with
   its release notes, Update and Update all (each mod that can go; the ones that can't are listed
   with why). "Install anyway" is per mod and says for what: not listed for this head unit, or an
-  author who isn't on the trusted list. A mod's row in the list says "update x.y.z". HMG-API checks by itself each time
+  author who isn't on the trusted list. A mod's row in the list says "update x.y.z". A new mod
+  that takes over from an installed one (its `"replaces"`) shows as "Replaces <name> <version>
+  → <version>" with a Replace button, and the confirmation lists the old mod's removal. HMG-API checks by itself each time
   home Wi-Fi comes up, at most every 6 hours (owner switch `no_update_check` turns that off), and
   can also download and stage the mods' plain updates then (`auto_stage_updates`, off by
   default): they wait aside until the owner applies.
