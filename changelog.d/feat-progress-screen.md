@@ -8,9 +8,3 @@
   An update reinstalls the app under the screen, so the screen opens again from the new app.
   With the screen up, the USB stick shows no success toast on top of it; before the app is
   installed (a first install), its toasts are all there is, as before. Off-car tested only.
-- **The gear reading works on every car, map or not.** HMG-API read "in P" through the hook
-  map, so a car with no map had no gear reading. The reading now falls back to the car's own
-  system service (`com.hkmc.micom.system`, `getGearPStatus`, transaction 36: the same in every
-  stock build checked), which needs no map, hook or patched file. The vehicle service uses it
-  (`hmgapid vehicle gear.park`), and `lib.sh`'s `stock_gear_park` gives it to the installer and
-  boot scripts even when the vehicle service isn't running.
