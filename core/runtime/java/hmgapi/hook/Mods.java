@@ -17,6 +17,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
+import hmgapi.engine.BaseState;
 import hmgapi.engine.DexCacheCleanup;
 import hmgapi.engine.Json;
 import hmgapi.engine.SystemCheck;
@@ -283,6 +284,7 @@ final class Mods {
             if (plan.refused.containsKey(id)) {
                 info.state = hmgapi.engine.HookPlan.state(plan.refused.get(id));
                 info.error = plan.refused.get(id);
+                launcherMods.add(id);
                 HmgApi.i("mods: " + id + " not loaded: " + info.error);
                 continue;
             }
@@ -291,6 +293,7 @@ final class Mods {
             } catch (Throwable t) {
                 info.state = "error";
                 info.error = String.valueOf(t);
+                launcherMods.add(id);
                 HmgApi.e("mods: " + id + " not loaded", t);
             }
         }
@@ -379,6 +382,7 @@ final class Mods {
     private static synchronized SystemCheck.Facts facts(Map<String, Object> hmgapi) {
         if (facts == null) {
             facts = new SystemCheck.Facts("", (Map<String, Object>) hmgapi.get("car"));
+            facts.basePowersWifi = BaseState.powersWifi("", hmgapi);
             HmgApi.i("mods: this unit: " + facts.describe());
         }
         return facts;
@@ -522,6 +526,7 @@ final class Mods {
     @SuppressWarnings("unchecked")
     static void syncLiveEnabled(Map<String, Object> mods) {
         if (mods == null) return;
+        Map<String, Boolean> prev = liveEnabled;
         Map<String, Boolean> next = new java.util.HashMap<String, Boolean>();
         for (Map.Entry<String, Object> e : mods.entrySet()) {
             String id = e.getKey();
@@ -529,24 +534,21 @@ final class Mods {
             Map<String, Object> ms = v instanceof Map ? (Map<String, Object>) v : null;
             boolean on = ms != null && Boolean.TRUE.equals(ms.get("enabled"));
             next.put(id, Boolean.valueOf(on));
-            if (on && Boolean.TRUE.equals(ms.get("live")) && !"hmgapi".equals(id)) {
-                synchronized (launcherMods) {
-                    if (launcherMods.add(id)) {
-                        try {
-                            File dir = new File(MODS, id);
-                            File mj = new File(dir, "mod.json");
-                            if (mj.isFile()) {
-                                Map<String, Object> raw = Json.object(read(mj));
-                                launcher.addAll(launcherEntriesOf(id, dir, raw, false));
-                            }
-                        } catch (Exception ex) {
-                            HmgApi.e("mods: live launcher entries of " + id, ex);
-                        }
+            if (SavedMenuSync.claimLiveLauncher(id, ms, launcherMods)) {
+                try {
+                    File dir = new File(MODS, id);
+                    File mj = new File(dir, "mod.json");
+                    if (mj.isFile()) {
+                        Map<String, Object> raw = Json.object(read(mj));
+                        launcher.addAll(launcherEntriesOf(id, dir, raw, false));
                     }
+                } catch (Exception ex) {
+                    HmgApi.e("mods: live launcher entries of " + id, ex);
                 }
             }
         }
         liveEnabled = next;
+        if (!next.equals(prev)) HmgApi.onLiveModsChanged();
     }
 
     static String read(File f) throws IOException {

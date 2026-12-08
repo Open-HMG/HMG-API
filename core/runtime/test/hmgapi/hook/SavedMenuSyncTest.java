@@ -204,7 +204,7 @@ public final class SavedMenuSyncTest {
                         && "dev.mod.one.MainActivity".equals(s3.get(1).get("className"))
                         && Long.valueOf(9001).equals(s3.get(1).get("itemId")));
 
-        // 6. Disabling a mod (live OR across a reboot) preserves the owner's custom slot position and seeded flag!
+        // 6. Disabling a mod (live OR across a reboot) preserves the owner's custom slot position and parks the tile!
         String customMovedGrid = "{\"menuItems\":["
                 + "{\"packageName\":\"Empty view\",\"itemId\":39,\"className\":\"Empty view\"},"
                 + "{\"packageName\":\"com.stock.radio\",\"itemId\":1,\"className\":\"com.stock.radio.Main\"},"
@@ -214,58 +214,92 @@ public final class SavedMenuSyncTest {
         List<SavedMenuSync.Spec> modOneDisabledLive = Arrays.asList(
                 new SavedMenuSync.Spec("hmgapi.app", "hmgapi.app.MainActivity", 9000, true, true),
                 new SavedMenuSync.Spec("dev.mod.one", "dev.mod.one.MainActivity", 9001, false, true));
+        Set<String> parked = new LinkedHashSet<String>();
         SavedMenuSync.ProfileResult r4 = SavedMenuSync.syncProfile("Driver 1", customMovedGrid,
-                modOneDisabledLive, noDisabled, seeded);
-        check("live-disabled mod keeps its custom saved slot and seeded flag (no '(its mod is gone)' removal)",
+                modOneDisabledLive, noDisabled, seeded, parked);
+        check("live-disabled mod keeps its custom saved slot, stays seeded, and marks parked",
                 r4.updatedMenuJson == null
-                        && !r4.seededChanged
+                        && r4.seededChanged
                         && seeded.contains("dev.mod.one.MainActivity")
+                        && parked.contains("dev.mod.one.MainActivity")
                         && r4.logs.isEmpty());
 
-        // Reboot while mod one is .disabled on disk (not in specs, listed in disabledClasses): slot still preserved
+        // Reboot while mod one is .disabled on disk (not in specs, listed in disabledClasses): slot & parked preserved
         List<SavedMenuSync.Spec> onlyHmgApiLoaded = Arrays.asList(
                 new SavedMenuSync.Spec("hmgapi.app", "hmgapi.app.MainActivity", 9000, true, true));
         Set<String> bootDisabled = new LinkedHashSet<String>(Arrays.asList("dev.mod.one.MainActivity"));
         SavedMenuSync.ProfileResult r4b = SavedMenuSync.syncProfile("Driver 1", customMovedGrid,
-                onlyHmgApiLoaded, bootDisabled, seeded);
-        check("boot-disabled mod keeps its custom saved slot across restarts",
-                r4b.updatedMenuJson == null && !r4b.seededChanged && seeded.contains("dev.mod.one.MainActivity"));
+                onlyHmgApiLoaded, bootDisabled, seeded, parked);
+        check("boot-disabled mod keeps its custom saved slot and parked state across restarts",
+                r4b.updatedMenuJson == null && !r4b.seededChanged
+                        && seeded.contains("dev.mod.one.MainActivity")
+                        && parked.contains("dev.mod.one.MainActivity"));
 
-        // Re-enabling mod one (even if slot 0 is Empty view!) leaves it in slot 2 where the owner placed it
+        // Persist and reload SeededState (both seeded and parked)
+        SavedMenuSync.SeededState stPersist = new SavedMenuSync.SeededState();
+        stPersist.seeded.put("Driver 1", new LinkedHashSet<String>(seeded));
+        stPersist.parked.put("Driver 1", new LinkedHashSet<String>(parked));
+        SavedMenuSync.writeState(seededFile, stPersist);
+        SavedMenuSync.SeededState stReloaded = SavedMenuSync.readState(seededFile);
+        check("parked state round-trips through hmgapi-seeded-menu.json alongside seeded",
+                stReloaded.seededFor("Driver 1").contains("dev.mod.one.MainActivity")
+                        && stReloaded.parkedFor("Driver 1").contains("dev.mod.one.MainActivity"));
+
+        // Re-enabling mod one when Edit Home was NOT saved leaves it in slot 2 and clears parked
         SavedMenuSync.ProfileResult r4c = SavedMenuSync.syncProfile("Driver 1", customMovedGrid,
-                specs, noDisabled, seeded);
-        check("re-enabled mod stays in the owner's custom slot 2 rather than moving to slot 0",
-                r4c.updatedMenuJson == null);
+                specs, noDisabled, seeded, parked);
+        check("re-enabled mod stays in custom slot 2 and clears parked when slot is still present",
+                r4c.updatedMenuJson == null
+                        && r4c.seededChanged
+                        && !parked.contains("dev.mod.one.MainActivity"));
 
-        // Hidden tile stays hidden across disable -> re-enable
-        SavedMenuSync.ProfileResult r4d = SavedMenuSync.syncProfile("Driver 1", hiddenModOne,
-                modOneDisabledLive, noDisabled, seeded);
+        // 6b. Mod off -> owner opens Edit Home and saves (HomeSetting drops the inactive tile's slot) -> Mod on:
+        // parked tile is re-seeded into the first Empty view slot, then stays removed if later removed while on!
+        SavedMenuSync.ProfileResult r4d = SavedMenuSync.syncProfile("Driver 1", customMovedGrid,
+                modOneDisabledLive, noDisabled, seeded, parked);
+        check("disabling mod parks tile before Edit Home save",
+                r4d.updatedMenuJson == null && parked.contains("dev.mod.one.MainActivity"));
         SavedMenuSync.ProfileResult r4e = SavedMenuSync.syncProfile("Driver 1", hiddenModOne,
-                specs, noDisabled, seeded);
-        check("tile hidden by owner stays hidden across mod disable and re-enable",
-                r4d.updatedMenuJson == null && r4e.updatedMenuJson == null);
+                specs, noDisabled, seeded, parked);
+        check("mod turned back on after Edit Home dropped its slot re-seeds into first Empty view slot",
+                r4e.updatedMenuJson != null
+                        && "dev.mod.one.MainActivity".equals(slotsOf(r4e.updatedMenuJson).get(2).get("className"))
+                        && !parked.contains("dev.mod.one.MainActivity"));
+        // Even if Edit Home saved while mod was boot-disabled BEFORE a sync saw it on the grid:
+        Set<String> bootParked = new LinkedHashSet<String>();
+        SavedMenuSync.ProfileResult r4f = SavedMenuSync.syncProfile("Driver 1", hiddenModOne,
+                onlyHmgApiLoaded, bootDisabled, seeded, bootParked);
+        SavedMenuSync.ProfileResult r4g = SavedMenuSync.syncProfile("Driver 1", hiddenModOne,
+                specs, noDisabled, seeded, bootParked);
+        check("boot-disabled seeded tile dropped by Edit Home also parks and re-seeds when enabled",
+                r4f.updatedMenuJson == null
+                        && r4g.updatedMenuJson != null
+                        && "dev.mod.one.MainActivity".equals(slotsOf(r4g.updatedMenuJson).get(2).get("className"))
+                        && bootParked.isEmpty());
 
-        // 7. Uninstalling a mod (folder gone / installed=false) empties its HMG-API slot and clears seeded
+        // 7. Uninstalling a mod (folder gone / installed=false) empties its HMG-API slot and clears seeded + parked
+        parked.add("dev.mod.one.MainActivity");
         List<SavedMenuSync.Spec> modOneUninstalled = Arrays.asList(
                 new SavedMenuSync.Spec("hmgapi.app", "hmgapi.app.MainActivity", 9000, true, true),
                 new SavedMenuSync.Spec("dev.mod.one", "dev.mod.one.MainActivity", 9001, false, false));
         SavedMenuSync.ProfileResult r5 = SavedMenuSync.syncProfile("Driver 1", customMovedGrid,
-                modOneUninstalled, noDisabled, seeded);
+                modOneUninstalled, noDisabled, seeded, parked);
         List<Map<String, Object>> s5 = slotsOf(r5.updatedMenuJson);
-        check("uninstalled mod has its HMG-API slot emptied, logs '(its mod is gone)', and clears seeded",
+        check("uninstalled mod has its HMG-API slot emptied, logs '(its mod is gone)', and clears seeded and parked",
                 "Empty view".equals(s5.get(2).get("packageName"))
                         && "com.stock.radio.Main".equals(s5.get(1).get("className"))
                         && !seeded.contains("dev.mod.one.MainActivity")
+                        && !parked.contains("dev.mod.one.MainActivity")
                         && r5.seededChanged
                         && r5.logs.size() == 1 && r5.logs.get(0).contains("(its mod is gone)"));
         SavedMenuSync.ProfileResult r5b = SavedMenuSync.syncProfile("Driver 1", r5.updatedMenuJson,
-                specs, noDisabled, seeded);
+                specs, noDisabled, seeded, parked);
         check("re-installed mod after uninstall seeds into the first Empty view slot",
                 r5b.updatedMenuJson != null
                         && "dev.mod.one.MainActivity".equals(slotsOf(r5b.updatedMenuJson).get(0).get("className"))
                         && seeded.contains("dev.mod.one.MainActivity"));
 
-        // 8. Full grid with no Empty view slot does not mark unplaced mod as seeded
+        // 8. Full grid with no Empty view slot does not mark unplaced mod as seeded (and keeps parked until placed)
         String fullGrid = "{\"menuItems\":["
                 + "{\"packageName\":\"com.stock.radio\",\"itemId\":1,\"className\":\"com.stock.radio.Main\"}"
                 + "]}";
@@ -278,6 +312,25 @@ public final class SavedMenuSyncTest {
         File broken = new File(dir, "broken.json");
         writeFile(broken, "{not json".getBytes("UTF-8"));
         check("corrupt seeded file is ignored safely", SavedMenuSync.readSeeded(broken).isEmpty());
+
+        // 10. Boot-refused, unsupported, or errored "live": true mods (recorded in launcherMods at boot)
+        // are NOT claimed by syncLiveEnabled, whereas boot-disabled or newly installed live mods ARE claimed once.
+        Set<String> launcherMods = Collections.synchronizedSet(new LinkedHashSet<String>(
+                Arrays.asList("loaded-mod", "refused-conflict", "unsupported-car", "broken-load")));
+        Map<String, Object> liveOn = Json.object("{\"enabled\":true,\"live\":true}");
+        Map<String, Object> liveOff = Json.object("{\"enabled\":false,\"live\":true}");
+        Map<String, Object> nonLiveOn = Json.object("{\"enabled\":true,\"live\":false}");
+        check("boot-refused, unsupported, and errored live mods do not register launcher tiles on live sync",
+                !SavedMenuSync.claimLiveLauncher("loaded-mod", liveOn, launcherMods)
+                        && !SavedMenuSync.claimLiveLauncher("refused-conflict", liveOn, launcherMods)
+                        && !SavedMenuSync.claimLiveLauncher("unsupported-car", liveOn, launcherMods)
+                        && !SavedMenuSync.claimLiveLauncher("broken-load", liveOn, launcherMods)
+                        && !SavedMenuSync.claimLiveLauncher("hmgapi", liveOn, launcherMods)
+                        && !SavedMenuSync.claimLiveLauncher("non-live", nonLiveOn, launcherMods)
+                        && !SavedMenuSync.claimLiveLauncher("boot-disabled", liveOff, launcherMods));
+        check("boot-disabled or newly installed live mod is claimed once when turned on",
+                SavedMenuSync.claimLiveLauncher("boot-disabled", liveOn, launcherMods)
+                        && !SavedMenuSync.claimLiveLauncher("boot-disabled", liveOn, launcherMods));
 
         System.exit(fail);
     }

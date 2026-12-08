@@ -15,6 +15,10 @@ ROOT=${ROOT:-}
 . "$H/lib.sh"
 D=$ROOT/data/hmgapi
 LOG=$D/install.log
+# hmgapid's remount is a socket call to a running daemon, not a system call (install.sh
+# says the same). One is up whenever the hooks are on, but not with them off (the boot
+# guard, or an install that never got its restart), so start one when nothing answers.
+DAEMON_TRIED=
 remount() {
     [ -n "$ROOT" ] && [ "$HMGAPI_TEST_REMOUNT" != 1 ] && return 0
     # Like install.sh, bypass NEMESIS 1.17.1+ read-only LivePatch farms while
@@ -26,6 +30,10 @@ remount() {
         "$ROOT/system/xbin/nemesis" remount "$1" >/dev/null 2>&1 && return 0
     fi
     [ -n "$ROOT" ] && return 1
+    if [ -z "$DAEMON_TRIED" ] && ! $ROOT/system/bin/hmgapid ping >/dev/null 2>&1; then
+        DAEMON_TRIED=1
+        $ROOT/system/bin/hmgapid daemon >/dev/null 2>&1 && log "started hmgapid (nothing was listening)"
+    fi
     $ROOT/system/bin/hmgapid remount "$1" >/dev/null 2>&1 && return 0
     mount -o remount,"$1" /system >/dev/null 2>&1   # works in the DSP OTA's process (USB uninstall)
 }

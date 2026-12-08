@@ -15,12 +15,40 @@ ALL = 'ALL'
 RUNTIME = ['core/runtime/*-test.sh']
 # the tests that compile hmgapi.engine (tools/engine-classes.sh): the rest of core/runtime's
 # Java (hook, vehicle) is only compiled by the build and the SDK, and its own tests
-ENGINE = ['core/runtime/engine-test.sh', 'core/runtime/signing-test.sh', 'core/runtime/system-test.sh', 'core/runtime/safety-test.sh',
-          'core/runtime/packages-test.sh', 'core/runtime/map-test.sh', 'core/runtime/local-map-test.sh', 'core/runtime/usb-test.sh', 'core/runtime/hooks-test.sh',
-          'core/runtime/live-test.sh', 'core/runtime/native-test.sh', 'core/runtime/aa-raw-test.sh', 'core/runtime/runtime-test.sh', 'core/runtime/net-test.sh', 'core/runtime/homewifi-test.sh',
-          'core/runtime/overlap-test.sh', 'core/runtime/scriptcheck-test.sh', 'core/runtime/sitefind-test.sh', 'install/nemesis/mod-test.sh', 'install/nemesis/sync-test.sh',
-          'tools/catalog-test.sh', 'tools/version-test.sh', 'tools/check-scripts.sh']
-INSTALL = ['install/common/test.sh', 'install/common/install-test.sh', 'install/common/orders-test.sh', 'install/usb/test.sh', 'install/nemesis/mod-test.sh', 'install/nemesis/sync-test.sh']
+ENGINE = [
+    'core/runtime/engine-test.sh',
+    'core/runtime/signing-test.sh',
+    'core/runtime/system-test.sh',
+    'core/runtime/safety-test.sh',
+    'core/runtime/packages-test.sh',
+    'core/runtime/map-test.sh',
+    'core/runtime/local-map-test.sh',
+    'core/runtime/usb-test.sh',
+    'core/runtime/hooks-test.sh',
+    'core/runtime/live-test.sh',
+    'core/runtime/native-test.sh',
+    'core/runtime/aa-raw-test.sh',
+    'core/runtime/runtime-test.sh',
+    'core/runtime/net-test.sh',
+    'core/runtime/homewifi-test.sh',
+    'core/runtime/overlap-test.sh',
+    'core/runtime/scriptcheck-test.sh',
+    'core/runtime/sitefind-test.sh',
+    'install/nemesis/mod-test.sh',
+    'install/nemesis/sync-test.sh',
+    'tools/catalog-test.sh',
+    'tools/mod-compat-test.sh',
+    'tools/version-test.sh',
+    'tools/check-scripts.sh',
+]
+INSTALL = [
+    'install/common/test.sh',
+    'install/common/install-test.sh',
+    'install/common/orders-test.sh',
+    'install/usb/test.sh',
+    'install/nemesis/mod-test.sh',
+    'install/nemesis/sync-test.sh',
+]
 MODS = ['tools/check-scripts.sh']   # the example mods' scripts (their tests run in sdk-test)
 HOOKS = ['core/hookpoints/test.sh']
 SDK = ['tools/sdk-test.sh']
@@ -68,16 +96,18 @@ RULES = [
     (['tools/micom-*'], ['tools/micom-decode-test.sh']),
     (['tools/car-triage*', '.github/workflows/car-triage.yml'], ['tools/car-triage-test.sh']),
     (['tools/check-scripts.sh'], ['tools/check-scripts.sh']),
+    (['tools/changelog*', '.github/workflows/changelog.yml'], ['tools/changelog-test.sh']),
     (['tools/requirements.txt'], ALL),
     (['.github/workflows/release.yml', '.github/workflows/wiki.yml', '.github/CODEOWNERS', '.github/FUNDING.yml', '.github/dependabot.yml'], []),
 ]
 
 
 def every_test():
-    """tools/test-all.sh's list, in its order"""
-    t = open(os.path.join(HERE, 'test-all.sh')).read()
-    m = re.search(r'^ALL="(.*?)"$', t, re.M)
-    return m.group(1).split()
+    """tools/test-all.sh's list (it finds them), in its order"""
+    import subprocess
+    out = subprocess.run(['sh', os.path.join(HERE, 'test-all.sh'), '--list'], cwd=REPO,
+                         stdout=subprocess.PIPE, check=True, universal_newlines=True).stdout
+    return out.split()
 
 
 def match(path, pats):

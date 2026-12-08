@@ -188,32 +188,73 @@ final class SavedMenuSync {
         }
     }
 
+    static final class SeededState {
+        final Map<String, Set<String>> seeded = new LinkedHashMap<String, Set<String>>();
+        final Map<String, Set<String>> parked = new LinkedHashMap<String, Set<String>>();
+
+        Set<String> seededFor(String user) {
+            Set<String> s = seeded.get(user);
+            if (s == null) seeded.put(user, s = new LinkedHashSet<String>());
+            return s;
+        }
+
+        Set<String> parkedFor(String user) {
+            Set<String> s = parked.get(user);
+            if (s == null) parked.put(user, s = new LinkedHashSet<String>());
+            return s;
+        }
+    }
+
+    /**
+     * Claims {@code id} for one-time live launcher-tile registration when {@code modState}
+     * describes an enabled {@code "live": true} mod that was not already handled at boot
+     * (loaded, refused by HookPlan, unsupported by SystemCheck, or failed to load).
+     */
+    static boolean claimLiveLauncher(String id, Map<String, Object> modState, Set<String> launcherMods) {
+        if (id == null || "hmgapi".equals(id) || modState == null || launcherMods == null) return false;
+        if (!Boolean.TRUE.equals(modState.get("enabled")) || !Boolean.TRUE.equals(modState.get("live"))) return false;
+        synchronized (launcherMods) {
+            return launcherMods.add(id);
+        }
+    }
+
     /**
      * Syncs one profile's all_menu JSON against HMG-API's launcher entries:
      * - Installed entries already on the grid (enabled or disabled) keep their saved slot,
      *   are recorded in {@code seeded} (covering upgrades), and have stale itemIds updated in place.
      * - Entries of mods disabled at boot ({@code disabledClasses}) likewise keep their saved
      *   slot and {@code seeded} flag across restarts, while the in-memory menu list omits them.
+     * - Seeded entries seen while their mod is off (live or boot-disabled) are recorded in
+     *   {@code parked}; because HomeSetting's editor drops absent entries when saving, a parked
+     *   tile whose saved slot disappeared while the mod was off is re-seeded into the first
+     *   "Empty view" slot once active again (and cleared from {@code parked}).
      * - Active (enabled + installed) entries not on the grid and not yet in {@code seeded}
      *   are placed into the first "Empty view" slot and recorded in {@code seeded}.
-     * - Seeded entries later hidden or removed from the grid by the owner are NOT re-inserted.
+     * - Active entries removed from the grid by the owner (in {@code seeded}, not {@code parked})
+     *   are NOT re-inserted.
      * - Entries whose mod (or target package) is gone have their HMG-API slot emptied and are
-     *   removed from {@code seeded}, so re-installing seeds them cleanly again.
+     *   removed from {@code seeded} and {@code parked}, so re-installing seeds them cleanly again.
      */
-    @SuppressWarnings("unchecked")
     static ProfileResult syncProfile(String user, String menuJson, List<Spec> specs,
             Set<String> disabledClasses, Set<String> seeded) {
+        return syncProfile(user, menuJson, specs, disabledClasses, seeded, new LinkedHashSet<String>());
+    }
+
+    @SuppressWarnings("unchecked")
+    static ProfileResult syncProfile(String user, String menuJson, List<Spec> specs,
+            Set<String> disabledClasses, Set<String> seeded, Set<String> parked) {
         Map<String, Object> root = Json.object(menuJson);
         Object rawArr = root.get("menuItems");
         if (!(rawArr instanceof List)) {
             return new ProfileResult(null, false, Collections.<String>emptyList());
         }
+        if (parked == null) parked = new LinkedHashSet<String>();
         List<Object> arr = (List<Object>) rawArr;
         Map<String, Spec> byClass = new LinkedHashMap<String, Spec>();
         for (Spec s : specs) byClass.put(s.className, s);
 
         boolean menuChanged = false;
-        boolean seededChanged = false;
+        boolean stateChanged = false;
         List<String> logs = new ArrayList<String>();
         Set<String> present = new HashSet<String>();
 
@@ -229,18 +270,25 @@ final class SavedMenuSync {
             if (ours && !keptDisabled && (m == null || !m.installed)) {
                 arr.set(k, emptySlot());
                 menuChanged = true;
-                if (seeded.remove(cls)) seededChanged = true;
+                if (seeded.remove(cls)) stateChanged = true;
+                if (parked.remove(cls)) stateChanged = true;
                 logs.add("saved menu (" + user + "): removed " + cls + " (its mod is gone), slot " + (k + 1));
             } else if (m != null && m.installed) {
                 present.add(cls);
-                if (seeded.add(cls)) seededChanged = true;
+                if (seeded.add(cls)) stateChanged = true;
+                if (m.enabled) {
+                    if (parked.remove(cls)) stateChanged = true;
+                } else {
+                    if (parked.add(cls)) stateChanged = true;
+                }
                 if (id != m.itemId) {
                     it.put("itemId", Long.valueOf(m.itemId));
                     menuChanged = true;
                 }
             } else if (ours && keptDisabled) {
                 present.add(cls);
-                if (seeded.add(cls)) seededChanged = true;
+                if (seeded.add(cls)) stateChanged = true;
+                if (parked.add(cls)) stateChanged = true;
             }
         }
 
@@ -250,12 +298,26 @@ final class SavedMenuSync {
             boolean keptDisabled = m == null && disabledClasses != null && disabledClasses.contains(cls);
             if (!keptDisabled && (m == null || !m.installed)) {
                 sit.remove();
-                seededChanged = true;
+                parked.remove(cls);
+                stateChanged = true;
+            } else if ((m != null && !m.enabled) || keptDisabled) {
+                if (parked.add(cls)) stateChanged = true;
+            }
+        }
+
+        for (Iterator<String> pit = parked.iterator(); pit.hasNext();) {
+            String cls = pit.next();
+            Spec m = byClass.get(cls);
+            boolean keptDisabled = m == null && disabledClasses != null && disabledClasses.contains(cls);
+            if (!seeded.contains(cls) || (!keptDisabled && (m == null || !m.installed))) {
+                pit.remove();
+                stateChanged = true;
             }
         }
 
         for (Spec m : specs) {
-            if (!m.enabled || !m.installed || present.contains(m.className) || seeded.contains(m.className)) continue;
+            if (!m.enabled || !m.installed || present.contains(m.className)) continue;
+            if (seeded.contains(m.className) && !parked.contains(m.className)) continue;
             int empty = -1;
             for (int k = 0; k < arr.size() && empty < 0; k++) {
                 Object elem = arr.get(k);
@@ -268,52 +330,73 @@ final class SavedMenuSync {
                 continue;
             }
             arr.set(empty, slot(m.packageName, m.itemId, m.className));
-            seeded.add(m.className);
-            seededChanged = true;
+            if (seeded.add(m.className)) stateChanged = true;
+            if (parked.remove(m.className)) stateChanged = true;
             menuChanged = true;
             logs.add("saved menu (" + user + "): added " + m.className + " in slot " + (empty + 1));
         }
 
-        return new ProfileResult(menuChanged ? compactJson(root) : null, seededChanged, logs);
+        return new ProfileResult(menuChanged ? compactJson(root) : null, stateChanged, logs);
     }
 
-    @SuppressWarnings("unchecked")
     static Map<String, Set<String>> readSeeded(File file) {
-        Map<String, Set<String>> out = new LinkedHashMap<String, Set<String>>();
+        return readState(file).seeded;
+    }
+
+    static SeededState readState(File file) {
+        SeededState out = new SeededState();
         if (file == null || !file.isFile()) return out;
         try {
             Map<String, Object> root = Json.object(readUtf8(file));
-            Object raw = root.get("seeded");
-            if (!(raw instanceof Map)) return out;
-            for (Map.Entry<String, Object> e : ((Map<String, Object>) raw).entrySet()) {
-                Set<String> set = new LinkedHashSet<String>();
-                if (e.getValue() instanceof List) {
-                    for (Object v : (List<Object>) e.getValue()) {
-                        if (v != null) set.add(String.valueOf(v));
-                    }
-                }
-                out.put(e.getKey(), set);
-            }
+            readProfileMap(root.get("seeded"), out.seeded);
+            readProfileMap(root.get("parked"), out.parked);
         } catch (Exception ignored) {
             // Corrupt state must never prevent launcher menu sync; existing grid items re-record cleanly.
         }
         return out;
     }
 
-    /**
-     * Atomically writes and fsyncs the small seeded-tile record. Called on the launcher's
-     * background menu-load task only when the seeded set actually changes.
-     */
+    @SuppressWarnings("unchecked")
+    private static void readProfileMap(Object raw, Map<String, Set<String>> target) {
+        if (!(raw instanceof Map)) return;
+        for (Map.Entry<String, Object> e : ((Map<String, Object>) raw).entrySet()) {
+            Set<String> set = new LinkedHashSet<String>();
+            if (e.getValue() instanceof List) {
+                for (Object v : (List<Object>) e.getValue()) {
+                    if (v != null) set.add(String.valueOf(v));
+                }
+            }
+            target.put(e.getKey(), set);
+        }
+    }
+
     static void writeSeeded(File file, Map<String, Set<String>> seededByProfile) throws IOException {
-        if (file == null) return;
+        SeededState st = new SeededState();
+        if (seededByProfile != null) st.seeded.putAll(seededByProfile);
+        writeState(file, st);
+    }
+
+    /**
+     * Atomically writes and fsyncs the small seeded/parked tile record. Called on the launcher's
+     * background menu-load or live-state thread only when the recorded sets actually change.
+     */
+    static void writeState(File file, SeededState state) throws IOException {
+        if (file == null || state == null) return;
         File parent = file.getParentFile();
         if (parent != null && !parent.exists()) parent.mkdirs();
         Map<String, Object> seededObj = new LinkedHashMap<String, Object>();
-        for (Map.Entry<String, Set<String>> e : seededByProfile.entrySet()) {
+        for (Map.Entry<String, Set<String>> e : state.seeded.entrySet()) {
             seededObj.put(e.getKey(), new ArrayList<Object>(e.getValue()));
+        }
+        Map<String, Object> parkedObj = new LinkedHashMap<String, Object>();
+        for (Map.Entry<String, Set<String>> e : state.parked.entrySet()) {
+            if (e.getValue() != null && !e.getValue().isEmpty()) {
+                parkedObj.put(e.getKey(), new ArrayList<Object>(e.getValue()));
+            }
         }
         Map<String, Object> root = new LinkedHashMap<String, Object>();
         root.put("seeded", seededObj);
+        if (!parkedObj.isEmpty()) root.put("parked", parkedObj);
         byte[] bytes = (Json.write(root) + "\n").getBytes("UTF-8");
         File tmp = new File(parent, "." + file.getName() + ".tmp");
         FileOutputStream out = new FileOutputStream(tmp);
