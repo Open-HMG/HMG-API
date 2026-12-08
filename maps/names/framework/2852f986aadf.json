@@ -280,6 +280,11 @@
     "framework.CarServices": {
       "class": "com.hkmc.Service"
     },
+    "framework.CarServices.audioSetup": {
+      "field": "AUDIOSETUP_SERVICE",
+      "type": "java.lang.String",
+      "static": true
+    },
     "framework.CarServices.bcm": {
       "field": "BCM_SERVICE",
       "type": "java.lang.String",
@@ -873,6 +878,47 @@
       "ret": "boolean",
       "static": true
     },
+    "framework.MicomAudioService": {
+      "class": "com.hkmc.media.IMicomAudioService"
+    },
+    "framework.MicomAudioService.currentStream": {
+      "method": "getCurStreamType",
+      "params": [],
+      "ret": "int",
+      "static": false
+    },
+    "framework.MicomAudioService.knobStream": {
+      "method": "getVolumeControlEnabledStream",
+      "params": [],
+      "ret": "int",
+      "static": false
+    },
+    "framework.MicomAudioService.userMuted": {
+      "method": "getUserMuteState",
+      "params": [],
+      "ret": "boolean",
+      "static": false
+    },
+    "framework.MicomAudioService.volume": {
+      "method": "getVolume",
+      "params": [
+        "int",
+        "int"
+      ],
+      "ret": "int",
+      "static": false
+    },
+    "framework.MicomAudioServiceStub": {
+      "class": "com.hkmc.media.IMicomAudioService$Stub"
+    },
+    "framework.MicomAudioServiceStub.asInterface": {
+      "method": "asInterface",
+      "params": [
+        "android.os.IBinder"
+      ],
+      "ret": "com.hkmc.media.IMicomAudioService",
+      "static": true
+    },
     "framework.MicomClusterService": {
       "class": "com.hkmc.micom.ClusterService"
     },
@@ -974,6 +1020,14 @@
         "android.os.IBinder"
       ],
       "ret": "com.hkmc.micom.IMicomDataService",
+      "static": true
+    },
+    "framework.MicomStreamType": {
+      "class": "com.hkmc.media.MicomAudioManagerConstant$StreamType"
+    },
+    "framework.MicomStreamType.avOff": {
+      "field": "AVOFF",
+      "type": "int",
       "static": true
     },
     "framework.MicomVolumePanel": {

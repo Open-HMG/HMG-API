@@ -224,8 +224,15 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
 | `power` | text | the power service's status: `on`, `logic_on` (the car is off, the head unit still up), `adm`, `system_ready`, `delay_mode`, `preparing_off`, `off` |
 | `doors.closed` | 0/1 | all four doors closed (body control, pushed; the trunk and hood don't count); `-` until the car has said |
 | `parked` | 0/1 | HMG-API's parked state, by the owner's rule (the `parked` / `unparked` car events) |
+| `volume` | steps | the volume the knob controls now, as the volume strip shows it: the call, ring or Bluetooth stream while one is active, else the stream playing (car audio service `getVolume(stream, 0)`); `-` while no source plays |
+| `volume.stream` | raw | that stream's number (the audio service's `MicomAudioManagerConstant.StreamType`: 22 Android Auto music, 14 CarPlay music, ...); `-` while no source plays |
+| `volume.muted` | 0/1 | the owner muted the audio |
 | `option.trim` | raw | the trim byte the MICOM reports for this car (system service `getVehicleTrimInfo`) |
 | `option.doors`, `option.rear_camera`, `option.right_hand_drive` | raw | the head unit's variant options (`VehicleOptionManager` `CPU_VAR_OPT2_DOOR`, `OPT3_RRCAM`, `OPT4_RHD`, through the vehicle option service) |
+
+The `volume*` readings are the car's volume, which its audio service sends to the
+amplifier; Android's own stream volumes stay fixed on these cars. How to read it follows
+[EQ Engine](https://github.com/alexkozler/Gen5W-EQ-Engine) by alexkozler (its Loudness).
 
 The `option.*` readings say what this car was built with. One system build serves many
 cars and trims, and its files can't tell them apart (HUD, cameras, seat options), so the

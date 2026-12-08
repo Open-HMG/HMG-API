@@ -540,6 +540,23 @@ public final class Hub {
             }
             return String.valueOf(st >= 3 && st <= 5 ? st - 2 : 0);   // 3-5: ventilation low-high
         }
+        if ("volume".equals(name) || "volume.stream".equals(name)) {
+            // as EQ Engine (alexkozler/Gen5W-EQ-Engine) found: getVolume(stream, 0) is the number the volume
+            // strip shows. The stream as the knob picks it: an active call/ring/Bluetooth stream first. Never
+            // asked while no source plays (AVOFF): the service answers -1 and logs an error each time.
+            Object a = audio();
+            int st = num(call(a, "framework.MicomAudioService.knobStream"));
+            if (st < 0) st = num(call(a, "framework.MicomAudioService.currentStream"));
+            Object off = Points.has("framework.MicomStreamType.avOff") ? Points.get(null, "framework.MicomStreamType.avOff", null) : null;
+            if (st < 0 || (off instanceof Integer && st == (Integer) off)) return null;
+            if ("volume.stream".equals(name)) return String.valueOf(st);
+            int v = num(call(a, "framework.MicomAudioService.volume", st, 0));
+            return v < 0 ? null : String.valueOf(v);
+        }
+        if ("volume.muted".equals(name)) {
+            Object m = call(audio(), "framework.MicomAudioService.userMuted");
+            return m instanceof Boolean ? bool((Boolean) m) : null;
+        }
         if ("option.trim".equals(name)) return mapped(system(), "framework.SystemService.vehicleTrimInfo");
         if ("option.doors".equals(name)) return vehicleOption("framework.VehicleOptionManager.doors");
         if ("option.rear_camera".equals(name)) return vehicleOption("framework.VehicleOptionManager.rearCamera");
@@ -685,6 +702,10 @@ public final class Hub {
         Object s = service("framework.CarServices.vehicleOption", "framework.VehicleOptionServiceStub.asInterface", null);
         int v = num(call(s, "framework.VehicleOptionService.getVehicleOption", id));
         return v < 0 ? null : String.valueOf(v);
+    }
+
+    static Object audio() throws Exception {
+        return service("framework.CarServices.audioSetup", "framework.MicomAudioServiceStub.asInterface", null);
     }
 
     static Object bcm() throws Exception {

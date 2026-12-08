@@ -3688,6 +3688,113 @@
       },
       "about": "the trim byte the MICOM reports for this car (meanings not worked out: Car Reports across trims will tell)",
       "allow": "observe"
+    },
+    {
+      "id": "framework.CarServices.audioSetup",
+      "kind": "field",
+      "of": "framework.CarServices",
+      "find": {
+        "name": "AUDIOSETUP_SERVICE",
+        "type": "java.lang.String",
+        "static": true
+      }
+    },
+    {
+      "id": "framework.MicomAudioService",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.media.IMicomAudioService"
+      },
+      "about": "the car's audio service (volumes, streams, mute), which sends each volume step to the amplifier; Android's own stream volumes stay fixed on these cars"
+    },
+    {
+      "id": "framework.MicomAudioService.volume",
+      "kind": "method",
+      "of": "framework.MicomAudioService",
+      "find": {
+        "name": "getVolume",
+        "params": [
+          "int",
+          "int"
+        ],
+        "ret": "int"
+      },
+      "about": "(stream, flags) a stream's volume as the service keeps it, the number the volume strip shows (flags 0); -1 for no source",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.MicomAudioService.currentStream",
+      "kind": "method",
+      "of": "framework.MicomAudioService",
+      "find": {
+        "name": "getCurStreamType",
+        "params": [],
+        "ret": "int"
+      },
+      "about": "the stream playing now (MicomStreamType: AAMUSIC, DiPOMUSIC, AVOFF when no source plays ...)",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.MicomAudioService.knobStream",
+      "kind": "method",
+      "of": "framework.MicomAudioService",
+      "find": {
+        "name": "getVolumeControlEnabledStream",
+        "params": [],
+        "ret": "int"
+      },
+      "about": "the call, ring or Bluetooth stream the volume knob controls while one is active; -1 otherwise",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.MicomAudioService.userMuted",
+      "kind": "method",
+      "of": "framework.MicomAudioService",
+      "find": {
+        "name": "getUserMuteState",
+        "params": [],
+        "ret": "boolean"
+      },
+      "about": "the owner muted the audio",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.MicomAudioServiceStub",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.media.IMicomAudioService$Stub"
+      }
+    },
+    {
+      "id": "framework.MicomAudioServiceStub.asInterface",
+      "kind": "method",
+      "of": "framework.MicomAudioServiceStub",
+      "find": {
+        "name": "asInterface",
+        "params": [
+          "android.os.IBinder"
+        ],
+        "ret": "@framework.MicomAudioService",
+        "static": true
+      }
+    },
+    {
+      "id": "framework.MicomStreamType",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.media.MicomAudioManagerConstant$StreamType"
+      },
+      "about": "the audio service's stream numbers, by name"
+    },
+    {
+      "id": "framework.MicomStreamType.avOff",
+      "kind": "field",
+      "of": "framework.MicomStreamType",
+      "find": {
+        "name": "AVOFF",
+        "type": "int",
+        "static": true
+      }
     }
   ]
 }
