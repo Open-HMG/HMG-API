@@ -644,10 +644,10 @@ static int op_engine(int fd, int argc, char **argv)
           || seq(sub, "usb-scan") || seq(sub, "update-hmgapi") || seq(sub, "apps") || seq(sub, "probe")
           || seq(sub, "map-car") || seq(sub, "report") || seq(sub, "problem") || seq(sub, "nemesis-sync")
           || seq(sub, "catalog") || seq(sub, "catalog-plan") || seq(sub, "catalog-install") || seq(sub, "updates")
-          || seq(sub, "update") || seq(sub, "update-check") || seq(sub, "update-source"))) {
+          || seq(sub, "update") || seq(sub, "update-check") || seq(sub, "update-source") || seq(sub, "sites"))) {
         say(fd, "usage: engine plan | apply [--trial] [--force] | keep | restore | status | recover | install <zip> | remove <id>"
                 " | nemesis-sync | map | map-car [--local | --write | --forget] | verify-map | report [--usb]"
-                " | problem record [--no-log] [--crash-dumps] [--crash-reports] [--kernel] [--usb] [--seconds N] | problem stop"
+                " | problem record [--no-log] [--crash-dumps] [--crash-reports] [--kernel] [--usb] [--seconds N] | problem stop | sites"
                 " | catalog [--refresh] | catalog-plan <id>... [--update] | catalog-install <id>... [--any-car[=<id>,...]]"
                 " [--any-author=<id>,...] | updates [--refresh] | update <id>... | --all | hmgapi [--force] | update-check"
                 " | update-source <id> catalogue | releases | off | default\n");

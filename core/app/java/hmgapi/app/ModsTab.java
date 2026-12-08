@@ -37,6 +37,8 @@ final class ModsTab {
         List<String> requires = new ArrayList<String>();
         boolean enabled, hasCode;
         List<String> services = new ArrayList<String>();
+        /** optional "requires" entries: {id, what it adds (or "")} */
+        List<String[]> optional = new ArrayList<String[]>();
 
         int color() {
             if (!enabled) return Ui.OFF;
@@ -116,7 +118,9 @@ final class ModsTab {
                         for (int i = 0; rq != null && i < rq.length(); i++) {
                             Object o = rq.get(i);
                             String rid = o instanceof JSONObject ? ((JSONObject) o).optString("id") : String.valueOf(o).trim().split(" ")[0];
-                            if (!(o instanceof JSONObject && ((JSONObject) o).optBoolean("optional"))) m.requires.add(rid);
+                            JSONObject r = o instanceof JSONObject ? (JSONObject) o : null;
+                            if (r != null && r.optBoolean("optional")) m.optional.add(new String[] {rid, r.optString("adds", "")});
+                            else m.requires.add(rid);
                         }
                         JSONArray sv = j.optJSONArray("services");
                         for (int i = 0; sv != null && i < sv.length(); i++) m.services.add(sv.getJSONObject(i).optString("name"));
@@ -291,6 +295,13 @@ final class ModsTab {
             });
         }
         if (!m.requires.isEmpty()) Ui.text(detail, "Needs " + join(m.requires.toArray(new String[0])).replace("  ·  ", ", "), 15, false, Ui.GREY);
+        for (String[] o : m.optional) {   // mods it does more with: what each adds, and whether it's here
+            Mod other = null;
+            for (Mod x : mods) if (x.id.equals(o[0])) other = x;
+            String state = other == null ? "not installed" : other.enabled ? "on" : "off";
+            Ui.text(detail, "Works with " + (other == null ? o[0] : other.name) + " (" + state + ")"
+                    + (o[1].isEmpty() ? "" : ": " + o[1]), 16, false, other != null && other.enabled ? Ui.TEXT : Ui.GREY);
+        }
         if (m.listed || m.repo != null) updatesFrom(m);
 
         Ui.line(detail);
