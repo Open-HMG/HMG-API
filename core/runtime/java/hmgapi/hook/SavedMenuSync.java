@@ -224,8 +224,8 @@ final class SavedMenuSync {
      *   are recorded in {@code seeded} (covering upgrades), and have stale itemIds updated in place.
      * - Entries of mods disabled at boot ({@code disabledClasses}) likewise keep their saved
      *   slot and {@code seeded} flag across restarts, while the in-memory menu list omits them.
-     * - Seeded entries seen while their mod is off (live or boot-disabled) are recorded in
-     *   {@code parked}; because HomeSetting's editor drops absent entries when saving, a parked
+     * - Seeded entries seen on the grid while their mod is off (live or boot-disabled) are recorded
+     *   in {@code parked}; because HomeSetting's editor drops absent entries when saving, a parked
      *   tile whose saved slot disappeared while the mod was off is re-seeded into the first
      *   "Empty view" slot once active again (and cleared from {@code parked}).
      * - Active (enabled + installed) entries not on the grid and not yet in {@code seeded}
@@ -300,8 +300,6 @@ final class SavedMenuSync {
                 sit.remove();
                 parked.remove(cls);
                 stateChanged = true;
-            } else if ((m != null && !m.enabled) || keptDisabled) {
-                if (parked.add(cls)) stateChanged = true;
             }
         }
 

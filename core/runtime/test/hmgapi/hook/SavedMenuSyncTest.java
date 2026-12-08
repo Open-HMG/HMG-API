@@ -265,17 +265,57 @@ public final class SavedMenuSyncTest {
                 r4e.updatedMenuJson != null
                         && "dev.mod.one.MainActivity".equals(slotsOf(r4e.updatedMenuJson).get(2).get("className"))
                         && !parked.contains("dev.mod.one.MainActivity"));
-        // Even if Edit Home saved while mod was boot-disabled BEFORE a sync saw it on the grid:
+        // Boot-disabled mod seen on the grid at launcher's first load sync parks, then re-seeds if Edit Home drops it:
         Set<String> bootParked = new LinkedHashSet<String>();
+        SavedMenuSync.ProfileResult r4f0 = SavedMenuSync.syncProfile("Driver 1", customMovedGrid,
+                onlyHmgApiLoaded, bootDisabled, seeded, bootParked);
         SavedMenuSync.ProfileResult r4f = SavedMenuSync.syncProfile("Driver 1", hiddenModOne,
                 onlyHmgApiLoaded, bootDisabled, seeded, bootParked);
         SavedMenuSync.ProfileResult r4g = SavedMenuSync.syncProfile("Driver 1", hiddenModOne,
                 specs, noDisabled, seeded, bootParked);
-        check("boot-disabled seeded tile dropped by Edit Home also parks and re-seeds when enabled",
-                r4f.updatedMenuJson == null
+        check("boot-disabled seeded tile seen on grid parks and re-seeds if Edit Home drops it while off",
+                r4f0.updatedMenuJson == null
+                        && r4f.updatedMenuJson == null
                         && r4g.updatedMenuJson != null
                         && "dev.mod.one.MainActivity".equals(slotsOf(r4g.updatedMenuJson).get(2).get("className"))
                         && bootParked.isEmpty());
+
+        // 6c. Tile hidden/removed by owner while mod is ON stays hidden across live off/on AND boot off/on
+        // (persisting and reloading SeededState between syncs, as syncSavedMenu does):
+        File hiddenStateFile = new File(dir, "hidden-state.json");
+        SavedMenuSync.SeededState hs = new SavedMenuSync.SeededState();
+        hs.seeded.put("Driver 1", new LinkedHashSet<String>(seeded));
+        // Mod is ON and owner removed tile in Edit Home (hiddenModOne):
+        SavedMenuSync.ProfileResult h1 = SavedMenuSync.syncProfile("Driver 1", hiddenModOne,
+                specs, noDisabled, hs.seededFor("Driver 1"), hs.parkedFor("Driver 1"));
+        SavedMenuSync.writeState(hiddenStateFile, hs);
+        // Live OFF while tile is already absent from grid:
+        hs = SavedMenuSync.readState(hiddenStateFile);
+        SavedMenuSync.ProfileResult h2 = SavedMenuSync.syncProfile("Driver 1", hiddenModOne,
+                modOneDisabledLive, noDisabled, hs.seededFor("Driver 1"), hs.parkedFor("Driver 1"));
+        SavedMenuSync.writeState(hiddenStateFile, hs);
+        // Live ON again: must NOT come back!
+        hs = SavedMenuSync.readState(hiddenStateFile);
+        SavedMenuSync.ProfileResult h3 = SavedMenuSync.syncProfile("Driver 1", hiddenModOne,
+                specs, noDisabled, hs.seededFor("Driver 1"), hs.parkedFor("Driver 1"));
+        SavedMenuSync.writeState(hiddenStateFile, hs);
+        check("tile hidden by owner stays hidden across live mod disable and re-enable",
+                h1.updatedMenuJson == null
+                        && h2.updatedMenuJson == null
+                        && h3.updatedMenuJson == null
+                        && hs.parkedFor("Driver 1").isEmpty());
+        // Boot-disabled restart while tile was already removed by owner, then re-enabled:
+        hs = SavedMenuSync.readState(hiddenStateFile);
+        SavedMenuSync.ProfileResult h4 = SavedMenuSync.syncProfile("Driver 1", hiddenModOne,
+                onlyHmgApiLoaded, bootDisabled, hs.seededFor("Driver 1"), hs.parkedFor("Driver 1"));
+        SavedMenuSync.writeState(hiddenStateFile, hs);
+        hs = SavedMenuSync.readState(hiddenStateFile);
+        SavedMenuSync.ProfileResult h5 = SavedMenuSync.syncProfile("Driver 1", hiddenModOne,
+                specs, noDisabled, hs.seededFor("Driver 1"), hs.parkedFor("Driver 1"));
+        check("tile hidden by owner stays hidden across boot-disabled restart and re-enable",
+                h4.updatedMenuJson == null
+                        && h5.updatedMenuJson == null
+                        && hs.parkedFor("Driver 1").isEmpty());
 
         // 7. Uninstalling a mod (folder gone / installed=false) empties its HMG-API slot and clears seeded + parked
         parked.add("dev.mod.one.MainActivity");
