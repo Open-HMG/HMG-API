@@ -322,7 +322,29 @@ cp $T/real $R/data/hmgapi/stock/system/bin/app_process; cp $T/newfw $R/system/bi
 run $P/install.sh $P
 check "uninstalled, then a firmware update: the stale backup found, reset" "engine firmware-reset" "$(calls | grep '^engine firmware' || true)"
 check "... new backup" "$(md5sum < $T/newfw)" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
+
+# ---- the base state (#528) and the mods' changes: an engine apply before the restart the install asks for
+run $R/data/hmgapi/uninstall.sh --purge
+calls >/dev/null
+run $P/install.sh $P
+check "fresh install: engine apply runs" "engine apply" "$(calls | grep '^engine apply' || true)"
+has "... logged" "engine apply (the base state and the mods' changes)" "$out"
+has "... installs" "installed. Restart the head unit" "$out"
+run $P/install.sh $P
+check "update: engine apply runs again" "engine apply" "$(calls | grep '^engine apply' || true)"
+printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1" = apply ] && { echo "refused: something"; exit 3; }\nexit 0\n' "$T" > $T/bin/engine; chmod +x $T/bin/engine
+run $P/install.sh $P
+check "engine apply fails: the install still finishes" 0 $rc
+has "... warned" "WARNING: engine apply didn't finish (3): refused: something" "$out"
+has "... says how to retry" "Apply changes in the HMG-API app to try again" "$out"
+has "... installed" "installed. Restart the head unit" "$out"
+check "... HMG-API's own files in" yes "$([ -f $R/system/bin/hmgapid ] && [ -f $R/data/hmgapi/installed.txt ] && echo yes)"
+run $R/data/hmgapi/uninstall.sh
 unset HMGAPI_TEST_ENGINE
+calls >/dev/null
+run $P/install.sh $P
+check "no engine (off-car without one): no apply" "" "$(calls | grep '^engine apply' || true)"
+run $R/data/hmgapi/uninstall.sh
 
 # NEMESIS 1.17's LivePatch: on every boot its watchdog writes its own script at app_process, and
 # the first time keeps the binary it finds there as app_process.real (native/livepatch.c,

@@ -21,7 +21,7 @@ import java.io.FileInputStream;
  * (allow <name>).
  */
 final class SettingsTab {
-    static final String[] CATS = { "Vehicle", "Updates", "Home Wi-Fi", "Phone projection", "Hook map", "Recovery stick", "About" };
+    static final String[] CATS = { "Vehicle", "Updates", "Wi-Fi", "Phone projection", "Hook map", "Recovery stick", "About" };
     final MainActivity a;
     LinearLayout cats, page;
     static int current;   // the category shown last, kept while the app runs
@@ -212,6 +212,17 @@ final class SettingsTab {
     }
 
     void homeWifi() {
+        owner("Car Wi-Fi", "On (the default): HMG-API makes sure the car's Wi-Fi can be used: it turns on the car's Wi-Fi "
+                + "hotspot feature (some cars ship with it off, so their Wi-Fi never powers up) and makes the car's own Wi-Fi "
+                + "client available. Nothing connects until you or a mod use it. Off: Wi-Fi stays as the car had it, and mods "
+                + "that need Wi-Fi may not work. Needs applying and a restart.",
+                "Turn on the car's Wi-Fi", "no_base_state", true, new Runnable() {
+                    @Override
+                    public void run() {
+                        a.needRestart();   // feature files: read at boot
+                        a.plan();
+                    }
+                });
         new HomeWifiPage(a, page).show(this);
     }
 
