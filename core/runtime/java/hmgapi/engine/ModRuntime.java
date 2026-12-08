@@ -456,7 +456,9 @@ final class ModRuntime {
             for (Event x : d.events) evs.append(id).append(' ').append(x.event).append(' ').append(x.service == null ? "-" : x.service.name).append('\n');
         }
         boolean watch = new File(e.stateDir, "micom-watch.txt").isFile();   // the owner's MICOM recorder (hmgapid micom-watch)
-        if (veh.length() > 0 || cmd.length() > 0 || evs.length() > 0 || watch || HomeWifi.on(e) || wifiProv != null) svcs.append(VEHICLE_SERVICE).append('\n');   // home Wi-Fi reads parked, power and gear.park
+        // home Wi-Fi reads parked, power and gear.park; the guide lines a mod changed go back to stock even after that mod is gone
+        if (veh.length() > 0 || cmd.length() > 0 || evs.length() > 0 || watch || HomeWifi.on(e) || wifiProv != null
+                || new File(e.stateDir, Vehicle.LINES_STOCK).isFile()) svcs.append(VEHICLE_SERVICE).append('\n');
         svcs.append(LOG_SERVICE).append('\n');
         e.stateDir.mkdirs();
         Map<String, Map<String, Object>> netJson = json;
