@@ -41,6 +41,11 @@
   off the car only, on stock CarPlay libraries and NEMESIS's `libautoreceiver_infobank.so`
   build: the Wireless CarPlay/AA and EGMP Android Auto EV recipes come out the same, and the
   matcher never matched once in a wrong place under fuzzing.
+- **A Car Report is enough to mark a car's map verified.** Its `verify_map` now carries the
+  map's stock-file md5s and the product, as `map-check.json` does, and
+  `tools/mark-verified.py` takes the report itself. A report from before this carries no record
+  of which map files its check ran against, so it isn't accepted: the car runs the map check
+  again and sends a new report (the product alone may still come from the report's `unit`).
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
 - **New hook point `dipo.service.reset_usb`** (with its class, `dipo.service`): DipoService's
