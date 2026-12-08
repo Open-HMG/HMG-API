@@ -10,7 +10,8 @@
   than the map, and until it's mapped a car reads as E-GMP.
 - **EV readings below CAN database generation 2** (the Creta Electric India, `SU2IEV`):
   `hv.capacity_nominal` counts `BMS_EVENERGYCAPA` in 1 Wh steps (the Creta read 102,800 Wh on a
-  51.4 kWh car); `range`, when the cluster battery info doesn't carry one (the Creta's never
+  51.4 kWh car; the step is the one that agrees with the size `hv.energy` and `hv.soc` imply,
+  and the generation only decides when they can't be read); `range`, when the cluster battery info doesn't carry one (the Creta's never
   does), comes from HEV `ADDED_DIST_DATC_OFF` (bits 8-23, as its EV app reads it); and a new
   reading, `aux.compressor_power` (HEV `PWR_E_COMPRESSOR`, 10 W steps), the "Climate" of the
   Creta's consumption screen, since it doesn't send `aux.climate_power`. Three framework hook

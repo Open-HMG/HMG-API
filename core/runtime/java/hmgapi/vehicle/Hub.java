@@ -531,7 +531,12 @@ public final class Hub {
             return g < 0 ? null : String.valueOf(g);
         }
         if ("hv.energy".equals(name)) return scaled(hev("framework.hev_flag.energy_map"), 0xfffe, 2);
-        if ("hv.capacity_nominal".equals(name)) return scaled(hev("framework.hev_flag.energy_capacity"), 0xfffe, BatteryInfo.capacityWhPerUnit(canDbGeneration()));
+        if ("hv.capacity_nominal".equals(name)) {
+            int raw = hev("framework.hev_flag.energy_capacity");
+            if (raw < 0 || raw > 0xfffe) return null;
+            int implied = BatteryInfo.impliedPackWh(hev("framework.hev_flag.energy_map"), hev("framework.hev_flag.display_soc"));
+            return String.valueOf(raw * BatteryInfo.capacityWhPerUnit(canDbGeneration(), raw, implied));
+        }
         if ("range".equals(name)) {
             int km = callbacks.rangeKm(500);
             if (km < 0 && BatteryInfo.rangeFromHev(canDbGeneration())) {

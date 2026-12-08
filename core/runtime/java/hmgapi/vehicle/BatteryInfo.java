@@ -58,6 +58,28 @@ final class BatteryInfo {
     }
 
     /**
+     * Wh per BMS_EVENERGYCAPA unit for this reading: the step whose pack agrees with the size
+     * the car's remaining energy and SOC imply (impliedWh: ENERGYMAP in 2 Wh steps / SOC; -1
+     * when not known), else by generation. Usable energy is below the nominal and well above
+     * three quarters of it (E-GMP about 95 %; a Creta Electric's logs 83-94 %), so the two
+     * steps part at 1.5 x the raw value: a 51.4 kWh Creta (51400) implies about 46 kWh, a
+     * 77.4 kWh Ioniq 5 (38700) about 74. A car below generation 2 whose pack counts in 2 Wh
+     * steps reads right this way too.
+     */
+    static int capacityWhPerUnit(int generation, int nominalRaw, int impliedWh) {
+        if (nominalRaw > 0 && impliedWh > 0) {
+            return impliedWh < nominalRaw * 3L / 2 ? 1 : 2;
+        }
+        return capacityWhPerUnit(generation);
+    }
+
+    /** the pack size (Wh) ENERGYMAP (2 Wh steps) and DISPLAY_SOC (0.5 % steps) imply; -1 if either isn't read or the SOC is under 10 % (too coarse) */
+    static int impliedPackWh(int energyRaw, int socHalf) {
+        if (energyRaw <= 0 || energyRaw > 0xfffe || socHalf < 20 || socHalf > 200) return -1;
+        return (int) ((long) energyRaw * 2 * 200 / socHalf);
+    }
+
+    /**
      * Whether a range the cluster battery info doesn't carry comes from HEV ADDED_DIST_DATC_OFF:
      * below CAN database generation 2, as the Creta Electric's EV app reads it (its cluster
      * battery info's range, energy and SOC bytes are always 0xff). Only a fallback: a car whose

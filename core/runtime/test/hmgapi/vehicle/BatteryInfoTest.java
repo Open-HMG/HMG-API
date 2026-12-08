@@ -12,6 +12,13 @@ public final class BatteryInfoTest {
         check("nominal capacity in 2 Wh steps from CAN database generation 2 (E-GMP)", BatteryInfo.capacityWhPerUnit(2) == 2 && BatteryInfo.capacityWhPerUnit(3) == 2);
         check("in 1 Wh steps below it (the Creta Electric)", BatteryInfo.capacityWhPerUnit(1) == 1 && BatteryInfo.capacityWhPerUnit(0) == 1);
         check("generation not known: as E-GMP", BatteryInfo.capacityWhPerUnit(-1) == 2 && !BatteryInfo.rangeFromHev(-1));
+        check("steps by energy and SOC: a Creta (51400, about 46 kWh usable) is 1 Wh", BatteryInfo.capacityWhPerUnit(-1, 51400, 46144) == 1
+                && BatteryInfo.capacityWhPerUnit(2, 51400, 42490) == 1);
+        check("an Ioniq 5 (38700, about 74 kWh) is 2 Wh, even below generation 2", BatteryInfo.capacityWhPerUnit(1, 38700, 74000) == 2);
+        check("energy not known: by generation", BatteryInfo.capacityWhPerUnit(1, 51400, -1) == 1 && BatteryInfo.capacityWhPerUnit(2, 38700, -1) == 2);
+        check("implied size: 17800 x 2 Wh at 76 % is 46.8 kWh", BatteryInfo.impliedPackWh(17800, 152) == 46842);
+        check("implied size: not known under 10 % or unread", BatteryInfo.impliedPackWh(17800, 19) == -1
+                && BatteryInfo.impliedPackWh(-1, 152) == -1 && BatteryInfo.impliedPackWh(0xffff, 152) == -1);
         check("range from HEV only below generation 2", BatteryInfo.rangeFromHev(1) && BatteryInfo.rangeFromHev(0) && !BatteryInfo.rangeFromHev(2));
         // values logged by the Creta's EV app next to its dte_cur / dte_tot: 46082 -> 180 / 182, 72465 -> 283 / 300
         check("HEV range: bits 8-23", BatteryInfo.hevRangeKm(46082, 0) == 180 && BatteryInfo.hevRangeKm(72465, 0) == 283);
