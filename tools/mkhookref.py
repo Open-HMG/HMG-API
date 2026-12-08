@@ -7,6 +7,8 @@ usage: mkhookref.py [--matrix DIR] [--mods MOD_DIR...] [--out DIR]
                  (each tree's onebin/<car>/pkg.cfg gives the per-car counts)
   --mods DIR...  mods whose native recipes (hooks.native, hooks.native_sites) to check against every
                  version of their libraries in the trees (native.md; sitefind.py fits)
+  --check-mods DIR...  mods to check against every car folder (mods.md): which cars their "system" is for, and
+                 there, missing or capped hook points, apps removed for the car, uncovered native libraries
   --out DIR      default out/hookref: hookref.json (the database), index.md + <app>.md, index.html (search)
 
 Made from the catalogue (core/hookpoints/*.json) and HMG-API's protection rules
@@ -168,6 +170,183 @@ def md_native(nat):
     return '\n'.join(out)
 
 
+REGIONS = {'us': 'USA', 'ca': 'CAN', 'kr': 'KOR', 'me': 'MES', 'in': 'IND', 'br': 'BRA', 'sg': 'SGP', 'jp': 'JPN', 'id': 'IDN'}
+MODE_RANK = {'observe': 0, 'change': 1, 'replace': 2}
+
+
+def car_facts(img, car):
+    """what SystemCheck would read on this car (ro.build.product is the car's own code there)"""
+    props = {}
+    for l in open(os.path.join(img, 'build.prop'), errors='replace') if os.path.isfile(os.path.join(img, 'build.prop')) else []:
+        if '=' in l and not l.startswith('#'):
+            k, v = l.strip().split('=', 1)
+            props[k] = v
+    prod = props.get('ro.build.product', '').split('.')
+    model, _, suffix = car.rpartition('_')
+    feats = set()
+    removed = set()
+    fx = os.path.join(img, 'onebin', car, 'featurexml.cfg')
+    if os.path.exists(fx):
+        for l in open(fx, errors='replace'):
+            l = l.strip()
+            if l.startswith('-/system/etc/permissions/'):
+                removed.add(os.path.basename(l))
+    for x in glob.glob(os.path.join(img, 'etc', 'permissions', '*.xml')):
+        if os.path.basename(x) not in removed:
+            feats |= set(re.findall(r'<feature\s+name="([^"]+)"', open(x, errors='replace').read()))
+    return {'model': model.upper(), 'region': REGIONS.get(suffix, prod[1] if len(prod) > 1 else ''),
+            'firmware': prod[-1] if prod else '', 'platform': props.get('ro.board.platform', ''), 'onebin': car,
+            'features': feats}
+
+
+def version_ok(v, spec):
+    m = re.match(r'(>=|<=|>|<|=|\^|~)?\s*(\S+)', spec)
+    op, want = m.group(1) or '=', m.group(2)
+    a, b = (int(x) if x.isdigit() else x for x in (v, want)) if v.isdigit() and want.isdigit() else (v, want)
+    return {'>=': a >= b, '<=': a <= b, '>': a > b, '<': a < b}.get(op, a == b)
+
+
+def system_match(sysspec, f):
+    """None: matches; else the first reason it doesn't ('owner' prefix: needs the owner's setting)"""
+    if sysspec in (None, 'all'):
+        return None
+    entries = sysspec if isinstance(sysspec, list) else [sysspec]
+    why = None
+    for e in entries:
+        bad = None
+        for k, want in e.items():
+            if want in ('all', '*'):
+                continue
+            want = want if isinstance(want, list) else [want]
+            if k in ('make', 'name', 'year'):
+                continue   # the owner's setting or the model table: checked on the unit
+            if k == 'features':
+                for w in want:
+                    neg = w.startswith('!')
+                    name = w[1:] if neg else w
+                    if name.startswith('hmgapi.'):
+                        continue   # the Wi-Fi chip: checked on the unit
+                    if (name in f['features']) == neg:
+                        bad = '%s %s here' % (name, 'is on' if neg else 'is off or missing')
+                continue
+            if k == 'product':
+                ok = any(str(f['model'] + '.' + f['region'] + '.').startswith(w) for w in want)
+            elif k == 'firmware':
+                ok = any(version_ok(f['firmware'], w) for w in want)
+            elif k in f:
+                ok = any(str(w).upper() == str(f[k]).upper() for w in want if not str(w).startswith('!')) and \
+                     not any(str(w)[1:].upper() == str(f[k]).upper() for w in want if str(w).startswith('!'))
+            else:
+                continue
+            if not ok:
+                bad = '%s %s not in %s' % (k, f.get(k), ','.join(map(str, want)))
+            if bad:
+                break
+        if bad is None:
+            return None
+        why = why or bad
+    return why
+
+
+def mod_compat(mod_dirs, pts, tree_img, removed, native, catalog):
+    """per mod: for every car folder on every build, whether the mod is for it, and if so what stops it there"""
+    if not mod_dirs or pts is None:
+        return None
+    aliases = json.load(open(os.path.join(REPO, 'core', 'hookpoints-aliases.json')))
+    point_app = {p['id']: c for c in catalog for p in c['points']}
+    prot = protection()
+    out = []
+    images = sorted(set(tree_img.values()))
+    facts = {(img, car): car_facts(img, car) for img in images for car in (removed.get(img) or {})}
+    for d in mod_dirs:
+        mj = json.load(open(os.path.join(d, 'mod.json')))
+        h = mj.get('hooks') or {}
+        want = {aliases.get(p, p): m for p, m in (h.get('points') or {}).items()} if isinstance(h.get('points'), dict) else {}
+        libs = sorted(set((h.get('native') or {})) | set((h.get('native_sites') or {})))
+        direct = bool(h.get('jar')) and not want
+        rec = {'id': mj['id'], 'version': mj.get('version', ''), 'points': len(want), 'libs': libs, 'direct': direct,
+               'for': 0, 'works': 0, 'issues': {}, 'builds': []}
+        img_tree = {}
+        for t, i in sorted(tree_img.items()):
+            img_tree.setdefault(i, t.replace('_', '/'))
+        for img in images:
+            row = {'build': '', 'cars': 0, 'ok': 0, 'issues': collections.Counter()}
+            for car in sorted(removed.get(img) or {}):
+                f = facts[(img, car)]
+                row['build'] = img_tree.get(img, '')
+                if system_match(mj.get('system'), f) is not None:
+                    continue
+                row['cars'] += 1
+                probs = []
+                for pid, mode in want.items():
+                    cat = point_app.get(pid)
+                    if cat is None:
+                        probs.append('point %s is not in the catalogue' % pid)
+                        continue
+                    p = next(x for x in cat['points'] if x['id'] == pid)
+                    a = pts.get(pid)
+                    if not a or img not in a['found']:
+                        probs.append('%s not mapped on this build' % pid)
+                        continue
+                    apks = [os.path.basename(x).rsplit('.', 1)[0] for x in cat['files'] if '/app/' in x or '/priv-app/' in x]
+                    if apks and all(x in removed[img][car] for x in apks):
+                        probs.append('%s: its app is removed for this car' % cat['app'])
+                    if p.get('allow') and MODE_RANK.get(mode, 0) > MODE_RANK[p['allow']]:
+                        probs.append('%s allows %s hooks only (mod asks %s)' % (pid, p['allow'], mode))
+                    for k, w in prot['POINTS']:
+                        if pid == k or pid.startswith(k + '.'):
+                            probs.append('%s is protected' % pid)
+                for lib in libs:
+                    p = os.path.join(img, 'lib', lib)
+                    if os.path.isfile(p) and native and lib in native:
+                        import hashlib
+                        md5 = hashlib.md5(open(p, 'rb').read()).hexdigest()
+                        if mj['id'] not in (native[lib].get(md5) or {}).get('mods', {}):
+                            probs.append('%s %s: no recipe of this mod fits' % (lib, md5[:8]))
+                for flag in mj.get('feature_flags') or []:
+                    if flag not in f['features']:
+                        probs.append('feature %s is off here (the mod turns it on)' % flag)
+                probs = sorted(set(probs))
+                hard = [x for x in probs if '(the mod turns it on)' not in x]
+                if not hard:
+                    row['ok'] += 1
+                for x in probs:
+                    row['issues'][x] += 1
+            if row['cars']:
+                rec['for'] += row['cars']
+                rec['works'] += row['ok']
+                for x, n in row['issues'].items():
+                    rec['issues'][x] = rec['issues'].get(x, 0) + n
+                row['issues'] = dict(row['issues'].most_common())
+                rec['builds'].append(row)
+        rec['issues'] = dict(sorted(rec['issues'].items(), key=lambda x: -x[1]))
+        out.append(rec)
+    return out
+
+
+def md_mods(mods):
+    out = ['# Mods on every car', '',
+           'Each catalogue mod against every car folder on the stock trees: the cars its `system` is for, how many have',
+           'everything it hooks and patches, and what stops it on the others. "Feature off here" is informational: the mod',
+           'turns those on. Not checked here: the Wi-Fi chip (`hmgapi.wifi`), make, name and model year (the unit and the',
+           'owner settle those), vehicle readings and commands. A mod that hooks without declaring points (*) hooks classes',
+           'by name: HMG-API allows that (logged, in the Car Report) but this check can\'t see those hooks, and names change',
+           'on obfuscated builds; declaring the points it uses makes it checkable here and on the unit.', '',
+           '| Mod | Points | Native libraries | Cars it\'s for | Fully works | Main issues |', '|---|---|---|---|---|---|']
+    for m in mods:
+        iss = '; '.join('%s (%d)' % (k, n) for k, n in list(m['issues'].items())[:3]) or '—'
+        out.append('| `%s`%s %s | %d | %s | %d | %d | %s |' % (m['id'], ' *' if m['direct'] else '', m['version'], m['points'], ', '.join('`%s`' % l for l in m['libs']) or '—',
+                                                         m['for'], m['works'], iss.replace('|', '\\|')))
+    for m in mods:
+        if not m['builds']:
+            continue
+        out += ['', '## `%s`' % m['id'], '', '| Build | Cars | Works | Issues |', '|---|---|---|---|']
+        for b in m['builds']:
+            out.append('| %s | %d | %d | %s |' % (b['build'], b['cars'], b['ok'],
+                       ('; '.join('%s (%d)' % (k, n) for k, n in b['issues'].items()) or '—').replace('|', '\\|')))
+    return '\n'.join(out) + '\n'
+
+
 def build(args):
     prot = protection()
     pts, tree_img, removed = availability(args.matrix)
@@ -211,6 +390,9 @@ def build(args):
     nat = native_inventory(args.matrix, args.mods, removed or {})
     if nat:
         db['native'] = nat
+    mods = mod_compat(args.check_mods, pts, tree_img, removed or {}, nat, catalogue())
+    if mods:
+        db['mods'] = mods
     return db
 
 
@@ -289,7 +471,7 @@ q.oninput=f.onchange=draw;draw();
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--matrix'); ap.add_argument('--mods', nargs='*', default=[]); ap.add_argument('--out', default=os.path.join(REPO, 'out', 'hookref'))
+    ap.add_argument('--matrix'); ap.add_argument('--mods', nargs='*', default=[]); ap.add_argument('--check-mods', nargs='*', default=[]); ap.add_argument('--out', default=os.path.join(REPO, 'out', 'hookref'))
     args = ap.parse_args()
     db = build(args)
     os.makedirs(args.out, exist_ok=True)
@@ -299,6 +481,8 @@ def main():
         open(os.path.join(args.out, a['app'] + '.md'), 'w').write(md_app(a, db))
     if db.get('native'):
         open(os.path.join(args.out, 'native.md'), 'w').write(md_native(db['native']))
+    if db.get('mods'):
+        open(os.path.join(args.out, 'mods.md'), 'w').write(md_mods(db['mods']))
     open(os.path.join(args.out, 'index.html'), 'w').write(PAGE.replace('__DB__', json.dumps(db).replace('</', '<\\/')))
     print('%d apps, %d points -> %s' % (len(db['apps']), len(db['points']), args.out))
 
