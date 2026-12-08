@@ -14,6 +14,15 @@ umask 077
 H=${ROOT:-}/system/bin/hmgapid
 ID=$(cat mod/id)
 if [ "$HMGAPI_NEMESIS_SYNC" = 1 ]; then echo "HMG-API's NEMESIS sync: list only, $ID stays as it is in HMG-API"; exit 0; fi
+# NEMESIS's wipe ("Wipe NEMESIS" in NEMESIS Manager, nemesis wipe): NEMESIS goes, HMG-API and its mods stay.
+# NEMESIS 1.17 runs a wipe's hooks with NEMESIS_JOB=wipe, from the wipe's own process. Its
+# command line, read here, has its arguments run together (the shell drops the NULs between
+# them): a wipe is "nemesis" (the program, bare or with its path, or the nemesis-d copy) followed
+# at once by "wipe". An uninstall of a package whose id has "wipe" in it ("nemesis uninstall
+# hmgapi.wipe") isn't: the id comes after "uninstall", and no id has a "/".
+case "$NEMESIS_JOB|$(cat /proc/$PPID/cmdline 2>/dev/null)" in
+    wipe\|*|*\|nemesiswipe*|*\|*/nemesiswipe*|*\|nemesis-dwipe*|*\|*/nemesis-dwipe*) echo "NEMESIS wipe: $ID stays installed in HMG-API, only its NEMESIS listing goes"; exit 0 ;;
+esac
 PKG=hmgapi.$ID
 STAGE=${ROOT:-}/data/local/tmp/nemesis/stage/$PKG
 caller=$(cat /proc/$PPID/cmdline 2>/dev/null)
