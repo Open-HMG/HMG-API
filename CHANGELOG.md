@@ -39,6 +39,11 @@
   changes phone projection, as it does with mods that don't. The USB folder announcer skips
   a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
   260903) right after a USB install; the fix is tested off-car only (not compiled here).
+- **Every catalogue mod is checked against the engine before a release** (`tools/mod-compat.sh`,
+  the Mod compatibility workflow): each mod's listed release is downloaded (checked against the
+  catalogue's sha256), installed, planned and removed on a made-up head unit, and its hook points
+  must be ones this HMG-API has. On PRs and pushes that change the engine, the hook points or the
+  catalogue, weekly, and on demand.
 - **Mods made for 1.x install on 2.x.** 2.x keeps 1.x's mod API, so a mod whose `"hmgapi"`
   range stops before 2.0 (`"^1.0.0"`, `"<2.0.0"`) installs and loads as on 1.x's newest; the
   plan notes it. A range that leaves out newer 1.x releases too (`"~1.1.0"`) still doesn't.
