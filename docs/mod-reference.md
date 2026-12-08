@@ -143,8 +143,9 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
   ("<old id>: key A → key B"): both say key B may act for that id. So an author who moves
   their own mod to a new key also lets anything that key signs replace it. HMG-API's catalogue then offers your mod in the owner's Updates
   list in place of the installed one ("Replaces <name> <version>") only where that copy is
-  signed with your key or one of those, and checks the step itself before anything is
-  installed. Where neither holds, yours is an ordinary mod next to the old one. `update <old
+  signed with your key or one of those. Before anything is installed it checks the step
+  itself, and that your signed `mod.json` names the old mod with the installed version in
+  range: the catalogue's copy of `"replaces"` only decides what's offered. Where neither holds, yours is an ordinary mod next to the old one. `update <old
   id>` installs yours instead once the old mod is out of the catalogue (until then it updates
   the old mod). Installing yours removes the one it replaces in the same plan, after yours is
   in, and the next apply puts both into effect together. If that removal fails, yours stays

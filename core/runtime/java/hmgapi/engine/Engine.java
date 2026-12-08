@@ -2105,7 +2105,10 @@ public final class Engine {
                 out.add("rolled back: every file is as it was before this apply");
                 // the staged updates' code back too, before the finally starts the held apps again: a
                 // restarted app must never load a staged mod's code on the /system files before it
-                Catalog.stagedBack(this, stagedNow);
+                if (!Catalog.stagedBack(this, stagedNow).isEmpty()) {
+                    keepHeld = true;   // their files are back, but not all the mod code: no app starts on that mix
+                    out.add((held.isEmpty() ? "" : held + " stay off until ") + "`engine recover` puts the staged updates back");
+                }
                 stagedNow = new ArrayList<String>();
             } else {
                 keepHeld = true;
@@ -2443,6 +2446,10 @@ public final class Engine {
             out.add("held     " + held + " stay off: an apply didn't finish, and their files are as it left them; `engine recover` puts them back and starts them");
             return 1;
         }
+        if (Catalog.swapFile(this).exists()) {
+            out.add("held     " + held + " stay off: staged mod updates aren't back in place yet; `engine recover` puts them back and starts them");
+            return 1;
+        }
         if (!"1".equals(getprop("sys.boot_completed"))) {
             out.add("held     " + held + ": Android isn't up yet");
             return 1;
@@ -2576,8 +2583,11 @@ public final class Engine {
     int recover() throws Exception {
         if (!journalFile.exists()) {
             if (Catalog.swapFile(this).exists()) {   // cut off after staged updates went in, before its journal: those go back
-                Catalog.stagedRecover(this, new ArrayList<String>());
-                return 0;
+                if (!Catalog.stagedRecover(this, new ArrayList<String>()).isEmpty()) {
+                    out.add("recover didn't finish: the staged updates above aren't back yet; the next start tries again");
+                    return 1;
+                }
+                return startHeld(readHeld());
             }
             out.add("nothing to recover");
             return startHeld(readHeld());
@@ -2597,7 +2607,15 @@ public final class Engine {
         rm(prevDir);
         List<String> staged = new ArrayList<String>();   // the mod code that went in with it goes too
         if (j.get("staged") instanceof List) for (Object o : (List<Object>) j.get("staged")) staged.add(String.valueOf(o));
-        Catalog.stagedRecover(this, staged);
+        List<String> notBack = Catalog.stagedRecover(this, staged);
+        if (!notBack.isEmpty()) {   // its files are back, but not that mod code: the held apps wait for it (record kept)
+            Set<String> held = readHeld();
+            if (j.get("held") instanceof List) for (Object o : (List<Object>) j.get("held")) held.add(String.valueOf(o));
+            writeHeld(held);
+            out.add("recover didn't finish: the staged updates of " + notBack + " aren't back yet; the next start tries again"
+                    + (held.isEmpty() ? "" : "; " + held + " stay off until then"));
+            return 1;
+        }
         boolean any = out.size() > before;   // files, or staged mod code put back: boot.sh restarts on the words below
         if (Boolean.TRUE.equals(j.get("trial"))) out.add(any ? "trial undone" : "trial dropped: its files were as before it already");
         else out.add(any ? "unfinished apply rolled back" : "unfinished apply dropped: no file had changed yet");

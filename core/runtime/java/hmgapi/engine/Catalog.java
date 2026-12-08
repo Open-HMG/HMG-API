@@ -700,6 +700,20 @@ final class Catalog {
      * for the old id from the old mod's key, signed by it. null when it may, else why not.
      */
     static String replaceRefused(Engine e, File dir, String old, String newUuid) {
+        // the catalogue's "replaces" only offers it: the signed mod.json in the downloaded package must
+        // name the old id itself, with the installed version in its range (review #423). The package's
+        // signature is checked before this (its install step comes first in the plan).
+        String ver;
+        Map<String, Object> mj;
+        try {
+            ver = String.valueOf(Json.object(Engine.read(new File(e.data, "mods/" + old + "/mod.json"))).get("version"));
+            mj = Json.object(Engine.read(new File(dir, "mod.json")));
+        } catch (Exception x) {
+            return "can't read the mod.json files: " + x.getMessage();
+        }
+        boolean named = false;
+        for (Version.Dep d : replaces(mj)) named |= d.id.equals(old) && sat(ver, d.range);
+        if (!named) return "its signed mod.json doesn't name " + old + " " + ver + " in \"replaces\"";
         String have = Packages.installedUuid(new File(e.data, "mods/" + old));
         if (have == null) return "the installed " + old + " has no author key";
         if (have.equalsIgnoreCase(newUuid)) return null;
@@ -1898,15 +1912,16 @@ final class Catalog {
      * engine recover: staged updates a cut-off apply or an undone trial left in mods/ go back to pending/:
      * those its journal names (fromJournal), and any still only on their own record (cut off before the journal)
      */
-    static void stagedRecover(Engine e, List<String> fromJournal) {
+    static List<String> stagedRecover(Engine e, List<String> fromJournal) {
         List<String> ids = swapped(e);
         for (String id : fromJournal) if (id.matches(ID) && !ids.contains(id)) ids.add(id);
         if (ids.isEmpty()) {
             swapFile(e).delete();
-            return;
+            return ids;
         }
-        stagedBack(e, ids);
-        for (String id : ids) e.out.add("rolled back the staged update of " + id + " (its previous version is installed again)");
+        List<String> failed = stagedBack(e, ids);
+        for (String id : ids) if (!failed.contains(id)) e.out.add("rolled back the staged update of " + id + " (its previous version is installed again)");
+        return failed;
     }
 
     static List<String> stagedIn(Engine e) throws Exception {
@@ -1955,24 +1970,54 @@ final class Catalog {
         return done;
     }
 
-    /** an apply that didn't go ahead: the staged updates back to staged, the versions they replaced back in place */
-    static void stagedBack(Engine e, List<String> ids) {
+    /**
+     * An apply that didn't go ahead: the staged updates back to staged, the versions they replaced back in
+     * place. Returns the ids it couldn't put back: they stay on the record (state/staged-swap.json), so
+     * every other engine command waits and `engine recover` tries again (review #423).
+     */
+    static List<String> stagedBack(Engine e, List<String> ids) {
+        List<String> failed = new ArrayList<String>();
+        if (ids.isEmpty()) return failed;   // nothing of its own: the record (another call's) stays as it is
         for (String id : ids) {
             File inst = new File(e.data, "mods/" + id), prev = new File(e.data, "previous/" + id), pend = new File(e.data, "pending/" + id);
+            try {
+                e.testFail("stage-back", id);   // off the unit only (HMGAPI_TEST_FAIL)
+            } catch (IOException x) {
+                e.out.add("couldn't put " + id + "'s previous version back: " + x.getMessage());
+                failed.add(id);
+                continue;
+            }
             if (!prev.isDirectory() && !inst.isDirectory() && pend.isDirectory()) continue;   // cut off before its move: still staged
             if (!prev.isDirectory() && inst.isDirectory() && pend.isDirectory()) continue;    // cut off before its move: the old one is still in mods/
             if (prev.isDirectory() && !inst.isDirectory() && pend.isDirectory()) {   // cut off between the moves: the old one back
-                if (!prev.renameTo(inst)) e.out.add("couldn't put " + id + "'s previous version back: it's in /data/hmgapi/previous/" + id);
+                if (!prev.renameTo(inst)) {
+                    e.out.add("couldn't put " + id + "'s previous version back: it's in /data/hmgapi/previous/" + id);
+                    failed.add(id);
+                }
                 continue;
             }
             Engine.rm(pend);
             if (!prev.isDirectory() || !inst.renameTo(pend) || !prev.renameTo(inst)) {
                 e.out.add("couldn't put " + id + "'s previous version back: the staged one stays installed");
+                failed.add(id);
                 continue;
             }
             new File(pend, ".disabled").delete();
         }
-        if (!ids.isEmpty()) e.out.add("the staged updates (" + join(ids, ", ") + ") stay staged until an apply goes through");
-        swapFile(e).delete();
+        List<String> back = new ArrayList<String>(ids);
+        back.removeAll(failed);
+        if (!back.isEmpty()) e.out.add("the staged updates (" + join(back, ", ") + ") stay staged until an apply goes through");
+        if (failed.isEmpty()) {
+            swapFile(e).delete();
+            return failed;
+        }
+        try {
+            recordSwap(e, failed);
+            e.out.add("not put back yet: " + join(failed, ", ") + ". Their record stays (state/staged-swap.json): `engine recover` tries"
+                    + " again, and other engine commands wait for it");
+        } catch (IOException x) {
+            e.out.add("WARNING: not put back: " + join(failed, ", ") + ", and their record couldn't be kept (" + x.getMessage() + ")");
+        }
+        return failed;
     }
 }
