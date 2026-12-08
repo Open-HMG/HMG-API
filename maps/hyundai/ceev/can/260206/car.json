@@ -172,6 +172,19 @@
     "framework.HevFlag.dcChargeTarget": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
     "framework.HevFlag.energyCapacity": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
     "framework.HevFlag.energyMap": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.HevFlag.otherElectronicsPower": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it"
+    "framework.HevFlag.otherElectronicsPower": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.MicomAudioManager": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.MicomAudioManager.audioMode": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.MicomAudioManager.new": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.ModeManager": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.ModeManager.currentMode": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.ModeManager.new": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.ModeService": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.ModeService.currentMode": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.ModeServiceStub": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.ModeServiceStub.asInterface": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.PgsService.isDrivingRearViewOn": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.PgsService.isFrontViewOn": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.PgsService.isReverseStatus": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it"
   }
 }

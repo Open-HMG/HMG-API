@@ -13,15 +13,15 @@
     "QXFL.IND.",
     "SU2IFL.IND."
   ],
-  "status": "probed",
+  "status": "mapped",
   "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "97252c2c839bcd2088eaf6120565c231",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/app/HKMC_BtSettings.odex": "1cba77f67a5827a75fcd3ce633311748",
     "/system/app/ButtonSettings.odex": "691f0deafb81ee31086b49da8abe12a1",
     "/system/app/HKMC_DiPO.odex": "1e035512e2898702f1d00c8fccac6b2f",
     "/system/framework/com.tcc.iap2.odex": "0d89f8a54dae365317ae4c749263ff6f",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/framework/framework.odex": "7a768570d936eda87eee7e6aeafa6628",
     "/system/framework/core.odex": "320993719ef525d0c34b1c4073cbcd4b",
     "/system/framework/framework2.odex": "98203dd15f44fa0a290b0065d7f8fcd1",

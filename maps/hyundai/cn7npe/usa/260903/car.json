@@ -12,15 +12,15 @@
     "CN7PE.CAN.",
     "CN7PE.USA."
   ],
-  "status": "probed",
+  "status": "mapped",
   "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "52277d8ce49796bea85c68db0268ac14",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/app/HKMC_BtSettings.odex": "01aa4362b2005be6320eb10758a25660",
     "/system/app/ButtonSettings.odex": "1e404818e5f7394a34edc9252d3ca218",
     "/system/app/HKMC_DiPO.odex": "759982b2512dbe7022d27675e2d19205",
     "/system/framework/com.tcc.iap2.odex": "b2c9b5b5e6bf715f5083c5640628277f",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/framework/framework.odex": "529e13084e876701b6d9acc77517b287",
     "/system/framework/core.odex": "4bcb20bb75d2fba86249b1b25087458a",
     "/system/framework/framework2.odex": "5cca57a544352537427b73ae9afbc15a",

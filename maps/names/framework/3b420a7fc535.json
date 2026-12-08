@@ -745,6 +745,20 @@
       "ret": "boolean",
       "static": true
     },
+    "framework.MicomAudioManager": {
+      "class": "com.hkmc.media.MicomAudioManager"
+    },
+    "framework.MicomAudioManager.audioMode": {
+      "method": "getAudioMode",
+      "params": [],
+      "ret": "int",
+      "static": false
+    },
+    "framework.MicomAudioManager.new": {
+      "ctor": [
+        "android.content.Context"
+      ]
+    },
     "framework.MicomDataCallbackStub": {
       "class": "com.hkmc.micom.IMicomDataCallback$Stub"
     },
@@ -801,6 +815,20 @@
       "ret": "int",
       "static": false
     },
+    "framework.ModeManager": {
+      "class": "com.hkmc.mode.ModeManager"
+    },
+    "framework.ModeManager.currentMode": {
+      "method": "getCurrentMode",
+      "params": [],
+      "ret": "int",
+      "static": false
+    },
+    "framework.ModeManager.new": {
+      "ctor": [
+        "android.content.Context"
+      ]
+    },
     "framework.ModeManagerService": {
       "class": "com.hkmc.micom.ModeManagerService"
     },
@@ -835,6 +863,26 @@
       ],
       "ret": "int",
       "static": false
+    },
+    "framework.ModeService": {
+      "class": "com.hkmc.mode.IModeManager"
+    },
+    "framework.ModeService.currentMode": {
+      "method": "getCurrentMode",
+      "params": [],
+      "ret": "int",
+      "static": false
+    },
+    "framework.ModeServiceStub": {
+      "class": "com.hkmc.mode.IModeManager$Stub"
+    },
+    "framework.ModeServiceStub.asInterface": {
+      "method": "asInterface",
+      "params": [
+        "android.os.IBinder"
+      ],
+      "ret": "com.hkmc.mode.IModeManager",
+      "static": true
     },
     "framework.NavigationCluster": {
       "class": "com.hkmc.cluster.NavigationCluster"
@@ -1017,6 +1065,24 @@
       "method": "getRvmGuideLineState",
       "params": [],
       "ret": "int",
+      "static": false
+    },
+    "framework.PgsService.isDrivingRearViewOn": {
+      "method": "isDrivingRearViewOn",
+      "params": [],
+      "ret": "boolean",
+      "static": false
+    },
+    "framework.PgsService.isFrontViewOn": {
+      "method": "isFrontViewOn",
+      "params": [],
+      "ret": "boolean",
+      "static": false
+    },
+    "framework.PgsService.isReverseStatus": {
+      "method": "isReverseStatus",
+      "params": [],
+      "ret": "boolean",
       "static": false
     },
     "framework.PgsService.requestGuideLines": {

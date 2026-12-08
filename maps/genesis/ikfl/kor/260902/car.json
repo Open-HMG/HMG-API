@@ -7,15 +7,15 @@
   "products": [
     "IKFL.KOR."
   ],
-  "status": "probed",
+  "status": "mapped",
   "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "d8905fa58017472706b69c88abc46917",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/app/HKMC_BtSettings.odex": "235340cdb3f1fff8f6afc00b263a6319",
     "/system/app/ButtonSettings.odex": "46b9683a699a996f508cfab6efaa2c29",
     "/system/app/HKMC_DiPO.odex": "c5bb1502eed018c9d13e87167a4cec3f",
     "/system/framework/com.tcc.iap2.odex": "fff8c238ddba4570acbff7dd7d7aab67",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/framework/framework.odex": "d90de7c30ca4207f3779d9dd31644dce",
     "/system/framework/core.odex": "a306ea26b4469c2ffe431ac72200cb77",
     "/system/framework/framework2.odex": "9d44fa95539e3213246d8d986db809aa",

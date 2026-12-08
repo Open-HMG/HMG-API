@@ -25,15 +25,15 @@
     "TAMEV.KOR.",
     "TAMPE.KOR."
   ],
-  "status": "probed",
+  "status": "mapped",
   "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "cd343ffdba0b07b1c63eb93c937178d6",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/app/HKMC_BtSettings.odex": "4c21335b6c4263550d0e22afe7e96318",
     "/system/app/ButtonSettings.odex": "9979e142ca20e601310efe1e3c35e026",
     "/system/app/HKMC_DiPO.odex": "110d0dc59cd7d65d51b141adf93bf8f8",
     "/system/framework/com.tcc.iap2.odex": "a95831f7f3f6a6e6df598c3ce46076f6",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/framework/framework.odex": "8755c1fcd257bfdbc8711e4c324bfed2",
     "/system/framework/core.odex": "cab59ca6b3971c740d3503b927cc2d46",
     "/system/framework/framework2.odex": "ad9af97e949d6260ca1f199e227975c8",

@@ -54,6 +54,8 @@ CLASS = {
     'framework.micomdata_service_stub': 'MicomDataServiceStub',
     'framework.micomdata_callback_stub': 'MicomDataCallbackStub',
     'framework.micom_audio': 'MicomAudioManager',
+    'framework.mode_iface': 'ModeService',   # IModeManager: the binder interface, as IBCMService is BcmService (ModeManager is the stock class)
+    'framework.mode_iface_stub': 'ModeServiceStub',
     'framework.regulation_manager': 'RegulationActivityManager',
     'dipo.bt': 'Bluetooth',
     'dipo.btcm': 'BtcmManager',
@@ -68,6 +70,11 @@ CLASS = {
 
 # members whose words change (old full id -> new member); the rest only change case
 MEMBER = {
+    # #293: yes/no methods keep is..., getAudioMode says what it reads
+    'framework.pgs_service.reverse_status': 'isReverseStatus',
+    'framework.pgs_service.driving_rear_view_on': 'isDrivingRearViewOn',
+    'framework.pgs_service.front_view_on': 'isFrontViewOn',
+    'framework.micom_audio.mode': 'audioMode',
     # one word order for seat climate: <seat>SeatHeat<what>
     'framework.bcm_service.drv_seat_heat_state': 'driverSeatHeatState',
     'framework.bcm_service.ast_seat_heat_state': 'passengerSeatHeatState',

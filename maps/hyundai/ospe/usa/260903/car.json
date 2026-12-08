@@ -7,15 +7,15 @@
   "products": [
     "OSPE.USA."
   ],
-  "status": "probed",
+  "status": "mapped",
   "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "d40e4fa38a91b03c824c40169f0905da",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/app/HKMC_BtSettings.odex": "767b8f30a53656a3702988555ebde622",
     "/system/app/ButtonSettings.odex": "e30a0d7d00aaa84f07e9a0dfff6f12be",
     "/system/app/HKMC_DiPO.odex": "5567d79675608df812d8fda862705bb2",
     "/system/framework/com.tcc.iap2.odex": "9de203a1ed99743d7c7698c6c4624b25",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/framework/framework.odex": "90ddd0a6e0487faf18eae3d749e3ecd4",
     "/system/framework/core.odex": "8a3f8f07020cf3594b339969cad7f2fa",
     "/system/framework/framework2.odex": "bf38830203f0beab661d655d4929f470",

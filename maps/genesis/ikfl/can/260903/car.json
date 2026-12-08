@@ -8,15 +8,15 @@
     "IKFL.CAN.",
     "IKFL.USA."
   ],
-  "status": "probed",
+  "status": "mapped",
   "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "4f31a919cbca521f380ac4f1e95542a8",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/app/HKMC_BtSettings.odex": "4c1d13538a4a0ade9e923390d5d079f0",
     "/system/app/ButtonSettings.odex": "8211103ea8ccfa67a9ef811b04b87e92",
     "/system/app/HKMC_DiPO.odex": "767971ac692d1f8bf005594bc22142eb",
     "/system/framework/com.tcc.iap2.odex": "8f8ab477a9f961aca1316a7a5f243498",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
     "/system/framework/framework.odex": "7d6b8b1d676c02dd657b7f6734e081d9",
     "/system/framework/core.odex": "8d9df6a0caedfb5a72f44ca3e459feb7",
     "/system/framework/framework2.odex": "d1d55c3cc755e4094ebc4cb96d21f63b",

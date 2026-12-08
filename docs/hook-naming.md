@@ -265,14 +265,24 @@ point's id doesn't follow them, so a word choice the rules can't make goes in it
 | `framework.io_bridge` | `framework.IoBridge` |  |
 | `framework.io_bridge.connect` | `framework.IoBridge.connect` |  |
 | `framework.io_bridge.connect_timeout` | `framework.IoBridge.connectTimeout` |  |
+| `framework.micom_audio` | `framework.MicomAudioManager` | yes |
+| `framework.micom_audio.mode` | `framework.MicomAudioManager.audioMode` | yes |
+| `framework.micom_audio.new` | `framework.MicomAudioManager.new` | yes |
 | `framework.micomdata_callback_stub` | `framework.MicomDataCallbackStub` |  |
 | `framework.micomdata_service` | `framework.MicomDataService` |  |
 | `framework.micomdata_service.register` | `framework.MicomDataService.register` |  |
 | `framework.micomdata_service.unregister` | `framework.MicomDataService.unregister` |  |
 | `framework.micomdata_service_stub` | `framework.MicomDataServiceStub` |  |
 | `framework.micomdata_service_stub.as_interface` | `framework.MicomDataServiceStub.asInterface` |  |
+| `framework.mode_iface` | `framework.ModeService` | yes |
+| `framework.mode_iface.current_mode` | `framework.ModeService.currentMode` | yes |
+| `framework.mode_iface_stub` | `framework.ModeServiceStub` | yes |
+| `framework.mode_iface_stub.as_interface` | `framework.ModeServiceStub.asInterface` | yes |
 | `framework.mode_key_dispatcher` | `framework.ModeKeyDispatcher` |  |
 | `framework.mode_key_dispatcher.intercept_key` | `framework.ModeKeyDispatcher.interceptKey` |  |
+| `framework.mode_manager` | `framework.ModeManager` |  |
+| `framework.mode_manager.current_mode` | `framework.ModeManager.currentMode` |  |
+| `framework.mode_manager.new` | `framework.ModeManager.new` |  |
 | `framework.mode_manager_service` | `framework.ModeManagerService` |  |
 | `framework.mode_manager_service.intercept_key_dispatching` | `framework.ModeManagerService.interceptKeyDispatching` |  |
 | `framework.mode_manager_service.intercept_key_queueing` | `framework.ModeManagerService.interceptKeyQueueing` |  |
@@ -294,8 +304,11 @@ point's id doesn't follow them, so a word choice the rules can't make goes in it
 | `framework.network_management_service` | `framework.NetworkManagementService` |  |
 | `framework.network_management_service.start_access_point` | `framework.NetworkManagementService.startAccessPoint` |  |
 | `framework.pgs_service` | `framework.PgsService` |  |
+| `framework.pgs_service.driving_rear_view_on` | `framework.PgsService.isDrivingRearViewOn` | yes |
+| `framework.pgs_service.front_view_on` | `framework.PgsService.isFrontViewOn` | yes |
 | `framework.pgs_service.guide_lines` | `framework.PgsService.guideLines` |  |
 | `framework.pgs_service.request_guide_lines` | `framework.PgsService.requestGuideLines` |  |
+| `framework.pgs_service.reverse_status` | `framework.PgsService.isReverseStatus` | yes |
 | `framework.pgs_service_stub` | `framework.PgsServiceStub` |  |
 | `framework.pgs_service_stub.as_interface` | `framework.PgsServiceStub.asInterface` |  |
 | `framework.power_listener` | `framework.PowerListener` |  |
