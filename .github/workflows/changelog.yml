@@ -1,0 +1,30 @@
+# Every PR into main or a release branch carries its CHANGELOG entry as a file in
+# changelog.d/ (changelog.d/README.md), not as an edit to CHANGELOG.md, so PRs don't
+# conflict over it. The no-changelog label skips the "has an entry" part.
+name: Changelog
+
+on:
+  pull_request:
+    branches: [main, "release/**"]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  entry:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the changelog entry
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          SKIP: ${{ contains(github.event.pull_request.labels.*.name, 'no-changelog') }}
+        shell: bash   # -o pipefail: a failed check fails the step through tee
+        run: |
+          if [ "$SKIP" = true ]; then skip=--skip; else skip=; fi
+          python3 tools/changelog.py check --base "$BASE" $skip | tee -a "$GITHUB_STEP_SUMMARY"

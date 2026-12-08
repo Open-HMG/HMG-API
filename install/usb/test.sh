@@ -117,6 +117,20 @@ has "no HMGAPI folder: says so" "no HMGAPI folder on the USB stick. Nothing was 
 check "... and fails" 1 $rc
 mv $S/X $S/HMGAPI
 
+# NEMESIS installed (its binary), HMG-API not: refused, nothing changed, the toast says why
+mkdir -p $R/system/xbin; : > $R/system/xbin/nemesis; NB4=$(tree)
+run $TS
+has "NEMESIS installed: the stick's install is refused, saying to uninstall NEMESIS first" "Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS)" "$out"
+check "... nothing changed, HMG-API not in" "yes no" "$([ "$(tree)" = "$NB4" ] && echo yes || echo no) $(installed)"
+rm $R/system/xbin/nemesis
+# only NEMESIS's LivePatch script left at app_process: refused, its own toast
+mv $R/system/bin/app_process $T/ap.keep; printf '#!/system/bin/sh\n# NEMESIS LivePatch\nexec /system/bin/app_process.real "$@"\n' > $R/system/bin/app_process
+cp $T/ap.keep $R/system/bin/app_process.real; NB4=$(tree)
+run $TS
+has "only the LivePatch script left: refused, naming it" "NEMESIS's LivePatch script is still on this unit" "$out"
+check "... nothing changed" "yes no" "$([ "$(tree)" = "$NB4" ] && echo yes || echo no) $(installed)"
+rm $R/system/bin/app_process.real; mv $T/ap.keep $R/system/bin/app_process
+
 run $TS
 has "stick install: done" "HMG-API installed, restarting" "$out"
 check "stick install: exit 0" 0 $rc
@@ -180,9 +194,22 @@ has "NEMESIS update: preuninstall keeps HMG-API" "HMG-API stays installed" "$out
 check "... still installed" yes "$(installed)"
 CWD=$A; run scripts/postinstall.sh; CWD=
 has "... and the new postinstall updates it" "HMG-API's wrapper is in place" "$out"
+# NEMESIS's wipe by its command line only (before 1.17): "nemesis wipe" is the hook's caller
+if [ -f /proc/self/cmdline ]; then
+    CWD=$A; run -c "$SH scripts/preuninstall.sh; :" /system/xbin/nemesis wipe; CWD=
+    has "NEMESIS wipe (command line): preuninstall keeps HMG-API" "NEMESIS wipe: HMG-API stays installed" "$out"
+    check "... still installed" yes "$(installed)"
+fi
+# NEMESIS's wipe: its hooks run with NEMESIS_JOB=wipe (NEMESIS 1.17, native/queue.c job_guard)
+NEMESIS_JOB=wipe; export NEMESIS_JOB; CWD=$A; run scripts/preuninstall.sh; CWD=; unset NEMESIS_JOB
+has "NEMESIS wipe: preuninstall keeps HMG-API" "NEMESIS wipe: HMG-API stays installed" "$out"
+check "... still installed" yes "$(installed)"
 rm $R/data/local/tmp/nemesis/stage/hmgapi/NEMESIS.data   # left over from an interrupted install: not a package
-CWD=$A; run scripts/preuninstall.sh; CWD=
+# the caller is "nemesis uninstall <id>": an id with "wipe" in it is still an uninstall, not a wipe
+if [ -f /proc/self/cmdline ]; then CWD=$A; run -c "$SH scripts/preuninstall.sh; :" /system/xbin/nemesis uninstall hmgapi.wipe; CWD=
+else CWD=$A; run scripts/preuninstall.sh; CWD=; fi
 has "NEMESIS uninstall: uninstalled (a leftover stage doesn't stop it)" "HMG-API uninstalled" "$out"
+case "$out" in *"NEMESIS wipe"*) echo "FAIL  ... an id with \"wipe\" in it taken for a wipe"; fail=1 ;; *) echo "ok    ... an id with \"wipe\" in it isn't taken for a wipe" ;; esac
 check "/system byte-identical to stock again" "$BEFORE" "$(tree)"
 # #477: USB recovery must work without installed.txt or the on-unit uninstaller.
 NLP='#!/system/bin/sh

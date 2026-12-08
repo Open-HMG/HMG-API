@@ -37,77 +37,86 @@ final class HomeWifiPage {
 
     void show(final SettingsTab tab) {
         Ui.text(page, "Home Wi-Fi", 21, true, Ui.TEXT);
-        Ui.text(page, "On: when the car has been off for 30 seconds, the head unit joins your home Wi-Fi. "
-                + "The car's Wi-Fi for wireless CarPlay and Android Auto goes off meanwhile and comes back when you switch "
-                + "on. Only HMG-API and mods that ask use home Wi-Fi; the car's own services stay on its mobile data. "
-                + "Turning it on needs applying and a restart.", 16, false, Ui.GREY);
-        android.widget.Switch sw = Ui.switchRow(page, "Use home Wi-Fi");
-        Ui.allowSwitch(a, sw, "home_wifi", false, new Runnable() {
-            @Override
-            public void run() {
-                a.needRestart();   // the car's Wi-Fi client feature: one file, read at boot
-                a.plan();
-            }
-        });
-        Ui.text(page, "Now: " + now(), 16, false, Ui.TEXT);
-        final SharedPreferences prefs = a.getSharedPreferences("hmgapi", Context.MODE_PRIVATE);
-        LinearLayout timer = Ui.row(a);
-        page.addView(timer);
-        final CheckBox limit = new CheckBox(a);
-        limit.setText("Turn off after");
-        limit.setTextColor(Ui.TEXT);
-        Ui.size(limit, 18);
-        limit.setChecked(prefs.getBoolean("wifi_now_timer", true));
-        timer.addView(limit);
-        final EditText minutes = new EditText(a);
-        minutes.setInputType(InputType.TYPE_CLASS_NUMBER);
-        minutes.setSingleLine(true);
-        minutes.setEms(3);
-        minutes.setTextColor(Ui.TEXT);
-        Ui.size(minutes, 18);
-        minutes.setText(String.valueOf(prefs.getInt("wifi_now_minutes", 30)));
-        minutes.setEnabled(limit.isChecked());
-        timer.addView(minutes);
-        Ui.text(timer, "minutes", 18, false, Ui.TEXT);
-        limit.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(CompoundButton b, boolean on) {
-                minutes.setEnabled(on);
-                prefs.edit().putBoolean("wifi_now_timer", on).apply();
-            }
-        });
-        LinearLayout manual = Ui.row(a);
-        page.addView(manual);
-        Ui.button(manual, "Connect now", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (!limit.isChecked()) {
-                    request("now", "0");
-                    return;
+        String prov = provider();
+        if (prov != null) {
+            Ui.text(page, "Managed by " + prov, 18, true, Ui.TEXT);
+            Ui.text(page, "HMG-API's built-in home Wi-Fi keeper yields while " + prov
+                    + " is turned on. Only HMG-API and mods that ask use home Wi-Fi; the car's own services stay on its mobile data.",
+                    16, false, Ui.GREY);
+            Ui.text(page, "Now: " + now(), 16, false, Ui.TEXT);
+        } else {
+            Ui.text(page, "On: when the car has been off for 30 seconds, the head unit joins your home Wi-Fi. "
+                    + "The car's Wi-Fi for wireless CarPlay and Android Auto goes off meanwhile and comes back when you switch "
+                    + "on. Only HMG-API and mods that ask use home Wi-Fi; the car's own services stay on its mobile data. "
+                    + "Turning it on needs applying and a restart.", 16, false, Ui.GREY);
+            android.widget.Switch sw = Ui.switchRow(page, "Use home Wi-Fi");
+            Ui.allowSwitch(a, sw, "home_wifi", false, new Runnable() {
+                @Override
+                public void run() {
+                    a.needRestart();   // the car's Wi-Fi client feature: one file, read at boot
+                    a.plan();
                 }
-                int m = -1;
-                try {
-                    m = Integer.parseInt(minutes.getText().toString().trim());
-                } catch (NumberFormatException e) {
-                    // left at -1: refused below
+            });
+            Ui.text(page, "Now: " + now(), 16, false, Ui.TEXT);
+            final SharedPreferences prefs = a.getSharedPreferences("hmgapi", Context.MODE_PRIVATE);
+            LinearLayout timer = Ui.row(a);
+            page.addView(timer);
+            final CheckBox limit = new CheckBox(a);
+            limit.setText("Turn off after");
+            limit.setTextColor(Ui.TEXT);
+            Ui.size(limit, 18);
+            limit.setChecked(prefs.getBoolean("wifi_now_timer", true));
+            timer.addView(limit);
+            final EditText minutes = new EditText(a);
+            minutes.setInputType(InputType.TYPE_CLASS_NUMBER);
+            minutes.setSingleLine(true);
+            minutes.setEms(3);
+            minutes.setTextColor(Ui.TEXT);
+            Ui.size(minutes, 18);
+            minutes.setText(String.valueOf(prefs.getInt("wifi_now_minutes", 30)));
+            minutes.setEnabled(limit.isChecked());
+            timer.addView(minutes);
+            Ui.text(timer, "minutes", 18, false, Ui.TEXT);
+            limit.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+                @Override
+                public void onCheckedChanged(CompoundButton b, boolean on) {
+                    minutes.setEnabled(on);
+                    prefs.edit().putBoolean("wifi_now_timer", on).apply();
                 }
-                if (m < 1 || m > 240) {
-                    a.message("Home Wi-Fi", "Minutes: 1 to 240. Untick the box for no time limit.");
-                    return;
+            });
+            LinearLayout manual = Ui.row(a);
+            page.addView(manual);
+            Ui.button(manual, "Connect now", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (!limit.isChecked()) {
+                        request("now", "0");
+                        return;
+                    }
+                    int m = -1;
+                    try {
+                        m = Integer.parseInt(minutes.getText().toString().trim());
+                    } catch (NumberFormatException e) {
+                        // left at -1: refused below
+                    }
+                    if (m < 1 || m > 240) {
+                        a.message("Home Wi-Fi", "Minutes: 1 to 240. Untick the box for no time limit.");
+                        return;
+                    }
+                    prefs.edit().putInt("wifi_now_minutes", m).apply();
+                    request("now", String.valueOf(m));
                 }
-                prefs.edit().putInt("wifi_now_minutes", m).apply();
-                request("now", String.valueOf(m));
-            }
-        });
-        Ui.button(manual, "Back to the car's Wi-Fi", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                request("back", null);
-            }
-        });
-        Ui.text(page, "Connect now works in P. Wireless CarPlay and Android Auto stay off until it ends: when you shift out of P, "
-                + "tap Back, the head unit restarts, or the minutes are up (with the box ticked). You can leave this app meanwhile.",
-                14, false, Ui.GREY);
+            });
+            Ui.button(manual, "Back to the car's Wi-Fi", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    request("back", null);
+                }
+            });
+            Ui.text(page, "Connect now works in P. Wireless CarPlay and Android Auto stay off until it ends: when you shift out of P, "
+                    + "tap Back, the head unit restarts, or the minutes are up (with the box ticked). You can leave this app meanwhile.",
+                    14, false, Ui.GREY);
+        }
         Ui.line(page);
         Ui.text(page, "Saved networks", 21, true, Ui.TEXT);
         saved = Ui.column(a);
@@ -142,6 +151,17 @@ final class HomeWifiPage {
                     }
                 })
                 .setNegativeButton("Cancel", null).show();
+    }
+
+    static String provider() {
+        try {
+            File state = new File("/data/hmgapi/public/state.json");
+            if (!state.isFile()) return null;
+            String p = new JSONObject(UsbFolders.read(state)).optString("home_wifi_provider", "");
+            return p.isEmpty() ? null : p;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     static String now() {

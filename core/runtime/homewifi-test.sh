@@ -609,7 +609,8 @@ hw 2951
 quiet 2950" "$(cat "$D/state/service-gids.txt")"
 check "provider: wifi.txt names the provider" "provider hw" "$(cat "$D/state/wifi.txt")"
 check "provider: no boot keeper when no mod asks for projection" "" "$(grep '^hmgapi wifi ' "$D/state/services.txt" || true)"
-check "provider: no core vehicle service unless a mod reads it" "" "$(grep '^hmgapi vehicle ' "$D/state/services.txt" || true)"
+has "provider: core vehicle service runs for radio guard rails" "hmgapi vehicle " "$(cat "$D/state/services.txt")"
+has "provider: state.json exposes home_wifi_provider for the app UI" '"home_wifi_provider": "hw"' "$(cat "$D/public/state.json")"
 check "provider: wifi.sh still written and uses only unit commands" "ok    $D/state/wifi.sh" \
     "$(java -cp "$CP" hmgapi.engine.ScriptCheck core/runtime/unit-commands.txt "$D/state/wifi.sh" 2>&1 || true)"
 HMGAPI_ONEBIN=cvev_us eng plan
@@ -644,7 +645,7 @@ has "two providers: winner's service runs" "hw keep " "$(cat "$D/state/services.
 hasnt "two providers: second provider's service left out" "hw2 keep " "$(cat "$D/state/services.txt")"
 rm -rf "$D/mods/hw2"
 
-# provider + projection AP + route-up / route-down / status helpers
+# provider + projection AP + route-up / route-down / status / client helpers & guard rails
 mkdir -p "$D/mods/aa"
 echo '{"id": "aa", "version": "1.0.0", "wifi": {"projection": true}}' > "$D/mods/aa/mod.json"
 eng publish-state
@@ -654,16 +655,55 @@ has "provider + projection: keeper runs at boot for projection AP" "hmgapi wifi 
 cp "$D/state/wifi.txt" "$X/data/hmgapi/state/wifi.txt"
 sed -e 's/^while :; do$/for _k in $(seq 1 ${KEEPS:-1}); do keep; done; exit 0/' "$D/state/wifi.sh" > "$D/state/wifi.sh.n"
 echo boot-8 > "$X/proc/sys/kernel/random/boot_id"
-rm -f "$F/fw/ap" "$X/data/hmgapi/wifi/mode"
+echo "2400.00 2000.00" > "$X/proc/uptime"
+echo on > "$F/fw/veh.power"; echo 1 > "$F/fw/veh.gear.park"; echo 0 > "$F/fw/veh.parked"
+rm -f "$F/fw/ap" "$X/data/hmgapi/wifi/mode" "$X/data/hmgapi/wifi/ap.boot"
 : > "$F/fw/wifisvc"
 verb status up -58 5180
 check "provider status helper writes state" up "$(state)"
 wk >/dev/null
-check "provider up: projection keeper leaves radio alone" no "$([ -f "$F/fw/ap" ] && echo yes || echo no)"
+check "provider up (fresh, in P): projection keeper leaves radio alone" no "$([ -f "$F/fw/ap" ] && echo yes || echo no)"
 check "provider up: projection keeper never overwrites provider's wifi.json" up "$(state)"
 has "provider up: join waits for car on" "add networks while the car is on" "$(HMGAPI_WIFI_PSK=another-key verb join Other || true)"
-check "provider: manual now says managed by hw" "home Wi-Fi is managed by hw" "$(verb now 10 || true)"
-check "provider: manual back says managed by hw" "home Wi-Fi is managed by hw" "$(verb back || true)"
+nrc=0; nm=$(verb now 10) || nrc=$?
+check "provider: manual now exits 1 when managed" 1 "$nrc"
+check "provider: manual now says managed by hw" "home Wi-Fi is managed by hw" "$nm"
+brc=0; bm=$(verb back) || brc=$?
+check "provider: manual back also exits 1 when managed" 1 "$brc"
+check "provider: manual back says managed by hw" "home Wi-Fi is managed by hw" "$bm"
+
+# Guard rail 1: stale "up" (> 60 s, or across restart) never blocks boot projection AP or join/forget
+echo "2461.00 2000.00" > "$X/proc/uptime"
+has "stale provider up (>60 s): join is no longer blocked" "saved: StaleOk" "$(HMGAPI_WIFI_PSK=another-key verb join StaleOk)"
+has "stale provider up (>60 s): forget is no longer blocked" "forgotten: StaleOk" "$(verb forget StaleOk)"
+log=$(wk)
+has "stale provider up (>60 s): projection AP comes up at boot" "projection AP: up in mode 2 (requested by aa)" "$log"
+check "... mode 2 up despite stale wifi.json" 2 "$(cat "$F/fw/ap")"
+# across a restart with small uptime and wifi.json still saying "up" from previous boot
+verb status up -55 5180
+echo boot-8b > "$X/proc/sys/kernel/random/boot_id"
+echo "15.00 10.00" > "$X/proc/uptime"
+rm -f "$F/fw/ap" "$X/data/hmgapi/wifi/ap.boot"
+log=$(wk)
+has "stale provider up from previous boot: projection AP comes up" "projection AP: up in mode 2 (requested by aa)" "$log"
+
+# Guard rail 2: power on and out of P refuses status up/searching, route-up, and client on, and ignores fresh "up"
+verb status up -55 5180
+echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.gear.park"
+rm -f "$F/fw/ap" "$X/data/hmgapi/wifi/ap.boot"
+prc=0; verb status up >/dev/null 2>&1 || prc=$?
+check "out of P with power on: status up refused" 1 "$prc"
+prc=0; verb status searching >/dev/null 2>&1 || prc=$?
+check "out of P with power on: status searching refused" 1 "$prc"
+prc=0; verb route-up >/dev/null 2>&1 || prc=$?
+check "out of P with power on: route-up refused" 1 "$prc"
+prc=0; verb client on >/dev/null 2>&1 || prc=$?
+check "out of P with power on: client on refused" 1 "$prc"
+log=$(wk)
+has "out of P with power on: fresh up in wifi.json does not block projection AP" "projection AP: up in mode 2 (requested by aa)" "$log"
+echo 1 > "$F/fw/veh.gear.park"
+
+# route-up / route-down while parked / in P
 FW=$F/fw PATH=$F/bin:$PATH ip route replace default via 10.4.0.1 dev wlan0
 FW=$F/fw PATH=$F/bin:$PATH ip route replace 10.4.0.0/16 dev wlan0 proto kernel
 printf 10.10.10.100 > "$F/fw/props/dhcp.wlan0.dns1"
@@ -674,7 +714,55 @@ check "provider route-up: route_localnet guarded and on" 1 "$(cat "$X/proc/sys/n
 verb route-down >/dev/null
 check "provider route-down: lease removed" no "$([ -f "$X/data/hmgapi/wifi/lease" ] && echo yes || echo no)"
 check "provider route-down: table 95 back to unreachable default" "unreachable default" "$(FW=$F/fw PATH=$F/bin:$PATH ip route show table 95)"
+
+# Guard rail 3: wifi.sh client on|off tracks $W/mode and cleans up on disable, out-of-P crash, or restart
+echo 2 > "$F/fw/ap"
+has "provider client on: switches hotspot off and client on" "hw: the hotspot off, the car's Wi-Fi client on" "$(verb client on)"
+check "provider client on: mode recorded for this boot" "$(cat "$X/proc/sys/kernel/random/boot_id") provider" "$(cat "$X/data/hmgapi/wifi/mode")"
+check "provider client on: client running" yes "$([ -f "$F/fw/client" ] && echo yes || echo no)"
+has "provider client off: puts hotspot back" "hw: the car's Wi-Fi client off, the hotspot back" "$(verb client off)"
+check "provider client off: mode cleared" no "$([ -f "$X/data/hmgapi/wifi/mode" ] && echo yes || echo no)"
+check "provider client off: hotspot restored" 2 "$(cat "$F/fw/ap")"
+
+# crashed provider leaves client on, then driver shifts out of P -> keeper restores hotspot immediately
+verb client on >/dev/null
+echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.gear.park"
+has "crashed provider out of P: keeper turns client off and restores hotspot" "out of P: the car's Wi-Fi client off, the hotspot back" "$(wk)"
+check "... hotspot back in mode 2" 2 "$(cat "$F/fw/ap")"
+echo 1 > "$F/fw/veh.gear.park"
+
+# provider leaves client on and head unit restarts -> after-restart recovery restores hotspot
+verb client on >/dev/null
+echo boot-8c > "$X/proc/sys/kernel/random/boot_id"
+has "provider client left on across restart: keeper restores hotspot" "after a restart while home Wi-Fi was on" "$(wk)"
+check "... hotspot back after restart" 2 "$(cat "$F/fw/ap")"
+
+# provider leaves client on and is disabled while owner's switch is on -> keeper cleans up (not stuck as 'stock')
+verb client on >/dev/null
+: > "$D/settings/allow/home_wifi"
+: > "$D/mods/hw/.disabled"
+eng publish-state
+hasnt "disabled provider: home_wifi_provider cleared from state.json" "home_wifi_provider" "$(cat "$D/public/state.json")"
+cp "$D/state/wifi.txt" "$X/data/hmgapi/state/wifi.txt"
+log=$(wk)
+has "disabled provider with client left on: keeper turns client off" "home Wi-Fi provider off: the car's Wi-Fi client off, the hotspot back" "$log"
+check "... client off" no "$([ -f "$F/fw/client" ] && echo yes || echo no)"
+check "... hotspot back, not stuck as stock" 2 "$(cat "$F/fw/ap")"
+check "... built-in keeper waiting, not stock" waiting "$(state)"
+
+# Connect now active when provider is turned back on -> keeper turns HMG-API's own client off before yielding
+verb now 30 >/dev/null
+has "Connect now before provider re-enable: client on" "on request: the hotspot off, the car's Wi-Fi client on" "$(wk)"
+rm -f "$D/mods/hw/.disabled" "$D/settings/allow/home_wifi"
+eng publish-state
+cp "$D/state/wifi.txt" "$X/data/hmgapi/state/wifi.txt"
+log=$(wk)
+has "provider enabled while Connect now up: HMG-API's client turned off first" "home Wi-Fi managed by hw: the car's Wi-Fi client off, the hotspot back" "$log"
+check "... manual request cleared" no "$([ -f "$X/data/hmgapi/wifi/manual" ] && echo yes || echo no)"
+check "... hotspot back" 2 "$(cat "$F/fw/ap")"
+
 verb status waiting
+rm -f "$F/fw/ap" "$X/data/hmgapi/wifi/ap.boot"
 log=$(wk)
 has "provider waiting: projection AP comes up at boot for aa" "projection AP: up in mode 2 (requested by aa)" "$log"
 check "provider waiting: projection keeper still leaves wifi.json to hw" waiting "$(state)"
