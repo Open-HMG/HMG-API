@@ -611,6 +611,38 @@ your source. Keep your key private and backed up: a lost key
 means a new UUID, and owners would have to remove the old mod before installing
 yours again.
 
+### Moving to a new key
+
+A mod can move to a new author key without owners removing it, as long as you still
+have the old key (a lost key can't be handed over). The old key signs a short
+statement, `key-handover.json` at the top of your mod folder, naming the mod and the
+key that comes next:
+
+```
+java -cp <sdk>/lib/hmgapi-engine.jar hmgapi.engine.Signing keygen new.key
+java -cp <sdk>/lib/hmgapi-engine.jar hmgapi.engine.Signing handover <mod folder> old.key new.key.pub
+```
+
+Commit `key-handover.json`, sign the next release with the new key, and set
+`"hmgapi"` to the HMG-API release that first reads handovers or newer (an older head
+unit refuses an update by another key, whatever the file says). Then:
+
+- An installed copy signed by the old key takes the update: the install checks that
+  each step of `key-handover.json` is signed by the key it leaves, and that the steps
+  lead from the installed key to the one the release is signed with. It says the key
+  moved. From then on only the new key updates the mod; the old key no longer does.
+- Keep `key-handover.json` in every later release, so a car that skipped the first
+  one still follows. A second move adds a step (`handover <mod folder> new.key
+  newer.key.pub`); the file chains them.
+- In the catalogue, `tools/catalog.py add` takes the new key when the zip hands the
+  old one over, lists it in `maps/authors.json`, and records the old one in the
+  entry's `"key_from"`. CI checks the handover in the download. A key change is never
+  a plain version bump, so a maintainer merges it.
+- A new key isn't on older HMG-API releases' trusted author list, but that only
+  matters for a first install: updates follow the handover.
+- Nobody else can move your mod: a handover only counts when the installed key signed
+  it, and it names one mod id.
+
 ### Updates from your own releases
 
 A mod the catalogue doesn't list (installed from USB or adb, private, or waiting for
