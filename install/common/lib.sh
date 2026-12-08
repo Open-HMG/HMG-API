@@ -16,6 +16,15 @@ sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 # longer one of these scripts) is taken over. Given back when the script exits, however.
 INSTALL_LOCK=$ROOT/dev/.hmgapi-install
 LOCK_BUSY="FAIL: another HMG-API install or uninstall just started. Nothing was changed: wait for it to finish."
+# the lock's holder, written whole (beside, then renamed): a reader never sees half a pid
+lock_pid() {
+    echo $$ > "$INSTALL_LOCK/pid.$$" && mv "$INSTALL_LOCK/pid.$$" "$INSTALL_LOCK/pid"
+}
+# a pid that's one of these scripts (install.sh or uninstall.sh; the USB stick runs install.sh
+# as its own process)
+lock_live() {
+    [ -n "$1" ] && [ "$1" != $$ ] && grep -q install.sh "/proc/$1/cmdline" 2>/dev/null
+}
 install_lock() {
     local p q
     [ -z "$ROOT" ] || mkdir -p "$ROOT/dev"
@@ -25,24 +34,32 @@ install_lock() {
         p=$(cat "$INSTALL_LOCK/pid" 2>/dev/null)
         # no pid yet: its holder may be between its mkdir and writing the pid; read it again
         [ -n "$p" ] || { sleep 1; p=$(cat "$INSTALL_LOCK/pid" 2>/dev/null); }
-        # install.sh or uninstall.sh (the USB stick runs install.sh as its own process)
-        if [ -n "$p" ] && [ "$p" != $$ ] && grep -q install.sh "/proc/$p/cmdline" 2>/dev/null; then
+        # still none: a holder that's slow to write it, or one cut off right after its mkdir.
+        # They can't be told apart, so it's never taken over (a restart clears /dev)
+        if [ -z "$p" ]; then
+            log "FAIL: another HMG-API install or uninstall has the lock, or one that was cut off left it. Nothing was changed: wait for it to finish, or restart the head unit."
+            exit 1
+        fi
+        if lock_live "$p"; then
             log "FAIL: another HMG-API install or uninstall is running (pid $p). Nothing was changed: wait for it to finish."
             exit 1
         fi
-        # Take the stale lock over by renaming it: of two runs that both found it stale, only
-        # one rename succeeds. A rename that caught a lock someone took since (its pid isn't
-        # the one found stale) puts it back and stops.
-        mv "$INSTALL_LOCK" "$INSTALL_LOCK.stale.$$" 2>/dev/null || { log "$LOCK_BUSY"; exit 1; }
-        q=$(cat "$INSTALL_LOCK.stale.$$/pid" 2>/dev/null)
-        if [ "$q" != "$p" ]; then
-            mv "$INSTALL_LOCK.stale.$$" "$INSTALL_LOCK" 2>/dev/null || true
+        # A stale lock is taken over where it is: the folder stays, so there's never a moment
+        # with no lock for a third run to take. Only one run may take it over: the one whose
+        # mkdir of its take/ folder succeeds. A holder that's alive never has a take/ (it got the
+        # lock by its own mkdir). Under take/, the pid is read again: if it isn't the stale one
+        # found above, someone took the lock in the meantime, and this run stops.
+        mkdir "$INSTALL_LOCK/take" 2>/dev/null || { log "$LOCK_BUSY"; exit 1; }
+        q=$(cat "$INSTALL_LOCK/pid" 2>/dev/null)
+        if [ "$q" != "$p" ] || lock_live "$q"; then
+            rmdir "$INSTALL_LOCK/take" 2>/dev/null
             log "$LOCK_BUSY"; exit 1
         fi
-        rm -rf "$INSTALL_LOCK.stale.$$"
-        mkdir "$INSTALL_LOCK" 2>/dev/null || { log "$LOCK_BUSY"; exit 1; }
+        lock_pid || { rmdir "$INSTALL_LOCK/take" 2>/dev/null; log "$LOCK_BUSY"; exit 1; }
+        rmdir "$INSTALL_LOCK/take"
+    else
+        lock_pid
     fi
-    echo $$ > "$INSTALL_LOCK/pid"
     trap 'rm -rf "$INSTALL_LOCK"' EXIT
 }
 # The gear from the car's own system service, with no map, hook or patched file (and no

@@ -187,15 +187,37 @@ if [ -d /proc/self ]; then
 else
     echo "skip  install_lock: taken a moment ago (no /proc here)"
 fi
-# taking a stale lock over: a run that took it in between (after the pid was read, before
-# the rename) keeps it; this one stops (a mv that writes the other run's pid first)
-mkdir -p "$T/mvbin"; printf '#!/bin/sh\n[ -d "$1" ] && [ ! -e "%s/mv.taken" ] && { echo 4242 > "$1/pid"; : > "%s/mv.taken"; }\nexec %s "$@"\n' "$T" "$T" "$(command -v mv)" > "$T/mvbin/mv"; chmod 755 "$T/mvbin/mv"
-rm -rf "$L" "$T/mv.taken"; mkdir -p "$L"; echo 999999 > "$L/pid"
-env PATH="$T/mvbin:$PATH" ROOT="$T" LOG="$T/lock.log" $SH -c ". $PWD/lib.sh; install_lock; echo got in" > "$T/lock.out" 2>&1 && r=0 || r=$?
-check "install_lock: a stale lock taken by another run meanwhile: refused" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
-check "... the other run's lock put back" "4242" "$(cat "$L/pid" 2>/dev/null)"
-check "... no renamed copy left" "" "$(ls -d "$L".stale.* 2>/dev/null)"
-rm -rf "$L" "$T/mv.taken" "$T/mvbin"
+# taking a stale lock over (#478, isaacwisdom): run A finds it stale; before A's takeover,
+# run B (alive) has taken it over. A must stop, B keeps it, and the lock is never gone in
+# between, so a third run C can't get in either. A mkdir that hands the lock to B first.
+if [ -d /proc/self ]; then
+    printf 'sleep 5\n' > "$T/install.sh"; $SH "$T/install.sh" & hp=$!
+    mkdir -p "$T/mkbin"; printf '#!/bin/sh\ncase "$1" in */take) [ -e "%s/mk.done" ] || { echo %s > "%s/pid"; : > "%s/mk.done"; } ;; esac\nexec %s "$@"\n' \
+        "$T" "$hp" "$L" "$T" "$(command -v mkdir)" > "$T/mkbin/mkdir"; chmod 755 "$T/mkbin/mkdir"
+    rm -rf "$L" "$T/mk.done"; mkdir -p "$L"; echo 999999 > "$L/pid"
+    env PATH="$T/mkbin:$PATH" ROOT="$T" LOG="$T/lock.log" $SH -c ". $PWD/lib.sh; install_lock; echo got in" > "$T/lock.out" 2>&1 && r=0 || r=$?
+    check "install_lock: a stale lock another run took over meanwhile: refused" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+    check "... the other run keeps it, never moved or removed" "$hp yes" "$(cat "$L/pid" 2>/dev/null) $([ -d "$L" ] && echo yes)"
+    check "... no take/ left behind" "no" "$([ -d "$L/take" ] && echo yes || echo no)"
+    IL "echo got in" > "$T/lock.out" && r=0 || r=$?
+    check "... and a third run is refused too" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+    kill $hp 2>/dev/null || true; wait $hp 2>/dev/null || true
+    rm -rf "$L" "$T/mk.done" "$T/mkbin"
+else
+    echo "skip  install_lock: a stale lock taken over meanwhile (no /proc here)"
+fi
+# another run is taking a stale lock over right now (its take/ is there): refused, left alone
+rm -rf "$L"; mkdir -p "$L/take"; echo 999999 > "$L/pid"
+IL "echo got in" > "$T/lock.out" && r=0 || r=$?
+check "install_lock: a takeover in progress: refused" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+check "... the lock and its take/ left alone" "999999 yes" "$(cat "$L/pid") $([ -d "$L/take" ] && echo yes)"
+# a lock with no pid even after reading again: never taken over (a restart clears /dev)
+rm -rf "$L"; mkdir -p "$L"
+IL "echo got in" > "$T/lock.out" && r=0 || r=$?
+check "install_lock: a lock with no pid: refused" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+check "... saying a restart clears it" "yes" "$(grep -q 'restart the head unit' "$T/lock.out" && echo yes)"
+check "... left as it is" "yes no" "$([ -d "$L" ] && echo yes) $([ -e "$L/pid" ] && echo yes || echo no)"
+rm -rf "$L"
 # /dev can't be written: says the lock couldn't be taken (not "another install")
 mkdir -p "$T/ro"; : > "$T/ro/dev"
 env ROOT="$T/ro" LOG="$T/lock.log" $SH -c ". $PWD/lib.sh; install_lock; echo got in" > "$T/lock.out" 2>&1 && r=0 || r=$?
