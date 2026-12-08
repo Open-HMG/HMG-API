@@ -31,6 +31,7 @@ ENGINE = [
     'core/runtime/runtime-test.sh',
     'core/runtime/net-test.sh',
     'core/runtime/homewifi-test.sh',
+    'core/runtime/safe-test.sh',
     'core/runtime/overlap-test.sh',
     'core/runtime/scriptcheck-test.sh',
     'core/runtime/sitefind-test.sh',

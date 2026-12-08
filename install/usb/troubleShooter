@@ -15,6 +15,8 @@ if [ -z "${ROOT:-}" ]; then
 fi
 umask 077
 ROOT=${ROOT:-}
+# install.sh and uninstall.sh: the progress screen says the unit restarts by itself
+export HMGAPI_SOURCE=usb
 STAGE=$ROOT/data/local/tmp/hmgapi-usb
 
 # an app_process build HMG-API hasn't checked (install.sh, uninstall.sh: ASK_BUILD in lib.sh)
@@ -44,6 +46,9 @@ END
     chmod 755 /data/local/tmp/hmgapi-ota-finish.sh
     exec /data/local/tmp/hmgapi-ota-finish.sh
 }
+
+# install.sh showed its progress screen: it says the result, so no toast on top of it for a success
+shown() { grep -q '^shown=1$' "$ROOT/data/hmgapi/public/progress" 2>/dev/null; }
 
 U=
 for d in ${HMGAPI_USB_DIRS:-/storage/usb0 /storage/usb1 /storage/usb2 /mnt/media_rw/usb0 /mnt/media_rw/usb1 /mnt/media_rw/usb2}; do
@@ -103,7 +108,7 @@ toast "HMG-API $(cat "$P/VERSION" 2>/dev/null): installing..."
 # from /data: the stick may be pulled, and it may not allow running files
 rm -r "$STAGE" 2>/dev/null
 mkdir -p "${STAGE%/*}" && cp -r "$P" "$STAGE" || { toast "HMG-API: can't copy from the USB stick. Nothing was changed."; finish 1; }
-sh "$STAGE/install.sh" "$STAGE" > "$STAGE.log" 2>&1
+HMGAPI_FROM_USB=1 sh "$STAGE/install.sh" "$STAGE" > "$STAGE.log" 2>&1   # FROM_USB: the Car Report goes on the stick too
 rc=$?
 # This stick becomes the unit's rescue stick: its own stock app_process in HMGAPI-RESCUE/, which
 # the zygote wrapper takes when its stock copy and the /data backup are both lost (core/README.md).
@@ -127,7 +132,7 @@ fi
 cp "$STAGE.log" "$U/HMGAPI/install.log" 2>/dev/null
 rm -r "$STAGE" "$STAGE.log" 2>/dev/null
 if [ $rc = 0 ]; then
-    toast "HMG-API installed, restarting."
+    shown || toast "HMG-API installed, restarting."
 elif grep -q "isn't a known stock build" "$U/HMGAPI/install.log" 2>/dev/null; then
     toast "$UNKNOWN_TOAST"
 elif grep -q "LivePatch script is still at" "$U/HMGAPI/install.log" 2>/dev/null; then
