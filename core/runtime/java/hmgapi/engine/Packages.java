@@ -175,6 +175,12 @@ final class Packages {
                 v.notes.add("note     " + v.id + " requires " + d + ", but " + d.id + " " + dv + " is installed: update it before applying");
             }
         }
+        // what its hooks meet on this car: notes only, the loader decides at each start
+        try {
+            v.notes.addAll(HookCheck.notes(e, facts, dir, v.id, mod));
+        } catch (Exception x) {
+            v.notes.add("note     can't check " + v.id + "'s hooks against this car: " + x);
+        }
         if (v.installedVersion != null) {
             int cmp = new Version(v.version).compareTo(new Version(v.installedVersion));
             if (cmp < 0 && !force) {

@@ -335,6 +335,11 @@ final class Mods {
             ctx.capped.putAll(capped);
             for (String why : capped.values()) HmgApi.i("mods: " + id + ": " + why);
         }
+        Map<String, String> idle = plan.idle.get(id);   // an app this car doesn't install: hook() says so, returns null
+        if (idle != null) {
+            ctx.capped.putAll(idle);
+            for (String why : idle.values()) HmgApi.i("mods: " + id + ": " + why);
+        }
 
         JSONObject provides = mod.optJSONObject("provides");
         JSONArray entries = provides == null ? null : provides.optJSONArray("launcher");

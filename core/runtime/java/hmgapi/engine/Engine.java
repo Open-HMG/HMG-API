@@ -108,7 +108,11 @@ public final class Engine {
     /** How the enabled mods' hooks fit together (the same rules the zygote's loader uses). */
     HookPlan hookPlan() {
         Map<String, Map<String, Object>> enabled = HookPlan.enabled(new File(data, "mods"));   // as the mod loader reads them
-        CarMap map = CarMap.load(root, facts, hmgapi);
+        return hookPlan(enabled, CarMap.load(root, facts, hmgapi));
+    }
+
+    /** the plan for these mods on this car's map (HookCheck: with a mod that isn't installed yet) */
+    HookPlan hookPlan(Map<String, Map<String, Object>> enabled, CarMap map) {
         if (host && "1".equals(env("HMGAPI_TEST_ANY_CAR", ""))) return HookPlan.of(enabled, null);   // desktop tests: no map
         if (!map.runnable) return HookPlan.of(enabled, java.util.Collections.<String>emptySet(), offMissing(map));
         return HookPlan.of(enabled, map.points.keySet(), map.missing, map.localOnly(), map.allow);
