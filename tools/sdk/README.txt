@@ -17,13 +17,14 @@ the Android SDK (build-tools, a platform android.jar) and set ANDROID_HOME.
   bin/check-scripts.sh <mod>    unit-only commands in the mod's scripts (unit-commands.txt)
   bin/check-points.py <mod>     the "hmgapi" floor and hooks.points against HMG-API's releases
   bin/lpatch-host, src/lpatch/  lpatch for host tests (src/lpatch/build.sh builds it elsewhere)
-  bin/mkrecipe.py, mkdelta.py, mkmemrecipe.py, mkicon.sh, mod-draft.py   as in HMG-API's tools/
+  bin/mkrecipe.py, mkdelta.py, mkmemrecipe.py, sitefind.py, mkicon.sh, mod-draft.py   as in HMG-API's tools/
   test/lib.sh                   check/has/eng/tree for a mod's test.sh; car_tree/car_prop: the
                                 stock car files tools/cars.py test runs it on (HMGAPI_CAR);
                                 plan_test <mod> [<required mod>...]: the plan test (below)
   test/plan.py                  the fake head units plan_test makes from maps/
   test/hmgapi-engine-test.jar   hmgapi.engine.MemRecipeTest: native recipes on real libraries;
-                                hmgapi.engine.RecipeCheck: without them, against other mods'
+                                hmgapi.engine.RecipeCheck: without them, against other mods';
+                                hmgapi.engine.SiteFindTest: relocatable ones (--same, --fuzz)
   maps/                         HMG-API's hook maps (public: point names and the md5s of the
                                 stock files each map was made from; no car files)
   points.txt, catalogue/        the hook points this release has, and their catalogue

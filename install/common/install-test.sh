@@ -66,6 +66,20 @@ cp install/nemesis/scripts/preuninstall.sh $P/nemesis/scripts/; cp install/nemes
 (cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh boot.sh MAPS.md5 > MANIFEST)
 
 # refusals first: nothing may change
+# NEMESIS is installed here (the fake nemesis above): a new install stops (2.0: never alongside NEMESIS)
+run $P/install.sh $P
+check "NEMESIS installed, HMG-API not: new install refused" 1 $rc
+has "... saying why" "NEMESIS is installed on this unit, and HMG-API isn't installed alongside NEMESIS, so nothing was changed." "$out"
+check "... and names no way around it" "" "$(echo "$out" | grep -i -e force -e WITH_NEMESIS || true)"
+check "... nothing changed" "$BEFORE" "$(tree)"
+mv $R/system/xbin/nemesis $T/nemesis.off; mkdir -p $R/system/app; : > $R/system/app/NEMESIS.apk
+run $P/install.sh $P
+has "NEMESIS's app alone: still NEMESIS, refused" "HMG-API isn't installed alongside NEMESIS" "$out"
+rm $R/system/app/NEMESIS.apk; rmdir $R/system/app 2>/dev/null || true; mv $T/nemesis.off $R/system/xbin/nemesis
+BEFORE=$(tree)
+# from here on, the maintainers' variable: the tests below check HMG-API's work under NEMESIS
+# (the "keep NEMESIS, remove HMG-API" path and units that have both from older releases need it)
+HMGAPI_WITH_NEMESIS=1; export HMGAPI_WITH_NEMESIS
 cp $R/system/bin/app_process $T/real; echo x >> $R/system/bin/app_process
 run $P/install.sh $P
 has "unknown app_process refused" "isn't a known stock build, so nothing was changed" "$out"
@@ -138,6 +152,43 @@ has "update over itself" "HMG-API's wrapper is in place" "$out"
 check "update keeps the stock copy" "$(md5sum < $T/real)" "$(md5sum < $R/system/bin/app_process.hmgapi-stock)"
 check "update keeps one boot hook" 1 "$(grep -c 'HMGAPI_HOOK begin' $R/system/etc/install-recovery.sh)"
 check "update keeps the owner's settings" '{"updates": true}' "$(cat $R/data/hmgapi/settings/hmgapi.json)"
+has "... checks the stock copy by md5" "app_process.hmgapi-stock: stock (" "$out"
+
+# an update checks the stock copy by the md5 of the whole file, as a new install checks
+# app_process: one that only starts like a binary (cut short, zero-filled, changed) comes back
+# from the stock backup, and with no stock backup it's refused, nothing changed
+K=$R/system/bin/app_process.hmgapi-stock; KB=$R/data/hmgapi/stock/system/bin/app_process
+dd if=$T/real of=$T/bad.short bs=1024 count=2 2>/dev/null                  # cut short: still starts with ELF
+dd if=/dev/zero of=$T/bad.zero bs=1 count=$(($(wc -c < $T/real))) 2>/dev/null   # zero-filled, the same size
+{ cat $T/real; echo x; } > $T/bad.elf                                      # ELF, the wrong md5
+for bad in short zero elf; do
+    cp $T/bad.$bad $K
+    run $P/install.sh $P
+    check "update, stock copy $bad: works" 0 $rc
+    has "... said: put back from the stock backup" "app_process.hmgapi-stock md5 $(md5sum < $T/bad.$bad | cut -c1-32) isn't a known stock build (a copy cut short or damaged?): putting it back from the stock backup (" "$out"
+    check "... the stock copy is stock again" "$(md5sum < $T/real)" "$(md5sum < $K)"
+    check "... the backup kept" "$(md5sum < $T/real)" "$(md5sum < $KB)"
+    check "... the wrapper in place" "$(md5sum < $P/app_process)" "$(md5sum < $R/system/bin/app_process)"
+done
+mv $KB $T/bak.away
+for bad in short zero elf; do
+    cp $T/bad.$bad $K; B4=$(tree)
+    run $P/install.sh $P
+    check "update, stock copy $bad, no stock backup: refused" 1 $rc
+    has "... said" "app_process.hmgapi-stock, the stock copy HMG-API's wrapper runs, has md5 $(md5sum < $T/bad.$bad | cut -c1-32), which isn't a known stock build (it may have been cut short or damaged), and there's no stock backup to put it back from, so nothing was changed." "$out"
+    check "... names no way to force it" "" "$(echo "$out" | grep -i force || true)"
+    check "... /system unchanged" "$B4" "$(tree)"
+done
+cp $T/bad.short $T/bak.bad; mv $T/bak.bad $KB; cp $T/bad.elf $K   # a backup that isn't stock either
+run $P/install.sh $P
+check "update, stock copy and backup both unknown: refused" 1 $rc
+cp $T/bad.elf $KB   # a forced install of a build stock.txt doesn't know: both copies the same
+export HMGAPI_FORCE=1; run $P/install.sh $P; unset HMGAPI_FORCE
+check "... HMGAPI_FORCE=1 (maintainers, over adb): goes on" 0 $rc
+has "... with a warning" "WARNING: app_process.hmgapi-stock md5 $(md5sum < $T/bad.elf | cut -c1-32) isn't a known stock build" "$out"
+mv $T/bak.away $KB; cp $T/real $K
+run $P/install.sh $P
+check "stock copy and backup stock again: update works" "0|$(md5sum < $T/real)" "$rc|$(md5sum < $K)"
 
 # the app's install with Android up (stand-ins for pm and the rest)
 rm -f $R/data/hmgapi/public/HmgApi.apk; calls >/dev/null
@@ -282,7 +333,29 @@ cp $T/real $R/data/hmgapi/stock/system/bin/app_process; cp $T/newfw $R/system/bi
 run $P/install.sh $P
 check "uninstalled, then a firmware update: the stale backup found, reset" "engine firmware-reset" "$(calls | grep '^engine firmware' || true)"
 check "... new backup" "$(md5sum < $T/newfw)" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
+
+# ---- the base state (#528) and the mods' changes: an engine apply before the restart the install asks for
+run $R/data/hmgapi/uninstall.sh --purge
+calls >/dev/null
+run $P/install.sh $P
+check "fresh install: engine apply runs" "engine apply" "$(calls | grep '^engine apply' || true)"
+has "... logged" "engine apply (the base state and the mods' changes)" "$out"
+has "... installs" "installed. Restart the head unit" "$out"
+run $P/install.sh $P
+check "update: engine apply runs again" "engine apply" "$(calls | grep '^engine apply' || true)"
+printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1" = apply ] && { echo "refused: something"; exit 3; }\nexit 0\n' "$T" > $T/bin/engine; chmod +x $T/bin/engine
+run $P/install.sh $P
+check "engine apply fails: the install still finishes" 0 $rc
+has "... warned" "WARNING: engine apply didn't finish (3): refused: something" "$out"
+has "... says how to retry" "Apply changes in the HMG-API app to try again" "$out"
+has "... installed" "installed. Restart the head unit" "$out"
+check "... HMG-API's own files in" yes "$([ -f $R/system/bin/hmgapid ] && [ -f $R/data/hmgapi/installed.txt ] && echo yes)"
+run $R/data/hmgapi/uninstall.sh
 unset HMGAPI_TEST_ENGINE
+calls >/dev/null
+run $P/install.sh $P
+check "no engine (off-car without one): no apply" "" "$(calls | grep '^engine apply' || true)"
+run $R/data/hmgapi/uninstall.sh
 
 # NEMESIS 1.17's LivePatch: on every boot its watchdog writes its own script at app_process, and
 # the first time keeps the binary it finds there as app_process.real (native/livepatch.c,
