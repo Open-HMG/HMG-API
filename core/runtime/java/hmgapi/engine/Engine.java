@@ -60,6 +60,38 @@ import java.util.TreeMap;
  * names the lpatch binary.
  */
 public final class Engine {
+    /** the engine's commands for its usage line, one per line: a new command is a line of its own */
+    static final String[] USAGE = {
+        "plan",
+        "apply [--trial]",
+        "keep",
+        "restore",
+        "status",
+        "recover",
+        "release-held",
+        "firmware-reset",
+        "install <zip|dir>",
+        "remove <id>",
+        "safe [on | off]",
+        "nemesis-sync",
+        "map",
+        "map-car [--local [--if-needed] | --write | --forget]",
+        "verify-map",
+        "report [--usb]",
+        "boot-guard [reset]",
+        "usb-scan",
+        "update-hmgapi <zip>",
+        "publish-state",
+        "apps",
+        "sites",
+    };
+
+    static String usage() {
+        StringBuilder b = new StringBuilder("usage: engine");
+        for (int i = 0; i < USAGE.length; i++) b.append(i == 0 ? " " : " | ").append(USAGE[i]);
+        return b.toString();
+    }
+
     public static final String HMGAPI_VERSION = "1.1.0";
     /**
      * The release a pre-release leads to (1.1.0 for 1.1.0-rc.1): what a mod's "hmgapi"
@@ -451,7 +483,7 @@ public final class Engine {
             if (Safe.on(data)) out.add("safe mode is on (" + Safe.describe(data) + "): the mods' files change as planned, but none of them runs until it's off");
         }
         if (!restoreAll && !"plan".equals(cmd) && !"apply".equals(cmd)) {
-            out.add("usage: engine plan | apply [--trial] | keep | restore | status | recover | release-held | firmware-reset | install <zip|dir> | remove <id> | safe [on | off] | nemesis-sync | map | map-car [--local [--if-needed] | --write | --forget] | verify-map | report [--usb] | boot-guard [reset] | usb-scan | update-hmgapi <zip> | publish-state | apps | sites");
+            out.add(usage());
             return 2;
         }
         Plan p = plan(restoreAll, force);
