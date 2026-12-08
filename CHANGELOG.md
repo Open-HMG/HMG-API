@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A base state for every car (#528).** On every head unit with Wi-Fi, HMG-API now turns on
+  the Wi-Fi hotspot feature (without it the unit never powers its Wi-Fi chip: Korean builds and
+  the older generic Kia and Hyundai builds) and the Wi-Fi client feature itself, at install,
+  whether or not a mod asks. They are the same changes mods ask for (`"wifi": {"hotspot"}`,
+  `{"client"}`), shared with any mod that does, and undone at uninstall. The client feature
+  only makes the client available; it stays off until the owner turns it on. Wireless CarPlay
+  and Android Auto stay with the wireless mod. On by default; the HMG-API app's Settings > Wi-Fi
+  ("Turn on the car's Wi-Fi") or `hmgapi.json` `"base": false` turns it off, with a warning in the plan. Tested off-car only.
+
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
   memory for up to ~30 s; the wrapper then goes over `app_process` (or `.real`), which reaches
@@ -16,13 +25,42 @@
   current mobile-data address and its carrier's servers. The rules are now scrubbed like the
   routes: public and carrier-NAT addresses become `a.b.x.x`, private ones and everything else in
   the rules stay.
-
 - **A fresh install's Settings → Phone projection no longer shows an error.** The page read
   `/data/hmgapi/public/state.json`, which HMG-API writes at the first mod change or Apply, so
   before then it said "Can't read HMG-API's state: … ENOENT". With no file it now says no mod
   changes phone projection, as it does with mods that don't. The USB folder announcer skips
   a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
   260903) right after a USB install; the fix is tested off-car only (not compiled here).
+- **Mods made for 1.x install on 2.x.** 2.x keeps 1.x's mod API, so a mod whose `"hmgapi"`
+  range stops before 2.0 (`"^1.0.0"`, `"<2.0.0"`) installs and loads as on 1.x's newest; the
+  plan notes it. A range that leaves out newer 1.x releases too (`"~1.1.0"`) still doesn't.
+- **Mods' native recipes can find their own sites** (`hooks.native_sites`, next to
+  `hooks.native`). A site is a window of the library found by its md5, optionally with
+  wildcard bytes, inside an exported function or at a symbol plus an offset. It is used
+  only on a unique match. The engine resolves it into an ordinary recipe for the library
+  the unit has, keeps the result by the recipe's and the library's md5, and the usual
+  check of the bytes in memory runs before anything is written. A mod's recipe then keeps
+  working on a new build of the library, with no new release, as long as the code around
+  the patch is the same. Branches whose bytes depend on the build are `jump`, `bw` and `bl`.
+  A plain patch holding such an instruction is refused unless the recipe is pinned to its
+  build, and so is a site in ARM code (the checks read Thumb-2). A whole-library search
+  runs in the background, never holding up an install or a switch. The recipes stay the
+  mods': HMG-API ships the mechanism. `tools/sitefind.py`
+  (also in the mod SDK) turns a fixed recipe into a relocatable one and makes sites. Tested
+  off the car only, on stock CarPlay libraries and NEMESIS's `libautoreceiver_infobank.so`
+  build: the Wireless CarPlay/AA and EGMP Android Auto EV recipes come out the same, and the
+  matcher never matched once in a wrong place under fuzzing.
+- **HMG-API isn't installed alongside NEMESIS.** On a unit with NEMESIS (its binary, its app
+  or its LivePatch script at `app_process`), a new install stops before anything changes, on
+  every route, and the USB stick's toast says why. A unit that already has HMG-API on it (from
+  an older release, or left by an older uninstall under NEMESIS 1.17) is still updated and
+  repaired, so the #397 rescue keeps working. The head unit's factory `nemesis` service slot
+  isn't NEMESIS.
+- **A Car Report is enough to mark a car's map verified.** Its `verify_map` now carries the
+  map's stock-file md5s and the product, as `map-check.json` does, and
+  `tools/mark-verified.py` takes the report itself. A report from before this carries no record
+  of which map files its check ran against, so it isn't accepted: the car runs the map check
+  again and sends a new report (the product alone may still come from the report's `unit`).
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
 - **New hook point `dipo.service.reset_usb`** (with its class, `dipo.service`): DipoService's
@@ -123,6 +161,15 @@
   from the stock files of the official 260903 update. An owner's 2022 EV6 on 260903 has the same
   files (18 of 18) and its own mapper found the same 393 points, identical. Before it, that car
   had no map, so hooks stayed off and the HMG-API tile didn't appear.
+- **Optional requirements.** A `"requires"` entry in object form can say
+  `"optional": true` (and `"adds"`: what it brings): the mod loads after that one when
+  it's there, may use its API, and runs without it otherwise, never turned off for it.
+  `engine plan` says what a mod runs without, and the HMG-API app lists the mods it
+  works with on its page, with what each adds and whether it's on. HMG-API before 2.0
+  reads such an entry as a plain requirement.
+- **`ModContext.modOn(id)`**: whether another mod is installed, turned on and loaded in
+  this process, following the owner's switches, so hook code no longer reads
+  `/data/hmgapi/public/state.json` itself.
 - **EV readings for routing and charging** (#45):
   - `hv.energy`, the usable energy left (Wh), and `hv.capacity_nominal`;
   - `range` as the cluster shows it (km);
@@ -194,6 +241,58 @@ were confirmed working.
 
 **Bundled mods:** Wireless CarPlay + Android Auto 2.2.0 (2.2.0-rc.9's code), ADB 1.0.1
 (1.0.1-rc.1's code), NEMESIS in the app menu.
+- **The boot guard now catches late crashes and hangs, and fails closed.** Its watcher used
+  to reset both counts once the zygote had been up 120 s, so a mod crashing Android later
+  (a phone connecting, CarPlay starting) restarted it again and again with hooks on every
+  time, and a hang (a mod's `zygoteInit`, a home screen that crash-loops) was never counted.
+  Now a start counts as good only once Android booted: a `system_server` and a launcher
+  (`com.android.launcher3`) forked by that zygote, the launcher up 30 s, and
+  `sys.boot_completed` 1 (or, on a car whose home app is another one, no launcher child at
+  all with `system_server` up 5 minutes and the boot completed). Only then does `hook/starts`
+  go back to 0; `hook/boot` (every start
+  in one kernel boot) goes back to 0 only once that start has stayed up an hour after booting
+  (QuickBoot keeps one kernel boot for weeks, and crashes days apart mustn't add up; a crash
+  loop never stays up that long). A zygote with no `system_server` after
+  120 s (a normal one forks it within 3 s) is stopped, so that restart counts. When a limit
+  is reached the wrapper writes `hook/tripped`, and hooks stay off through restarts until the
+  owner resets the guard. The counters fail closed: a read or write error, or a count that
+  isn't a number, means no hooks for that start (it used to mean hooks on, start 1), and each
+  count is written to a `.tmp` file, fsynced and renamed over the old one.
+- **The app says why its hooks are off.** "Hooks not running" becomes "Hooks off: boot
+  guard" when the guard tripped; tapping it says which limit was reached and offers **Reset
+  and restart** (before, only a reinstall or adb reset it). New engine command
+  `boot-guard [reset]`, also in the problem log. The Settings text, Troubleshooting page and
+  problem log now give the real limits (three restarts in one boot, at any time, or six
+  starts in a row that don't reach the home screen), not "three failed starts in a row".
+  Tested off-car only.
+- **The boot hook keeps the boot scripts' other lines as they are.** Putting HMG-API's block
+  into NEMESIS's `install-recovery.sh` and the stock `qb_runtime.sh` (every install, and
+  `hook-check.sh` at boot) wrote each line again with `echo`, which expands backslashes in the
+  unit's mksh as in dash: `\\` became `\`, and a `\c` ended the output there, so a line like
+  `V="x\cY"; echo ok` lost its closing quote and joined the next one, and the script stopped
+  running. Lines are now written with mksh's `print -r` (in a shell without it, as the
+  off-car tests' dash, with `echo` and every backslash doubled), checked on a test line when
+  the script starts, and the new file is checked before it goes in: without the block it must
+  be the file as it was, or the file is left alone. Tested off-car only (dash and macOS `sh`;
+  CI also runs the checks in mksh), not yet on a car.
+- **An update checks the stock copy by md5.** A new install checks `app_process` against
+  `stock.txt`, but an update only checked that `app_process.hmgapi-stock` started like a
+  binary, so a copy cut short, zero-filled or otherwise damaged passed, and the next start had
+  no zygote. The catalogue's `engine update hmgapi` runs the same installer. Now a stock copy
+  that isn't a known build comes back from the stock backup when that is one, and with no
+  stock backup the update is refused with nothing changed, as a new install is
+  (`HMGAPI_FORCE=1` stays for maintainers). Tested off-car only.
+- **The zygote wrapper falls back to the stock backup.** When the stock copy won't run (lost
+  or damaged on `/system`), the wrapper runs the install's backup of the stock binary,
+  `/data/hmgapi/stock/system/bin/app_process` (made executable first, and only if it starts
+  like an ELF binary), so Android still starts and an install or uninstall can put `/system`
+  right. Where SELinux refuses an exec from `/data` (an Enforcing unit) it exits as before.
+  Not yet tested on a car.
+- **Hooks stay off on a Dalvik other than the EV6's.** The hook runtime's struct offsets come
+  from the EV6's libdvm. Before the first hook it now reads them back from Bridge's own
+  methods (class, name, shorty, flags, argument count, native function), the primitive types
+  and an array's length; on a mismatch it logs which one and leaves hooks off, so the unit runs
+  stock instead of crashing each app as it starts. Not yet tested on a car.
 
 ## 1.1.0-rc.10 (2026-11-25)
 
@@ -776,6 +875,7 @@ NEMESIS in the app menu.
   build, the stock-file md5s give `mismatch`, never another build's names.
   `SystemCheck` knows the new model codes. None of the four builds has the Wi-Fi hotspot
   feature file, so the wireless mods can't use the hotspot there yet.
+
 ### Fixes
 
 - **The USB install puts the HMG-API app in right away** (#187). With Android up, the
@@ -811,6 +911,32 @@ NEMESIS in the app menu.
   outside the version range it asked for ran; the HMG-API app showed it as on. It now
   isn't loaded, and the app shows why. This also keeps such a mod from winning a
   conflict it then can't use.
+
+
+### For mod authors
+
+- **EV readings for routing and charging** (#45):
+  - `hv.energy`, the usable energy left (Wh), and `hv.capacity_nominal`;
+  - `range` as the cluster shows it (km);
+  - the AC and DC charge limits (`charge.target_ac`, `charge.target_dc`) and the car's DC charge time estimate (`charge.minutes_dc`);
+  - live power drawn by climate control, the electronics and the battery's compressor (`aux.*`, W);
+  - `drive_mode`, pushed by body control and never asked for (asking can show the drive mode pop-up).
+  Nine new framework hook points, mapped on the US Ioniq 5 260507. On other cars they're listed missing until mapped, and their readings answer `-`. Range and `hv.battery_temp_min` now share one cluster battery info request every 2 s at most. (docs/mod-reference.md, "Vehicle readings")
+- **Mod SDK and mod workflow:** `build-mod.sh` now runs a mod's own build step, an
+  executable `build.sh` in its folder, after building `hooks.jar` and the app: what it
+  writes in the build folder (a service's jar, a native binary) goes into the package, and
+  the mod's tests see it too. `mkmodpkg.sh` packages that build (from `HMGAPI_MOD_BUILD`,
+  or building it itself) instead of running `build.sh` again. A mod's folder needn't be
+  named by its id any more: `build-mod.sh` and the reusable mod workflow take the id from
+  `mod.json` (the workflow refuses two folders with one id, and an id the engine would
+  refuse). Mods without a `build.sh` package as before.
+  **For an existing `build.sh`:** it used to get the package's folder (a copy of the whole
+  mod folder); now it gets the build folder, with only the mod's `*.json`, `hooks.jar` and
+  APK in it. One that only adds files (hmgapi-adbd) works as it is, but now needs its tools
+  (hmgapi-adbd: the NDK) for `build-mod.sh` too. One that changed the folder's files in
+  place (a script, an asset) must now write its changed copy to the same path in the build
+  folder, where it replaces the folder's file in the package. (docs/mod-reference.md,
+  "Building a mod outside this repo")
 
 ## 1.1.0-rc.2 (2026-11-15)
 
