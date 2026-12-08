@@ -417,6 +417,8 @@ final class ModRuntime {
     /** HMG-API's own vehicle service (hmgapi.vehicle.Hub), run by hmgapid while a mod reads the car */
     static final String VEHICLE_SERVICE = "hmgapi vehicle root android yes jar /system/framework/hmgapi-hook.jar hmgapi.vehicle.Hub";
     /** HMG-API's log keeper (hmgapi.engine.LogKeeper): always on, logs/hmgapi/log.log for the app's Logs and the Car Report */
+    /** HMG-API's audio effects guard (hmgapi.engine.AudioEffects), while an enabled mod has audio effects on */
+    static final String AUDIO_GUARD = "hmgapi audioguard root android yes jar /system/framework/hmgapi-hook.jar hmgapi.engine.AudioEffects";
     static final String LOG_SERVICE = "hmgapi log root boot yes jar /system/framework/hmgapi-hook.jar hmgapi.engine.LogKeeper";
 
     static String str(Object o) {
@@ -455,6 +457,10 @@ final class ModRuntime {
         if (veh.length() > 0 || cmd.length() > 0 || evs.length() > 0 || watch || HomeWifi.on(e)
                 || new File(e.stateDir, Vehicle.LINES_STOCK).isFile()) svcs.append(VEHICLE_SERVICE).append('\n');
         svcs.append(LOG_SERVICE).append('\n');
+        // the audio effects guard, while an enabled mod's effects are on (AudioEffects)
+        List<String> fx = AudioEffects.withEffects(e.data);
+        fx.removeAll(AudioEffects.off(e).keySet());
+        if (!fx.isEmpty()) svcs.append(AUDIO_GUARD).append('\n');
         e.stateDir.mkdirs();
         Map<String, Map<String, Object>> netJson = json;
         Set<String> netOn = on;

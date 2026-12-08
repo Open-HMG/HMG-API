@@ -30,6 +30,7 @@ final class HookCheck {
     @SuppressWarnings("unchecked")
     static List<String> notes(Engine e, SystemCheck.Facts facts, File dir, String id, Map<String, Object> mod) {
         List<String> out = new ArrayList<String>();
+        audioEffects(dir, id, out);   // patches.json, hooks or not
         Object hooks = mod.get("hooks");
         if (!(hooks instanceof Map)) return out;
         Map<String, Object> h = (Map<String, Object>) hooks;
@@ -90,6 +91,28 @@ final class HookCheck {
         if (why != null && !refused && seen.add(why)) out.add(WARN + id + " won't load here: " + why);
         List<String> without = plan.without.get(id);
         if (without != null) for (String w : without) out.add(NOTE + id + " runs without " + w);
+    }
+
+    /** patches.json "effects": the mod's own code runs inside Android's audio server, said up front */
+    @SuppressWarnings("unchecked")
+    static void audioEffects(File dir, String id, List<String> out) {
+        try {
+            File pj = new File(dir, "patches.json");
+            if (!pj.isFile()) return;
+            Object ch = Json.object(Engine.read(pj)).get("changes");
+            if (!(ch instanceof List)) return;
+            for (Object o : (List<Object>) ch) {
+                if (o instanceof Map && "effects".equals(((Map<String, Object>) o).get("type"))) {
+                    out.add(WARN + id + " adds its own audio effects: its code runs inside Android's audio server (Android Auto, Bluetooth"
+                            + " audio and apps' sound; not CarPlay's), from the head unit's next start. Reverse keeps its stock volume drop and"
+                            + " beeps (the amplifier makes those). If the audio server crashes twice in one start, HMG-API turns the effects"
+                            + " off and puts the stock list back. Install mods like this only from authors you trust");
+                    return;
+                }
+            }
+        } catch (Exception x) {
+            // unreadable: Packages and apply say so
+        }
     }
 
     /**

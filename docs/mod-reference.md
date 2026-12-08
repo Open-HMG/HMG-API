@@ -40,6 +40,7 @@ setting). It never edits your code.
 | firewall rules, routes, network settings | `"network"` (see Network): HMG-API keeps them in place, the stock firewall can't take them away |
 | your app closed while driving | `"not_while_driving": ["<your app's package>"]`: the car's own driving restriction and popup |
 | feature flags, the Wi-Fi client, codecs, keyboard lists | see Files and settings that several mods share |
+| your own audio effect (an EQ, say) on Android's sound | patches.json `"effects"` (see Audio effects): runs inside Android's audio server, so the install screen warns the owner |
 | another mod, or never to run next to one | `"requires"`, `"conflicts"` (see Other mods) |
 
 Scripts run in the head unit's own shell: **mksh with Android 4.4's toolbox**. There's
@@ -247,6 +248,60 @@ Each value is read through the car's own interface, by method name from the car'
 hook map, and kept for a short time (100 ms for steering and pedals, up to 60 s
 for battery health), so many mods asking cost the car one read. Per-car identity (VIN, serials) is never a
 reading.
+
+## Audio effects
+
+A mod can put its own audio effect (an EQ, a loudness filter) into Android's effects list,
+`/system/etc/audio_effects.conf`. HMG-API makes the change and takes it back; the effect
+itself is the mod's own code (a native library, `effect_handle_t` as Android 4.4 defines it).
+
+    {"changes": [
+      {"type": "add", "path": "/system/lib/soundfx/libmyeq.so", "src": "lib/libmyeq.so",
+       "mode": "644", "stock": "absent"},
+      {"type": "effects", "path": "/system/etc/audio_effects.conf", "stock": "any",
+       "libraries": {"myeq": "/system/lib/soundfx/libmyeq.so"},
+       "effects": {"myeq_eq": {"library": "myeq", "uuid": "<your effect's implementation uuid>"}}}]}
+
+- The library file is an ordinary `add` change in `/system/lib/soundfx` (stock check, put
+  back exactly on removal). `"effects"` takes libraries there only.
+- HMG-API writes the entries last inside the file's `libraries {}` and `effects {}` blocks,
+  together with other mods' (the same name from two mods only if both say the same). A mod
+  adds its own entries and never replaces or removes a stock one: a name or uuid the stock
+  list has is refused. Removing the mod puts the stock file back byte for byte.
+- Android's audio server reads the list when it starts: a change takes effect at the head
+  unit's next start. HMG-API never restarts the audio server. If your mod offers that
+  (to apply at once), do it only parked, never in reverse, and only when the owner asks.
+- Your app attaches the effect as Android allows (`android.media.audiofx.AudioEffect`, on
+  the output mix or a player's session) and sets its parameters.
+
+**What an effect reaches.** Android Auto's music, Bluetooth audio and apps' sound: what
+Android mixes. Not CarPlay: the CarPlay app's own library writes CarPlay's music straight to
+the sound hardware (tinyalsa), past Android's mixer. To process CarPlay audio, a mod works in
+the CarPlay app instead: a native patch on `libCarPlayAudio.so` (`hooks.native` or
+`hooks.native_sites`; overlapping regions with another mod's patch are a conflict), or its own
+library loaded through the `framework.Runtime.loadLibrary` hook point. Navigation prompts,
+calls and Siri take other paths too.
+
+**Reverse stays stock.** In reverse the car lowers the volume and plays its parking beeps
+through the amplifier (the car's audio service sends both to the MICOM), after any Android
+effect, and the reverse camera app plays nothing through Android. So an effect can't take
+them away. An effect that boosts the level still makes the lowered music louder than stock,
+so keep boosts modest, or go flat in reverse (the `gear.park` reading says when the car is
+out of P; a reverse reading isn't there yet).
+
+**The guard.** While an enabled mod has effects on, HMG-API runs its audio effects guard
+(service `hmgapi audioguard`). A new audio server process with a crash dump of
+`/system/bin/mediaserver` is a crash; a restart someone asked for leaves no crash dump, and
+Android's whole framework restarting is told apart. Two crashes in one start turn every
+mod's effects off (`/data/hmgapi/state/audio-effects-off.json`, with the reason), put the
+stock list back and say so on screen; from the next start the audio is stock.
+`hmgapid engine audio-effects` shows which mods have effects and whether they're on;
+`hmgapid engine audio-effects on`, then Apply changes, turns them back on.
+
+**The owner is told.** Installing a mod with `"effects"` shows a warning on the install
+screen: its code runs inside Android's audio server.
+
+The effects list's entries come from your mod; nothing of the car maker's goes in it.
 
 ## Buttons
 
@@ -661,6 +716,7 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   "type": "video/x-vnd.on2.vp9", "kind": "decoder"}]}`. Added codecs go last
   (lowest priority); comments are never touched; one mod adding what another
   removes is a conflict, with the reason.
+- **Audio effects** (patches.json): see Audio effects below.
 - **File modes** (patches.json): a change's `"mode"` (`"644"`, `"755"`; no setuid,
   setgid or sticky bits) is the mode the file is written with. Without one, a file
   keeps the mode, owner and SELinux label it had before HMG-API first wrote it; a

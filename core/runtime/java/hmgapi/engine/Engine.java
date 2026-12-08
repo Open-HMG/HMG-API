@@ -87,6 +87,7 @@ public final class Engine {
         "publish-state",
         "apps",
         "sites",
+        "audio-effects [on]",
     };
 
     static String usage() {
@@ -420,6 +421,7 @@ public final class Engine {
         if ("verify-map".equals(cmd)) return MapCheck.run(this);
         if ("install-check".equals(cmd)) return MapCheck.afterInstall(this, args.length > 1 && "--usb".equals(args[1]));
         if ("map-car".equals(cmd)) return MapProbe.run(this, args);
+        if ("audio-effects".equals(cmd)) return AudioEffects.command(this, args);
         if ("report".equals(cmd)) return Report.run(this, args.length > 1 && "--usb".equals(args[1]));
         if ("problem".equals(cmd)) return ProblemLog.run(this, args);
         if ("boot-guard".equals(cmd)) return BootGuard.run(this, args);
@@ -1349,7 +1351,7 @@ public final class Engine {
     Map<String, String> rebaseAccept = new TreeMap<String, String>();
 
     /** change types that edit whatever file is there (merged, keeping every other line) */
-    static final Set<String> MERGES = new LinkedHashSet<String>(java.util.Arrays.asList("lines", "props", "codecs"));
+    static final Set<String> MERGES = new LinkedHashSet<String>(java.util.Arrays.asList("lines", "props", "codecs", "effects"));
 
     /**
      * A file HMG-API changed was changed since by something else (a NEMESIS package
@@ -1665,6 +1667,8 @@ public final class Engine {
         Map<String, String[]> props = new LinkedHashMap<String, String[]>();   // key -> {value or null, mod}
         Map<String, String[]> lines = new LinkedHashMap<String, String[]>();   // line -> {op, mod}
         Map<String, Object[]> codecs = new LinkedHashMap<String, Object[]>();   // codec name -> {{kind, mime} or null (remove), mod}
+        Map<String, String[]> effects = new LinkedHashMap<String, String[]>();   // "library <name>" / "effect <name>" -> {value, mod}
+        Map<String, String> effectsOff = AudioEffects.off(this);
         for (Ch ch : t.changes) {
             String type = ch.type;
             if ("add".equals(type)) {
@@ -1689,6 +1693,17 @@ public final class Engine {
                         }
                         mergeCodec(codecs, t.path, name, new String[] { kind, mime }, ch.mod.id);
                     }
+                }
+            } else if ("effects".equals(type)) {
+                if (effectsOff.containsKey(ch.mod.id)) {
+                    out.add("note     " + t.path + ": " + ch.mod.id + "'s audio effects are off (" + effectsOff.get(ch.mod.id)
+                            + "); `hmgapid engine audio-effects on` turns them back on");
+                    continue;
+                }
+                String bad = AudioEffects.declare(effects, t.path, ch.c, ch.mod.id, problems);
+                if (bad != null) {
+                    problems.add(t.path + ": " + ch.mod.id + ": " + bad);
+                    return;
                 }
             } else if ("lines".equals(type)) {
                 for (String op : new String[] { "comment", "uncomment", "add", "remove" }) {
@@ -1787,6 +1802,18 @@ public final class Engine {
                 return;
             }
             write(work, editCodecs(read(work), codecs));
+        }
+        if (!effects.isEmpty()) {
+            if (!work.isFile()) {
+                problems.add(t.path + ": audio effects need the file");
+                return;
+            }
+            String[] r = AudioEffects.edit(read(work), effects);
+            if (r[1] != null) {
+                problems.add(t.path + ": " + r[1]);
+                return;
+            }
+            write(work, r[0]);
         }
         if (!work.isFile()) {
             t.exists = false;

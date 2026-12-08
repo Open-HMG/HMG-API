@@ -15,6 +15,8 @@ The Dalvik hook mechanism (`core/loader`) follows what Xposed (rovo89, Apache-2.
 
 The car volume readings (`volume`, `volume.stream`, `volume.muted`) read the car's audio service the way [EQ Engine](https://github.com/alexkozler/Gen5W-EQ-Engine) by alexkozler found for its Loudness: `getVolume(stream, 0)` is the volume the car shows, and the stream numbers its car logs explained. HMG-API checked this against the stock framework; no EQ Engine code is included.
 
+Mods' audio effects (patches.json `"effects"`, `AudioEffects`) answer what EQ Engine needs from HMG-API. Two parts follow EQ Engine: the guard that turns effects off when Android's audio server keeps crashing with them is the idea of its crash watch (HMG-API's own code and thresholds), and that CarPlay's music skips Android's mixer comes from its documentation (checked on the stock CarPlay library).
+
 ## HMG Leafia Plus
 
 `tools/lpatch`, `tools/mkrecipe.py` and `tools/mkdelta.py` come from HMG Leafia Plus 1.x (same author and licence).
