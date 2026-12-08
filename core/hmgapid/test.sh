@@ -116,7 +116,7 @@ check "unknown op" "2" "$(code root frobnicate)"
 check "engine runs app_process" "app_process /system/bin hmgapi.engine.Engine apply --trial CLASSPATH=/system/framework/hmgapi-hook.jar ROOT=/system KEEP=yes PRELOAD=none" "$(run root engine apply --trial)"
 check "engine refuses other subcommands" "2" "$(code root engine rm -rf)"
 check "... and says which it takes (ENGINE_OPS, the same text as before it was a table)" \
-  "usage: engine plan | apply [--trial] [--force] | keep | restore | status | recover | install <zip> | remove <id> | nemesis-sync | map | map-car [--local | --write | --forget] | verify-map | report [--usb] | problem record [--no-log] [--crash-dumps] [--crash-reports] [--kernel] [--usb] [--seconds N] | problem stop | sites" \
+  "usage: engine plan | apply [--trial] [--force] | keep | restore | status | recover | install <zip> | remove <id> | nemesis-sync | map | map-car [--local | --write | --forget] | verify-map | report [--usb] | problem record [--no-log] [--crash-dumps] [--crash-reports] [--kernel] [--usb] [--seconds N] | problem stop | boot-guard [reset] | sites" \
   "$(run root engine rm -rf 2>&1)"
 check "engine: a command listed but not in the usage (probe) runs" "0" "$(code root engine probe)"
 check "engine: a command with its arguments (map-car --local) runs" "0" "$(code root engine map-car --local)"
@@ -301,6 +301,9 @@ check "allow: only known switches" 2 "$(code root allow everything on)"
 check "allow: block_ambient_light off by default" off "$(run root allow block_ambient_light)"
 check "allow: block_ambient_light on" on "$(run root allow block_ambient_light on)"
 run root allow block_ambient_light off >/dev/null
+check "allow: no_base_state off by default (base state on)" off "$(run root allow no_base_state)"
+check "allow: the owner turns the base state off" yes "$(run root allow no_base_state on >/dev/null; [ -f "$T/root/root/settings/allow/no_base_state" ] && echo yes || echo no)"
+check "allow: and back on" no "$(run root allow no_base_state off >/dev/null; [ -f "$T/root/root/settings/allow/no_base_state" ] && echo yes || echo no)"
 check "allow: off again" no "$(run root allow startup_notice off >/dev/null; [ -f "$T/root/root/settings/allow/startup_notice" ] && echo yes || echo no)"
 check "park-rule: door by default" door "$(run root park-rule)"
 check "park-rule: closed" closed "$(run root park-rule closed)"
