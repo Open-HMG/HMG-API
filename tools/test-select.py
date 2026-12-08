@@ -37,6 +37,7 @@ ENGINE = [
     'install/nemesis/mod-test.sh',
     'install/nemesis/sync-test.sh',
     'tools/catalog-test.sh',
+    'tools/mod-compat-test.sh',
     'tools/version-test.sh',
     'tools/check-scripts.sh',
 ]
