@@ -13,7 +13,7 @@
 umask 077
 if [ "$HMGAPI_NEMESIS_SYNC" = 1 ]; then echo "HMG-API's NEMESIS sync: list only, nothing uninstalled"; exit 0; fi
 STAGE=${ROOT:-}/data/local/tmp/nemesis/stage/hmgapi
-caller=$(cat /proc/$PPID/cmdline 2>/dev/null)
+{ caller=$(cat /proc/$PPID/cmdline); } 2>/dev/null   # cmdline is NUL-separated: bash warns that it drops them (dash and mksh say nothing)
 case $caller in
     *uninstall*) ;;
     *)
