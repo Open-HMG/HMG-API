@@ -17,50 +17,50 @@ Every point and map lives here, in HMG-API, including the ones only a mod in its
 uses (the wireless mod's, for one): a mod gets new points through an HMG-API release and its
 mod SDK ([mod-repos.md](mod-repos.md), section 4).
 
-408 hook points. **Cars** (`maps/`):
+414 hook points. **Cars** (`maps/`):
 
 | Car | Map | Points |
 |---|---|---|
-| Genesis G70 CAN 260903 | mapped on cars by HMG-API's own mapper | 385 of 408 |
-| Genesis G70 KOR 260902 | mapped on cars by HMG-API's own mapper | 345 of 408 |
-| Genesis G70 USA 260507 | mapped on cars by HMG-API's own mapper | 355 of 408 |
-| Hyundai Ioniq 6 CAN 260206 | checked on a car | 395 of 408 |
-| Hyundai Ioniq 6 KOR 260902 | mapped on cars by HMG-API's own mapper | 337 of 408 |
-| Hyundai Ioniq 6 SGP 260907 | mapped on cars by HMG-API's own mapper | 316 of 408 |
-| Hyundai Ioniq 6 USA 260507 | mapped from stock files | 355 of 408 |
-| Hyundai Ioniq 6 USA 260903 | checked on a car | 395 of 408 |
-| Hyundai Elantra N USA 260903 | mapped on cars by HMG-API's own mapper | 355 of 408 |
-| Hyundai Avante KOR 260902 | mapped on cars by HMG-API's own mapper | 355 of 408 |
-| Hyundai Elantra USA 260507 | mapped on cars by HMG-API's own mapper | 395 of 408 |
-| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 CAN 260206 | mapped from stock files | 395 of 408 |
-| Hyundai Sonata, Sonata Hybrid, Santa Fe, Palisade KOR 260902 | mapped on cars by HMG-API's own mapper | 355 of 408 |
-| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260507 | mapped from stock files | 395 of 408 |
-| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260903 | mapped from stock files | 395 of 408 |
-| Hyundai Palisade USA 260507 | mapped from stock files | 355 of 408 |
-| Hyundai Palisade USA 260903 | mapped on cars by HMG-API's own mapper | 355 of 408 |
-| Hyundai Ioniq 5 CAN 260206 | mapped from stock files | 395 of 408 |
-| Hyundai Ioniq 5 KOR 260902 | mapped from stock files | 395 of 408 |
-| Hyundai Ioniq 5 USA 260507 | mapped from stock files | 408 of 408 |
-| Hyundai Ioniq 5 USA 260903 | mapped from stock files | 395 of 408 |
-| Hyundai Kona USA 260903 | mapped on cars by HMG-API's own mapper | 355 of 408 |
-| Hyundai Creta Electric IND 260430 | checked on a car | 395 of 408 |
-| Hyundai Creta Electric IND 260902 | mapped from stock files | 380 of 408 |
-| Hyundai Creta IND 260430 | mapped on cars by HMG-API's own mapper | 342 of 408 |
-| Kia K3 KOR 260902 | mapped on cars by HMG-API's own mapper | 327 of 408 |
-| Kia EV6 CAN 260206 | mapped from stock files | 395 of 408 |
-| Kia EV6 IND 260430 | mapped on cars by HMG-API's own mapper | 355 of 408 |
-| Kia EV6 KOR 260902 | mapped on cars by HMG-API's own mapper | 322 of 408 |
-| Kia EV6 USA 260507 | checked on a car | 395 of 408 |
-| Kia EV6 USA 260903 | mapped from stock files | 395 of 408 |
-| Kia Carnival USA 260507 | mapped from stock files | 395 of 408 |
-| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-21, Telluride 2020-21 CAN 260206 | mapped from stock files | 395 of 408 |
-| Kia K5, Sorento, Stinger, Seltos, Soul, Niro, Mohave, K7, Morning, Ray KOR 260902 | mapped from stock files | 395 of 408 |
-| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 USA 260507 | mapped from stock files | 395 of 408 |
-| Kia Sportage (and Hybrid, Plug-in Hybrid), Forte, Carnival 2022, Niro Hybrid and Plug-in Hybrid, Soul, Seltos 2024 USA 260507 | mapped from stock files | 395 of 408 |
-| Kia Telluride USA 260507 | mapped from stock files | 395 of 408 |
-| Kia Niro EV CAN 260206 | mapped on cars by HMG-API's own mapper | 355 of 408 |
-| Kia Niro, Sportage, Carnival, Telluride, Forte, Soul, Seltos 2024 CAN 260206 | mapped from stock files | 395 of 408 |
-| Kia Niro EV USA 260507 | mapped from stock files | 395 of 408 |
+| Genesis G70 CAN 260903 | mapped on cars by HMG-API's own mapper | 391 of 414 |
+| Genesis G70 KOR 260902 | mapped on cars by HMG-API's own mapper | 351 of 414 |
+| Genesis G70 USA 260507 | mapped on cars by HMG-API's own mapper | 361 of 414 |
+| Hyundai Ioniq 6 CAN 260206 | checked on a car | 401 of 414 |
+| Hyundai Ioniq 6 KOR 260902 | mapped on cars by HMG-API's own mapper | 343 of 414 |
+| Hyundai Ioniq 6 SGP 260907 | mapped on cars by HMG-API's own mapper | 322 of 414 |
+| Hyundai Ioniq 6 USA 260507 | mapped from stock files | 361 of 414 |
+| Hyundai Ioniq 6 USA 260903 | checked on a car | 401 of 414 |
+| Hyundai Elantra N USA 260903 | mapped on cars by HMG-API's own mapper | 361 of 414 |
+| Hyundai Avante KOR 260902 | mapped on cars by HMG-API's own mapper | 361 of 414 |
+| Hyundai Elantra USA 260507 | mapped on cars by HMG-API's own mapper | 401 of 414 |
+| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 CAN 260206 | mapped from stock files | 401 of 414 |
+| Hyundai Sonata, Sonata Hybrid, Santa Fe, Palisade KOR 260902 | mapped on cars by HMG-API's own mapper | 361 of 414 |
+| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260507 | mapped from stock files | 401 of 414 |
+| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260903 | mapped from stock files | 401 of 414 |
+| Hyundai Palisade USA 260507 | mapped from stock files | 361 of 414 |
+| Hyundai Palisade USA 260903 | mapped on cars by HMG-API's own mapper | 361 of 414 |
+| Hyundai Ioniq 5 CAN 260206 | mapped from stock files | 401 of 414 |
+| Hyundai Ioniq 5 KOR 260902 | mapped from stock files | 401 of 414 |
+| Hyundai Ioniq 5 USA 260507 | mapped from stock files | 414 of 414 |
+| Hyundai Ioniq 5 USA 260903 | mapped from stock files | 401 of 414 |
+| Hyundai Kona USA 260903 | mapped on cars by HMG-API's own mapper | 361 of 414 |
+| Hyundai Creta Electric IND 260430 | checked on a car | 401 of 414 |
+| Hyundai Creta Electric IND 260902 | mapped from stock files | 386 of 414 |
+| Hyundai Creta IND 260430 | mapped on cars by HMG-API's own mapper | 348 of 414 |
+| Kia K3 KOR 260902 | mapped on cars by HMG-API's own mapper | 333 of 414 |
+| Kia EV6 CAN 260206 | mapped from stock files | 401 of 414 |
+| Kia EV6 IND 260430 | mapped on cars by HMG-API's own mapper | 361 of 414 |
+| Kia EV6 KOR 260902 | mapped on cars by HMG-API's own mapper | 328 of 414 |
+| Kia EV6 USA 260507 | checked on a car | 401 of 414 |
+| Kia EV6 USA 260903 | mapped from stock files | 401 of 414 |
+| Kia Carnival USA 260507 | mapped from stock files | 401 of 414 |
+| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-21, Telluride 2020-21 CAN 260206 | mapped from stock files | 401 of 414 |
+| Kia K5, Sorento, Stinger, Seltos, Soul, Niro, Mohave, K7, Morning, Ray KOR 260902 | mapped from stock files | 401 of 414 |
+| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 USA 260507 | mapped from stock files | 401 of 414 |
+| Kia Sportage (and Hybrid, Plug-in Hybrid), Forte, Carnival 2022, Niro Hybrid and Plug-in Hybrid, Soul, Seltos 2024 USA 260507 | mapped from stock files | 401 of 414 |
+| Kia Telluride USA 260507 | mapped from stock files | 401 of 414 |
+| Kia Niro EV CAN 260206 | mapped on cars by HMG-API's own mapper | 361 of 414 |
+| Kia Niro, Sportage, Carnival, Telluride, Forte, Soul, Seltos 2024 CAN 260206 | mapped from stock files | 401 of 414 |
+| Kia Niro EV USA 260507 | mapped from stock files | 401 of 414 |
 
 In the tables, **Cars** is "all" when every car above has the point, otherwise the cars without it.
 
@@ -114,6 +114,11 @@ Android framework and the car's service interfaces (any process).
 | `framework.navigation_cluster.update_tbt_sub_info2_b` | method | `updateTBTSubInfo2(float, int, int, float, int, int, float, int, int)` → void | turn-by-turn to the cluster/HUD | all |
 | `framework.navigation_cluster.update_tbt_sub_info_2c` | method | `updateTBTSubInfo2C(int, int, int, int, int, int, int, int, int)` → void | turn-by-turn to the cluster/HUD | all |
 | `framework.navigation_cluster.update_remain_dis` | method | `updateRemainDis(int, int, int, int)` → void | turn-by-turn to the cluster/HUD | all |
+| `framework.navigation_cluster.update_tbt_trap_info` | method | `updateTBTTrapInfo(int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int)` → void | the navigation's warning frame (speed limit, cameras, the distance bar's level): turn-by-turn's bar | all |
+| `framework.navi_tbt_trap_info` | class | `com.hkmc.cluster.NavigationCluster$NaviTbtTrapInfo` | the warning frame as one Parcelable (updateTBTTrapInfoNew) | all |
+| `framework.navi_tbt_trap_info.from_parcel` | ctor | `new (android.os.Parcel)` |  | all |
+| `framework.navi_tbt_trap_info.bar_graph_level` | field | `barGraphLevel`: int | the distance bar's level, 0-100 | all |
+| `framework.navigation_cluster.update_tbt_trap_info_new` | method | `updateTBTTrapInfoNew(com.hkmc.cluster.NavigationCluster$NaviTbtTrapInfo)` → void | the navigation's warning frame, the Parcelable form: turn-by-turn's bar | all |
 | `framework.navigation_cluster.update_tp_crossroad_name` | method | `updateTPCrossroadName(com.hkmc.cluster.NavigationCluster$CrossroadName)` → void | turn-by-turn to the cluster/HUD | all |
 | `framework.navigation_cluster.update_tp_destination_name` | method | `updateTPFlexibleDestinationName(com.hkmc.cluster.NavigationCluster$DestinationName)` → void | turn-by-turn to the cluster/HUD | all |
 | `framework.navigation_cluster.update_tp_turn_list` | method | `updateTPTurnList(com.hkmc.cluster.NavigationCluster$TurnList[])` → void | turn-by-turn to the cluster/HUD | all |
@@ -141,6 +146,7 @@ Android framework and the car's service interfaces (any process).
 | `framework.usm_manager` | class | `com.hkmc.usm.USMManager` | the owner's settings (USM): units and the like | all |
 | `framework.usm_manager.new` | ctor | `new (android.content.Context)` |  | all |
 | `framework.usm_manager.distance_speed_unit` | method | `getDistanceSpeedUnit()` → int | the owner's distance unit: 0 km, 1 miles | all |
+| `framework.usm_manager.hud_ar_view` | method | `getHUD_ARView()` → int | the AR HUD's view setting: whether the car has an AR HUD (turn-by-turn's format) | all |
 | `framework.build_info` | class | `com.hkmc.BuildInfo` | Hyundai/Kia's build info | all |
 | `framework.build_info.region` | field | `static REGION`: int | the head unit's region code (1 US, 4 Canada; see Car.region) | all |
 | `framework.system_properties` | class | `android.os.SystemProperties` |  | all |

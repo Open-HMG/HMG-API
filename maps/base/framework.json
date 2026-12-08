@@ -842,6 +842,51 @@
     "ret": "void",
     "static": false
   },
+  "framework.navigation_cluster.update_tbt_trap_info": {
+    "method": "updateTBTTrapInfo",
+    "params": [
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "ret": "void",
+    "static": false
+  },
+  "framework.navigation_cluster.update_tbt_trap_info_new": {
+    "method": "updateTBTTrapInfoNew",
+    "params": [
+      "com.hkmc.cluster.NavigationCluster$NaviTbtTrapInfo"
+    ],
+    "ret": "void",
+    "static": false
+  },
+  "framework.navi_tbt_trap_info": {
+    "class": "com.hkmc.cluster.NavigationCluster$NaviTbtTrapInfo"
+  },
+  "framework.navi_tbt_trap_info.bar_graph_level": {
+    "field": "barGraphLevel",
+    "type": "int",
+    "static": false
+  },
+  "framework.navi_tbt_trap_info.from_parcel": {
+    "ctor": [
+      "android.os.Parcel"
+    ]
+  },
   "framework.navigation_cluster.update_tbt_info": {
     "method": "updateTBTInfo",
     "params": [
@@ -1215,6 +1260,12 @@
   },
   "framework.usm_manager.distance_speed_unit": {
     "method": "getDistanceSpeedUnit",
+    "params": [],
+    "ret": "int",
+    "static": false
+  },
+  "framework.usm_manager.hud_ar_view": {
+    "method": "getHUD_ARView",
     "params": [],
     "ret": "int",
     "static": false

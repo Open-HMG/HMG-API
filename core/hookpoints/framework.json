@@ -530,6 +530,76 @@
       "about": "turn-by-turn to the cluster/HUD"
     },
     {
+      "id": "framework.navigation_cluster.update_tbt_trap_info",
+      "kind": "method",
+      "of": "framework.navigation_cluster",
+      "find": {
+        "name": "updateTBTTrapInfo",
+        "params": [
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int"
+        ],
+        "ret": "void"
+      },
+      "about": "the navigation's warning frame (speed limit, cameras, the distance bar's level): turn-by-turn's bar"
+    },
+    {
+      "id": "framework.navi_tbt_trap_info",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.cluster.NavigationCluster$NaviTbtTrapInfo"
+      },
+      "about": "the warning frame as one Parcelable (updateTBTTrapInfoNew)"
+    },
+    {
+      "id": "framework.navi_tbt_trap_info.from_parcel",
+      "kind": "ctor",
+      "of": "framework.navi_tbt_trap_info",
+      "find": {
+        "params": [
+          "android.os.Parcel"
+        ]
+      }
+    },
+    {
+      "id": "framework.navi_tbt_trap_info.bar_graph_level",
+      "kind": "field",
+      "of": "framework.navi_tbt_trap_info",
+      "find": {
+        "name": "barGraphLevel",
+        "type": "int"
+      },
+      "about": "the distance bar's level, 0-100"
+    },
+    {
+      "id": "framework.navigation_cluster.update_tbt_trap_info_new",
+      "kind": "method",
+      "of": "framework.navigation_cluster",
+      "find": {
+        "name": "updateTBTTrapInfoNew",
+        "params": [
+          "com.hkmc.cluster.NavigationCluster$NaviTbtTrapInfo"
+        ],
+        "ret": "void"
+      },
+      "about": "the navigation's warning frame, the Parcelable form: turn-by-turn's bar"
+    },
+    {
       "id": "framework.navigation_cluster.update_tp_crossroad_name",
       "kind": "method",
       "of": "framework.navigation_cluster",
@@ -790,6 +860,17 @@
         "ret": "int"
       },
       "about": "the owner's distance unit: 0 km, 1 miles"
+    },
+    {
+      "id": "framework.usm_manager.hud_ar_view",
+      "kind": "method",
+      "of": "framework.usm_manager",
+      "find": {
+        "name": "getHUD_ARView",
+        "params": [],
+        "ret": "int"
+      },
+      "about": "the AR HUD's view setting: whether the car has an AR HUD (turn-by-turn's format)"
     },
     {
       "id": "framework.build_info",
