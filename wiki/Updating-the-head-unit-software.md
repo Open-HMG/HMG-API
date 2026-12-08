@@ -44,7 +44,9 @@ in one step.
 HMG-API blocks over-the-air updates by default while its hooks are on (app → Settings →
 Updates), so the update doesn't download at all. With its hooks off (no map for your
 software yet) it doesn't block them: the car's own switch decides, Settings → General →
-Install Infotainment System Updates Automatically.
+Install Infotainment System Updates Automatically. That switch may read off even if you never
+turned it off: HMG-API turns it off while its hooks are on and leaves it that way after they
+stop. Only uninstalling HMG-API puts your own setting back.
 
 ## Before you update
 
