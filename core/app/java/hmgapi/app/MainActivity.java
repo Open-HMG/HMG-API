@@ -305,8 +305,14 @@ public class MainActivity extends Activity {
                 final boolean tripped = out.contains("boot guard: tripped");
                 TextView p = pill;
                 if (tripped) {
+                    // in the place of the pill it replaces, ahead of the pills added after it
+                    int at = pills.indexOfChild(pill);
                     pills.removeView(pill);
                     p = Ui.pill(pills, "Hooks off: boot guard", Ui.ERROR);
+                    if (at >= 0) {
+                        pills.removeView(p);
+                        pills.addView(p, at);
+                    }
                 }
                 p.setOnClickListener(new View.OnClickListener() {
                     @Override
