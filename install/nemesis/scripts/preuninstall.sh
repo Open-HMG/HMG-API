@@ -22,7 +22,7 @@ case "$NEMESIS_JOB|$(cat /proc/$PPID/cmdline 2>/dev/null)" in
     wipe\|*|*\|nemesiswipe*|*\|*/nemesiswipe*|*\|nemesis-dwipe*|*\|*/nemesis-dwipe*) echo "NEMESIS wipe: HMG-API stays installed, only its NEMESIS listing goes"; exit 0 ;;
 esac
 STAGE=${ROOT:-}/data/local/tmp/nemesis/stage/hmgapi
-caller=$(cat /proc/$PPID/cmdline 2>/dev/null)
+{ caller=$(cat /proc/$PPID/cmdline); } 2>/dev/null   # cmdline is NUL-separated: bash warns that it drops them (dash and mksh say nothing)
 case $caller in
     *uninstall*) ;;
     *)
