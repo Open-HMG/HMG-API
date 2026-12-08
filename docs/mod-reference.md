@@ -121,6 +121,28 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
   off to use it instead. A mod turned on while apps run (`"live"`) doesn't load next to one
   it conflicts with that those apps loaded, even one turned off since; the next restart
   settles it by the order.
+- **Optional** (`requires` object form, `"optional": true`): a mod yours does more with,
+  but runs without:
+  `{"id": "wireless-carplay-aa", "version": ">=2.2", "optional": true, "adds": "battery preconditioning on the way to a charger"}`.
+  When it's there, on and in range, yours loads after it and may use its API as for a
+  plain `requires`. When it isn't (or it's out of range, or not loaded), yours loads
+  anyway; `engine plan` says `optional <id> runs without <other> (adds: …): <why>`, and
+  the HMG-API app lists it on your mod's page as "Works with <name> (on | off | not
+  installed): <adds>". It never turns your mod off or stops an apply. HMG-API
+  before 2.0 reads it as a plain `requires` (and turns your mod off without it): set your
+  `"hmgapi"` floor to the first 2.0 release if your mod must run without it.
+- **Is another mod on?** In hook code, `mod.modOn("<id>")` (`ModContext`): installed,
+  turned on and loaded in this process. It follows the owner's switches while apps run,
+  so ask when you need it rather than once. In `zygoteInit` only the mods loaded before
+  yours count (those you require, optional ones too): ask from `appLoaded` on for any
+  other. Use it with an optional requirement to do the extra part only when it's there.
+  Two limits. It follows the owner's switches only in apps that load mods' hooks; in other
+  processes it says whether the mod loaded there at start. And an optional mod loaded live
+  after yours (turned on while apps run) reads as on, but its API isn't visible to your code
+  until the next restart. Keep code that names an optional mod's API types in a class of its
+  own, reached only after `modOn` says true, and expect that API only from optional mods
+  loaded before yours: Dalvik checks a class's references when it loads it, so a class that
+  names types it can't find can fail as a whole.
 - These hold for every mod, with or without `patches.json`. A mod HMG-API's engine
   applies (`patches.json`, `feature_flags`, `probe`, `wifi`) that is missing a
   requirement or conflicts with another such mod also stops the apply until it's settled.
@@ -295,6 +317,80 @@ A car without a button ignores bindings to it. The key names are the car's own
 
 Settings apply through hooks when GPM starts, and every mod's asks are combined.
 
+## Native patches
+
+A mod patches a native library in an app's memory, never its file:
+
+```json
+"hooks": {
+  "native": {"libautoreceiver_infobank.so": ["recipes/ev-sensor-48ee793a.recipe"]},
+  "native_sites": {"libautoreceiver_infobank.so": ["recipes/ev-sensor.sites"]}
+}
+```
+
+and calls `mod.nativePatch(app, "libautoreceiver_infobank.so")` in `appLoaded`. The
+recipes are the mod's: HMG-API ships the mechanism, never a patch.
+
+- **`native`**: fixed recipes (`tools/mkrecipe.py`, `tools/mkmemrecipe.py`), one per build
+  of the library. The first whose stock bytes are in memory is applied.
+- **`native_sites`** (HMG-API 2.0 and later): relocatable recipes, tried after every fixed
+  one. Their offsets are found on the unit by what the code looks like. One recipe then
+  works on every build whose code around the patch is the same, without a new release of the
+  mod. Older HMG-API versions ignore the key, so keep a fixed recipe for them in `native`,
+  or set the mod's `"hmgapi"` floor.
+
+A relocatable recipe is a fixed one with sites (`hmgapi.engine.SiteFind`):
+
+```
+site v0 36 <md5> in AirPlayReceiverSessionStart   # a window found by its md5, in that function
+verify v0 36                                      # its md5s are taken from the library
+jump v0+0x10                                      # the beq.w there made a b.w, same target
+```
+
+- `site <name> <len> <md5> [mask <hex>] [in <function> | at sym:<function>+<off>]`: a
+  window of the library found where exactly one window has that md5. A `mask` bit 0 is a
+  wildcard byte (counted as 0). `in` searches only an exported function, `at` only that
+  place (a symbol plus an offset, still checked by its md5). It compares 16 bytes at least.
+- `verify <ref> <len>`, `patch <ref> <hex>`, `branch`, `rel32`, `segment`: as in a fixed
+  recipe, with `<ref>` a `<site>+<off>` or `sym:<function>+<off>`.
+- `jump <ref>` (a conditional `b<c>.w` made a `b.w`, same target), `bw <ref> <target>` and
+  `bl <ref> <target>`: branches whose bytes are computed for each build.
+- `built-for <md5>`: a plain offset is allowed only on that build.
+
+Nothing is written unless all of this holds:
+- every site matches exactly once;
+- a plain patch writes no wildcard byte;
+- a plain patch has no instruction whose target leaves its site (a branch, a literal load:
+  those are `jump`/`bw`/`bl`, or the recipe is pinned with `built-for`);
+- no site is in an exported function whose symbol says ARM code: the checks read Thumb-2,
+  as these libraries are. Code no exported symbol covers is taken as Thumb, so a site
+  outside every function must be in Thumb code;
+- the bytes the resolver saw are the bytes in memory (`MemRecipe`'s verify, as for every recipe).
+
+The engine finds the sites when a mod is installed, applied or turned on, and at every
+start for a library that changed. It keeps the result by the recipe's and the library's md5
+in `/data/hmgapi/public/sites/`. Sites with `in` or `at` are found right away; a whole-library
+search runs in the background (`engine sites`), so an install or a switch never waits on it,
+and its result is used from the apps' next start. A slow search never runs in the app.
+When every site has `in` or `at`, an app that has no result yet finds the sites itself (it's
+quick). Otherwise the patch waits for the engine, at the next start.
+
+Making one: `tools/sitefind.py relocate <recipe> --lib <the stock library it was made from>`
+turns a fixed recipe into a relocatable one. It:
+- makes each site unique, inside its function where it can;
+- writes branches as `jump`/`bw`/`bl`;
+- names call targets by symbol or by a site of their own;
+- pins (`built-for`) whatever still depends on where it is.
+
+`tools/sitefind.py make <lib> <off> <len> --also <other builds>` makes a site with
+wildcards where builds differ. `java -cp <sdk>/lib/hmgapi-engine.jar:<sdk>/test/hmgapi-engine-test.jar
+hmgapi.engine.SiteFindTest --same <relocatable> <stock lib> <fixed recipe>` checks it comes
+out as the fixed recipe on its own build. `--fuzz <n> <lib>...` checks random sites in your
+libraries are found only where they are.
+
+Added code written into a library's free space (a code cave) uses PC-relative calls and
+can't move; put such code in a `segment` (`tools/mkmemrecipe.py`), with calls into the library
+as `rel32 … sym:<function>`.
 **Your own recipe for Android Auto's library.** HMG-API ships no native patch: they stay
 in the mods. A type above 21 and raw sends need changes to
 `libautoreceiver_infobank.so` that only your mod's recipes make: `hooks.native`, one per
@@ -672,9 +768,10 @@ HMG-API's maintainers can stop a version for both sources in `catalog/withdrawn.
 
 A mod in its own repository builds with the HMG-API mod SDK, `hmgapi-mod-sdk-<version>.zip`
 on each HMG-API release from 1.1.0, its betas and release candidates included (or `./build.sh sdk` here, into `out/dist`). Put the
-mod in a folder named by its id (`my-mod/mod.json`), with `README.md`, `LICENSE` and
+mod in its own folder (`my-mod/mod.json`), with `README.md`, `LICENSE` and
 `.github/` at the repository root: everything in the mod folder but `build.sh`,
-`test.sh`, `src`, `tools` and `native` goes into the package.
+`test.sh`, `src`, `tools` and `native` goes into the package. The folder is usually
+named by the mod's id, but needn't be: the id is always `mod.json`'s `"id"`.
 
 Pin the SDK in `hmgapi-sdk.json` at the root, and call HMG-API's mod workflow from
 `.github/workflows/ci.yml` (`jobs: mod: uses: Open-HMG/HMG-API/.github/workflows/mod.yml@<same pin>`):
@@ -685,10 +782,52 @@ Pin the SDK in `hmgapi-sdk.json` at the root, and call HMG-API's mod workflow fr
 | a release (from 1.1.0-beta.1) | `{"version": "1.1.0", "sha256": "<the zip's, from SHA256SUMS>"}` | `@v1.1.0` |
 
 The workflow checks the mod's `"hmgapi"` floor (at or below the SDK; every
-`hooks.points` entry in that release's points), builds it, runs its `test.sh` and
-`tools/*/test.sh`, checks its scripts, and packages it with a throwaway key. Your
+`hooks.points` entry in that release's points), builds it (into `out/build/<id>`), runs its
+`test.sh` and `tools/*/test.sh` (with that build in `HMGAPI_MOD_BUILD`), checks its scripts,
+and packages that build with a throwaway key. Your
 release workflow signs with your own key. A new hook point is a HMG-API pull request
 first (`docs/mod-repos.md`, section 4).
+
+`build-mod.sh` builds `hooks.jar` from `src/` and the app from `app/`. Anything else the
+package needs (a service's jar, a native binary, files made from others) comes from the
+mod's own build step: an executable `build.sh` in the mod folder (`chmod +x`, and
+`git update-index --chmod=+x`; one that isn't executable is skipped, with a warning).
+`build-mod.sh` runs it last, as `sh <mod>/build.sh <out dir>` (SDKs after 1.1.0-rc.2; older
+ones run it only in `mkmodpkg.sh`, on the package's folder):
+
+- `<out dir>` is an absolute path, and already holds the mod's `*.json`, `hooks.jar` and
+  the APK, nothing else from the folder. Whatever the script writes there goes into the
+  package, over the folder's own file at the same path: a `hooks.jar` built its own way,
+  a script edited at build time. It can't take one of the folder's files out.
+- It runs from the directory `build-mod.sh` was run in (the repository root in the
+  workflow), so it finds its own folder with `$(dirname "$0")`.
+- It gets `HMGAPI_SDK`, `HMGAPI_CP` (HMG-API's runtime, compile only), `HMGAPI_CLIENT`
+  (`hmgapi-client.jar`, for a service or app to bundle), `HMGAPI_MOD_CP`, `ANDROID_JAR`,
+  `D8` and `BT` (the build-tools folder).
+- Its sources stay out of the package: in `tools/` or outside the mod folder. Not in
+  `src/` if `build.sh` builds `hooks.jar` itself: `build-mod.sh` compiles `src/` alone
+  first, with nothing but HMG-API and `stubs/` on the class path.
+
+`mkmodpkg.sh` packages the mod folder with the build on top: from `HMGAPI_MOD_BUILD`
+(as the workflow does, so the package is what the tests saw), or it runs `build-mod.sh`
+itself.
+
+A `build.sh` written for older SDKs: their `mkmodpkg.sh` ran it on the package's folder, a
+copy of the whole mod folder (`scripts/` and all), and `build-mod.sh` didn't run it. Now it
+gets `build-mod.sh`'s out dir, which has no copy of the folder's other files. One that only
+adds files (hmgapi-adbd's `files/hmgapi-adbd`) works as it is. One that changed a file of
+the folder in place (a script, an asset) now finds nothing there to change: have it read
+the folder's file and write the changed one to the same path in `<out dir>` instead, for
+example `mkdir -p "$1/scripts" && sed 's/x/y/' "$(dirname "$0")/scripts/a.sh" > "$1/scripts/a.sh"`. For example, a service jar with `hmgapi-client.jar` inside, from `tools/relay/src`:
+
+```
+#!/bin/sh
+set -e
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+(cd "$W" && jar xf "$HMGAPI_CLIENT" hmgapi)
+javac --release 8 -cp "$ANDROID_JAR:$HMGAPI_CLIENT" -d "$W" $(find "$(dirname "$0")/tools/relay/src" -name '*.java')
+"$D8" --release --min-api 19 --lib "$ANDROID_JAR" --output "$1/relay.jar" $(find "$W" -name '*.class')
+```
 
 A mod whose `build.sh` compiles native code can ask for an Android NDK with
 `with: ndk: "<version>"`, as `sdkmanager` names it (hmgapi-adbd: `21.4.7075529`, r21e).
@@ -723,13 +862,14 @@ the folders to your `test.sh` in `HMGAPI_MOD_DEPS`, for `plan_test` (below).
 pushes the file and reads it on the unit: JSON written through a shell command line loses
 its quotes. Each takes `--dry-run`, which prints the adb commands and runs none.
 
-The same steps by hand, which is what `hmgapi-mod` runs:
+The same steps by hand, which is what `hmgapi-mod` runs (`my-mod` is the folder, `<id>` its
+`mod.json` id):
 
 ```
-$HMGAPI_SDK/bin/build-mod.sh my-mod out/build/my-mod
-HMGAPI_SDK=$HMGAPI_SDK HMGAPI_MOD_BUILD=out/build/my-mod sh my-mod/test.sh
+$HMGAPI_SDK/bin/build-mod.sh my-mod out/build/<id>
+HMGAPI_SDK=$HMGAPI_SDK HMGAPI_MOD_BUILD=$PWD/out/build/<id> sh my-mod/test.sh
 $HMGAPI_SDK/bin/check-scripts.sh my-mod
-$HMGAPI_SDK/bin/mkmodpkg.sh my-mod <your key>
+HMGAPI_MOD_BUILD=$PWD/out/build/<id> $HMGAPI_SDK/bin/mkmodpkg.sh my-mod <your key>
 ```
 
 A `test.sh` sources `$HMGAPI_SDK/test/lib.sh` for `check`, `has`, `eng` (the engine on

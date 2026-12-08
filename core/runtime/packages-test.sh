@@ -154,4 +154,10 @@ mk 1.2.0; sig handover $T/m $T/author.key $T/new.key.pub > /dev/null; sig sign $
 eng install $T/k6.zip --uuid $N; check "the new key's next release (expected: the catalogue's new key)" 0 $rc
 hasnt "... no move this time" "moves to author key" "$out"
 eng remove demo > /dev/null
+# optional "requires": a note, not an "install it first"
+mk 1.0.0; printf '{"id": "demo", "version": "1.0.0", "hmgapi": ">=1.0.0", "requires": [{"id": "wire", "version": ">=2", "optional": true, "adds": "preconditioning"}, "base"]}\n' > $T/m/mod.json
+sig sign $T/m $T/author.key > /dev/null; pkg $T/m $T/opt.zip
+eng install $T/opt.zip; check "a mod with an optional requirement installs" 0 $rc
+has "... an optional one missing: it runs without it" "demo works with wire >=2 (it adds: preconditioning), which isn't installed: it runs without it" "$out"
+has "... a plain one missing: install it first" "demo requires base, which isn't installed: install it before applying" "$out"
 exit $fail
