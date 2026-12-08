@@ -83,4 +83,26 @@ eng map; has "mapped + checked on this car: on" "map checked on this car" "$out"
 eng plan; check "engine applies mods then" 0 $rc
 printf '{"folder": "kia/test/usa/260507", "files": {"/system/app/Test.odex": "%s", "/system/framework/framework.odex": "%s"}, "ok": false}\n' "$S" "$F" > $R/data/hmgapi/state/map-check.json
 eng map; has "a failed check doesn't count" "hooks off" "$out"
+
+# the Car Report carries what tools/mark-verified.py needs, so a map is marked verified from the report alone
+printf '{"folder": "kia/test/usa/260507", "files": {"/system/app/Test.odex": "%s", "/system/framework/framework.odex": "%s"}, "ok": true, "points": 3, "failed": [], "date": "test", "product": "TEST.USA.0000.V015.012.260507"}\n' "$S" "$F" > $R/data/hmgapi/state/map-check.json
+rm -rf $R/data/hmgapi/public/reports
+eng report; check "report runs" 0 $rc
+REP=$(ls $R/data/hmgapi/public/reports/*.json)
+check "report: verify_map has the map's stock files and the product" "$S TEST.USA.0000.V015.012.260507" "$(python3 -I -c 'import json,sys; v=json.load(open(sys.argv[1]))["verify_map"]; print(v["files"]["/system/app/Test.odex"], v["product"])' "$REP")"
+cp -r $R/data/hmgapi/maps $T/mv
+set +e; mv_out=$(python3 -I tools/mark-verified.py "$REP" --by tester --maps $T/mv 2>&1); mv_rc=$?; set -e
+check "mark-verified takes the Car Report" 0 $mv_rc
+check "... and marks the map verified" verified "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["status"])' $T/mv/kia/test/usa/260507/car.json)"
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); [d["verify_map"].pop(k) for k in ("files","product")]; d["map_car"]={"files":d["verify_map"].get("files") or {"/system/app/Test.odex": sys.argv[2], "/system/framework/framework.odex": sys.argv[3]}}; json.dump(d,open(sys.argv[1],"w"))' "$REP" "$S" "$F"
+rm -r $T/mv; cp -r $R/data/hmgapi/maps $T/mv
+set +e; mv_out=$(python3 -I tools/mark-verified.py "$REP" --by tester --maps $T/mv 2>&1); mv_rc=$?; set -e
+check "... an older report (no files in verify_map): refused, map_car's files can't stand in for the check's" 1 $mv_rc
+has "... and says to check again" "run the map check again" "$mv_out"
+check "... the map stays unverified" no "$(python3 -I -c 'import json,sys; print("yes" if json.load(open(sys.argv[1])).get("status")=="verified" else "no")' $T/mv/kia/test/usa/260507/car.json)"
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); d["verify_map"]["files"]={"/system/app/Test.odex": sys.argv[2], "/system/framework/framework.odex": sys.argv[3]}; d["unit"]={"product":"TEST.USA.0000.V015.012.260507"}; json.dump(d,open(sys.argv[1],"w"))' "$REP" "$S" "$F"
+rm -r $T/mv; cp -r $R/data/hmgapi/maps $T/mv
+set +e; mv_out=$(python3 -I tools/mark-verified.py "$REP" --by tester --maps $T/mv 2>&1); mv_rc=$?; set -e
+check "... files in verify_map, product only in unit: taken from the report" 0 $mv_rc
+has "... and says so" "note: product from the report's unit" "$mv_out"
 exit $fail

@@ -106,7 +106,9 @@ final class Report {
         if (check.isFile()) {
             Map<String, Object> c = Json.object(Engine.read(check));
             Map<String, Object> cj = new LinkedHashMap<String, Object>();
-            for (String k : new String[] {"folder", "ok", "points", "failed", "date"}) cj.put(k, c.get(k));
+            // files (the map's stock-file md5s it was checked against) and product: model-level, and
+            // what tools/mark-verified.py needs to mark the map verified from this report alone
+            for (String k : new String[] {"folder", "ok", "points", "failed", "date", "files", "product"}) cj.put(k, c.get(k));
             r.put("verify_map", cj);
         }
 

@@ -68,6 +68,7 @@ and the install starts again from the new firmware's
 | Hyundai Ioniq 6 | Singapore | 260907 | from a Car Report, waiting for a check on a car |
 | Hyundai Creta | India | 260430 | from a Car Report, waiting for a check on a car |
 | Hyundai Creta Electric | India | 260430 | checked on a car |
+| Hyundai Creta Electric | India | 260902 | from stock files, checked on a car before the EV points; waiting for a new check (no ★ key choices yet) |
 
 ## Help and requests
 
