@@ -40,7 +40,8 @@ import java.util.TreeSet;
  * hmgapi.wifi.unpowered (not seen, but the driver, firmware and wifi.module feature are
  * there and the stock hotspot feature isn't: the unit never powers the chip, so it may
  * be there; Korean units and some US trims). A mod that asks HMG-API for the hotspot
- * ("wifi": {"hotspot": true}) turns it on, so for that mod hmgapi.wifi.unpowered meets
+ * ("wifi": {"hotspot": true}) turns it on, and so does HMG-API's base state (BaseState, #528)
+ * for every mod; then hmgapi.wifi.unpowered meets
  * hmgapi.wifi; once the chip has shown on SDIO, it's hmgapi.wifi for every mod.
  *
  * "system" may also be a list of such objects: any one of them is enough, for
@@ -330,6 +331,17 @@ public final class SystemCheck {
             return features.contains(Engine.HOTSPOT) && !hmgapiHotspot() && driverFiles();
         }
 
+        /**
+         * The engine sets this when HMG-API's base state powers Wi-Fi on this unit (BaseState):
+         * then hmgapi.wifi.unpowered meets hmgapi.wifi for every mod, not only one asking for the hotspot.
+         */
+        public boolean basePowersWifi;
+
+        /** HMG-API powers the chip: its base state does (the file it writes isn't enough: it may be on its way out) */
+        boolean hmgapiPowers() {
+            return basePowersWifi;
+        }
+
         /** the Broadcom driver and its firmware */
         boolean driverFiles() {
             return new File(root + "/system/wifi/bcmdhd.ko").isFile() && new File(root + "/system/wifi/fw_bcmdhd.bin").isFile();
@@ -500,13 +512,13 @@ public final class SystemCheck {
             boolean not = e.startsWith("!");
             String name = not ? e.substring(1).trim() : e;
             boolean unpowered = facts.features().contains("hmgapi.wifi.unpowered");
-            boolean has = facts.features().contains(name) || ("hmgapi.wifi".equals(name) && powersWifi && unpowered);
+            boolean has = facts.features().contains(name) || ("hmgapi.wifi".equals(name) && (powersWifi || facts.hmgapiPowers()) && unpowered);
             if (not && has) return "not for units with " + name;
             if (!not && !has) {
                 if (!"hmgapi.wifi".equals(name)) return "needs " + name;
                 return "needs " + name + (unpowered
                         ? " (no Wi-Fi chip seen yet: this car's hotspot feature is off, so the unit never powers it; a mod that"
-                                + " asks HMG-API for the hotspot, \"wifi\": {\"hotspot\": true}, turns it on)"
+                                + " asks HMG-API for the hotspot, \"wifi\": {\"hotspot\": true}, turns it on, and so does HMG-API's base state, which is off here)"
                         : " (no Wi-Fi chip or driver found on this unit)");
             }
         }

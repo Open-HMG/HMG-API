@@ -60,6 +60,37 @@ import java.util.TreeMap;
  * names the lpatch binary.
  */
 public final class Engine {
+    /** the engine's commands for its usage line, one per line: a new command is a line of its own */
+    static final String[] USAGE = {
+        "plan",
+        "apply [--trial]",
+        "keep",
+        "restore",
+        "status",
+        "recover",
+        "release-held",
+        "firmware-reset",
+        "install <zip|dir>",
+        "remove <id>",
+        "nemesis-sync",
+        "map",
+        "map-car [--local [--if-needed] | --write | --forget]",
+        "verify-map",
+        "report [--usb]",
+        "boot-guard [reset]",
+        "usb-scan",
+        "update-hmgapi <zip>",
+        "publish-state",
+        "apps",
+        "sites",
+    };
+
+    static String usage() {
+        StringBuilder b = new StringBuilder("usage: engine");
+        for (int i = 0; i < USAGE.length; i++) b.append(i == 0 ? " " : " | ").append(USAGE[i]);
+        return b.toString();
+    }
+
     public static final String HMGAPI_VERSION = "1.1.0";
     /**
      * The release a pre-release leads to (1.1.0 for 1.1.0-rc.1): what a mod's "hmgapi"
@@ -147,7 +178,7 @@ public final class Engine {
     static java.io.RandomAccessFile lockFile;   // held open (the lock goes with the process)
 
     boolean lock(String cmd) throws IOException, InterruptedException {
-        if ("status".equals(cmd) || "map".equals(cmd) || "problem".equals(cmd) || "1".equals(env(LOCKED_ENV, null))) return true;
+        if ("status".equals(cmd) || "map".equals(cmd) || "problem".equals(cmd) || "boot-guard".equals(cmd) || "1".equals(env(LOCKED_ENV, null))) return true;
         File f = new File(stateDir, "engine.lock");
         java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "rw");
         long wait = Long.parseLong(env("HMGAPI_LOCK_WAIT", "900")) * 1000000000L, start = System.nanoTime();
@@ -369,12 +400,14 @@ public final class Engine {
         onebin = env("HMGAPI_ONEBIN", null);
         if (onebin == null) onebin = getprop("ro.mobis.onebindir");
         facts = new SystemCheck.Facts(root, (Map<String, Object>) hmgapi.get("car"));
+        facts.basePowersWifi = BaseState.powersWifi(this);
 
         if ("status".equals(cmd)) return status();
         if ("verify-map".equals(cmd)) return MapCheck.run(this);
         if ("map-car".equals(cmd)) return MapProbe.run(this, args);
         if ("report".equals(cmd)) return Report.run(this, args.length > 1 && "--usb".equals(args[1]));
         if ("problem".equals(cmd)) return ProblemLog.run(this, args);
+        if ("boot-guard".equals(cmd)) return BootGuard.run(this, args);
         if ("usb-scan".equals(cmd)) return UsbUpdates.scan(this);
         if ("publish-state".equals(cmd)) return LiveState.publish(this);
         if ("sites".equals(cmd)) return SiteRecipes.run(this);
@@ -440,7 +473,7 @@ public final class Engine {
             if (!map.runnable) out.add("hooks are off on this car (" + map.reason + "): mods apply without their hooks");
         }
         if (!restoreAll && !"plan".equals(cmd) && !"apply".equals(cmd)) {
-            out.add("usage: engine plan | apply [--trial] | keep | restore | status | recover | release-held | firmware-reset | install <zip|dir> | remove <id> | nemesis-sync | map | map-car [--local [--if-needed] | --write | --forget] | verify-map | report [--usb] | usb-scan | update-hmgapi <zip> | publish-state | apps | sites");
+            out.add(usage());
             return 2;
         }
         Plan p = plan(restoreAll, force);
@@ -484,7 +517,7 @@ public final class Engine {
     List<Mod> mods() throws IOException {
         List<Mod> all = new ArrayList<Mod>();
         File[] dirs = new File(data, "mods").listFiles();
-        if (dirs == null) return all;
+        if (dirs == null) dirs = new File[0];   // no mods yet: the base state still applies
         java.util.Arrays.sort(dirs);
         for (File d : dirs) {
             File pj = new File(d, "patches.json"), mj = new File(d, "mod.json");
@@ -570,7 +603,9 @@ public final class Engine {
             m.set = best == null ? "" : String.valueOf(cars.get(best));
             all.add(m);
         }
-        Mod core = HomeWifi.coreMod(this);   // the owner's home Wi-Fi: the stock client feature, HMG-API's own
+        String baseWhy = BaseState.why(this);
+        if (baseWhy != null) out.add(baseWhy);
+        Mod core = BaseState.coreMod(this);   // HMG-API's own: the base state (#528) and home Wi-Fi's client
         if (core != null) {
             try {
                 features(core);

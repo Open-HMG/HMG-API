@@ -58,6 +58,7 @@ mod SDK ([mod-repos.md](mod-repos.md), section 4).
 | Hyundai Kona USA 260903 | mapped on cars by HMG-API's own mapper | 408 of 408 |
 | Hyundai Creta 2025, Exter, Verna IND 260430 | mapped from stock files | 408 of 408 |
 | Hyundai Creta Electric, Alcazar, Tucson, Verna, Exter, i20 (V102) IND 260430 | checked on a car | 408 of 408 |
+| Hyundai Creta Electric IND 260902 | mapped from stock files | 380 of 408 |
 | Hyundai Creta, Tucson, Venue, Verna, Exter, i20 (V010) IND 260430 | mapped on cars by HMG-API's own mapper | 408 of 408 |
 | Kia K3, K8, Carnival, Sportage, Niro, Mohave, Seltos, Ray, Bongo III EV KOR 260902 | mapped on cars by HMG-API's own mapper | 408 of 408 |
 | Kia EV6 CAN 260206 | mapped from stock files | 408 of 408 |
@@ -395,37 +396,37 @@ App `com.android.buttonsettings`.
 
 | Point | Kind | Looks for | About | Cars |
 |---|---|---|---|---|
-| `buttonsettings.Item` | class | `com.android.buttonsettings.customviews.CustomItem` | one ★ key choice: title, summary and icon resource ids, and the action it stores | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.Item.new` | ctor | `new (int, int, int, String)` |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.Item.getShortcut` | method | `getShortCut()` → String |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.Row` | class | `com.android.buttonsettings.util.IconTextItem` |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.Row.setCheck` | method | `setCheck(boolean)` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.Row.isCheck` | method | `isCheck()` → boolean |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.Adapter` | class | `com.android.buttonsettings.util.IconTextListAdapter` |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.Adapter.setBooleanList` | method | `setBooleanList(boolean[])` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.Adapter.setListItems` | method | `setListItems(java.util.List)` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
+| `buttonsettings.Item` | class | `com.android.buttonsettings.customviews.CustomItem` | one ★ key choice: title, summary and icon resource ids, and the action it stores | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Item.new` | ctor | `new (int, int, int, String)` |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Item.getShortcut` | method | `getShortCut()` → String |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Row` | class | `com.android.buttonsettings.util.IconTextItem` |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Row.setCheck` | method | `setCheck(boolean)` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Row.isCheck` | method | `isCheck()` → boolean |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Adapter` | class | `com.android.buttonsettings.util.IconTextListAdapter` |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Adapter.setBooleanList` | method | `setBooleanList(boolean[])` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Adapter.setListItems` | method | `setListItems(java.util.List)` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
 | `buttonsettings.HeadScreen` | class | `com.android.buttonsettings.CustomButtonSetting` | the head unit ★ key's list of choices | all |
-| `buttonsettings.HeadScreen.menuList` | field | `mMenuList`: java.util.ArrayList |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.HeadScreen.curList` | field | `mCurList`: java.util.List |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.HeadScreen.titleList` | field | `mCustomKeyTitleList`: int[] |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.HeadScreen.checkedList` | field | `mCheckedList`: boolean[] |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.HeadScreen.adapter` | field | `adapter`: buttonsettings.Adapter |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.HeadScreen.keycode` | field | `static mKeycode`: String |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
+| `buttonsettings.HeadScreen.menuList` | field | `mMenuList`: java.util.ArrayList |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.curList` | field | `mCurList`: java.util.List |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.titleList` | field | `mCustomKeyTitleList`: int[] |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.checkedList` | field | `mCheckedList`: boolean[] |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.adapter` | field | `adapter`: buttonsettings.Adapter |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.keycode` | field | `static mKeycode`: String |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
 | `buttonsettings.HeadScreen.initList` | method | `initList()` → void |  | all |
-| `buttonsettings.HeadScreen.initCustomKey` | method | `initCustomKey()` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.HeadScreen.listItem` | method | `getListItem(int, String, int)` → buttonsettings.Row |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.HeadScreen.setSelected` | method | `setSelectedIdem(int)` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
+| `buttonsettings.HeadScreen.initCustomKey` | method | `initCustomKey()` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.listItem` | method | `getListItem(int, String, int)` → buttonsettings.Row |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.setSelected` | method | `setSelectedIdem(int)` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
 | `buttonsettings.WheelScreen` | class | `com.android.buttonsettings.CustomButtonSettingSWRC` | the steering wheel ★ key's list of choices | all |
-| `buttonsettings.WheelScreen.menuList` | field | `mMenuList`: java.util.ArrayList |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.WheelScreen.curList` | field | `mCurList`: java.util.List |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.WheelScreen.titleList` | field | `mCustomKeyTitleList`: int[] |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.WheelScreen.checkedList` | field | `mCheckedList`: boolean[] |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.WheelScreen.adapter` | field | `adapter`: buttonsettings.Adapter |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.WheelScreen.keycode` | field | `static mKeycode`: String |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
+| `buttonsettings.WheelScreen.menuList` | field | `mMenuList`: java.util.ArrayList |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.curList` | field | `mCurList`: java.util.List |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.titleList` | field | `mCustomKeyTitleList`: int[] |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.checkedList` | field | `mCheckedList`: boolean[] |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.adapter` | field | `adapter`: buttonsettings.Adapter |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.keycode` | field | `static mKeycode`: String |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
 | `buttonsettings.WheelScreen.initList` | method | `initList()` → void |  | all |
-| `buttonsettings.WheelScreen.initCustomKey` | method | `initCustomKey()` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.WheelScreen.listItem` | method | `getListItem(int, String, int)` → buttonsettings.Row |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `buttonsettings.WheelScreen.setSelected` | method | `setSelectedIdem(int)` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
+| `buttonsettings.WheelScreen.initCustomKey` | method | `initCustomKey()` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.listItem` | method | `getListItem(int, String, int)` → buttonsettings.Row |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.setSelected` | method | `setSelectedIdem(int)` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
 
 ## carplay
 
@@ -549,7 +550,7 @@ App `com.android.settings`.
 | Point | Kind | Looks for | About | Cars |
 |---|---|---|---|---|
 | `systemsettings.SplitScreenUtils` | class | `com.android.settings.util.SplitScreenUtils` | Settings' split-screen page list helpers | all |
-| `systemsettings.SplitScreenUtils.supported` | method | `static isSupportViewId(android.content.Context, int)` → boolean | is a panel view id supported here (unsupported ones are dropped from the page lists) | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
+| `systemsettings.SplitScreenUtils.supported` | method | `static isSupportViewId(android.content.Context, int)` → boolean | is a panel view id supported here (unsupported ones are dropped from the page lists) | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
 
 ## themesettings
 
