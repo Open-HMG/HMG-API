@@ -148,6 +148,11 @@ final class Catalog {
                 e.out.add("update HMG-API on its own: engine update hmgapi");
                 return 2;
             }
+            String pending = UsbUpdates.pendingWhy(e);   // an unfinished apply, or staged updates not settled (review #423)
+            if (pending != null) {
+                e.out.add("refused: " + pending);
+                return 1;
+            }
             return c.updateHmgApi(force);
         }
         if (update && all) {
@@ -1028,6 +1033,8 @@ final class Catalog {
         final Map<String, Object> entry;
         /** a required mod that's off and is installed again: turned on too */
         boolean turnOn;
+        /** an update's replacement for mods that are all off: installed off too (review #423) */
+        boolean keepOff;
         File dir;
 
         Step(String id, String action, String version, String installed, String because, Map<String, Object> entry) {
@@ -1141,7 +1148,10 @@ final class Catalog {
             if (en == null && i != null && replacement(cat, inst, id) != null) {
                 Map<String, Object> r = replacement(cat, inst, id);   // updating it means its replacement
                 notes.add(id + " is replaced by " + r.get("id") + " " + r.get("version") + ": installing it removes " + id);
-                if (fits(r, null)) take(r, null);
+                if (fits(r, null)) {
+                    take(r, null);
+                    keepOffLike(String.valueOf(r.get("id")));
+                }
                 return;
             }
             if (en == null) {
@@ -1166,6 +1176,22 @@ final class Catalog {
             take(en, null);
             Step s = planned(id);   // install <id> of a mod that's off asks for it on, as for the same version above
             if (s != null && i != null && !i.enabled && !update) s.turnOn = true;
+            if (update) keepOffLike(id);   // an update (the Updates list's Replace, update --all) keeps the owner's choice
+        }
+
+        /**
+         * An update that installs a replacement for installed mods that are all off: the new mod goes in off
+         * too, so an update never turns on what the owner turned off. A mod that needs it still turns it on
+         * (turnOn wins), and so does the owner's own install of it.
+         */
+        void keepOffLike(String id) {
+            Step s = planned(id);
+            if (s == null || !"install".equals(s.action) || s.entry == null) return;
+            List<String> olds = replacing(s.entry, inst);
+            if (olds.isEmpty()) return;
+            for (String o : olds) if (inst.get(o) == null || inst.get(o).enabled) return;
+            s.keepOff = true;
+            notes.add(id + " goes in off, as " + join(olds, ", ") + (olds.size() == 1 ? " is" : " are") + ": turn it on in the HMG-API app when you want it");
         }
 
         /** a requirement: met by what's installed (turned on if it's off) or planned, else the catalogue's */
@@ -1301,7 +1327,7 @@ final class Catalog {
                 }
                 Fin f = new Fin();
                 f.version = s.version;
-                f.on = old == null || old.on || s.turnOn;
+                f.on = s.turnOn || (!s.keepOff && (old == null || old.on));
                 f.changed = true;
                 f.requires = requires(s.id, s.entry);
                 f.conflicts = conflicts(s.id, s.entry);
@@ -1356,6 +1382,7 @@ final class Catalog {
                 if ("remove".equals(s.action)) x.put("replaced_by", s.because);
                 else if (s.because != null) x.put("for", s.because);
                 if (s.turnOn) x.put("turn_on", true);
+                if (s.keepOff && !s.turnOn) x.put("stays_off", true);
                 if (s.entry != null) x.put("trusted", Packages.trustedAuthor(e, String.valueOf(s.entry.get("uuid"))) != null);
                 if (s.entry != null && !replacing(s.entry, inst).isEmpty()) x.put("replaces", replacing(s.entry, inst));
                 if (ov.car(s.id)) x.put("any_car", true);
@@ -1570,6 +1597,14 @@ final class Catalog {
                     if (done > 0) NemesisSync.run(e);
                     writeUpdates();
                     return rc;
+                }
+                if (s.keepOff && !s.turnOn) {   // a replacement for mods that were all off: off too
+                    try {
+                        new File(e.data, "mods/" + s.id + "/.disabled").createNewFile();
+                        e.out.add("left " + s.id + " off, as what it replaces was");
+                    } catch (IOException x) {
+                        e.out.add("WARNING: couldn't leave " + s.id + " off (" + x.getMessage() + "): turn it off in the HMG-API app if you don't want it");
+                    }
                 }
                 if (s.turnOn && new File(e.data, "mods/" + s.id + "/.disabled").delete()) {
                     e.out.add("turned on " + s.id + (s.because != null ? " (" + s.because + " needs it)" : ""));

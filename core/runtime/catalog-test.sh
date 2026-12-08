@@ -813,6 +813,32 @@ eng updates
 check "... no longer offered" "" "$(j '" ".join(m["id"] for m in d["mods"] if m.get("replaces"))')"
 eng remove unified
 
+# ---- an update to a replacement keeps the owner's choice: the old mod off, the new one goes in off too,
+# by name or with --all; the old mod on, the new one on (review #423)
+cpev() { rm -rf "$D/mods/cpev"; mkdir -p "$D/mods/cpev"; echo '{"id": "cpev", "name": "CarPlay EV", "version": "0.5.2"}' > "$D/mods/cpev/mod.json"
+         sig sign "$D/mods/cpev" $T/other.key > /dev/null; [ "$1" = off ] && : > "$D/mods/cpev/.disabled"; true; }
+onoff() { echo "$(installed unified) $([ -f $D/mods/unified/.disabled ] && echo off || echo on) $(installed cpev)"; }
+cpev off
+eng catalog-plan cpev --update
+check "updating an old mod that's off: its replacement planned off" True "$(j '[s for s in d["steps"] if s["id"]=="unified"][0].get("stays_off")')"
+eng update cpev
+check "update cpev (off): the replacement in and off, cpev out" "1.0.0 off none" "$(onoff)"
+has "... said" "left unified off, as what it replaces was" "$out"
+eng remove unified; cpev off
+eng update --all
+check "update --all with cpev off: the replacement in and off" "1.0.0 off none" "$(onoff)"
+eng remove unified; cpev on
+eng update cpev
+check "update cpev (on): the replacement in and on" "1.0.0 on none" "$(onoff)"
+eng remove unified
+
+# ---- HMG-API's own update waits for staged mod updates to be settled, as the rest does (review #423)
+echo '{"ids": ["stg"]}' > "$D/state/staged-swap.json"
+eng update hmgapi
+check "update hmgapi with a staged updates' record: refused" 1 $rc
+has "... why" "staged mod updates aren't settled: run \`engine recover\` first" "$out"
+rm "$D/state/staged-swap.json"
+
 # ---- the catalogue's "replaces" isn't signed: the package's own mod.json must name the old mod, with the
 # installed version in its range, even where both are by the same author key (review #423)
 mkdir -p "$D/mods/samekey"; echo '{"id": "samekey", "version": "0.5.2"}' > "$D/mods/samekey/mod.json"

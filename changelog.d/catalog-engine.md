@@ -5,7 +5,7 @@
   `"replaces_keys"`, and the install checks it, and that the package's own signed `mod.json`
   names the old mod and its installed version). The Updates list offers it to owners of the
   mod it replaces ("Replaces <name> <version>"), and once the old mod is out of the catalogue
-  `update <old id>` installs it instead. Installing it removes the replaced mod in the same
+  `update <old id>` installs it instead, off if the mod it replaces was off. Installing it removes the replaced mod in the same
   plan, after the new one is in, carrying over each setting the owner changed where the new
   mod has the same key and kind of value (a choice only if it's one of the new options); the
   next apply puts both into effect together. If the removal fails, the new mod stays off. A
