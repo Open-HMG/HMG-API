@@ -7,14 +7,7 @@
   "products": [
     "SU2IEV.IND."
   ],
-  "status": "verified",
-  "verified": {
-    "by": "sirishant",
-    "date": "2026-12-04",
-    "product": "SU2IEV.IND.0000.V103.001.260902",
-    "points": 367,
-    "report": "hmgapid engine verify-map passed on the car (SU2IEV.IND.0000.V103.001.260902): Fri Dec 04 11:16:25 GMT+05:30 2026, a build of this branch (3c77dd0), 367 points, 0 failed; read from the Car Report, whose app file md5s are this map's 18"
-  },
+  "status": "mapped",
   "files": {
     "/system/app/HKMC_BtSettings.odex": "2221f5e195181e44a633594eedc713e1",
     "/system/app/ButtonSettings.odex": "c06b4d1fe7fc137e1e10f157963b04d7",
