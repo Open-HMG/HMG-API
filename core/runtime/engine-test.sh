@@ -522,16 +522,18 @@ check "... the feature file written once, no .tmp left" "android.hardware.wifi.x
 rm -rf $R/data/hmgapi/mods/* $R/data/hmgapi/state $R/data/hmgapi/stock
 check "app stock before" "$STOCK_APK $STOCK_ODEX" "$(md5 $R/system/app/Test.apk) $(md5 $R/system/app/Test.odex)"
 mkdir -p $R/system/bin $R/system/framework $R/data/system
+# framework-res.apk is boot-critical: the owner's override lets this test change it (Android is never stopped)
+printf '{"overrides": {"allow_critical": ["/system/framework/framework-res.apk"]}}\n' > $R/data/hmgapi/settings/hmgapi.json
 . core/runtime/test-meta.sh
-for f in lib/a.so lib/z.so bin/netd framework/framework-res.apk app/Pers.apk app/Off.apk app/Two.apk; do
+for f in lib/a.so lib/z.so bin/racoon framework/framework-res.apk app/Pers.apk app/Off.apk app/Two.apk; do
     head -c 4096 /dev/urandom > $R/system/$f; head -c 4096 /dev/urandom > $T/m/$(basename $f).new
 done
-chmod 640 $R/system/lib/a.so; chmod 644 $R/system/lib/z.so; chmod 755 $R/system/bin/netd
-printf '%s\n' "/system/lib/a.so 1000 1000 u:object_r:system_file:s0" "/system/bin/netd 0 2000 u:object_r:netd_exec:s0" > $R/meta.txt
+chmod 640 $R/system/lib/a.so; chmod 644 $R/system/lib/z.so; chmod 755 $R/system/bin/racoon
+printf '%s\n' "/system/lib/a.so 1000 1000 u:object_r:system_file:s0" "/system/bin/racoon 0 2000 u:object_r:racoon_exec:s0" > $R/meta.txt
 cp -p $R/meta.txt $T/meta.stock
-OWN_A=$(own /system/lib/a.so); OWN_Z=$(own /system/lib/z.so); OWN_N=$(own /system/bin/netd)
-check "stock modes and owners set up" "640 1000 1000 u:object_r:system_file:s0|644 0 0 -|755 0 2000 u:object_r:netd_exec:s0" "$OWN_A|$OWN_Z|$OWN_N"
-sums() { for f in lib/a.so lib/z.so bin/netd app/Test.apk app/Test.odex framework/framework-res.apk app/Pers.apk app/Off.apk app/Two.apk; do md5 $R/system/$f; done | tr '\n' ' '; }
+OWN_A=$(own /system/lib/a.so); OWN_Z=$(own /system/lib/z.so); OWN_N=$(own /system/bin/racoon)
+check "stock modes and owners set up" "640 1000 1000 u:object_r:system_file:s0|644 0 0 -|755 0 2000 u:object_r:racoon_exec:s0" "$OWN_A|$OWN_Z|$OWN_N"
+sums() { for f in lib/a.so lib/z.so bin/racoon app/Test.apk app/Test.odex framework/framework-res.apk app/Pers.apk app/Off.apk app/Two.apk; do md5 $R/system/$f; done | tr '\n' ' '; }
 STOCK_ALL=$(sums)
 # a package manager: Test.apk's and Two.apk's apps run (PM_REFUSE names one it won't stop), Off.apk's is off already, Pers.apk's is persistent, framework-res is android
 cat > $T/pm <<EOF
@@ -566,7 +568,7 @@ export HMGAPI_PM=$T/pm HMGAPI_PROPS="sys.boot_completed=1"
 mod rb 1.0.0 '' '
   {"type": "add", "path": "/system/lib/a.so", "src": "a.so.new", "stock": "any"},
   {"type": "add", "path": "/system/lib/z.so", "src": "z.so.new", "stock": "any"},
-  {"type": "add", "path": "/system/bin/netd", "src": "netd.new", "stock": "any", "mode": "755"},
+  {"type": "add", "path": "/system/bin/racoon", "src": "racoon.new", "stock": "any", "mode": "755"},
   {"type": "app", "path": "/system/app/Test.apk", "delta": "Test.lpd"},
   {"type": "add", "path": "/system/framework/framework-res.apk", "src": "framework-res.apk.new", "stock": "any"},
   {"type": "add", "path": "/system/app/Pers.apk", "src": "Pers.apk.new", "stock": "any"},
@@ -577,7 +579,7 @@ J=$R/data/hmgapi/state/journal.json; HELD=$R/data/hmgapi/state/held.txt
 left() { find $R/system -name '*.hmgapi-new' | tr '\n' ' '; }
 allstock() {   # allstock <what>: every file, mode, owner and label as before, nothing left over, apps as before
     check "$1: every file as it was" "$STOCK_ALL" "$(sums)"
-    check "$1: modes, owners, labels as they were" "$OWN_A|$OWN_Z|$OWN_N" "$(own /system/lib/a.so)|$(own /system/lib/z.so)|$(own /system/bin/netd)"
+    check "$1: modes, owners, labels as they were" "$OWN_A|$OWN_Z|$OWN_N" "$(own /system/lib/a.so)|$(own /system/lib/z.so)|$(own /system/bin/racoon)"
     check "$1: no journal, no prev/, no held list, no temp files" "no no no " "$([ -f $J ] && echo yes || echo no) $([ -d $R/data/hmgapi/state/prev ] && echo yes || echo no) $([ -f $HELD ] && echo yes || echo no) $(left)"
     check "$1: the apps it held started again; the one off before still off" "com.test.off" "$(cat $T/pm.off)"
 }
@@ -661,7 +663,7 @@ export HMGAPI_PROPS=""   # recover at boot runs before Android is up
 eng recover
 check "recover before Android is up" 0 $rc
 has "... rolled back" "unfinished apply rolled back" "$out"
-check "... files, modes, owners back" "$STOCK_ALL|$OWN_A|$OWN_Z|$OWN_N" "$(sums)|$(own /system/lib/a.so)|$(own /system/lib/z.so)|$(own /system/bin/netd)"
+check "... files, modes, owners back" "$STOCK_ALL|$OWN_A|$OWN_Z|$OWN_N" "$(sums)|$(own /system/lib/a.so)|$(own /system/lib/z.so)|$(own /system/bin/racoon)"
 has "... the app left for boot.sh" "start again once Android is up (boot.sh: engine release-held)" "$out"
 check "... still in held.txt" "com.test.app com.test.two" "$(tr '\n' ' ' < $HELD | sed 's/ $//')"
 eng release-held
@@ -689,14 +691,14 @@ pmreset
 eng apply
 check "apply" 0 $rc
 check "a file with no mode keeps its stock mode, owner and label" "$OWN_A" "$(own /system/lib/a.so)"
-check "netd: the mod's mode, the stock owner and label" "$OWN_N" "$(own /system/bin/netd)"
+check "racoon: the mod's mode, the stock owner and label" "$OWN_N" "$(own /system/bin/racoon)"
 check "the held app started again" "com.test.off" "$(cat $T/pm.off)"
 check "no held list left" no "$([ -f $HELD ] && echo yes || echo no)"
 check "stock modes recorded" "640 1000 1000 u:object_r:system_file:s0" "$(python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["files"]["/system/lib/a.so"]["stockMeta"]["/system/lib/a.so"]; print(m["mode"], m["uid"], m["gid"], m["context"])' $R/data/hmgapi/state/files.json)"
 eng restore
 check "restore" 0 $rc
-check "restore: files, modes, owners, labels stock" "$STOCK_ALL|$OWN_A|$OWN_Z|$OWN_N" "$(sums)|$(own /system/lib/a.so)|$(own /system/lib/z.so)|$(own /system/bin/netd)"
-# a record from before modes were kept, and netd as that HMG-API wrote it (644 0:0): restore uses /system/bin's 755 0:2000
+check "restore: files, modes, owners, labels stock" "$STOCK_ALL|$OWN_A|$OWN_Z|$OWN_N" "$(sums)|$(own /system/lib/a.so)|$(own /system/lib/z.so)|$(own /system/bin/racoon)"
+# a record from before modes were kept, and racoon as that HMG-API wrote it (644 0:0): restore uses /system/bin's 755 0:2000
 eng apply
 python3 - $R/data/hmgapi/state/files.json <<'PY'
 import json, sys
@@ -704,8 +706,8 @@ s = json.load(open(sys.argv[1]))
 for f in s["files"].values(): f.pop("stockMeta", None)
 json.dump(s, open(sys.argv[1], "w"))
 PY
-chmod 644 $R/system/bin/netd; sed -i.bak '/^\/system\/bin\/netd /d' $R/meta.txt
+chmod 644 $R/system/bin/racoon; sed -i.bak '/^\/system\/bin\/racoon /d' $R/meta.txt
 eng restore
-check "restore of an old record: /system/bin's defaults" "755 0 2000 -" "$(own /system/bin/netd)"
+check "restore of an old record: /system/bin's defaults" "755 0 2000 -" "$(own /system/bin/racoon)"
 unset HMGAPI_PM HMGAPI_PROPS
 exit $fail

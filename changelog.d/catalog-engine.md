@@ -2,7 +2,8 @@
   catalogue entry, as `requires`), when the old mod's author agrees: both signed with the same
   key, or the old key signs a step for the old id into the new mod's `key-handover.json`
   (`Signing handover <folder> <old key> <new key> <old id>`; `catalog.py add` records it in
-  `"replaces_keys"`, and the install checks it). The Updates list offers it to owners of the
+  `"replaces_keys"`, and the install checks it, and that the package's own signed `mod.json`
+  names the old mod and its installed version). The Updates list offers it to owners of the
   mod it replaces ("Replaces <name> <version>"), and once the old mod is out of the catalogue
   `update <old id>` installs it instead. Installing it removes the replaced mod in the same
   plan, after the new one is in, carrying over each setting the owner changed where the new

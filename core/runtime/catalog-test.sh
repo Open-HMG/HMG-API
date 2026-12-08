@@ -813,6 +813,26 @@ eng updates
 check "... no longer offered" "" "$(j '" ".join(m["id"] for m in d["mods"] if m.get("replaces"))')"
 eng remove unified
 
+# ---- the catalogue's "replaces" isn't signed: the package's own mod.json must name the old mod, with the
+# installed version in its range, even where both are by the same author key (review #423)
+mkdir -p "$D/mods/samekey"; echo '{"id": "samekey", "version": "0.5.2"}' > "$D/mods/samekey/mod.json"
+sig sign "$D/mods/samekey" $T/author.key > /dev/null
+ENTRY=', "replaces": ["samekey"]'; pkg taker 1.0.0 ''
+listing; eng catalog --refresh
+eng catalog-install taker
+check "the catalogue says it replaces samekey (same key), its package doesn't: refused" 3 $rc
+has "... why" "its signed mod.json doesn't name samekey 0.5.2" "$out"
+check "... nothing installed, nothing removed" "none 0.5.2" "$(installed taker) $(installed samekey)"
+ENTRY=', "replaces": ["samekey"]'; pkg taker 1.0.0 ', "replaces": ["samekey <0.5.0"]'
+listing; eng catalog --refresh
+eng catalog-install taker
+check "... its package names samekey, but not the installed 0.5.2: refused" 3 $rc
+ENTRY=', "replaces": ["samekey"]'; pkg taker 1.0.0 ', "replaces": ["samekey <1.0.0"]'
+listing; eng catalog --refresh
+eng catalog-install taker
+check "... its package names it: replaced" "0 1.0.0 none" "$rc $(installed taker) $(installed samekey)"
+eng remove taker
+
 # ---- removing a mod others require: warned
 eng remove base
 has "a removal others need: warned" "app requires base: it won't load until base is installed again" "$out"
@@ -845,6 +865,29 @@ check "an apply that fails with a staged update and a held app" 1 $rc
 has "... rolled back" "rolled back: every file is as it was before this apply" "$out"
 check "... the held app started again with the old mod code in place" 1.0.0 "$(cat $T/saw 2>/dev/null)"
 check "... the update staged again" "1.0.0 1.1.0" "$(installed stg) $(python3 -c "import json; print(json.load(open('$D/pending/stg/mod.json'))['version'])")"
+# ... and when the staged update can't be put back: its record stays, the held app stays off, and
+# recover tries again until it can (review #423)
+rm -f $T/saw
+export HMGAPI_PM=$T/pm HMGAPI_PROPS="sys.boot_completed=1" HMGAPI_TEST_FAIL="swap:/system/app/Held.apk stage-back:stg"
+eng apply
+check "an apply that fails and can't put the staged update back" 1 $rc
+has "... says so, the record kept" "not put back yet: stg" "$out"
+check "... the record is there" yes "$([ -f $D/state/staged-swap.json ] && echo yes || echo no)"
+check "... the held app isn't started on that mix" "" "$(cat $T/saw 2>/dev/null)"
+eng plan
+check "... other engine commands wait for recover" 1 $rc
+export HMGAPI_TEST_FAIL="stage-back:stg"
+eng recover
+check "recover while it still can't: not done" 1 $rc
+has "... says so" "recover didn't finish" "$out"
+check "... the record still there" yes "$([ -f $D/state/staged-swap.json ] && echo yes || echo no)"
+unset HMGAPI_TEST_FAIL
+eng recover
+check "recover once it can: done" 0 $rc
+check "... the old version back, the update staged again" "1.0.0 1.1.0" "$(installed stg) $(python3 -c "import json; print(json.load(open('$D/pending/stg/mod.json'))['version'])")"
+check "... the record gone" no "$([ -f $D/state/staged-swap.json ] && echo yes || echo no)"
+check "... the held app started, on the old code" 1.0.0 "$(cat $T/saw 2>/dev/null)"
+unset HMGAPI_PM HMGAPI_PROPS
 rm -rf "$D/mods/sysapp" "$D/pending/stg" "$R/data/system/packages.xml" "$D/settings/allow/auto_stage_updates"
 eng apply
 

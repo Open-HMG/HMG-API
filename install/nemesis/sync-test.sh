@@ -128,6 +128,15 @@ check "... a mod gets no boot service" "" "$(grep '^\[service' $D/NEMESIS.data; 
 has "... needing HMG-API 1.0 or newer" 'depends="hmgapi@>=1.0"' "$(cat $D/NEMESIS.data)"
 check "... no mod zip in it, its id and the marker" "no demo yes" "$([ -f $D/mod/package.zip ] && echo yes || echo no) $(cat $D/mod/id) $([ -f $D/registered ] && echo yes || echo no)"
 check "... the package's scripts called no engine (no second install)" "install $T/demo.zip" "$(ecalls | sed 's/^engine //')"
+# listed by an older HMG-API, at the same versions: its hooks (copied when listed) don't know a wipe.
+# A sync puts HMG-API's current ones in every listed package anyway (nothing re-listed)
+printf '#!/system/bin/sh\necho "old script: would remove the mod"\n' > $D/scripts/preuninstall.sh
+printf '#!/system/bin/sh\necho "old script: would uninstall HMG-API"\n' > $R/data/nemesis/apps/hmgapi/scripts/preuninstall.sh
+nlog > /dev/null; eng nemesis-sync
+check "older hooks in listed packages: a sync refreshes them, re-listing nothing" "nemesis version sync=" "$(nlog)"
+check "... the mod's hook is HMG-API's current one" "$(md5sum < $R/data/hmgapi/nemesis/mod/scripts/preuninstall.sh)" "$(md5sum < $D/scripts/preuninstall.sh)"
+check "... and HMG-API's" "$(md5sum < $R/data/hmgapi/nemesis/scripts/preuninstall.sh)" "$(md5sum < $R/data/nemesis/apps/hmgapi/scripts/preuninstall.sh)"
+ecalls > /dev/null
 
 # an update in HMG-API: listed at the new version (NEMESIS's update runs the old package's preuninstall: list only)
 mk 1.1.0
