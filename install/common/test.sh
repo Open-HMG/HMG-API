@@ -77,6 +77,13 @@ if [ "${SH##*/}" != mksh ] && command -v mksh >/dev/null 2>&1; then
 else
     echo "skip  backslashes in mksh (no mksh here)"
 fi
+# bash as sh (Fedora and others): its echo leaves backslashes as they are, so hook_line
+# needs its third way there
+if [ "${SH##*/}" != bash ] && command -v bash >/dev/null 2>&1; then
+    SH0=$SH; SH=bash; bs_checks; SH=$SH0
+else
+    echo "skip  backslashes in bash (no bash here, or it already ran as sh)"
+fi
 
 # hook_restore (the uninstall): the install's backup byte for byte, for a stock file the
 # shell can't write back exactly (backslashes, as the EV6's qb_runtime.sh has; no newline

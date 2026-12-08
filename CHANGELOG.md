@@ -69,6 +69,11 @@
   off the car only, on stock CarPlay libraries and NEMESIS's `libautoreceiver_infobank.so`
   build: the Wireless CarPlay/AA and EGMP Android Auto EV recipes come out the same, and the
   matcher never matched once in a wrong place under fuzzing.
+- **A Car Report is enough to mark a car's map verified.** Its `verify_map` now carries the
+  map's stock-file md5s and the product, as `map-check.json` does, and
+  `tools/mark-verified.py` takes the report itself. A report from before this carries no record
+  of which map files its check ran against, so it isn't accepted: the car runs the map check
+  again and sends a new report (the product alone may still come from the report's `unit`).
 - **A root service can read its own settings** (`HmgApi.settings()`, `saveSettings()`): the
   daemon sees such a service as root, so the client names its mod (`HMGAPI_MOD`).
 - **New hook point `dipo.service.reset_usb`** (with its class, `dipo.service`): DipoService's
@@ -223,6 +228,31 @@
   wait for adb after adbd's restart, restart the unit), `logs` (HMG-API's log file, not
   logcat's few seconds) and `settings get|set` (pushed as a file, so the JSON keeps its
   quotes); each with `--dry-run`.
+
+- **The boot guard now catches late crashes and hangs, and fails closed.** Its watcher used
+  to reset both counts once the zygote had been up 120 s, so a mod crashing Android later
+  (a phone connecting, CarPlay starting) restarted it again and again with hooks on every
+  time, and a hang (a mod's `zygoteInit`, a home screen that crash-loops) was never counted.
+  Now a start counts as good only once Android booted: a `system_server` and a launcher
+  (`com.android.launcher3`) forked by that zygote, the launcher up 30 s, and
+  `sys.boot_completed` 1 (or, on a car whose home app is another one, no launcher child at
+  all with `system_server` up 5 minutes and the boot completed). Only then does `hook/starts`
+  go back to 0; `hook/boot` (every start
+  in one kernel boot) goes back to 0 only once that start has stayed up an hour after booting
+  (QuickBoot keeps one kernel boot for weeks, and crashes days apart mustn't add up; a crash
+  loop never stays up that long). A zygote with no `system_server` after
+  120 s (a normal one forks it within 3 s) is stopped, so that restart counts. When a limit
+  is reached the wrapper writes `hook/tripped`, and hooks stay off through restarts until the
+  owner resets the guard. The counters fail closed: a read or write error, or a count that
+  isn't a number, means no hooks for that start (it used to mean hooks on, start 1), and each
+  count is written to a `.tmp` file, fsynced and renamed over the old one.
+- **The app says why its hooks are off.** "Hooks not running" becomes "Hooks off: boot
+  guard" when the guard tripped; tapping it says which limit was reached and offers **Reset
+  and restart** (before, only a reinstall or adb reset it). New engine command
+  `boot-guard [reset]`, also in the problem log. The Settings text, Troubleshooting page and
+  problem log now give the real limits (three restarts in one boot, at any time, or six
+  starts in a row that don't reach the home screen), not "three failed starts in a row".
+  Tested off-car only.
 - **The boot hook keeps the boot scripts' other lines as they are.** Putting HMG-API's block
   into NEMESIS's `install-recovery.sh` and the stock `qb_runtime.sh` (every install, and
   `hook-check.sh` at boot) wrote each line again with `echo`, which expands backslashes in the
