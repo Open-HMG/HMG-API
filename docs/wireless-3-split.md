@@ -94,7 +94,8 @@ three repositories, and what owners are told. Rules are [releasing.md](releasing
 
 - [ ] Wireless `3.0.0` and `projection-tbt` `1.0.0`: `"hmgapi"` floor a final (`">=1.1.0"`;
       `check-points.py` refuses a pre-release floor), release notes, tags, drafts checked on a
-      car, both published together.
+      car, both published together. `projection-tbt`'s `mod.json` says `>=1.1.0-rc.8` today
+      (`>=1.1.0-rc.10` with projection-tbt#3): it needs `>=1.1.0` before its tag.
 
 ### 5. Catalogue (this branch)
 
@@ -109,6 +110,11 @@ three repositories, and what owners are told. Rules are [releasing.md](releasing
       ```
 
       (the same commands as the two release runs' summaries).
+- [ ] Around publishing Wireless `3.0.0`: if the hourly bump job (#457, `catalog-bump.yml`)
+      is on `main` by then, it opens Wireless 3.0's bump PR on its own within the hour, and
+      a pure version bump auto-merges, listing Wireless 3.0 before `projection-tbt`, which
+      this PR exists to prevent. Turn that workflow off for the release (Actions → disable)
+      or merge this PR within the hour of publishing, then turn it back on.
 - [ ] If Wireless 2.2.0 entered the catalogue meanwhile (for HMG-API 1.1.0), rebase first;
       `add` refuses a version older than the entry.
 - [ ] Both entries in one PR, merged by a maintainer. The descriptions are the mods' own
@@ -118,6 +124,11 @@ three repositories, and what owners are told. Rules are [releasing.md](releasing
 
 ### 6. Bundled in HMG-API
 
+- [ ] `projection-tbt`'s author key (`e5b72fe0-…`, `maps/authors.json` here) reaches head
+      units only with an HMG-API release: the catalogue doesn't refresh `authors.json`. Until
+      one includes it, owners on 1.1.0 see the untrusted-author warning when installing
+      Phone Turn-by-Turn. Ship the key in a 1.1.x patch release before (or with) step 5, or
+      say so in `projection-tbt` 1.0.0's release notes.
 - [ ] The next HMG-API release after step 5: `tools/release-mods.txt` lists
       `wireless-carplay-aa` and `projection-tbt` by id (no pins). Its release notes: update
       Wireless first, then install Phone Turn-by-Turn; `egmp-aa-ev` owners stay on 2.x.
