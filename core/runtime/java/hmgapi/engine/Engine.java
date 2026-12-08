@@ -1418,11 +1418,11 @@ public final class Engine {
         // them before the zygote, where the boot guard can't see them: servicemanager (no binder service
         // resolves without it), surfaceflinger (no display, the boot never completes), vold, installd and
         // dexopt (apps), netd and mediaserver (system_server hangs without them, or without its audio);
-        // e2fsck, which init's mount_all runs on the partitions the fstab checks (/cache, /storage/upgrade,
-        // the navi ones on the US EV6 260507). logwrapper: that build's fs_mgr runs e2fsck through the
-        // liblogwrap library, not this binary, and no .rc there names it; kept for builds whose init.rc
-        // runs a command through it (harmless where none does). Not here: keystore, drmserver, debuggerd,
-        // which Android 4.4 boots without.
+        // e2fsck, which init's mount_all runs on every partition the fstab marks `check`, /data included
+        // (on the US EV6 260507 also /cache, /storage/upgrade and the navi ones). logwrapper: that build's
+        // fs_mgr runs e2fsck through the liblogwrap library, not this binary, and no .rc there names it;
+        // kept for builds whose init.rc runs a command through it (harmless where none does). Not here:
+        // keystore, drmserver, debuggerd, which Android 4.4 boots without.
         "/system/bin/linker", "/system/bin/sh", "/system/bin/mksh", "/system/bin/toolbox", "/system/bin/servicemanager",
         "/system/bin/vold", "/system/bin/surfaceflinger", "/system/bin/dexopt", "/system/bin/installd",
         "/system/bin/netd", "/system/bin/mediaserver", "/system/bin/logwrapper", "/system/bin/e2fsck",
