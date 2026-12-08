@@ -13,7 +13,9 @@ APP_KEY=${HMGAPI_KEY:-$HOME/hmg-private/keys/leafia-app.p12}
 # ("String.length()" ... is null). The code targets Android 4.4 through --release 8 and
 # --min-api 19 either way. JAVAC overrides; otherwise the first JDK 17 found, else plain javac
 # (jdk_check says so before a build).
-javac_major() { "$1" -version 2>&1 | while read -r n v; do [ "$n" = javac ] && echo "${v%%.*}"; done; }
+# "command": JAVAC=javac (or a second source of this file) names the program on PATH, never the
+# javac function below, which would call itself
+javac_major() { command "$1" -version 2>&1 | while read -r n v; do [ "$n" = javac ] && echo "${v%%.*}"; done; }
 if [ -z "${JAVAC:-}" ]; then
     for j in "${JAVA17_HOME:-}" "${JAVA_HOME:-}" /usr/lib/jvm/temurin-17-jdk /usr/lib/jvm/java-17-openjdk \
         /usr/lib/jvm/java-17-openjdk-amd64 /usr/lib/jvm/java-17 \
@@ -22,7 +24,7 @@ if [ -z "${JAVAC:-}" ]; then
     done
     JAVAC=${JAVAC:-$(command -v javac || echo javac)}
 fi
-javac() { "$JAVAC" "$@"; }   # every javac below (build.sh, build-mod.sh, the tests) is this one
+javac() { command "$JAVAC" "$@"; }   # every javac below (build.sh, build-mod.sh, the tests) is this one
 jdk_check() {   # before a build that runs d8
     m=$(javac_major "$JAVAC")
     case $m in
