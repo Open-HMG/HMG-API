@@ -76,6 +76,14 @@
   is refused. Files recorded by an earlier HMG-API get Android's defaults on restore (755
   root:shell in `/system/bin` and `/system/xbin`, 644 root:root elsewhere).
   Tested off-car only.
+- **A mod can take over from another under a new id** (`"replaces"` in mod.json and its
+  catalogue entry, as `requires`). The Updates list offers it to owners of the mod it replaces
+  ("Replaces <name> <version>"), and `update <old id>` installs it instead. Installing it
+  removes the replaced mod in the same plan, after the new one is in, carrying over each
+  setting the owner changed where the new mod has the same key and kind of value; the next
+  apply puts both into effect together. A mod requiring the replaced one stops the plan, and
+  the automatic check never stages a replacement. `catalog.py` checks the field and copies it
+  from the zip; a version bump adding it isn't auto-merged.
 - **A mod can move to a new author key** without owners removing it: the old key signs
   `key-handover.json` (`Signing handover`), and an update by the new key goes in only when
   those steps lead from the installed key to it. The catalogue takes the new key the same way

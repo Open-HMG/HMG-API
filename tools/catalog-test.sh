@@ -161,6 +161,16 @@ C check; check "check: readable ranges" 0 $rc
 J $R/catalog/hello.json "d['hmgapi']='newest'"
 C check; check "check: an unreadable hmgapi range refused" 1 $rc; has "says why" '"hmgapi": "newest" isn'"'"'t a version range' "$out"
 G checkout -q -- .
+# "replaces": the mods it takes over from (ids or "id range", as requires), never itself
+J $R/catalog/hello.json "d['replaces']=['old-hello <2.0.0', {'id': 'older-hello'}]"
+C check; check "check: replaces read as requires" 0 $rc
+J $R/catalog/hello.json "d['replaces']=['hello']"
+C check; check "check: a mod replacing itself refused" 1 $rc; has "says why" '"replaces" names the mod itself' "$out"
+J $R/catalog/hello.json "d['replaces']=['Old ^x']"
+C check; check "check: an unreadable replaces refused" 1 $rc; has "says why" "'Old' isn't a mod id" "$out"
+J $R/catalog/hello.json "d['replaces']='old-hello'"
+C check; check "check: replaces not a list refused" 1 $rc
+G checkout -q -- .
 
 # "wifi": {"hotspot": true} copied, so the head unit judges "system" as the install will
 python3 - $T/h1/mod.json <<'P'

@@ -155,6 +155,13 @@ Open-HMG mod moves to its own key, one mod at a time:
 4. When all four have moved, the shared key `7251ce71-…` signs nothing new. Keep it
    offline: it still signs further handovers, should a car still be on it.
 
+A mod that moves to a new **id** (two mods folded into one: the EV routing mods' CarPlay half,
+`egmp-carplay-ev-routing`, into `egmp-aa-ev`) can't use a handover, which keeps the id. The
+new mod lists the old id in `"replaces"` (docs/mod-reference.md, Other mods), `catalog.py add`
+copies it into the entry, and the catalogue offers it to the old mod's owners, removing the
+old one in the same install with its settings carried where the keys match. A maintainer
+reviews it: a version bump that adds `"replaces"` isn't auto-merged.
+
 New Open-HMG mods (Phone Turn-by-Turn is the first) start with their own key and need
 no handover.
 

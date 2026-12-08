@@ -40,7 +40,7 @@ setting). It never edits your code.
 | firewall rules, routes, network settings | `"network"` (see Network): HMG-API keeps them in place, the stock firewall can't take them away |
 | your app closed while driving | `"not_while_driving": ["<your app's package>"]`: the car's own driving restriction and popup |
 | feature flags, the Wi-Fi client, codecs, keyboard lists | see Files and settings that several mods share |
-| another mod, or never to run next to one | `"requires"`, `"conflicts"` (see Other mods) |
+| another mod, never to run next to one, or to take over from one | `"requires"`, `"conflicts"`, `"replaces"` (see Other mods) |
 
 Scripts run in the head unit's own shell: **mksh with Android 4.4's toolbox**. There's
 no `sed`, `tr`, `awk`, `head`, `tail`, `wc`, `cut`, `sort`, `find`, `xargs`, `expr`,
@@ -103,7 +103,8 @@ the HMG-API app, and hooks see new values at once.
 
 ```json
 "requires": ["hello-api ^1.0", {"id": "wireless-carplay-aa", "version": ">=2.2"}],
-"conflicts": ["egmp-aa-ev-standalone"]
+"conflicts": ["egmp-aa-ev-standalone"],
+"replaces": ["egmp-carplay-ev-routing <1.0.0"]
 ```
 
 Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; ranges as for
@@ -131,6 +132,17 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
   installed): <adds>". It never turns your mod off or stops an apply. HMG-API
   before 2.0 reads it as a plain `requires` (and turns your mod off without it): set your
   `"hmgapi"` floor to the first 2.0 release if your mod must run without it.
+- **`replaces`**: your mod takes over from another under a new id (a key handover can't
+  change an id): `"replaces": ["egmp-carplay-ev-routing <1.0.0"]`, ids or ranges as above.
+  HMG-API's catalogue offers your mod in the owner's Updates list in place of the installed
+  one ("Replaces <name> <version>"), and `update <old id>` installs yours instead. Installing
+  yours removes the one it replaces in the same plan, after yours is in, and the next apply
+  puts both into effect together. Each setting the owner changed in the old mod is carried
+  over where yours has the same key with the same kind of default (true/false, a number,
+  text); the old mod's settings file stays. A mod that requires the replaced one stops the
+  plan until that's settled. The automatic update check never stages a replacement: the
+  owner chooses it. Also list it in `"conflicts"` if the two must never run together
+  (installed by hand from a stick, for example): `replaces` only acts through the catalogue.
 - **Is another mod on?** In hook code, `mod.modOn("<id>")` (`ModContext`): installed,
   turned on and loaded in this process. It follows the owner's switches while apps run,
   so ask when you need it rather than once. In `zygoteInit` only the mods loaded before

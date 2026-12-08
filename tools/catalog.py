@@ -48,7 +48,8 @@ VERSION = re.compile(r'^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$')
 FINAL = re.compile(r'^\d+\.\d+\.\d+$')   # what an entry's "version" is: no pre-releases (docs/releasing.md)
 HTTPS = re.compile(r'^https://[A-Za-z0-9.-]+(:\d+)?/[^\s<>()\[\]"\']*$')
 FIELDS = {'id', 'name', 'description', 'authors', 'license', 'uuid', 'version', 'repo', 'download', 'sha256', 'system', 'hmgapi',
-          'requires', 'conflicts', 'wifi', 'key_from'}   # requires/conflicts: as the zip's mod.json (HMG-API's catalogue installs requires first);
+          'requires', 'conflicts', 'replaces', 'wifi', 'key_from'}   # requires/conflicts: as the zip's mod.json (HMG-API's catalogue installs requires first);
+#                                            replaces: the mods it takes over from under a new id (installing it removes them)
 #                                            wifi: {"hotspot": true} as mod.json (a chip the unit never powers will do, SystemCheck)
 # the only hosts the head unit downloads from (Http.HOSTS): a download anywhere else could never install
 GITHUB = {'github.com', 'api.github.com', 'raw.githubusercontent.com', 'objects.githubusercontent.com',
@@ -255,7 +256,7 @@ def cmd_add(a):
         e['hmgapi'] = mod['hmgapi']
     if mod.get('system'):
         e['system'] = mod['system']
-    for k in ('requires', 'conflicts'):   # what the head unit's catalogue resolves before downloading
+    for k in ('requires', 'conflicts', 'replaces'):   # what the head unit's catalogue resolves before downloading
         if mod.get(k):
             e[k] = mod[k]
     if isinstance(mod.get('wifi'), dict) and mod['wifi'].get('hotspot') is True:
@@ -322,13 +323,15 @@ def check_entry(name, e, authors):
     for k in ('name', 'description', 'license'):
         if k in e and (not isinstance(e[k], str) or '\n' in e[k]):
             say(f'"{k}" is one line of text')
-    for k in ('requires', 'conflicts'):
+    for k in ('requires', 'conflicts', 'replaces'):
         if k in e and not isinstance(e[k], list):
             say(f'"{k}" is a list of "<id> [range]" or {{"id": ..., "version": ...}}, as in mod.json')
         for d in e.get(k) or [] if isinstance(e.get(k), list) else []:
             why = dep_error(d)
             if why:
                 say(f'"{k}": {why}')
+            elif k == 'replaces' and (d.strip().partition(' ')[0] if isinstance(d, str) else str(d.get('id'))) == e.get('id'):
+                say('"replaces" names the mod itself')
     if 'key_from' in e and (not isinstance(e['key_from'], list) or not e['key_from']
                             or not all(isinstance(k, str) and UUID.match(k) and k != e.get('uuid') for k in e['key_from'])):
         say('"key_from" is the list of earlier author key UUIDs (lowercase), not this one')
@@ -433,6 +436,7 @@ def cmd_check(a):
 
 
 BUMP = {'version', 'download', 'sha256', 'description', 'requires', 'conflicts', 'wifi'}   # what a version bump may change
+# ("replaces" isn't: a bump that starts removing another mod on install is a maintainer's to review)
 
 
 def cmd_bump(a):

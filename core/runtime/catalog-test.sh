@@ -9,7 +9,7 @@
 # its pre-releases, mods it would leave behind), the automatic check (every 6 hours, staging only pure
 # updates aside until apply), mods outside the catalogue updated from their own GitHub releases (by
 # the installed key only; SHA-256 when given; withdrawn versions; the owner's choice of source; the
-# API limit), and a removal's warning.
+# API limit), a mod that replaces another under a new id, and a removal's warning.
 # GitHub is played by files (HMGAPI_TEST_WEB: NativeFetch.Web).
 set -e
 cd "$(dirname "$0")/../.."
@@ -43,6 +43,7 @@ mkdir -p "$CAT" "$DL" "$W/objects.githubusercontent.com/r"
 pkg() {
     rm -rf $T/m; mkdir -p $T/m
     printf '{"id": "%s", "name": "%s mod", "version": "%s", "hmgapi": ">=1.0.0"%s}\n' "$1" "$1" "$2" "$3" > $T/m/mod.json
+    [ -n "$SETTINGS" ] && printf '%s\n' "$SETTINGS" > $T/m/settings.json
     sig sign $T/m ${4:-$T/author.key} > /dev/null
     z=$W/objects.githubusercontent.com/r/$1-$2.zip
     (cd $T/m && rm -f "$z" && zip -q -r -X "$z" .)
@@ -50,7 +51,7 @@ pkg() {
     sha=$(python3 -c "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$z")
     printf '{"id": "%s", "name": "%s mod", "description": "the %s mod", "authors": ["tester"], "uuid": "%s", "version": "%s", "repo": "https://github.com/test/%s", "download": "https://github.com/test/releases/download/%s-%s.zip", "sha256": "%s", "hmgapi": ">=1.0.0"%s}\n' \
         "$1" "$1" "$1" "${EUUID:-$U}" "$2" "$1" "$1" "$2" "$sha" "$ENTRY" > "$CAT/$1.json"
-    ENTRY= EUUID=
+    ENTRY= EUUID= SETTINGS=
 }
 listing() {   # GitHub's folder listing, from the entries there
     mkdir -p $W/api.github.com/repos/Open-HMG/HMG-API/contents
@@ -728,6 +729,42 @@ eng updates
 check "... the last answers kept" "2.0.0-beta.2 1.8.0" "$(u beta 'm[0]["version"]') $(u side 'm[0]["version"]')"
 rm "$W/api.github.com/repos/dev/beta/releases_per_page=10.status" "$W/api.github.com/repos/dev/side/releases_per_page=10.status"
 eng remove beta; eng remove side; eng remove both
+
+# ---- a mod replacing another under a new id ("replaces"): offered to its owners, the old one removed in the same
+# install, its settings carried where the new mod has the key (the EV routing mods: CarPlay's folded into one)
+mkdir -p "$D/mods/cpev" "$D/mods/needscp"
+echo '{"id": "cpev", "name": "CarPlay EV", "version": "0.5.2"}' > "$D/mods/cpev/mod.json"
+echo '{"id": "needscp", "version": "1.0.0", "requires": ["cpev"]}' > "$D/mods/needscp/mod.json"
+echo '{"precond": false, "units": "km", "level": "high", "gone": 1}' > "$D/settings/cpev.json"
+SETTINGS='{"settings": [{"key": "precond", "type": "toggle", "default": true}, {"key": "units", "type": "choice", "default": "mi"}, {"key": "level", "type": "number", "default": 3}]}'
+ENTRY=', "replaces": ["cpev <1.0.0", "elsewhere"]'; pkg unified 1.0.0 ''
+listing
+eng updates --refresh
+check "replaces: offered to the old mod's owners" "unified" "$(j '" ".join(m["id"] for m in d["mods"] if m.get("replaces"))')"
+check "... in place of what, and the version installed" "cpev 0.5.2 CarPlay EV" "$(j '[m for m in d["mods"] if m["id"]=="unified"][0]["replaces"]["id"]') $(j '[m for m in d["mods"] if m["id"]=="unified"][0]["installed"]') $(j '[m for m in d["mods"] if m["id"]=="unified"][0]["replaces"]["name"]')"
+mkdir -p "$D/settings/allow"; : > "$D/settings/allow/auto_stage_updates"
+eng update-check
+has "... never staged by the automatic check" "not staged: unified replaces cpev: install it yourself" "$(cat $D/logs/hmgapi/updates.log)"
+check "... nothing put aside" no "$([ -d "$D/pending/unified" ] && echo yes || echo no)"
+rm "$D/settings/allow/auto_stage_updates"
+eng catalog-plan unified
+check "the plan: install it, then remove what it replaces" "install remove" "$(j '" ".join(s["action"] for s in d["steps"])')"
+check "... the removal says by what" "unified" "$(j '[s for s in d["steps"] if s["action"]=="remove"][0]["replaced_by"]')"
+check "... a mod that requires the old one: not ok" False "$(j 'd["ok"]')"
+has "... why" "the installed needscp 1.0.0 needs cpev, but cpev would be removed (unified replaces it)" "$out"
+rm -r "$D/mods/needscp"
+eng catalog-plan cpev --update
+check "updating the old mod: its replacement" "unified:install cpev:remove" "$(j '" ".join(s["id"] + ":" + s["action"] for s in d["steps"])')"
+has "... said so" "cpev is replaced by unified 1.0.0: installing it removes cpev" "$out"
+eng catalog-install unified
+check "installed" 0 $rc
+check "... the new mod in, the old one out" "1.0.0 none" "$(installed unified) $(installed cpev)"
+has "... said" "replacing cpev 0.5.2 with unified: its settings carried over (precond, units)" "$out"
+check "... the settings the new mod has, of the same kind" "{'precond': False, 'units': 'km'}" "$(python3 -c "import json; print(json.load(open('$D/settings/unified.json')))")"
+check "... the old mod's own settings stay where they were" 1 "$(python3 -c "import json; print(json.load(open('$D/settings/cpev.json'))['gone'])")"
+eng updates
+check "... no longer offered" "" "$(j '" ".join(m["id"] for m in d["mods"] if m.get("replaces"))')"
+eng remove unified
 
 # ---- removing a mod others require: warned
 eng remove base
