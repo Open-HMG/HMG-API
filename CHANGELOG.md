@@ -216,7 +216,9 @@ were confirmed working.
   time, and a hang (a mod's `zygoteInit`, a home screen that crash-loops) was never counted.
   Now a start counts as good only once Android booted: a `system_server` and a launcher
   (`com.android.launcher3`) forked by that zygote, the launcher up 30 s, and
-  `sys.boot_completed` 1. Only then does `hook/starts` go back to 0; `hook/boot` (every start
+  `sys.boot_completed` 1 (or, on a car whose home app is another one, no launcher child at
+  all with `system_server` up 5 minutes and the boot completed). Only then does `hook/starts`
+  go back to 0; `hook/boot` (every start
   in one kernel boot) goes back to 0 only once that start has stayed up an hour after booting
   (QuickBoot keeps one kernel boot for weeks, and crashes days apart mustn't add up; a crash
   loop never stays up that long). A zygote with no `system_server` after

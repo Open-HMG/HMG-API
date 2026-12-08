@@ -36,8 +36,8 @@ mkdir -p "$T/hook"
 echo 5e1d0c34-aaaa-4bbb-8ccc-000000000001 > "$T/boot_id"   # one kernel boot, until a test changes it
 . ../../tools/env.sh
 # the watcher's times, in ms: poll 0.2 s, booted after the launcher's 0.6 s, hung with no
-# system_server at 1 s, given up at 3 s, this boot's count reset 3 s after booting
-clang $ARM_STATIC -DPOLL_MS=200 -DUP_MS=600 -DHANG_MS=1000 -DGIVEUP_MS=3000 -DSTABLE_MS=3000 \
+# system_server at 1 s, booted without a launcher at 2 s, given up at 3 s, this boot's count reset 3 s after booting
+clang $ARM_STATIC -DPOLL_MS=200 -DUP_MS=600 -DHANG_MS=1000 -DNOLAUNCHER_MS=2000 -DGIVEUP_MS=3000 -DSTABLE_MS=3000 \
   -DSTOCK="\"$T/stock\"" -DSTOCKBAK="\"$T/stockbak\"" -DKMSG="\"$T/kmsg\"" -DHOOKDIR="\"$T/hook\"" -DHOOKLIB="\"$T/lib.so\"" -DHMGAPID="\"$T/hmgapid\"" -DBOOTID="\"$T/boot_id\"" \
   -DGETPROP="\"$T/getprop\"" -DSYSTEM_SERVER="\"$T/system_server\"" -DLAUNCHER="\"$T/launcher\"" \
   -o "$T/wrap" zygote.c
@@ -151,10 +151,16 @@ check "launcher crash-looping (never up 0.6 s): still counted" "1" "$(cat "$T/ho
 fresh
 SS=0.1 LA=0.1 LALIVE=0.3 STAY=1.8 LD_PRELOAD=old.so "$T/wrap" --zygote >/dev/null 2>&1; sleep 0.3
 check "launcher died before it was up 0.6 s: still counted" "1" "$(cat "$T/hook/starts")"
-fresh
+fresh; echo 0 > "$T/boot_completed"
 : > "$T/kmsg"; SS=0.1 STAY=4.5 LD_PRELOAD=old.so "$T/wrap" --zygote >/dev/null 2>&1; sleep 0.3
-check "no launcher at all: given up at GIVEUP_MS, still counted" "1" "$(cat "$T/hook/starts")"
+check "no launcher and the boot never completed: given up at GIVEUP_MS, still counted" "1" "$(cat "$T/hook/starts")"
 check "... logged" "not booted in 3 s, counted as a failed start" "$(cat "$T/kmsg")"
+echo 1 > "$T/boot_completed"
+# another home app (no launcher child ever): booted once system_server stayed up NOLAUNCHER_MS
+fresh
+: > "$T/kmsg"; SS=0.1 STAY=3 LD_PRELOAD=old.so "$T/wrap" --zygote >/dev/null 2>&1; sleep 0.3
+check "no launcher child, system_server up 2 s, boot completed: booted" "0" "$(cat "$T/hook/starts")"
+check "... logged" "booted (no $T/launcher child, $T/system_server up" "$(cat "$T/kmsg")"
 fresh
 : > "$T/kmsg"; STAY= LD_PRELOAD=old.so "$T/wrap" --zygote >/dev/null 2>&1
 sleep 1

@@ -31,7 +31,11 @@
  * never sees it exit) polls every POLL_MS. Once this zygote has a system_server
  * child, a launcher child (LAUNCHER) that has been up UP_MS, and
  * sys.boot_completed is 1 (getprop), the start booted: it writes 0 to starts and
- * goes on watching. hook/boot stays, but once this start has stayed up STABLE_MS
+ * goes on watching. A car whose home app isn't LAUNCHER (none mapped so far) would never
+ * count as booted and trip after MAXBOOTS cold starts, so a start where no LAUNCHER child
+ * ever showed up also counts as booted once its system_server has stayed up NOLAUNCHER_MS
+ * and sys.boot_completed is 1 (VysseCodes on #429); a launcher that showed up and died
+ * (a crash loop) never does. hook/boot stays, but once this start has stayed up STABLE_MS
  * (an hour of the unit awake) after booting, its count goes back to 0: with QuickBoot
  * one kernel boot can last weeks of drives, and crashes days apart (stock, or set off
  * by a phone) mustn't add up to MAXSTARTS. A crash loop, early or late, never stays
@@ -107,6 +111,9 @@ typedef unsigned long ul;
 #endif
 #ifndef HANG_MS
 #define HANG_MS 120000    /* no system_server by then: hung (a normal start forks it within ~3 s) */
+#endif
+#ifndef NOLAUNCHER_MS
+#define NOLAUNCHER_MS 300000 /* no LAUNCHER child at all, but system_server up and boot completed: booted */
 #endif
 #ifndef GIVEUP_MS
 #define GIVEUP_MS 1800000 /* not booted in 30 minutes: stop watching, the start stays counted */
@@ -400,7 +407,7 @@ static void start_watcher(char **ev)
     long zpid = xgetpid(), pid = xfork();
     if (pid == 0) {
         if (xfork() == 0) {
-            long t, ss = 0, la = 0, since = 0, fd;
+            long t, ss = 0, la = 0, since = 0, fd, seen = 0, other = 0;
             sys3(66, 0, 0, 0);                 /* setsid */
             /* none of the zygote's fds (its socket from init, a caller's pipe): /dev/null on 0-2 */
             for (fd = 3; fd < 1024; fd++) xclose(fd);
@@ -426,11 +433,19 @@ static void start_watcher(char **ev)
                 if (!la) {
                     la = find_child(zpid, LAUNCHER);
                     since = t;
-                    continue;
+                    if (la) { seen = 1; continue; }
+                    /* never a LAUNCHER child: another home app, once system_server stayed up */
+                    if (seen || t < NOLAUNCHER_MS || !child_named(ss, zpid, SYSTEM_SERVER) || !boot_completed(ev)) continue;
+                    other = 1;
+                } else if (t - since < UP_MS || !boot_completed(ev)) continue;
+                put("<6>hmgapi-hook: zygote "); putn(zpid);
+                if (other) {
+                    put(" booted (no " LAUNCHER " child, " SYSTEM_SERVER " up "); putn(t / 1000);
+                    put(" s and boot completed: another home app?), starts reset");
+                } else {
+                    put(" booted ("); put(LAUNCHER); put(" up ");
+                    putn((t - since) / 1000); put(" s, boot completed) at "); putn(t / 1000); put(" s, starts reset");
                 }
-                if (t - since < UP_MS || !boot_completed(ev)) continue;
-                put("<6>hmgapi-hook: zygote "); putn(zpid); put(" booted ("); put(LAUNCHER); put(" up ");
-                putn((t - since) / 1000); put(" s, boot completed) at "); putn(t / 1000); put(" s, starts reset");
                 reset_starts();
                 flush();
                 /* up STABLE_MS more (a crash ends it: the zygote dies, this exits): this boot's count to 0 */
