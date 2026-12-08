@@ -1,4 +1,17 @@
 {
+  "androidauto.BtcmManager": {
+    "class": "com.broadcom.bt.hfdevice.hfbtcm.HfDeviceBTCMManager"
+  },
+  "androidauto.BtcmManager.connectivityStatus": {
+    "method": "IbtcmSetupConnectivityConnectionStatus",
+    "params": [
+      "int",
+      "boolean",
+      "int"
+    ],
+    "ret": "void",
+    "static": false
+  },
   "androidauto.ClusterType": {
     "class": "com.google.android.projection.proto.Protos$NavigationStatusService$InstrumentClusterType"
   },
@@ -152,6 +165,20 @@
     "ret": "boolean",
     "static": false
   },
+  "androidauto.SensorSource.reportDiagnostics": {
+    "method": "nativeReportDiagnosticsData",
+    "params": [
+      "byte[]"
+    ],
+    "ret": "int",
+    "static": false
+  },
+  "androidauto.SensorSource.shutdown": {
+    "method": "shutdown",
+    "params": [],
+    "ret": "void",
+    "static": false
+  },
   "androidauto.SensorSource.speed": {
     "field": "SENSOR_TYPE_SPEED",
     "type": "int",
@@ -180,33 +207,6 @@
     "method": "getConnectedDevice",
     "params": [],
     "ret": "java.lang.String",
-    "static": false
-  },
-  "androidauto.SensorSource.reportDiagnostics": {
-    "method": "nativeReportDiagnosticsData",
-    "params": [
-      "byte[]"
-    ],
-    "ret": "int",
-    "static": false
-  },
-  "androidauto.SensorSource.shutdown": {
-    "method": "shutdown",
-    "params": [],
-    "ret": "void",
-    "static": false
-  },
-  "androidauto.BtcmManager": {
-    "class": "com.broadcom.bt.hfdevice.hfbtcm.HfDeviceBTCMManager"
-  },
-  "androidauto.BtcmManager.connectivityStatus": {
-    "method": "IbtcmSetupConnectivityConnectionStatus",
-    "params": [
-      "int",
-      "boolean",
-      "int"
-    ],
-    "ret": "void",
     "static": false
   }
 }
