@@ -224,8 +224,6 @@
   },
   "missing": {
     "framework.UsbHostManager.usbDeviceAddedWithoutSerial": "0 methods match in com.android.server.usb.UsbHostManager",
-    "iap2.HandleNoti": "0 classes match ()",
-    "iap2.HandleNoti.sendEvent": "needs iap2.HandleNoti",
     "iap2.Iap2Service.startRouteUpdate": "0 methods match in com.tcc.iap2server.Iap2Service"
   },
   "namesets": {

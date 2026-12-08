@@ -155,6 +155,15 @@
     "ret": "boolean",
     "static": false
   },
+  "iap2.Iap2Service.startRouteUpdateByName": {
+    "method": "Iap2RouteStartUpdateByName",
+    "params": [
+      "long",
+      "android.os.Parcel"
+    ],
+    "ret": "boolean",
+    "static": false
+  },
   "iap2.Iap2Service.startTelephonyUpdates": {
     "method": "Iap2TelephonyStartUpdates",
     "params": [

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """The hook point reference: every point with what it is, where it exists, and what blocks it.
 
-usage: mkhookref.py [--matrix DIR] [--out DIR]
+usage: mkhookref.py [--matrix DIR] [--mods MOD_DIR...] [--out DIR]
   --matrix DIR   map-car.py --matrix output per stock tree (<tree>.txt) and trees.txt ("<tree> <image dir>"):
                  which builds have each point, and why the others don't
                  (each tree's onebin/<car>/pkg.cfg gives the per-car counts)
+  --mods DIR...  mods whose native recipes (hooks.native, hooks.native_sites) to check against every
+                 version of their libraries in the trees (native.md; sitefind.py fits)
   --out DIR      default out/hookref: hookref.json (the database), index.md + <app>.md, index.html (search)
 
 Made from the catalogue (core/hookpoints/*.json) and HMG-API's protection rules
@@ -71,6 +73,7 @@ def availability(matrix_dir):
         if t not in tree_img:
             continue
         img = tree_img[t]
+        partial = len(glob.glob(os.path.join(img, 'app', '*.odex'))) < 30   # a tree with only the apps we mapped then
         for l in open(f):
             m = re.match(r'(found|missing)\s+(\S+)\s*(.*)', l)
             if not m:
@@ -83,7 +86,10 @@ def availability(matrix_dir):
                 e['found'].add(img)
             else:
                 why = m.group(3).strip('() ')
-                why = 'the app is not in this build' if why.startswith('no stock ') else re.sub(r'/system/\S+', 'a stock file', why)
+                if why.startswith('no stock '):
+                    why = 'no stock file for the app here (partial tree; units map it themselves)' if partial else 'the app is not in this build'
+                else:
+                    why = re.sub(r'/system/\S+', 'a stock file', why)
                 e['missing'][why] += 1
     removed = {}
     for img in set(tree_img.values()):
@@ -101,6 +107,65 @@ def availability(matrix_dir):
                         rm.add(os.path.basename(l)[:-4])
             removed[img][os.path.basename(d.rstrip('/'))] = rm
     return pts, tree_img, removed
+
+
+def native_inventory(matrix_dir, mod_dirs, removed):
+    """{lib: {md5: {builds, car_folders, mods: {mod: how}}}} for every library a mod's native recipes name.
+    how: 'has it' (the recipe's own `native <md5>` line), 'fits' / 'applied' (sitefind.py fits), or absent.
+    Library md5s and recipe ids only: no library bytes."""
+    if not matrix_dir or not mod_dirs:
+        return None
+    import hashlib, subprocess
+    trees = sorted({l.split()[1] for l in open(os.path.join(matrix_dir, 'trees.txt'))})
+    recipes = collections.defaultdict(list)   # lib -> [(mod id, recipe path)]
+    for d in mod_dirs:
+        mj = json.load(open(os.path.join(d, 'mod.json')))
+        h = mj.get('hooks') or {}
+        for key in ('native', 'native_sites'):
+            for lib, files in (h.get(key) or {}).items():
+                for f in files:
+                    recipes[lib].append((mj['id'], os.path.join(d, f)))
+    out = {}
+    for lib, rs in sorted(recipes.items()):
+        versions = {}
+        for img in trees:
+            p = os.path.join(img, 'lib', lib)
+            if not os.path.isfile(p):
+                continue
+            md5 = hashlib.md5(open(p, 'rb').read()).hexdigest()
+            v = versions.setdefault(md5, {'builds': 0, 'car_folders': 0, 'mods': {}, '_file': p})
+            v['builds'] += 1
+            v['car_folders'] += len(removed.get(img) or {})
+        for md5, v in versions.items():
+            for mod, r in rs:
+                text = open(r).read()
+                if re.search(r'^native %s\b' % md5, text, re.M):
+                    v['mods'].setdefault(mod, []).append('has it (%s)' % os.path.basename(r).rsplit('.', 1)[0])
+                    continue
+                if not re.search(r'^(verify|site) ', text, re.M):
+                    continue
+                res = subprocess.run([sys.executable, os.path.join(HERE, 'sitefind.py'), 'fits', r, v['_file']],
+                                     capture_output=True, text=True).stdout.strip().split()
+                if res and res[0] in ('fits', 'applied'):
+                    v['mods'].setdefault(mod, []).append('%s (%s)' % (res[0], os.path.basename(r).rsplit('.', 1)[0]))
+        for v in versions.values():
+            v.pop('_file')
+        out[lib] = dict(sorted(versions.items(), key=lambda x: -x[1]['builds']))
+    return out
+
+
+def md_native(nat):
+    out = ['# Native libraries', '',
+           'Every version of the libraries that catalogue mods patch, on the stock trees, and how each mod covers it:',
+           '"fits" (a recipe applies), "has it" (the mod\'s `native` line: the library already does it), or nothing.',
+           'md5s and recipe ids only.', '']
+    for lib, vs in nat.items():
+        out += ['## `%s`' % lib, '', '| Version (md5) | Builds | Car folders | Covered by |', '|---|---|---|---|']
+        for md5, v in vs.items():
+            cov = '; '.join('%s: %s' % (m, ', '.join(h)) for m, h in sorted(v['mods'].items())) or '**not covered**'
+            out.append('| `%s` | %d | %d | %s |' % (md5, v['builds'], v['car_folders'], cov))
+        out.append('')
+    return '\n'.join(out)
 
 
 def build(args):
@@ -143,6 +208,9 @@ def build(args):
             app['points'].append(p['id'])
             db['points'][p['id']] = rec
         db['apps'].append(app)
+    nat = native_inventory(args.matrix, args.mods, removed or {})
+    if nat:
+        db['native'] = nat
     return db
 
 
@@ -156,7 +224,7 @@ def md_app(app, db):
         if 'builds' in r:
             where = '%d/%d builds' % (r['builds']['found'], r['builds']['of'])
             if r['cars']['of']:
-                where += ', %d/%d cars' % (r['cars']['with'], r['cars']['of'])
+                where += ', %d/%d car folders' % (r['cars']['with'], r['cars']['of'])
         lim = '; '.join([b for b in r['blocked']] + (['safety: ' + ', '.join(r['safety'])] if r['safety'] else []))
         out.append('| `%s` | %s | `%s` | %s | %s | %s |' % (i, r['kind'], r['shape'].replace('|', '\\|'), where,
                                                           lim.replace('|', '\\|'), r['about'].replace('|', '\\|')))
@@ -165,7 +233,9 @@ def md_app(app, db):
 
 def md_index(db):
     out = ['# Hook point reference', '',
-           'Made by `tools/mkhookref.py` from the catalogue, the protection rules and the stock trees it was given.', '',
+           'Made by `tools/mkhookref.py` from the catalogue, the protection rules and the stock trees it was given.',
+           'Builds: stock trees with a map (a partial tree holds only some apps). Car folders: one per car per build',
+           '(onebin/<car>), so a car on an older and a newer build counts twice.', '',
            '| App | Package | Points |', '|---|---|---|']
     for a in db['apps']:
         out.append('| [%s](%s.md) | `%s` | %d |' % (a['app'], a['app'], a['package'] or '-', len(a['points'])))
@@ -200,13 +270,17 @@ function draw(){const t=q.value.toLowerCase(),flt=f.value;let shown=0,h='';
 for(const a of DB.apps){let rows='';for(const id of a.points){const r=DB.points[id];
 const hay=(id+' '+r.shape+' '+r.about).toLowerCase();if(t&&!hay.includes(t))continue;
 const part=r.builds&&r.builds.found<r.builds.of;if(flt=='blocked'&&!r.blocked.length)continue;if(flt=='free'&&r.blocked.length)continue;if(flt=='partial'&&!part)continue;
-shown++;let w=r.builds?`${r.builds.found}/${r.builds.of} builds`+(r.cars&&r.cars.of?`, ${r.cars.with}/${r.cars.of} cars`:''):'';
+shown++;let w=r.builds?`${r.builds.found}/${r.builds.of} builds`+(r.cars&&r.cars.of?`, ${r.cars.with}/${r.cars.of} car folders`:''):'';
 let miss=r.builds&&Object.keys(r.builds.missing).length?'<p class=k>Missing: '+Object.entries(r.builds.missing).map(([k,v])=>esc(v+'× '+k)).join('; ')+'</p>':'';
 rows+=`<details><summary><code>${esc(id)}</code><span class=k>${r.kind}</span><span class=w>${esc(w)}</span></summary><div class=body>
 <p><code>${esc(r.shape)}</code></p>${r.about?'<p>'+esc(r.about)+'</p>':''}
 ${r.blocked.length?'<ul>'+r.blocked.map(b=>'<li class=b>'+esc(b)+'</li>').join('')+'</ul>':''}
 ${r.safety.length?'<p class=s>safety: '+esc(r.safety.join(', '))+'</p>':''}${miss}</div></details>`}
 if(rows)h+=`<div class=app><b>${esc(a.app)}</b> <span class=k>${esc(a.package||'framework, every process')}</span></div>`+rows}
+if(DB.native&&!t&&!flt){h+='<div class=app><b>native libraries</b> <span class=k>versions on the stock trees and which mods cover them</span></div>';
+for(const [lib,vs] of Object.entries(DB.native)){let r='';for(const [md5,v] of Object.entries(vs)){const c=Object.entries(v.mods).map(([m,x])=>esc(m+': '+x.join(', '))).join('; ');
+r+=`<li><code>${md5.slice(0,8)}</code> ${v.builds} builds, ${v.car_folders} car folders: ${c||'<span class=b>not covered</span>'}</li>`}
+h+=`<details><summary><code>${esc(lib)}</code><span class=k>${Object.keys(vs).length} versions</span></summary><div class=body><ul>${r}</ul></div></details>`}}
 m.innerHTML=h||'<p class=k>No points match.</p>';n.textContent=shown+' points'}
 q.oninput=f.onchange=draw;draw();
 </script>
@@ -215,7 +289,7 @@ q.oninput=f.onchange=draw;draw();
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--matrix'); ap.add_argument('--out', default=os.path.join(REPO, 'out', 'hookref'))
+    ap.add_argument('--matrix'); ap.add_argument('--mods', nargs='*', default=[]); ap.add_argument('--out', default=os.path.join(REPO, 'out', 'hookref'))
     args = ap.parse_args()
     db = build(args)
     os.makedirs(args.out, exist_ok=True)
@@ -223,6 +297,8 @@ def main():
     open(os.path.join(args.out, 'index.md'), 'w').write(md_index(db))
     for a in db['apps']:
         open(os.path.join(args.out, a['app'] + '.md'), 'w').write(md_app(a, db))
+    if db.get('native'):
+        open(os.path.join(args.out, 'native.md'), 'w').write(md_native(db['native']))
     open(os.path.join(args.out, 'index.html'), 'w').write(PAGE.replace('__DB__', json.dumps(db).replace('</', '<\\/')))
     print('%d apps, %d points -> %s' % (len(db['apps']), len(db['points']), args.out))
 

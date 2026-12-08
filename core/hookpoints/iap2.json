@@ -361,6 +361,15 @@
       "kind": "class",
       "find": {
         "package": "com.tcc.iap2server",
+        "ctors": [
+          [
+            "java.util.concurrent.BlockingQueue"
+          ],
+          [
+            "java.util.concurrent.BlockingQueue",
+            "boolean"
+          ]
+        ],
         "methods": [
           {
             "params": [
@@ -368,12 +377,6 @@
               "int",
               "int",
               "java.lang.Object"
-            ],
-            "ret": "void"
-          },
-          {
-            "params": [
-              "java.util.concurrent.BlockingQueue"
             ],
             "ret": "void"
           }
@@ -399,6 +402,20 @@
       "safety": [
         "call_audio"
       ]
+    },
+    {
+      "id": "iap2.Iap2Service.startRouteUpdateByName",
+      "kind": "method",
+      "of": "iap2.Iap2Service",
+      "find": {
+        "name": "Iap2RouteStartUpdateByName",
+        "params": [
+          "long",
+          "android.os.Parcel"
+        ],
+        "ret": "boolean"
+      },
+      "about": "asks the iPhone for route guidance updates for a component by name: on every build (some builds have only this form)"
     }
   ],
   "patterns": {

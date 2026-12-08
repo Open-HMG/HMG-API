@@ -5,6 +5,20 @@
     "/system/app/Iap2ServerApp.odex"
   ],
   "points": {
+    "iap2.HandleNoti": {
+      "class": "com.tcc.iap2server.j"
+    },
+    "iap2.HandleNoti.sendEvent": {
+      "method": "a",
+      "params": [
+        "int",
+        "int",
+        "int",
+        "java.lang.Object"
+      ],
+      "ret": "void",
+      "static": false
+    },
     "iap2.Iap2Service": {
       "class": "com.tcc.iap2server.Iap2Service"
     },
@@ -131,6 +145,15 @@
       "method": "Iap2NowPlayingStart",
       "params": [
         "long"
+      ],
+      "ret": "boolean",
+      "static": false
+    },
+    "iap2.Iap2Service.startRouteUpdateByName": {
+      "method": "Iap2RouteStartUpdateByName",
+      "params": [
+        "long",
+        "android.os.Parcel"
       ],
       "ret": "boolean",
       "static": false

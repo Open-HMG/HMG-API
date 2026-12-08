@@ -21,64 +21,64 @@ Every point and map lives here, in HMG-API, including the ones only a mod in its
 uses (the wireless mod's, for one): a mod gets new points through an HMG-API release and its
 mod SDK ([mod-repos.md](mod-repos.md), section 4).
 
-596 hook points. **Cars** (`maps/`):
+597 hook points. **Cars** (`maps/`):
 
 | Car | Map | Points |
 |---|---|---|
-| Genesis G70 BRA 260415 | mapped from stock files | 583 of 596 |
-| Genesis G70 CAN 260903 | mapped on cars by HMG-API's own mapper | 583 of 596 |
-| Genesis G70 KOR 260902 | mapped on cars by HMG-API's own mapper | 583 of 596 |
-| Genesis G70 MES 260326 | mapped from stock files | 583 of 596 |
-| Genesis G70 USA 260507 | mapped on cars by HMG-API's own mapper | 456 of 596 |
-| Genesis G70 2023 KOR 260902 | mapped from stock files | 583 of 596 |
-| Genesis G70 2024 MES 260326 | mapped from stock files | 583 of 596 |
-| Genesis G70 2025-26 USA 260903 | mapped from stock files | 583 of 596 |
-| Hyundai Inster JPN 260729 | mapped from stock files | 595 of 596 |
-| Hyundai Ioniq 6 CAN 260206 | checked on a car | 496 of 596 |
-| Hyundai Ioniq 6 KOR 260902 | mapped on cars by HMG-API's own mapper | 595 of 596 |
-| Hyundai Ioniq 6 SGP 260907 | mapped on cars by HMG-API's own mapper | 592 of 596 |
-| Hyundai Ioniq 6 USA 260507 | mapped from stock files | 456 of 596 |
-| Hyundai Ioniq 6 USA 260903 | checked on a car | 595 of 596 |
-| Hyundai Elantra N USA 260903 | mapped on cars by HMG-API's own mapper | 583 of 596 |
-| Hyundai Avante 2023+, Casper Electric, Porter II KOR 260902 | mapped on cars by HMG-API's own mapper | 595 of 596 |
-| Hyundai Elantra USA 260507 | mapped on cars by HMG-API's own mapper | 496 of 596 |
-| Hyundai Creta, Kona Electric, Palisade BRA 260415 | mapped from stock files | 595 of 596 |
-| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 CAN 260206 | mapped from stock files | 524 of 596 |
-| Hyundai Avante, Sonata, Grandeur, Santa Fe, Palisade, Ioniq, Kona, Veloster N, Venue KOR 260902 | mapped on cars by HMG-API's own mapper | 595 of 596 |
-| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260507 | mapped from stock files | 524 of 596 |
-| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260903 | mapped from stock files | 595 of 596 |
-| Hyundai Stargazer Cartenz X IDN 260907 | mapped from stock files | 592 of 596 |
-| Hyundai Palisade USA 260507 | mapped from stock files | 456 of 596 |
-| Hyundai Tucson (and Hybrid, Plug-in Hybrid), Santa Cruz, Palisade 2023, Kona Electric 2022-23, Kona N, Elantra N, Venue USA 260903 | mapped on cars by HMG-API's own mapper | 595 of 596 |
-| Hyundai Ioniq 5 CAN 260206 | mapped from stock files | 524 of 596 |
-| Hyundai Ioniq 5 KOR 260902 | mapped from stock files | 595 of 596 |
-| Hyundai Ioniq 5 USA 260507 | mapped from stock files | 524 of 596 |
-| Hyundai Ioniq 5 USA 260903 | checked on a car | 595 of 596 |
-| Hyundai Tucson, Palisade, Staria, Casper, Venue, Avante N, Kona N, Porter II EV KOR 260902 | mapped from stock files | 595 of 596 |
-| Hyundai Kona USA 260903 | mapped on cars by HMG-API's own mapper | 595 of 596 |
-| Hyundai Creta 2025, Exter, Verna IND 260430 | mapped from stock files | 595 of 596 |
-| Hyundai Creta Electric, Alcazar, Tucson, Verna, Exter, i20 (V102) IND 260430 | checked on a car | 595 of 596 |
-| Hyundai Creta Electric IND 260902 | mapped from stock files | 481 of 596 |
-| Hyundai Creta, Tucson, Venue, Verna, Exter, i20 (V010) IND 260430 | mapped on cars by HMG-API's own mapper | 595 of 596 |
-| Kia K3, K8, Carnival, Sportage, Niro, Mohave, Seltos, Ray, Bongo III EV KOR 260902 | mapped on cars by HMG-API's own mapper | 595 of 596 |
-| Kia EV6 CAN 260206 | mapped from stock files | 524 of 596 |
-| Kia EV6 IND 260430 | mapped on cars by HMG-API's own mapper | 456 of 596 |
-| Kia EV6 KOR 260902 | mapped on cars by HMG-API's own mapper | 423 of 596 |
-| Kia EV6 USA 260507 | checked on a car | 595 of 596 |
-| Kia EV6 USA 260903 | mapped from stock files | 595 of 596 |
-| Kia Carnival USA 260507 | mapped from stock files | 524 of 596 |
-| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-21, Telluride 2020-21 CAN 260206 | mapped from stock files | 524 of 596 |
-| Kia K5, Sorento, Stinger, Seltos, Soul, Niro, Mohave, K7, Morning, Ray KOR 260902 | mapped from stock files | 595 of 596 |
-| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 USA 260507 | mapped from stock files | 524 of 596 |
-| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 USA 260903 | mapped from stock files | 595 of 596 |
-| Kia Sportage (and Hybrid, Plug-in Hybrid), Forte, Carnival 2022, Niro Hybrid and Plug-in Hybrid, Soul, Seltos 2024 USA 260507 | mapped from stock files | 524 of 596 |
-| Kia Sportage (and Hybrid, Plug-in Hybrid), Carnival, Forte, Soul, Seltos 2024, Telluride 2023, Niro 2023 USA 260903 | mapped from stock files | 595 of 596 |
-| Kia Telluride USA 260507 | mapped from stock files | 524 of 596 |
-| Kia Niro EV CAN 260206 | mapped on cars by HMG-API's own mapper | 456 of 596 |
-| Kia Niro 2025, Bongo III KOR 260902 | mapped from stock files | 595 of 596 |
-| Kia Niro 2025-26 (EV, Hybrid, Plug-in Hybrid) USA 261020 | mapped from stock files | 595 of 596 |
-| Kia Niro, Sportage, Carnival, Telluride, Forte, Soul, Seltos 2024 CAN 260206 | mapped from stock files | 524 of 596 |
-| Kia Niro EV USA 260507 | mapped from stock files | 524 of 596 |
+| Genesis G70 BRA 260415 | mapped from stock files | 584 of 597 |
+| Genesis G70 CAN 260903 | mapped on cars by HMG-API's own mapper | 584 of 597 |
+| Genesis G70 KOR 260902 | mapped on cars by HMG-API's own mapper | 584 of 597 |
+| Genesis G70 MES 260326 | mapped from stock files | 584 of 597 |
+| Genesis G70 USA 260507 | mapped on cars by HMG-API's own mapper | 457 of 597 |
+| Genesis G70 2023 KOR 260902 | mapped from stock files | 584 of 597 |
+| Genesis G70 2024 MES 260326 | mapped from stock files | 584 of 597 |
+| Genesis G70 2025-26 USA 260903 | mapped from stock files | 584 of 597 |
+| Hyundai Inster JPN 260729 | mapped from stock files | 596 of 597 |
+| Hyundai Ioniq 6 CAN 260206 | checked on a car | 497 of 597 |
+| Hyundai Ioniq 6 KOR 260902 | mapped on cars by HMG-API's own mapper | 596 of 597 |
+| Hyundai Ioniq 6 SGP 260907 | mapped on cars by HMG-API's own mapper | 595 of 597 |
+| Hyundai Ioniq 6 USA 260507 | mapped from stock files | 457 of 597 |
+| Hyundai Ioniq 6 USA 260903 | checked on a car | 596 of 597 |
+| Hyundai Elantra N USA 260903 | mapped on cars by HMG-API's own mapper | 584 of 597 |
+| Hyundai Avante 2023+, Casper Electric, Porter II KOR 260902 | mapped on cars by HMG-API's own mapper | 596 of 597 |
+| Hyundai Elantra USA 260507 | mapped on cars by HMG-API's own mapper | 497 of 597 |
+| Hyundai Creta, Kona Electric, Palisade BRA 260415 | mapped from stock files | 596 of 597 |
+| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 CAN 260206 | mapped from stock files | 525 of 597 |
+| Hyundai Avante, Sonata, Grandeur, Santa Fe, Palisade, Ioniq, Kona, Veloster N, Venue KOR 260902 | mapped on cars by HMG-API's own mapper | 596 of 597 |
+| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260507 | mapped from stock files | 525 of 597 |
+| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260903 | mapped from stock files | 596 of 597 |
+| Hyundai Stargazer Cartenz X IDN 260907 | mapped from stock files | 595 of 597 |
+| Hyundai Palisade USA 260507 | mapped from stock files | 457 of 597 |
+| Hyundai Tucson (and Hybrid, Plug-in Hybrid), Santa Cruz, Palisade 2023, Kona Electric 2022-23, Kona N, Elantra N, Venue USA 260903 | mapped on cars by HMG-API's own mapper | 596 of 597 |
+| Hyundai Ioniq 5 CAN 260206 | mapped from stock files | 525 of 597 |
+| Hyundai Ioniq 5 KOR 260902 | mapped from stock files | 596 of 597 |
+| Hyundai Ioniq 5 USA 260507 | mapped from stock files | 525 of 597 |
+| Hyundai Ioniq 5 USA 260903 | checked on a car | 596 of 597 |
+| Hyundai Tucson, Palisade, Staria, Casper, Venue, Avante N, Kona N, Porter II EV KOR 260902 | mapped from stock files | 596 of 597 |
+| Hyundai Kona USA 260903 | mapped on cars by HMG-API's own mapper | 596 of 597 |
+| Hyundai Creta 2025, Exter, Verna IND 260430 | mapped from stock files | 596 of 597 |
+| Hyundai Creta Electric, Alcazar, Tucson, Verna, Exter, i20 (V102) IND 260430 | checked on a car | 596 of 597 |
+| Hyundai Creta Electric IND 260902 | mapped from stock files | 482 of 597 |
+| Hyundai Creta, Tucson, Venue, Verna, Exter, i20 (V010) IND 260430 | mapped on cars by HMG-API's own mapper | 596 of 597 |
+| Kia K3, K8, Carnival, Sportage, Niro, Mohave, Seltos, Ray, Bongo III EV KOR 260902 | mapped on cars by HMG-API's own mapper | 596 of 597 |
+| Kia EV6 CAN 260206 | mapped from stock files | 525 of 597 |
+| Kia EV6 IND 260430 | mapped on cars by HMG-API's own mapper | 457 of 597 |
+| Kia EV6 KOR 260902 | mapped on cars by HMG-API's own mapper | 424 of 597 |
+| Kia EV6 USA 260507 | checked on a car | 596 of 597 |
+| Kia EV6 USA 260903 | mapped from stock files | 596 of 597 |
+| Kia Carnival USA 260507 | mapped from stock files | 525 of 597 |
+| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-21, Telluride 2020-21 CAN 260206 | mapped from stock files | 525 of 597 |
+| Kia K5, Sorento, Stinger, Seltos, Soul, Niro, Mohave, K7, Morning, Ray KOR 260902 | mapped from stock files | 596 of 597 |
+| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 USA 260507 | mapped from stock files | 525 of 597 |
+| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 USA 260903 | mapped from stock files | 596 of 597 |
+| Kia Sportage (and Hybrid, Plug-in Hybrid), Forte, Carnival 2022, Niro Hybrid and Plug-in Hybrid, Soul, Seltos 2024 USA 260507 | mapped from stock files | 525 of 597 |
+| Kia Sportage (and Hybrid, Plug-in Hybrid), Carnival, Forte, Soul, Seltos 2024, Telluride 2023, Niro 2023 USA 260903 | mapped from stock files | 596 of 597 |
+| Kia Telluride USA 260507 | mapped from stock files | 525 of 597 |
+| Kia Niro EV CAN 260206 | mapped on cars by HMG-API's own mapper | 457 of 597 |
+| Kia Niro 2025, Bongo III KOR 260902 | mapped from stock files | 596 of 597 |
+| Kia Niro 2025-26 (EV, Hybrid, Plug-in Hybrid) USA 261020 | mapped from stock files | 596 of 597 |
+| Kia Niro, Sportage, Carnival, Telluride, Forte, Soul, Seltos 2024 CAN 260206 | mapped from stock files | 525 of 597 |
+| Kia Niro EV USA 260507 | mapped from stock files | 525 of 597 |
 
 In the tables, **Cars** is "all" when every car above has the point, otherwise the cars without it.
 
@@ -662,8 +662,9 @@ App `com.tcc.iap2server`.
 | `iap2.Iap2Service.startTelephonyUpdates` | method | `Iap2TelephonyStartUpdates(long)` → boolean | **mods: observe only** · safety: call_audio | all |
 | `iap2.Iap2Service.startRouteUpdate` | method | `Iap2RouteStartUpdate(long, android.os.Parcel)` → boolean | asks the iPhone for route guidance (turn-by-turn) updates for a component | not on Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
 | `iap2.Iap2Service.destinationStatus` | method | `iap2DestinationStatus(long, android.os.Parcel)` → boolean |  | all |
-| `iap2.HandleNoti` | class | a class in `com.tcc.iap2server` (no fixed name) | hands every update the iPhone sends (call state, now playing, route guidance ...) to the service's queue | not on Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `iap2.HandleNoti.sendEvent` | method | `?(int, int, int, Object)` → void | (type, a, b, payload): one update from the iPhone. Call state comes this way too · **mods: observe only** · safety: call_audio | not on Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
+| `iap2.HandleNoti` | class | a class in `com.tcc.iap2server` (no fixed name) | hands every update the iPhone sends (call state, now playing, route guidance ...) to the service's queue | all |
+| `iap2.HandleNoti.sendEvent` | method | `?(int, int, int, Object)` → void | (type, a, b, payload): one update from the iPhone. Call state comes this way too · **mods: observe only** · safety: call_audio | all |
+| `iap2.Iap2Service.startRouteUpdateByName` | method | `Iap2RouteStartUpdateByName(long, android.os.Parcel)` → boolean | asks the iPhone for route guidance updates for a component by name: on every build (some builds have only this form) | all |
 
 ## launcher
 
