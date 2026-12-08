@@ -294,6 +294,7 @@ cat > "$T/src/hmgapi/hook/Bridge.java" <<'J'
 package hmgapi.hook;
 import java.io.*;
 public final class Bridge {
+    static volatile boolean modsOff = false;
     public static volatile int bleInitCalls = 0;
     public static volatile int bleStateCalls = 0;
     public static volatile int bleStatCalls = 0;
@@ -428,6 +429,7 @@ final class Hooks {
     static void hookAllMethods(Class<?> c, String m, MethodHook h) {}
 }
 abstract class MethodHook {
+    int priority;
     static final class Param {
         Object thisObject;
         Object[] args;
