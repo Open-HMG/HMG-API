@@ -147,7 +147,7 @@ public final class Engine {
     static java.io.RandomAccessFile lockFile;   // held open (the lock goes with the process)
 
     boolean lock(String cmd) throws IOException, InterruptedException {
-        if ("status".equals(cmd) || "map".equals(cmd) || "problem".equals(cmd) || "1".equals(env(LOCKED_ENV, null))) return true;
+        if ("status".equals(cmd) || "map".equals(cmd) || "problem".equals(cmd) || "boot-guard".equals(cmd) || "1".equals(env(LOCKED_ENV, null))) return true;
         File f = new File(stateDir, "engine.lock");
         java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "rw");
         long wait = Long.parseLong(env("HMGAPI_LOCK_WAIT", "900")) * 1000000000L, start = System.nanoTime();
@@ -369,6 +369,7 @@ public final class Engine {
         onebin = env("HMGAPI_ONEBIN", null);
         if (onebin == null) onebin = getprop("ro.mobis.onebindir");
         facts = new SystemCheck.Facts(root, (Map<String, Object>) hmgapi.get("car"));
+        facts.basePowersWifi = BaseState.powersWifi(this);
 
         if ("status".equals(cmd)) return status();
         if ("verify-map".equals(cmd)) return MapCheck.run(this);
@@ -376,8 +377,10 @@ public final class Engine {
         if ("map-car".equals(cmd)) return MapProbe.run(this, args);
         if ("report".equals(cmd)) return Report.run(this, args.length > 1 && "--usb".equals(args[1]));
         if ("problem".equals(cmd)) return ProblemLog.run(this, args);
+        if ("boot-guard".equals(cmd)) return BootGuard.run(this, args);
         if ("usb-scan".equals(cmd)) return UsbUpdates.scan(this);
         if ("publish-state".equals(cmd)) return LiveState.publish(this);
+        if ("sites".equals(cmd)) return SiteRecipes.run(this);
         if ("apps".equals(cmd)) return ModApps.sync(this);
         if ("probe".equals(cmd)) {   // a mod's install-time probe again (its answer is kept until then)
             if (args.length < 2 || !args[1].matches("[a-z0-9][a-z0-9-]*")) { out.add("usage: probe <mod id>"); return 2; }
@@ -440,7 +443,7 @@ public final class Engine {
             if (!map.runnable) out.add("hooks are off on this car (" + map.reason + "): mods apply without their hooks");
         }
         if (!restoreAll && !"plan".equals(cmd) && !"apply".equals(cmd)) {
-            out.add("usage: engine plan | apply [--trial] | keep | restore | status | recover | release-held | firmware-reset | install <zip|dir> | remove <id> | nemesis-sync | map | map-car [--local [--if-needed] | --write | --forget] | verify-map | install-check [--usb] | report [--usb] | usb-scan | update-hmgapi <zip> | publish-state | apps");
+            out.add("usage: engine plan | apply [--trial] | keep | restore | status | recover | release-held | firmware-reset | install <zip|dir> | remove <id> | nemesis-sync | map | map-car [--local [--if-needed] | --write | --forget] | verify-map | report [--usb] | boot-guard [reset] | usb-scan | update-hmgapi <zip> | publish-state | apps | sites");
             return 2;
         }
         Plan p = plan(restoreAll, force);
@@ -484,7 +487,7 @@ public final class Engine {
     List<Mod> mods() throws IOException {
         List<Mod> all = new ArrayList<Mod>();
         File[] dirs = new File(data, "mods").listFiles();
-        if (dirs == null) return all;
+        if (dirs == null) dirs = new File[0];   // no mods yet: the base state still applies
         java.util.Arrays.sort(dirs);
         for (File d : dirs) {
             File pj = new File(d, "patches.json"), mj = new File(d, "mod.json");
@@ -517,6 +520,9 @@ public final class Engine {
                 if (need != null && !Version.meetsHmgapi(HMGAPI_VERSION, String.valueOf(need))) {
                     problems.add(m.id + " " + m.version + ": needs HMG-API " + need + " (this is " + HMGAPI_VERSION + ")");
                     continue;
+                }
+                if (need != null && Version.meetsHmgapiByModApi(HMGAPI_VERSION, String.valueOf(need))) {
+                    out.add("note     " + m.id + " " + m.version + " asks for HMG-API " + need + ": " + HMGAPI_VERSION + " keeps that mod API, so it runs");
                 }
             } catch (IllegalArgumentException e) {
                 problems.add(m.id + ": " + e.getMessage());
@@ -567,7 +573,9 @@ public final class Engine {
             m.set = best == null ? "" : String.valueOf(cars.get(best));
             all.add(m);
         }
-        Mod core = HomeWifi.coreMod(this);   // the owner's home Wi-Fi: the stock client feature, HMG-API's own
+        String baseWhy = BaseState.why(this);
+        if (baseWhy != null) out.add(baseWhy);
+        Mod core = BaseState.coreMod(this);   // HMG-API's own: the base state (#528) and home Wi-Fi's client
         if (core != null) {
             try {
                 features(core);
@@ -830,6 +838,10 @@ public final class Engine {
         }
         for (Version.Dep r : m.requires) {
             Mod dep = byId.get(r.id);
+            if (r.optional) {   // after it when it's there and in range; never a problem, not even a loop
+                if (dep != null && !path.contains(dep.id) && Version.satisfies(dep.version, r.range)) visit(dep, byId, seen, out, path);
+                continue;
+            }
             if (dep == null) problems.add(m.id + ": requires " + r + ", which isn't installed and enabled");
             else if (!Version.satisfies(dep.version, r.range)) {
                 problems.add(m.id + ": requires " + r + ", but " + dep.id + " " + dep.version + " is installed");

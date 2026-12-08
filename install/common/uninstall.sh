@@ -15,6 +15,10 @@ ROOT=${ROOT:-}
 . "$H/lib.sh"
 D=$ROOT/data/hmgapi
 LOG=$D/install.log
+# hmgapid's remount is a socket call to a running daemon, not a system call (install.sh
+# says the same). One is up whenever the hooks are on, but not with them off (the boot
+# guard, or an install that never got its restart), so start one when nothing answers.
+DAEMON_TRIED=
 remount() {
     [ -n "$ROOT" ] && [ "$HMGAPI_TEST_REMOUNT" != 1 ] && return 0
     # Like install.sh, bypass NEMESIS 1.17.1+ read-only LivePatch farms while
@@ -26,6 +30,10 @@ remount() {
         "$ROOT/system/xbin/nemesis" remount "$1" >/dev/null 2>&1 && return 0
     fi
     [ -n "$ROOT" ] && return 1
+    if [ -z "$DAEMON_TRIED" ] && ! $ROOT/system/bin/hmgapid ping >/dev/null 2>&1; then
+        DAEMON_TRIED=1
+        $ROOT/system/bin/hmgapid daemon >/dev/null 2>&1 && log "started hmgapid (nothing was listening)"
+    fi
     $ROOT/system/bin/hmgapid remount "$1" >/dev/null 2>&1 && return 0
     mount -o remount,"$1" /system >/dev/null 2>&1   # works in the DSP OTA's process (USB uninstall)
 }
@@ -71,6 +79,10 @@ else
     # app_process.real starts no zygote. Nor a backup that isn't the bytes of the stock copy the
     # wrapper runs, unless it's a known stock build: a copy that was cut off is a short file.
     # Then the stock bytes come from that stock copy, or from a zygote file that is a stock binary.
+    # A backup that is a known stock build goes back even when it differs from the stock copy, as
+    # install.sh keeps it: its md5 says it is a whole stock app_process (a copy that was cut off has
+    # no build's md5), and a known build going back is the rule the owner already knows. No order
+    # of events is known to leave the two different.
     WRAP=$WRAPPED
     SRC=$BAK; why=
     if not_stock "$BAK"; then
