@@ -29,6 +29,10 @@ Thanks for helping. Bug reports, Car Reports and ideas go in
   to a mod go there. A new hook point a mod needs starts here ([docs/mod-repos.md](docs/mod-repos.md), section 4).
 - Versions, release candidates and hotfixes (core and mods): [docs/releasing.md](docs/releasing.md).
   Don't change `HMGAPI_VERSION` or a mod's `"version"` in a feature PR: the release PR sets it.
+- A change an owner would notice gets a changelog entry as a file of its own,
+  `changelog.d/<short-name>.md`, not an edit to `CHANGELOG.md`: two PRs then never conflict
+  over it ([changelog.d/README.md](changelog.d/README.md)). CI checks it; tests, CI and
+  refactoring need none (a maintainer adds the `no-changelog` label).
 - The wiki lives in `wiki/`; changes there are published when merged.
 - Who reviews what (`.github/CODEOWNERS`): the core team (`@Open-HMG/core`) reviews root, signing, `/system`
   writes and CI (`.github/`, `core/hmgapid/`, `core/zygote/`, `core/loader/`,
