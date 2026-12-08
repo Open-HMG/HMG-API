@@ -10,6 +10,14 @@
   only makes the client available; it stays off until the owner turns it on. Wireless CarPlay
   and Android Auto stay with the wireless mod. On by default; the HMG-API app's Settings > Wi-Fi
   ("Turn on the car's Wi-Fi") or `hmgapi.json` `"base": false` turns it off, with a warning in the plan. Tested off-car only.
+- **Creta Electric India 260902** (`SU2IEV.IND`): a map from stock files, 380 of 408 hook
+  points. The 28 not found are this build's obfuscated button settings (27 ★-key points) and
+  split-screen check (`isSupportViewId` is now `M`); the recipes find them by name. HMG-API
+  1.1.0's on-car mapper agrees on all 364 points it found, with the same 18 file md5s. The
+  367 points the map had before release/2.0's EV and sensor points passed `verify-map` on the
+  car. The 13 newer ones come out the same from the stock files but haven't been checked on
+  the car yet, so the map is `mapped` (the car checks it before hooking) until a new Car
+  Report.
 
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
@@ -31,6 +39,11 @@
   changes phone projection, as it does with mods that don't. The USB folder announcer skips
   a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
   260903) right after a USB install; the fix is tested off-car only (not compiled here).
+- **Every catalogue mod is checked against the engine before a release** (`tools/mod-compat.sh`,
+  the Mod compatibility workflow): each mod's listed release is downloaded (checked against the
+  catalogue's sha256), installed, planned and removed on a made-up head unit, and its hook points
+  must be ones this HMG-API has. On PRs and pushes that change the engine, the hook points or the
+  catalogue, weekly, and on demand.
 - **Mods made for 1.x install on 2.x.** 2.x keeps 1.x's mod API, so a mod whose `"hmgapi"`
   range stops before 2.0 (`"^1.0.0"`, `"<2.0.0"`) installs and loads as on 1.x's newest; the
   plan notes it. A range that leaves out newer 1.x releases too (`"~1.1.0"`) still doesn't.
@@ -50,6 +63,15 @@
   off the car only, on stock CarPlay libraries and NEMESIS's `libautoreceiver_infobank.so`
   build: the Wireless CarPlay/AA and EGMP Android Auto EV recipes come out the same, and the
   matcher never matched once in a wrong place under fuzzing.
+- **The gear reading works on cars without a map.** HMG-API read "in P" through the hook map,
+  so a car with no map had no gear reading. The reading now falls back to the car's own system
+  service (`com.hkmc.micom.system`, `getGearPStatus`), which needs no map, hook or patched file.
+  The vehicle service (`hmgapid vehicle gear.park`) takes the transaction number from the car's
+  own framework (`ISystemService.Stub.TRANSACTION_getGearPStatus`), so on a build without it
+  there is no reading and no other call is made. `lib.sh`'s `stock_gear_park` gives the reading
+  to the installer and boot scripts even when the vehicle service isn't running, only on builds
+  whose `automotive.odex` md5 is on its list: the 25 builds whose maps come from stock files,
+  each checked to have 36 there. No reading counts as "not in P" everywhere.
 - **HMG-API isn't installed alongside NEMESIS.** On a unit with NEMESIS (its binary, its app
   or its LivePatch script at `app_process`), a new install stops before anything changes, on
   every route, and the USB stick's toast says why. A unit that already has HMG-API on it (from
@@ -230,28 +252,6 @@ were confirmed working.
 
 **Bundled mods:** Wireless CarPlay + Android Auto 2.2.0 (2.2.0-rc.9's code), ADB 1.0.1
 (1.0.1-rc.1's code), NEMESIS in the app menu.
-- **No mod reaches the car's safety functions** (the review of 2026-11-26). The rear
-  camera, the 360 view (AVM/SVM), the parking guide lines (PGS) and the emergency calls
-  (SOS, eCall) are built in as off limits (`hmgapi.engine.Protected`), with no owner
-  override. No mod loads in their app processes (`com.hkmc.system.app.rearcamera`,
-  `com.hkmc.telematics.ECall`, `com.hkmc.telematics.service`, and names that look like
-  a camera or eCall app), at boot or live. The hooks mods put on in the zygote pass
-  through there, and HMG-API adds nothing of its own. No mod may hook the camera and
-  telematics classes that run in `system_server` (`com.hkmc.pgs.*`, `PgsService`,
-  `TMUService`, `com.hkmc.tmu.*`, their MICOM protocols), declared or not. A mod that
-  declares `framework.pgs_service*`, `framework.car_services.pgs` or `framework.tmu*` isn't
-  loaded. Names are from the US Ioniq 5 260507's stock files and logs.
-- **Direct hooks are reported.** A mod's `Bridge.hookMethod`/`Hooks.findAndHookMethod`
-  call outside its declared points still works outside the protected processes and
-  classes (egmp-aa-ev 0.8.4 uses one as a fallback). It's logged once per process
-  (`undeclared hook:`), and the Car Report has a `protection` section listing these, the
-  refused hooks and the protected processes it saw start.
-- **Guide lines a mod changed go back after a restart or the mod's removal.** The
-  `guide_lines` command keeps their stock state in `state/guide-lines.stock` before the
-  first change. The vehicle service puts it back at its start (retrying until the
-  camera service answers) and keeps running while the file is there, and the uninstall
-  puts it back too. Before, the state lived only in memory, so a restart while a mod
-  held the lines off left them off.
 - **The boot guard now catches late crashes and hangs, and fails closed.** Its watcher used
   to reset both counts once the zygote had been up 120 s, so a mod crashing Android later
   (a phone connecting, CarPlay starting) restarted it again and again with hooks on every

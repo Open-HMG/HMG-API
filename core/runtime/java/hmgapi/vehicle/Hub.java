@@ -3,6 +3,7 @@ package hmgapi.vehicle;
 import android.net.LocalServerSocket;
 import android.net.LocalSocket;
 import android.os.IBinder;
+import android.os.Parcel;
 
 import hmgapi.engine.CarMap;
 import hmgapi.engine.SystemCheck;
@@ -215,7 +216,8 @@ public final class Hub {
             services.remove("framework.car_services.power");
         }
         try {
-            g = num(call(system(), "framework.system_service.gear_p_status")) == 1 ? 1 : 0;
+            g = gearP();
+            if (g < 0) g = -1;
         } catch (Throwable t) {
             g = -1;
         }
@@ -460,8 +462,11 @@ public final class Hub {
     }
 
     static String read(String name) throws Exception {
+        if ("gear.park".equals(name)) {   // on every car: no map needed (gearP)
+            int g = gearP();
+            return g < 0 ? null : bool(g == 1);
+        }
         if (!Points.ready()) return null;
-        if ("gear.park".equals(name)) return bool(num(call(system(), "framework.system_service.gear_p_status")) == 1);
         if ("power".equals(name)) {
             if (!Points.has("framework.power_service.power_status")) return null;
             return Parking.powerName(num(call(power(), "framework.power_service.power_status")));
@@ -574,6 +579,66 @@ public final class Hub {
         return v < 0 ? null : String.valueOf(v);
     }
 
+    /**
+     * The gear: 1 in P, 0 not, -1 no reading (Gear has the rules). Through the map's point when the
+     * map has it, else straight from the stock service, which needs no map, hook or patched file:
+     * com.hkmc.micom.system (com.hkmc.Service.SYSTEM_SERVICE), ISystemService.getGearPStatus. Its
+     * transaction number is read from the car's own framework (36 in every stock tree we have,
+     * 2026 builds of Kia, Hyundai and Genesis); its implementation returns a field, with no
+     * permission check. lib.sh stock_gear_park reads the same for the installer and boot scripts.
+     */
+    static int gearP() {
+        boolean mapHas;
+        try {
+            mapHas = Points.ready() && Points.has("framework.system_service.gear_p_status");
+        } catch (Throwable t) {
+            mapHas = false;
+        }
+        return Gear.pick(mapHas, new Gear.Source() {
+            public int read() throws Exception {
+                return num(call(system(), "framework.system_service.gear_p_status"));
+            }
+        }, new Gear.Source() {
+            public int read() {
+                return stockGearP();
+            }
+        });
+    }
+
+    static final String SYSTEM_SERVICE = "com.hkmc.micom.system";
+    /** the transaction and the interface name, from the framework once (0: not looked yet) */
+    private static volatile int gearCode;
+    private static volatile String gearIface;
+
+    /** the raw getGearPStatus answer, or -1 (no such transaction on this build, no service, an error) */
+    static int stockGearP() {
+        if (gearCode == 0) {
+            ClassLoader l = Hub.class.getClassLoader();
+            String iface = Gear.descriptor(Gear.STUB, l);
+            int code = iface == null ? -1 : Gear.transaction(Gear.STUB, l);
+            gearIface = iface;
+            gearCode = code;
+            if (code < 0) System.out.println("vehicle: no " + Gear.FIELD + " in this framework: no gear reading without a map");
+        }
+        if (gearCode < 0) return -1;
+        Parcel data = null, reply = null;
+        try {
+            IBinder b = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, SYSTEM_SERVICE);
+            if (b == null) return -1;
+            data = Parcel.obtain();
+            reply = Parcel.obtain();
+            data.writeInterfaceToken(gearIface);
+            if (!b.transact(gearCode, data, reply, 0)) return -1;
+            reply.readException();
+            return reply.readInt();
+        } catch (Throwable t) {
+            return -1;
+        } finally {
+            if (data != null) data.recycle();
+            if (reply != null) reply.recycle();
+        }
+    }
+
     static Object system() throws Exception {
         return service("framework.car_services.system", "framework.system_service_stub.as_interface", null);
     }
@@ -676,11 +741,7 @@ public final class Hub {
         }
 
         public boolean park() {
-            try {
-                return num(call(system(), "framework.system_service.gear_p_status")) == 1;
-            } catch (Exception e) {
-                return false;
-            }
+            return gearP() == 1;
         }
 
         public void chargeDoor(boolean close) { run(get("bcm"), "framework.bcm_service.charge_door", close); }
