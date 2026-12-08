@@ -147,7 +147,7 @@ public final class Engine {
     static java.io.RandomAccessFile lockFile;   // held open (the lock goes with the process)
 
     boolean lock(String cmd) throws IOException, InterruptedException {
-        if ("status".equals(cmd) || "map".equals(cmd) || "problem".equals(cmd) || "1".equals(env(LOCKED_ENV, null))) return true;
+        if ("status".equals(cmd) || "map".equals(cmd) || "problem".equals(cmd) || "boot-guard".equals(cmd) || "1".equals(env(LOCKED_ENV, null))) return true;
         // the catalogue's reads (and refreshes: written whole, each in its own temporary folder) don't wait for an apply
         if ("catalog".equals(cmd) || "updates".equals(cmd) || "catalog-plan".equals(cmd)) return true;
         File f = new File(stateDir, "engine.lock");
@@ -371,12 +371,14 @@ public final class Engine {
         onebin = env("HMGAPI_ONEBIN", null);
         if (onebin == null) onebin = getprop("ro.mobis.onebindir");
         facts = new SystemCheck.Facts(root, (Map<String, Object>) hmgapi.get("car"));
+        facts.basePowersWifi = BaseState.powersWifi(this);
 
         if ("status".equals(cmd)) return status();
         if ("verify-map".equals(cmd)) return MapCheck.run(this);
         if ("map-car".equals(cmd)) return MapProbe.run(this, args);
         if ("report".equals(cmd)) return Report.run(this, args.length > 1 && "--usb".equals(args[1]));
         if ("problem".equals(cmd)) return ProblemLog.run(this, args);
+        if ("boot-guard".equals(cmd)) return BootGuard.run(this, args);
         if ("usb-scan".equals(cmd)) return UsbUpdates.scan(this);
         if ("catalog".equals(cmd) || "catalog-plan".equals(cmd) || "catalog-install".equals(cmd) || "updates".equals(cmd)
                 || "update".equals(cmd) || "update-check".equals(cmd) || "update-source".equals(cmd)) return Catalog.run(this, args);
@@ -447,7 +449,7 @@ public final class Engine {
             if (!map.runnable) out.add("hooks are off on this car (" + map.reason + "): mods apply without their hooks");
         }
         if (!restoreAll && !"plan".equals(cmd) && !"apply".equals(cmd)) {
-            out.add("usage: engine plan | apply [--trial] | keep | restore | status | recover | release-held | firmware-reset | install <zip|dir> | remove <id> | nemesis-sync | map | map-car [--local [--if-needed] | --write | --forget] | verify-map | report [--usb] | usb-scan | update-hmgapi <zip> | publish-state | apps | sites");
+            out.add("usage: engine plan | apply [--trial] | keep | restore | status | recover | release-held | firmware-reset | install <zip|dir> | remove <id> | nemesis-sync | map | map-car [--local [--if-needed] | --write | --forget] | verify-map | report [--usb] | boot-guard [reset] | usb-scan | update-hmgapi <zip> | publish-state | apps | sites");
             return 2;
         }
         // updates the automatic check staged (pending/): in place right before an apply plans, never earlier
@@ -488,7 +490,7 @@ public final class Engine {
         try {
             apply(p, trial);
         } catch (Throwable x) {
-            Catalog.stagedBack(this, staged);
+            Catalog.stagedBack(this, stagedNow);   // what apply didn't already put back (it does, before the held apps start)
             throw x;
         }
         // a trial's staged updates stay on the record with it: `engine keep` keeps them, undoing the trial puts them back
@@ -512,7 +514,7 @@ public final class Engine {
     List<Mod> mods() throws IOException {
         List<Mod> all = new ArrayList<Mod>();
         File[] dirs = new File(data, "mods").listFiles();
-        if (dirs == null) return all;
+        if (dirs == null) dirs = new File[0];   // no mods yet: the base state still applies
         java.util.Arrays.sort(dirs);
         for (File d : dirs) {
             File pj = new File(d, "patches.json"), mj = new File(d, "mod.json");
@@ -598,7 +600,9 @@ public final class Engine {
             m.set = best == null ? "" : String.valueOf(cars.get(best));
             all.add(m);
         }
-        Mod core = HomeWifi.coreMod(this);   // the owner's home Wi-Fi: the stock client feature, HMG-API's own
+        String baseWhy = BaseState.why(this);
+        if (baseWhy != null) out.add(baseWhy);
+        Mod core = BaseState.coreMod(this);   // HMG-API's own: the base state (#528) and home Wi-Fi's client
         if (core != null) {
             try {
                 features(core);
@@ -2068,6 +2072,10 @@ public final class Engine {
                 journalFile.delete();
                 rm(prevDir);
                 out.add("rolled back: every file is as it was before this apply");
+                // the staged updates' code back too, before the finally starts the held apps again: a
+                // restarted app must never load a staged mod's code on the /system files before it
+                Catalog.stagedBack(this, stagedNow);
+                stagedNow = new ArrayList<String>();
             } else {
                 keepHeld = true;
                 out.add("NOT rolled back: " + left);

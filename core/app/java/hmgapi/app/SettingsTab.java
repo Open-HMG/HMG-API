@@ -15,13 +15,13 @@ import java.io.FileInputStream;
 
 /**
  * HMG-API's own settings, by category: Vehicle (the owner's switches for mods'
- * commands), Home Wi-Fi, Phone projection (what mods set), Hook map (this car's map,
+ * commands), Wi-Fi (the car's Wi-Fi and home Wi-Fi), Phone projection (what mods set), Hook map (this car's map,
  * checks, mapping it from its own files), About. Updates (the catalogue's, USB, the car's own
  * over-the-air ones) are the Updates tab's. The switches are kept by hmgapid
  * (allow <name>).
  */
 final class SettingsTab {
-    static final String[] CATS = { "Vehicle", "Home Wi-Fi", "Phone projection", "Hook map", "About" };
+    static final String[] CATS = { "Vehicle", "Wi-Fi", "Phone projection", "Hook map", "About" };
     final MainActivity a;
     LinearLayout cats, page;
     static int current;   // the category shown last, kept while the app runs
@@ -65,7 +65,7 @@ final class SettingsTab {
         Ui.text(page, CATS[n], 28, true, Ui.TEXT);
         String c = CATS[n];
         if ("Vehicle".equals(c)) vehicle();
-        else if ("Home Wi-Fi".equals(c)) homeWifi();
+        else if ("Wi-Fi".equals(c)) homeWifi();
         else if ("Phone projection".equals(c)) projection();
         else if ("Hook map".equals(c)) hookMap();
         else about();
@@ -181,6 +181,17 @@ final class SettingsTab {
     }
 
     void homeWifi() {
+        owner("Car Wi-Fi", "On (the default): HMG-API makes sure the car's Wi-Fi can be used: it turns on the car's Wi-Fi "
+                + "hotspot feature (some cars ship with it off, so their Wi-Fi never powers up) and makes the car's own Wi-Fi "
+                + "client available. Nothing connects until you or a mod use it. Off: Wi-Fi stays as the car had it, and mods "
+                + "that need Wi-Fi may not work. Needs applying and a restart.",
+                "Turn on the car's Wi-Fi", "no_base_state", true, new Runnable() {
+                    @Override
+                    public void run() {
+                        a.needRestart();   // feature files: read at boot
+                        a.plan();
+                    }
+                });
         new HomeWifiPage(a, page).show(this);
     }
 
@@ -294,8 +305,9 @@ final class SettingsTab {
                     }
                 });
         owner("Maps not checked on a car yet", "For a car HMG-API is new on: hooks run with a map nobody has checked on this car. "
-                + "If Android fails to start three times during one boot with its hooks, or the head unit restarts six times in a row "
-                + "within two minutes of starting, HMG-API's boot guard turns its hooks off. Takes effect at the next restart.",
+                + "If Android has to start again three times in one boot with its hooks (it crashed or hung, at any time), or six "
+                + "starts in a row don't get to the home screen, HMG-API's boot guard turns its hooks off until you reset it "
+                + "(tap \"Hooks off: boot guard\" at the top). Takes effect at the next restart.",
                 "Try unchecked maps", "testing_maps", false, new Runnable() {
                     @Override
                     public void run() {

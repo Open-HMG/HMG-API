@@ -308,7 +308,7 @@ final class CatalogFlow {
                     }
                 }
                 r.code = 1;
-                r.output = "Home Wi-Fi didn't connect within 90 seconds. Is the car near your network, and is it saved in Settings → Home Wi-Fi?";
+                r.output = "Home Wi-Fi didn't connect within 90 seconds. Is the car near your network, and is it saved in Settings → Wi-Fi?";
                 return r;
             }
 

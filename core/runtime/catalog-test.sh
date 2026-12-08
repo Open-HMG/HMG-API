@@ -143,6 +143,23 @@ eng catalog-install bumpa bumpb
 check "install bumpa and bumpb (bumpb 1.0.0 off, 2.0.0 listed)" 0 $rc
 check "... bumpb updated to the catalogue's, not only turned on" "2.0.0 no" "$(installed bumpb) $([ -f $D/mods/bumpb/.disabled ] && echo yes || echo no)"
 
+# ---- an update leaves a mod that's off, off (review #423), by name or with --all, and one that's off
+# can be updated though its new version conflicts with a mod that's on
+pkg offmod 1.0.0; pkg offc 1.0.0; listing; eng catalog --refresh; eng catalog-install offmod offc
+: > "$D/mods/offmod/.disabled"; : > "$D/mods/offc/.disabled"
+pkg offmod 1.1.0; ENTRY=', "conflicts": ["base"]'; pkg offc 1.1.0 ', "conflicts": ["base"]'; listing
+eng catalog --refresh
+eng update offmod offc
+check "update two mods that are off (one now conflicting with base, which is on)" 0 $rc
+check "... both updated, both still off" "1.1.0 yes 1.1.0 yes" "$(installed offmod) $([ -f $D/mods/offmod/.disabled ] && echo yes || echo no) $(installed offc) $([ -f $D/mods/offc/.disabled ] && echo yes || echo no)"
+hasnt "... nothing said turned on" "turned on" "$out"
+pkg offmod 1.2.0; listing; eng catalog --refresh
+eng update --all
+check "... update --all: offmod updated, still off" "1.2.0 yes" "$(installed offmod) $([ -f $D/mods/offmod/.disabled ] && echo yes || echo no)"
+eng catalog-install offmod
+check "... install <id> of a mod that's off, at the catalogue's version: turned on" "1.2.0 no" "$(installed offmod) $([ -f $D/mods/offmod/.disabled ] && echo yes || echo no)"
+rm -rf "$D/mods/offmod" "$D/mods/offc"
+
 # ---- a requirement range with a part that can't be read is refused, not thrown on later
 ENTRY=', "requires": ["base >=1.0.0 ^x.y"]'; pkg oddrange 1.0.0 ''; listing
 eng catalog --refresh
@@ -732,6 +749,37 @@ eng remove beta; eng remove side; eng remove both
 # ---- removing a mod others require: warned
 eng remove base
 has "a removal others need: warned" "app requires base: it won't load until base is installed again" "$out"
+
+# ---- a failed apply: the staged update's code is back before the apps it held start again (review #423),
+# so no restarted app loads the new mod code on the old /system files
+pkg stg 1.0.0; listing; eng catalog --refresh; eng catalog-install stg
+pkg stg 1.1.0; listing; eng catalog --refresh
+mkdir -p "$D/settings/allow"; : > "$D/settings/allow/auto_stage_updates"
+GAP=0 eng update-check
+check "stg 1.1.0 staged" "1.0.0 1.1.0" "$(installed stg) $(python3 -c "import json; print(json.load(open('$D/pending/stg/mod.json'))['version'])")"
+mkdir -p "$R/system/app" "$R/data/system" "$D/mods/sysapp"
+echo stock > "$R/system/app/Held.apk"; echo changed > "$D/mods/sysapp/Held.apk.new"
+echo '{"id": "sysapp", "version": "1.0.0"}' > "$D/mods/sysapp/mod.json"
+echo '{"changes": [{"type": "add", "path": "/system/app/Held.apk", "src": "Held.apk.new", "stock": "any"}]}' > "$D/mods/sysapp/patches.json"
+printf '<packages>\n<package name="com.test.held" codePath="/system/app/Held.apk" flags="572997" ft="1" version="1" userId="10010">\n</packages>\n' > "$R/data/system/packages.xml"
+cat > $T/pm <<EOF
+#!/bin/sh
+case "\$1 \$2" in
+    "list packages") [ "\$3" = -f ] && echo package:/system/app/Held.apk=com.test.held; true ;;
+    "disable "*) echo "Package \$2 new state: disabled" ;;
+    "enable "*) python3 -c "import json; print(json.load(open('$D/mods/stg/mod.json'))['version'])" > $T/saw; echo "Package \$2 new state: enabled" ;;
+esac
+EOF
+chmod +x $T/pm; rm -f $T/saw
+export HMGAPI_PM=$T/pm HMGAPI_PROPS="sys.boot_completed=1" HMGAPI_TEST_FAIL="swap:/system/app/Held.apk"
+eng apply
+unset HMGAPI_PM HMGAPI_PROPS HMGAPI_TEST_FAIL
+check "an apply that fails with a staged update and a held app" 1 $rc
+has "... rolled back" "rolled back: every file is as it was before this apply" "$out"
+check "... the held app started again with the old mod code in place" 1.0.0 "$(cat $T/saw 2>/dev/null)"
+check "... the update staged again" "1.0.0 1.1.0" "$(installed stg) $(python3 -c "import json; print(json.load(open('$D/pending/stg/mod.json'))['version'])")"
+rm -rf "$D/mods/sysapp" "$D/pending/stg" "$R/data/system/packages.xml" "$D/settings/allow/auto_stage_updates"
+eng apply
 
 [ $fail = 0 ] && echo "all catalogue checks passed"
 exit $fail

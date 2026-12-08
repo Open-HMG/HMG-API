@@ -513,7 +513,7 @@ For internet, a mod asks for **home Wi-Fi**:
 "wifi": {"home": true}
 ```
 
-With the owner's switch on (HMG-API app, Settings > Home Wi-Fi; it turns the car's own Wi-Fi
+With the owner's switch on (HMG-API app, Settings > Wi-Fi; it turns the car's own Wi-Fi
 client feature on: one file, a restart), the head unit joins the owner's home network **while
 the car is off**: switched off for 30 s (its screen goes dark with it, and the stock apps end
 projection then), or `parked` (car events), whichever comes first. Then the hotspot wireless
@@ -555,6 +555,16 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
 - **Feature flags:** `"feature_flags": ["com.hkmc.software.connectivity.carplay_wireless"]`.
   HMG-API writes the same permissions file for every mod that asks and comments out
   its `featurexml.cfg` line; it stays while any mod wants it.
+- **Base state (HMG-API's own, no mod needed):** on every unit with Wi-Fi (the Broadcom
+  driver, its firmware and `hostapd` in `/system`), HMG-API itself turns on the Wi-Fi
+  hotspot feature and the Wi-Fi client feature below, the same changes a mod would ask for.
+  So a mod no longer needs `"wifi": {"hotspot": true}` or `{"client": true}` just to have
+  Wi-Fi, and `"features": ["hmgapi.wifi"]` in `"system"` is met on a unit where the chip
+  hasn't been seen yet. Asking anyway is fine (shared, nothing changes), and keeps the mod
+  working for an owner who has turned the base state off (HMG-API app, Settings > Wi-Fi, or
+  `hmgapi.json` `"base": false`).
+  The wireless CarPlay and Android Auto features are not part of it: those stay with the
+  mod (`feature_flags`).
 - **Wi-Fi client:** `"wifi": {"client": true}` (the `android.hardware.wifi` feature
   and `persist.wifi.state=3`, as Tilepad's toggle does); any number of mods can ask. The
   stock client and the hotspot don't run together (the stock Wi-Fi stack ignores the
@@ -565,7 +575,7 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   Korean units and some US trims ship without it, or delete it at boot from
   `featurexml.cfg`. Where the stock file is there, HMG-API only comments out its
   `featurexml.cfg` line; where it isn't, HMG-API's own file goes in. Shared by every mod
-  that asks, and back to stock when none does. Both asks can go together.
+  that asks (and the base state), and back to stock when nothing does. Both asks can go together.
   A mod that asks for the hotspot and lists `"features": ["hmgapi.wifi"]` in `"system"`
   also runs on a unit where the chip hasn't been seen yet but its driver, firmware and
   `com.hkmc.software.wifi.module` feature are there (`hmgapi.wifi.unpowered`): the mod
