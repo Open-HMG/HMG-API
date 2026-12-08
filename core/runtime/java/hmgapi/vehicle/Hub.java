@@ -527,7 +527,7 @@ public final class Hub {
             return dec(c10 != Integer.MIN_VALUE ? c10 / 10f : (f10 / 10f - 32f) * 5f / 9f);
         }
         if ("can_db_generation".equals(name)) {
-            int g = canDbGeneration();
+            int g = canDbGenerationNow();
             return g < 0 ? null : String.valueOf(g);
         }
         if ("hv.energy".equals(name)) return scaled(hev("framework.hev_flag.energy_map"), 0xfffe, 2);
@@ -586,15 +586,32 @@ public final class Hub {
     }
 
     private static volatile int canDbGeneration = -1;
+    private static volatile long canDbReadAt;
+    /** how long the generation the readings go by is used before it's read again */
+    static final long CAN_DB_REFRESH_MS = 60000;
 
-    /** the car's CAN database generation (HEV getCanDBGenerationInfo), once known it doesn't
-     *  change; -1 while the HEV service hasn't answered or the car's map doesn't have the point */
+    /**
+     * The car's CAN database generation (HEV getCanDBGenerationInfo) the readings go by: read
+     * again every CAN_DB_REFRESH_MS, since the HEV service fills it in from the car and an early
+     * answer (0, an int's default, is also the Creta Electric's real value) mustn't stick. A
+     * failed read keeps the last answer; -1 until there is one, or when the car's map doesn't
+     * have the point.
+     */
     static int canDbGeneration() throws Exception {
         int g = canDbGeneration;
-        if (g >= 0 || !Points.has("framework.hev_service.can_db_generation")) return g;
-        g = num(call(hevService(), "framework.hev_service.can_db_generation"));
-        if (g >= 0) canDbGeneration = g;
-        return g < 0 ? -1 : g;
+        if (g >= 0 && android.os.SystemClock.elapsedRealtime() - canDbReadAt < CAN_DB_REFRESH_MS) return g;
+        int now = canDbGenerationNow();
+        return now >= 0 ? now : g;
+    }
+
+    /** the generation as the HEV service answers now (the reading); -1 if it doesn't or the map hasn't the point */
+    static int canDbGenerationNow() throws Exception {
+        if (!Points.has("framework.hev_service.can_db_generation")) return -1;
+        int g = num(call(hevService(), "framework.hev_service.can_db_generation"));
+        if (g < 0) return -1;
+        canDbGeneration = g;
+        canDbReadAt = android.os.SystemClock.elapsedRealtime();
+        return g;
     }
 
     static String hevRaw(String flag) throws Exception {

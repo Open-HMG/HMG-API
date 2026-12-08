@@ -4,8 +4,8 @@
 
 - **`can_db_generation`** (new reading and hook point `framework.hev_service.can_db_generation`,
   `IHEVService.getCanDBGenerationInfo`): the car's CAN database generation. The stock EV,
-  navigation, launcher and settings apps pick which signals to read by it; 2 on E-GMP, below
-  2 on the Creta Electric. HMG-API now does too (below), mods can, and Car Reports show it per
+  navigation, launcher and settings apps pick which signals to read by it; 2 on E-GMP, 0 on
+  the Creta Electric (read on the car). HMG-API now does too (below), mods can, and Car Reports show it per
   car. Mapped on both Creta maps from their stock files; every other map lists it as newer
   than the map, and until it's mapped a car reads as E-GMP.
 - **EV readings below CAN database generation 2** (the Creta Electric India, `SU2IEV`):
