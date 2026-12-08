@@ -10,6 +10,14 @@
   only makes the client available; it stays off until the owner turns it on. Wireless CarPlay
   and Android Auto stay with the wireless mod. On by default; the HMG-API app's Settings > Wi-Fi
   ("Turn on the car's Wi-Fi") or `hmgapi.json` `"base": false` turns it off, with a warning in the plan. Tested off-car only.
+- **Creta Electric India 260902** (`SU2IEV.IND`): a map from stock files, 380 of 408 hook
+  points. The 28 not found are this build's obfuscated button settings (27 ★-key points) and
+  split-screen check (`isSupportViewId` is now `M`); the recipes find them by name. HMG-API
+  1.1.0's on-car mapper agrees on all 364 points it found, with the same 18 file md5s. The
+  367 points the map had before release/2.0's EV and sensor points passed `verify-map` on the
+  car. The 13 newer ones come out the same from the stock files but haven't been checked on
+  the car yet, so the map is `mapped` (the car checks it before hooking) until a new Car
+  Report.
 
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
@@ -31,6 +39,11 @@
   changes phone projection, as it does with mods that don't. The USB folder announcer skips
   a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
   260903) right after a USB install; the fix is tested off-car only (not compiled here).
+- **Every catalogue mod is checked against the engine before a release** (`tools/mod-compat.sh`,
+  the Mod compatibility workflow): each mod's listed release is downloaded (checked against the
+  catalogue's sha256), installed, planned and removed on a made-up head unit, and its hook points
+  must be ones this HMG-API has. On PRs and pushes that change the engine, the hook points or the
+  catalogue, weekly, and on demand.
 - **Mods made for 1.x install on 2.x.** 2.x keeps 1.x's mod API, so a mod whose `"hmgapi"`
   range stops before 2.0 (`"^1.0.0"`, `"<2.0.0"`) installs and loads as on 1.x's newest; the
   plan notes it. A range that leaves out newer 1.x releases too (`"~1.1.0"`) still doesn't.
@@ -59,23 +72,6 @@
   to the installer and boot scripts even when the vehicle service isn't running, only on builds
   whose `automotive.odex` md5 is on its list: the 25 builds whose maps come from stock files,
   each checked to have 36 there. No reading counts as "not in P" everywhere.
-- **A progress screen for installs, updates and uninstalls.** The HMG-API app shows the step
-  (6 for an install or update, 4 for an uninstall), a bar, "keep the car in P", and the result:
-  who restarts the head unit (the USB stick does it by itself; otherwise a Restart now button),
-  or why it failed and where the full log is. A run that stopped halfway (a power cut) says so.
-  `install.sh` and `uninstall.sh` write `/data/hmgapi/public/progress` on every route (USB stick,
-  the app's Updates, adb) and open the screen only with Android up, the app installed and the
-  car in P by a reading (the stock gear reading, else HMG-API's), never over the reverse camera.
-  An update reinstalls the app under the screen, so the screen opens again from the new app.
-  With the screen up, the USB stick shows no success toast on top of it; before the app is
-  installed (a first install), its toasts are all there is, as before. Off-car tested only.
-- **The gear reading works on every car, map or not.** HMG-API read "in P" through the hook
-  map, so a car with no map had no gear reading. The reading now falls back to the car's own
-  system service (`com.hkmc.micom.system`, `getGearPStatus`, transaction 36: the same in every
-  stock build checked), which needs no map, hook or patched file. The vehicle service uses it
-  (`hmgapid vehicle gear.park`), and `lib.sh`'s `stock_gear_park` gives it to the installer and
-  boot scripts even when the vehicle service isn't running.
-
 - **HMG-API isn't installed alongside NEMESIS.** On a unit with NEMESIS (its binary, its app
   or its LivePatch script at `app_process`), a new install stops before anything changes, on
   every route, and the USB stick's toast says why. A unit that already has HMG-API on it (from
