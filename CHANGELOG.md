@@ -2,34 +2,6 @@
 
 ## Unreleased
 
-- **Android still starts when the zygote wrapper's stock copy is missing or wrong.** The
-  wrapper used to stop when `app_process.hmgapi-stock` was gone, empty or itself a wrapper
-  (#397, #400): no zygote, Android never came up, and only adb (if it was already on) or the
-  dealer could fix it. It now falls back to the stock backup the install keeps in
-  `/data/hmgapi/stock/system/bin/app_process`, so Android starts and the unit can be
-  repaired from there. It never runs a file that is an HMG-API wrapper or NEMESIS
-  LivePatch's script, either as the stock copy or as the backup, so it can't loop; the
-  kernel log says which one ran (`hmgapi-hook: falling back to ...`). (The fallback started
-  in #436, which ran an ELF backup; this one also refuses a wrapper or LivePatch's script
-  there.) Every `app_process` caller then runs the backup, the shell user's `am` and `pm`
-  too, so it is runnable by anyone (its folders can be passed through but not listed, the
-  file is 0755 as on `/system`; only root can change either). If the backup is gone too, a
-  USB stick (FAT32, exFAT or NTFS) with `HMGAPI-RESCUE/app_process` is used when its md5 is
-  a known stock build (the list in `install/common/stock.txt`, built into the wrapper: a
-  stick can't add to it). It becomes the backup and Android starts. Nothing else on the unit
-  is needed, hmgapid included: the zygote is started again every few seconds, so a stick
-  plugged in at any time is found, and the first try in a boot also sets `sys.boot.vbus=on`
-  (otherwise set by Android) so the port has power. Nothing is written to `/system`. The USB
-  stick installer now leaves that file on its own stick: after an install or update it
-  copies the unit's stock `app_process` (only a known stock build) to
-  `HMGAPI-RESCUE/app_process`, so the install stick is the unit's rescue stick (the stick's
-  README says to keep it). Any time after an install, Settings > Recovery stick in the
-  HMG-API app makes one on whatever stick is plugged in (`hmgapid engine rescue-stick`).
-  Tested on a Gen5W head unit emulator, not a car (stock copy deleted with hmgapid gone,
-  stock copy replaced by a wrapper, and stock copy, backup and hmgapid all gone, with the
-  stick in at power-on and plugged in later, on FAT32, exFAT and NTFS sticks; Android
-  finished starting each time). Not yet on a car: the emulator can't show whether a real
-  unit powers the USB port this early.
 - **A base state for every car (#528).** On every head unit with Wi-Fi, HMG-API now turns on
   the Wi-Fi hotspot feature (without it the unit never powers its Wi-Fi chip: Korean builds and
   the older generic Kia and Hyundai builds) and the Wi-Fi client feature itself, at install,
@@ -38,6 +10,14 @@
   only makes the client available; it stays off until the owner turns it on. Wireless CarPlay
   and Android Auto stay with the wireless mod. On by default; the HMG-API app's Settings > Wi-Fi
   ("Turn on the car's Wi-Fi") or `hmgapi.json` `"base": false` turns it off, with a warning in the plan. Tested off-car only.
+- **Creta Electric India 260902** (`SU2IEV.IND`): a map from stock files, 380 of 408 hook
+  points. The 28 not found are this build's obfuscated button settings (27 ★-key points) and
+  split-screen check (`isSupportViewId` is now `M`); the recipes find them by name. HMG-API
+  1.1.0's on-car mapper agrees on all 364 points it found, with the same 18 file md5s. The
+  367 points the map had before release/2.0's EV and sensor points passed `verify-map` on the
+  car. The 13 newer ones come out the same from the stock files but haven't been checked on
+  the car yet, so the map is `mapped` (the car checks it before hooking) until a new Car
+  Report.
 
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
@@ -59,6 +39,11 @@
   changes phone projection, as it does with mods that don't. The USB folder announcer skips
   a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
   260903) right after a USB install; the fix is tested off-car only (not compiled here).
+- **Every catalogue mod is checked against the engine before a release** (`tools/mod-compat.sh`,
+  the Mod compatibility workflow): each mod's listed release is downloaded (checked against the
+  catalogue's sha256), installed, planned and removed on a made-up head unit, and its hook points
+  must be ones this HMG-API has. On PRs and pushes that change the engine, the hook points or the
+  catalogue, weekly, and on demand.
 - **Mods made for 1.x install on 2.x.** 2.x keeps 1.x's mod API, so a mod whose `"hmgapi"`
   range stops before 2.0 (`"^1.0.0"`, `"<2.0.0"`) installs and loads as on 1.x's newest; the
   plan notes it. A range that leaves out newer 1.x releases too (`"~1.1.0"`) still doesn't.
@@ -78,6 +63,21 @@
   off the car only, on stock CarPlay libraries and NEMESIS's `libautoreceiver_infobank.so`
   build: the Wireless CarPlay/AA and EGMP Android Auto EV recipes come out the same, and the
   matcher never matched once in a wrong place under fuzzing.
+- **The gear reading works on cars without a map.** HMG-API read "in P" through the hook map,
+  so a car with no map had no gear reading. The reading now falls back to the car's own system
+  service (`com.hkmc.micom.system`, `getGearPStatus`), which needs no map, hook or patched file.
+  The vehicle service (`hmgapid vehicle gear.park`) takes the transaction number from the car's
+  own framework (`ISystemService.Stub.TRANSACTION_getGearPStatus`), so on a build without it
+  there is no reading and no other call is made. `lib.sh`'s `stock_gear_park` gives the reading
+  to the installer and boot scripts even when the vehicle service isn't running, only on builds
+  whose `automotive.odex` md5 is on its list: the 25 builds whose maps come from stock files,
+  each checked to have 36 there. No reading counts as "not in P" everywhere.
+- **HMG-API isn't installed alongside NEMESIS.** On a unit with NEMESIS (its binary, its app
+  or its LivePatch script at `app_process`), a new install stops before anything changes, on
+  every route, and the USB stick's toast says why. A unit that already has HMG-API on it (from
+  an older release, or left by an older uninstall under NEMESIS 1.17) is still updated and
+  repaired, so the #397 rescue keeps working. The head unit's factory `nemesis` service slot
+  isn't NEMESIS.
 - **A Car Report is enough to mark a car's map verified.** Its `verify_map` now carries the
   map's stock-file md5s and the product, as `map-check.json` does, and
   `tools/mark-verified.py` takes the report itself. A report from before this carries no record
@@ -237,53 +237,6 @@
   wait for adb after adbd's restart, restart the unit), `logs` (HMG-API's log file, not
   logcat's few seconds) and `settings get|set` (pushed as a file, so the JSON keeps its
   quotes); each with `--dry-run`.
-
-- **The boot guard now catches late crashes and hangs, and fails closed.** Its watcher used
-  to reset both counts once the zygote had been up 120 s, so a mod crashing Android later
-  (a phone connecting, CarPlay starting) restarted it again and again with hooks on every
-  time, and a hang (a mod's `zygoteInit`, a home screen that crash-loops) was never counted.
-  Now a start counts as good only once Android booted: a `system_server` and a launcher
-  (`com.android.launcher3`) forked by that zygote, the launcher up 30 s, and
-  `sys.boot_completed` 1 (or, on a car whose home app is another one, no launcher child at
-  all with `system_server` up 5 minutes and the boot completed). Only then does `hook/starts`
-  go back to 0; `hook/boot` (every start
-  in one kernel boot) goes back to 0 only once that start has stayed up an hour after booting
-  (QuickBoot keeps one kernel boot for weeks, and crashes days apart mustn't add up; a crash
-  loop never stays up that long). A zygote with no `system_server` after
-  120 s (a normal one forks it within 3 s) is stopped, so that restart counts. When a limit
-  is reached the wrapper writes `hook/tripped`, and hooks stay off through restarts until the
-  owner resets the guard. The counters fail closed: a read or write error, or a count that
-  isn't a number, means no hooks for that start (it used to mean hooks on, start 1), and each
-  count is written to a `.tmp` file, fsynced and renamed over the old one.
-- **The app says why its hooks are off.** "Hooks not running" becomes "Hooks off: boot
-  guard" when the guard tripped; tapping it says which limit was reached and offers **Reset
-  and restart** (before, only a reinstall or adb reset it). New engine command
-  `boot-guard [reset]`, also in the problem log. The Settings text, Troubleshooting page and
-  problem log now give the real limits (three restarts in one boot, at any time, or six
-  starts in a row that don't reach the home screen), not "three failed starts in a row".
-  Tested off-car only.
-- **The boot hook keeps the boot scripts' other lines as they are.** Putting HMG-API's block
-  into NEMESIS's `install-recovery.sh` and the stock `qb_runtime.sh` (every install, and
-  `hook-check.sh` at boot) wrote each line again with `echo`, which expands backslashes in the
-  unit's mksh as in dash: `\\` became `\`, and a `\c` ended the output there, so a line like
-  `V="x\cY"; echo ok` lost its closing quote and joined the next one, and the script stopped
-  running. Lines are now written with mksh's `print -r` (in a shell without it, as the
-  off-car tests' dash, with `echo` and every backslash doubled), checked on a test line when
-  the script starts, and the new file is checked before it goes in: without the block it must
-  be the file as it was, or the file is left alone. Tested off-car only (dash and macOS `sh`;
-  CI also runs the checks in mksh), not yet on a car.
-- **An update checks the stock copy by md5.** A new install checks `app_process` against
-  `stock.txt`, but an update only checked that `app_process.hmgapi-stock` started like a
-  binary, so a copy cut short, zero-filled or otherwise damaged passed, and the next start had
-  no zygote. The catalogue's `engine update hmgapi` runs the same installer. Now a stock copy
-  that isn't a known build comes back from the stock backup when that is one, and with no
-  stock backup the update is refused with nothing changed, as a new install is
-  (`HMGAPI_FORCE=1` stays for maintainers). Tested off-car only.
-- **Hooks stay off on a Dalvik other than the EV6's.** The hook runtime's struct offsets come
-  from the EV6's libdvm. Before the first hook it now reads them back from Bridge's own
-  methods (class, name, shorty, flags, argument count, native function), the primitive types
-  and an array's length; on a mismatch it logs which one and leaves hooks off, so the unit runs
-  stock instead of crashing each app as it starts. Not yet tested on a car.
 
 ## 1.1.0 (2026-11-28)
 
