@@ -28,7 +28,7 @@ setting). It never edits your code.
 | your own APK | `"apps": [{"apk": "…", "package": "…"}]`: installed with the signature workaround, data kept on update, turned off with the mod, removed with it |
 | a tile in the app menu | `"provides": {"launcher": [{"package": "pkg", "class": ".Main"}]}`, with optional day/night pictures (`icon`, `icon_night`) and greyed-out ones (`icon_disabled`, `icon_disabled_night`); `tools/mkicon.sh <picture> <dir>` makes all four in the stock style from any shape (PNG or SVG; add a size and the shape's colour for a logo on its own background, e.g. `66 '#41ae45'`) |
 | to change how the car's own apps behave | `"hooks": {"jar": "hooks.jar", "entry": "my.Entry"}`: your code runs in their processes and hooks them by stable hook point names, mapped per car; the list, and which cars have each: [hook-points.md](hook-points.md) (example: `mods/examples/hello`) |
-| a background process | `"services": [{"name": "…", "script": "…", "user": "root\|system\|app"}]`, or `{"jar": "x.jar", "class": "my.Main", "args": […]}` (`BOOTCLASSPATH` already set); `"restart": true` (default) or `false`; `"start": "android"` (default), `"boot"`, or `"manual"` (only when your app or `hmgapid service-start` asks) |
+| a background process | `"services": [{"name": "…", "script": "…", "user": "root\|system\|app"}]`, or `{"jar": "x.jar", "class": "my.Main", "args": […]}` (`BOOTCLASSPATH` already set); `"restart": true` (default) or `false`; `"start": "android"` (default), `"boot"`, or `"manual"` (only when your app or `hmgapid service-start` asks); `"priority": "low"` (default: nice 10, lowest I/O priority) or `"normal"` |
 | files and settings on the unit | `patches.json` changes (`add`, `lines`, `props`, `setting`, `codecs`, …): merged with other mods, put back on removal |
 | a folder on a USB stick | `"usb": ["MyFolder"]`: your apps get `hmgapi.intent.action.USB_FOLDER`; services ask `hmgapid usb` |
 | to read the car | `"vehicle": {"read": ["battery12v.soc", "gear.park", "hv.soc"]}`, then `hmgapid vehicle <name>…` or `api.vehicle(…)`: no root, one read shared by every mod (see Vehicle readings) |
@@ -58,6 +58,12 @@ A service's environment: `HMGAPI_MOD`, `HMGAPI_MOD_DIR` (the mod's folder),
 service-start|stop|restart <name>` and read their output with `hmgapid service-log
 <name>`.
 
+hmgapid keeps a service's log at 256 KB, then `.1`, while it runs, and keeps at most
+256 KB of its output a minute (a line in the log says how much it left out). A service
+runs at a low priority (nice 10, the lowest best-effort I/O priority) unless it asks for
+`"priority": "normal"`; ask only for work the driver waits on. In safe mode (the wiki's
+Troubleshooting page) no mod's service runs, `"boot"` ones included.
+
 ### Points mapped on the car itself
 
 A point newer than HMG-API's map for a car is listed as missing there until a maintainer
@@ -79,6 +85,40 @@ For a mod:
 
 The owner can turn local points off ("Use points mapped on this car"), and
 `map-car --forget` deletes them.
+
+### Safety functions: no mod, ever
+
+The rear camera, the 360 view (AVM/SVM), the parking guide lines (PGS) and the
+telematics emergency calls (SOS, eCall) are off limits to every mod. This is built in.
+No setting, override (`overrides.ignore_system` included), stick file or mod.json turns
+it off (`hmgapi.engine.Protected`; `hmgapid engine plan` lists every rule under `safety`):
+
+- **Processes no mod loads in:** `com.hkmc.system.app.rearcamera` (rear camera, 360
+  view, guide lines' screen), `com.hkmc.telematics.ECall` (eCall, where installed) and
+  `com.hkmc.telematics.service` (telematics), with every other process of those
+  packages. So does any stock process (`com.hkmc.`, `com.mobis.`, `com.daudio.` …, never
+  a mod's own app) whose name looks like a camera or emergency-call app (`rearcamera`,
+  `.avm`, `.svm`, `.pgs`, `ecall`, `.sos` …), for builds not checked yet.
+  There, at boot or live, no mod's `zygoteInit`/`appLoaded` runs. The hooks mods put on
+  in the zygote pass straight through, and HMG-API adds nothing of its own. The log
+  says `protected: <process> runs …` once per start.
+- **Classes no mod hooks, in any process:** the camera and telematics services run
+  inside `system_server`, so they're protected by class instead: `com.hkmc.pgs.*`,
+  `com.hkmc.micom.PgsService` (and `PgsServiceV2`), `com.hkmc.micom.TMUService`,
+  `com.hkmc.micom.protocol.AVM`/`Camera`/`PGS`/`TMU` and `…protocol.camera.*`,
+  `com.hkmc.tmu.*`. A hook there, declared or not, throws `IllegalStateException`
+  and is logged as `protected: refused …`.
+- **Hook points no mod declares:** `framework.pgs_service*`, `framework.CarServices.pgs`
+  and `framework.tmu*`. A mod that declares one isn't loaded (the plan says why). Use
+  the vehicle commands `guide_lines` and `rear_camera` instead.
+
+**Direct hooks.** `Hooks.findAndHookMethod` and `Bridge.hookMethod` are public, but a mod
+should hook through `ModContext.hook` and the points it declares. A direct call works
+outside the protected processes and classes. Each one is logged once per process:
+`undeclared hook: <mod> hooked <class>.<method> in <process> directly …`. The Car Report
+lists them (`protection.undeclared_hooks`) next to the refused hooks and the protected
+processes it saw start. If you need a method HMG-API has no point for, ask for a new
+hook point instead.
 
 ## Talking to HMG-API from your app or service
 
@@ -625,7 +665,8 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
 - **Rear camera turns:** `"vehicle": {"commands": ["rear_camera"]}`, then
   `vehicle-do rear_camera take|release` before and after opening the camera; one mod
   at a time, freed when it's turned off. The car's reverse view always comes first
-  (`com.hkmc.intent.action.CAMERA_APP_START`, the gear).
+  (`com.hkmc.intent.action.CAMERA_APP_START`, the gear). It's coordination only: no
+  mod hooks the camera app or its service (see Safety functions).
 
 ## Vehicle commands
 
@@ -634,6 +675,13 @@ charge_door open` or `api.command("seat_heat", "driver", "low")`, without root. 
 review gave it (park only, one holder of the ambient light, conditioning stopped
 when its mod is turned off ...): the list, arguments and guards are in
 `vehicle-commands.md`.
+
+`guide_lines on|off` keeps the lines' stock state on disk (`state/guide-lines.stock`)
+before the first change. So they go back to stock on `restore`, when the mod is turned
+off, and also after a restart of the vehicle service or the head unit while the mod
+held them, or after the mod's removal. The vehicle service keeps running until they're
+back, retrying until the car's camera service answers. HMG-API's uninstall puts them
+back too.
 
 ## Car events
 

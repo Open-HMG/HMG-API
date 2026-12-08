@@ -1,10 +1,24 @@
 {
   "app": "androidauto",
-  "name_set": "102329af417c",
+  "name_set": "6fb84c3fba99",
   "files": [
-    "/system/app/HKMC_GPM.odex"
+    "/system/app/HKMC_GPM.odex",
+    "/system/framework/com.broadcom.bt.jar"
   ],
   "points": {
+    "androidauto.BtcmManager": {
+      "class": "com.broadcom.bt.hfdevice.hfbtcm.HfDeviceBTCMManager"
+    },
+    "androidauto.BtcmManager.connectivityStatus": {
+      "method": "IbtcmSetupConnectivityConnectionStatus",
+      "params": [
+        "int",
+        "boolean",
+        "int"
+      ],
+      "ret": "void",
+      "static": false
+    },
     "androidauto.ClusterType": {
       "class": "com.google.android.projection.proto.Protos$NavigationStatusService$InstrumentClusterType"
     },

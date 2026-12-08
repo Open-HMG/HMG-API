@@ -57,6 +57,7 @@ CLASS = {
     'framework.regulation_manager': 'RegulationActivityManager',
     'dipo.bt': 'Bluetooth',
     'dipo.btcm': 'BtcmManager',
+    'gpm.btcm': 'BtcmManager',   # the same Broadcom class in GPM's process (#506)
     'dipo.iap2': 'Iap2Manager',
     'iap2.service': 'Iap2Service',
     'settings.split_screen': 'SplitScreenUtils',
