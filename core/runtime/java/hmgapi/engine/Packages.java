@@ -149,7 +149,9 @@ final class Packages {
             v.notes.add("note     " + v.id + " " + v.version + " asks for HMG-API " + need + ": " + Engine.HMGAPI_VERSION + " keeps that mod API, so it installs");
         }
         Map<String, Object> car = (Map<String, Object>) e.hmgapi.get("car");
-        String sys = SystemCheck.check(mod.get("system"), new SystemCheck.Facts(e.root, car), SystemCheck.asksHotspot(mod));
+        SystemCheck.Facts facts = new SystemCheck.Facts(e.root, car);
+        facts.basePowersWifi = BaseState.powersWifi(e);
+        String sys = SystemCheck.check(mod.get("system"), facts, SystemCheck.asksHotspot(mod));
         if (sys != null) {
             v.otherCar = sys;
             if (SystemCheck.ignored(e.hmgapi, v.id) || anyCar) {
