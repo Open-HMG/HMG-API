@@ -10,14 +10,14 @@
   only makes the client available; it stays off until the owner turns it on. Wireless CarPlay
   and Android Auto stay with the wireless mod. On by default; the HMG-API app's Settings > Wi-Fi
   ("Turn on the car's Wi-Fi") or `hmgapi.json` `"base": false` turns it off, with a warning in the plan. Tested off-car only.
-- **Creta Electric India 260902** (`SU2IEV.IND`): a map from stock files, 382 of 410 hook
+- **Creta Electric India 260902** (`SU2IEV.IND`): a map from stock files, 380 of 408 hook
   points. The 28 not found are this build's obfuscated button settings (27 ★-key points) and
-  split-screen check (`isSupportViewId` is now `M`); the recipes look for them by name.
-  HMG-API 1.1.0's on-car mapper agrees on all 364 points it found, with the same 18 file
-  md5s. The 367 points the map had before release/2.0's EV and sensor points passed
-  `verify-map` on the car. The 15 newer ones (those and `gpm.btcm`) come out the same from
-  the stock files but haven't been checked on the car yet, so the map is `mapped` (the car
-  checks it before hooking) until a new Car Report.
+  split-screen check (`isSupportViewId` is now `M`); the recipes find them by name. HMG-API
+  1.1.0's on-car mapper agrees on all 364 points it found, with the same 18 file md5s. The
+  367 points the map had before release/2.0's EV and sensor points passed `verify-map` on the
+  car. The 13 newer ones come out the same from the stock files but haven't been checked on
+  the car yet, so the map is `mapped` (the car checks it before hooking) until a new Car
+  Report.
 
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
@@ -39,6 +39,11 @@
   changes phone projection, as it does with mods that don't. The USB folder announcer skips
   a missing file the same way instead of logging a warning. Seen on a 2022 Ioniq 5 (NEEV.USA,
   260903) right after a USB install; the fix is tested off-car only (not compiled here).
+- **Every catalogue mod is checked against the engine before a release** (`tools/mod-compat.sh`,
+  the Mod compatibility workflow): each mod's listed release is downloaded (checked against the
+  catalogue's sha256), installed, planned and removed on a made-up head unit, and its hook points
+  must be ones this HMG-API has. On PRs and pushes that change the engine, the hook points or the
+  catalogue, weekly, and on demand.
 - **Mods made for 1.x install on 2.x.** 2.x keeps 1.x's mod API, so a mod whose `"hmgapi"`
   range stops before 2.0 (`"^1.0.0"`, `"<2.0.0"`) installs and loads as on 1.x's newest; the
   plan notes it. A range that leaves out newer 1.x releases too (`"~1.1.0"`) still doesn't.
@@ -58,6 +63,15 @@
   off the car only, on stock CarPlay libraries and NEMESIS's `libautoreceiver_infobank.so`
   build: the Wireless CarPlay/AA and EGMP Android Auto EV recipes come out the same, and the
   matcher never matched once in a wrong place under fuzzing.
+- **The gear reading works on cars without a map.** HMG-API read "in P" through the hook map,
+  so a car with no map had no gear reading. The reading now falls back to the car's own system
+  service (`com.hkmc.micom.system`, `getGearPStatus`), which needs no map, hook or patched file.
+  The vehicle service (`hmgapid vehicle gear.park`) takes the transaction number from the car's
+  own framework (`ISystemService.Stub.TRANSACTION_getGearPStatus`), so on a build without it
+  there is no reading and no other call is made. `lib.sh`'s `stock_gear_park` gives the reading
+  to the installer and boot scripts even when the vehicle service isn't running, only on builds
+  whose `automotive.odex` md5 is on its list: the 25 builds whose maps come from stock files,
+  each checked to have 36 there. No reading counts as "not in P" everywhere.
 - **HMG-API isn't installed alongside NEMESIS.** On a unit with NEMESIS (its binary, its app
   or its LivePatch script at `app_process`), a new install stops before anything changes, on
   every route, and the USB stick's toast says why. A unit that already has HMG-API on it (from
@@ -76,17 +90,6 @@
   6 s after a CarPlay session starts. It is part of the wired handshake. A mod that runs a
   wireless session over a USB Wi-Fi adapter on that port can skip it while its own session is
   attached (#372).
-- **New hook point `gpm.btcm.connectivity_status`** (with its class, `gpm.btcm`): GPM's
-  `HfDeviceBTCMManager.IbtcmSetupConnectivityConnectionStatus(int, boolean, int)`, a
-  synchronous call into the car's Bluetooth manager that GPM makes on the wireless Android
-  Auto session's reader thread when the phone's pairing request comes in. When the manager is
-  busy it can take several seconds, the phone's ping goes unanswered and the session ends
-  (hmgapi-wireless-cp-aa#132); a mod can move the call off that thread. GPM's file list
-  in every map now includes `com.broadcom.bt.jar`, the library the class comes from (DiPO's
-  already did). So a unit whose `com.broadcom.bt.jar` was changed now runs without GPM's hook
-  points as well as DiPO's; no known mod or package changes that file. `tools/check-maps.py`
-  now fails a map whose `app_files` list for an app isn't the catalogue's `files`, since the
-  car builds the map check's loader from that list.
 - **Catalogue:** Battery Watchdog 0.8.0 (zpoon), with its author key.
 - The Creta Electric in India (`SU2IEV.IND` 260430) is checked on a car, with all 393 hook
   points (#325). Its map is now made from the car's stock files: the 354 points of the Car

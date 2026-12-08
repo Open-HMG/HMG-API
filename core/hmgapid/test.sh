@@ -115,6 +115,14 @@ has "log runs logcat" "fake logcat -d -v time -s HMG-API:V" "$(run root log)"
 check "unknown op" "2" "$(code root frobnicate)"
 check "engine runs app_process" "app_process /system/bin hmgapi.engine.Engine apply --trial CLASSPATH=/system/framework/hmgapi-hook.jar ROOT=/system KEEP=yes PRELOAD=none" "$(run root engine apply --trial)"
 check "engine refuses other subcommands" "2" "$(code root engine rm -rf)"
+check "... and says which it takes (ENGINE_OPS, the same text as before it was a table)" \
+  "usage: engine plan | apply [--trial] [--force] | keep | restore | status | recover | install <zip> | remove <id> | nemesis-sync | map | map-car [--local | --write | --forget] | verify-map | report [--usb] | problem record [--no-log] [--crash-dumps] [--crash-reports] [--kernel] [--usb] [--seconds N] | problem stop | boot-guard [reset] | sites" \
+  "$(run root engine rm -rf 2>&1)"
+check "engine: a command listed but not in the usage (probe) runs" "0" "$(code root engine probe)"
+check "engine: a command with its arguments (map-car --local) runs" "0" "$(code root engine map-car --local)"
+check "engine: a longer name than a listed one (map-carx) is refused" "2" "$(code root engine map-carx)"
+check "engine: the table's hidden mark isn't part of a name (-probe)" "2" "$(code root engine -probe)"
+check "engine: no command is refused" "2" "$(code root engine)"
 check "root dir mode (traverse only for apps)" "drwx--x--x" "$(ls -ld "$T/root/root" | cut -c1-10)"
 has "log file" "(root) disable -> 0" "$(cat "$T/root/root/hmgapid.log")"
 
