@@ -34,6 +34,13 @@ capcheck() {
 # remount rw|ro: NEMESIS if it's there, else a running hmgapid, else toolbox
 # mount (refused on these units, even as root, except in the DSP OTA's process,
 # where the USB installer runs)
+# hmgapid's remount is a socket call, not a system call: the payload's hmgapid is the
+# client here and it needs a daemon listening on @hmgapid. One is up already on a unit
+# that has HMG-API (the zygote wrapper starts it), and on a NEMESIS unit the first line
+# does the work -- but on a first install with neither there is none, because this script
+# only starts one further down, after the remount. So start the payload's own when
+# nothing answers, once per run.
+DAEMON_TRIED=
 remount() {
     [ -n "$ROOT" ] && [ "$HMGAPI_TEST_REMOUNT" != 1 ] && return 0
     # NEMESIS 1.17.1+ keeps LivePatch farms read-only after a plain remount.
@@ -46,6 +53,10 @@ remount() {
         "$ROOT/system/xbin/nemesis" remount "$1" >/dev/null 2>&1 && return 0
     fi
     [ -n "$ROOT" ] && return 1
+    if [ -z "$DAEMON_TRIED" ] && ! "$P/hmgapid" ping >/dev/null 2>&1; then
+        DAEMON_TRIED=1
+        "$P/hmgapid" daemon >/dev/null 2>&1 && log "started hmgapid from the payload (nothing was listening)"
+    fi
     "$P/hmgapid" remount "$1" >/dev/null 2>&1 && return 0
     mount -o remount,"$1" /system >/dev/null 2>&1
 }
