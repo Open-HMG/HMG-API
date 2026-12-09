@@ -45,11 +45,14 @@ public final class ModContext {
      * A point whose catalogue "allow" is lower than the declared mode isn't hooked: this
      * logs why and returns null, and the mod's other hooks work as usual.
      */
+    /** capped points hook() has already logged */
+    final java.util.Set<String> cappedTold = java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
     public java.lang.reflect.Member hook(ClassLoader cl, String point, MethodHook hook) {
         point = Points.id(point);
         String cap = capped.get(point);
         if (cap != null) {
-            error(cap, null);
+            if (cappedTold.add(point)) error(cap, null);   // once per point: a mod may call this for every app it loads in
             return null;
         }
         String mode = declared.get(point);

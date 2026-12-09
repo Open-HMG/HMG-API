@@ -486,6 +486,7 @@ public final class Engine {
         if (!restoreAll) {
             CarMap map = CarMap.load(root, facts, hmgapi);
             if (!map.runnable) out.add("hooks are off on this car (" + map.reason + "): mods apply without their hooks");
+            else if (map.allowWhy != null) out.add("hook point limits unknown (" + map.allowWhy + "): no point is limited to observe or change; reinstall HMG-API to restore them");
             if (Safe.on(data)) out.add("safe mode is on (" + Safe.describe(data) + "): the mods' files change as planned, but none of them runs until it's off");
         }
         if (!restoreAll && !"plan".equals(cmd) && !"apply".equals(cmd)) {

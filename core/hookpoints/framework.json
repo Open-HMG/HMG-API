@@ -923,7 +923,11 @@
         ],
         "ret": "@framework.SystemService",
         "static": true
-      }
+      },
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.SystemService.gearParkStatus",
@@ -1153,7 +1157,11 @@
         ],
         "ret": "@framework.RegulationActivityManager",
         "static": true
-      }
+      },
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.RegulationActivityManager.status",
@@ -1213,7 +1221,11 @@
         ],
         "ret": "@framework.HscanService",
         "static": true
-      }
+      },
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.HscanService.carSpeed",
@@ -1445,7 +1457,11 @@
         ],
         "ret": "@framework.RegulationService",
         "static": true
-      }
+      },
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.RegulationService.status",
@@ -1923,7 +1939,8 @@
       },
       "safety": [
         "camera"
-      ]
+      ],
+      "allow": "observe"
     },
     {
       "id": "framework.PgsService.requestGuideLines",
@@ -2563,7 +2580,11 @@
         ],
         "ret": "@framework.PowerService",
         "static": true
-      }
+      },
+      "allow": "observe",
+      "safety": [
+        "power"
+      ]
     },
     {
       "id": "framework.PowerService.powerStatus",
@@ -2816,7 +2837,11 @@
         "params": [],
         "ret": "boolean"
       },
-      "about": "true while reverse camera / reverse gear view is active"
+      "about": "true while reverse camera / reverse gear view is active",
+      "allow": "observe",
+      "safety": [
+        "camera"
+      ]
     },
     {
       "id": "framework.PgsService.isDrivingRearViewOn",
@@ -2827,7 +2852,11 @@
         "params": [],
         "ret": "boolean"
       },
-      "about": "true while Driving Rear View Monitor (DRVM) is on screen"
+      "about": "true while Driving Rear View Monitor (DRVM) is on screen",
+      "allow": "observe",
+      "safety": [
+        "camera"
+      ]
     },
     {
       "id": "framework.PgsService.isFrontViewOn",
@@ -2838,7 +2867,11 @@
         "params": [],
         "ret": "boolean"
       },
-      "about": "true while front / surround camera view is on screen"
+      "about": "true while front / surround camera view is on screen",
+      "allow": "observe",
+      "safety": [
+        "camera"
+      ]
     },
     {
       "id": "framework.ModeManager",
