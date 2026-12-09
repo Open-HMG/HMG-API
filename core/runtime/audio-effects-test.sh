@@ -14,7 +14,19 @@ check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted 
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
 hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
 md5() { [ -f "$1" ] && md5sum "$1" | cut -d' ' -f1 || echo absent; }
-eng() { set +e; out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015 HMGAPI_ONEBIN=cvev_us \
+# the test-load (FxProbe) stood in for: a library whose bytes say "crash" crashes, "nolib" won't load
+cat > $T/probe <<'X'
+#!/bin/sh
+echo "$1" >> "${0%/*}/probe.log"
+case $(cat "$1") in
+    *crash*) echo "crash 11 get_descriptor ${2%% *}"; exit 3 ;;
+    *hang*) echo "hang create_effect ${2%% *}"; exit 4 ;;
+    *nolib*) echo "fail load: dlopen failed: cannot locate symbol"; exit 1 ;;
+esac
+for u in $2; do echo "ok $u created test"; done
+X
+chmod +x $T/probe
+eng() { set +e; out=$(HMGAPI_FXPROBE=$T/probe HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015 HMGAPI_ONEBIN=cvev_us \
         HMGAPI_LPATCH=$REPO/out/lpatch-host java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
 
 mkdir -p $R/system/etc $R/system/lib/soundfx $R/system/onebin/cvev_us $R/data/hmgapi/mods $R/data/hmgapi/settings
@@ -142,6 +154,39 @@ eng audio-effects on
 eng apply
 has "(eqa's effects back for what follows)" "myeq_eq {" "$(cat $R/system/etc/audio_effects.conf)"
 
+# the test-load: a library that crashes never reaches the list; its mod's effects go off
+: > $T/probe.log; rm -f $R/data/hmgapi/state/audio-probe.json
+eng apply
+check "(the test-load ran for eqa)" 1 "$(grep -c libmyeq $T/probe.log)"
+eng apply
+check "a library that test-loaded fine isn't test-loaded again (its md5 and uuids kept)" 1 "$(grep -c libmyeq $T/probe.log)"
+mod crashy crashfx crash_eq 66666666-2222-3333-4444-555555555555
+eng apply
+check "a crashing library: the rest still applies" 0 $rc
+has "... says it's left out, and why" "crashy's audio effects left out and turned off: /system/lib/soundfx/libcrashfx.so: its library crashed (signal 11, in get_descriptor for 66666666-2222-3333-4444-555555555555) when HMG-API test-loaded it" "$out"
+hasnt "... not in the list" "crash_eq" "$(cat $R/system/etc/audio_effects.conf)"
+has "... the other mod's still are" "myeq_eq {" "$(cat $R/system/etc/audio_effects.conf)"
+has "... turned off, with the reason" '"crashy":' "$(cat $R/data/hmgapi/state/audio-effects-off.json)"
+hasnt "... the crash isn't kept (installing again tries again)" "libcrashfx" "$(cat $R/data/hmgapi/state/audio-probe.json)"
+: > $T/probe.log
+eng apply
+check "... while off, not test-loaded again" 0 "$(grep -c libcrashfx $T/probe.log)"
+rm -r $R/data/hmgapi/mods/crashy; rm -f $R/data/hmgapi/state/audio-effects-off.json
+mod hangy hangfx hang_eq 77777777-2222-3333-4444-555555555555
+eng apply
+has "a library that hangs: left out too" "hangy's audio effects left out and turned off: /system/lib/soundfx/libhangfx.so: its library didn't answer in 10 s (create_effect for 77777777-2222-3333-4444-555555555555)" "$out"
+rm -r $R/data/hmgapi/mods/hangy; rm -f $R/data/hmgapi/state/audio-effects-off.json
+mod nolib nolibfx nolib_eq 88888888-2222-3333-4444-555555555555
+eng apply
+has "a library that won't load: only a warning (the audio server skips it, no crash)" "nolib: /system/lib/soundfx/libnolibfx.so: load: dlopen failed: cannot locate symbol (Android's audio server skips it)" "$out"
+has "... its effect still goes in" "nolib_eq {" "$(cat $R/system/etc/audio_effects.conf)"
+rm -r $R/data/hmgapi/mods/nolib
+rm -f $R/data/hmgapi/state/audio-probe.json
+set +e; out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015 HMGAPI_ONEBIN=cvev_us HMGAPI_LPATCH=$REPO/out/lpatch-host \
+    java -cp "$CP" hmgapi.engine.Engine plan 2>&1); set -e
+has "nothing to test-load with: a note, the guard still watches" "not test-loaded (HMG-API's test-load library isn't here" "$out"
+eng apply
+
 eng restore
 check "restore: the stock effects list, byte for byte" "$STOCK" "$(md5 $R/system/etc/audio_effects.conf)"
 check "... and the library gone" absent "$(md5 $R/system/lib/soundfx/libmyeq.so)"
@@ -188,7 +233,7 @@ public class Guard {
         proc(root, 101, "zygote"); gone(root, 100);
         dump(root, "tombstone_01", 202);
         gone(root, 202); proc(root, 203, "/system/bin/mediaserver");
-        System.out.println("framework restart " + AudioEffects.crashed(root, w));
+        System.out.println("framework restart " + (AudioEffects.crashed(root, w) != null));
         // a dump of another process, or one that was there when the guard started: not this crash
         dump(root, "tombstone_02", 999);
         gone(root, 203); proc(root, 204, "/system/bin/mediaserver");
@@ -228,7 +273,7 @@ G=$(java -cp "$CP" hmgapi.engine.Guard $T/g)
 has "the first look only notes the processes" "first null" "$G"
 has "a restart with no crash dump (asked for): not a crash" "restart without a dump null" "$G"
 has "a new audio server with a crash dump: a crash" "crash true" "$G"
-has "the framework restarting (a new zygote): not counted" "framework restart null" "$G"
+has "a crash that brought the framework down too (a new zygote): counted (the dump proves it)" "framework restart true" "$G"
 has "a dump of another process: not counted" "someone else's dump null" "$G"
 has "a dump from an earlier start (the same pid): not counted" "an earlier start's dump null" "$G"
 has "a crash before the zygote starts: counted (the guard starts at boot)" "crash before the zygote true" "$G"
@@ -237,4 +282,63 @@ has "... the same dump never twice" "the same dump again null" "$G"
 has "the toast says how they come back" "toast ok: HMG-API turned the mods' audio effects off" "$G"
 has "... updating the mod" "Updating the mod turns its effects on again" "$G"
 has "a failed rebuild: the toast says so, and what to do" "toast failed: HMG-API couldn't take the mods' audio effects out" "$G"
+
+# after a crash: a frame in a mod's library turns that mod off at once; otherwise the count, which
+# keeps early crashes across starts (a reset restarts the count per start)
+GR=$T/gc
+for m in moda modb; do
+    mkdir -p $GR/data/hmgapi/mods/$m
+    printf '{"id": "%s", "version": "1.0.0"}\n' $m > $GR/data/hmgapi/mods/$m/mod.json
+    printf '{"changes": [{"type": "effects", "path": "/system/etc/audio_effects.conf", "stock": "any", "libraries": {"%s": "/system/lib/soundfx/lib%s.so"}, "effects": {}}]}\n' $m $m > $GR/data/hmgapi/mods/$m/patches.json
+done
+cat > $T/GuardCount.java <<'J'
+package hmgapi.engine;
+import java.io.File;
+public class GuardCount {
+    static File dump(String root, String name, String frame) throws Exception {
+        new File(root + "/data/tombstones").mkdirs();
+        File f = new File(root + "/data/tombstones/" + name);
+        Engine.write(f, "pid: 5, tid: 5, name: mediaserver  >>> /system/bin/mediaserver <<<\nsignal 11 (SIGSEGV)\n\nbacktrace:\n"
+                + "    #00  pc 00000412  /system/lib/libc.so (memcpy+20)\n    #01  pc 00001234  " + frame + "\n    #02  pc 00002000  /system/lib/libeffects.so\n\n"
+                + "stack:\n    beb1e000  00000000  /system/lib/soundfx/libmodb.so\n");
+        return f;
+    }
+    public static void main(String[] a) throws Exception {
+        String root = a[0];
+        Engine e = new Engine();
+        System.out.println("frames " + AudioEffects.frames(Engine.read(dump(root, "t0", "/system/lib/soundfx/libmoda.so (create+8)"))));
+        System.out.println("in moda's library: " + AudioEffects.afterCrash(e, "boot1", "c1", 400, dump(root, "t1", "/system/lib/soundfx/libmoda.so")));
+        System.out.println("off now " + AudioEffects.off(e).keySet());
+        new File(e.stateDir, AudioEffects.OFF).delete(); new File(e.stateDir, AudioEffects.GUARD).delete();
+        File other = dump(root, "t2", "/system/lib/libaudioflinger.so");
+        System.out.println("late, once: " + AudioEffects.afterCrash(e, "boot1", "c1", 400, other));
+        System.out.println("late, twice in one start: " + AudioEffects.afterCrash(e, "boot1", "c1", 500, other));
+        new File(e.stateDir, AudioEffects.OFF).delete(); new File(e.stateDir, AudioEffects.GUARD).delete();
+        System.out.println("early, start 1: " + AudioEffects.afterCrash(e, "boot1", "c1", 40, other));
+        System.out.println("early, start 2 (after a reset): " + AudioEffects.afterCrash(e, "boot2", "c1", 40, other));
+        new File(e.stateDir, AudioEffects.OFF).delete(); new File(e.stateDir, AudioEffects.GUARD).delete();
+        AudioEffects.afterCrash(e, "boot1", "c1", 40, other);
+        AudioEffects.resetEarly(e, "boot1", "c1");
+        System.out.println("the crash's own start doesn't reset it: " + AudioEffects.afterCrash(e, "boot2", "c1", 40, other));
+        new File(e.stateDir, AudioEffects.OFF).delete(); new File(e.stateDir, AudioEffects.GUARD).delete();
+        AudioEffects.afterCrash(e, "boot1", "c1", 40, other);
+        AudioEffects.resetEarly(e, "boot2", "c1");   // start 2 ran 5 minutes with no crash
+        System.out.println("a clean start in between: " + AudioEffects.afterCrash(e, "boot3", "c1", 40, other));
+        new File(e.stateDir, AudioEffects.OFF).delete(); new File(e.stateDir, AudioEffects.GUARD).delete();
+        AudioEffects.afterCrash(e, "boot1", "c1", 40, other);
+        System.out.println("a new effects list starts over: " + AudioEffects.afterCrash(e, "boot2", "c2", 40, other));
+    }
+}
+J
+javac --release 8 -nowarn -cp "$CP" -d "$CP" $T/GuardCount.java
+G=$(HMGAPI_ROOT=$GR HMGAPI_HOST=1 java -cp "$CP" hmgapi.engine.GuardCount $GR 2>&1)
+has "the backtrace's libraries (the crashing thread's only, not the stack's)" "frames [/system/lib/libc.so, /system/lib/soundfx/libmoda.so, /system/lib/libeffects.so]" "$G"
+has "a crash in a mod's library: that mod off at the first crash" "in moda's library: [moda]" "$G"
+has "... only that mod" "off now [moda]" "$G"
+has "a crash elsewhere, once, late: nothing off yet" "late, once: []" "$G"
+has "... twice in one start: every mod's off" "late, twice in one start: [moda, modb]" "$G"
+has "early crashes in two starts (a reset in between): off" "early, start 2 (after a reset): [moda, modb]" "$G"
+has "... the start that crashed doesn't clear its own count" "the crash's own start doesn't reset it: [moda, modb]" "$G"
+has "... a start that lasted with no crash clears it" "a clean start in between: []" "$G"
+has "... and so does a new effects list" "a new effects list starts over: []" "$G"
 exit $fail

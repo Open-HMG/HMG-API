@@ -291,12 +291,26 @@ them away. An effect that boosts the level still makes the lowered music louder 
 so keep boosts modest, or go flat in reverse (the `gear.park` reading says when the car is
 out of P; a reverse reading isn't there yet).
 
+**Test-loaded first.** Before your library goes in the list, HMG-API runs it once in a
+throwaway process, the way the audio server would: it loads the library, checks its `AELI`
+(tag, API 3), asks `get_descriptor` for each of your effects' uuids, then `create_effect`,
+`EFFECT_CMD_INIT` and `release_effect`. If it crashes or doesn't answer within 10 seconds,
+your mod's effects stay out of the list and are turned off, with the reason
+(`/data/hmgapi/state/audio-effects-off.json`); the rest of the apply goes on. That matters:
+a library that crashes the audio server while Android is still starting can restart the
+whole head unit (the stock audio service fails on the server's restart), at every start. A
+library that won't load or lacks an effect is only a warning, since the audio server skips
+it the same way. A library that passed isn't run again until its bytes change. Installing
+the mod again (an update) tries again.
+
 **The guard.** While an enabled mod has effects on, HMG-API runs its audio effects guard
-(service `hmgapi audioguard`). A new audio server process with a crash dump of
-`/system/bin/mediaserver` is a crash; a restart someone asked for leaves no crash dump, and
-Android's whole framework restarting is told apart. Two crashes in one start turn every
-mod's effects off (`/data/hmgapi/state/audio-effects-off.json`, with the reason), put the
-stock list back and say so on screen; from the next start the audio is stock.
+(service `hmgapi audioguard`) from the head unit's start, before Android. A new audio server
+process with a crash dump of `/system/bin/mediaserver` is a crash (a restart someone asked
+for leaves no crash dump). If the dump's backtrace runs through your library, your mod's
+effects go off at that first crash. Otherwise two crashes in one start, or two in the first
+5 minutes of starts in a row (a crash then can restart the head unit, which would start a
+count per start over), turn every mod's effects off. Either way the list is built again
+without them and the owner is told on screen; from the next start the audio is stock.
 `hmgapid engine audio-effects` shows which mods have effects and whether they're on;
 `hmgapid engine audio-effects on`, then Apply changes, turns them back on.
 

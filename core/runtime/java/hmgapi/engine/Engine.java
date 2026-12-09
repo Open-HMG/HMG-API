@@ -1719,11 +1719,20 @@ public final class Engine {
                             + "); `hmgapid engine audio-effects on` turns them back on");
                     continue;
                 }
-                String bad = AudioEffects.declare(effects, t.path, ch.c, ch.mod.id, AudioEffects.adds(ch.mod.patches, ch.mod.activeParts), problems);
+                Set<String> own = AudioEffects.adds(ch.mod.patches, ch.mod.activeParts);
+                String bad = AudioEffects.declare(new LinkedHashMap<String, String[]>(), t.path, ch.c, ch.mod.id, own, problems);   // well-formed?
                 if (bad != null) {
                     problems.add(t.path + ": " + ch.mod.id + ": " + bad);
                     return;
                 }
+                // its libraries test-loaded first: one that crashes never reaches the audio server
+                String crashed = AudioEffects.tryLoad(this, ch.mod, ch.c);
+                if (crashed != null) {
+                    out.add("warning  " + t.path + ": " + ch.mod.id + "'s audio effects left out and turned off: " + crashed
+                            + " (installing the mod again tries them again)");
+                    continue;
+                }
+                AudioEffects.declare(effects, t.path, ch.c, ch.mod.id, own, problems);
             } else if ("lines".equals(type)) {
                 for (String op : new String[] { "comment", "uncomment", "add", "remove" }) {
                     List<Object> l = (List<Object>) ch.c.get(op);

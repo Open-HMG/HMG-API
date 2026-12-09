@@ -34,15 +34,22 @@ import java.util.regex.Pattern;
  * the amplifier side (the car's audio service sends both to the MICOM), after any effect, so
  * an effect can't take them away; the reverse camera app plays nothing through Android.
  *
+ * Before a mod's entries go in, its libraries are test-loaded in a throwaway process (tryLoad,
+ * FxProbe): one that crashes or hangs never reaches the audio server; that mod's effects are
+ * turned off instead (state/audio-effects-off.json, the reason per mod).
+ *
  * The guard (main: HMG-API's service "audioguard", run by hmgapid while an enabled mod has
- * effects): it watches the audio server's process. A new process while the zygote stays the
- * same, with a new crash dump of /system/bin/mediaserver, is a crash (a restart someone asked
- * for leaves no crash dump; a restart of Android's framework restarts the zygote too). Two
- * crashes in one start turn every mod's effects off (state/audio-effects-off.json, the reason
- * per mod), build the effects list again without them (`engine audio-effects off`: that file
- * only), and say so on screen, or that it couldn't. Updating the mod turns its effects on
- * again; so does `hmgapid engine audio-effects on`. The guard starts at boot, before Android:
- * a crash loop that keeps Android from starting is counted too.
+ * effects on): it watches the audio server's process. A new process with a new crash dump of
+ * /system/bin/mediaserver is a crash (a restart someone asked for, or init's when Android's
+ * framework restarts, leaves no crash dump). A crash whose backtrace runs through a mod's effect
+ * library turns that mod's effects off at once; otherwise two crashes in one start, or two early
+ * ones (the first EARLY_S seconds) across starts, turn every mod's effects off. Early crashes are
+ * counted across starts because a crash while Android's framework starts can restart the whole
+ * head unit (the stock audio service fails on the server's restart). Then it builds the effects
+ * list again without them (`engine audio-effects off`: that file only) and says so on screen, or
+ * that it couldn't. Updating the mod turns its effects on again; so does `hmgapid engine
+ * audio-effects on`. The guard starts at boot, before Android: a crash loop that keeps Android
+ * from starting is counted too.
  */
 public final class AudioEffects {
     private AudioEffects() {}
@@ -127,6 +134,101 @@ public final class AudioEffects {
             merge(into, path, "effect " + x.getKey(), lib + " " + uuid, mod, problems);
         }
         return null;
+    }
+
+    static final String PROBED = "audio-probe.json";
+
+    /**
+     * Each of the change's libraries test-loaded (FxProbe) with the effects that name it, before
+     * anything goes in the list: null, or why the mod's effects stay out (its library crashed or
+     * hung: they're turned off, state/audio-effects-off.json, as the guard would after a crash,
+     * and installing the mod again turns them on to be tried again). A library that won't load or
+     * lacks an effect is only a warning: Android's audio server skips it the same way. Each answer
+     * that let them in is kept by the library's md5 and the uuids (state/audio-probe.json), so it
+     * runs once per library. With nothing to test-load with (off the car, or an older install with no probe
+     * library), a note says so and the guard is the only check.
+     */
+    @SuppressWarnings("unchecked")
+    static String tryLoad(Engine e, Engine.Mod mod, Map<String, Object> c) {
+        Map<String, Object> libs = (Map<String, Object>) c.get("libraries"), fx = (Map<String, Object>) c.get("effects");
+        Map<String, File> src = sources(mod);
+        for (Map.Entry<String, Object> l : libs.entrySet()) {
+            String path = String.valueOf(l.getValue());
+            List<String> uuids = new ArrayList<String>();
+            for (Object v : fx.values()) {
+                Map<String, Object> m = (Map<String, Object>) v;
+                if (l.getKey().equals(m.get("library"))) uuids.add(String.valueOf(m.get("uuid")).toLowerCase());
+            }
+            if (uuids.isEmpty()) continue;
+            File f = src.get(path);
+            if (f == null || !f.isFile()) continue;   // declare() and the "add" change report it
+            try {
+                StringBuilder key = new StringBuilder(Engine.md5(f));
+                for (String u : uuids) key.append(' ').append(u);
+                Map<String, Object> seen = probed(e);
+                Object was = seen.get(key.toString());
+                String answer;
+                if (was != null) {
+                    answer = String.valueOf(was);
+                } else {
+                    FxProbe.Result r = FxProbe.run(e, f, uuids);
+                    if (r == null) {
+                        e.out.add("note     " + CONF + ": " + mod.id + ": " + path + " not test-loaded (HMG-API's test-load library isn't here: install HMG-API again);"
+                                + " the audio effects guard still watches it");
+                        continue;
+                    }
+                    answer = (r.bad() ? "bad " : r.code == 0 ? "ok " : "warn ") + r.why();
+                    if (!r.bad()) {   // a crash isn't kept: the effects go off, and installing the mod again tries again
+                        seen.put(key.toString(), answer);
+                        e.stateDir.mkdirs();
+                        Engine.write(new File(e.stateDir, PROBED), Json.write(seen));
+                    }
+                }
+                if (answer.startsWith("bad ")) {
+                    String why = path + ": " + answer.substring(4);
+                    Map<String, Object> off = new LinkedHashMap<String, Object>(off(e));
+                    off.put(mod.id, why);
+                    e.stateDir.mkdirs();
+                    Engine.write(new File(e.stateDir, OFF), Json.write(off));
+                    return why;
+                }
+                if (answer.startsWith("warn ")) e.out.add("warning  " + CONF + ": " + mod.id + ": " + path + ": " + answer.substring(5) + " (Android's audio server skips it)");
+            } catch (Exception x) {
+                e.out.add("note     " + CONF + ": " + mod.id + ": " + path + " not test-loaded (" + x + "); the audio effects guard still watches it");
+            }
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> probed(Engine e) {
+        try {
+            File f = new File(e.stateDir, PROBED);
+            if (f.isFile()) return Json.object(Engine.read(f));
+        } catch (Exception x) {
+            // unreadable: test-load again
+        }
+        return new LinkedHashMap<String, Object>();
+    }
+
+    /** the mod's "add" changes (active parts): target path -> the mod's file */
+    @SuppressWarnings("unchecked")
+    static Map<String, File> sources(Engine.Mod mod) {
+        Map<String, File> out = new LinkedHashMap<String, File>();
+        Object list = mod.patches == null ? null : mod.patches.get("changes");
+        if (!(list instanceof List)) return out;
+        for (Object o : (List<Object>) list) {
+            if (!(o instanceof Map)) continue;
+            Map<String, Object> c = (Map<String, Object>) o;
+            String part = (String) c.get("part");
+            if (part != null && !mod.activeParts.contains(part)) continue;
+            Object v = c.get("src");
+            if (v instanceof List) v = ((List<?>) v).isEmpty() ? null : ((List<?>) v).get(0);
+            if ("add".equals(c.get("type")) && c.get("path") != null && v != null) {
+                out.put(String.valueOf(c.get("path")), new File(mod.dir, String.valueOf(v).replace("{set}", mod.set == null ? "" : mod.set)));
+            }
+        }
+        return out;
     }
 
     static void merge(Map<String, String[]> into, String path, String key, String value, String mod, List<String> problems) {
@@ -380,7 +482,7 @@ public final class AudioEffects {
 
     /** the guard's memory between looks */
     static final class Watch {
-        int media, zygote = -2;
+        int media;
         final Set<String> seen;
 
         Watch(String root) {
@@ -389,46 +491,153 @@ public final class AudioEffects {
     }
 
     /**
-     * One look: the audio server's and zygote's pids now, against the last look. Returns the crash
-     * dump when the audio server crashed since, else null: a new audio server while the zygote
-     * stays the same (a framework restart restarts both), with a new dump of the old one. The dump
-     * can be written seconds before the new process shows up (init restarts a process that lived
-     * under 5 s only 5 s after its start), so it isn't matched by time.
+     * One look: the audio server's pid now, against the last look. Returns the crash dump when
+     * the audio server crashed since, else null: a new audio server, with a new dump of the old
+     * one. The dump alone proves a crash (debuggerd writes one only for a crash signal; a restart
+     * someone asked for, or init's when Android's framework restarts, leaves none), so a crash
+     * that also brought the framework down counts too. The dump can be written seconds before the
+     * new process shows up (init restarts a process that lived under 5 s only 5 s after its
+     * start), so it isn't matched by time.
      */
     static File crashed(String root, Watch w) {
-        int media = pid(root, "/system/bin/mediaserver"), zygote = pid(root, "zygote");
+        int media = pid(root, "/system/bin/mediaserver");
         File dump = null;
-        if (w.media > 0 && media > 0 && media != w.media && zygote == w.zygote) dump = crashDump(root, w.media, w.seen);
+        if (w.media > 0 && media > 0 && media != w.media) dump = crashDump(root, w.media, w.seen);
         if (media > 0) w.media = media;
-        w.zygote = zygote;   // -1 before the zygote starts (the guard starts at boot)
         return dump;
     }
 
-    /** this start's crash count (state/audio-guard.json, by the kernel's boot id) after one more */
-    @SuppressWarnings("unchecked")
-    static int count(Engine e, String bootId) throws Exception {
-        File f = new File(e.stateDir, GUARD);
-        Map<String, Object> g = f.isFile() ? Json.object(Engine.read(f)) : new LinkedHashMap<String, Object>();
-        int n = bootId.equals(g.get("boot")) && g.get("crashes") instanceof Number ? ((Number) g.get("crashes")).intValue() : 0;
-        g.put("boot", bootId);
-        g.put("crashes", ++n);
-        Engine.write(f, Json.write(g));
-        return n;
+    /** seconds since the kernel started (/proc/uptime), or -1 */
+    static long uptime(String root) {
+        try {
+            String u = Engine.read(new File(root + "/proc/uptime")).trim();
+            int sp = u.indexOf(' ');
+            return (long) Double.parseDouble(sp < 0 ? u : u.substring(0, sp));
+        } catch (Exception x) {
+            return -1;
+        }
     }
 
-    /** the guard's step after a crash: the count, and at CRASHES every mod's effects off; true when it turned them off */
-    static boolean afterCrash(Engine e, String bootId, String dump) throws Exception {
-        int n = count(e, bootId);
-        System.out.println("audioguard: Android's audio server crashed (" + dump + "), " + n + " this start");
-        if (n < CRASHES) return false;
-        Map<String, Object> off = new LinkedHashMap<String, Object>();
-        for (Map.Entry<String, String> m : off(e).entrySet()) off.put(m.getKey(), m.getValue());
-        for (String m : withEffects(e.data)) {
-            if (!off.containsKey(m)) off.put(m, "Android's audio server crashed " + n + " times in one start with them loaded");
+    /** a crash this long after the kernel started is early: one that can come back at every start */
+    static final long EARLY_S = 300;
+
+    /**
+     * The guard's count after one more crash (state/audio-guard.json): {this start's, early ones
+     * across starts}. A crash while Android's framework starts can restart the whole head unit
+     * (a stock framework bug), which a count per start alone would start again from zero at each
+     * restart: early crashes (the first EARLY_S seconds) are counted across starts too, until a
+     * start gets past EARLY_S with none (resetEarly) or the effects list changes (conf: its md5).
+     */
+    @SuppressWarnings("unchecked")
+    static int[] count(Engine e, String bootId, String conf, long up) throws Exception {
+        Map<String, Object> g = guardState(e, conf);
+        int n = bootId.equals(g.get("boot")) ? num(g, "crashes") : 0;
+        int early = num(g, "early") + (up >= 0 && up < EARLY_S ? 1 : 0);
+        g.put("conf", conf);
+        g.put("boot", bootId);
+        g.put("crashes", ++n);
+        g.put("early", early);
+        e.stateDir.mkdirs();
+        Engine.write(new File(e.stateDir, GUARD), Json.write(g));
+        return new int[] { n, early };
+    }
+
+    /** this start got past EARLY_S with no crash: the early count back to 0 */
+    static void resetEarly(Engine e, String bootId, String conf) throws Exception {
+        Map<String, Object> g = guardState(e, conf);
+        if (num(g, "early") == 0 || bootId.equals(g.get("boot"))) return;   // nothing counted, or a crash this start
+        g.put("early", 0);
+        Engine.write(new File(e.stateDir, GUARD), Json.write(g));
+    }
+
+    /** the guard's state; empty when it was counted for another effects list */
+    static Map<String, Object> guardState(Engine e, String conf) {
+        try {
+            File f = new File(e.stateDir, GUARD);
+            if (f.isFile()) {
+                Map<String, Object> g = Json.object(Engine.read(f));
+                if (conf.equals(g.get("conf"))) return g;
+            }
+        } catch (Exception x) {
+            // unreadable: as if nothing was counted
         }
+        return new LinkedHashMap<String, Object>();
+    }
+
+    static int num(Map<String, Object> g, String k) {
+        return g.get(k) instanceof Number ? ((Number) g.get(k)).intValue() : 0;
+    }
+
+    /** the enabled mods' effect libraries (their "effects" changes): path -> mod */
+    @SuppressWarnings("unchecked")
+    static Map<String, String> libraries(File data) {
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        for (String m : withEffects(data)) {
+            try {
+                for (Object o : (List<Object>) Json.object(Engine.read(new File(data, "mods/" + m + "/patches.json"))).get("changes")) {
+                    if (!(o instanceof Map) || !"effects".equals(((Map<String, Object>) o).get("type"))) continue;
+                    Object libs = ((Map<String, Object>) o).get("libraries");
+                    if (libs instanceof Map) for (Object v : ((Map<String, Object>) libs).values()) out.put(String.valueOf(v), m);
+                }
+            } catch (Exception x) {
+                // unreadable: the engine reports it when it applies
+            }
+        }
+        return out;
+    }
+
+    /** the libraries in the dump's backtrace (the crashing thread's: "#00  pc 0001234  /system/lib/soundfx/libx.so") */
+    static Set<String> frames(String dump) {
+        Set<String> out = new LinkedHashSet<String>();
+        int at = dump.indexOf("\nbacktrace:");
+        if (at < 0) return out;
+        Matcher m = Pattern.compile("\n\\s+#[0-9]+\\s+pc\\s+[0-9a-f]+\\s+(/\\S+)").matcher(dump);
+        int pos = at + 1;
+        while (m.find(pos) && m.start() == dump.indexOf('\n', pos)) {   // only the block right after "backtrace:"
+            out.add(m.group(1));
+            pos = m.end();
+        }
+        return out;
+    }
+
+    /**
+     * The guard's step after a crash: the mods turned off now (empty: none yet). A crash inside a
+     * mod's effect library (a frame of the dump's backtrace) turns that mod's effects off at once;
+     * otherwise CRASHES in one start, or CRASHES early ones across starts, turn every mod's off.
+     */
+    static Set<String> afterCrash(Engine e, String bootId, String conf, long up, File dump) throws Exception {
+        int[] n = count(e, bootId, conf, up);
+        System.out.println("audioguard: Android's audio server crashed (" + dump.getName() + "), " + n[0] + " this start, " + n[1] + " early across starts");
+        Map<String, Object> off = new LinkedHashMap<String, Object>(off(e));
+        Set<String> now = new LinkedHashSet<String>();
+        String text = "";
+        try {
+            text = Engine.read(dump);
+        } catch (Exception x) {
+            // unreadable: counted only
+        }
+        Map<String, String> libs = libraries(e.data);
+        for (String f : frames(text)) {
+            String m = libs.get(f);
+            if (m != null && !off.containsKey(m)) {
+                off.put(m, "Android's audio server crashed in its library (" + f + ", " + dump.getName() + ")");
+                now.add(m);
+            }
+        }
+        if (now.isEmpty() && (n[0] >= CRASHES || n[1] >= CRASHES)) {
+            String why = n[0] >= CRASHES ? n[0] + " times in one start" : n[1] + " times as the head unit started";
+            for (String m : withEffects(e.data)) {
+                if (!off.containsKey(m)) {
+                    off.put(m, "Android's audio server crashed " + why + " with them loaded");
+                    now.add(m);
+                }
+            }
+        }
+        if (now.isEmpty()) return now;
+        e.stateDir.mkdirs();
         Engine.write(new File(e.stateDir, OFF), Json.write(off));
-        System.out.println("audioguard: mods' audio effects off: " + off.keySet());
-        return true;
+        System.out.println("audioguard: mods' audio effects off: " + now);
+        return now;
     }
 
     /** what the guard says on screen once it turned the effects off: rc of `engine audio-effects off` */
@@ -447,18 +656,27 @@ public final class AudioEffects {
         on.removeAll(off(e).keySet());
         if (on.isEmpty()) return;   // no mod's effects are on: nothing to watch (hmgapid drops the guard when the state is published)
         String bootId = Engine.read(new File(e.root + "/proc/sys/kernel/random/boot_id")).trim();
-        // started at "boot", before the zygote: no zygote yet is a state like any other (-1), so a
-        // crash loop that keeps Android from starting is counted too
+        String conf = Engine.md5(new File(e.root + CONF));
+        // started at "boot", before the zygote, so a crash loop that keeps Android from starting is counted too
         Watch w = new Watch(e.root);
+        boolean lasted = false;
         while (true) {
             File dump = crashed(e.root, w);
-            if (dump != null && afterCrash(e, bootId, dump.getName())) {
+            long up = uptime(e.root);
+            if (dump != null && !afterCrash(e, bootId, conf, up, dump).isEmpty()) {
                 // hmgapid runs it on its own: it says it on screen, and publishing the state ends
-                // this guard (hmgapid drops it), maybe before the answer comes back here
+                // this guard (hmgapid drops it once no mod's effects are on), maybe before the answer comes back here
                 System.out.println("audioguard: building the effects list again without them (engine audio-effects off)");
                 Engine.Run r = Engine.exec(Engine.env("HMGAPI_HMGAPID", "/system/bin/hmgapid"), "engine", "audio-effects", "off", "--guard");
                 System.out.println("audioguard: " + (r.code == 0 ? "effects list without them: " : "effects list NOT rebuilt (" + r.code + "): ") + r.text.trim());
-                System.exit(0);   // nothing left to watch: no mod's effects are on
+                if (r.code == 0) conf = Engine.md5(new File(e.root + CONF));   // other mods' effects may still be on: watch on
+                on = withEffects(e.data);
+                on.removeAll(off(e).keySet());
+                if (on.isEmpty()) System.exit(0);   // nothing left to watch
+            }
+            if (!lasted && up >= EARLY_S) {
+                lasted = true;
+                resetEarly(e, bootId, conf);
             }
             Thread.sleep(2000);
         }
