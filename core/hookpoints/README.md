@@ -59,9 +59,17 @@ a method or field (the group is its name; the rest of `find` must still fit).
 The on-car mapper (`engine map-car`) can't run those regexes: it reads the dex, where
 odex quickening has turned instance-field reads and virtual calls into offsets. For a
 pattern method it takes the one method of the shape whose code matches another map's
-code signature (`"sig"`, which `map-car.py` writes on each map entry). When several
-methods share that code, a `"site"` in `find` says how the pattern's code calls it, in
-terms the dex still shows. `map-car.py` ignores it.
+code signature (`"sig"`, which `map-car.py` writes on each map entry). Code with a
+quickened operand (a field offset, a vtable slot) means what the class's layout makes it
+mean, and an obfuscated build lays its class out by its own names (Button Settings'
+`isCheck` and `isCheckOne` getters swap code between builds), so such code is taken only
+where another map has it under the same name; otherwise the point is missing. For a
+pattern field it reads the code that uses it (`"access"`: `<sig>@<n>`, a method of the
+field's class by its code signature and its n-th field instruction, which names the field
+even in an odex): every such method here must name one field, of the point's shape, or the
+point is missing. Never another build's name alone. When several methods share that
+code, a `"site"` in `find` says how the pattern's code calls it, in terms the dex still
+shows. `map-car.py` ignores it.
 
 - `"virtual": true`: the pattern calls it with `invoke-virtual`, so a private or static
   method can't be it.

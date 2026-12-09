@@ -35,8 +35,12 @@ def jtype(t):
     return t[1:] if t.startswith('@') else t.rsplit('.', 1)[-1] if t.startswith('java.lang.') else t
 
 
-def shape(p):
-    f = p.get('find', {})
+def shape(p, usual=None):
+    """usual: the point's entry on most builds (maps/base), for a member found by its code only:
+    its name there, so a mod author sees which stock member it is (names move between builds)"""
+    f = dict(p.get('find', {}))
+    if usual and 'name' not in f and p['kind'] in ('field', 'method') and usual.get(p['kind']):
+        f['name'] = usual[p['kind']] + '*'
     if p['kind'] == 'class':
         if 'name' in f:
             return '`%s`' % f['name']
@@ -69,6 +73,7 @@ def cell(s):
 
 def render():
     cs = cars()
+    usual = {pid: e for es in maplib.base().values() for pid, e in es.items()}
     n = sum(len(json.load(open(f))['points']) for f in glob.glob(os.path.join(REPO, 'core', 'hookpoints', '*.json')))
     L = ['# Hook points', '',
          '<!-- Made by tools/mkhookdoc.py from core/hookpoints/*.json and maps/. Don\'t edit by hand: change',
@@ -82,6 +87,8 @@ def render():
          'Some points limit what a mod may do with them (**mods: observe only**): other parts of the',
          'car act on what they return. A mod that declares more for one doesn\'t hook it, and its',
          'other hooks load as usual. **safety** says what a point touches that the car relies on.', '',
+         'A name with `*` is the member\'s name on most builds, for a point found by its code: other',
+         'builds name it differently (obfuscated), so a mod uses the point, never that name.', '',
          'How points are described and found: [core/hookpoints/README.md](../core/hookpoints/README.md).',
          'Need one that isn\'t here? Open a "New hook point" issue.', '',
          'Every point and map lives here, in HMG-API, including the ones only a mod in its own repo',
@@ -102,7 +109,7 @@ def render():
             without = [label for label, _, mapped in cs if p['id'] not in mapped]
             where = 'all' if not without else 'not on ' + ', '.join(without)
             about = ' · '.join(x for x in (p.get('about', ''), limits(p)) if x)
-            L.append('| `%s` | %s | %s | %s | %s |' % (p['id'], p['kind'], cell(shape(p)), cell(about), where))
+            L.append('| `%s` | %s | %s | %s | %s |' % (p['id'], p['kind'], cell(shape(p, usual.get(p['id']))), cell(about), where))
         L.append('')
     return '\n'.join(L)
 

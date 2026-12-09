@@ -10,7 +10,7 @@ build that has it.
 - `tools/nameset.py <stock tree>` gives each app's name set: a hash of the name tables
   (strings, types, fields, methods, classes) of every file the app's points come from
   (`car.json` `app_files`). Same name set, same names: guaranteed, not guessed.
-- Entries are as in the per-app map files, without `"sig"`.
+- Entries are as in the per-app map files, without `"sig"` and `"access"`.
 
 A build in this form keeps in its `car.json`:
 
@@ -18,6 +18,7 @@ A build in this form keeps in its `car.json`:
 |---|---|
 | `namesets` | each app's name set on this build |
 | `sig` | each pattern method's code signature on this build (generated) |
+| `access` | each pattern field's accesses on this build: `<sig>@<n>`, the n-th field instruction of a method of its class that names it (generated) |
 | `changed` | points whose code signature differs from most builds with the same name set: same names, different code. A mod that changes or replaces one of them is reviewed on this build |
 | `missing`, `files`, `products`, ... | as before |
 

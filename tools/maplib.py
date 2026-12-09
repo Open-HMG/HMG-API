@@ -21,7 +21,7 @@ usage: maplib.py expand <out dir> [<maps dir>]   full per-app files for every bu
        maplib.py check [<maps dir>]              compact -> expand gives the same maps
        maplib.py namesets [CAR[,CAR]]            builds with an exact stock tree -> name set form
                                                  (maps/names/<app>/<name set>.json, car.json
-                                                 "namesets", "sig", "changed")
+                                                 "namesets", "sig", "access", "changed")
 """
 import collections, copy, glob, json, os, shutil, sys, tempfile
 
@@ -102,7 +102,10 @@ def base(maps=MAPS):
     return out
 
 
-NEW_KEYS = ('namesets', 'sig', 'changed')
+NEW_KEYS = ('namesets', 'sig', 'access', 'changed')
+# what an entry says about this build's code rather than its names: per build (car.json "sig",
+# "access" in the name set form), never in a name set file
+CODE_KEYS = ('sig', 'access')
 NAMESET_INDEX = 'namesets.json'   # written by expand only (never in maps/ itself)     # name set form only; not in the expanded car.json
 
 
@@ -128,7 +131,7 @@ def load(folder, maps=MAPS, b=None):
     apps = {}
     if 'namesets' in car:
         # name set form: each app's names from maps/names, this build's code signatures from car.json
-        sets, sigs = car.pop('namesets'), car.pop('sig', {})
+        sets, sigs, accs = car.pop('namesets'), car.pop('sig', {}), car.pop('access', {})
         car.pop('changed', None)
         missing = car.get('missing', {})
         for a in car.get('apps', []):
@@ -140,6 +143,8 @@ def load(folder, maps=MAPS, b=None):
                 e = copy.deepcopy(e)
                 if pid in sigs:
                     e['sig'] = sigs[pid]
+                if pid in accs:
+                    e['access'] = accs[pid]
                 entries[pid] = e
             apps[a] = dict(sorted(entries.items()))
         return car, apps
@@ -198,7 +203,7 @@ def expand(out, maps=MAPS):
 
 
 def strip(e):
-    return {k: v for k, v in e.items() if k != 'sig'}
+    return {k: v for k, v in e.items() if k not in CODE_KEYS}
 
 
 def choose_base(full):
@@ -232,6 +237,8 @@ def differences(apps, b):
             elif 'sig' in be and 'sig' not in e:
                 unconfirmed.append(pid)
             elif 'sig' in e and e.get('sig') != be.get('sig'):
+                names[pid] = e
+            elif e.get('access') != be.get('access'):
                 names[pid] = e
     return dict(sorted(names.items())), sorted(unconfirmed)
 
@@ -328,9 +335,11 @@ def to_namesets(sets_of, maps=MAPS):
     written = []
     for f, (car, apps) in full.items():
         car = {k: v for k, v in car.items() if k not in ('names', 'unconfirmed') + NEW_KEYS}
-        sigs, changed = {}, []
+        sigs, accs, changed = {}, {}, []
         for a, es in apps.items():
             for pid, e in es.items():
+                if 'access' in e:
+                    accs[pid] = e['access']
                 if 'sig' in e:
                     sigs[pid] = e['sig']
                     top = sig_votes[(a, sets_of[f][a], pid)].most_common(1)[0][0]
@@ -339,6 +348,8 @@ def to_namesets(sets_of, maps=MAPS):
         car['namesets'] = dict(sorted(sets_of[f].items()))
         car['sig'] = dict(sorted(sigs.items()))
         car['changed'] = sorted(changed)
+        if accs:
+            car['access'] = dict(sorted(accs.items()))
         for a in apps:
             p = os.path.join(f, a + '.json')
             if os.path.isfile(p):

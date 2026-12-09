@@ -18,6 +18,8 @@ usage: check-maps.py [--rebuild [--only CAR[,CAR]] [-j N]]
 - --rebuild: maps with a stock tree on this machine ($HMGAPI_CARS, docs/car-trees.md)
   are made again with map-car.py and must come out identical; trees whose files aren't
   exactly the map's (tools/cars.py list) are skipped
+- a field only a smali pattern finds carries the code that uses it ("access": sig@n, the n-th
+  field instruction of a method of its class, by that method's code signature), if any does.
 - a method only a smali pattern finds carries its code signature ("sig", tools/dexsig.py).
   One without it was mapped before code signatures (often borrowed by name from another
   map on the car): listed as unconfirmed, not a failure; a Car Report or the stock files
@@ -108,6 +110,10 @@ for cj in maps:
                 unconfirmed.setdefault(rel, []).append(pid)
             elif not re.fullmatch(r'[0-9a-f]{16}', str(e['sig'])):
                 problems.append('%s: %s has a malformed sig %r' % (rel, pid, e['sig']))
+        elif p['kind'] == 'field' and ('pattern' in p['find'] or 'code' in p['find']):
+            acc = e.get('access')
+            if acc is not None and not (isinstance(acc, list) and all(re.fullmatch(r'[0-9a-f]{16}@[0-9]+', str(x)) for x in acc)):
+                problems.append('%s: %s has a malformed access %r' % (rel, pid, acc))
     for pid in list(entries) + list(missing):
         if pid not in points:
             problems.append('%s: %s isn\'t in the catalogue' % (rel, pid))

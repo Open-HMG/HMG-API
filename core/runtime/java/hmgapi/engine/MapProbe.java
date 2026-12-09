@@ -294,7 +294,20 @@ public final class MapProbe {
         if (c == null) return null;
         Map<String, Object> out = new LinkedHashMap<String, Object>(e);
         if (e.containsKey("field")) {
-            for (Dex.Member m : c.fields) if (m.name.equals(e.get("field")) && m.type.equals(e.get("type")) && sameStatic(e, m) && fieldOk(m, f)) return out;
+            for (Dex.Member m : c.fields) {
+                if (!m.name.equals(e.get("field")) || !m.type.equals(e.get("type")) || !sameStatic(e, m) || !fieldOk(m, f)) continue;
+                if (smali) {   // the code that uses it must still point here: names alone don't prove it
+                    String byCode;
+                    try {
+                        byCode = fieldByAccess(c, f, accesses(id, e));
+                    } catch (Miss x) {
+                        return null;   // probe it
+                    }
+                    if (!m.name.equals(byCode)) return null;
+                    out.put("access", access(c, m.name));
+                }
+                return out;
+            }
             return null;
         }
         if (e.containsKey("ctor")) {
@@ -440,15 +453,22 @@ public final class MapProbe {
         if (c == null) throw new Miss("no class " + owner, false);
         if ("field".equals(kind)) {
             List<Dex.Member> hits = new ArrayList<Dex.Member>();
-            for (Dex.Member x : c.fields) {
-                if (fieldOk(x, f) && (!smali || referenced(id, "field", x.name))) hits.add(x);
+            if (smali) {
+                if (!references.containsKey(id)) throw new Miss("found by a smali pattern only, and no other car's map has it", false);
+                Set<String> acc = new LinkedHashSet<String>();
+                for (Map<String, Object> e : references.get(id)) acc.addAll(accesses(id, e));
+                String name = fieldByAccess(c, f, acc);
+                for (Dex.Member x : c.fields) if (x.name.equals(name)) hits.add(x);
+                byReference.add(id);
+            } else {
+                for (Dex.Member x : c.fields) if (fieldOk(x, f)) hits.add(x);
             }
-            if (smali) byRef(id, hits.size());
             if (hits.size() != 1) throw new Miss(hits.size() + " fields match in " + owner, false);
             Map<String, Object> e = new LinkedHashMap<String, Object>();
             e.put("field", hits.get(0).name);
             e.put("type", hits.get(0).type);
             e.put("static", hits.get(0).isStatic);
+            if (smali) e.put("access", access(c, hits.get(0).name));
             return e;
         }
         if ("ctor".equals(kind)) {
@@ -495,11 +515,26 @@ public final class MapProbe {
         // call site, when it has one, tells them apart; otherwise missing, never a guess
         if (same.size() > 1 && f.get("site") instanceof Map) same = bySite(classes, c, same, (Map<String, Object>) f.get("site"));
         if (same.size() == 1) {
+            Dex.Member m = same.get(0);
+            // code with a quickened operand (a field offset, a vtable slot) means what the class's
+            // layout makes it mean, and an obfuscated build orders its fields and methods by its
+            // own names: Button Settings' isCheck and isCheckOne getters swap code between builds.
+            // Such code is taken only where another map has it under this same name.
+            if (m.layout && !named(l, Dex.sigHex(m.sig), m.name)) {
+                throw new Miss("found by a smali pattern only; " + m.name + " in " + c.name + " has another car's code for it, but that code"
+                        + " reads the class's layout and no map has it under this name (needs this car's map)", false);
+            }
             byReference.add(id);
-            return same.get(0);
+            return m;
         }
         throw new Miss("found by a smali pattern only; " + same.size() + " methods in " + c.name
             + " have the other cars' code for it" + (same.size() > 1 ? " (needs this car's map)" : ""), false);
+    }
+
+    /** a map entry has this code under this name */
+    static boolean named(List<Map<String, Object>> l, String sig, String name) {
+        for (Map<String, Object> e : l) if (sig.equals(String.valueOf(e.get("sig"))) && name.equals(e.get("method"))) return true;
+        return false;
     }
 
     /** methods by id: the class they're in (for a "site" hint's then_calls) */
@@ -563,16 +598,73 @@ public final class MapProbe {
         return out;
     }
 
-    void byRef(String id, int hits) throws Miss {
-        if (!references.containsKey(id)) throw new Miss("found by a smali pattern only, and no other car's map has it", false);
-        if (hits == 1) byReference.add(id);
+    /** a map entry's "access" list: "sig@n" strings */
+    @SuppressWarnings("unchecked")
+    static List<String> accesses(String id, Map<String, Object> e) {
+        List<String> out = new ArrayList<String>();
+        if (e != null && e.get("access") instanceof List) for (Object x : (List<Object>) e.get("access")) out.add(String.valueOf(x));
+        return out;
     }
 
-    /** another car's map names this point so (smali-only points) */
-    boolean referenced(String id, String key, String name) {
-        List<Map<String, Object>> l = references.get(id);
-        if (l != null) for (Map<String, Object> e : l) if (name.equals(e.get(key))) return true;
-        return false;
+    /**
+     * A field only a smali pattern finds, by the code that uses it (#549): each "sig@n" is a method
+     * of the field's class, by its code signature, whose n-th field instruction names the field
+     * (Dex.fields). Names move between builds (routeGuidance is iAP2UsedRouteGuidance on one, u on
+     * another, and u can be another flag elsewhere), code that sets it doesn't. An access whose
+     * code several methods here share, naming different fields at n (getters, say), says nothing.
+     * The rest must all name one field, of the point's shape: else missing, never a guess.
+     */
+    String fieldByAccess(Dex.Cls c, Map<String, Object> f, java.util.Collection<String> acc) throws Miss {
+        if (acc.isEmpty()) throw new Miss("found by a smali pattern only, and no other car's map has the code that uses it", false);
+        Set<String> votes = new LinkedHashSet<String>();
+        String prefix = c.name + ".";
+        try {
+            for (String a : acc) {
+                int at = a.indexOf('@');
+                if (at < 0) continue;
+                String sig = a.substring(0, at);
+                int n = Integer.parseInt(a.substring(at + 1));
+                Set<String> named = new LinkedHashSet<String>();
+                for (Dex.Member m : c.methods) {
+                    if (m.sig == 0 || !sig.equals(Dex.sigHex(m.sig))) continue;
+                    List<String> fl = Dex.fields(c, m);
+                    named.add(n < fl.size() ? fl.get(n) : "");
+                }
+                if (named.size() == 1) {
+                    String x = named.iterator().next();
+                    if (x.startsWith(prefix)) votes.add(x.substring(prefix.length()));
+                    else if (!x.isEmpty()) votes.add("\0" + x);   // the code here touches another class's field
+                }
+            }
+        } catch (NumberFormatException x) {
+            throw new Miss("a bad access in another car's map", false);
+        } catch (Exception x) {
+            throw new Miss("can't read the code of " + c.name + ": " + x, false);
+        }
+        if (votes.isEmpty()) throw new Miss("found by a smali pattern only; no method in " + c.name + " has the other cars' code that uses it", false);
+        if (votes.size() > 1) throw new Miss("found by a smali pattern only; the other cars' code that uses it names " + votes.size() + " fields in " + c.name, false);
+        String name = votes.iterator().next();
+        for (Dex.Member x : c.fields) if (x.name.equals(name) && fieldOk(x, f)) return name;
+        throw new Miss("found by a smali pattern only; the code that uses it names " + name.replace("\0", "") + ", not a field of its shape", false);
+    }
+
+    /**
+     * This car's accesses of a field of c (tools/map-car.py writes the same): each method of c whose
+     * code names it, as "sig@n", n its first field instruction that does; sorted, no repeats.
+     */
+    static List<String> access(Dex.Cls c, String field) {
+        java.util.TreeSet<String> out = new java.util.TreeSet<String>();
+        String want = c.name + "." + field;
+        for (Dex.Member m : c.methods) {
+            if (m.sig == 0) continue;
+            try {
+                int n = Dex.fields(c, m).indexOf(want);
+                if (n >= 0) out.add(Dex.sigHex(m.sig) + "@" + n);
+            } catch (Exception ignored) {
+                // unreadable: one access fewer
+            }
+        }
+        return new ArrayList<String>(out);
     }
 
     @SuppressWarnings("unchecked")
