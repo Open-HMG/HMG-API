@@ -206,11 +206,35 @@ if [ -d /proc/self ]; then
 else
     echo "skip  install_lock: a stale lock taken over meanwhile (no /proc here)"
 fi
-# another run is taking a stale lock over right now (its take/ is there): refused, left alone
-rm -rf "$L"; mkdir -p "$L/take"; echo 999999 > "$L/pid"
+# another run is taking a stale lock over right now (its take/ is there, its marker its pid): refused, left alone
+if [ -d /proc/self ]; then
+    printf 'sleep 5\n' > "$T/install.sh"; $SH "$T/install.sh" & hp=$!
+    rm -rf "$L"; mkdir -p "$L/take/$hp"; echo 999999 > "$L/pid"
+    IL "echo got in" > "$T/lock.out" && r=0 || r=$?
+    check "install_lock: a takeover in progress: refused" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+    check "... told to wait" "yes" "$(grep -q 'just started' "$T/lock.out" && echo yes)"
+    check "... the lock and its take/ left alone" "999999 yes" "$(cat "$L/pid") $([ -d "$L/take/$hp" ] && echo yes)"
+    kill $hp 2>/dev/null || true; wait $hp 2>/dev/null || true
+else
+    echo "skip  install_lock: a takeover in progress (no /proc here)"
+fi
+# a take/ left by a run cut off midway (its marker's pid gone): waiting won't help, a restart does
+rm -rf "$L"; mkdir -p "$L/take/999998"; echo 999999 > "$L/pid"
 IL "echo got in" > "$T/lock.out" && r=0 || r=$?
-check "install_lock: a takeover in progress: refused" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
-check "... the lock and its take/ left alone" "999999 yes" "$(cat "$L/pid") $([ -d "$L/take" ] && echo yes)"
+check "install_lock: a take/ left by a run that was cut off: refused" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+check "... saying a restart clears it" "yes" "$(grep -q 'restart the head unit' "$T/lock.out" && echo yes)"
+check "... left as it is" "999999 yes" "$(cat "$L/pid") $([ -d "$L/take/999998" ] && echo yes)"
+# a run that stops removes only its own take/: another run's marker in it keeps it there
+rm -rf "$L"; mkdir -p "$L/take/999998"
+env ROOT="$T" $SH -c ". $PWD/lib.sh; lock_untake"
+check "lock_untake: another run's take/ (its marker) stays" "yes" "$([ -d "$L/take/999998" ] && echo yes)"
+mkdir "$L/take/self"; env ROOT="$T" $SH -c ". $PWD/lib.sh; mv \"\$INSTALL_LOCK/take/self\" \"\$INSTALL_LOCK/take/\$\$\"; rmdir \"\$INSTALL_LOCK/take/999998\"; lock_untake"
+check "lock_untake: its own (only its marker in it): removed" "no" "$([ -d "$L/take" ] && echo yes || echo no)"
+# the lock given back while this run reads it (no pid, then no folder): one more try gets it
+rm -rf "$L"; mkdir -p "$L"; (sleep 0.3; rm -rf "$L") &
+IL "echo got in" > "$T/lock.out" && r=0 || r=$?
+wait 2>/dev/null || true
+check "install_lock: a lock given back while read: taken on the next try" "0 yes" "$r $(grep -q 'got in' "$T/lock.out" && echo yes)"
 # a lock with no pid even after reading again: never taken over (a restart clears /dev)
 rm -rf "$L"; mkdir -p "$L"
 IL "echo got in" > "$T/lock.out" && r=0 || r=$?

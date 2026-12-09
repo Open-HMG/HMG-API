@@ -25,20 +25,37 @@ lock_pid() {
 lock_live() {
     [ -n "$1" ] && [ "$1" != $$ ] && grep -q install.sh "/proc/$1/cmdline" 2>/dev/null
 }
+LOCK_STUCK="FAIL: another HMG-API install or uninstall has the lock, or one that was cut off left it. Nothing was changed: wait for it to finish, or restart the head unit."
+# a run that stops while taking a stale lock over: removes its own marker and, only then, take/
+# (never another run's take/: AwsomeFox on #478)
+lock_untake() {
+    rmdir "$INSTALL_LOCK/take/$$" 2>/dev/null && rmdir "$INSTALL_LOCK/take" 2>/dev/null
+}
 install_lock() {
-    local p q
+    local p q m try=0
     [ -z "$ROOT" ] || mkdir -p "$ROOT/dev"
-    if ! mkdir "$INSTALL_LOCK" 2>/dev/null; then
-        # no lock there after a failed mkdir: /dev can't be written, not another install
-        [ -d "$INSTALL_LOCK" ] || { log "FAIL: couldn't take the install lock ($INSTALL_LOCK). Nothing was changed."; exit 1; }
+    while :; do
+        try=$((try + 1))
+        if mkdir "$INSTALL_LOCK" 2>/dev/null; then
+            # its pid written, or this run doesn't go on (the folder went away under it)
+            lock_pid || { log "FAIL: couldn't take the install lock ($INSTALL_LOCK). Nothing was changed."; exit 1; }
+            break
+        fi
+        # gone again by now: its holder just finished, so one more try gets it. Still none
+        # after that: /dev can't be written, not another install
+        if [ ! -d "$INSTALL_LOCK" ]; then
+            [ $try -lt 2 ] && continue
+            log "FAIL: couldn't take the install lock ($INSTALL_LOCK). Nothing was changed."; exit 1
+        fi
         p=$(cat "$INSTALL_LOCK/pid" 2>/dev/null)
         # no pid yet: its holder may be between its mkdir and writing the pid; read it again
         [ -n "$p" ] || { sleep 1; p=$(cat "$INSTALL_LOCK/pid" 2>/dev/null); }
-        # still none: a holder that's slow to write it, or one cut off right after its mkdir.
-        # They can't be told apart, so it's never taken over (a restart clears /dev)
         if [ -z "$p" ]; then
-            log "FAIL: another HMG-API install or uninstall has the lock, or one that was cut off left it. Nothing was changed: wait for it to finish, or restart the head unit."
-            exit 1
+            # released in the meantime: try again
+            [ -d "$INSTALL_LOCK" ] || { [ $try -lt 2 ] && continue; }
+            # still none: a holder that's slow to write it, or one cut off right after its
+            # mkdir. They can't be told apart, so it's never taken over (a restart clears /dev)
+            log "$LOCK_STUCK"; exit 1
         fi
         if lock_live "$p"; then
             log "FAIL: another HMG-API install or uninstall is running (pid $p). Nothing was changed: wait for it to finish."
@@ -46,20 +63,27 @@ install_lock() {
         fi
         # A stale lock is taken over where it is: the folder stays, so there's never a moment
         # with no lock for a third run to take. Only one run may take it over: the one whose
-        # mkdir of its take/ folder succeeds. A holder that's alive never has a take/ (it got the
-        # lock by its own mkdir). Under take/, the pid is read again: if it isn't the stale one
-        # found above, someone took the lock in the meantime, and this run stops.
-        mkdir "$INSTALL_LOCK/take" 2>/dev/null || { log "$LOCK_BUSY"; exit 1; }
+        # mkdir of its take/ folder succeeds; inside, its own marker (its pid) says whose take/
+        # it is. A holder that's alive never has a take/ (it got the lock by its own mkdir).
+        # Under take/, the pid is read again: if it isn't the stale one found above, someone
+        # took the lock in the meantime, and this run stops.
+        if ! mkdir "$INSTALL_LOCK/take" 2>/dev/null; then
+            [ -d "$INSTALL_LOCK" ] || { [ $try -lt 2 ] && continue; }   # released meanwhile: try again
+            # another run's takeover: going on (wait), or cut off midway (stays until a restart)
+            for m in "$INSTALL_LOCK"/take/*; do
+                lock_live "${m##*/}" && { log "$LOCK_BUSY"; exit 1; }
+            done
+            log "$LOCK_STUCK"; exit 1
+        fi
+        mkdir "$INSTALL_LOCK/take/$$" 2>/dev/null || { rmdir "$INSTALL_LOCK/take" 2>/dev/null; log "$LOCK_BUSY"; exit 1; }
         q=$(cat "$INSTALL_LOCK/pid" 2>/dev/null)
         if [ "$q" != "$p" ] || lock_live "$q"; then
-            rmdir "$INSTALL_LOCK/take" 2>/dev/null
-            log "$LOCK_BUSY"; exit 1
+            lock_untake; log "$LOCK_BUSY"; exit 1
         fi
-        lock_pid || { rmdir "$INSTALL_LOCK/take" 2>/dev/null; log "$LOCK_BUSY"; exit 1; }
-        rmdir "$INSTALL_LOCK/take"
-    else
-        lock_pid
-    fi
+        lock_pid || { lock_untake; log "$LOCK_BUSY"; exit 1; }
+        lock_untake
+        break
+    done
     trap 'rm -rf "$INSTALL_LOCK"' EXIT
 }
 # The gear from the car's own system service, with no map, hook or patched file (and no
