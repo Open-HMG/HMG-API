@@ -29,9 +29,12 @@ usage:
                                            Anything still a plain offset pins it (built-for).
   sitefind.py fits <recipe> <lib>          "fits" (every verify region's stock bytes there),
                                            "applied" (every region's fixed "after" there), or "no".
-                                           A relocatable recipe (site lines): "fits" when every
-                                           site matches exactly once (where each one is goes to
-                                           stderr); the unit's SiteFind then resolves the rest
+                                           A relocatable recipe (site lines): the unit's own
+                                           resolver decides (hmgapi.engine.SiteFind, with java:
+                                           the SDK's lib/hmgapi-engine.jar, the repo's engine,
+                                           or $HMGAPI_ENGINE_CP), and says why not; without
+                                           java, its site checks only. Where each site is goes
+                                           to stderr
   sitefind.py scan <recipe>... --libs <dir|lib>...
                                            every verify region as a site, against every
                                            library of that name: where it matches, how often
@@ -39,7 +42,7 @@ usage:
 
 Prints offsets, lengths, md5s and symbol names only, never bytes of a library.
 """
-import argparse, glob, hashlib, os, re, struct, sys
+import argparse, glob, hashlib, os, re, shutil, struct, subprocess, sys, tempfile
 
 MIN_COMPARED = 16
 
@@ -209,13 +212,21 @@ def parse_site(line):
         if key is None or i + 1 >= len(w):
             raise ValueError('bad word %r in %s' % (w[i], line))
         s[key] = bytes.fromhex(w[i + 1]) if key == 'mask' else w[i + 1]
+    # the unit's checks (SiteFind.parseSite)
+    if not 1 <= s['len'] <= 4096:
+        raise ValueError('site length %d' % s['len'])
+    if not re.fullmatch('[0-9a-f]{32}', s['md5']):
+        raise ValueError('not an md5: ' + s['md5'])
     if s['mask'] is not None and len(s['mask']) != (s['len'] + 7) // 8:
         raise ValueError('mask is %d bytes, a %d-byte window needs %d' % (len(s['mask']), s['len'], (s['len'] + 7) // 8))
+    if s['within'] and s['at']:
+        raise ValueError('in and at together')
     return s
 
 
-def search_range(b, s, found=None):
-    """found: the sites already resolved (name -> offset), for at <site>+off"""
+def search_range(b, s, found=None, pinned=False):
+    """found: the sites already resolved (name -> offset), for at <site>+off; pinned: the
+    recipe's built-for is this library, so a plain number holds (SiteFind's Ctx.ref)"""
     if s['at']:
         r = s['at']
         base, _, add = r.partition('+')
@@ -226,6 +237,8 @@ def search_range(b, s, found=None):
             p = f[1] + (int(add, 0) if add else 0)
         elif found is not None and base in found:
             p = found[base] + (int(add, 0) if add else 0)
+        elif pinned and re.fullmatch('0x[0-9a-fA-F]+|[0-9]+', base):
+            p = int(base, 0) + (int(add, 0) if add else 0)
         else:
             return None
         return p, p + s['len']
@@ -235,9 +248,9 @@ def search_range(b, s, found=None):
     return 0, len(b)
 
 
-def find(b, s, found=None):
+def find(b, s, found=None, pinned=False):
     """every file offset where the site's window matches"""
-    r = search_range(b, s, found)
+    r = search_range(b, s, found, pinned)
     if r is None:
         return []
     lo, hi = r
@@ -321,26 +334,67 @@ def built_md5(text):
 
 
 def relocatable(text):
-    return any(w and w[0] == 'site' for _, w in recipe_lines(text))
+    """site lines, a built-for line, or sym: refs (a pinned recipe with no site is one too)"""
+    return any(w and (w[0] in ('site', 'built-for') or any(x.startswith('sym:') for x in w)) for _, w in recipe_lines(text))
 
 
 def sites_fit(text, b):
-    """a relocatable recipe's sites in this library, in order: [(name, hits)]"""
-    found, out = {}, []
+    """a relocatable recipe's sites in this library, in order: ([(name, hits)], why not or None).
+    The site checks of the unit's SiteFind.resolve; its writes are left to it (unit_fits)."""
+    builtfor = next((w[1] for _, w in recipe_lines(text) if len(w) > 1 and w[0] == 'built-for'), None)
+    pinned = builtfor is not None and builtfor == hashlib.md5(b).hexdigest()
+    found, names, out = {}, set(), []
     for l, w in recipe_lines(text):
         if not w or w[0] != 'site':
             continue
-        s = parse_site(l)
-        hits = find(b, s, found)
+        try:
+            s = parse_site(l)
+        except ValueError as e:
+            return out, str(e)
+        if s['name'] in names:
+            return out, 'site %s twice' % s['name']
+        names.add(s['name'])
+        if compared(s['mask'], s['len']) < MIN_COMPARED:
+            return out, 'site %s compares only %d bytes (%d at least)' % (s['name'], compared(s['mask'], s['len']), MIN_COMPARED)
+        hits = find(b, s, found, pinned)
         out.append((s['name'], hits))
-        if len(hits) == 1:
-            found[s['name']] = hits[0]
-    return out
+        if len(hits) != 1:
+            return out, 'site %s matches %d times' % (s['name'], len(hits))
+        found[s['name']] = hits[0]
+    return out, None
+
+
+def unit_resolver():
+    """a classpath with the unit's resolver (hmgapi.engine.SiteFind), or None: $HMGAPI_ENGINE_CP,
+    the SDK's lib/hmgapi-engine.jar, or compiled from the repo's engine; never without java"""
+    if os.environ.get('SITEFIND_NO_ENGINE') or not shutil.which('java'):
+        return None
+    if os.environ.get('HMGAPI_ENGINE_CP'):
+        return os.environ['HMGAPI_ENGINE_CP']
+    here = os.path.dirname(os.path.abspath(__file__))
+    jar = os.path.join(here, '..', 'lib', 'hmgapi-engine.jar')
+    if os.path.isfile(jar):
+        return jar
+    src = os.path.join(here, '..', 'core', 'runtime', 'java', 'hmgapi', 'engine')
+    if os.path.isdir(src) and shutil.which('javac'):
+        d = tempfile.mkdtemp(prefix='sitefind-engine-')
+        r = subprocess.run(['javac', '--release', '8', '-Xlint:-options', '-nowarn', '-d', d] + sorted(glob.glob(os.path.join(src, '*.java'))),
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if r.returncode == 0:
+            return d
+    return None
+
+
+def unit_fits(recipe_path, lib_path, cp):
+    """the unit's own answer: (fits, why not)"""
+    r = subprocess.run(['java', '-cp', cp, 'hmgapi.engine.SiteFind', recipe_path, lib_path], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.PIPE, universal_newlines=True)
+    return r.returncode == 0, r.stderr.strip().replace("doesn't fit: ", '')
 
 
 def fits(text, b):
     if relocatable(text):
-        return 'fits' if all(len(h) == 1 for _, h in sites_fit(text, b)) else 'no'
+        return 'fits' if sites_fit(text, b)[1] is None else 'no'
     regions = [(int(w[1], 0), int(w[2], 0), w[3], w[4]) for _, w in recipe_lines(text) if w and w[0] == 'verify']
     md5 = lambda o, n: hashlib.md5(b[o:o + n]).hexdigest()
     if regions and all(o + n <= len(b) and md5(o, n) == before for o, n, before, _ in regions):
@@ -354,7 +408,7 @@ def fits(text, b):
 def relocate(text, lib=None):
     """(relocatable text, notes); lib: the library the recipe was made for (its stock bytes)"""
     if relocatable(text):
-        raise ValueError('it is relocatable already (site lines): `fits` checks it against a library')
+        raise ValueError('it is relocatable already (site lines, built-for or sym: refs): `fits` checks it against a library')
     regions = [(int(w[1], 0), int(w[2], 0), w[3]) for _, w in recipe_lines(text) if w and w[0] == 'verify']
     notes, pinned = [], []
     if lib is not None and fits(text, lib) != 'fits':
@@ -655,14 +709,28 @@ def main():
     elif a.cmd == 'fits':
         text, b = open(a.recipe).read(), open(a.lib, 'rb').read()
         if relocatable(text):
-            for name, hits in sites_fit(text, b):
+            found, why = sites_fit(text, b)
+            for name, hits in found:
                 print('site %-12s %s' % (name, '%#x' % hits[0] if len(hits) == 1 else '%d matches' % len(hits)), file=sys.stderr)
+            cp = unit_resolver()
+            if cp:   # the unit's resolver has the last word: its write and branch checks too
+                ok, why = unit_fits(a.recipe, a.lib, cp)
+                print('checked by hmgapi.engine.SiteFind' + ('' if ok else ': ' + why), file=sys.stderr)
+            else:
+                print('checked by sitefind.py: the sites only (no java or HMG-API engine here), the unit also checks the writes'
+                      + ('' if why is None else '; ' + why), file=sys.stderr)
+                ok = why is None
+            print('fits' if ok else 'no')
+            return
         print(fits(text, b))
     elif a.cmd == 'scan':
         libs = libs_in(a.libs)
         if not libs:
             print('skip  no libraries found in %s' % ' '.join(a.libs))
             return
+        for r in [r for r in a.recipes if relocatable(open(r).read())]:
+            print('skip  %s: relocatable, its sites are found by what the code looks like: use fits' % r)
+        a.recipes = [r for r in a.recipes if not relocatable(open(r).read())]
         bad = 0
         for rid, file, off, n, lib, m, hits in scan(a.recipes, libs):
             where = 'none' if not hits else ' '.join('%#x' % h for h in hits[:4]) + (' ...' if len(hits) > 4 else '')

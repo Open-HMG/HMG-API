@@ -58,6 +58,35 @@ eng sites
 has "engine sites on the new build: found where the code moved" "resolved (s at 0x2164)" "$out"
 check "the old build's result is gone" 2 "$(ls $D/public/sites/m | wc -l | tr -d ' ')"
 check "and the app gets the new one" "recipe 8548" "$(app recipes/t.recipe)"
+
+# ---- sitefind.py fits on relocatable recipes: the same answer as the unit's SiteFind, with the
+# unit's resolver and with sitefind.py's own site checks (no java), on the build a recipe was
+# made from and on one where the code moved
+L0=$T/l0/libt.so; L1=$T/l1/libt.so; mkdir -p $T/l0 $T/l1 $T/fit
+java -cp "$CP" hmgapi.engine.SiteFindTest --elf $L0 1 0
+java -cp "$CP" hmgapi.engine.SiteFindTest --elf $L1 1 100
+S8=$(python3 -c "import hashlib,sys; b=open(sys.argv[1],'rb').read()[0x2100:0x2120]; print(hashlib.md5(b[:8] + bytes(24)).hexdigest())" $L0)
+fit() { printf "id t\nfile /system/lib/libt.so\n$2\nverify s 32\npatch s+0x10 00bf\n" > $T/fit/$1.recipe; }
+fit plain "site s 32 $S"
+fit bounded "site s 32 $S in fnA"
+fit absent "site s 32 0123456789abcdef0123456789abcdef"
+fit short "site s 32 $S8 mask ff000000"
+fit twice "site s 32 $S\nsite s 32 $S"
+fit inat "site s 32 $S in fnA at 0x2100"
+fit pinned "built-for $(md5at $L0 0 99999999)\nsite s 32 $S at 0x2100"
+for c in plain:fits:fits bounded:fits:fits absent:no:no short:no:no twice:no:no inat:no:no pinned:fits:no; do
+    r=${c%%:*}; w=${c#*:}
+    for l in $L0 $L1; do
+        unit=$(java -cp "$CP" hmgapi.engine.SiteFind $T/fit/$r.recipe $l >/dev/null 2>&1 && echo fits || echo no)
+        want=$([ $l = $L0 ] && echo ${w%%:*} || echo ${w#*:})
+        check "fits: $r recipe on $(basename $(dirname $l)): the unit's SiteFind" "$want" "$unit"
+        check "... sitefind.py with the unit's resolver" "$want" "$(HMGAPI_ENGINE_CP=$CP python3 tools/sitefind.py fits $T/fit/$r.recipe $l 2>/dev/null)"
+        check "... sitefind.py with its own site checks (no java)" "$want" "$(SITEFIND_NO_ENGINE=1 python3 tools/sitefind.py fits $T/fit/$r.recipe $l 2>/dev/null)"
+    done
+done
+has "fits says why not, from the unit" "compares only 8 bytes" "$(HMGAPI_ENGINE_CP=$CP python3 tools/sitefind.py fits $T/fit/short.recipe $L0 2>&1)"
+has "scan skips a relocatable recipe and says so" "relocatable" "$(python3 tools/sitefind.py scan $T/fit/plain.recipe --libs $L0)"
+
 cp $D/mods/m/recipes/n.recipe $D/mods/m/recipes_t.recipe
 cp $D/mods/m/recipes/b.recipe $D/mods/m/recipes/t.recipe.v2
 printf '{"id": "m", "name": "M", "version": "1.0.0", "hmgapi": ">=1.0.0", "hooks": {"jar": "h.jar", "entry": "x.X", "native_sites": {"libt.so": ["recipes/t.recipe", "recipes_t.recipe", "recipes/t.recipe.v2"]}}}\n' > $D/mods/m/mod.json
@@ -83,7 +112,7 @@ for d in ${HMGAPI_CARS:-$HOME/hmg-cars}/*/*/*/*/system/lib $(echo "${HMGAPI_STOC
 done
 recipes=""
 for r in $(echo "${HMGAPI_MODS:-}" | tr ':' ' '); do
-    [ -d "$r" ] && recipes="$recipes $(find "$r" -path '*/recipes/*.recipe' -not -path '*/.git/*' -not -path '*/build/*' | sort | tr '\n' ' ')"
+    [ -d "$r" ] && recipes="$recipes $(find "$r" \( -path '*/recipes/*.recipe' -o -path '*/recipes/*.sites' -o -path '*/route/*.sites' \) -not -path '*/.git/*' -not -path '*/build/*' | sort | tr '\n' ' ')"
 done
 if [ -z "$libs" ] || [ -z "$(echo $recipes)" ]; then
     echo "skip  mod recipes on stock libraries (needs \$HMGAPI_STOCK_LIBS or \$HMGAPI_CARS, and \$HMGAPI_MODS)"
@@ -97,6 +126,14 @@ for r in $recipes; do
         for l in "$d"/$name*.so; do
             [ -f "$l" ] || continue
             n=$((n + 1)); b=$T/rel$n
+            if python3 -c "import importlib.util,sys; s=importlib.util.spec_from_file_location('sf','tools/sitefind.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); sys.exit(0 if m.relocatable(open(sys.argv[1]).read()) else 1)" "$r"; then
+                # a relocatable recipe: fits must give the unit's answer
+                unit=$(java -cp "$CP" hmgapi.engine.SiteFind "$r" "$l" >/dev/null 2>&1 && echo fits || echo no)
+                got=$(HMGAPI_ENGINE_CP=$CP python3 tools/sitefind.py fits "$r" "$l" 2>/dev/null)
+                if [ "$got" = "$unit" ]; then echo "info  $(basename "$r") on $(basename "$l") ($(md5at "$l" 0 99999999 | cut -c1-8)): $unit"
+                else echo "FAIL  $(basename "$r") on $(basename "$l"): sitefind.py fits says $got, the unit's SiteFind $unit"; fail=1; fi
+                continue
+            fi
             case $(python3 tools/sitefind.py fits "$r" "$l") in
                 fits)
                     if python3 tools/sitefind.py relocate "$r" --lib "$l" > $b 2> $b.notes; then
