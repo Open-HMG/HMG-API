@@ -44,7 +44,12 @@ Ids from before this convention keep working. `core/hookpoints-aliases.json` (co
 to its new one, and every place that takes an id (`Points`, `mod.json` `hooks.points`, mod
 permissions, the SDK's point check) accepts both. An old id gives a warning naming the new
 one: in the mod workflow and the SDK's `check-points.py`, and once per id in the log on the
-unit. Old ids will be removed at a later date, announced ahead.
+unit. Old ids stay until a later release removes them, and that removal is announced ahead.
+
+Renaming a point that already follows this convention: add its current id as an alias of the
+new one, and point every alias that named the current id at the new one too. Aliases are never
+chained (`PointAliases` looks an id up once), and `rename-points.py --check` fails on an alias
+whose target isn't a catalogue id.
 
 ## Adding a point
 

@@ -283,9 +283,14 @@ public final class MapProbe {
         Map<String, Object> f = pt.get("find") instanceof Map ? (Map<String, Object>) pt.get("find") : new LinkedHashMap<String, Object>();
         boolean smali = f.containsKey("pattern") || f.containsKey("code");
         if ("class".equals(kind)) {
+            // a class only a smali pattern finds (bluetoothsettings.ProjectionHelper,
+            // rightscreen.TestPage, rightscreen.TestGate): the name set says only that a class of
+            // that name is here, not that it's still the one the pattern means. Probe it, which
+            // also checks its members against the other builds' maps (AwsomeFox on #524).
+            if (smali) return null;
             Object name = e.get("class");
             Dex.Cls k = name == null ? null : classes.get(String.valueOf(name));
-            if (k == null || (!smali && !classMatches(k, f))) return null;   // a class found by its shape: still that shape here
+            if (k == null || !classMatches(k, f)) return null;   // a class found by its shape: still that shape here
             return k.name;
         }
         Object owner = found.get(String.valueOf(pt.get("of")));
@@ -311,7 +316,9 @@ public final class MapProbe {
                     if (known == null || !known.contains(sig)) return null;   // other code: probe it
                     out.put("sig", sig);
                 }
-                if (f.get("site") instanceof Map && !siteHolds(classes, c, m, e, f)) return null;   // the call site picks another: probe it
+                if (f.get("site") instanceof Map) {
+                    if (!siteHolds(classes, c, m, e, f)) return null;   // the call site picks another: probe it
+                } else if (!onlyFit(c, m, e, f, id, smali)) return null;   // another method fits as well: probe it
                 memberOwner.put(id, (String) owner);
                 return out;
             }
@@ -341,6 +348,28 @@ public final class MapProbe {
         } catch (Miss x) {
             return false;
         }
+    }
+
+    /**
+     * A point with no call site: the name set's method is taken only if it's the one method in its
+     * class that the probe would find too, so a firmware update that gives a second method the
+     * same strings (or, smali-only, the same code) is probed, which refuses "2 methods match"
+     * rather than keep the old name (AwsomeFox on #524). As point(): every method that passes the
+     * catalogue's checks; smali-only, those with code one of the name set's builds has. A
+     * smali-only entry with no code signature (mapped before them, "unconfirmed" in check-maps)
+     * has nothing to compare by: taken as before, since the probe can't place it either.
+     */
+    boolean onlyFit(Dex.Cls c, Dex.Member m, Map<String, Object> e, Map<String, Object> f, String id, boolean smali) throws Miss {
+        if (smali && !e.containsKey("sig")) return true;
+        Set<String> known = e.containsKey("sig") ? nameSetSigs.get(id) : null;
+        int n = 0;
+        for (Dex.Member x : c.methods) {
+            if (!methodOk(x, f)) continue;
+            if (e.containsKey("sig") && x != m && (known == null || !known.contains(Dex.sigHex(x.sig)))) continue;
+            if (x != m) return false;
+            n++;
+        }
+        return n == 1;
     }
 
     /** a name set covers names, not access flags: the other build's "static" must hold on this car too */

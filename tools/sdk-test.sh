@@ -179,6 +179,18 @@ pt $P/user $P/base
 check "... clear of it: passes" 0 $r
 [ $r = 0 ] || echo "$o"
 has "... says so" "ok    user user-same and base base-x (libx.so): no region overlaps" "$o"
+# a mod that still names a point by its old id (Wireless 2.2.0 does): mapped, as the engine reads it
+cp $P/user/mod.json $P/user-new-ids.json
+python3 - $P/user/mod.json <<'PY2'
+import json, sys
+m = json.load(open(sys.argv[1])); m["hooks"]["points"]["framework.micom_audio.mode"] = "observe"
+json.dump(m, open(sys.argv[1], "w"))
+PY2
+pt $P/user $P/base
+check "plan_test: a point by its old id (core/hookpoints-aliases.json) is mapped" 0 $r
+[ $r = 0 ] || echo "$o"
+has "... every point mapped" "ok    CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): every hook point user uses is mapped" "$o"
+cp $P/user-new-ids.json $P/user/mod.json
 pt $P/user
 check "plan_test without a required mod's folder: fails" 1 $r
 has "... names it" "FAIL  user requires base: give the folder of each" "$o"

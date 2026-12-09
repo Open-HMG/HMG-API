@@ -21,7 +21,7 @@ usage: maplib.py expand <out dir> [<maps dir>]   full per-app files for every bu
        maplib.py check [<maps dir>]              compact -> expand gives the same maps
        maplib.py namesets [CAR[,CAR]]            builds with an exact stock tree -> name set form
                                                  (maps/names/<app>/<name set>.json, car.json
-                                                 "namesets", "sig", "changed")
+                                                 "namesets", "sig")
 """
 import collections, copy, glob, json, os, shutil, sys, tempfile
 
@@ -102,7 +102,7 @@ def base(maps=MAPS):
     return out
 
 
-NEW_KEYS = ('namesets', 'sig', 'changed')
+NEW_KEYS = ('namesets', 'sig', 'changed')   # 'changed': written before 2.0's review, dropped when read
 NAMESET_INDEX = 'namesets.json'   # written by expand only (never in maps/ itself)     # name set form only; not in the expanded car.json
 
 
@@ -312,13 +312,6 @@ def to_namesets(sets_of, maps=MAPS):
             if gone:
                 car['missing'] = dict(sorted(dict(car.get('missing', {}), **{
                     pid: 'not on this build: another build with the same names has it' for pid in gone}).items()))
-    # code signatures: the one most builds of a name set have; the others are "changed"
-    sig_votes = collections.defaultdict(collections.Counter)
-    for f, (car, apps) in full.items():
-        for a, es in apps.items():
-            for pid, e in es.items():
-                if 'sig' in e:
-                    sig_votes[(a, sets_of[f][a], pid)][e['sig']] += 1
     for (a, ns), pts in union.items():
         car0 = next(full[f][0] for f in full if sets_of[f].get(a) == ns)
         files = (car0.get('app_files', {}).get(a) or {}).get('files', [])
@@ -328,17 +321,13 @@ def to_namesets(sets_of, maps=MAPS):
     written = []
     for f, (car, apps) in full.items():
         car = {k: v for k, v in car.items() if k not in ('names', 'unconfirmed') + NEW_KEYS}
-        sigs, changed = {}, []
+        sigs = {}
         for a, es in apps.items():
             for pid, e in es.items():
                 if 'sig' in e:
                     sigs[pid] = e['sig']
-                    top = sig_votes[(a, sets_of[f][a], pid)].most_common(1)[0][0]
-                    if e['sig'] != top:
-                        changed.append(pid)
         car['namesets'] = dict(sorted(sets_of[f].items()))
         car['sig'] = dict(sorted(sigs.items()))
-        car['changed'] = sorted(changed)
         for a in apps:
             p = os.path.join(f, a + '.json')
             if os.path.isfile(p):
