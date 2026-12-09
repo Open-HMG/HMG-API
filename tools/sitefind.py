@@ -338,30 +338,99 @@ def relocatable(text):
     return any(w and (w[0] in ('site', 'built-for') or any(x.startswith('sym:') for x in w)) for _, w in recipe_lines(text))
 
 
+def ref_at(b, r, found, names, pinned):
+    """a <ref>'s offset as SiteFind's Ctx.ref reads it; ValueError why not"""
+    base, _, add = r.partition('+')
+    add = int(add, 0) if add else 0
+    if base.startswith('sym:'):
+        f = function_named(b, base[4:])
+        if f is None:
+            raise ValueError('no exported function ' + base[4:])
+        return f[1] + add
+    if base in found:
+        return found[base] + add
+    if base in names:
+        raise ValueError('site %s is used before it\'s found' % base)
+    if re.fullmatch('0x[0-9a-fA-F]+|[0-9]+', base):
+        if not pinned:
+            raise ValueError("plain offset %s isn't a site's or a symbol's: it only holds on its built-for build" % r)
+        return int(base, 0) + add
+    raise ValueError('no site ' + base)
+
+
 def sites_fit(text, b):
     """a relocatable recipe's sites in this library, in order: ([(name, hits)], why not or None).
-    The site checks of the unit's SiteFind.resolve; its writes are left to it (unit_fits)."""
+    The site, reference and plain-patch checks of the unit's SiteFind.resolve (a jump must land
+    on a b<cond>.w); bw/bl ranges and the verify regions are left to it (unit_fits)."""
     builtfor = next((w[1] for _, w in recipe_lines(text) if len(w) > 1 and w[0] == 'built-for'), None)
     pinned = builtfor is not None and builtfor == hashlib.md5(b).hexdigest()
-    found, names, out = {}, set(), []
+    names = {w[1] for _, w in recipe_lines(text) if len(w) > 1 and w[0] == 'site'}
+    found, seen, out, patches = {}, set(), [], []
+    refs = {'verify': (1,), 'patch': (1,), 'jump': (1,), 'bw': (1, 2), 'bl': (1, 2), 'branch': (1,), 'rel32': (3,)}
     for l, w in recipe_lines(text):
-        if not w or w[0] != 'site':
+        if not w:
             continue
-        try:
-            s = parse_site(l)
-        except ValueError as e:
-            return out, str(e)
-        if s['name'] in names:
-            return out, 'site %s twice' % s['name']
-        names.add(s['name'])
-        if compared(s['mask'], s['len']) < MIN_COMPARED:
-            return out, 'site %s compares only %d bytes (%d at least)' % (s['name'], compared(s['mask'], s['len']), MIN_COMPARED)
-        hits = find(b, s, found, pinned)
-        out.append((s['name'], hits))
-        if len(hits) != 1:
-            return out, 'site %s matches %d times' % (s['name'], len(hits))
-        found[s['name']] = hits[0]
-    return out, None
+        if w[0] == 'site':
+            try:
+                s = parse_site(l)
+            except ValueError as e:
+                return out, str(e)
+            if s['name'] in seen:
+                return out, 'site %s twice' % s['name']
+            seen.add(s['name'])
+            if compared(s['mask'], s['len']) < MIN_COMPARED:
+                return out, 'site %s compares only %d bytes (%d at least)' % (s['name'], compared(s['mask'], s['len']), MIN_COMPARED)
+            hits = find(b, s, found, pinned)
+            out.append((s['name'], hits))
+            if len(hits) != 1:
+                return out, 'site %s matches %d times' % (s['name'], len(hits))
+            found[s['name']] = hits[0]
+        elif w[0] in refs:
+            try:
+                if len(w) <= max(refs[w[0]]):
+                    raise ValueError('short line: ' + ' '.join(w))
+                o = [ref_at(b, w[i], found, names, pinned) for i in refs[w[0]]]
+                if w[0] == 'jump' and not (0 <= o[0] and o[0] + 4 <= len(b) and decode(b, o[0])[1] == 'b<c>.w'):
+                    raise ValueError('jump at %#x: not a conditional b<cond>.w' % o[0])
+                if w[0] == 'patch':
+                    patches.append((o[0], bytes.fromhex(w[2])))
+            except ValueError as e:
+                return out, str(e)
+    why = patches_fit(b, text, found, patches, pinned)
+    return out, why
+
+
+def patches_fit(b, text, found, patches, pinned):
+    """SiteFind's checks on plain patches: inside the library, never a site's wildcard byte,
+    and (unpinned) inside a site with no instruction whose target leaves it"""
+    sites = {}
+    for l, w in recipe_lines(text):
+        if w and w[0] == 'site' and w[1] in found:
+            sites[w[1]] = parse_site(l)
+    after = bytearray(b)
+    for o, p in patches:
+        if o < 0 or o + len(p) > len(b):
+            return 'write at %#x outside the library' % o
+        after[o:o + len(p)] = p
+    for o, p in patches:
+        for name, st in sites.items():
+            base = found[name]
+            for a in range(o, o + len(p)):
+                if 0 <= a - base < st['len'] and not bitset(st['mask'], a - base):
+                    return 'patch at %#x writes a wildcard byte of site %s' % (o, name)
+        if pinned:
+            continue
+        home = next((n for n in sites if found[n] <= o and o + len(p) <= found[n] + sites[n]['len']), None)
+        if home is None:
+            return "patch at %#x isn't inside a site (a relocatable recipe writes only in its sites)" % o
+        lo, hi = found[home], found[home] + sites[home]['len']
+        a = o
+        while a < o + len(p):
+            n, kind, t = decode(after, a)
+            if kind is not None and (t is None or not lo <= t < hi):
+                return 'patch at %#x writes an instruction at %#x that depends on where it is' % (o, a)
+            a += n
+    return None
 
 
 def unit_resolver():
@@ -717,7 +786,7 @@ def main():
                 ok, why = unit_fits(a.recipe, a.lib, cp)
                 print('checked by hmgapi.engine.SiteFind' + ('' if ok else ': ' + why), file=sys.stderr)
             else:
-                print('checked by sitefind.py: the sites only (no java or HMG-API engine here), the unit also checks the writes'
+                print('checked by sitefind.py: the sites and references only (no java or HMG-API engine here), the unit also checks the writes'
                       + ('' if why is None else '; ' + why), file=sys.stderr)
                 ok = why is None
             print('fits' if ok else 'no')

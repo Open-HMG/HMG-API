@@ -74,16 +74,41 @@ fit short "site s 32 $S8 mask ff000000"
 fit twice "site s 32 $S\nsite s 32 $S"
 fit inat "site s 32 $S in fnA at 0x2100"
 fit pinned "built-for $(md5at $L0 0 99999999)\nsite s 32 $S at 0x2100"
-for c in plain:fits:fits bounded:fits:fits absent:no:no short:no:no twice:no:no inat:no:no pinned:fits:no; do
+# references: sym: with no site line (pinned: fits its build only; unpinned: a patch outside
+# every site, refused), a missing symbol, a plain number on
+# an unpinned recipe, and jump on a conditional b<cond>.w (the jumpy builds: a beq.w 0x30 past
+# the site) and on code that isn't one
+put() { printf "id t\nfile /system/lib/libt.so\n$2\n" > $T/fit/$1.recipe; }
+put symonly "built-for $(md5at $L0 0 99999999)\nverify sym:fnA+0x100 32\npatch sym:fnA+0x110 00bf"
+put symfree "verify sym:fnA+0x100 32\npatch sym:fnA+0x110 00bf"
+put symgone "verify sym:fnZ+0x100 32\npatch sym:fnZ+0x110 00bf"
+put plainref "site s 32 $S\nverify s 32\npatch 0x2110 00bf"
+put jumpcond "site s 32 $S\nverify s+0x30 4\njump s+0x30"
+put jumpnot "site s 32 $S\nverify s+0x10 4\njump s+0x10"
+mkdir -p $T/j0 $T/j1
+python3 -c "
+import sys
+for src, dst, at in zip(sys.argv[1::3], sys.argv[2::3], sys.argv[3::3]):
+    b = bytearray(open(src, 'rb').read()); o = int(at, 0)
+    b[o:o + 4] = bytes((0x00, 0xf0, 0x40, 0x80))   # beq.w +0x80
+    open(dst, 'wb').write(b)
+" $L0 $T/j0/libt.so 0x2130 $L1 $T/j1/libt.so 0x2194
+for c in symonly:fits:no symfree:no:no symgone:no:no plainref:no:no jumpnot:no:no plain:fits:fits bounded:fits:fits absent:no:no short:no:no twice:no:no inat:no:no pinned:fits:no; do
     r=${c%%:*}; w=${c#*:}
     for l in $L0 $L1; do
         unit=$(java -cp "$CP" hmgapi.engine.SiteFind $T/fit/$r.recipe $l >/dev/null 2>&1 && echo fits || echo no)
         want=$([ $l = $L0 ] && echo ${w%%:*} || echo ${w#*:})
         check "fits: $r recipe on $(basename $(dirname $l)): the unit's SiteFind" "$want" "$unit"
         check "... sitefind.py with the unit's resolver" "$want" "$(HMGAPI_ENGINE_CP=$CP python3 tools/sitefind.py fits $T/fit/$r.recipe $l 2>/dev/null)"
-        check "... sitefind.py with its own site checks (no java)" "$want" "$(SITEFIND_NO_ENGINE=1 python3 tools/sitefind.py fits $T/fit/$r.recipe $l 2>/dev/null)"
+        check "... sitefind.py with its own checks (no java)" "$want" "$(SITEFIND_NO_ENGINE=1 python3 tools/sitefind.py fits $T/fit/$r.recipe $l 2>/dev/null)"
     done
 done
+for l in $T/j0/libt.so $T/j1/libt.so; do
+    check "fits: jump on a b<cond>.w ($(basename $(dirname $l))): the unit's SiteFind" fits "$(java -cp "$CP" hmgapi.engine.SiteFind $T/fit/jumpcond.recipe $l >/dev/null 2>&1 && echo fits || echo no)"
+    check "... sitefind.py with its own checks (no java)" fits "$(SITEFIND_NO_ENGINE=1 python3 tools/sitefind.py fits $T/fit/jumpcond.recipe $l 2>/dev/null)"
+done
+has "no java: fits says why a jump doesn't fit" "not a conditional b<cond>.w" "$(SITEFIND_NO_ENGINE=1 python3 tools/sitefind.py fits $T/fit/jumpnot.recipe $L0 2>&1)"
+has "no java: fits says why a symbol isn't there" "no exported function fnZ" "$(SITEFIND_NO_ENGINE=1 python3 tools/sitefind.py fits $T/fit/symgone.recipe $L0 2>&1)"
 has "fits says why not, from the unit" "compares only 8 bytes" "$(HMGAPI_ENGINE_CP=$CP python3 tools/sitefind.py fits $T/fit/short.recipe $L0 2>&1)"
 has "scan skips a relocatable recipe and says so" "relocatable" "$(python3 tools/sitefind.py scan $T/fit/plain.recipe --libs $L0)"
 
@@ -132,6 +157,8 @@ for r in $recipes; do
                 got=$(HMGAPI_ENGINE_CP=$CP python3 tools/sitefind.py fits "$r" "$l" 2>/dev/null)
                 if [ "$got" = "$unit" ]; then echo "info  $(basename "$r") on $(basename "$l") ($(md5at "$l" 0 99999999 | cut -c1-8)): $unit"
                 else echo "FAIL  $(basename "$r") on $(basename "$l"): sitefind.py fits says $got, the unit's SiteFind $unit"; fail=1; fi
+                own=$(SITEFIND_NO_ENGINE=1 python3 tools/sitefind.py fits "$r" "$l" 2>/dev/null)
+                [ "$own" = "$unit" ] || { echo "FAIL  $(basename "$r") on $(basename "$l"): sitefind.py's own checks (no java) say $own, the unit's SiteFind $unit"; fail=1; }
                 continue
             fi
             case $(python3 tools/sitefind.py fits "$r" "$l") in
