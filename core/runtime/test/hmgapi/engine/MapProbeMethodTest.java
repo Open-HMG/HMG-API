@@ -240,6 +240,12 @@ public final class MapProbeMethodTest {
         c.methods.set(0, code("y", 0xa1L, "sample.c.p"));
         if (p.fromNameSet(classes, rg, ne) != null) throw new AssertionError("name set: took u, which the code here no longer sets");
         checks++;
+        // a field no code names (only quickened reads): the name set's name, as there's nothing else
+        ne.remove("access");
+        Object plain = p.fromNameSet(classes, rg, ne);
+        if (!(plain instanceof Map) || !"u".equals(((Map<String, Object>) plain).get("field")) || ((Map<String, Object>) plain).containsKey("access"))
+            throw new AssertionError("name set: a field with no access not taken by its name set name: " + plain);
+        checks++;
     }
 
     /**
