@@ -54,6 +54,8 @@ CLASS = {
     'framework.micomdata_service_stub': 'MicomDataServiceStub',
     'framework.micomdata_callback_stub': 'MicomDataCallbackStub',
     'framework.micom_audio': 'MicomAudioManager',
+    'framework.mode_iface': 'ModeService',   # IModeManager: the binder interface, as IBCMService is BcmService (ModeManager is the stock class)
+    'framework.mode_iface_stub': 'ModeServiceStub',
     'framework.regulation_manager': 'RegulationActivityManager',
     'dipo.bt': 'Bluetooth',
     'dipo.btcm': 'BtcmManager',
@@ -68,6 +70,11 @@ CLASS = {
 
 # members whose words change (old full id -> new member); the rest only change case
 MEMBER = {
+    # #293: yes/no methods keep is..., getAudioMode says what it reads
+    'framework.pgs_service.reverse_status': 'isReverseStatus',
+    'framework.pgs_service.driving_rear_view_on': 'isDrivingRearViewOn',
+    'framework.pgs_service.front_view_on': 'isFrontViewOn',
+    'framework.micom_audio.mode': 'audioMode',
     # one word order for seat climate: <seat>SeatHeat<what>
     'framework.bcm_service.drv_seat_heat_state': 'driverSeatHeatState',
     'framework.bcm_service.ast_seat_heat_state': 'passengerSeatHeatState',
@@ -226,15 +233,25 @@ def walk(v, a):
 
 
 def dump(obj, path):
+    """as the file was: its own indent (maps/coverage.json has 1, test-hooks.py writes it so),
+    else 2, so a rename is only the ids that change, never a whole file re-indented"""
+    indent = 2
+    if os.path.exists(path):
+        m = re.search(r'\n( +)\S', open(path).read())
+        if m:
+            indent = len(m.group(1))
     with open(path, 'w') as f:
-        json.dump(obj, f, indent=2, ensure_ascii=False)
+        json.dump(obj, f, indent=indent, ensure_ascii=False)
         f.write('\n')
 
 
 def git_mv(src, dst):
+    """an app's file to its new name; never over another file (two apps can't become one)"""
     if os.path.exists(src) and src != dst:
+        if os.path.exists(dst):
+            raise SystemExit('%s: %s is already there, not renaming over it' % (src, dst))
         if os.system('git -C "%s" mv "%s" "%s" 2>/dev/null' % (REPO, src, dst)) != 0:
-            os.rename(src, dst)
+            os.rename(src, dst)   # not in git (a test's copy): dst is known to be free
 
 
 def apply_json(path, a, apps):
@@ -344,6 +361,11 @@ def main():
         # points that arrived with the old names (a PR made before the rename, merged after): the
         # same rules name them, the old id becomes an alias, and --apply moves the repo to them
         arrived = {i: new_id(i) for i in ids if not STYLE.match(i) and STYLE.match(new_id(i))}
+        # as the table before the rename: no two points may get one new id, nor one a point has
+        news = list(arrived.values())
+        dup = sorted({n for n in news if news.count(n) > 1} | {n for n in news if n in ids})
+        if dup:
+            raise SystemExit('points that arrived with old ids would get an id already taken: %s' % dup)
         if arrived and '--check' not in sys.argv:
             aliases.update(arrived)
             text = json.dumps(dict(sorted(aliases.items())), indent=2) + '\n'
@@ -364,7 +386,7 @@ def main():
             print('FAIL  ' + '\n      '.join(problems))
             sys.exit(1)
         kind = dict(cat)
-        rows = [(o, n, kind.get(n, '')) for o, n in aliases.items()]
+        rows = [(o, n, kind.get(n, '')) for o, n in sorted(aliases.items())]   # in order, the arrived ones too
     doc = open(DOC).read() if os.path.exists(DOC) else ''
     doc = (doc.split(MARK)[0] if MARK in doc else doc) + doc_table(rows)
     if '--check' in sys.argv:

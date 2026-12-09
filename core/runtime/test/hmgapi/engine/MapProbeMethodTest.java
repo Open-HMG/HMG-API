@@ -141,7 +141,10 @@ public final class MapProbeMethodTest {
         p.nameSetSigs.put("test.gate.on", new java.util.HashSet<String>(Arrays.asList(gate)));
         if (p.fromNameSet(classes, pt, e) != null) throw new AssertionError("name set: took py, whose code isn't the gate's here");
         checks++;
-        c.methods.get(0).sig = 0x1111L;   // py has the gate's code here too
+        c.methods.get(0).sig = 0x1111L;   // py has the gate's code here too ...
+        if (p.fromNameSet(classes, pt, e) != null) throw new AssertionError("name set: took py while pz has the same code (the probe finds 2)");
+        checks++;
+        c.methods.get(1).sig = 0x3333L;   // ... and pz no longer does: py is the only fit (AwsomeFox on #524)
         Object got = p.fromNameSet(classes, pt, e);
         if (!(got instanceof Map) || !"py".equals(((Map<String, Object>) got).get("method")) || !gate.equals(((Map<String, Object>) got).get("sig")))
             throw new AssertionError("name set: py with the gate's code not taken: " + got);
@@ -172,6 +175,14 @@ public final class MapProbeMethodTest {
         if (!(byName instanceof Map) || !"qb".equals(((Map<String, Object>) byName).get("method")))
             throw new AssertionError("name set: qb, which holds the string, not taken: " + byName);
         checks++;
+        // a second method now holds it too: the probe would refuse "2 methods match", so the
+        // name set doesn't keep the old name either (AwsomeFox on #524)
+        Dex.Member qc = method("qc", 0L);
+        qc.strings = new java.util.HashSet<String>(Arrays.asList("page_id"));
+        c.methods.add(qc);
+        if (p.fromNameSet(classes, sp, se) != null) throw new AssertionError("name set: took qb while qc holds the string too");
+        checks++;
+        c.methods.remove(qc);
 
         // two stubs with the same code that only the call site tells apart (rightscreen.TestGate.on):
         // the name set's name is taken only while the site still picks it here. A firmware update
@@ -209,6 +220,12 @@ public final class MapProbeMethodTest {
         checks++;
         home.strings = new java.util.HashSet<String>(Arrays.asList("home_screen"));
         if (!"sample.h".equals(p.fromNameSet(cls2, cp, ce))) throw new AssertionError("name set: sample.h with its string not taken");
+        checks++;
+
+        // a class only a smali pattern finds (rightscreen.TestPage): a class of that name being
+        // here proves nothing, so it's probed, never taken by name set (AwsomeFox on #524)
+        Map<String, Object> pp = Json.object("{\"id\":\"test.page\",\"kind\":\"class\",\"find\":{\"pattern\":\"page\",\"group\":\"c\"}}");
+        if (p.fromNameSet(cls2, pp, ce) != null) throw new AssertionError("name set: took a pattern-found class by its name");
         checks++;
     }
 
