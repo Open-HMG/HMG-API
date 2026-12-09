@@ -268,7 +268,10 @@
         "type": "int",
         "static": true
       },
-      "about": "the speed sensor (offered: the phone limits taps while moving)"
+      "about": "the speed sensor (offered: the phone limits taps while moving)",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "androidauto.ConnectionManager",
@@ -485,7 +488,12 @@
           "int"
         ],
         "ret": "void"
-      }
+      },
+      "about": "the gear the phone is told (park, reverse, drive...)",
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "androidauto.SensorSource.reportParkingBrakeData",
@@ -497,7 +505,12 @@
           "boolean"
         ],
         "ret": "void"
-      }
+      },
+      "about": "whether the phone is told the parking brake is on",
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "androidauto.SensorSource.reportDrivingStatusData",
@@ -510,7 +523,11 @@
         ],
         "ret": "void"
       },
-      "about": "the driving restrictions the phone applies"
+      "about": "the driving restrictions the phone applies",
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "androidauto.SensorSource.reportNightModeData",

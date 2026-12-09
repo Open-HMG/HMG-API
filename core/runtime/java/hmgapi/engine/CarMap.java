@@ -247,6 +247,16 @@ public final class CarMap {
                 for (String app : apps) drop(m, app, notInstalled(root, appFiles, app)
                         ? NOT_INSTALLED + "none of its stock files is on this unit (a car's onebin pkg.cfg can leave an app out)" : why);
             }
+            // an app the build's stock image doesn't have at all (map-car.py: "no stock <file> in the
+            // tree"): not installed when this unit has none of its files either. A unit that has them
+            // runs a build of the app no map covers: missing, as the map says (the mapper may find it)
+            for (Map.Entry<String, String> e : m.missing.entrySet()) {
+                String why = e.getValue(), id = e.getKey();
+                if (why == null || !why.startsWith("no stock ") || !why.endsWith(" in the tree") || id.indexOf('.') < 0) continue;
+                if (notInstalled(root, appFiles, id.substring(0, id.indexOf('.')))) {
+                    e.setValue(NOT_INSTALLED + "the build's stock image doesn't have it, and none of its files is on this unit");
+                }
+            }
             saveMd5Cache(root, cache);
             m.status = String.valueOf(m.carJson.get("status"));
             m.checkedHere = checkedHere(root, m);

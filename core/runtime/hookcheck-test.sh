@@ -30,6 +30,17 @@ printf 'test.a\ntest.a.go\ntest.a.set\ntest.a.later\nclimate.C\nclimate.C.on\nfr
 printf 'test.a.set observe\n' > $R/data/hmgapi/maps/point-allow.txt
 printf '{"app": "test", "points": [{"id": "test.a.go", "needs": ["com.hkmc.hardware.ev"]}]}\n' > $R/data/hmgapi/maps/catalogue/test.json
 printf '{"overrides": {"allow_unsigned": true}}\n' > $R/data/hmgapi/settings/hmgapi.json
+# an app this build's stock image doesn't have at all (map-car.py lists its points as "no stock <file> in the tree")
+python3 - $M/car.json <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1]))
+c['apps'].append('ev')
+c['app_files']['ev'] = {'package': 'e', 'files': ['/system/app/Ev.odex']}
+c['missing'] = {'ev.E': 'no stock /system/app/Ev.odex in the tree', 'ev.E.on': 'no stock /system/app/Ev.odex in the tree'}
+json.dump(c, open(sys.argv[1], 'w'))
+PY
+printf '{}\n' > $M/ev.json   # all its points missing: an empty map, as expand writes it
+printf 'ev.E\nev.E.on\n' >> $R/data/hmgapi/maps/points.txt
 
 mk() {   # mk <id> <hooks json> [more mod.json fields]
     rm -rf $T/m; mkdir -p $T/m
@@ -66,6 +77,19 @@ set +e; out=$(HMGAPI_HMGAPID=$T/fake-hmgapid HMGAPI_ROOT=$R HMGAPI_HOST=1 java -
 has "the Car Report lists the car's options" "- \`option.doors\`: 4" "$(cat $R/data/hmgapi/public/reports/*.md 2>/dev/null)"
 has "... in its JSON too" '"option.trim": "2"' "$(cat $R/data/hmgapi/public/reports/*.json 2>/dev/null)"
 rm -r $R/data/hmgapi/mods/m1 $R/data/hmgapi/mods/m2 $R/data/hmgapi/mods/m3
+
+# an app the build's image doesn't have, and this unit doesn't either: not installed, the hook idle
+mk m5 '{"jar": "h.jar", "entry": "h.H", "points": {"ev.E.on": "observe", "test.a": "observe"}}'
+inst m5
+check "a point of an app the build doesn't ship: installs" 0 $rc
+has "... says the hook never runs here" "note     m5: hook point ev.E.on never runs here: its app is not installed on this car" "$out"
+hasnt "... and isn't a reason not to load" "won't load" "$out"
+# ... but a unit that has the app's file runs a build of it no map covers: missing, as the map says
+echo other-ev > $R/system/app/Ev.odex
+inst m5
+has "the same point on a unit that has the app: won't load, with the map's why" "WARNING: m5 won't load here: hook point ev.E.on isn't mapped on this car (no stock /system/app/Ev.odex in the tree)" "$out"
+rm $R/system/app/Ev.odex
+rm -r $R/data/hmgapi/mods/m5
 
 mk m4 '{"jar": "h.jar", "entry": "h.H", "points": {"framework.PgsService": "observe", "test.nope": "observe", "test.a.set": "change"}}'
 inst m4
