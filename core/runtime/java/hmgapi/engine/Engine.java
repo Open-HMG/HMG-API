@@ -87,7 +87,7 @@ public final class Engine {
         "publish-state",
         "apps",
         "sites",
-        "audio-effects [on]",
+        "audio-effects [on|off]",
     };
 
     static String usage() {
@@ -423,6 +423,7 @@ public final class Engine {
         if ("map-car".equals(cmd)) return MapProbe.run(this, args);
         if ("audio-effects".equals(cmd)) return AudioEffects.command(this, args);
         if ("report".equals(cmd)) return Report.run(this, args.length > 1 && "--usb".equals(args[1]));
+        if ("report-options".equals(cmd) && args.length > 1) return Report.fillOptions(this, args[1]);
         if ("problem".equals(cmd)) return ProblemLog.run(this, args);
         if ("boot-guard".equals(cmd)) return BootGuard.run(this, args);
         if ("usb-scan".equals(cmd)) return UsbUpdates.scan(this);
@@ -1006,6 +1007,24 @@ public final class Engine {
         Map<String, String> held = new TreeMap<String, String>();   // path -> why: owned, left as it is (Target.held)
         Map<String, String> fix = new TreeMap<String, String>();    // path -> what the owner can do (Target.fix)
         boolean force;           // --force: owned files that aren't what HMG-API wrote are written again
+        boolean keepBinds;       // only(): the binds stay as they are
+
+        /**
+         * This plan cut down to one file (AudioEffects.takeOut): its target only, no settings and the
+         * binds as they are, so nothing else the mods' plan would change (a mod installed but not
+         * applied yet) is applied with it. The problems of other files aren't this file's.
+         */
+        void only(String path, List<String> problems) {
+            Target t = targets.get(path);
+            targets.clear();
+            if (t != null) targets.put(path, t);
+            settings.clear();
+            settingsRestore.clear();
+            keepBinds = true;
+            rebased.keySet().retainAll(java.util.Collections.singleton(path));
+            rebasedFrom.keySet().retainAll(java.util.Collections.singleton(path));
+            for (java.util.Iterator<String> it = problems.iterator(); it.hasNext(); ) if (!it.next().contains(path)) it.remove();
+        }
 
         @SuppressWarnings("unchecked")
         boolean isEmpty() throws IOException {
@@ -1018,7 +1037,7 @@ public final class Engine {
             for (Target t : targets.values()) if (t.restore || t.result == null || !t.result.equals(owned(t.path))) return false;
             if (force) for (Target t : targets.values()) if (!t.result.equals(md5(sys(t.path)))) return false;
             for (String k : settings.keySet()) if (!String.valueOf(settings.get(k)[0]).equals(ownedSetting(k))) return false;
-            return settingsRestore.isEmpty() && bindsText(binds).equals(currentBinds());
+            return settingsRestore.isEmpty() && (keepBinds || bindsText(binds).equals(currentBinds()));
         }
 
         @SuppressWarnings("unchecked")
@@ -1700,7 +1719,7 @@ public final class Engine {
                             + "); `hmgapid engine audio-effects on` turns them back on");
                     continue;
                 }
-                String bad = AudioEffects.declare(effects, t.path, ch.c, ch.mod.id, problems);
+                String bad = AudioEffects.declare(effects, t.path, ch.c, ch.mod.id, AudioEffects.adds(ch.mod.patches, ch.mod.activeParts), problems);
                 if (bad != null) {
                     problems.add(t.path + ": " + ch.mod.id + ": " + bad);
                     return;
@@ -2245,7 +2264,7 @@ public final class Engine {
 
             // binds: hmgapid does them after the output is printed (restarting a service like adbd
             // may cut the link that asked); a new list clears earlier failures
-            String bt = bindsText(p.binds);
+            String bt = p.keepBinds ? bindsBefore : bindsText(p.binds);
             if (!bt.equals(bindsBefore)) {
                 write(bindsFile, bt);
                 bindsFailed.delete();

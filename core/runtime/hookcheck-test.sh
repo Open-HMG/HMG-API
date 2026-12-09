@@ -76,6 +76,20 @@ rm -rf $R/data/hmgapi/public/reports
 set +e; out=$(HMGAPI_HMGAPID=$T/fake-hmgapid HMGAPI_ROOT=$R HMGAPI_HOST=1 java -cp "$CP" hmgapi.engine.Engine report 2>&1); set -e
 has "the Car Report lists the car's options" "- \`option.doors\`: 4" "$(cat $R/data/hmgapi/public/reports/*.md 2>/dev/null)"
 has "... in its JSON too" '"option.trim": "2"' "$(cat $R/data/hmgapi/public/reports/*.json 2>/dev/null)"
+# no vehicle service running: the report's own read, which can be slow or never come back. Answered
+# in time: in the report. Late: the report says it's waiting, then is filled in (never a hang)
+printf '#!/bin/sh\n[ "$1" = vehicle ] && exit 0\n[ "$1" = engine ] && { shift; exec java -cp "%s" hmgapi.engine.Engine "$@"; }\n' "$CP" > $T/fake-hmgapid2; chmod +x $T/fake-hmgapid2
+printf '#!/bin/sh\nsleep "$SLOW"\necho "option.doors 2"\n' > $T/read-options; chmod +x $T/read-options
+rep() { rm -rf $R/data/hmgapi/public/reports; set +e; out=$(SLOW=$1 HMGAPI_OPTIONS_WAIT_MS=$2 HMGAPI_OPTIONS_READ=$T/read-options HMGAPI_HMGAPID=$T/fake-hmgapid2 \
+    HMGAPI_ROOT=$R HMGAPI_HOST=1 java -cp "$CP" hmgapi.engine.Engine report 2>&1); set -e; }
+rep 0 10000
+has "options read answered in time: in the report" "- \`option.doors\`: 2" "$(cat $R/data/hmgapi/public/reports/*.md 2>/dev/null)"
+rep 4 300
+has "a slow answer: the report doesn't wait for it, says so" "The head unit hasn't answered yet" "$(cat $R/data/hmgapi/public/reports/*.md 2>/dev/null)"
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do grep -q option.doors $R/data/hmgapi/public/reports/*.md 2>/dev/null && break; sleep 1; done
+has "... and is filled in when it comes" "- \`option.doors\`: 2" "$(cat $R/data/hmgapi/public/reports/*.md 2>/dev/null)"
+has "... in its JSON too" '"option.doors": "2"' "$(cat $R/data/hmgapi/public/reports/*.json 2>/dev/null)"
+check "... the answer file taken" "" "$(ls $R/data/hmgapi/state/report-options 2>/dev/null)"
 rm -r $R/data/hmgapi/mods/m1 $R/data/hmgapi/mods/m2 $R/data/hmgapi/mods/m3
 
 # an app the build's image doesn't have, and this unit doesn't either: not installed, the hook idle

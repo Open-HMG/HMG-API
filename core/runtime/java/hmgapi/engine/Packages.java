@@ -71,6 +71,8 @@ final class Packages {
             e.out.add("installed " + v.id + " " + v.version + (v.uuid != null ? " (author key " + v.uuid + ")" : " (unsigned)")
                     + (wasOff ? ", still turned off" : ""));
             scriptWarnings(e, installed);
+            String fx = AudioEffects.clearOff(e, v.id);   // an update (or the mod installed again) turns its effects back on
+            if (fx != null) e.out.add("note     " + v.id + "'s audio effects are on again (the guard had turned them off: " + fx + ")");
             e.out.add("run `engine apply` (Apply changes in the app) to use it");
             LiveState.publish(e);
             return 0;

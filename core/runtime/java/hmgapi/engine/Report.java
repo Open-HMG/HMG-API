@@ -152,11 +152,11 @@ final class Report {
             net.put("error", scrub(String.valueOf(t)));
         }
         r.put("network", net);
-        r.put("options", options(e));
 
         // out: public/reports (the Car Report app reads it), and USB sticks
         String name = "car-report-" + safe(e.facts.get("model")) + "-" + safe(e.facts.get("region")) + "-"
                 + safe(e.facts.get("firmware")) + "-" + stamp;
+        r.put("options", options(e, name));
         String json = Json.write(r), md = markdown(r, name);
         File dir = new File(e.data, "public/reports");
         dir.mkdirs();
@@ -209,13 +209,22 @@ final class Report {
         return m;
     }
 
+    /** how long a report waits for its own read of the options before it's written without them */
+    static final long OPTIONS_WAIT_MS = 20000;
+    static final String WAITING = "waiting for the head unit's answer (this report is updated when it comes)";
+
     /**
      * The car's trim and options (Vehicle.READINGS "option.*") through the vehicle service, so
      * Car Reports show how cars on one build differ. Raw values; "-" where the car doesn't say.
-     * Empty when the service isn't running (its answer says why, under "error").
+     * When the service isn't running, a read of its own (a second app_process and a binder call
+     * that can take long, or not come back): it runs on its own, writes its answer to a file and
+     * then runs `engine report-options`, which puts it into the report. The report waits
+     * OPTIONS_WAIT_MS for it, then is written with "status": WAITING, so a Car Report (the
+     * install's own included) never hangs on it.
      */
-    static Map<String, Object> options(Engine e) {
+    static Map<String, Object> options(Engine e, String name) {
         Map<String, Object> out = new java.util.TreeMap<String, Object>();
+        String read = Engine.env("HMGAPI_OPTIONS_READ", "");   // tests: the one-off read's command
         if (e.host && Engine.env("HMGAPI_HMGAPID", "").isEmpty()) return out;   // desktop tests: no car
         List<String> cmd = new ArrayList<String>();
         cmd.add(Engine.env("HMGAPI_HMGAPID", "/system/bin/hmgapid"));
@@ -224,18 +233,32 @@ final class Report {
         try {
             Engine.Run run = Engine.exec(cmd.toArray(new String[0]));
             parse(run.text, out);
-            if (out.isEmpty() && !e.host) {
+            if (out.isEmpty() && (!e.host || !read.isEmpty())) {
                 // the vehicle service runs only while a mod reads the car: one read of its own instead
-                List<String> one = new ArrayList<String>(java.util.Arrays.asList("/system/bin/app_process", "/system/bin", "hmgapi.vehicle.Hub", "read"));
-                one.addAll(cmd.subList(2, cmd.size()));
-                ProcessBuilder pb = new ProcessBuilder(one);
-                pb.environment().put("CLASSPATH", "/system/framework/hmgapi-hook.jar");
-                pb.redirectErrorStream(true);
-                Process pr = pb.start();
-                String text = new String(Engine.readAll(pr.getInputStream()), "UTF-8");
-                pr.waitFor();
-                parse(text, out);
-                if (out.isEmpty()) out.put("error", scrub((run.text + " " + text).trim()));
+                StringBuilder one = new StringBuilder(read.isEmpty()
+                        ? "CLASSPATH=/system/framework/hmgapi-hook.jar /system/bin/app_process /system/bin hmgapi.vehicle.Hub read" : read);
+                for (String n : cmd.subList(2, cmd.size())) one.append(' ').append(n);
+                File dir = new File(e.stateDir, "report-options");
+                dir.mkdirs();
+                File ans = new File(dir, name + ".txt");
+                ans.delete();
+                // its own stdio on /dev/null first (Android 4.4's ProcessBuilder can't redirect): it outlives this process
+                String sh = "exec </dev/null >/dev/null 2>&1; " + one + " > '" + ans + ".part' 2>&1; mv '" + ans + ".part' '" + ans + "'; '"
+                        + cmd.get(0) + "' engine report-options '" + name + "'";
+                Process pr = new ProcessBuilder(e.host ? "sh" : "/system/bin/sh", "-c", sh).start();
+                long until = System.currentTimeMillis() + Long.parseLong(Engine.env("HMGAPI_OPTIONS_WAIT_MS", String.valueOf(OPTIONS_WAIT_MS)));
+                while (!ans.isFile() && System.currentTimeMillis() < until) Thread.sleep(200);
+                if (ans.isFile()) {
+                    String text = Engine.read(ans);
+                    ans.delete();   // taken here: report-options finds nothing to do
+                    parse(text, out);
+                    if (out.isEmpty()) out.put("error", scrub((run.text + " " + text).trim()));
+                } else {
+                    out.put("status", WAITING);
+                }
+                pr.getOutputStream().close();
+                pr.getInputStream().close();
+                pr.getErrorStream().close();
             } else if (out.isEmpty() && !run.text.trim().isEmpty()) {
                 out.put("error", scrub(run.text.trim()));
             }
@@ -243,6 +266,56 @@ final class Report {
             out.put("error", scrub(String.valueOf(x)));
         }
         return out;
+    }
+
+    /**
+     * engine report-options <report name>: the options read's answer (state/report-options) into
+     * that Car Report, here and on the USB sticks that have it, if it still says WAITING. Nothing
+     * to do when the report took the answer itself. The report may not be written yet (it waits
+     * OPTIONS_WAIT_MS): tried again for a while.
+     */
+    @SuppressWarnings("unchecked")
+    static int fillOptions(Engine e, String name) throws Exception {
+        if (!name.matches("car-report-[A-Za-z0-9.-]+")) {
+            e.out.add("report-options: not a report name: " + name);
+            return 2;
+        }
+        File ans = new File(new File(e.stateDir, "report-options"), name + ".txt");
+        File json = new File(new File(e.data, "public/reports"), name + ".json");
+        for (int i = 0; i < 60 && ans.isFile() && !json.isFile(); i++) Thread.sleep(1000);
+        if (!ans.isFile()) {
+            e.out.add("report-options: " + name + ": nothing to do");
+            return 0;
+        }
+        String text = Engine.read(ans);
+        ans.delete();
+        if (!json.isFile()) {
+            e.out.add("report-options: " + name + ": no such report");
+            return 1;
+        }
+        Map<String, Object> r = Json.object(Engine.read(json));
+        Object o = r.get("options");
+        if (!(o instanceof Map) || !WAITING.equals(((Map<String, Object>) o).get("status"))) {
+            e.out.add("report-options: " + name + ": has its options already");
+            return 0;
+        }
+        Map<String, Object> out = new java.util.TreeMap<String, Object>();
+        parse(text, out);
+        if (out.isEmpty()) out.put("error", scrub(text.trim()));
+        r.put("options", out);
+        String js = Json.write(r), md = markdown(r, name);
+        List<File> dirs = new ArrayList<File>();
+        dirs.add(json.getParentFile());
+        for (String u : USB) dirs.add(new File(e.root + u, "HMG-API reports"));
+        for (File d : dirs) {
+            if (!new File(d, name + ".json").isFile()) continue;
+            Engine.write(new File(d, name + ".json"), js);
+            Engine.write(new File(d, name + ".md"), md);
+            new File(d, name + ".json").setReadable(true, false);
+            new File(d, name + ".md").setReadable(true, false);
+        }
+        e.out.add("report-options: " + name + ": " + (out.containsKey("error") ? "no answer: " + out.get("error") : out.size() + " option(s)"));
+        return 0;
     }
 
     static void parse(String text, Map<String, Object> out) {
@@ -399,7 +472,10 @@ final class Report {
             s.append("\n");
         }
         Object opts = r.get("options");
-        if (opts instanceof Map && !((Map<String, Object>) opts).isEmpty()) {
+        if (opts instanceof Map && WAITING.equals(((Map<String, Object>) opts).get("status"))) {
+            s.append("## What this car was built with\n\n");
+            s.append("The head unit hasn't answered yet: ").append(WAITING).append(".\n\n");
+        } else if (opts instanceof Map && !((Map<String, Object>) opts).isEmpty()) {
             s.append("## What this car was built with\n\n");
             s.append("Its trim and options as the head unit knows them (raw: Car Reports from other trims tell what they mean).\n\n");
             for (Map.Entry<String, Object> o : ((Map<String, Object>) opts).entrySet()) s.append("- `").append(o.getKey()).append("`: ").append(o.getValue()).append("\n");

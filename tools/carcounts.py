@@ -73,13 +73,14 @@ def main():
     apks = app_files()
     have = json.load(open(OUT)) if os.path.isfile(OUT) else {}
     now = {k: dict(v) for k, v in have.items()}
-    bad = []
+    bad, seen = [], 0
     for t in cartrees.pick(None):
         if t.map is None:
             continue
         b = build(t.path, apks)
         if b is None:
             continue
+        seen += 1
         for car, apps in b.items():
             had = have.get(t.id, {}).get(car)
             if apps is None:   # the folder can't say: never overrides the file, never fails the check
@@ -93,11 +94,16 @@ def main():
             now.setdefault(t.id, {})[car] = apps
     now = {k: dict(sorted(v.items())) for k, v in sorted(now.items())}
     if '--check' in sys.argv[1:]:
+        if not seen:
+            print('skip  maps/cars.json not checked: no stock trees here (docs/car-trees.md)')
+            return
         if bad:
             print('FAIL  maps/cars.json differs from the stock trees for %s: run tools/carcounts.py' % ', '.join(bad))
             sys.exit(1)
         print('ok    maps/cars.json matches the stock trees (%d builds, %d car folders)' % (len(now), sum(len(v) for v in now.values())))
         return
+    if not seen:
+        sys.exit('no stock trees here (docs/car-trees.md): maps/cars.json left as it is')
     with open(OUT, 'w') as f:
         json.dump(now, f, indent=1, sort_keys=True)
         f.write('\n')

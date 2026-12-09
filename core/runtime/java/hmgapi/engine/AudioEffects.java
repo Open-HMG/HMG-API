@@ -28,8 +28,9 @@ import java.util.regex.Pattern;
  *
  * What an effect can and can't reach on these units (stock files, 2026-12-08): it runs in
  * Android's audio server on the music Android mixes (Android Auto, Bluetooth audio, apps).
- * CarPlay's music goes from the CarPlay app's own library straight to the sound hardware
- * (tinyalsa), so no effect here touches it. Reverse lowers the volume and plays its beeps on
+ * CarPlay's library can write to the sound hardware directly (tinyalsa) or through Android
+ * (AudioTrack); in the EV6 logs we have, its music and Siri streams opened the hardware
+ * directly, so no effect here touched them (not checked on other cars yet). Reverse lowers the volume and plays its beeps on
  * the amplifier side (the car's audio service sends both to the MICOM), after any effect, so
  * an effect can't take them away; the reverse camera app plays nothing through Android.
  *
@@ -38,8 +39,10 @@ import java.util.regex.Pattern;
  * same, with a new crash dump of /system/bin/mediaserver, is a crash (a restart someone asked
  * for leaves no crash dump; a restart of Android's framework restarts the zygote too). Two
  * crashes in one start turn every mod's effects off (state/audio-effects-off.json, the reason
- * per mod), put the stock effects list back (engine apply), and say so on screen. The owner
- * turns them back on with `hmgapid engine audio-effects on`.
+ * per mod), build the effects list again without them (`engine audio-effects off`: that file
+ * only), and say so on screen, or that it couldn't. Updating the mod turns its effects on
+ * again; so does `hmgapid engine audio-effects on`. The guard starts at boot, before Android:
+ * a crash loop that keeps Android from starting is counted too.
  */
 public final class AudioEffects {
     private AudioEffects() {}
@@ -67,9 +70,40 @@ public final class AudioEffects {
         return out;
     }
 
-    /** one mod's "effects" change into the merged set: null, or what's wrong with it */
+    /** a mod installed again (an update): its effects back on. The reason they were off, or null if they weren't */
+    static String clearOff(Engine e, String mod) {
+        Map<String, String> off = off(e);
+        String why = off.remove(mod);
+        if (why == null) return null;
+        try {
+            File f = new File(e.stateDir, OFF);
+            if (off.isEmpty()) f.delete();
+            else Engine.write(f, Json.write(new LinkedHashMap<String, Object>(off)));
+        } catch (Exception x) {
+            return null;   // left as it was
+        }
+        return why;
+    }
+
+    /** the files a mod's patches.json adds ("add" changes, in its active parts): the only libraries its effects may name */
     @SuppressWarnings("unchecked")
-    static String declare(Map<String, String[]> into, String path, Map<String, Object> c, String mod, List<String> problems) {
+    static Set<String> adds(Map<String, Object> patches, Set<String> activeParts) {
+        Set<String> out = new LinkedHashSet<String>();
+        Object list = patches == null ? null : patches.get("changes");
+        if (!(list instanceof List)) return out;
+        for (Object o : (List<Object>) list) {
+            if (!(o instanceof Map)) continue;
+            Map<String, Object> c = (Map<String, Object>) o;
+            String part = (String) c.get("part");
+            if (part != null && (activeParts == null || !activeParts.contains(part))) continue;
+            if ("add".equals(c.get("type")) && c.get("path") != null) out.add(String.valueOf(c.get("path")));
+        }
+        return out;
+    }
+
+    /** one mod's "effects" change into the merged set: null, or what's wrong with it. own: the files the mod adds */
+    @SuppressWarnings("unchecked")
+    static String declare(Map<String, String[]> into, String path, Map<String, Object> c, String mod, Set<String> own, List<String> problems) {
         if (!CONF.equals(path)) return "audio effects go in " + CONF + " only";
         if (!"any".equals(c.get("stock"))) return "an \"effects\" change merges onto any version of the file: \"stock\": \"any\"";
         Object libs = c.get("libraries"), fx = c.get("effects");
@@ -79,6 +113,9 @@ public final class AudioEffects {
         for (Map.Entry<String, Object> l : ((Map<String, Object>) libs).entrySet()) {
             if (!NAME.matcher(l.getKey()).matches()) return "library name \"" + l.getKey() + "\" (letters, digits, _)";
             if (!LIB.matcher(String.valueOf(l.getValue())).matches()) return "library " + l.getKey() + ": a file in /system/lib/soundfx (got " + l.getValue() + ")";
+            if (!own.contains(String.valueOf(l.getValue()))) {
+                return "library " + l.getKey() + ": " + l.getValue() + " isn't a file this mod adds (an \"add\" change): a mod's effects run its own library only, never a stock one";
+            }
             merge(into, path, "library " + l.getKey(), String.valueOf(l.getValue()), mod, problems);
         }
         for (Map.Entry<String, Object> x : ((Map<String, Object>) fx).entrySet()) {
@@ -202,8 +239,9 @@ public final class AudioEffects {
         return h < 0 ? l : l.substring(0, h);
     }
 
-    /** engine audio-effects [on]: which mods have effects and whether the guard turned them off; on: back on */
+    /** engine audio-effects [on|off]: which mods have effects and whether the guard turned them off; on: back on; off: the guard's step */
     static int command(Engine e, String[] args) throws Exception {
+        if (args.length > 1 && "off".equals(args[1])) return takeOut(e, args.length > 2 && "--guard".equals(args[2]));
         if (args.length > 1 && "on".equals(args[1])) {
             new File(e.stateDir, OFF).delete();
             new File(e.stateDir, GUARD).delete();
@@ -245,18 +283,77 @@ public final class AudioEffects {
         return out;
     }
 
+    /**
+     * engine audio-effects off: the effects list built again with every mod's effects that the
+     * guard turned off left out (state/audio-effects-off.json), and nothing else. Only this file
+     * is written (Plan.only): the stock list, or the other mods' changes to it without those
+     * effects. Whatever else the owner installed but hasn't applied stays as it is, and a problem
+     * in another mod's other files doesn't stop it. The mods' state is published either way, so
+     * hmgapid drops the guard once no mod's effects are on. guard: the guard asked (--guard), so
+     * this says it on screen, before the state goes out: publishing it stops the guard.
+     */
+    static int takeOut(Engine e, boolean guard) throws Exception {
+        int rc = 3;
+        try {
+            Engine.Plan p = e.plan(false, false);
+            p.only(CONF, e.problems);
+            if (!e.problems.isEmpty()) {
+                e.out.add("audio effects: " + CONF + " not rebuilt: " + e.problems.size() + " problem(s)");
+                for (String x : e.problems) e.out.add("  " + x);
+                rc = 3;
+            } else if (p.isEmpty()) {
+                e.out.add("audio effects: " + CONF + " already without them");
+                rc = 0;
+            } else {
+                rc = e.apply(p, false);
+            }
+        } finally {
+            if (guard) {
+                try {
+                    Engine.exec("/system/bin/am", "broadcast", "-a", "com.hkmc.intent.action.TOAST", "-e", "com.hkmc.intent.extra.TOAST_MESSAGE",
+                            toast(rc), "--ez", "com.hkmc.intent.extra.TOAST_POPUPSHOWING", "true");
+                } catch (Exception x) {
+                    e.out.add("audio effects: couldn't say it on screen: " + x);   // Android not up yet: the log and the app say it
+                }
+            }
+            LiveState.publish(e);
+        }
+        return rc;
+    }
+
     // ---- the guard
 
-    /** a crash dump of the audio server newer than since (ms), or null */
-    static File crashDump(String root, long since) {
+    /** a crash dump's identity: its name, length and time (rotated names are written again) */
+    static String key(File t) {
+        return t.getName() + " " + t.length() + " " + t.lastModified();
+    }
+
+    /** the crash dumps there now (the guard's start: none of them is a crash of this start) */
+    static Set<String> dumps(String root) {
+        Set<String> out = new LinkedHashSet<String>();
+        File[] ts = new File(root + "/data/tombstones").listFiles();
+        if (ts != null) for (File t : ts) if (t.getName().startsWith("tombstone_")) out.add(key(t));
+        return out;
+    }
+
+    /**
+     * A crash dump of the audio server process pid that the guard hasn't seen yet, or null.
+     * debuggerd starts a dump with "pid: <pid>, tid: ..., name: ... >>> <command> <<<". Matched by
+     * the pid and by being new, never by the file's time: these units start on a boot clock and set
+     * the real time later, so times jump (and a dump from an earlier start can look newer).
+     */
+    static File crashDump(String root, int pid, Set<String> seen) {
         File[] ts = new File(root + "/data/tombstones").listFiles();
         if (ts == null) return null;
         for (File t : ts) {
-            if (!t.getName().startsWith("tombstone_") || t.lastModified() <= since) continue;
+            if (!t.getName().startsWith("tombstone_") || seen.contains(key(t))) continue;
             try {
                 String head = Engine.read(t);
                 if (head.length() > 8192) head = head.substring(0, 8192);
-                if (head.contains(">>> /system/bin/mediaserver <<<")) return t;
+                if (head.contains(">>> /system/bin/mediaserver <<<") && head.contains("pid: " + pid + ",")) {
+                    seen.add(key(t));
+                    return t;
+                }
             } catch (Exception x) {
                 // unreadable: not counted
             }
@@ -281,17 +378,29 @@ public final class AudioEffects {
         return -1;
     }
 
+    /** the guard's memory between looks */
+    static final class Watch {
+        int media, zygote = -2;
+        final Set<String> seen;
+
+        Watch(String root) {
+            seen = dumps(root);
+        }
+    }
+
     /**
-     * One look: the audio server's and zygote's pids now, against the last look ({media, zygote,
-     * last check ms}). Returns the crash dump when the audio server crashed since, else null.
+     * One look: the audio server's and zygote's pids now, against the last look. Returns the crash
+     * dump when the audio server crashed since, else null: a new audio server while the zygote
+     * stays the same (a framework restart restarts both), with a new dump of the old one. The dump
+     * can be written seconds before the new process shows up (init restarts a process that lived
+     * under 5 s only 5 s after its start), so it isn't matched by time.
      */
-    static File crashed(String root, long[] last, long now) {
+    static File crashed(String root, Watch w) {
         int media = pid(root, "/system/bin/mediaserver"), zygote = pid(root, "zygote");
         File dump = null;
-        if (last[0] > 0 && media > 0 && media != last[0] && zygote == last[1]) dump = crashDump(root, last[2] - 5000);
-        if (media > 0) last[0] = media;
-        if (zygote > 0) last[1] = zygote;
-        last[2] = now;
+        if (w.media > 0 && media > 0 && media != w.media && zygote == w.zygote) dump = crashDump(root, w.media, w.seen);
+        if (media > 0) w.media = media;
+        w.zygote = zygote;   // -1 before the zygote starts (the guard starts at boot)
         return dump;
     }
 
@@ -322,18 +431,33 @@ public final class AudioEffects {
         return true;
     }
 
+    /** what the guard says on screen once it turned the effects off: rc of `engine audio-effects off` */
+    static String toast(int rc) {
+        if (rc == 0) {
+            return "HMG-API turned the mods' audio effects off: Android's audio server kept crashing with them."
+                    + " Updating the mod turns its effects on again (or: hmgapid engine audio-effects on, then Apply changes)";
+        }
+        return "HMG-API couldn't take the mods' audio effects out of Android's effects list (Android's audio server kept crashing"
+                + " with them): uninstall the mod with audio effects in the HMG-API app";
+    }
+
     public static void main(String[] a) throws Exception {
         Engine e = new Engine();
+        List<String> on = withEffects(e.data);
+        on.removeAll(off(e).keySet());
+        if (on.isEmpty()) return;   // no mod's effects are on: nothing to watch (hmgapid drops the guard when the state is published)
         String bootId = Engine.read(new File(e.root + "/proc/sys/kernel/random/boot_id")).trim();
-        long[] last = { 0, 0, System.currentTimeMillis() };
+        // started at "boot", before the zygote: no zygote yet is a state like any other (-1), so a
+        // crash loop that keeps Android from starting is counted too
+        Watch w = new Watch(e.root);
         while (true) {
-            File dump = crashed(e.root, last, System.currentTimeMillis());
+            File dump = crashed(e.root, w);
             if (dump != null && afterCrash(e, bootId, dump.getName())) {
-                Engine.Run r = Engine.exec(Engine.env("HMGAPI_HMGAPID", "/system/bin/hmgapid"), "engine", "apply");
-                System.out.println("audioguard: stock effects list back: " + r.text.trim());
-                Engine.exec("/system/bin/am", "broadcast", "-a", "com.hkmc.intent.action.TOAST", "-e", "com.hkmc.intent.extra.TOAST_MESSAGE",
-                        "HMG-API turned the mods' audio effects off: Android's audio server kept crashing with them",
-                        "--ez", "com.hkmc.intent.extra.TOAST_POPUPSHOWING", "true");
+                // hmgapid runs it on its own: it says it on screen, and publishing the state ends
+                // this guard (hmgapid drops it), maybe before the answer comes back here
+                System.out.println("audioguard: building the effects list again without them (engine audio-effects off)");
+                Engine.Run r = Engine.exec(Engine.env("HMGAPI_HMGAPID", "/system/bin/hmgapid"), "engine", "audio-effects", "off", "--guard");
+                System.out.println("audioguard: " + (r.code == 0 ? "effects list without them: " : "effects list NOT rebuilt (" + r.code + "): ") + r.text.trim());
                 System.exit(0);   // nothing left to watch: no mod's effects are on
             }
             Thread.sleep(2000);

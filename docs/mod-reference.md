@@ -275,12 +275,14 @@ itself is the mod's own code (a native library, `effect_handle_t` as Android 4.4
   the output mix or a player's session) and sets its parameters.
 
 **What an effect reaches.** Android Auto's music, Bluetooth audio and apps' sound: what
-Android mixes. Not CarPlay: the CarPlay app's own library writes CarPlay's music straight to
-the sound hardware (tinyalsa), past Android's mixer. To process CarPlay audio, a mod works in
-the CarPlay app instead: a native patch on `libCarPlayAudio.so` (`hooks.native` or
-`hooks.native_sites`; overlapping regions with another mod's patch are a conflict), or its own
-library loaded through the `framework.Runtime.loadLibrary` hook point. Navigation prompts,
-calls and Siri take other paths too.
+Android mixes. CarPlay, as far as we've seen, not: the CarPlay app's library can write to the
+sound hardware directly (tinyalsa) or through Android (`AudioTrack`), and in the EV6 logs we
+have, its music and Siri streams all opened the hardware directly, past Android's mixer. That's
+not checked on other cars or for every kind of CarPlay audio yet. To process CarPlay audio, a
+mod works in the CarPlay app instead: a native patch on `libCarPlayAudio.so` (`hooks.native`
+or `hooks.native_sites`; overlapping regions with another mod's patch are a conflict), or its
+own library loaded through the `framework.Runtime.loadLibrary` hook point. Navigation prompts
+and calls take other paths too.
 
 **Reverse stays stock.** In reverse the car lowers the volume and plays its parking beeps
 through the amplifier (the car's audio service sends both to the MICOM), after any Android

@@ -179,6 +179,15 @@ public final class HookPlanTest {
         p = HookPlan.late(loaded, "r1", r1, on, KNOWN, null, null, allow);
         check("allow: a capped replace hook doesn't count as a second one", why(p, "r1") == null && p.capped.containsKey("r1"), p.refused);
         check("allow: CarMap reads point-allow.txt", allowFile(), "");
+        // a live load (Mods.lateLoad, through Mods.fromPlan) gets the idle points too, as at boot
+        Map<String, Object> ev = Json.object("{\"id\": \"evl\", \"version\": \"1.0.0\", \"hooks\": {\"jar\": \"h.jar\", \"entry\": \"h.H\","
+                + " \"points\": {\"ev.Ev.on\": \"observe\", \"launcher.MenuList.load\": \"observe\"}}}");
+        Map<String, String> gone = new java.util.HashMap<String, String>();
+        gone.put("ev.Ev.on", CarMap.NOT_INSTALLED + "none of its stock files is on this unit");
+        loaded.clear();
+        p = HookPlan.late(loaded, "evl", ev, on, KNOWN, gone, null, null);
+        check("live: a point of an app this car doesn't install: loads, that hook idle", why(p, "evl") == null
+                && p.idle.get("evl") != null && p.idle.get("evl").containsKey("ev.Ev.on"), p.refused + " " + p.idle);
 
         // optional "requires": one build of egmp-aa-ev that does more with the Wireless mod
         for (String id : new String[] {"full", "lite"}) {

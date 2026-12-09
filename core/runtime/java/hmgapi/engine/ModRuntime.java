@@ -416,9 +416,13 @@ final class ModRuntime {
 
     /** HMG-API's own vehicle service (hmgapi.vehicle.Hub), run by hmgapid while a mod reads the car */
     static final String VEHICLE_SERVICE = "hmgapi vehicle root android yes jar /system/framework/hmgapi-hook.jar hmgapi.vehicle.Hub";
+    /**
+     * HMG-API's audio effects guard (hmgapi.engine.AudioEffects), while an enabled mod has audio
+     * effects on. At boot, not "android": a crash loop of the audio server can keep Android from
+     * starting, and the guard has to be there to take the effects out.
+     */
+    static final String AUDIO_GUARD = "hmgapi audioguard root boot yes jar /system/framework/hmgapi-hook.jar hmgapi.engine.AudioEffects";
     /** HMG-API's log keeper (hmgapi.engine.LogKeeper): always on, logs/hmgapi/log.log for the app's Logs and the Car Report */
-    /** HMG-API's audio effects guard (hmgapi.engine.AudioEffects), while an enabled mod has audio effects on */
-    static final String AUDIO_GUARD = "hmgapi audioguard root android yes jar /system/framework/hmgapi-hook.jar hmgapi.engine.AudioEffects";
     static final String LOG_SERVICE = "hmgapi log root boot yes jar /system/framework/hmgapi-hook.jar hmgapi.engine.LogKeeper";
 
     static String str(Object o) {
