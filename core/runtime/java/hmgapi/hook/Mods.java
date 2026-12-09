@@ -118,12 +118,6 @@ final class Mods {
     }
 
     /**
-     * A "live" mod turned on (or installed) while this app runs: loaded here now, with
-     * its settings from the public state. Its zygoteInit runs here (late, as this app's
-     * uid), then appLoaded. The mods it requires are loaded first.
-     */
-    @SuppressWarnings("unchecked")
-    /**
      * What the hook plan gives a mod, at boot (load) and on a live load (lateLoad) alike: each
      * point it declared, with its mode, the points it doesn't hook because it declared more
      * than they allow, and the points of apps this car doesn't install (idle) (ModContext.hook
@@ -146,6 +140,12 @@ final class Mods {
         }
     }
 
+    /**
+     * A "live" mod turned on (or installed) while this app runs: loaded here now, with
+     * its settings from the public state. Its zygoteInit runs here (late, as this app's
+     * uid), then appLoaded. The mods it requires are loaded first.
+     */
+    @SuppressWarnings("unchecked")
     static synchronized void lateLoad(String id, LoadedApp app, Map<String, Object> state, java.util.Set<String> trail) {
         // never in a protected process; safe mode: none
         if (Bridge.modsOff || loaders.containsKey(id) || !trail.add(id) || Boolean.TRUE.equals(state.get("safe"))) return;

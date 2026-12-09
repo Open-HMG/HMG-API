@@ -130,7 +130,7 @@ Android framework and the car's service interfaces (any process).
 | `framework.DipoManager` | class | `android.dipo.DiPOManager` | CarPlay's (DiPO) API; Context.getSystemService("dipo") | all · 775 of 775 car folders |
 | `framework.DipoManager.isTurnByTurn` | method | `isDiPOTurnByTurnMode()` → boolean | CarPlay is guiding | all · 775 of 775 car folders |
 | `framework.DipoManager.connectionState` | method | `getCurrentDiPOStat()` → int | 1: CarPlay is connected | all · 775 of 775 car folders |
-| `framework.DipoManager.currentMode` | method | `getCurrentDiPOMode()` → framework.DipoMode |  | all · 775 of 775 car folders |
+| `framework.DipoManager.currentMode` | method | `getCurrentDiPOMode()` → framework.DipoMode | **mods: observe only** · safety: call_audio | all · 775 of 775 car folders |
 | `framework.DipoMode` | class | `android.dipo.DiPOMode` | CarPlay's current resources (speech, phone call) | all · 775 of 775 car folders |
 | `framework.DipoMode.phoneCall` | method | `getPhoneCall()` → int | not 0: a CarPlay call · **mods: observe only** · safety: call_audio | all · 775 of 775 car folders |
 | `framework.DipoMode.speech` | method | `getSpeech()` → int | 1: Siri is open (the voice button then goes to CarPlay only) | all · 775 of 775 car folders |
