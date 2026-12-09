@@ -806,6 +806,7 @@ rm "$D/settings/allow/auto_stage_updates"
 eng catalog-plan unified
 check "the plan: install it, then remove what it replaces" "install remove" "$(j '" ".join(s["action"] for s in d["steps"])')"
 check "... the removal says by what" "unified" "$(j '[s for s in d["steps"] if s["action"]=="remove"][0]["replaced_by"]')"
+check "... with both names, as the Updates row has them (review #424)" "CarPlay EV|unified mod" "$(j '[s["name"]+"|"+s["replaced_by_name"] for s in d["steps"] if s["action"]=="remove"][0]')"
 check "... a mod that requires the old one: not ok" False "$(j 'd["ok"]')"
 has "... why" "the installed needscp 1.0.0 needs cpev, but cpev would be removed (unified replaces it)" "$out"
 rm -r "$D/mods/needscp"

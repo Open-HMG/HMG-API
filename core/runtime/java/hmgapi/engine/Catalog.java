@@ -1407,11 +1407,17 @@ final class Catalog {
             for (Step s : steps) {
                 Map<String, Object> x = new LinkedHashMap<String, Object>();
                 x.put("id", s.id);
-                x.put("name", s.entry != null && s.entry.get("name") != null ? s.entry.get("name") : s.id);
+                Inst was = inst.get(s.id);   // a removal has no entry: the installed mod's own name
+                x.put("name", s.entry != null && s.entry.get("name") != null ? s.entry.get("name")
+                        : was != null && was.name != null ? was.name : s.id);
                 x.put("action", s.action);
                 x.put("version", s.version);
                 if (s.installed != null) x.put("installed", s.installed);
-                if ("remove".equals(s.action)) x.put("replaced_by", s.because);
+                if ("remove".equals(s.action)) {
+                    x.put("replaced_by", s.because);
+                    Step by = planned(s.because);   // its name too, for the owner (review #424)
+                    x.put("replaced_by_name", by != null && by.entry != null && by.entry.get("name") != null ? by.entry.get("name") : s.because);
+                }
                 else if (s.because != null) x.put("for", s.because);
                 if (s.turnOn) x.put("turn_on", true);
                 if (s.keepOff && !s.turnOn) x.put("stays_off", true);
