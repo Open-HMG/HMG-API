@@ -32,7 +32,6 @@
     "TMPHEV23.USA."
   ],
   "status": "mapped",
-  "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "3288dc674e8c69e3250351eb2d9c812c",
     "/system/app/HKMC_BtSettings.odex": "7e5cc22943bdb580a3bfe0308b3764a4",
@@ -174,7 +173,6 @@
     "rightscreen.TestGate.on": "c65792efa099ac9e",
     "themesettings.SplitItem.type": "4425414b67eb43ee"
   },
-  "changed": [],
   "access": {
     "buttonsettings.HeadScreen.keycode": [
       "24043931b09ec301@0",

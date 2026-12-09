@@ -42,7 +42,7 @@ class ToNameSets(unittest.TestCase):
     def test_converting_one_build_keeps_the_others_points(self):
         # x already reads the shared file and has test.A.go; y, converted alone, doesn't have it
         self.names({'test.A': {'class': 'x.A'}, 'test.A.go': GO})
-        x = self.build('k/x/usa/1', {'namesets': {'test': 'ns1'}, 'sig': {}, 'changed': []})
+        x = self.build('k/x/usa/1', {'namesets': {'test': 'ns1'}, 'sig': {}})
         y = self.build('k/y/usa/1', {'missing': {'test.A.go': '0 methods match in x.A'}}, {'test': {'test.A': {'class': 'x.A'}}})
         before = {d: self.points(d) for d in (x, y)}
         done, problems = maplib.to_namesets({y: {'test': 'ns1'}}, self.maps)
@@ -65,7 +65,7 @@ class ToNameSets(unittest.TestCase):
 
     def test_disagreeing_names_write_nothing(self):
         self.names({'test.A': {'class': 'x.A'}, 'test.A.go': GO})
-        self.build('k/x/usa/1', {'namesets': {'test': 'ns1'}, 'sig': {}, 'changed': []})
+        self.build('k/x/usa/1', {'namesets': {'test': 'ns1'}, 'sig': {}})
         y = self.build('k/y/usa/1', {}, {'test': {'test.A': {'class': 'x.Other'}, 'test.A.go': GO}})
         done, problems = maplib.to_namesets({y: {'test': 'ns1'}}, self.maps)
         self.assertEqual(done, [])

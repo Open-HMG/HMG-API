@@ -8,7 +8,6 @@
     "CVEV.CAN."
   ],
   "status": "mapped",
-  "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "96cd7c27a9db19acb3900f21f57ea9f0",
     "/system/app/HKMC_BtSettings.odex": "9096dec592a9959291dffa00b23e1a52",
@@ -150,7 +149,6 @@
     "rightscreen.TestGate.on": "c65792efa099ac9e",
     "themesettings.SplitItem.type": "4425414b67eb43ee"
   },
-  "changed": [],
   "access": {
     "buttonsettings.HeadScreen.keycode": [
       "24043931b09ec301@0",

@@ -12,5 +12,11 @@
       lines on and off with the `guide_lines` command, which keeps the owner's setting and
       puts it back.
     - the power state;
-    - whether an Android Auto or CarPlay call is on.
+    - whether an Android Auto or CarPlay call is on;
+    - the camera's reverse, rear view and front view states;
+    - the points that hand out those services (their `asInterface` and `getInstance`), so a
+      mod can't swap in a service of its own that answers differently.
+  - The limit covers the hooks a mod declares: it stops a mistake, it isn't a sandbox.
+  - If the unit's list of limits is missing, they're read from the catalogue that ships with
+    the maps; with neither, the plan says no point is limited.
   - No mod in the catalogue declared more than that on any of them. Tested off-car only.

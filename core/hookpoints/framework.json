@@ -923,7 +923,11 @@
         ],
         "ret": "@framework.SystemService",
         "static": true
-      }
+      },
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.SystemService.gearParkStatus",
@@ -1153,7 +1157,11 @@
         ],
         "ret": "@framework.RegulationActivityManager",
         "static": true
-      }
+      },
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.RegulationActivityManager.status",
@@ -1213,7 +1221,11 @@
         ],
         "ret": "@framework.HscanService",
         "static": true
-      }
+      },
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.HscanService.carSpeed",
@@ -1445,7 +1457,11 @@
         ],
         "ret": "@framework.RegulationService",
         "static": true
-      }
+      },
+      "allow": "observe",
+      "safety": [
+        "driving"
+      ]
     },
     {
       "id": "framework.RegulationService.status",
@@ -1923,7 +1939,8 @@
       },
       "safety": [
         "camera"
-      ]
+      ],
+      "allow": "observe"
     },
     {
       "id": "framework.PgsService.requestGuideLines",
@@ -2563,7 +2580,11 @@
         ],
         "ret": "@framework.PowerService",
         "static": true
-      }
+      },
+      "allow": "observe",
+      "safety": [
+        "power"
+      ]
     },
     {
       "id": "framework.PowerService.powerStatus",
@@ -2806,6 +2827,147 @@
         "params": [],
         "ret": "java.lang.String"
       }
+    },
+    {
+      "id": "framework.PgsService.isReverseStatus",
+      "kind": "method",
+      "of": "framework.PgsService",
+      "find": {
+        "name": "isReverseStatus",
+        "params": [],
+        "ret": "boolean"
+      },
+      "about": "true while reverse camera / reverse gear view is active",
+      "allow": "observe",
+      "safety": [
+        "camera"
+      ]
+    },
+    {
+      "id": "framework.PgsService.isDrivingRearViewOn",
+      "kind": "method",
+      "of": "framework.PgsService",
+      "find": {
+        "name": "isDrivingRearViewOn",
+        "params": [],
+        "ret": "boolean"
+      },
+      "about": "true while Driving Rear View Monitor (DRVM) is on screen",
+      "allow": "observe",
+      "safety": [
+        "camera"
+      ]
+    },
+    {
+      "id": "framework.PgsService.isFrontViewOn",
+      "kind": "method",
+      "of": "framework.PgsService",
+      "find": {
+        "name": "isFrontViewOn",
+        "params": [],
+        "ret": "boolean"
+      },
+      "about": "true while front / surround camera view is on screen",
+      "allow": "observe",
+      "safety": [
+        "camera"
+      ]
+    },
+    {
+      "id": "framework.ModeManager",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.mode.ModeManager"
+      },
+      "about": "the car's foreground mode API (media, radio, projection)"
+    },
+    {
+      "id": "framework.ModeManager.new",
+      "kind": "ctor",
+      "of": "framework.ModeManager",
+      "find": {
+        "params": [
+          "android.content.Context"
+        ]
+      }
+    },
+    {
+      "id": "framework.ModeManager.currentMode",
+      "kind": "method",
+      "of": "framework.ModeManager",
+      "find": {
+        "name": "getCurrentMode",
+        "params": [],
+        "ret": "int"
+      },
+      "about": "active foreground mode (54 Bluetooth Audio, 115 CarPlay, 116 Android Auto on US Ioniq 5 260507/260903); read-only query, do not hook as change/replace"
+    },
+    {
+      "id": "framework.ModeService",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.mode.IModeManager"
+      },
+      "about": "mode binder interface"
+    },
+    {
+      "id": "framework.ModeServiceStub",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.mode.IModeManager$Stub"
+      }
+    },
+    {
+      "id": "framework.ModeServiceStub.asInterface",
+      "kind": "method",
+      "of": "framework.ModeServiceStub",
+      "find": {
+        "name": "asInterface",
+        "params": [
+          "android.os.IBinder"
+        ],
+        "ret": "@framework.ModeService",
+        "static": true
+      }
+    },
+    {
+      "id": "framework.ModeService.currentMode",
+      "kind": "method",
+      "of": "framework.ModeService",
+      "find": {
+        "name": "getCurrentMode",
+        "params": [],
+        "ret": "int"
+      }
+    },
+    {
+      "id": "framework.MicomAudioManager",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.media.MicomAudioManager"
+      },
+      "about": "the car's MICOM audio routing API"
+    },
+    {
+      "id": "framework.MicomAudioManager.new",
+      "kind": "ctor",
+      "of": "framework.MicomAudioManager",
+      "find": {
+        "params": [
+          "android.content.Context"
+        ]
+      }
+    },
+    {
+      "id": "framework.MicomAudioManager.audioMode",
+      "kind": "method",
+      "of": "framework.MicomAudioManager",
+      "find": {
+        "name": "getAudioMode",
+        "params": [],
+        "ret": "int"
+      },
+      "about": "active MICOM audio mode (14 Bluetooth Audio, 22 CarPlay, 23 Android Auto on US Ioniq 5 260507/260903); read-only query, do not hook as change/replace"
     }
   ]
 }

@@ -123,6 +123,23 @@ final class Mods {
      * uid), then appLoaded. The mods it requires are loaded first.
      */
     @SuppressWarnings("unchecked")
+    /**
+     * What the hook plan gives a mod, at boot (load) and on a live load (lateLoad) alike: each
+     * point it declared, with its mode, and the points it doesn't hook because it declared more
+     * than they allow (ModContext.hook answers those with null and a log line).
+     */
+    static void fromPlan(ModContext ctx, hmgapi.engine.HookPlan plan, String id) {
+        for (Map.Entry<String, Map<String, String>> e : plan.points.entrySet()) {
+            String mode = e.getValue().get(id);
+            if (mode != null) ctx.declared.put(e.getKey(), mode);
+        }
+        Map<String, String> capped = plan.capped.get(id);
+        if (capped != null) {
+            ctx.capped.putAll(capped);
+            for (String why : capped.values()) HmgApi.i("mods: " + id + ": " + why);
+        }
+    }
+
     static synchronized void lateLoad(String id, LoadedApp app, Map<String, Object> state, java.util.Set<String> trail) {
         // never in a protected process; safe mode: none
         if (Bridge.modsOff || loaders.containsKey(id) || !trail.add(id) || Boolean.TRUE.equals(state.get("safe"))) return;
@@ -152,10 +169,7 @@ final class Mods {
             JSONObject settings = new JSONObject((Map<String, Object>) s.get("settings"));
             ModContext ctx = new ModContext(id, String.valueOf(raw.get("version")), dir, settings);
             for (hmgapi.engine.Version.Dep d : hmgapi.engine.Version.deps(raw.get("requires"))) ctx.requires.add(d.id);
-            for (Map.Entry<String, Map<String, String>> e : p.points.entrySet()) {
-                String mode = e.getValue().get(id);
-                if (mode != null) ctx.declared.put(e.getKey(), mode);
-            }
+            fromPlan(ctx, p, id);   // as at boot: a point's ceiling holds on a live load too (AwsomeFox on #531)
             ModEntry entry = loadEntry(id, raw, dir, app.context.getDir("hmgapi-dex", 0));
             rawOf.put(id, raw);
             entry.zygoteInit(ctx);
@@ -326,15 +340,7 @@ final class Mods {
             if (why != null) HmgApi.i("mods: " + id + ": " + why + "; overrides.ignore_system is set, loading it at the owner's risk");
         }
         ModContext ctx = new ModContext(id, version, dir, settings(id, dir));
-        for (Map.Entry<String, Map<String, String>> e : plan.points.entrySet()) {
-            String mode = e.getValue().get(id);
-            if (mode != null) ctx.declared.put(e.getKey(), mode);
-        }
-        Map<String, String> capped = plan.capped.get(id);
-        if (capped != null) {
-            ctx.capped.putAll(capped);
-            for (String why : capped.values()) HmgApi.i("mods: " + id + ": " + why);
-        }
+        fromPlan(ctx, plan, id);
 
         JSONObject provides = mod.optJSONObject("provides");
         JSONArray entries = provides == null ? null : provides.optJSONArray("launcher");

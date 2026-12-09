@@ -15,7 +15,6 @@
     "HREV26.KOR."
   ],
   "status": "probed",
-  "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "6f0fe85bcf1930267734a614653dba11",
     "/system/app/HKMC_BtSettings.odex": "31fa31cce337fbb0c8874531e203ce36",
@@ -157,7 +156,6 @@
     "rightscreen.TestGate.on": "c65792efa099ac9e",
     "themesettings.SplitItem.type": "4425414b67eb43ee"
   },
-  "changed": [],
   "access": {
     "buttonsettings.HeadScreen.keycode": [
       "24043931b09ec301@0",

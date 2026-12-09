@@ -8,7 +8,6 @@
     "NEEV.CAN."
   ],
   "status": "mapped",
-  "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "d994d696db846d93713138854a9837f3",
     "/system/app/HKMC_BtSettings.odex": "8acbf4eb3ee222f521335f6e799ec690",
@@ -150,7 +149,6 @@
     "rightscreen.TestGate.on": "c65792efa099ac9e",
     "themesettings.SplitItem.type": "4425414b67eb43ee"
   },
-  "changed": [],
   "access": {
     "buttonsettings.HeadScreen.keycode": [
       "24043931b09ec301@0",

@@ -24,64 +24,64 @@ Every point and map lives here, in HMG-API, including the ones only a mod in its
 uses (the wireless mod's, for one): a mod gets new points through an HMG-API release and its
 mod SDK ([mod-repos.md](mod-repos.md), section 4).
 
-410 hook points. **Cars** (`maps/`):
+423 hook points. **Cars** (`maps/`):
 
 | Car | Map | Points |
 |---|---|---|
-| Genesis G70 BRA 260415 | mapped from stock files | 410 of 410 |
-| Genesis G70 CAN 260903 | mapped on cars by HMG-API's own mapper | 410 of 410 |
-| Genesis G70 KOR 260902 | mapped on cars by HMG-API's own mapper | 410 of 410 |
-| Genesis G70 MES 260326 | mapped from stock files | 410 of 410 |
-| Genesis G70 USA 260507 | mapped on cars by HMG-API's own mapper | 357 of 410 |
-| Genesis G70 2023 KOR 260902 | mapped from stock files | 410 of 410 |
-| Genesis G70 2024 MES 260326 | mapped from stock files | 410 of 410 |
-| Genesis G70 2025-26 USA 260903 | mapped from stock files | 410 of 410 |
-| Hyundai Inster JPN 260729 | mapped from stock files | 410 of 410 |
-| Hyundai Ioniq 6 CAN 260206 | checked on a car | 397 of 410 |
-| Hyundai Ioniq 6 KOR 260902 | mapped on cars by HMG-API's own mapper | 410 of 410 |
-| Hyundai Ioniq 6 SGP 260907 | mapped on cars by HMG-API's own mapper | 410 of 410 |
-| Hyundai Ioniq 6 USA 260507 | mapped from stock files | 357 of 410 |
-| Hyundai Ioniq 6 USA 260903 | checked on a car | 410 of 410 |
-| Hyundai Elantra N USA 260903 | mapped on cars by HMG-API's own mapper | 410 of 410 |
-| Hyundai Avante 2023+, Casper Electric, Porter II KOR 260902 | mapped on cars by HMG-API's own mapper | 410 of 410 |
-| Hyundai Elantra USA 260507 | mapped on cars by HMG-API's own mapper | 397 of 410 |
-| Hyundai Creta, Kona Electric, Palisade BRA 260415 | mapped from stock files | 410 of 410 |
-| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 CAN 260206 | mapped from stock files | 410 of 410 |
-| Hyundai Avante, Sonata, Grandeur, Santa Fe, Palisade, Ioniq, Kona, Veloster N, Venue KOR 260902 | mapped on cars by HMG-API's own mapper | 410 of 410 |
-| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260507 | mapped from stock files | 410 of 410 |
-| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260903 | mapped from stock files | 410 of 410 |
-| Hyundai Stargazer Cartenz X IDN 260907 | mapped from stock files | 410 of 410 |
-| Hyundai Palisade USA 260507 | mapped from stock files | 357 of 410 |
-| Hyundai Tucson (and Hybrid, Plug-in Hybrid), Santa Cruz, Palisade 2023, Kona Electric 2022-23, Kona N, Elantra N, Venue USA 260903 | mapped on cars by HMG-API's own mapper | 410 of 410 |
-| Hyundai Ioniq 5 CAN 260206 | mapped from stock files | 410 of 410 |
-| Hyundai Ioniq 5 KOR 260902 | mapped from stock files | 410 of 410 |
-| Hyundai Ioniq 5 USA 260507 | mapped from stock files | 410 of 410 |
-| Hyundai Ioniq 5 USA 260903 | checked on a car | 410 of 410 |
-| Hyundai Tucson, Palisade, Staria, Casper, Venue, Avante N, Kona N, Porter II EV KOR 260902 | mapped from stock files | 410 of 410 |
-| Hyundai Kona USA 260903 | mapped on cars by HMG-API's own mapper | 410 of 410 |
-| Hyundai Creta 2025, Exter, Verna IND 260430 | mapped from stock files | 410 of 410 |
-| Hyundai Creta Electric, Alcazar, Tucson, Verna, Exter, i20 (V102) IND 260430 | checked on a car | 410 of 410 |
-| Hyundai Creta Electric IND 260902 | mapped from stock files | 382 of 410 |
-| Hyundai Creta, Tucson, Venue, Verna, Exter, i20 (V010) IND 260430 | mapped on cars by HMG-API's own mapper | 410 of 410 |
-| Kia K3, K8, Carnival, Sportage, Niro, Mohave, Seltos, Ray, Bongo III EV KOR 260902 | mapped on cars by HMG-API's own mapper | 410 of 410 |
-| Kia EV6 CAN 260206 | mapped from stock files | 410 of 410 |
-| Kia EV6 IND 260430 | mapped on cars by HMG-API's own mapper | 357 of 410 |
-| Kia EV6 KOR 260902 | mapped on cars by HMG-API's own mapper | 324 of 410 |
-| Kia EV6 USA 260507 | checked on a car | 410 of 410 |
-| Kia EV6 USA 260903 | mapped from stock files | 410 of 410 |
-| Kia Carnival USA 260507 | mapped from stock files | 410 of 410 |
-| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-21, Telluride 2020-21 CAN 260206 | mapped from stock files | 410 of 410 |
-| Kia K5, Sorento, Stinger, Seltos, Soul, Niro, Mohave, K7, Morning, Ray KOR 260902 | mapped from stock files | 410 of 410 |
-| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 USA 260507 | mapped from stock files | 410 of 410 |
-| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 USA 260903 | mapped from stock files | 410 of 410 |
-| Kia Sportage (and Hybrid, Plug-in Hybrid), Forte, Carnival 2022, Niro Hybrid and Plug-in Hybrid, Soul, Seltos 2024 USA 260507 | mapped from stock files | 410 of 410 |
-| Kia Sportage (and Hybrid, Plug-in Hybrid), Carnival, Forte, Soul, Seltos 2024, Telluride 2023, Niro 2023 USA 260903 | mapped from stock files | 410 of 410 |
-| Kia Telluride USA 260507 | mapped from stock files | 410 of 410 |
-| Kia Niro EV CAN 260206 | mapped on cars by HMG-API's own mapper | 357 of 410 |
-| Kia Niro 2025, Bongo III KOR 260902 | mapped from stock files | 410 of 410 |
-| Kia Niro 2025-26 (EV, Hybrid, Plug-in Hybrid) USA 261020 | mapped from stock files | 410 of 410 |
-| Kia Niro, Sportage, Carnival, Telluride, Forte, Soul, Seltos 2024 CAN 260206 | mapped from stock files | 410 of 410 |
-| Kia Niro EV USA 260507 | mapped from stock files | 410 of 410 |
+| Genesis G70 BRA 260415 | mapped from stock files | 423 of 423 |
+| Genesis G70 CAN 260903 | mapped on cars by HMG-API's own mapper | 423 of 423 |
+| Genesis G70 KOR 260902 | mapped on cars by HMG-API's own mapper | 423 of 423 |
+| Genesis G70 MES 260326 | mapped from stock files | 423 of 423 |
+| Genesis G70 USA 260507 | mapped on cars by HMG-API's own mapper | 357 of 423 |
+| Genesis G70 2023 KOR 260902 | mapped from stock files | 423 of 423 |
+| Genesis G70 2024 MES 260326 | mapped from stock files | 423 of 423 |
+| Genesis G70 2025-26 USA 260903 | mapped from stock files | 423 of 423 |
+| Hyundai Inster JPN 260729 | mapped from stock files | 423 of 423 |
+| Hyundai Ioniq 6 CAN 260206 | checked on a car | 397 of 423 |
+| Hyundai Ioniq 6 KOR 260902 | mapped on cars by HMG-API's own mapper | 423 of 423 |
+| Hyundai Ioniq 6 SGP 260907 | mapped on cars by HMG-API's own mapper | 423 of 423 |
+| Hyundai Ioniq 6 USA 260507 | mapped from stock files | 357 of 423 |
+| Hyundai Ioniq 6 USA 260903 | checked on a car | 423 of 423 |
+| Hyundai Elantra N USA 260903 | mapped on cars by HMG-API's own mapper | 423 of 423 |
+| Hyundai Avante 2023+, Casper Electric, Porter II KOR 260902 | mapped on cars by HMG-API's own mapper | 423 of 423 |
+| Hyundai Elantra USA 260507 | mapped on cars by HMG-API's own mapper | 397 of 423 |
+| Hyundai Creta, Kona Electric, Palisade BRA 260415 | mapped from stock files | 423 of 423 |
+| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 CAN 260206 | mapped from stock files | 423 of 423 |
+| Hyundai Avante, Sonata, Grandeur, Santa Fe, Palisade, Ioniq, Kona, Veloster N, Venue KOR 260902 | mapped on cars by HMG-API's own mapper | 423 of 423 |
+| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260507 | mapped from stock files | 423 of 423 |
+| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260903 | mapped from stock files | 423 of 423 |
+| Hyundai Stargazer Cartenz X IDN 260907 | mapped from stock files | 423 of 423 |
+| Hyundai Palisade USA 260507 | mapped from stock files | 357 of 423 |
+| Hyundai Tucson (and Hybrid, Plug-in Hybrid), Santa Cruz, Palisade 2023, Kona Electric 2022-23, Kona N, Elantra N, Venue USA 260903 | mapped on cars by HMG-API's own mapper | 423 of 423 |
+| Hyundai Ioniq 5 CAN 260206 | mapped from stock files | 423 of 423 |
+| Hyundai Ioniq 5 KOR 260902 | mapped from stock files | 423 of 423 |
+| Hyundai Ioniq 5 USA 260507 | mapped from stock files | 423 of 423 |
+| Hyundai Ioniq 5 USA 260903 | checked on a car | 423 of 423 |
+| Hyundai Tucson, Palisade, Staria, Casper, Venue, Avante N, Kona N, Porter II EV KOR 260902 | mapped from stock files | 423 of 423 |
+| Hyundai Kona USA 260903 | mapped on cars by HMG-API's own mapper | 423 of 423 |
+| Hyundai Creta 2025, Exter, Verna IND 260430 | mapped from stock files | 423 of 423 |
+| Hyundai Creta Electric, Alcazar, Tucson, Verna, Exter, i20 (V102) IND 260430 | checked on a car | 423 of 423 |
+| Hyundai Creta Electric IND 260902 | mapped from stock files | 382 of 423 |
+| Hyundai Creta, Tucson, Venue, Verna, Exter, i20 (V010) IND 260430 | mapped on cars by HMG-API's own mapper | 423 of 423 |
+| Kia K3, K8, Carnival, Sportage, Niro, Mohave, Seltos, Ray, Bongo III EV KOR 260902 | mapped on cars by HMG-API's own mapper | 423 of 423 |
+| Kia EV6 CAN 260206 | mapped from stock files | 423 of 423 |
+| Kia EV6 IND 260430 | mapped on cars by HMG-API's own mapper | 357 of 423 |
+| Kia EV6 KOR 260902 | mapped on cars by HMG-API's own mapper | 324 of 423 |
+| Kia EV6 USA 260507 | checked on a car | 423 of 423 |
+| Kia EV6 USA 260903 | mapped from stock files | 423 of 423 |
+| Kia Carnival USA 260507 | mapped from stock files | 423 of 423 |
+| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-21, Telluride 2020-21 CAN 260206 | mapped from stock files | 423 of 423 |
+| Kia K5, Sorento, Stinger, Seltos, Soul, Niro, Mohave, K7, Morning, Ray KOR 260902 | mapped from stock files | 423 of 423 |
+| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 USA 260507 | mapped from stock files | 423 of 423 |
+| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 USA 260903 | mapped from stock files | 423 of 423 |
+| Kia Sportage (and Hybrid, Plug-in Hybrid), Forte, Carnival 2022, Niro Hybrid and Plug-in Hybrid, Soul, Seltos 2024 USA 260507 | mapped from stock files | 423 of 423 |
+| Kia Sportage (and Hybrid, Plug-in Hybrid), Carnival, Forte, Soul, Seltos 2024, Telluride 2023, Niro 2023 USA 260903 | mapped from stock files | 423 of 423 |
+| Kia Telluride USA 260507 | mapped from stock files | 423 of 423 |
+| Kia Niro EV CAN 260206 | mapped on cars by HMG-API's own mapper | 357 of 423 |
+| Kia Niro 2025, Bongo III KOR 260902 | mapped from stock files | 423 of 423 |
+| Kia Niro 2025-26 (EV, Hybrid, Plug-in Hybrid) USA 261020 | mapped from stock files | 423 of 423 |
+| Kia Niro, Sportage, Carnival, Telluride, Forte, Soul, Seltos 2024 CAN 260206 | mapped from stock files | 423 of 423 |
+| Kia Niro EV USA 260507 | mapped from stock files | 423 of 423 |
 
 In the tables, **Cars** is "all" when every car above has the point, otherwise the cars without it.
 
@@ -173,7 +173,7 @@ Android framework and the car's service interfaces (any process).
 | `framework.ServiceManager.getService` | method | `static getService(String)` → android.os.IBinder | a system service by its registered name | all |
 | `framework.SystemService` | class | `com.hkmc.micom.ISystemService` | the car system service (com.hkmc.micom.system) | all |
 | `framework.SystemServiceStub` | class | `com.hkmc.micom.ISystemService$Stub` |  | all |
-| `framework.SystemServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.SystemService |  | all |
+| `framework.SystemServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.SystemService | **mods: observe only** · safety: driving | all |
 | `framework.SystemService.gearParkStatus` | method | `getGearPStatus()` → int | 1 when the gear is in P · **mods: observe only** · safety: driving | all |
 | `framework.SystemService.parkingBrakeStatus` | method | `getEPBStatus()` → int | electronic parking brake status (2 with it on, EV6 2026-10-31; getParkingBrakeStatus stays 0 on the EV6) · **mods: observe only** · safety: driving | all |
 | `framework.HevService` | class | `com.hkmc.hev.IHEVService` | the EV/hybrid service (com.hkmc.micom.hev) | all |
@@ -194,12 +194,12 @@ Android framework and the car's service interfaces (any process).
 | `framework.HevFlag.otherElectronicsPower` | field | `static PWR_OTHER_ECU`: int | the electronics' and accessories' power draw now, 10 W steps | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.HevFlag.batteryCompressorPower` | field | `static DATC_BATTERYCOMPPWRCON_W`: int | the compressor's power draw for the battery now (conditioning or cooling), 20 W steps | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.RegulationActivityManager` | class | `com.hkmc.regulation.RegulationActivityManager` | the car's driving restriction (video and the like while moving) | all |
-| `framework.RegulationActivityManager.getInstance` | method | `static getInstance(android.content.Context)` → framework.RegulationActivityManager |  | all |
+| `framework.RegulationActivityManager.getInstance` | method | `static getInstance(android.content.Context)` → framework.RegulationActivityManager | **mods: observe only** · safety: driving | all |
 | `framework.RegulationActivityManager.status` | method | `getStatus()` → int | 1 while the driving restriction is on · **mods: observe only** · safety: driving | all |
 | `framework.RegulationActivityManager.showPopup` | method | `showRegulationPopup(String)` → void | the car's own "not while driving" popup · **mods: observe only** · safety: driving | all |
 | `framework.HscanService` | class | `com.hkmc.telematics.hscan.tm_interface.ITM_HSCANService` | the telematics CAN readings (tm_hscan_service, com.hkmc.ext.hcan library) | all |
 | `framework.HscanServiceStub` | class | `com.hkmc.telematics.hscan.tm_interface.ITM_HSCANService$Stub` |  | all |
-| `framework.HscanServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.HscanService |  | all |
+| `framework.HscanServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.HscanService | **mods: observe only** · safety: driving | all |
 | `framework.HscanService.carSpeed` | method | `getCarSpeed(byte)` → float | speed; argument 0 = km/h · **mods: observe only** · safety: driving | all |
 | `framework.HscanService.isMoving` | method | `IsCarMoving()` → boolean | **mods: observe only** · safety: driving | all |
 | `framework.HscanService.steeringAngle` | method | `navi_getSasAngleVal()` → float | raw steering angle: signed 16-bit, 0.1 degree (Steering Arcade's, checked on a car; getSasAngleVal gives degrees but its left-turn form is unseen) · **mods: observe only** · safety: driving | all |
@@ -220,7 +220,7 @@ Android framework and the car's service interfaces (any process).
 | `framework.HscanAdapter.serviceName` | field | `static TM_HSCAN_SERVICE`: String | tm_hscan_service | all |
 | `framework.RegulationService` | class | `com.hkmc.regulation.IRegulationManager` |  | all |
 | `framework.RegulationServiceStub` | class | `com.hkmc.regulation.IRegulationManager$Stub` |  | all |
-| `framework.RegulationServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.RegulationService |  | all |
+| `framework.RegulationServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.RegulationService | **mods: observe only** · safety: driving | all |
 | `framework.RegulationService.status` | method | `getStatus()` → int | 1 while the driving restriction is on · **mods: observe only** · safety: driving | all |
 | `framework.HkmcLoader` | class | `com.hkmc.internal.Loader` | loads the car's own framework jars in system_server | all |
 | `framework.HkmcLoader.automotiveService` | method | `static getAutomotiveServiceJar(android.content.Context)` → framework.HkmcLoader | system_server's loader for automotive-service.jar (the car services, key dispatch) | all |
@@ -262,7 +262,7 @@ Android framework and the car's service interfaces (any process).
 | `framework.HevService.batteryConditioningRemainingTime` | method | `setBattCondRemainTime(int)` → void |  | all |
 | `framework.PgsService` | class | `com.hkmc.pgs.IPgsService` | parking guidance (cameras) | all |
 | `framework.PgsServiceStub` | class | `com.hkmc.pgs.IPgsService$Stub` |  | all |
-| `framework.PgsServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.PgsService | safety: camera | all |
+| `framework.PgsServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.PgsService | **mods: observe only** · safety: camera | all |
 | `framework.PgsService.requestGuideLines` | method | `requestGuideLineState(int)` → void | rear camera guide lines: 1 off, 2 on (mods turn them on and off with the guide_lines command, which keeps the owner's setting) · **mods: observe only** · safety: camera | all |
 | `framework.PgsService.guideLines` | method | `getRvmGuideLineState()` → int | **mods: observe only** · safety: camera | all |
 | `framework.FactoryService` | class | `com.hkmc.factory.IMicomFactoryService` | factory functions (Engineering Mode) | all |
@@ -323,7 +323,7 @@ Android framework and the car's service interfaces (any process).
 | `framework.CarServices.power` | field | `static POWER_SERVICE`: String |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PowerService` | class | `com.hkmc.power.IMicomPowerService` | the head unit's power service (com.hkmc.micom.power): power status, and the system-off responders it waits for before it shuts down | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PowerServiceStub` | class | `com.hkmc.power.IMicomPowerService$Stub` |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
-| `framework.PowerServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.PowerService |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PowerServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.PowerService | **mods: observe only** · safety: power | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PowerService.powerStatus` | method | `getPowerStatus()` → int | 0 ACC on (the car is on), 1 logic on (off, the head unit still up), 2 ADM, 5 system ready, 6 delay mode, 7 preparing system off, 255 off (MicomPowerConstants.AccStatus) · **mods: observe only** · safety: power | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PowerService.registerSystemOffResponder` | method | `registerSystemOffResponder(framework.PowerListener, String)` → void | the service then tells the listener onSystemOff and waits for its confirmSystemOff (10 s at most) before it shuts the system down; dropped when the listener's process dies · safety: power | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PowerService.unregisterSystemOffResponder` | method | `unregisterSystemOffResponder(framework.PowerListener, String)` → void | safety: power | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
@@ -343,6 +343,19 @@ Android framework and the car's service interfaces (any process).
 | `framework.PhoneProjectionService.onWirelessDisconnected` | method | `onWirelessDisconnected(int, String)` → void | a wireless session ended (type, Bluetooth address) | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PhoneProjectionService.androidAutoAddress` | method | `getAAConnectedBTAddress()` → String |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PhoneProjectionService.carPlayAddress` | method | `getCPConnectedBTAddress()` → String |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PgsService.isReverseStatus` | method | `isReverseStatus()` → boolean | true while reverse camera / reverse gear view is active · **mods: observe only** · safety: camera | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PgsService.isDrivingRearViewOn` | method | `isDrivingRearViewOn()` → boolean | true while Driving Rear View Monitor (DRVM) is on screen · **mods: observe only** · safety: camera | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PgsService.isFrontViewOn` | method | `isFrontViewOn()` → boolean | true while front / surround camera view is on screen · **mods: observe only** · safety: camera | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.ModeManager` | class | `com.hkmc.mode.ModeManager` | the car's foreground mode API (media, radio, projection) | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.ModeManager.new` | ctor | `new (android.content.Context)` |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.ModeManager.currentMode` | method | `getCurrentMode()` → int | active foreground mode (54 Bluetooth Audio, 115 CarPlay, 116 Android Auto on US Ioniq 5 260507/260903); read-only query, do not hook as change/replace | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.ModeService` | class | `com.hkmc.mode.IModeManager` | mode binder interface | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.ModeServiceStub` | class | `com.hkmc.mode.IModeManager$Stub` |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.ModeServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.ModeService |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.ModeService.currentMode` | method | `getCurrentMode()` → int |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.MicomAudioManager` | class | `com.hkmc.media.MicomAudioManager` | the car's MICOM audio routing API | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.MicomAudioManager.new` | ctor | `new (android.content.Context)` |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.MicomAudioManager.audioMode` | method | `getAudioMode()` → int | active MICOM audio mode (14 Bluetooth Audio, 22 CarPlay, 23 Android Auto on US Ioniq 5 260507/260903); read-only query, do not hook as change/replace | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 
 ## androidauto
 

@@ -8,7 +8,6 @@
     "CEEV.SGP."
   ],
   "status": "probed",
-  "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "787675f3fbadc4d908ebecf5cd618b45",
     "/system/app/HKMC_BtSettings.odex": "ea69bb9a2c30137c19bd817300efb201",
@@ -150,7 +149,6 @@
     "rightscreen.TestGate.on": "c65792efa099ac9e",
     "themesettings.SplitItem.type": "4425414b67eb43ee"
   },
-  "changed": [],
   "access": {
     "buttonsettings.HeadScreen.keycode": [
       "24043931b09ec301@0",

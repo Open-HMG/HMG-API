@@ -8,7 +8,6 @@
     "AX1EV.JPN."
   ],
   "status": "mapped",
-  "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "a24dc688d3a5a66b21a694fbc4d51578",
     "/system/app/HKMC_BtSettings.odex": "d3ae147b5674c4a299ab17456f158ceb",
@@ -150,7 +149,6 @@
     "rightscreen.TestGate.on": "c65792efa099ac9e",
     "themesettings.SplitItem.type": "4425414b67eb43ee"
   },
-  "changed": [],
   "access": {
     "buttonsettings.HeadScreen.keycode": [
       "24043931b09ec301@0",

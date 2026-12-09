@@ -40,7 +40,16 @@ state, power state, a call in progress): a mod that changed it would make them b
 something else. A mod that declares more doesn't hook that point (the plan, the Car Report
 and the mod's log say why) and its other hooks load as usual. It limits mods only: HMG-API's
 own hooks and calls through `Points` aren't affected. `build.sh` writes the list to
-`maps/point-allow.txt`, which the unit reads (`CarMap.allow`).
+`maps/point-allow.txt`, which the unit reads (`CarMap.allow`); without it, the unit reads
+the same limits from the catalogue beside the maps, and with neither, the plan says no point
+is limited.
+
+A point that hands out such an object (a service stub's `asInterface`, a `getInstance`) gets
+the same `allow` and tag: a mod that replaced the object could answer for every method on it.
+
+The limit covers the hooks a mod declares in its mod.json. It keeps a mod from changing these
+answers by mistake; it isn't a sandbox: a mod's code runs in the app's process and can reach
+the hook calls (`Points.method`, `Bridge.hookMethod`) directly.
 
 `safety`: what the point touches that the car relies on, from a fixed list: `camera`,
 `call_audio`, `driving`, `power`, `telematics` (`tools/check-maps.py` checks it). HMG-API's

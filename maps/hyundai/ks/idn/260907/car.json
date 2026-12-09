@@ -8,7 +8,6 @@
     "KS.IDN."
   ],
   "status": "mapped",
-  "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "81e86fd781da55169b9d70a5f23f9919",
     "/system/app/HKMC_BtSettings.odex": "0671ca8637f22220c15d4d9962fe21eb",
@@ -150,7 +149,6 @@
     "rightscreen.TestGate.on": "c65792efa099ac9e",
     "themesettings.SplitItem.type": "4425414b67eb43ee"
   },
-  "changed": [],
   "access": {
     "buttonsettings.HeadScreen.keycode": [
       "24043931b09ec301@0",
