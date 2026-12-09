@@ -284,7 +284,8 @@ def apply_json(path, a, apps):
 QUOTED = ('.java', '.py', '.sh', '.kt', '.smali')
 KEEP = ('CHANGELOG.md', '.github/release-notes/', 'docs/hook-naming.md', 'tools/rename-points.py',
         'core/hookpoints-aliases.json', 'core/runtime/java/hmgapi/engine/PointAliases.java',
-        'core/hookpoints/README.md', 'maps/names/README.md')
+        'core/hookpoints/README.md', 'maps/names/README.md',
+        'tools/sdk-test.sh')   # its old-id case must keep the old id
 
 
 def apply_text(path, a):

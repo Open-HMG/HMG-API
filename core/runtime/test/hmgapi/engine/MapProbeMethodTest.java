@@ -1,8 +1,10 @@
 package hmgapi.engine;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -149,6 +151,14 @@ public final class MapProbeMethodTest {
         if (!(got instanceof Map) || !"py".equals(((Map<String, Object>) got).get("method")) || !gate.equals(((Map<String, Object>) got).get("sig")))
             throw new AssertionError("name set: py with the gate's code not taken: " + got);
         checks++;
+        // pz now has code another build (not of this name set) has for the gate: the probe counts
+        // it, so it finds 2 and the name set doesn't keep py either (AwsomeFox on #524)
+        List<Map<String, Object>> keep = p.references.get("test.gate.on");
+        p.references.put("test.gate.on", new ArrayList<Map<String, Object>>(Arrays.asList(
+            Json.object("{\"method\":\"pB\",\"sig\":\"" + Dex.sigHex(0x3333L) + "\"}"))));
+        if (p.fromNameSet(classes, pt, e) != null) throw new AssertionError("name set: took py while pz has another build's code for it");
+        checks++;
+        if (keep == null) p.references.remove("test.gate.on"); else p.references.put("test.gate.on", keep);
         p.nameSetSigs.remove("test.gate.on");   // no build of the name set has a code signature for it
         if (p.fromNameSet(classes, pt, e) != null) throw new AssertionError("name set: took py with no code to compare");
         checks++;

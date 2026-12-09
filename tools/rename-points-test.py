@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tools/rename-points.py's file handling (core/hookpoints/test.sh): --apply keeps each JSON
 file's own indent, and never renames an app's file over another one."""
-import importlib.util, json, os, sys, tempfile
+import importlib.util, json, os, re, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('rename_points', os.path.join(HERE, 'rename-points.py'))
@@ -38,4 +38,17 @@ with tempfile.TemporaryDirectory() as t:
     os.remove(b)
     rp.git_mv(a, b)
     check('git_mv: to a free name, outside git: moved', (False, {'app': 'old'}), (os.path.exists(a), json.load(open(b))))
+# a clean tree: --apply would change no file. A test that spells an old id in quotes on purpose
+# has to be in KEEP, or the documented "rename-points.py && rename-points.py --apply" after a
+# rebase turns it into a new-id test (AwsomeFox on #524: tools/sdk-test.sh)
+a, _ = rp.load_aliases()
+rx = re.compile('(["\'`])(' + '|'.join(re.escape(i) for i in sorted(a, key=len, reverse=True)) + ')\\1')
+hits = []
+for rel in os.popen('git -C "%s" ls-files' % rp.REPO).read().split():
+    if rel.startswith(rp.KEEP) or not rel.endswith(rp.QUOTED + ('.md', '.json')):
+        continue
+    path = os.path.join(rp.REPO, rel)
+    if os.path.isfile(path) and rx.search(open(path, encoding='utf-8', errors='replace').read()):
+        hits.append(rel)
+check('the tree spells no old id where --apply would rewrite it', [], hits)
 sys.exit(1 if bad else 0)

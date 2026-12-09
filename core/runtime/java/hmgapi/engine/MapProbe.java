@@ -355,13 +355,14 @@ public final class MapProbe {
      * class that the probe would find too, so a firmware update that gives a second method the
      * same strings (or, smali-only, the same code) is probed, which refuses "2 methods match"
      * rather than keep the old name (AwsomeFox on #524). As point(): every method that passes the
-     * catalogue's checks; smali-only, those with code one of the name set's builds has. A
+     * catalogue's checks; smali-only, those with code any other build has for it (the name set's
+     * builds or any map methodByReference reads). A
      * smali-only entry with no code signature (mapped before them, "unconfirmed" in check-maps)
      * has nothing to compare by: taken as before, since the probe can't place it either.
      */
     boolean onlyFit(Dex.Cls c, Dex.Member m, Map<String, Object> e, Map<String, Object> f, String id, boolean smali) throws Miss {
         if (smali && !e.containsKey("sig")) return true;
-        Set<String> known = e.containsKey("sig") ? nameSetSigs.get(id) : null;
+        Set<String> known = e.containsKey("sig") ? knownSigs(id) : null;
         int n = 0;
         for (Dex.Member x : c.methods) {
             if (!methodOk(x, f)) continue;
@@ -370,6 +371,15 @@ public final class MapProbe {
             n++;
         }
         return n == 1;
+    }
+
+    /** every code signature any build has for a point: the name set's builds and every other map */
+    Set<String> knownSigs(String id) {
+        Set<String> s = new java.util.HashSet<String>();
+        if (nameSetSigs.get(id) != null) s.addAll(nameSetSigs.get(id));
+        List<Map<String, Object>> l = references.get(id);
+        if (l != null) for (Map<String, Object> r : l) if (r.get("sig") != null) s.add(String.valueOf(r.get("sig")));
+        return s;
     }
 
     /** a name set covers names, not access flags: the other build's "static" must hold on this car too */
