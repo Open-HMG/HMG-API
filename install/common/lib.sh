@@ -121,10 +121,99 @@ ASK_BUILD="HMG-API only takes app_process builds it has checked, and this one is
 REMOUNTED=
 fail() {
     log "FAIL: $1"
+    progress_end failed "$1"
     [ -n "$REMOUNTED" ] && remount ro >/dev/null 2>&1
     exit 1
 }
 
+# gear_gate <what> [warn]: an install only starts in P (the engine's ParkGate, hmgapid reboot):
+# shifting into reverse while one runs can cut it off half done (2026-11-27: a NEMESIS install,
+# no HMG-API, cut off that way left a unit that didn't start). Read through a running hmgapid
+# (`vehicle gear.park`, HMG-API's vehicle service); with no answer there (no hmgapid yet, as on
+# a first install, or its vehicle service isn't up), the car's own system service, read
+# straight (stock_gear_park, #489). Not
+# in P: exit 75, nothing changed, no override. warn (the uninstall, the way back to stock): not
+# in P is a warning, and on, so a car whose map reads P wrong is never kept from stock. No
+# reading from either: a warning to keep the car in P, and on: these routes (USB stick,
+# NEMESIS, adb) have no one to ask, and the owner who started it is the override. HMGAPI_HMGAPID: a stand-in, for off-car
+# tests (with ROOT and none, no check).
+gear_gate() {
+    local what=$1 mode=${2:-} h=${HMGAPI_HMGAPID:-} g=
+    if [ -z "$h" ]; then
+        [ -n "$ROOT" ] && return 0
+        h=/system/bin/hmgapid
+    fi
+    [ -x "$h" ] && set -- $("$h" vehicle gear.park 2>/dev/null) && [ "$1" = gear.park ] && g=$2
+    case "$g" in 0|1) ;; *) if type stock_gear_park >/dev/null 2>&1; then g=$(stock_gear_park); fi ;; esac
+    case "$g" in
+        1) log "in P: keep the car in P until $what is done" ;;
+        0) if [ "$mode" = warn ]; then
+               log "warning: the car doesn't read as in P; going on, since $what goes back to stock (a wrong reading mustn't keep a car from stock). Shift to P and keep it there until $what is done."
+               return 0
+           fi
+           log "FAIL: the car isn't in P, and $what only starts in P (shifting into reverse while it runs can cut it off half done). Shift to P, stay there, and start again. Nothing was changed."
+           progress_end failed "The car isn't in P: shift to P and start again. Nothing was changed."
+           exit 75 ;;
+        *) log "warning: the gear can't be read, so HMG-API can't check that the car is in P: keep it in P until $what is done" ;;
+    esac
+}
+
+# ---- Progress: what the HMG-API app's progress screen (ProgressActivity) shows, for
+# install.sh and uninstall.sh on every route. One file, /data/hmgapi/public/progress, replaced
+# whole at each step (written beside it, then renamed), readable by the app:
+#   op install|update|uninstall, version, step N of steps, text (the step), state
+#   running|done|failed, result (one line), restart no|owner|auto (the USB stick restarts by
+#   itself), source (HMGAPI_SOURCE: usb, app, adb), pid (this script: the screen tells a run
+#   that stopped halfway), shown 1 once the screen was started.
+# The screen is started only with Android up, the app installed and the car in P by an explicit
+# reading (the stock gear reading, else HMG-API's): never over the reverse camera. Without it,
+# the routes' own messages (the USB stick's toasts, adb's output) are all there is.
+PROGRESS=
+progress_begin() {   # <op> <steps>
+    PROGRESS=$D/public/progress P_OP=$1 P_M=$2 P_N=0 P_TEXT= P_STATE=running P_RESULT= P_RESTART=no P_SHOWN=
+    mkdir -p "$D/public" 2>/dev/null && chmod 711 "$D" && chmod 755 "$D/public" || { PROGRESS=; return 0; }
+    progress_write
+    progress_show
+}
+progress() {   # <step> <text>
+    [ -n "$PROGRESS" ] || return 0
+    P_N=$1 P_TEXT=$2
+    log "[$1/$P_M] $2"
+    progress_write
+}
+progress_end() {   # done|failed <result> [no|owner|auto]
+    [ -n "$PROGRESS" ] || return 0
+    P_STATE=$1 P_RESULT=$2 P_RESTART=${3:-no}
+    [ "$1" = done ] && P_N=$P_M
+    progress_write
+}
+progress_write() {
+    { echo "op=$P_OP"; echo "version=$VERSION"; echo "step=$P_N"; echo "steps=$P_M"; echo "text=$P_TEXT"
+      echo "state=$P_STATE"; echo "result=$P_RESULT"; echo "restart=$P_RESTART"; echo "source=${HMGAPI_SOURCE:-}"
+      echo "pid=$$"; echo "shown=$P_SHOWN"; } > "$PROGRESS.new" 2>/dev/null \
+        && chmod 644 "$PROGRESS.new" && mv "$PROGRESS.new" "$PROGRESS" 2>/dev/null
+}
+# start the screen once it can be shown: again after the app was installed (an update replaces
+# the app under it, which closes it). ROOT (off-car tests): only with HMGAPI_TEST_SHOW=1, through
+# the test's own getprop, service and am.
+progress_show() {
+    [ -n "$PROGRESS" ] || return 0
+    [ -z "$ROOT" ] || [ "$HMGAPI_TEST_SHOW" = 1 ] || return 0
+    [ "$(getprop sys.boot_completed 2>/dev/null)" = 1 ] || return 0
+    [ -d "$ROOT/data/data/hmgapi.app" ] || return 0
+    in_park || { log "progress screen: not shown (the car isn't in P by a reading)"; return 0; }
+    am start -n hmgapi.app/.ProgressActivity >/dev/null 2>&1 || return 0
+    P_SHOWN=1; progress_write
+}
+# in P by an explicit reading: the car's own system service, else HMG-API's vehicle service
+in_park() {
+    local g
+    g=$(stock_gear_park)
+    if [ -z "$g" ] && [ -x "$ROOT/system/bin/hmgapid" ]; then
+        case "$("$ROOT/system/bin/hmgapid" vehicle gear.park 2>/dev/null)" in *"gear.park 1"*) g=1 ;; esac
+    fi
+    [ "$g" = 1 ]
+}
 # Installer versions: the release forms emitted by HMG-API (x.y.z and
 # x.y.z-alpha.N/-beta.N/-rc.N). Unknown forms keep the on-unit uninstaller.
 # Build metadata does not change precedence. Bounded decimal fields also avoid
@@ -278,6 +367,7 @@ hook_add() {
         chmod 755 "$_t"
         [ -x "$_f" ] || chmod 644 "$_t"
     fi
+    sync   # whole on disk before it replaces the boot script
     mv "$_t" "$_f"
 }
 
@@ -319,6 +409,7 @@ hook_restore() {
     chmod 755 "$_f.hmgapi-new"
     [ -x "$_f" ] || chmod 644 "$_f.hmgapi-new"
     [ "$(sum "$_f.hmgapi-new")" = "$(sum "$_b")" ] || { rm -f "$_f.hmgapi-new"; return 1; }
+    sync
     mv "$_f.hmgapi-new" "$_f"
 }
 
@@ -334,5 +425,6 @@ hook_remove() {
     hook_strip "$_f" > "$_f.hmgapi-new" || return 1
     chmod 755 "$_f.hmgapi-new"
     [ -x "$_f" ] || chmod 644 "$_f.hmgapi-new"
+    sync
     mv "$_f.hmgapi-new" "$_f"
 }

@@ -28,6 +28,7 @@ printf '#!/bin/sh\necho "am $*" >> "%s/calls.log"\n' "$T" > $T/bin/am
 printf '#!/bin/sh\nk=$(md5sum < "%s/system/bin/app_process.hmgapi-stock" 2>/dev/null | cut -c1-32)\na=$(md5sum < "%s/system/bin/app_process" | cut -c1-32)\necho "keep=${k:-none} app_process=$a" >> "%s/sync.log"\n' "$R" "$R" "$T" > $T/bin/sync
 chmod +x $T/bin/*
 calls() { cat $T/calls.log 2>/dev/null || true; : > $T/calls.log; }
+pv() { while IFS="=" read -r k v; do [ "$k" = "$1" ] && { echo "$v"; return; }; done < $R/data/hmgapi/public/progress; }   # the progress screen's file
 run() { set +e; out=$(cd $T && env PATH="$T/bin:$PATH" ROOT=$R CAPCHECK=0 $SH "$@" 2>&1); rc=$?; set -e; }
 tree() { (cd $R/system && find . -type f | sort | while read f; do echo "$(md5sum < "$f" | cut -c1-32) $f"; done) }
 
@@ -84,6 +85,7 @@ HMGAPI_WITH_NEMESIS=1; export HMGAPI_WITH_NEMESIS
 cp $R/system/bin/app_process $T/real; echo x >> $R/system/bin/app_process
 run $P/install.sh $P
 has "unknown app_process refused" "isn't a known stock build, so nothing was changed" "$out"
+check "... the progress screen says failed, with the reason" "install failed yes" "$(pv op) $(pv state) $(pv result | grep -q "isn't a known stock build" && echo yes)"
 has "... asks for an issue with the line, the car and its software" "and this one isn't checked yet. Please open an issue at https://github.com/Open-HMG/HMG-API/issues/new/choose with this line, your car and its head unit software version (e.g. 260507), and we'll add your build." "$out"
 check "... and names no way to force it (maintainers only, for now)" "" "$(echo "$out" | grep -i 'force' || true)"
 check "refusal exit code" 1 $rc
@@ -115,7 +117,10 @@ check "still stock after refusals" "$BEFORE" "$(tree)"
 rm -f $T/sync.log
 run $P/install.sh $P
 has "install finishes" "installed. Restart the head unit" "$out"
-check "the stock copy reaches storage (sync) before the wrapper is written" "keep=$(md5sum < $T/real | cut -c1-32) app_process=$(md5sum < $T/real | cut -c1-32)" "$(sed -n 1p $T/sync.log)"
+# every file now goes in through a sync of its own (copied beside, synced, renamed), so the first
+# sync can come before the stock copy exists: what matters is one with the stock copy made while
+# app_process is still stock, before the wrapper goes over it
+check "the stock copy reaches storage (sync) before the wrapper is written" "keep=$(md5sum < $T/real | cut -c1-32) app_process=$(md5sum < $T/real | cut -c1-32)" "$(grep -m1 "^keep=$(md5sum < $T/real | cut -c1-32) " $T/sync.log)"
 check "app_process is the wrapper" "$(md5sum < $P/app_process)" "$(md5sum < $R/system/bin/app_process)"
 check "stock app_process kept beside it" "$(md5sum < $T/real)" "$(md5sum < $R/system/bin/app_process.hmgapi-stock)"
 check "stock app_process backed up" "$(md5sum < $T/real)" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
@@ -146,6 +151,8 @@ check "HMG-API's NEMESIS scripts and conflicts kept, for engine nemesis-sync" ye
 has "boot.sh: engine nemesis-sync when NEMESIS is there" "engine nemesis-sync" "$(cat $R/data/hmgapi/boot.sh)"
 check "hook maps installed" yes "$([ -f $R/data/hmgapi/maps/kia/ev6/usa/260507/car.json ] && [ -s $R/data/hmgapi/maps/points.txt ] && echo yes)"
 has "install record" "file $(md5sum < $P/app_process | cut -c1-32) /system/bin/app_process" "$(cat $R/data/hmgapi/installed.txt)"
+check "progress: a first install, done at step 6 of 6, the owner restarts" "install done 6 6 owner" "$(pv op) $(pv state) $(pv step) $(pv steps) $(pv restart)"
+has "... the install log has each step" "[3/6] Putting HMG-API's files on /system" "$(cat $R/data/hmgapi/install.log)"
 echo '{"updates": true}' > $R/data/hmgapi/settings/hmgapi.json
 
 run $P/install.sh $P
@@ -153,6 +160,7 @@ has "update over itself" "HMG-API's wrapper is in place" "$out"
 check "update keeps the stock copy" "$(md5sum < $T/real)" "$(md5sum < $R/system/bin/app_process.hmgapi-stock)"
 check "update keeps one boot hook" 1 "$(grep -c 'HMGAPI_HOOK begin' $R/system/etc/install-recovery.sh)"
 check "update keeps the owner's settings" '{"updates": true}' "$(cat $R/data/hmgapi/settings/hmgapi.json)"
+check "progress: an update, done" "update done" "$(pv op) $(pv state)"
 has "... checks the stock copy by md5" "app_process.hmgapi-stock: stock (" "$out"
 
 # an update checks the stock copy by the md5 of the whole file, as a new install checks
@@ -190,6 +198,8 @@ has "... with a warning" "WARNING: app_process.hmgapi-stock md5 $(md5sum < $T/ba
 mv $T/bak.away $KB; cp $T/real $K
 run $P/install.sh $P
 check "stock copy and backup stock again: update works" "0|$(md5sum < $T/real)" "$rc|$(md5sum < $K)"
+HMGAPI_SOURCE=usb; export HMGAPI_SOURCE; run $P/install.sh $P; unset HMGAPI_SOURCE
+check "progress: from the USB stick, the unit restarts by itself" "usb auto" "$(pv source) $(pv restart)"
 
 # the app's install with Android up (stand-ins for pm and the rest)
 rm -f $R/data/hmgapi/public/HmgApi.apk; calls >/dev/null
@@ -247,6 +257,7 @@ cp install/nemesis/scripts/*.sh $R/data/nemesis/apps/hmgapi/scripts/
 printf '#!/system/bin/sh\necho "old script: would remove the mod"\nexit 1\n' > $R/data/nemesis/apps/hmgapi.demo/scripts/preuninstall.sh
 : > $T/nemesis.log
 run $R/data/hmgapi/uninstall.sh
+check "progress: the uninstall, done" "uninstall done 4 4" "$(pv op) $(pv state) $(pv step) $(pv steps)"
 has "uninstall finishes" "HMG-API uninstalled" "$out"
 check "... NEMESIS: the mods' packages unlisted first (base again once user's is gone), then HMG-API's, list-only" \
     "nemesis uninstall hmgapi.base sync=1|nemesis uninstall hmgapi.demo sync=1|nemesis uninstall hmgapi.user sync=1|nemesis uninstall hmgapi.base sync=1|nemesis uninstall hmgapi sync=1" \
@@ -282,6 +293,9 @@ echo "$(md5sum < $T/newfw | cut -c1-32) test new firmware" >> $P/stock.txt
 (cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh boot.sh MAPS.md5 > MANIFEST)
 export HMGAPI_TEST_ENGINE=$T/bin/engine
 run $P/install.sh $P
+check "install: checks the hook map itself (no app, adb or NEMESIS needed to turn the hooks on)" "engine install-check" "$(calls | grep '^engine install-check' || true)"
+export HMGAPI_FROM_USB=1; run $P/install.sh $P; unset HMGAPI_FROM_USB
+check "... from the USB stick: the Car Report goes on the stick too" "engine install-check --usb" "$(calls | grep '^engine install-check' || true)"
 mkdir -p $R/data/hmgapi/state; echo '{"files": {}, "settings": {}}' > $R/data/hmgapi/state/files.json
 firmware_update; NEWFW=$(tree); calls >/dev/null
 

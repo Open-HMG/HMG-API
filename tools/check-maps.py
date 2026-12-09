@@ -7,6 +7,9 @@ usage: check-maps.py [--rebuild [--only CAR[,CAR]]]
 - every map (maps/<make>/<model>/<region>/<firmware>/) has every catalogue point,
   with an entry of the right kind, or lists it in car.json "missing" (with why), and
   a valid car.json
+- every app's file list in car.json "app_files" is the catalogue's "files" for that app
+  (core/hookpoints/<app>.json): the car's loader for the map check is built from it, so a
+  file left out there makes the check fail on the car and the map stay off
 - a class point mapped while every one of its (two or more) members is missing: the
   wrong class, almost always (a name borrowed from another map that a different class
   on this build has)
@@ -29,8 +32,10 @@ import maplib
 problems = []
 unconfirmed = {}
 points = {}
+appfiles = {}  # app -> the files its catalogue says the app is made of
 for f in sorted(glob.glob(os.path.join(REPO, 'core', 'hookpoints', '*.json'))):
     cat = json.load(open(f))
+    appfiles[os.path.basename(f)[:-len('.json')]] = cat.get('files')
     for p in cat['points']:
         if p['id'] in points:
             problems.append('point %s is in the catalogue twice' % p['id'])
@@ -57,6 +62,11 @@ for cj in maps:
         problems.append('%s: status %r (mapped, probed or verified)' % (rel, car.get('status')))
     if car.get('status') == 'verified' and not car.get('verified'):
         problems.append('%s: verified, but no verified record (who, when, report)' % rel)
+    for app, want in sorted(appfiles.items()):
+        got = car.get('app_files', {}).get(app, {}).get('files')
+        if want is not None and got != want:
+            problems.append('%s: app_files %s files %s, not the catalogue\'s %s (core/hookpoints/%s.json)'
+                            % (rel, app, got, want, app))
     entries = maplib.entries(d)
     for pid in car.get('names', {}):
         if pid not in points:

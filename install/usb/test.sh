@@ -16,6 +16,7 @@ R=$T/root; S=$T/stick
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
+hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
 # the downloads, as NEMESIS's USB handler reads a stick (native/usb.c): NEMESIS.data at the root with
 # a type= and relative paths (no leading /, no .., no shell characters) to package zips,
 # whose own NEMESIS.data names them
@@ -137,6 +138,19 @@ check "stick install: exit 0" 0 $rc
 check "stick install: HMG-API is in" yes "$(installed)"
 has "install log on the stick" "installed. Restart the head unit" "$(cat $S/HMGAPI/install.log)"
 check "staging cleaned up" no "$([ -e $R/data/local/tmp/hmgapi-usb ] && echo yes || echo no)"
+pv() { while IFS="=" read -r k v; do [ "$k" = "$1" ] && { echo "$v"; return; }; done < $R/data/hmgapi/public/progress; }
+check "stick install: the progress file says done, from the stick, the unit restarts by itself" "done usb auto" "$(pv state) $(pv source) $(pv restart)"
+# the progress screen shown (Android up, the app there, in P: stand-ins): it says the result, no toast on top
+printf '#!/bin/sh\necho 1\n' > $T/bin/getprop; printf '#!/bin/sh\necho "Result: Parcel(00000000 00000001 \x27........\x27)"\n' > $T/bin/service
+printf '#!/bin/sh\necho "am $*" >> %s/am.log\n' "$T" > $T/bin/am; chmod 755 $T/bin/getprop $T/bin/service $T/bin/am; mkdir -p $R/data/data/hmgapi.app
+# a framework whose gear transaction is checked (lib.sh GEAR_BUILDS), so the stock reading is asked
+mkdir -p $R/system/framework; echo "a checked build's framework" > $R/system/framework/automotive.odex
+GEAR_BUILDS=$(md5sum < $R/system/framework/automotive.odex | cut -c1-32)
+HMGAPI_TEST_SHOW=1; export HMGAPI_TEST_SHOW GEAR_BUILDS; run $TS; unset HMGAPI_TEST_SHOW GEAR_BUILDS
+rm $R/system/framework/automotive.odex   # not part of the stock tree the later checks compare with
+check "stick update with the progress screen up: done, the screen started" "0 yes" "$rc $(grep -q ProgressActivity $T/am.log && echo yes)"
+hasnt "... and no success toast on top of it" "HMG-API installed, restarting" "$out"
+rm -f $T/bin/getprop $T/bin/service $T/bin/am $T/am.log; rmdir $R/data/data/hmgapi.app
 run $TS
 has "stick again: update over itself" "HMG-API's wrapper is in place" "$(cat $S/HMGAPI/install.log)"
 
@@ -145,6 +159,17 @@ run $TS
 has "UNINSTALL on the stick: uninstalled" "HMG-API uninstalled, restarting" "$out"
 check "/system byte-identical to stock" "$BEFORE" "$(tree)"
 has "uninstall log on the stick" "HMG-API uninstalled" "$(cat $S/HMGAPI/install.log)"
+# out of P: the uninstall goes on (back to stock is never refused), the restart doesn't
+rm $S/HMGAPI/UNINSTALL
+run $TS
+check "stick install again: HMG-API is in" yes "$(installed)"
+printf '#!/bin/sh\n[ "$*" = "vehicle gear.park" ] && echo "gear.park 0"\n' > $T/gear0; chmod 755 $T/gear0
+: > $S/HMGAPI/UNINSTALL
+export HMGAPI_HMGAPID=$T/gear0; run $TS; unset HMGAPI_HMGAPID
+check "UNINSTALL, the car not in P: uninstalled all the same" "0|no" "$rc|$(installed)"
+has "... saying it isn't restarting" "the head unit isn't restarting: with the car in P, restart it to finish" "$out"
+has "... and the log warns" "warning: the car doesn't read as in P; going on, since the uninstall goes back to stock" "$(cat $S/HMGAPI/install.log)"
+check "... /system byte-identical to stock" "$BEFORE" "$(tree)"
 rm -r $R/data/hmgapi
 run $TS
 has "UNINSTALL with nothing installed: says so" "HMG-API isn't installed. Nothing was changed" "$out"
@@ -194,9 +219,22 @@ has "NEMESIS update: preuninstall keeps HMG-API" "HMG-API stays installed" "$out
 check "... still installed" yes "$(installed)"
 CWD=$A; run scripts/postinstall.sh; CWD=
 has "... and the new postinstall updates it" "HMG-API's wrapper is in place" "$out"
+# NEMESIS's wipe by its command line only (before 1.17): "nemesis wipe" is the hook's caller
+if [ -f /proc/self/cmdline ]; then
+    CWD=$A; run -c "$SH scripts/preuninstall.sh; :" /system/xbin/nemesis wipe; CWD=
+    has "NEMESIS wipe (command line): preuninstall keeps HMG-API" "NEMESIS wipe: HMG-API stays installed" "$out"
+    check "... still installed" yes "$(installed)"
+fi
+# NEMESIS's wipe: its hooks run with NEMESIS_JOB=wipe (NEMESIS 1.17, native/queue.c job_guard)
+NEMESIS_JOB=wipe; export NEMESIS_JOB; CWD=$A; run scripts/preuninstall.sh; CWD=; unset NEMESIS_JOB
+has "NEMESIS wipe: preuninstall keeps HMG-API" "NEMESIS wipe: HMG-API stays installed" "$out"
+check "... still installed" yes "$(installed)"
 rm $R/data/local/tmp/nemesis/stage/hmgapi/NEMESIS.data   # left over from an interrupted install: not a package
-CWD=$A; run scripts/preuninstall.sh; CWD=
+# the caller is "nemesis uninstall <id>": an id with "wipe" in it is still an uninstall, not a wipe
+if [ -f /proc/self/cmdline ]; then CWD=$A; run -c "$SH scripts/preuninstall.sh; :" /system/xbin/nemesis uninstall hmgapi.wipe; CWD=
+else CWD=$A; run scripts/preuninstall.sh; CWD=; fi
 has "NEMESIS uninstall: uninstalled (a leftover stage doesn't stop it)" "HMG-API uninstalled" "$out"
+case "$out" in *"NEMESIS wipe"*) echo "FAIL  ... an id with \"wipe\" in it taken for a wipe"; fail=1 ;; *) echo "ok    ... an id with \"wipe\" in it isn't taken for a wipe" ;; esac
 check "/system byte-identical to stock again" "$BEFORE" "$(tree)"
 # #477: USB recovery must work without installed.txt or the on-unit uninstaller.
 NLP='#!/system/bin/sh
