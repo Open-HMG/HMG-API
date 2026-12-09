@@ -19,7 +19,6 @@ A build in this form keeps in its `car.json`:
 | `namesets` | each app's name set on this build |
 | `sig` | each pattern method's code signature on this build (generated) |
 | `access` | each pattern field's accesses on this build: `<sig>@<n>`, the n-th field instruction of a method of its class that names it (generated) |
-| `changed` | points whose code signature differs from most builds with the same name set: same names, different code. A mod that changes or replaces one of them is reviewed on this build |
 | `missing`, `files`, `products`, ... | as before |
 
 `tools/maplib.py expand` builds exactly the per-app files the unit reads, as before.

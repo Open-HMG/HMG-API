@@ -7,7 +7,7 @@ An app's name set is a hash of the name tables of every stock file its points co
 optimisation rewrites code (quickened offsets, vtable slots) but leaves these tables alone,
 so two builds with the same name set resolve every point of that app to the same names, even
 when the files' md5s differ. Code can still change under the same names: car.json "sig"
-and "changed" cover that.
+(each build's code signatures) covers that.
 
 Per file, in this order, one line each (UTF-8 bytes, "\\n" after each):
   F<class type>.<field name>:<field type>       every field_ids entry, in table order

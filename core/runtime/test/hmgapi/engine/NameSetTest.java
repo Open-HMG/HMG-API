@@ -29,7 +29,7 @@ public final class NameSetTest {
         Engine.write(new File(build, "test.json"), "{\"test.Sample\":{\"class\":\"a.B\"}}");
         Engine.write(new File(maps, "namesets.json"), "{\"test\":{\"" + ns + "\":[\"make/model/region/fw\"]}}");
         Engine.write(new File(cat, "test.json"), "{\"app\":\"test\",\"package\":\"x\",\"files\":[\"/system/app/Sample.odex\"],"
-                + "\"points\":[{\"id\":\"test.Sample\",\"kind\":\"class\",\"find\":{\"pattern\":\"only smali shows it\"}}]}");
+                + "\"points\":[{\"id\":\"test.Sample\",\"kind\":\"class\",\"find\":{\"name\":\"a.B\"}}]}");   // found by its shape (a pattern-found class is always probed)
         MapProbe p = new MapProbe(sys.getPath(), null, maps, cat);
         p.run(cat);
         return p;

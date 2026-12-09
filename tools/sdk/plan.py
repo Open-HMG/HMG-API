@@ -195,11 +195,24 @@ def unmapped(root, mod, extra):
     missing = car.get("missing") or {}
     points = (mod_json(mod).get("hooks") or {}).get("points") or {}
     want = list(points) + [p for p in extra if p not in points]
+    old = aliases()
     for p in want:
-        if p in missing:
-            print("%s: not found in this car's apps (%s)" % (p, missing[p]))
-        elif p not in have:
+        q = old.get(p, p)   # an old id is its new one, as the engine reads it (PointAliases)
+        if q in missing:
+            print("%s: not found in this car's apps (%s)" % (p, missing[q]))
+        elif q not in have:
             print("%s: not in this car's map (newer than the map, or not a point HMG-API has)" % p)
+
+
+def aliases():
+    """old hook point id -> new (docs/hook-naming.md): the SDK's aliases.json, or the repo's
+    core/hookpoints-aliases.json when run from a HMG-API checkout; none if neither is there"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for f in (os.path.join(os.path.dirname(here), "aliases.json"),
+              os.path.join(os.path.dirname(os.path.dirname(here)), "core", "hookpoints-aliases.json")):
+        if os.path.isfile(f):
+            return load(f)
+    return {}
 
 
 def requires(mod, given):

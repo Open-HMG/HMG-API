@@ -188,6 +188,7 @@ public final class HookPlanTest {
         p = HookPlan.late(loaded, "evl", ev, on, KNOWN, gone, null, null);
         check("live: a point of an app this car doesn't install: loads, that hook idle", why(p, "evl") == null
                 && p.idle.get("evl") != null && p.idle.get("evl").containsKey("ev.Ev.on"), p.refused + " " + p.idle);
+        check("allow: without point-allow.txt, CarMap reads the catalogue's limits; with neither, none (and why)", allowCatalogue(), "");
 
         // optional "requires": one build of egmp-aa-ev that does more with the Wireless mod
         for (String id : new String[] {"full", "lite"}) {
@@ -241,6 +242,23 @@ public final class HookPlanTest {
         o.close();
         Map<String, String> m = CarMap.readAllow(f);
         return m.size() == 2 && "observe".equals(m.get("framework.HscanService.carSpeed")) && "change".equals(m.get("framework.X.y"))
-                && CarMap.readAllow(new File(mods, "../none.txt")).isEmpty();
+                && CarMap.readAllow(new File(mods, "../none.txt")) == null;
+    }
+
+    /** no point-allow.txt: the same limits from the catalogue beside the maps; neither: null (the plan says so) */
+    static boolean allowCatalogue() throws Exception {
+        File cat = new File(mods, "../catalogue-allow-test");
+        cat.mkdirs();
+        FileOutputStream o = new FileOutputStream(new File(cat, "framework.json"));
+        o.write(("{\"points\": [{\"id\": \"framework.HscanService.carSpeed\", \"allow\": \"observe\"},"
+                + " {\"id\": \"framework.X.y\"}, {\"id\": \"framework.X.z\", \"allow\": \"change\"}]}").getBytes("UTF-8"));
+        o.close();
+        Map<String, String> m = CarMap.readAllowFromCatalogue(cat);
+        boolean ok = m != null && m.size() == 2 && "observe".equals(m.get("framework.HscanService.carSpeed")) && "change".equals(m.get("framework.X.z"));
+        ok &= CarMap.readAllowFromCatalogue(new File(mods, "../no-catalogue")) == null;
+        o = new FileOutputStream(new File(cat, "broken.json"));
+        o.write("{not json".getBytes("UTF-8"));
+        o.close();
+        return ok && CarMap.readAllowFromCatalogue(cat) == null;   // a broken file could be the one with the limits
     }
 }

@@ -8,7 +8,6 @@
     "KA423.USA."
   ],
   "status": "mapped",
-  "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "c4f751a36be916e72cf93df0436d63c2",
     "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
@@ -332,7 +331,6 @@
     "rightscreen.TestGate.on": "c65792efa099ac9e",
     "themesettings.SplitItem.type": "4425414b67eb43ee"
   },
-  "changed": [],
   "access": {
     "buttonsettings.HeadScreen.keycode": [
       "24043931b09ec301@0",

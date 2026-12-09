@@ -123,6 +123,29 @@ final class Mods {
      * uid), then appLoaded. The mods it requires are loaded first.
      */
     @SuppressWarnings("unchecked")
+    /**
+     * What the hook plan gives a mod, at boot (load) and on a live load (lateLoad) alike: each
+     * point it declared, with its mode, the points it doesn't hook because it declared more
+     * than they allow, and the points of apps this car doesn't install (idle) (ModContext.hook
+     * answers those with null and a log line).
+     */
+    static void fromPlan(ModContext ctx, hmgapi.engine.HookPlan plan, String id) {
+        for (Map.Entry<String, Map<String, String>> e : plan.points.entrySet()) {
+            String mode = e.getValue().get(id);
+            if (mode != null) ctx.declared.put(e.getKey(), mode);
+        }
+        Map<String, String> capped = plan.capped.get(id);
+        if (capped != null) {
+            ctx.capped.putAll(capped);
+            for (String why : capped.values()) HmgApi.i("mods: " + id + ": " + why);
+        }
+        Map<String, String> idle = plan.idle.get(id);   // an app this car doesn't install: hook() says so, returns null
+        if (idle != null) {
+            ctx.capped.putAll(idle);
+            for (String why : idle.values()) HmgApi.i("mods: " + id + ": " + why);
+        }
+    }
+
     static synchronized void lateLoad(String id, LoadedApp app, Map<String, Object> state, java.util.Set<String> trail) {
         // never in a protected process; safe mode: none
         if (Bridge.modsOff || loaders.containsKey(id) || !trail.add(id) || Boolean.TRUE.equals(state.get("safe"))) return;
@@ -152,7 +175,7 @@ final class Mods {
             JSONObject settings = new JSONObject((Map<String, Object>) s.get("settings"));
             ModContext ctx = new ModContext(id, String.valueOf(raw.get("version")), dir, settings);
             for (hmgapi.engine.Version.Dep d : hmgapi.engine.Version.deps(raw.get("requires"))) ctx.requires.add(d.id);
-            fromPlan(ctx, id, p);   // as at boot: declared, capped and idle points
+            fromPlan(ctx, p, id);   // as at boot: a point's ceiling and idle points hold on a live load too (AwsomeFox on #531)
             ModEntry entry = loadEntry(id, raw, dir, app.context.getDir("hmgapi-dex", 0));
             rawOf.put(id, raw);
             entry.zygoteInit(ctx);
@@ -162,28 +185,6 @@ final class Mods {
             HmgApi.i("mods: " + id + " loaded live in " + app.processName);
         } catch (Throwable t) {
             HmgApi.e("mods: " + id + " live load in " + app.processName, t);
-        }
-    }
-
-    /**
-     * A mod's points from its hook plan, at boot and for a live load alike: the modes it declared,
-     * the points it declared more for than they allow (capped), and the points of apps this car
-     * doesn't install (idle): hook() on those says why and returns null instead of throwing.
-     */
-    static void fromPlan(ModContext ctx, String id, hmgapi.engine.HookPlan plan) {
-        for (Map.Entry<String, Map<String, String>> e : plan.points.entrySet()) {
-            String mode = e.getValue().get(id);
-            if (mode != null) ctx.declared.put(e.getKey(), mode);
-        }
-        Map<String, String> capped = plan.capped.get(id);
-        if (capped != null) {
-            ctx.capped.putAll(capped);
-            for (String why : capped.values()) HmgApi.i("mods: " + id + ": " + why);
-        }
-        Map<String, String> idle = plan.idle.get(id);   // an app this car doesn't install: hook() says so, returns null
-        if (idle != null) {
-            ctx.capped.putAll(idle);
-            for (String why : idle.values()) HmgApi.i("mods: " + id + ": " + why);
         }
     }
 
@@ -345,7 +346,7 @@ final class Mods {
             if (why != null) HmgApi.i("mods: " + id + ": " + why + "; overrides.ignore_system is set, loading it at the owner's risk");
         }
         ModContext ctx = new ModContext(id, version, dir, settings(id, dir));
-        fromPlan(ctx, id, plan);
+        fromPlan(ctx, plan, id);
 
         JSONObject provides = mod.optJSONObject("provides");
         JSONArray entries = provides == null ? null : provides.optJSONArray("launcher");

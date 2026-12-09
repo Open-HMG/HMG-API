@@ -8,7 +8,6 @@
     "IKFL.MES."
   ],
   "status": "mapped",
-  "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "0cd28cf1a3e749edc274b5dbdd6afe7e",
     "/system/framework/com.broadcom.bt.jar": "ec1364c01d3979b6a423bce9aae3bb1e",
@@ -283,7 +282,6 @@
     "rightscreen.TestGate.on": "c65792efa099ac9e",
     "themesettings.SplitItem.type": "4425414b67eb43ee"
   },
-  "changed": [],
   "access": {
     "buttonsettings.HeadScreen.keycode": [
       "24043931b09ec301@0",

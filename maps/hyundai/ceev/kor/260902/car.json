@@ -8,7 +8,6 @@
     "CEEV.KOR."
   ],
   "status": "probed",
-  "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "24889def8c0cd3a081140ca44b0eec73",
     "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
@@ -272,7 +271,6 @@
     "rightscreen.TestGate.on": "c65792efa099ac9e",
     "themesettings.SplitItem.type": "4425414b67eb43ee"
   },
-  "changed": [],
   "access": {
     "buttonsettings.HeadScreen.keycode": [
       "24043931b09ec301@0",
