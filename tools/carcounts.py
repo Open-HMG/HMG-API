@@ -10,8 +10,10 @@ A car folder is a folder in the build, not proof a car runs that build (docs/car
 the counts are folders, said as such.
 
 usage: carcounts.py [--check]
-  writes maps/cars.json from the stock trees on this machine ($HMGAPI_CARS, docs/car-trees.md),
-  keeping the builds it has no tree for. --check: exit 1 if a build with a tree here differs.
+  writes maps/cars.json from the stock trees on this machine ($HMGAPI_CARS, docs/car-trees.md):
+  each build's car folders are added to what the file has (a partial tree holds only some of a
+  build's folders, so a tree never removes one). --check: exit 1 if a tree here has a car folder
+  the file lacks, or leaves out other apps than the file says.
 Only folder names and catalogue app ids go in the file, no stock file contents.
 """
 import glob, json, os, sys
@@ -51,30 +53,46 @@ def removed(pkg_cfg, apks):
 
 
 def build(tree, apks):
-    """{car folder: [removed catalogue apps]} for one stock tree, or None without onebin folders"""
+    """{car folder: [removed catalogue apps], or None when the folder can't say} for one stock tree,
+    or None without onebin folders. A folder with neither pkg.cfg nor mobis.prop can't say: a
+    partial copy holds only featurexml.cfg, and so do some folders in whole images, which remove
+    nothing (in whole images every folder with mobis.prop has a pkg.cfg)."""
     ob = os.path.join(tree, 'onebin')
     if not os.path.isdir(ob):
         return None
     cars = {}
     for d in sorted(os.listdir(ob)):
         if os.path.isdir(os.path.join(ob, d)):
-            cars[d] = sorted(removed(os.path.join(ob, d, 'pkg.cfg'), apks))
+            f = os.path.join(ob, d)
+            known = os.path.isfile(os.path.join(f, 'pkg.cfg')) or os.path.isfile(os.path.join(f, 'mobis.prop'))
+            cars[d] = sorted(removed(os.path.join(f, 'pkg.cfg'), apks)) if known else None
     return cars or None
 
 
 def main():
     apks = app_files()
     have = json.load(open(OUT)) if os.path.isfile(OUT) else {}
-    now = dict(have)
+    now = {k: dict(v) for k, v in have.items()}
+    bad = []
     for t in cartrees.pick(None):
         if t.map is None:
             continue
         b = build(t.path, apks)
-        if b is not None:
-            now[t.id] = b
-    now = dict(sorted(now.items()))
+        if b is None:
+            continue
+        for car, apps in b.items():
+            had = have.get(t.id, {}).get(car)
+            if apps is None:   # the folder can't say: never overrides the file, never fails the check
+                if had is None:
+                    now.setdefault(t.id, {})[car] = []
+                    if t.id not in bad:
+                        bad.append(t.id)
+                continue
+            if had != apps and t.id not in bad:
+                bad.append(t.id)
+            now.setdefault(t.id, {})[car] = apps
+    now = {k: dict(sorted(v.items())) for k, v in sorted(now.items())}
     if '--check' in sys.argv[1:]:
-        bad = [k for k in now if have.get(k) != now[k]]
         if bad:
             print('FAIL  maps/cars.json differs from the stock trees for %s: run tools/carcounts.py' % ', '.join(bad))
             sys.exit(1)

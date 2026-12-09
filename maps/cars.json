@@ -51,6 +51,11 @@
  "hyundai/ceev/sgp/260907": {
   "ceev_sg": []
  },
+ "hyundai/ceev/usa/260903": {
+  "car_region": [],
+  "ceev_ca": [],
+  "ceev_us": []
+ },
  "hyundai/cn7npe/usa/260903": {
   "car_region": [],
   "cn7hevpe_ca": [
@@ -1027,41 +1032,105 @@
  },
  "kia/kmc/kor/260902": {
   "car_region": [],
-  "ckpe22_kr": [],
-  "ckpe_kr": [],
+  "ckpe22_kr": [
+   "ev"
+  ],
+  "ckpe_kr": [
+   "ev"
+  ],
   "de20ev_kr": [],
   "de22ev_kr": [],
-  "de22hev_kr": [],
-  "de22phev_kr": [],
+  "de22hev_kr": [
+   "ev"
+  ],
+  "de22phev_kr": [
+   "ev"
+  ],
   "deevpbv_kr": [],
-  "depehev_kr": [],
-  "depephev_kr": [],
-  "dl322_kr": [],
-  "dl3_kr": [],
-  "dl3hev22_kr": [],
-  "dl3hev_kr": [],
+  "depehev_kr": [
+   "ev"
+  ],
+  "depephev_kr": [
+   "ev"
+  ],
+  "dl322_kr": [
+   "ev"
+  ],
+  "dl3_kr": [
+   "ev"
+  ],
+  "dl3hev22_kr": [
+   "ev"
+  ],
+  "dl3hev_kr": [
+   "ev"
+  ],
   "hm21_kr": [],
-  "hmpe2_kr": [],
-  "jape22_kr": [],
-  "jape_kr": [],
+  "hmpe2_kr": [
+   "ev"
+  ],
+  "jape22_kr": [
+   "climate",
+   "ev",
+   "rightscreen",
+   "vehiclesettings"
+  ],
+  "jape_kr": [
+   "climate",
+   "ev",
+   "rightscreen",
+   "vehiclesettings"
+  ],
   "ka4_kr": [],
-  "mq422_kr": [],
-  "mq422hev_kr": [],
-  "mq4_kr": [],
-  "mq4hev_kr": [],
+  "mq422_kr": [
+   "ev"
+  ],
+  "mq422hev_kr": [
+   "ev"
+  ],
+  "mq4_kr": [
+   "ev"
+  ],
+  "mq4hev_kr": [
+   "ev"
+  ],
   "on_kr": [],
-  "sk321_kr": [],
-  "sk3_kr": [],
+  "sk321_kr": [
+   "ev",
+   "vehiclesettings"
+  ],
+  "sk3_kr": [
+   "ev",
+   "vehiclesettings"
+  ],
   "sk3ev21_kr": [],
   "sk3ev22_kr": [],
   "sk3ev_kr": [],
-  "sp221_kr": [],
-  "sp222_kr": [],
-  "sp2_kr": [],
-  "tam22_kr": [],
-  "tam_kr": [],
-  "ygpe_kr": [],
-  "ygpehev_kr": []
+  "sp221_kr": [
+   "ev"
+  ],
+  "sp222_kr": [
+   "ev"
+  ],
+  "sp2_kr": [
+   "ev"
+  ],
+  "tam22_kr": [
+   "ev",
+   "rightscreen",
+   "vehiclesettings"
+  ],
+  "tam_kr": [
+   "ev",
+   "rightscreen",
+   "vehiclesettings"
+  ],
+  "ygpe_kr": [
+   "ev"
+  ],
+  "ygpehev_kr": [
+   "ev"
+  ]
  },
  "kia/kmc/usa/260507": {
   "car_region": [],
