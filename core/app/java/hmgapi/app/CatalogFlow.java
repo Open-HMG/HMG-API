@@ -128,7 +128,7 @@ final class CatalogFlow {
         for (int i = 0; i < n; i++) {
             JSONObject s = steps.optJSONObject(i);
             String act = s.optString("action");
-            String line = "remove".equals(act) ? "Remove " + s.optString("name") + " " + s.optString("installed") + " (" + s.optString("replaced_by")
+            String line = "remove".equals(act) ? "Remove " + s.optString("name") + " " + s.optString("installed") + " (" + s.optString("replaced_by_name", s.optString("replaced_by"))
                         + " replaces it; the settings they share are kept)"
                     : "enable".equals(act) ? "Turn on " + s.optString("name")
                     : "update".equals(act) ? "Update " + s.optString("name") + " from " + s.optString("installed") + " to " + s.optString("version")
