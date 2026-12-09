@@ -121,7 +121,7 @@ Android framework and the car's service interfaces (any process).
 | `framework.DipoManager` | class | `android.dipo.DiPOManager` | CarPlay's (DiPO) API; Context.getSystemService("dipo") | all |
 | `framework.DipoManager.isTurnByTurn` | method | `isDiPOTurnByTurnMode()` → boolean | CarPlay is guiding | all |
 | `framework.DipoManager.connectionState` | method | `getCurrentDiPOStat()` → int | 1: CarPlay is connected | all |
-| `framework.DipoManager.currentMode` | method | `getCurrentDiPOMode()` → framework.DipoMode |  | all |
+| `framework.DipoManager.currentMode` | method | `getCurrentDiPOMode()` → framework.DipoMode | **mods: observe only** · safety: call_audio | all |
 | `framework.DipoMode` | class | `android.dipo.DiPOMode` | CarPlay's current resources (speech, phone call) | all |
 | `framework.DipoMode.phoneCall` | method | `getPhoneCall()` → int | not 0: a CarPlay call · **mods: observe only** · safety: call_audio | all |
 | `framework.DipoMode.speech` | method | `getSpeech()` → int | 1: Siri is open (the voice button then goes to CarPlay only) | all |

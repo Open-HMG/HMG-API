@@ -36,6 +36,9 @@ public final class ModContext {
         this.settings = settings;
     }
 
+    /** capped points hook() has already logged */
+    final java.util.Set<String> cappedTold = java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
     /**
      * Hooks one of HMG-API's hook points. It must be declared in mod.json
      * ("hooks": {"points": {"<id>": "observe|change|replace"}}), and the hook may do
@@ -45,9 +48,6 @@ public final class ModContext {
      * A point whose catalogue "allow" is lower than the declared mode isn't hooked: this
      * logs why and returns null, and the mod's other hooks work as usual.
      */
-    /** capped points hook() has already logged */
-    final java.util.Set<String> cappedTold = java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
-
     public java.lang.reflect.Member hook(ClassLoader cl, String point, MethodHook hook) {
         point = Points.id(point);
         String cap = capped.get(point);
