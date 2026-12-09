@@ -2343,20 +2343,25 @@ public final class Engine {
             }
             List<String> lost = new ArrayList<String>();
             List<String> left = rollback(j, lost);
-            if (left.isEmpty() && !lost.isEmpty()) {
-                setAside(lost.size() + " file(s) couldn't be put back");
-                out.add("rolled back, but " + lost + " are left as they are; `engine status` shows them (CHANGED)");
-            } else if (left.isEmpty()) {
-                journalFile.delete();
-                rm(prevDir);
-                out.add("rolled back: every file is as it was before this apply");
-                // the staged updates' code back too, before the finally starts the held apps again: a
-                // restarted app must never load a staged mod's code on the /system files before it
-                if (!Catalog.stagedBack(this, stagedNow).isEmpty()) {
+            if (left.isEmpty()) {
+                out.add(lost.isEmpty() ? "rolled back: every file is as it was before this apply"
+                        : "rolled back, but " + lost + " are left as they are; `engine status` shows them (CHANGED)");
+                // the staged updates' code back too, before the finally starts the held apps again (a
+                // restarted app must never load a staged mod's code on the /system files before it), and
+                // before the journal goes: it's their only record now, so a power cut in between leaves
+                // the next start a recover that puts them back (review #423)
+                List<String> notBack = Catalog.stagedBack(this, stagedNow);
+                stagedNow = new ArrayList<String>();
+                if (!notBack.isEmpty()) {
                     keepHeld = true;   // their files are back, but not all the mod code: no app starts on that mix
                     out.add((held.isEmpty() ? "" : held + " stay off until ") + "`engine recover` puts the staged updates back");
+                    // the journal stays (with their own record): recover puts them back, then lets it go
+                } else if (!lost.isEmpty()) {
+                    setAside(lost.size() + " file(s) couldn't be put back");
+                } else {
+                    journalFile.delete();
+                    rm(prevDir);
                 }
-                stagedNow = new ArrayList<String>();
             } else {
                 keepHeld = true;
                 out.add("NOT rolled back: " + left);
@@ -2693,7 +2698,7 @@ public final class Engine {
     void testFail(String step, String path) throws IOException {
         if (!host) return;
         for (String s : env("HMGAPI_TEST_FAIL", "").split(" ")) {
-            if ("swap".equals(step) && s.equals("halt:" + path)) {
+            if (("swap".equals(step) && s.equals("halt:" + path)) || s.equals("halt-" + step + ":" + path)) {   // a power cut there
                 System.out.flush();
                 Runtime.getRuntime().halt(9);
             }

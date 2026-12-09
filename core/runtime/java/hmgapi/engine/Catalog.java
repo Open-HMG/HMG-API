@@ -1140,11 +1140,24 @@ final class Catalog {
             return false;
         }
 
+        /**
+         * an installed mod whose updates the owner turned off (update-source off): no version of it, and no
+         * mod replacing it, goes in by updating it, whether its newer version is in the catalogue or not
+         * (review #423)
+         */
+        boolean turnedOff(String id) {
+            return inst.containsKey(id) && FROM_NONE.equals(choices().get(id));
+        }
+
         /** a mod asked for by the owner: installed, or updated */
         void want(String id, boolean update) {
             if (!wanted.contains(id)) wanted.add(id);
             Map<String, Object> en = cat.get(id);
             Inst i = inst.get(id);
+            if (en == null && turnedOff(id)) {
+                problem(id + "'s updates are turned off (update-source)");
+                return;
+            }
             if (en == null && i != null && replacement(cat, inst, id) != null) {
                 Map<String, Object> r = replacement(cat, inst, id);   // updating it means its replacement
                 notes.add(id + " is replaced by " + r.get("id") + " " + r.get("version") + ": installing it removes " + id);
@@ -1166,6 +1179,10 @@ final class Catalog {
             if ("same".equals(st) || "older".equals(st)) {
                 if (i != null && !i.enabled && !update) enable(id, i, null, en);
                 else notes.add(id + " " + i.version + " is installed" + ("older".equals(st) ? " (newer than the catalogue's " + en.get("version") + ")" : ""));
+                return;
+            }
+            if (turnedOff(id)) {
+                problem(id + "'s updates are turned off (update-source)");
                 return;
             }
             if (update && i == null && replacing(en, inst).isEmpty()) {
@@ -1215,6 +1232,10 @@ final class Catalog {
             }
             if (i != null && sat(i.version, d.range)) {
                 if (!i.enabled && p == null) enable(d.id, i, who, cat.get(d.id));
+                return;
+            }
+            if (turnedOff(d.id)) {
+                problem(who + " needs " + d + " (" + i.version + " is installed), but " + d.id + "'s updates are turned off (update-source)");
                 return;
             }
             Map<String, Object> en = cat.get(d.id);

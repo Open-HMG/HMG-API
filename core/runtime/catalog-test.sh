@@ -717,6 +717,23 @@ eng update-source both releases
 eng updates --refresh
 check "... its releases, chosen: offered" "1.1.0 release" "$(u both 'm[0]["version"]+" "+m[0]["source"]')"
 eng update-source both default
+# ... off for a mod the catalogue lists: an explicit update refuses it too, as for an unlisted one,
+# and so does another mod that needs the newer version (review #423)
+ENTRY=; pkg both 1.2.0 ', "repo": "https://github.com/dev/both"'; listing
+eng catalog --refresh
+eng update-source both off
+eng update both
+check "a listed mod with updates off: update refused" "1 1.0.0" "$rc $(installed both)"
+has "... says why" "both's updates are turned off" "$out"
+ENTRY=', "requires": ["both >=1.2.0"]'; pkg needsboth 1.0.0 ', "requires": ["both >=1.2.0"]'; listing
+eng catalog --refresh
+eng catalog-install needsboth
+check "... a mod needing its newer version: refused" "1 1.0.0 none" "$rc $(installed both) $(installed needsboth)"
+has "... says why" "both's updates are turned off" "$out"
+eng update-source both default
+eng update both
+check "... default again: updated" "0 1.2.0" "$rc $(installed both)"
+rm -f "$CAT/needsboth.json"; ENTRY=; listing; eng catalog --refresh
 
 # a beta tester stays on that mod's betas
 rpkg dev/beta beta 2.0.0-beta.1 ''
@@ -913,6 +930,18 @@ check "an apply that fails with a staged update and a held app" 1 $rc
 has "... rolled back" "rolled back: every file is as it was before this apply" "$out"
 check "... the held app started again with the old mod code in place" 1.0.0 "$(cat $T/saw 2>/dev/null)"
 check "... the update staged again" "1.0.0 1.1.0" "$(installed stg) $(python3 -c "import json; print(json.load(open('$D/pending/stg/mod.json'))['version'])")"
+# ... and a power cut while it puts the staged update back: the journal is still there (their only
+# record by then), so the next start's recover finishes it (review #423)
+rm -f $T/saw
+export HMGAPI_PM=$T/pm HMGAPI_PROPS="sys.boot_completed=1" HMGAPI_TEST_FAIL="swap:/system/app/Held.apk halt-stage-back:stg"
+eng apply
+unset HMGAPI_TEST_FAIL
+check "a power cut before the staged update is back: the journal kept" yes "$([ -f $D/state/journal.json ] && echo yes || echo no)"
+check "... the staged code still in mods/" 1.1.0 "$(installed stg)"
+eng recover
+check "... recover puts it back" "0 1.0.0 1.1.0" "$rc $(installed stg) $(python3 -c "import json; print(json.load(open('$D/pending/stg/mod.json'))['version'])")"
+check "... and lets the journal go" no "$([ -f $D/state/journal.json ] && echo yes || echo no)"
+check "... the held app started, on the old code" 1.0.0 "$(cat $T/saw 2>/dev/null)"
 # ... and when the staged update can't be put back: its record stays, the held app stays off, and
 # recover tries again until it can (review #423)
 rm -f $T/saw
