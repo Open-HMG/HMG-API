@@ -9,6 +9,10 @@ whose names differ.
 A map keeps a "sig" on each method found by a smali pattern only; the on-car mapper takes another
 car's name for such a point only when this car's method of that name has the same code.
 
+A map keeps an "access" on each field found by a smali pattern only (code(): the fields each
+method's field instructions name, in order): the on-car mapper finds such a field by the code
+that uses it.
+
 usage: dexsig.py <file> [<class> [<method>]]    prints class method(params) sig
 """
 import struct, sys, zipfile
@@ -25,6 +29,8 @@ for lo, hi, n in ((0x00, 0x01, 1), (0x02, 0x02, 2), (0x03, 0x03, 3), (0x04, 0x04
     for op in range(lo, hi + 1):
         SIZE[op] = n
 QUICK = set(range(0xee, 0xf0)) | set(range(0xf2, 0xfc))
+# iget..sput-short, the volatile forms (odex): their second unit is a field index, kept by quickening
+FIELD_OPS = set(range(0x52, 0x6e)) | set(range(0xe3, 0xec)) | {0xfc, 0xfd, 0xfe}
 PRIM = {'V': 'void', 'Z': 'boolean', 'B': 'byte', 'S': 'short', 'C': 'char', 'I': 'int', 'J': 'long', 'F': 'float', 'D': 'double'}
 M64 = (1 << 64) - 1
 
@@ -35,8 +41,9 @@ def jtype(d):
     return (PRIM.get(t) or t[1:-1].replace('/', '.')) + '[]' * dims
 
 
-def walk(b, item):
-    """the signature of the code item at b[item:]"""
+def walk(b, item, fields=None):
+    """the signature of the code item at b[item:]; fields: a list to fill with the field index of
+    each field instruction, in order (Dex.walk's the same)"""
     u2 = lambda o: struct.unpack_from('<H', b, o)[0]
     n, start, sig, i = struct.unpack_from('<I', b, item + 12)[0], item + 16, 0xcbf29ce484222325, 0
     while i < n:
@@ -54,6 +61,8 @@ def walk(b, item):
                 i += 1
             continue
         sig = ((sig ^ op) * 0x100000001b3) & M64
+        if fields is not None and op in FIELD_OPS:
+            fields.append(u2(at + 2))
         if op in QUICK:
             v = u2(at + 2)
             sig = ((sig ^ (v & 0xff)) * 0x100000001b3) & M64
@@ -87,6 +96,12 @@ def load(path):
 
 def sigs(path):
     """{(class, method, (param types...)): 16-hex signature} for every method with code"""
+    return {k: v[0] for k, v in code(path).items()}
+
+
+def code(path):
+    """{(class, method, (param types...)): (16-hex signature, [(field class, field name), ...])}:
+    the fields its field instructions name, in order (quickened ones name none)"""
     b = load(path)
     if not b:
         return {}
@@ -119,6 +134,10 @@ def sigs(path):
             tcache[i] = jtype(string(u4(base + h(0x44) + i * 4)))
         return tcache[i]
 
+    def field(i):
+        fo = base + h(0x54) + i * 8   # field_ids
+        return typ(u2(fo)), string(u4(fo + 4))
+
     out = {}
     for c in range(h(0x60)):
         d = base + h(0x64) + c * 32
@@ -140,14 +159,16 @@ def sigs(path):
             di, p = uleb(p)
             idx += di
             _, p = uleb(p)
-            code, p = uleb(p)
-            if not code:
+            item, p = uleb(p)
+            if not item:
                 continue
             mo = base + h(0x5c) + idx * 8
             proto = base + h(0x4c) + u2(mo + 2) * 12
             pl = u4(proto + 8)
             params = tuple(typ(u2(base + pl + 4 + j * 2)) for j in range(u4(base + pl))) if pl else ()
-            out[(cls, string(u4(mo + 4)), params)] = walk(b, base + code)
+            fl = []
+            sig = walk(b, base + item, fl)
+            out[(cls, string(u4(mo + 4)), params)] = (sig, [field(i) for i in fl])
     return out
 
 
