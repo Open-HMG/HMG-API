@@ -296,7 +296,10 @@ public final class MapProbe {
         if (e.containsKey("field")) {
             for (Dex.Member m : c.fields) {
                 if (!m.name.equals(e.get("field")) || !m.type.equals(e.get("type")) || !sameStatic(e, m) || !fieldOk(m, f)) continue;
-                if (smali) {   // the code that uses it must still point here: names alone don't prove it
+                // the code that uses it must still point here, when the name set's builds have code
+                // that names it (an instance field only quickened code reads has none: the name set's
+                // names are this car's, which is all there is to go by)
+                if (smali && !accesses(id, e).isEmpty()) {
                     String byCode;
                     try {
                         byCode = fieldByAccess(c, f, accesses(id, e));
@@ -304,7 +307,9 @@ public final class MapProbe {
                         return null;   // probe it
                     }
                     if (!m.name.equals(byCode)) return null;
-                    out.put("access", access(c, m.name));
+                    List<String> acc = access(c, m.name);
+                    if (acc.isEmpty()) out.remove("access");
+                    else out.put("access", acc);
                 }
                 return out;
             }
@@ -468,7 +473,10 @@ public final class MapProbe {
             e.put("field", hits.get(0).name);
             e.put("type", hits.get(0).type);
             e.put("static", hits.get(0).isStatic);
-            if (smali) e.put("access", access(c, hits.get(0).name));
+            if (smali) {
+                List<String> acc = access(c, hits.get(0).name);
+                if (!acc.isEmpty()) e.put("access", acc);   // none: only quickened code reads it (map-car.py leaves it out too)
+            }
             return e;
         }
         if ("ctor".equals(kind)) {

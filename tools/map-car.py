@@ -399,7 +399,9 @@ class Mapper:
                 if pt['kind'] == 'method' and ('pattern' in pt['find'] or 'code' in pt['find']):
                     r['sig'] = self.sig(cat, self.found[pt['of']], r)
                 if pt['kind'] == 'field' and ('pattern' in pt['find'] or 'code' in pt['find']):
-                    r['access'] = self.access(cat, self.found[pt['of']], r['field'])
+                    acc = self.access(cat, self.found[pt['of']], r['field'])
+                    if acc:   # none: only quickened code reads it (an instance field), nothing to find it by
+                        r['access'] = acc
                 pending.remove(pt)
                 progress = True
             if not progress:
