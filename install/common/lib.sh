@@ -75,7 +75,9 @@ install_lock() {
             done
             log "$LOCK_STUCK"; exit 1
         fi
-        mkdir "$INSTALL_LOCK/take/$$" 2>/dev/null || { rmdir "$INSTALL_LOCK/take" 2>/dev/null; log "$LOCK_BUSY"; exit 1; }
+        # no marker: its take/ went with the lock (a holder's trap). The take/ there now may be
+        # another run's, before its marker: left alone (AwsomeFox on #478)
+        mkdir "$INSTALL_LOCK/take/$$" 2>/dev/null || { log "$LOCK_BUSY"; exit 1; }
         q=$(cat "$INSTALL_LOCK/pid" 2>/dev/null)
         if [ "$q" != "$p" ] || lock_live "$q"; then
             lock_untake; log "$LOCK_BUSY"; exit 1

@@ -226,10 +226,10 @@ check "... saying a restart clears it" "yes" "$(grep -q 'restart the head unit' 
 check "... left as it is" "999999 yes" "$(cat "$L/pid") $([ -d "$L/take/999998" ] && echo yes)"
 # a run that stops removes only its own take/: another run's marker in it keeps it there
 rm -rf "$L"; mkdir -p "$L/take/999998"
-env ROOT="$T" $SH -c ". $PWD/lib.sh; lock_untake"
-check "lock_untake: another run's take/ (its marker) stays" "yes" "$([ -d "$L/take/999998" ] && echo yes)"
-mkdir "$L/take/self"; env ROOT="$T" $SH -c ". $PWD/lib.sh; mv \"\$INSTALL_LOCK/take/self\" \"\$INSTALL_LOCK/take/\$\$\"; rmdir \"\$INSTALL_LOCK/take/999998\"; lock_untake"
-check "lock_untake: its own (only its marker in it): removed" "no" "$([ -d "$L/take" ] && echo yes || echo no)"
+env ROOT="$T" $SH -c ". $PWD/lib.sh; lock_untake" && r=0 || r=$?
+check "lock_untake: another run's take/ (its marker) stays" "1 yes" "$r $([ -d "$L/take/999998" ] && echo yes)"
+mkdir "$L/take/self"; env ROOT="$T" $SH -c ". $PWD/lib.sh; mv \"\$INSTALL_LOCK/take/self\" \"\$INSTALL_LOCK/take/\$\$\"; rmdir \"\$INSTALL_LOCK/take/999998\"; lock_untake" && r=0 || r=$?
+check "lock_untake: its own (only its marker in it): removed" "0 no" "$r $([ -d "$L/take" ] && echo yes || echo no)"
 # the lock given back while this run reads it (no pid, then no folder): one more try gets it
 rm -rf "$L"; mkdir -p "$L"; (sleep 0.3; rm -rf "$L") &
 IL "echo got in" > "$T/lock.out" && r=0 || r=$?
