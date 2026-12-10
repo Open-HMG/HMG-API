@@ -673,6 +673,8 @@ static const char *const ENGINE_OPS[] = {
     "problem stop",
     "boot-guard [reset]",
     "sites",
+    "audio-effects [on | off]",
+    "-report-options",
     "-usb-scan",
     "-update-hmgapi",
     "-apps",

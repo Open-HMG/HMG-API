@@ -1645,6 +1645,547 @@
       ],
       "ret": "int",
       "static": false
+    },
+    "framework.ActivityManagerService": {
+      "class": "com.android.server.am.ActivityManagerService"
+    },
+    "framework.ActivityManagerService.appDied": {
+      "method": "appDiedLocked",
+      "params": [
+        "com.android.server.am.ProcessRecord",
+        "int",
+        "android.app.IApplicationThread"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.ActivityManagerService.broadcastIntent": {
+      "method": "broadcastIntent",
+      "params": [
+        "android.app.IApplicationThread",
+        "android.content.Intent",
+        "java.lang.String",
+        "android.content.IIntentReceiver",
+        "int",
+        "java.lang.String",
+        "android.os.Bundle",
+        "java.lang.String",
+        "int",
+        "boolean",
+        "boolean",
+        "int"
+      ],
+      "ret": "int",
+      "static": false
+    },
+    "framework.ActivityManagerService.forceStopPackage": {
+      "method": "forceStopPackage",
+      "params": [
+        "java.lang.String",
+        "int"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.ActivityManagerService.startActivity": {
+      "method": "startActivity",
+      "params": [
+        "android.app.IApplicationThread",
+        "java.lang.String",
+        "android.content.Intent",
+        "java.lang.String",
+        "android.os.IBinder",
+        "java.lang.String",
+        "int",
+        "int",
+        "java.lang.String",
+        "android.os.ParcelFileDescriptor",
+        "android.os.Bundle"
+      ],
+      "ret": "int",
+      "static": false
+    },
+    "framework.ActivityManagerService.startProcess": {
+      "method": "startProcessLocked",
+      "params": [
+        "com.android.server.am.ProcessRecord",
+        "java.lang.String",
+        "java.lang.String"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.ActivityManagerService.updateUsageStats": {
+      "method": "updateUsageStats",
+      "params": [
+        "com.android.server.am.ActivityRecord",
+        "boolean"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.ActivityRecord": {
+      "class": "com.android.server.am.ActivityRecord"
+    },
+    "framework.ActivityRecord.packageName": {
+      "field": "packageName",
+      "type": "java.lang.String",
+      "static": false
+    },
+    "framework.ActivityRecord.realActivity": {
+      "field": "realActivity",
+      "type": "android.content.ComponentName",
+      "static": false
+    },
+    "framework.ActivityStack": {
+      "class": "com.android.server.am.ActivityStack"
+    },
+    "framework.ActivityStack.resumeTopActivity": {
+      "method": "resumeTopActivityLocked",
+      "params": [
+        "com.android.server.am.ActivityRecord",
+        "android.os.Bundle"
+      ],
+      "ret": "boolean",
+      "static": false
+    },
+    "framework.CarServices.audioSetup": {
+      "field": "AUDIOSETUP_SERVICE",
+      "type": "java.lang.String",
+      "static": true
+    },
+    "framework.CarServices.vehicleOption": {
+      "field": "VEHICLEOPTION_SERVICE",
+      "type": "java.lang.String",
+      "static": true
+    },
+    "framework.ClusterService.updateCallStatus": {
+      "method": "updateCallStatus",
+      "params": [
+        "int",
+        "java.lang.String",
+        "java.lang.String",
+        "int"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.ContextImpl.startActivity": {
+      "method": "startActivity",
+      "params": [
+        "android.content.Intent",
+        "android.os.Bundle"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.MicomAudioService": {
+      "class": "com.hkmc.media.IMicomAudioService"
+    },
+    "framework.MicomAudioService.currentStream": {
+      "method": "getCurStreamType",
+      "params": [],
+      "ret": "int",
+      "static": false
+    },
+    "framework.MicomAudioService.knobStream": {
+      "method": "getVolumeControlEnabledStream",
+      "params": [],
+      "ret": "int",
+      "static": false
+    },
+    "framework.MicomAudioService.userMuted": {
+      "method": "getUserMuteState",
+      "params": [],
+      "ret": "boolean",
+      "static": false
+    },
+    "framework.MicomAudioService.volume": {
+      "method": "getVolume",
+      "params": [
+        "int",
+        "int"
+      ],
+      "ret": "int",
+      "static": false
+    },
+    "framework.MicomAudioServiceStub": {
+      "class": "com.hkmc.media.IMicomAudioService$Stub"
+    },
+    "framework.MicomAudioServiceStub.asInterface": {
+      "method": "asInterface",
+      "params": [
+        "android.os.IBinder"
+      ],
+      "ret": "com.hkmc.media.IMicomAudioService",
+      "static": true
+    },
+    "framework.MicomClusterService": {
+      "class": "com.hkmc.micom.ClusterService"
+    },
+    "framework.MicomClusterService.updateClusterInfo": {
+      "method": "updateClusterInfo",
+      "params": [
+        "int",
+        "int",
+        "int",
+        "java.lang.String",
+        "boolean"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.MicomClusterService.updateClusterInfoWithArtistForMusicStreaming": {
+      "method": "updateClusterInfoWithArtistForMusicStreaming",
+      "params": [
+        "int",
+        "int",
+        "int",
+        "java.lang.String",
+        "java.lang.String",
+        "java.lang.String",
+        "boolean"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.MicomClusterService.updateClusterRadioInfo": {
+      "method": "updateClusterRadioInfo",
+      "params": [
+        "int",
+        "int",
+        "java.lang.String",
+        "boolean"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.MicomClusterService.updateClusterWithArtistInfo": {
+      "method": "updateClusterWithArtistInfo",
+      "params": [
+        "int",
+        "int",
+        "int",
+        "java.lang.String",
+        "java.lang.String",
+        "boolean"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.MicomClusterService.updateClusterWithFolderInfo": {
+      "method": "updateClusterWithFolderInfo",
+      "params": [
+        "int",
+        "int",
+        "int",
+        "java.lang.String",
+        "java.lang.String",
+        "boolean"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.MicomStreamType": {
+      "class": "com.hkmc.media.MicomAudioManagerConstant$StreamType"
+    },
+    "framework.MicomStreamType.avOff": {
+      "field": "AVOFF",
+      "type": "int",
+      "static": true
+    },
+    "framework.MicomVolumePanel": {
+      "class": "com.hkmc.micom.MicomVolumePanel"
+    },
+    "framework.MicomVolumePanel.onShowVolumeChanged": {
+      "method": "onShowVolumeChanged",
+      "params": [
+        "int",
+        "int"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.MicomVolumePanel.onShowVolumeChangedNew": {
+      "method": "onShowVolumeChangedNew",
+      "params": [
+        "int",
+        "int",
+        "int",
+        "int",
+        "int",
+        "int",
+        "int"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.ModeManagerService.handleAvOff": {
+      "method": "handleAvOff",
+      "params": [
+        "int"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.ModeManagerService.showNotification": {
+      "method": "showNotification",
+      "params": [
+        "int"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.ModeType": {
+      "class": "com.hkmc.mode.ModeConstants$ModeType"
+    },
+    "framework.ModeType.toString": {
+      "method": "toString",
+      "params": [
+        "int"
+      ],
+      "ret": "java.lang.String",
+      "static": true
+    },
+    "framework.PackageManagerService": {
+      "class": "com.android.server.pm.PackageManagerService"
+    },
+    "framework.PackageManagerService.deletePackage": {
+      "method": "deletePackageLI",
+      "params": [
+        "java.lang.String",
+        "android.os.UserHandle",
+        "boolean",
+        "int[]",
+        "boolean[]",
+        "int",
+        "com.android.server.pm.PackageManagerService$PackageRemovedInfo",
+        "boolean"
+      ],
+      "ret": "boolean",
+      "static": false
+    },
+    "framework.PackageManagerService.installNewPackage": {
+      "method": "installNewPackageLI",
+      "params": [
+        "android.content.pm.PackageParser$Package",
+        "int",
+        "int",
+        "android.os.UserHandle",
+        "java.lang.String",
+        "com.android.server.pm.PackageManagerService$PackageInstalledInfo"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.PowerManagerService": {
+      "class": "com.android.server.power.PowerManagerService"
+    },
+    "framework.PowerManagerService.notifyScreenOff": {
+      "method": "notifyScreenOff",
+      "params": [],
+      "ret": "void",
+      "static": false
+    },
+    "framework.PowerManagerService.notifyScreenOn": {
+      "method": "notifyScreenOn",
+      "params": [],
+      "ret": "void",
+      "static": false
+    },
+    "framework.ProcessRecord": {
+      "class": "com.android.server.am.ProcessRecord"
+    },
+    "framework.ProcessRecord.pid": {
+      "field": "pid",
+      "type": "int",
+      "static": false
+    },
+    "framework.ProcessRecord.processName": {
+      "field": "processName",
+      "type": "java.lang.String",
+      "static": false
+    },
+    "framework.ShutdownThread": {
+      "class": "com.android.server.power.ShutdownThread"
+    },
+    "framework.ShutdownThread.reboot": {
+      "method": "reboot",
+      "params": [
+        "android.content.Context",
+        "java.lang.String",
+        "boolean"
+      ],
+      "ret": "void",
+      "static": true
+    },
+    "framework.ShutdownThread.shutdown": {
+      "method": "shutdown",
+      "params": [
+        "android.content.Context",
+        "boolean"
+      ],
+      "ret": "void",
+      "static": true
+    },
+    "framework.SystemService.vehicleTrimInfo": {
+      "method": "getVehicleTrimInfo",
+      "params": [],
+      "ret": "int",
+      "static": false
+    },
+    "framework.UsbHostManager": {
+      "class": "com.android.server.usb.UsbHostManager"
+    },
+    "framework.UsbHostManager.usbDeviceAdded": {
+      "method": "usbDeviceAdded",
+      "params": [
+        "java.lang.String",
+        "int",
+        "int",
+        "int",
+        "int",
+        "int",
+        "int[]",
+        "int[]",
+        "java.lang.String",
+        "java.lang.String",
+        "java.lang.String"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.UsbHostManager.usbDeviceRemoved": {
+      "method": "usbDeviceRemoved",
+      "params": [
+        "java.lang.String"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.UserProfileListener": {
+      "class": "com.hkmc.userprofile.UserProfileListener"
+    },
+    "framework.UserProfileListener.onUserSwitched": {
+      "method": "onUserSwitched",
+      "params": [
+        "int",
+        "boolean"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.UserProfileListener.onUserTypeChanged": {
+      "method": "onUserTypeChanged",
+      "params": [
+        "int"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.UserProfileManager": {
+      "class": "com.hkmc.userprofile.UserProfileManager"
+    },
+    "framework.UserProfileManager.getUserType": {
+      "method": "getUserType",
+      "params": [],
+      "ret": "int",
+      "static": false
+    },
+    "framework.UserProfileManager.isDriver1": {
+      "method": "isDriver1",
+      "params": [],
+      "ret": "boolean",
+      "static": false
+    },
+    "framework.UserProfileManager.isDriver2": {
+      "method": "isDriver2",
+      "params": [],
+      "ret": "boolean",
+      "static": false
+    },
+    "framework.UserProfileManager.isGuest": {
+      "method": "isGuest",
+      "params": [],
+      "ret": "boolean",
+      "static": false
+    },
+    "framework.UserProfileManager.new": {
+      "ctor": [
+        "android.content.Context"
+      ]
+    },
+    "framework.VehicleOptionManager": {
+      "class": "com.hkmc.vehicleoption.VehicleOptionManager"
+    },
+    "framework.VehicleOptionManager.doors": {
+      "field": "CPU_VAR_OPT2_DOOR",
+      "type": "int",
+      "static": true
+    },
+    "framework.VehicleOptionManager.rearCamera": {
+      "field": "CPU_VAR_OPT3_RRCAM",
+      "type": "int",
+      "static": true
+    },
+    "framework.VehicleOptionManager.rightHandDrive": {
+      "field": "CPU_VAR_OPT4_RHD",
+      "type": "int",
+      "static": true
+    },
+    "framework.VehicleOptionService": {
+      "class": "com.hkmc.vehicleoption.IVehicleOptionService"
+    },
+    "framework.VehicleOptionService.getVehicleOption": {
+      "method": "getVehicleOption",
+      "params": [
+        "int"
+      ],
+      "ret": "int",
+      "static": false
+    },
+    "framework.VehicleOptionServiceStub": {
+      "class": "com.hkmc.vehicleoption.IVehicleOptionService$Stub"
+    },
+    "framework.VehicleOptionServiceStub.asInterface": {
+      "method": "asInterface",
+      "params": [
+        "android.os.IBinder"
+      ],
+      "ret": "com.hkmc.vehicleoption.IVehicleOptionService",
+      "static": true
+    },
+    "framework.VideoView": {
+      "class": "android.widget.VideoView"
+    },
+    "framework.VideoView.setVideoUri": {
+      "method": "setVideoURI",
+      "params": [
+        "android.net.Uri"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.WindowManagerImpl": {
+      "class": "android.view.WindowManagerImpl"
+    },
+    "framework.WindowManagerImpl.addView": {
+      "method": "addView",
+      "params": [
+        "android.view.View",
+        "android.view.ViewGroup$LayoutParams"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "framework.WindowManagerService.notifyWindowVisibility": {
+      "method": "sendWindowVisibilityBroadcast",
+      "params": [
+        "android.content.ComponentName",
+        "boolean"
+      ],
+      "ret": "void",
+      "static": false
     }
   }
 }

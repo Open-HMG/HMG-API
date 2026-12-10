@@ -6,6 +6,6 @@
   `androidauto.SensorSource.shutdown`; `docs/hook-naming.md`). Old ids keep working everywhere,
   with a warning naming the new one, until a later release removes them, announced ahead. The on-car mapper reuses the
   names of a build with the same app (its name set), checked against the car's own classes
-  and code, and the Car Report carries the car's name sets. The Ioniq 5 US 260903 map is
+  and code (a reused class or field only while no other one fits as well), and the Car Report carries the car's name sets. The Ioniq 5 US 260903 map is
   marked checked on a car. Off-car only; the mapper and Car Report run on a car with the 2.0
   alpha build.

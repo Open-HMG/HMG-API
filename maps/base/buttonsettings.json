@@ -8,7 +8,8 @@
       "boolean[]"
     ],
     "ret": "void",
-    "static": false
+    "static": false,
+    "sig": "3a44d97a15ed5e2c"
   },
   "buttonsettings.Adapter.setListItems": {
     "method": "setListItems",
@@ -16,7 +17,8 @@
       "java.util.List"
     ],
     "ret": "void",
-    "static": false
+    "static": false,
+    "sig": "d7c9ebf06f7af4f2"
   },
   "buttonsettings.HeadScreen": {
     "class": "com.android.buttonsettings.CustomButtonSetting"
@@ -105,7 +107,8 @@
     "method": "isCheck",
     "params": [],
     "ret": "boolean",
-    "static": false
+    "static": false,
+    "sig": "fed9594b40ab3366"
   },
   "buttonsettings.Row.setCheck": {
     "method": "setCheck",
@@ -113,7 +116,8 @@
       "boolean"
     ],
     "ret": "void",
-    "static": false
+    "static": false,
+    "sig": "9efebe10e53335ea"
   },
   "buttonsettings.WheelScreen": {
     "class": "com.android.buttonsettings.CustomButtonSettingSWRC"
@@ -171,7 +175,8 @@
       "int"
     ],
     "ret": "void",
-    "static": false
+    "static": false,
+    "sig": "defc58006c98c44c"
   },
   "buttonsettings.WheelScreen.titleList": {
     "field": "mCustomKeyTitleList",

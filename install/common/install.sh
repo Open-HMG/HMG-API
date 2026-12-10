@@ -100,6 +100,7 @@ backup() {
 }
 
 capcheck
+install_lock
 log "HMG-API $VERSION install $(date)"
 # the progress screen (lib.sh, progress_begin): 6 steps
 if [ -f "$D/installed.txt" ]; then progress_begin update 6; else progress_begin install 6; fi
@@ -323,6 +324,12 @@ backup /system/etc/qb_runtime.sh
 if [ -f "$P/libhmgapi_fetch.so" ]; then
     mkdir -p "$D/lib" && cp "$P/libhmgapi_fetch.so" "$D/lib/libhmgapi_fetch.so.new" && chmod 644 "$D/lib/libhmgapi_fetch.so.new" \
         && mv "$D/lib/libhmgapi_fetch.so.new" "$D/lib/libhmgapi_fetch.so" || fail "keep the engine's HTTPS library in $D/lib, so nothing on /system was changed"
+fi
+# the audio effects test-load (a mod's effect library run once in a throwaway process before it
+# goes in Android's effects list, AudioEffects.tryLoad): in /data too
+if [ -f "$P/libhmgapi_fxprobe.so" ]; then
+    mkdir -p "$D/lib" && cp "$P/libhmgapi_fxprobe.so" "$D/lib/libhmgapi_fxprobe.so.new" && chmod 644 "$D/lib/libhmgapi_fxprobe.so.new" \
+        && mv "$D/lib/libhmgapi_fxprobe.so.new" "$D/lib/libhmgapi_fxprobe.so" || fail "keep the audio effects test-load library in $D/lib, so nothing on /system was changed"
 fi
 
 progress 3 "Putting HMG-API's files on /system"

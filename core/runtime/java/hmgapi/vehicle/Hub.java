@@ -319,6 +319,14 @@ public final class Hub {
         if (!Points.ready()) {
             System.out.println("vehicle: no good hook map for this car; every reading answers -");
         }
+        if (args.length > 0 && "read".equals(args[0])) {
+            // one read, no service (the Car Report's options when no mod keeps the service running):
+            // only readings that need no pushed state, the "option.*" ones
+            for (int i = 1; i < args.length; i++) {
+                if (args[i].startsWith("option.") && Vehicle.READINGS.containsKey(args[i])) System.out.println(args[i] + " " + value(args[i]));
+            }
+            System.exit(0);
+        }
         if (args.length > 0 && "restore-lines".equals(args[0])) {
             // the uninstaller (Android up): the guide lines' stock state back, if a mod changed them
             commands = new Commands(new CarServices());
@@ -533,6 +541,27 @@ public final class Hub {
             }
             return String.valueOf(st >= 3 && st <= 5 ? st - 2 : 0);   // 3-5: ventilation low-high
         }
+        if ("volume".equals(name) || "volume.stream".equals(name)) {
+            // as EQ Engine (alexkozler/Gen5W-EQ-Engine) found: getVolume(stream, 0) is the number the volume
+            // strip shows. The stream as the knob picks it: an active call/ring/Bluetooth stream first. Never
+            // asked while no source plays (AVOFF): the service answers -1 and logs an error each time.
+            Object a = audio();
+            int st = num(call(a, "framework.MicomAudioService.knobStream"));
+            if (st < 0) st = num(call(a, "framework.MicomAudioService.currentStream"));
+            Object off = Points.has("framework.MicomStreamType.avOff") ? Points.get(null, "framework.MicomStreamType.avOff", null) : null;
+            if (st < 0 || (off instanceof Integer && st == (Integer) off)) return null;
+            if ("volume.stream".equals(name)) return String.valueOf(st);
+            int v = num(call(a, "framework.MicomAudioService.volume", st, 0));
+            return v < 0 ? null : String.valueOf(v);
+        }
+        if ("volume.muted".equals(name)) {
+            Object m = call(audio(), "framework.MicomAudioService.userMuted");
+            return m instanceof Boolean ? bool((Boolean) m) : null;
+        }
+        if ("option.trim".equals(name)) return mapped(system(), "framework.SystemService.vehicleTrimInfo");
+        if ("option.doors".equals(name)) return vehicleOption("framework.VehicleOptionManager.doors");
+        if ("option.rear_camera".equals(name)) return vehicleOption("framework.VehicleOptionManager.rearCamera");
+        if ("option.right_hand_drive".equals(name)) return vehicleOption("framework.VehicleOptionManager.rightHandDrive");
         if ("wheel_heat".equals(name)) return callbacks.wheelHeat == Integer.MIN_VALUE ? null : String.valueOf(callbacks.wheelHeat);
         if ("defogger".equals(name)) return callbacks.defogger == Integer.MIN_VALUE ? null : String.valueOf(callbacks.defogger);
         if ("outside_temp".equals(name) || "outside_temp_f".equals(name)) {
@@ -664,6 +693,20 @@ public final class Hub {
 
     static Object pgs() throws Exception {
         return service("framework.CarServices.pgs", "framework.PgsServiceStub.asInterface", null);
+    }
+
+    /** a variant option by its id's name in the car's own framework (VehicleOptionManager), "-" past the list (-1) */
+    static String vehicleOption(String idPoint) throws Exception {
+        if (!Points.has(idPoint) || !Points.has("framework.VehicleOptionService.getVehicleOption")) return null;
+        Object id = Points.get(null, idPoint, null);
+        if (!(id instanceof Integer)) return null;
+        Object s = service("framework.CarServices.vehicleOption", "framework.VehicleOptionServiceStub.asInterface", null);
+        int v = num(call(s, "framework.VehicleOptionService.getVehicleOption", id));
+        return v < 0 ? null : String.valueOf(v);
+    }
+
+    static Object audio() throws Exception {
+        return service("framework.CarServices.audioSetup", "framework.MicomAudioServiceStub.asInterface", null);
     }
 
     static Object bcm() throws Exception {

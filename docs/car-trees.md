@@ -98,6 +98,11 @@ map, or two maps equally (apps that are the same on both cars), is listed as suc
 every other car's rows stay as they are, so maintainers with different cars each add
 theirs. Commit the change with the PR.
 
+`maps/cars.json` is each build's car folders (`/system/onebin/<car>`) and the catalogue apps
+each one's `pkg.cfg` leaves out: folder names and app ids only. `tools/carcounts.py` writes it
+from the trees here (builds with no tree keep their rows); `docs/hook-points.md` counts the car
+folders each point runs on from it, and `core/hookpoints/test.sh` checks it (`--check`).
+
 ## Mod tests
 
 A mod repo's test that needs stock files reads the car from the SDK's `test/lib.sh`:
