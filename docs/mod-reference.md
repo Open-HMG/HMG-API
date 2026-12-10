@@ -589,6 +589,21 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   Car Report.
 - The keeper: `hmgapi wifi` (`/data/hmgapi/state/wifi.sh`), its log
   `/data/hmgapi/logs/hmgapi/wifi.log`; routing table 95, rule priority 900, mark 0x2951.
+- **Providing home Wi-Fi from a mod:** `"wifi": {"provider": true}` (which comes with
+  `"client": true`; at most one enabled mod may ask). HMG-API's built-in keeper yields while the
+  mod is on (running at boot only if a mod — another mod or the provider itself — asks for
+  `"projection": true`), while the network keeper still sets up group 2951, mark `0x2951`, table
+  95 and the cellular block for every mod that asks for `"home": true` (and the provider itself).
+  Declare `"vehicle": {"read": ["gear.park", "power"]}` and switch the radio only while the car
+  is off or in P: HMG-API refuses `client on`, `route-up` and `status up|searching` (and ignores
+  `wifi.json` in `ap_keep` and `Wifi.projectionAp`) when `power` is `on` and `gear.park` isn't
+  `1`, or when `wifi.json` is more than 60 s old. From its root service, the provider calls
+  `sh /data/hmgapi/state/wifi.sh client on` and `client off` to switch the car's Wi-Fi client and
+  restore the saved hotspot (recording `/data/hmgapi/wifi/mode` so restarts and mod disables clean
+  up a leftover client), `route-up` once `wlan0` has a lease (`route-down` when leaving) so table
+  95, `HMGAPI_HOMEDNS`, `HMGAPI_HOMELO` and `/data/hmgapi/wifi/lease` match HMG-API's own, and
+  `status <up|searching|waiting|nonetworks|stock|off> [rssi] [freq]` (refreshed at least once a
+  minute while `up` or `searching`).
 
 ## Files and settings that several mods share
 

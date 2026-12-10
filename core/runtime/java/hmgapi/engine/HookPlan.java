@@ -162,6 +162,7 @@ public final class HookPlan {
         Set<String> done = new LinkedHashSet<String>();
         for (String id : new TreeSet<String>(mods.keySet())) visit(id, mods, done, new LinkedHashSet<String>());
         p.order.addAll(done);
+        String wifiProvider = null;
         for (String id : p.order) {
             Map<String, Object> mod = mods.get(id);
             Object hooks = mod.get("hooks");
@@ -171,12 +172,16 @@ public final class HookPlan {
                 why = "\"hooks\": \"points\" must be an object: {\"<point id>\": \"observe|change|replace\"}";
             }
             if (why == null && decl != null) why = p.pointProblem(id, (Map<String, Object>) decl, known, missing, observeOnly);
+            if (why == null && HomeWifi.asksProvider(mod) && wifiProvider != null) {
+                why = "conflict: " + id + " and " + wifiProvider + " both provide home Wi-Fi; turn one of them off";
+            }
             if (why == null) why = p.requiresProblem(id, mod, present);
             if (why == null) why = p.conflict(id, mods);
             if (why != null) {
                 p.refused.put(id, why);
                 continue;
             }
+            if (HomeWifi.asksProvider(mod)) wifiProvider = id;
             p.optionals(id, mod, present);
             if (decl == null) continue;
             for (Map.Entry<String, Object> e : ((Map<String, Object>) decl).entrySet()) {

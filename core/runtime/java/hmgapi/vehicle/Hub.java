@@ -606,6 +606,22 @@ public final class Hub {
         });
     }
 
+    /** True when the car's power is known to be on (ACC_ON) and gear is not in P. */
+    public static boolean powerOnOutOfPark() {
+        try {
+            if (!Points.ready() || !Points.has("framework.power_service.power_status")) return false;
+            String name = (String) Points.get(null, "framework.car_services.power", null);
+            IBinder b = (IBinder) Points.call(null, "framework.service_manager.get_service", null, name);
+            if (b == null) return false;
+            Object svc = Points.call(null, "framework.power_service_stub.as_interface", null, b);
+            if (svc == null) return false;
+            int p = num(call(svc, "framework.power_service.power_status"));
+            return p == Parking.ACC_ON && gearP() != 1;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     static final String SYSTEM_SERVICE = "com.hkmc.micom.system";
     /** the transaction and the interface name, from the framework once (0: not looked yet) */
     private static volatile int gearCode;

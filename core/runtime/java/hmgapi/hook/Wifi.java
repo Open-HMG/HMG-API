@@ -42,13 +42,17 @@ public final class Wifi {
         }
     }
 
-    /** Home Wi-Fi's state from its keeper, or null when it's missing or stale. */
+    /** Home Wi-Fi's state from its keeper, or null when missing, stale, or power is on out of P. */
     static String homeState() {
+        return homeState(HOME, System.currentTimeMillis(), hmgapi.vehicle.Hub.powerOnOutOfPark());
+    }
+
+    static String homeState(File home, long nowMs, boolean powerOnOutOfPark) {
         try {
-            if (!HOME.isFile() || System.currentTimeMillis() - HOME.lastModified() > HOME_FRESH_MS) return null;
-            byte[] b = new byte[(int) Math.min(HOME.length(), 512)];
+            if (powerOnOutOfPark || !home.isFile() || nowMs - home.lastModified() > HOME_FRESH_MS) return null;
+            byte[] b = new byte[(int) Math.min(home.length(), 512)];
             int n;
-            try (FileInputStream in = new FileInputStream(HOME)) {
+            try (FileInputStream in = new FileInputStream(home)) {
                 n = in.read(b);
             }
             String s = n > 0 ? new String(b, 0, n, "UTF-8") : "";

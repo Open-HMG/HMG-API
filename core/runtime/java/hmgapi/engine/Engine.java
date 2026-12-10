@@ -633,6 +633,16 @@ public final class Engine {
             m.set = best == null ? "" : String.valueOf(cars.get(best));
             all.add(m);
         }
+        String wifiProv = null;
+        for (Mod m : all) {
+            if (HomeWifi.asksProvider(m.json)) {
+                if (wifiProv != null) {
+                    problems.add("conflict: " + wifiProv + " and " + m.id + " both provide home Wi-Fi (\"wifi\": {\"provider\": true}); turn one of them off");
+                } else {
+                    wifiProv = m.id;
+                }
+            }
+        }
         String baseWhy = BaseState.why(this);
         if (baseWhy != null) out.add(baseWhy);
         Mod core = BaseState.coreMod(this);   // HMG-API's own: the base state (#528) and home Wi-Fi's client
@@ -666,18 +676,19 @@ public final class Engine {
     /** the stock hotspot feature: without it the unit never powers its Wi-Fi chip */
     static final String HOTSPOT = "com.hkmc.software.wifihotspot";
 
-    /** mod.json "wifi": {"client": true}, {"hotspot": true}, {"projection": true} and/or {"home": true} */
+    /** mod.json "wifi": {"client": true}, {"hotspot": true}, {"projection": true}, {"home": true} and/or {"provider": true} */
     @SuppressWarnings("unchecked")
     static boolean wifiAsk(Object wifi, String what) {
         if (wifi == null) return false;
-        String usage = "\"wifi\": {\"client\": true}, {\"hotspot\": true}, {\"projection\": true} and/or {\"home\": true}";
+        String usage = "\"wifi\": {\"client\": true}, {\"hotspot\": true}, {\"projection\": true}, {\"home\": true} and/or {\"provider\": true}";
         if (!(wifi instanceof Map)) throw new IllegalArgumentException(usage);
         for (Map.Entry<String, Object> e : ((Map<String, Object>) wifi).entrySet()) {
             String k = e.getKey();
-            if (!("client".equals(k) || "hotspot".equals(k) || "projection".equals(k) || "home".equals(k)) || !(e.getValue() instanceof Boolean)) throw new IllegalArgumentException(usage);
+            if (!("client".equals(k) || "hotspot".equals(k) || "projection".equals(k) || "home".equals(k) || "provider".equals(k)) || !(e.getValue() instanceof Boolean)) throw new IllegalArgumentException(usage);
         }
         Map<String, Object> w = (Map<String, Object>) wifi;
         if ("hotspot".equals(what) && Boolean.TRUE.equals(w.get("projection"))) return true;   // the projection AP needs the chip powered
+        if ("client".equals(what) && Boolean.TRUE.equals(w.get("provider"))) return true;      // a home Wi-Fi provider needs the Wi-Fi client feature
         return Boolean.TRUE.equals(w.get(what));
     }
 

@@ -428,7 +428,12 @@ final class ModRuntime {
         StringBuilder apps = new StringBuilder(), svcs = new StringBuilder(), usb = new StringBuilder(), veh = new StringBuilder(), cmd = new StringBuilder(), evs = new StringBuilder(),
                 prio = new StringBuilder();
         Map<String, String> owner = new LinkedHashMap<String, String>();
+        String wifiProv = HomeWifi.provider(json, on);
         for (String id : on) {
+            if (HomeWifi.asksProvider(json.get(id)) && !id.equals(wifiProv)) {
+                e.out.add("conflict: " + id + " and " + wifiProv + " both provide home Wi-Fi; " + wifiProv + " has it; turn one of them off");
+                continue;
+            }
             File dir = new File(e.data, "mods/" + id);
             Decl d = of(id, json.get(id), dir);
             for (String err : d.errors) e.out.add("left out: " + err);
@@ -452,8 +457,8 @@ final class ModRuntime {
         }
         // always: the gear check before a restart, an apply or an install reads gear.park through it (ParkGate,
         // hmgapid reboot, lib.sh gear_gate), on a unit with no mod reading the car too; and mods' readings,
-        // commands and car events, the owner's MICOM recorder, home Wi-Fi (parked and power), and the
-        // guide lines a mod changed going back to stock even after that mod is gone (Vehicle.LINES_STOCK)
+        // commands and car events, the owner's MICOM recorder, home Wi-Fi and its provider (parked, power and
+        // gear.park), and the guide lines a mod changed going back to stock even after that mod is gone (Vehicle.LINES_STOCK)
         svcs.append(VEHICLE_SERVICE).append('\n');
         svcs.append(LOG_SERVICE).append('\n');
         e.stateDir.mkdirs();

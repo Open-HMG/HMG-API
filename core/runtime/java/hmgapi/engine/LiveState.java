@@ -113,6 +113,8 @@ final class LiveState {
         state.put("mods", mods);
         state.put("input", input);   // button bindings, settled: hook.Input in system_server acts on them
         state.put("projection", ModRuntime.projection(e, json, on, notes));   // hook.Projection in GPM
+        String wifiProv = HomeWifi.provider(json, on);
+        if (wifiProv != null) state.put("home_wifi_provider", wifiProv);
         for (String n : notes) if (!e.out.contains(n)) e.out.add(n);
         File pub = new File(e.data, "public");
         pub.mkdirs();
