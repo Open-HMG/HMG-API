@@ -15,6 +15,7 @@ R=$T/root; S=$T/stick
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
+hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
 # the downloads, as NEMESIS's USB handler reads a stick (native/usb.c): NEMESIS.data at the root with
 # a type= and relative paths (no leading /, no .., no shell characters) to package zips,
 # whose own NEMESIS.data names them
@@ -96,14 +97,77 @@ check "stick install: exit 0" 0 $rc
 check "stick install: HMG-API is in" yes "$(installed)"
 has "install log on the stick" "installed. Restart the head unit" "$(cat $S/HMGAPI/install.log)"
 check "staging cleaned up" no "$([ -e $R/data/local/tmp/hmgapi-usb ] && echo yes || echo no)"
+pv() { while IFS="=" read -r k v; do [ "$k" = "$1" ] && { echo "$v"; return; }; done < $R/data/hmgapi/public/progress; }
+check "stick install: the progress file says done, from the stick, the unit restarts by itself" "done usb auto" "$(pv state) $(pv source) $(pv restart)"
+# the progress screen shown (Android up, the app there, in P: stand-ins): it says the result, no toast on top
+printf '#!/bin/sh\necho 1\n' > $T/bin/getprop; printf '#!/bin/sh\necho "Result: Parcel(00000000 00000001 \x27........\x27)"\n' > $T/bin/service
+printf '#!/bin/sh\necho "am $*" >> %s/am.log\n' "$T" > $T/bin/am; chmod 755 $T/bin/getprop $T/bin/service $T/bin/am; mkdir -p $R/data/data/hmgapi.app
+# a framework whose gear transaction is checked (lib.sh GEAR_BUILDS), so the stock reading is asked
+mkdir -p $R/system/framework; echo "a checked build's framework" > $R/system/framework/automotive.odex
+GEAR_BUILDS=$(md5sum < $R/system/framework/automotive.odex | cut -c1-32)
+HMGAPI_TEST_SHOW=1; export HMGAPI_TEST_SHOW GEAR_BUILDS; run $TS; unset HMGAPI_TEST_SHOW GEAR_BUILDS
+rm $R/system/framework/automotive.odex   # not part of the stock tree the later checks compare with
+check "stick update with the progress screen up: done, the screen started" "0 yes" "$rc $(grep -q ProgressActivity $T/am.log && echo yes)"
+hasnt "... and no success toast on top of it" "HMG-API installed, restarting" "$out"
+rm -f $T/bin/getprop $T/bin/service $T/bin/am $T/am.log; rmdir $R/data/data/hmgapi.app
 run $TS
 has "stick again: update over itself" "HMG-API's wrapper is in place" "$(cat $S/HMGAPI/install.log)"
+has "... and restarts" "(restart)" "$out"
+
+# another install or uninstall has the lock (an app or adb one, or another stick's): the stick
+# stops with no restart and leaves the staging folder alone (isaacwisdom on #478)
+if [ -d /proc/$$ ]; then
+    sh -c 'sleep 60; :' x-install.sh & HOLDER=$!
+    mkdir -p $R/dev/.hmgapi-install; echo $HOLDER > $R/dev/.hmgapi-install/pid
+    mkdir -p $R/data/local/tmp/hmgapi-usb; echo theirs > $R/data/local/tmp/hmgapi-usb/install.sh
+    LB4=$(tree)
+    run $TS
+    has "another install running: the stick says so" "another install or uninstall is running on this unit. Nothing was changed" "$out"
+    check "... exits 77, no restart, nothing changed" "77 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
+    check "... the running one's staging folder left alone" theirs "$(cat $R/data/local/tmp/hmgapi-usb/install.sh)"
+    : > $S/HMGAPI/UNINSTALL
+    run $TS
+    check "UNINSTALL while another runs: 77, no restart, still installed" "77 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $(installed)"
+    rm $S/HMGAPI/UNINSTALL
+    kill $HOLDER; wait $HOLDER 2>/dev/null || :
+    rm -rf $R/dev/.hmgapi-install $R/data/local/tmp/hmgapi-usb
+else
+    echo "skip  another install running (no /proc here)"
+fi
+# a lock with no pid (a run cut off right after taking it, or one slow to write it): the stick
+# counts it as held before staging (install_lock refuses it too), with no restart
+mkdir -p $R/dev/.hmgapi-install; LB4=$(tree)
+run $TS
+check "lock with no pid: refused (77), no restart, nothing changed" "77 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
+has "... the stick says so" "another install or uninstall is running on this unit" "$out"
+rmdir $R/dev/.hmgapi-install
+# the lock taken between the stick's look and install.sh's: install.sh's 77 stops it the same way
+cp $P/install.sh $T/install.real; printf 'echo "FAIL: another HMG-API install or uninstall is running"\nexit 77\n' > $P/install.sh; LB4=$(tree)
+run $TS
+check "install.sh refused by the lock (77): no restart, nothing changed" "77 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
+has "... the stick says so" "another install or uninstall is running on this unit" "$out"
+mv $T/install.real $P/install.sh
 
 : > $S/HMGAPI/UNINSTALL
 run $TS
 has "UNINSTALL on the stick: uninstalled" "HMG-API uninstalled, restarting" "$out"
 check "/system byte-identical to stock" "$BEFORE" "$(tree)"
 has "uninstall log on the stick" "HMG-API uninstalled" "$(cat $S/HMGAPI/install.log)"
+# out of P: the uninstall goes on (back to stock is never refused), the restart doesn't
+rm $S/HMGAPI/UNINSTALL
+run $TS
+check "stick install again: HMG-API is in" yes "$(installed)"
+printf '#!/bin/sh\n[ "$*" = "vehicle gear.park" ] && echo "gear.park 0"\n' > $T/gear0; chmod 755 $T/gear0
+# an install out of P: install.sh's gear_gate exits 75, which the stick says as "not in P", not as
+# the lock's 77 (AwsomeFox on #478)
+export HMGAPI_HMGAPID=$T/gear0; run $TS; unset HMGAPI_HMGAPID
+check "install, the car not in P: 75, the P toast, not the lock's" "75 yes no" "$rc $(case "$out" in *"isn't in P"*) echo yes ;; *) echo no ;; esac) $(case "$out" in *"another install or uninstall"*) echo yes ;; *) echo no ;; esac)"
+: > $S/HMGAPI/UNINSTALL
+export HMGAPI_HMGAPID=$T/gear0; run $TS; unset HMGAPI_HMGAPID
+check "UNINSTALL, the car not in P: uninstalled all the same" "0|no" "$rc|$(installed)"
+has "... saying it isn't restarting" "the head unit isn't restarting: with the car in P, restart it to finish" "$out"
+has "... and the log warns" "warning: the car doesn't read as in P; going on, since the uninstall goes back to stock" "$(cat $S/HMGAPI/install.log)"
+check "... /system byte-identical to stock" "$BEFORE" "$(tree)"
 rm -r $R/data/hmgapi
 run $TS
 has "UNINSTALL with nothing installed: says so" "HMG-API isn't installed. Nothing was changed" "$out"

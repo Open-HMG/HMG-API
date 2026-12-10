@@ -14,9 +14,18 @@ umask 077
 H=${ROOT:-}/system/bin/hmgapid
 ID=$(cat mod/id)
 if [ "$HMGAPI_NEMESIS_SYNC" = 1 ]; then echo "HMG-API's NEMESIS sync: list only, $ID stays as it is in HMG-API"; exit 0; fi
+# NEMESIS's wipe ("Wipe NEMESIS" in NEMESIS Manager, nemesis wipe): NEMESIS goes, HMG-API and its mods stay.
+# NEMESIS 1.17 runs a wipe's hooks with NEMESIS_JOB=wipe, from the wipe's own process. Its
+# command line, read here, has its arguments run together (the shell drops the NULs between
+# them): a wipe is "nemesis" (the program, bare or with its path, or the nemesis-d copy) followed
+# at once by "wipe". An uninstall of a package whose id has "wipe" in it ("nemesis uninstall
+# hmgapi.wipe") isn't: the id comes after "uninstall", and no id has a "/".
+{ caller=$(cat /proc/$PPID/cmdline); } 2>/dev/null   # cmdline is NUL-separated: bash warns that it drops them (dash and mksh say nothing)
+case "$NEMESIS_JOB|$caller" in
+    wipe\|*|*\|nemesiswipe*|*\|*/nemesiswipe*|*\|nemesis-dwipe*|*\|*/nemesis-dwipe*) echo "NEMESIS wipe: $ID stays installed in HMG-API, only its NEMESIS listing goes"; exit 0 ;;
+esac
 PKG=hmgapi.$ID
 STAGE=${ROOT:-}/data/local/tmp/nemesis/stage/$PKG
-caller=$(cat /proc/$PPID/cmdline 2>/dev/null)
 case $caller in
     *uninstall*) ;;
     *)
@@ -38,7 +47,7 @@ fi
 "$H" engine remove "$ID" --from-nemesis || { echo "HMG-API didn't remove $ID (see above): nothing changed, the package stays"; exit 1; }
 # Removed from HMG-API either way now, so the package goes even when the apply fails:
 # the HMG-API app shows the pending change and its problem.
-if ! "$H" engine apply; then
+if ! "$H" engine apply --gear-unknown-ok; then   # only in P (postinstall.sh says why)
     echo "WARNING: $ID is removed from HMG-API, but its files aren't back to stock yet (see above): open the HMG-API app and tap Apply changes"
     exit 0
 fi
