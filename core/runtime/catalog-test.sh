@@ -162,6 +162,24 @@ eng catalog-install offmod
 check "... install <id> of a mod that's off, at the catalogue's version: turned on" "1.2.0 no" "$(installed offmod) $([ -f $D/mods/offmod/.disabled ] && echo yes || echo no)"
 rm -rf "$D/mods/offmod" "$D/mods/offc"
 
+# ---- an update a mod needs, of a requirement that's off, in either order (review #423 P2: update upapp
+# uplib planned uplib's "turn it on" first, then its update replaced that step without turning it on)
+pkg uplib 1.0.0; pkg upapp 1.0.0; listing; eng catalog --refresh; eng catalog-install uplib upapp
+: > "$D/mods/uplib/.disabled"
+pkg uplib 2.0.0; ENTRY=', "requires": ["uplib >=1.0.0"]'; pkg upapp 1.1.0 ', "requires": ["uplib >=1.0.0"]'; listing
+eng catalog --refresh
+eng update upapp uplib
+check "update upapp uplib (uplib off, upapp's update needs it)" 0 $rc
+check "... both updated, uplib turned on" "1.1.0 2.0.0 no" "$(installed upapp) $(installed uplib) $([ -f $D/mods/uplib/.disabled ] && echo yes || echo no)"
+rm -rf "$D/mods/uplib" "$D/mods/upapp"
+pkg uplib 1.0.0; pkg upapp 1.0.0; listing; eng catalog --refresh; eng catalog-install uplib upapp
+: > "$D/mods/uplib/.disabled"
+pkg uplib 2.0.0; ENTRY=', "requires": ["uplib >=1.0.0"]'; pkg upapp 1.1.0 ', "requires": ["uplib >=1.0.0"]'; listing
+eng catalog --refresh
+eng update uplib upapp
+check "... the other order, update uplib upapp: the same" "0 1.1.0 2.0.0 no" "$rc $(installed upapp) $(installed uplib) $([ -f $D/mods/uplib/.disabled ] && echo yes || echo no)"
+rm -rf "$D/mods/uplib" "$D/mods/upapp"
+
 # ---- a requirement range with a part that can't be read is refused, not thrown on later
 ENTRY=', "requires": ["base >=1.0.0 ^x.y"]'; pkg oddrange 1.0.0 ''; listing
 eng catalog --refresh

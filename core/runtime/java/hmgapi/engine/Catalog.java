@@ -1277,11 +1277,14 @@ final class Catalog {
         void take(Map<String, Object> en, String who) {
             String id = String.valueOf(en.get("id"));
             Step prev = planned(id);
+            boolean on = false;
             if (prev != null) {
                 if (!"enable".equals(prev.action)) return;
                 // only turned on so far (another mod needs it as it is): the owner's request for the
-                // catalogue's version replaces that step, and the mod is still turned on
+                // catalogue's version replaces that step, and the mod is still turned on, whichever
+                // order the two were asked for in (update app lib as update lib app)
                 steps.remove(prev);
+                on = true;
             }
             if (!visiting.add(id)) {
                 problem("a requires loop: " + visiting + " -> " + id);
@@ -1292,8 +1295,11 @@ final class Catalog {
             for (Version.Dep d : requires(id, en)) need(d, id);
             visiting.remove(id);
             // an installed mod that's off stays off: only a mod that needs it (need()) or the owner's own
-            // install of it (want()) turns it on, never an update
-            add(new Step(id, i == null ? "install" : "update", String.valueOf(en.get("version")), i == null ? null : i.version, who, en));
+            // install of it (want()) turns it on, never an update; the "turn it on" step this one replaces
+            // was a mod needing it, so that holds
+            Step s = new Step(id, i == null ? "install" : "update", String.valueOf(en.get("version")), i == null ? null : i.version, who, en);
+            s.turnOn = on;
+            add(s);
             for (String old : replacing(en, inst)) {   // after it: its settings go to the new mod first
                 Step p = planned(old);
                 if (p != null && !"remove".equals(p.action)) {
