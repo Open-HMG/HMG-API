@@ -1,7 +1,8 @@
 # Hook points
 
 Every app class, method or field that HMG-API or a mod hooks has a **stable name**
-here (`launcher.menu_list.load`). Mods and HMG-API call it through `hmgapi.hook.Points`,
+(named by [docs/hook-naming.md](../../docs/hook-naming.md): `app.Class.member`; ids from
+before that still work, with a warning) here (`launcher.MenuList.load`). Mods and HMG-API call it through `hmgapi.hook.Points`,
 never by the app's own (obfuscated, per-build) name. Each build's map
 (`maps/<make>/<model>/<region>/<firmware>/`) says what every name is on the cars that
 run that build.
@@ -65,6 +66,8 @@ it declares (`uses-library`) whose classes have points, an odex or a jar holding
 plain classes.dex (`/system/framework/com.broadcom.bt.jar`). Library points are
 reached with the app's class loader.
 
-Adding a hook point means mapping it for **every** car in `maps/`: the tests fail
-otherwise. Then run `tools/mkhookdoc.py`: it remakes [docs/hook-points.md](../../docs/hook-points.md),
+Adding a hook point means mapping it for every **name set** of its app
+([maps/names](../../maps/names/README.md)): builds that share an app's name set share its
+names, so each name set is mapped once. Builds not yet in the name set form are mapped one by
+one as before. The tests fail if any build is left without it. Then run `tools/mkhookdoc.py`: it remakes [docs/hook-points.md](../../docs/hook-points.md),
 the list of every point and the cars that have it (the tests fail if it's out of date).

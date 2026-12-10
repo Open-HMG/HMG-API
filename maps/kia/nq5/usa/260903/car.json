@@ -1,0 +1,178 @@
+{
+  "make": "kia",
+  "model": "nq5",
+  "name": "Sportage (and Hybrid, Plug-in Hybrid), Carnival, Forte, Soul, Seltos 2024, Telluride 2023, Niro 2023",
+  "region": "usa",
+  "firmware": "260903",
+  "products": [
+    "BDPE.USA.",
+    "KA423.USA.",
+    "KA4.USA.",
+    "NQ5.USA.",
+    "NQ5HEV.USA.",
+    "NQ5PHEV.USA.",
+    "ONPE.USA.",
+    "SG2EV.USA.",
+    "SG2HEV.USA.",
+    "SG2PHEV.USA.",
+    "SK3EVPE.USA.",
+    "SK3PE.USA.",
+    "SP2PE.USA.",
+    "BDPE.CAN.",
+    "KA423.CAN.",
+    "KA4.CAN.",
+    "NQ5.CAN.",
+    "NQ5HEV.CAN.",
+    "NQ5PHEV.CAN.",
+    "ONPE.CAN.",
+    "SG2EV.CAN.",
+    "SG2HEV.CAN.",
+    "SG2PHEV.CAN.",
+    "SK3EVPE.CAN.",
+    "SK3PE.CAN.",
+    "SP2PE.CAN."
+  ],
+  "status": "mapped",
+  "verified": null,
+  "files": {
+    "/system/app/HKMC_GPM.odex": "90dc79fa6918535b33e0c0ba8896ed26",
+    "/system/app/HKMC_BtSettings.odex": "17d225db28622a271f5088bd2d4df5e2",
+    "/system/app/ButtonSettings.odex": "59e98e53b64a1263dffdf6737c315a2e",
+    "/system/app/HKMC_DiPO.odex": "164e9c0546eb34280b00c9c8e1d75892",
+    "/system/framework/com.tcc.iap2.odex": "022ad88a6c4a8c99cc7f9fa012949f9d",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
+    "/system/framework/framework.odex": "b15c0390ef78169c5e2d0858bedca6d5",
+    "/system/framework/core.odex": "65155c0b3ba3165413044b1c8c695778",
+    "/system/framework/framework2.odex": "3dc5b5cc0033fda36d8a506e361592b2",
+    "/system/framework/automotive.odex": "3f02e87bd4bb6cb264d479b2e883dd7d",
+    "/system/framework/com.hkmc.ext.hcan.odex": "238d5854db02771c38e6c1ad1798cddf",
+    "/system/framework/automotive-service.odex": "4a9379aa1ad4e7eae4f084769c0b7cb5",
+    "/system/app/HKMC_HomeSetting_WP.odex": "e8149fc67c2eff1a70f45a7f2b9b9cc5",
+    "/system/app/Iap2ServerApp.odex": "af81d21af8ef7a2db859c3255c21a5e1",
+    "/system/app/Launcher_WP3.odex": "83912e22bc9ae9358a5ec41414726cf2",
+    "/system/app/RightScreenHome.odex": "ee0a1db01c9ff2cd79d2258aab7cc0e1",
+    "/system/app/Settings_W.odex": "a4b5d6259b4a3828c853c11bcc899649",
+    "/system/app/ThemeSettings.odex": "3707c222e7a9e2237eaa0ca87208ae20"
+  },
+  "apps": [
+    "androidauto",
+    "bluetoothsettings",
+    "buttonsettings",
+    "carplay",
+    "framework",
+    "homesettings",
+    "iap2",
+    "launcher",
+    "rightscreen",
+    "systemsettings",
+    "themesettings"
+  ],
+  "app_files": {
+    "androidauto": {
+      "package": "com.google.android.projection.sink",
+      "files": [
+        "/system/app/HKMC_GPM.odex",
+        "/system/framework/com.broadcom.bt.jar"
+      ]
+    },
+    "bluetoothsettings": {
+      "package": "com.android.btsettings",
+      "files": [
+        "/system/app/HKMC_BtSettings.odex"
+      ]
+    },
+    "buttonsettings": {
+      "package": "com.android.buttonsettings",
+      "files": [
+        "/system/app/ButtonSettings.odex"
+      ]
+    },
+    "carplay": {
+      "package": "com.daudio.app.dipo",
+      "files": [
+        "/system/app/HKMC_DiPO.odex",
+        "/system/framework/com.tcc.iap2.odex",
+        "/system/framework/com.broadcom.bt.jar"
+      ]
+    },
+    "framework": {
+      "package": null,
+      "files": [
+        "/system/framework/framework.odex",
+        "/system/framework/core.odex",
+        "/system/framework/framework2.odex",
+        "/system/framework/automotive.odex",
+        "/system/framework/com.hkmc.ext.hcan.odex",
+        "/system/framework/automotive-service.odex"
+      ]
+    },
+    "homesettings": {
+      "package": "com.hkmc.system.app.homesetting",
+      "files": [
+        "/system/app/HKMC_HomeSetting_WP.odex"
+      ]
+    },
+    "iap2": {
+      "package": "com.tcc.iap2server",
+      "files": [
+        "/system/app/Iap2ServerApp.odex"
+      ]
+    },
+    "launcher": {
+      "package": "com.android.launcher3",
+      "files": [
+        "/system/app/Launcher_WP3.odex"
+      ]
+    },
+    "rightscreen": {
+      "package": "com.mobis.splitscreen.right",
+      "files": [
+        "/system/app/RightScreenHome.odex"
+      ]
+    },
+    "systemsettings": {
+      "package": "com.android.settings",
+      "files": [
+        "/system/app/Settings_W.odex"
+      ]
+    },
+    "themesettings": {
+      "package": "com.android.themesettings",
+      "files": [
+        "/system/app/ThemeSettings.odex"
+      ]
+    }
+  },
+  "missing": {
+    "framework.NaviTbtTrapInfo": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.NaviTbtTrapInfo.barGraphLevel": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.NaviTbtTrapInfo.new": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.NavigationCluster.updateTbtTrapInfo": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.NavigationCluster.updateTbtTrapInfoNew": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.UsmManager.getHudArView": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it"
+  },
+  "namesets": {
+    "androidauto": "66bf7267bc70",
+    "bluetoothsettings": "ec4192b8a822",
+    "buttonsettings": "6f53db31a724",
+    "carplay": "d0d281dfb4d9",
+    "framework": "57ead0dd866e",
+    "homesettings": "d19361225c14",
+    "iap2": "c39ea47feaf0",
+    "launcher": "9e706243f71b",
+    "rightscreen": "11137fa154b3",
+    "systemsettings": "7b3ffc20ae4b",
+    "themesettings": "d36fba27984e"
+  },
+  "sig": {
+    "bluetoothsettings.ProjectionHelper.deviceConnectionsAvailable": "78dd9126b1e70d24",
+    "bluetoothsettings.ProjectionHelper.openDeviceConnections": "3992e4b2185762b2",
+    "bluetoothsettings.ProjectionHelper.openOtherPage": "188748786200352d",
+    "bluetoothsettings.ProjectionHelper.openWirelessPage": "4c117e3a11d56395",
+    "carplay.Iap2Manager.bluetoothAddress": "2edc49e8aa876db7",
+    "carplay.Iap2Manager.setNotifications": "094ff907b5dded7c",
+    "rightscreen.Home.buildViews": "1d313de826db318d",
+    "rightscreen.TestGate.on": "c65792efa099ac9e",
+    "themesettings.SplitItem.type": "4425414b67eb43ee"
+  }
+}

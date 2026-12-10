@@ -1,0 +1,153 @@
+{
+  "make": "genesis",
+  "model": "ikpe2",
+  "name": "G70 2023",
+  "region": "kor",
+  "firmware": "260902",
+  "products": [
+    "IKPE2.KOR."
+  ],
+  "status": "mapped",
+  "verified": null,
+  "files": {
+    "/system/app/HKMC_GPM.odex": "a67765802e627ec5d0ac441ee4ce8836",
+    "/system/app/HKMC_BtSettings.odex": "d60a4eb4ed81c047656829d394840710",
+    "/system/app/ButtonSettings.odex": "46b9683a699a996f508cfab6efaa2c29",
+    "/system/app/HKMC_DiPO.odex": "dced5092a771f37f7cf8700698ebd8a9",
+    "/system/framework/com.tcc.iap2.odex": "b65da7977f1b74ef506036b3c3c3c6a2",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
+    "/system/framework/framework.odex": "ecead13651d52ac1da10f1d9ba25e979",
+    "/system/framework/core.odex": "bf47f9655fb2e2e494dfc4e7cad47a5e",
+    "/system/framework/framework2.odex": "4a59c8fce6dba792535ecc41edf6e32a",
+    "/system/framework/automotive.odex": "63950f1f9cbe9f5647d2d4945aa4fc37",
+    "/system/framework/com.hkmc.ext.hcan.odex": "da4f15ff7b3f55cfb1ba9d44cc6bd84e",
+    "/system/framework/automotive-service.odex": "2c0890fc2ec1008ac51f0f5f444ea21b",
+    "/system/app/HKMC_HomeSetting_WP.odex": "315fc1cfa3b61ab226eb8d6e16e01cfc",
+    "/system/app/Iap2ServerApp.odex": "9b26a6f16bf4f9633493b5107c0e7e86",
+    "/system/app/Launcher_WP3.odex": "e93ea8a6a0695f8600371946c4f51226",
+    "/system/app/RightScreenHome.odex": "f2d1eaa7494e63b983896086657a6854",
+    "/system/app/Settings_W.odex": "001792f376d33cea8fe3fcf1192d1dd0",
+    "/system/app/ThemeSettings.odex": "29d39bb08d23feb303dae139766d4701"
+  },
+  "apps": [
+    "androidauto",
+    "bluetoothsettings",
+    "buttonsettings",
+    "carplay",
+    "framework",
+    "homesettings",
+    "iap2",
+    "launcher",
+    "rightscreen",
+    "systemsettings",
+    "themesettings"
+  ],
+  "app_files": {
+    "androidauto": {
+      "package": "com.google.android.projection.sink",
+      "files": [
+        "/system/app/HKMC_GPM.odex",
+        "/system/framework/com.broadcom.bt.jar"
+      ]
+    },
+    "bluetoothsettings": {
+      "package": "com.android.btsettings",
+      "files": [
+        "/system/app/HKMC_BtSettings.odex"
+      ]
+    },
+    "buttonsettings": {
+      "package": "com.android.buttonsettings",
+      "files": [
+        "/system/app/ButtonSettings.odex"
+      ]
+    },
+    "carplay": {
+      "package": "com.daudio.app.dipo",
+      "files": [
+        "/system/app/HKMC_DiPO.odex",
+        "/system/framework/com.tcc.iap2.odex",
+        "/system/framework/com.broadcom.bt.jar"
+      ]
+    },
+    "framework": {
+      "package": null,
+      "files": [
+        "/system/framework/framework.odex",
+        "/system/framework/core.odex",
+        "/system/framework/framework2.odex",
+        "/system/framework/automotive.odex",
+        "/system/framework/com.hkmc.ext.hcan.odex",
+        "/system/framework/automotive-service.odex"
+      ]
+    },
+    "homesettings": {
+      "package": "com.hkmc.system.app.homesetting",
+      "files": [
+        "/system/app/HKMC_HomeSetting_WP.odex"
+      ]
+    },
+    "iap2": {
+      "package": "com.tcc.iap2server",
+      "files": [
+        "/system/app/Iap2ServerApp.odex"
+      ]
+    },
+    "launcher": {
+      "package": "com.android.launcher3",
+      "files": [
+        "/system/app/Launcher_WP3.odex"
+      ]
+    },
+    "rightscreen": {
+      "package": "com.mobis.splitscreen.right",
+      "files": [
+        "/system/app/RightScreenHome.odex"
+      ]
+    },
+    "systemsettings": {
+      "package": "com.android.settings",
+      "files": [
+        "/system/app/Settings_W.odex"
+      ]
+    },
+    "themesettings": {
+      "package": "com.android.themesettings",
+      "files": [
+        "/system/app/ThemeSettings.odex"
+      ]
+    }
+  },
+  "missing": {
+    "framework.NaviTbtTrapInfo": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.NaviTbtTrapInfo.barGraphLevel": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.NaviTbtTrapInfo.new": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.NavigationCluster.updateTbtTrapInfo": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.NavigationCluster.updateTbtTrapInfoNew": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.UsmManager.getHudArView": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it"
+  },
+  "namesets": {
+    "androidauto": "cd5147c3befb",
+    "bluetoothsettings": "b202d28b1946",
+    "buttonsettings": "f95cd4dc4187",
+    "carplay": "a148c1f28985",
+    "framework": "795babea2afb",
+    "homesettings": "4063c0638883",
+    "iap2": "c39ea47feaf0",
+    "launcher": "aea603cb1c7b",
+    "rightscreen": "4d940ed2beaa",
+    "systemsettings": "d1a8cf38746e",
+    "themesettings": "67585931d827"
+  },
+  "sig": {
+    "bluetoothsettings.ProjectionHelper.deviceConnectionsAvailable": "78dd9126b1e70d24",
+    "bluetoothsettings.ProjectionHelper.openDeviceConnections": "3992e4b2185762b2",
+    "bluetoothsettings.ProjectionHelper.openOtherPage": "188748786200352d",
+    "bluetoothsettings.ProjectionHelper.openWirelessPage": "4c117e3a11d56395",
+    "carplay.Iap2Manager.bluetoothAddress": "2edc49e8aa876db7",
+    "carplay.Iap2Manager.setNotifications": "094ff907b5dded7c",
+    "rightscreen.Home.buildViews": "1d313de826db318d",
+    "rightscreen.TestGate.on": "c65792efa099ac9e",
+    "themesettings.SplitItem.type": "4425414b67eb43ee"
+  }
+}

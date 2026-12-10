@@ -21,40 +21,47 @@
   "status": "mapped",
   "verified": null,
   "files": {
-    "/system/app/ButtonSettings.odex": "f239d4bbb4f78d637bcf20b653254b16",
-    "/system/app/HKMC_BtSettings.odex": "10499006defefddd6cd375620dfbdce8",
-    "/system/app/HKMC_DiPO.odex": "49e892b7790c19548a2e1f7141987ca3",
     "/system/app/HKMC_GPM.odex": "c4f751a36be916e72cf93df0436d63c2",
+    "/system/app/HKMC_BtSettings.odex": "10499006defefddd6cd375620dfbdce8",
+    "/system/app/ButtonSettings.odex": "f239d4bbb4f78d637bcf20b653254b16",
+    "/system/app/HKMC_DiPO.odex": "49e892b7790c19548a2e1f7141987ca3",
+    "/system/framework/com.tcc.iap2.odex": "3a72f2b6e0cfc7b165aa928c6ceea6f1",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
+    "/system/framework/framework.odex": "c242edf3aa6cffc93f6d62fb7e2f86a1",
+    "/system/framework/core.odex": "b16fa6517d7f6fb98dd5a77d7640fd53",
+    "/system/framework/framework2.odex": "cca8a5ddb7cd3382706940195a72b5c0",
+    "/system/framework/automotive.odex": "c08ee753b357b2b88c27972ddef895e1",
+    "/system/framework/com.hkmc.ext.hcan.odex": "69552aa8183441b69f3e4b895418913f",
+    "/system/framework/automotive-service.odex": "452de4c254187e16a495e41b03ca6904",
     "/system/app/HKMC_HomeSetting_WP.odex": "8b4170bb891bf53478495bac5b3d326a",
     "/system/app/Iap2ServerApp.odex": "f3e22d94150de40f4ed603798358b0e3",
     "/system/app/Launcher_WP3.odex": "5f73466280ad954432c751e1307d8714",
     "/system/app/RightScreenHome.odex": "1b4724aea6042e805209bcdb3dbe87c9",
     "/system/app/Settings_W.odex": "40b6ef93bc1100f957becadd0bbfc54c",
-    "/system/app/ThemeSettings.odex": "79ff2e3a08192d5ccdd246ccf39ad67a",
-    "/system/framework/automotive-service.odex": "452de4c254187e16a495e41b03ca6904",
-    "/system/framework/automotive.odex": "c08ee753b357b2b88c27972ddef895e1",
-    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
-    "/system/framework/com.hkmc.ext.hcan.odex": "69552aa8183441b69f3e4b895418913f",
-    "/system/framework/com.tcc.iap2.odex": "3a72f2b6e0cfc7b165aa928c6ceea6f1",
-    "/system/framework/core.odex": "b16fa6517d7f6fb98dd5a77d7640fd53",
-    "/system/framework/framework.odex": "c242edf3aa6cffc93f6d62fb7e2f86a1",
-    "/system/framework/framework2.odex": "cca8a5ddb7cd3382706940195a72b5c0"
+    "/system/app/ThemeSettings.odex": "79ff2e3a08192d5ccdd246ccf39ad67a"
   },
   "apps": [
-    "btsettings",
+    "androidauto",
+    "bluetoothsettings",
     "buttonsettings",
-    "dipo",
+    "carplay",
     "framework",
-    "gpm",
-    "homesetting",
+    "homesettings",
     "iap2",
     "launcher",
-    "panel",
-    "settings",
+    "rightscreen",
+    "systemsettings",
     "themesettings"
   ],
   "app_files": {
-    "btsettings": {
+    "androidauto": {
+      "package": "com.google.android.projection.sink",
+      "files": [
+        "/system/app/HKMC_GPM.odex",
+        "/system/framework/com.broadcom.bt.jar"
+      ]
+    },
+    "bluetoothsettings": {
       "package": "com.android.btsettings",
       "files": [
         "/system/app/HKMC_BtSettings.odex"
@@ -66,7 +73,7 @@
         "/system/app/ButtonSettings.odex"
       ]
     },
-    "dipo": {
+    "carplay": {
       "package": "com.daudio.app.dipo",
       "files": [
         "/system/app/HKMC_DiPO.odex",
@@ -85,14 +92,7 @@
         "/system/framework/automotive-service.odex"
       ]
     },
-    "gpm": {
-      "package": "com.google.android.projection.sink",
-      "files": [
-        "/system/app/HKMC_GPM.odex",
-        "/system/framework/com.broadcom.bt.jar"
-      ]
-    },
-    "homesetting": {
+    "homesettings": {
       "package": "com.hkmc.system.app.homesetting",
       "files": [
         "/system/app/HKMC_HomeSetting_WP.odex"
@@ -110,13 +110,13 @@
         "/system/app/Launcher_WP3.odex"
       ]
     },
-    "panel": {
+    "rightscreen": {
       "package": "com.mobis.splitscreen.right",
       "files": [
         "/system/app/RightScreenHome.odex"
       ]
     },
-    "settings": {
+    "systemsettings": {
       "package": "com.android.settings",
       "files": [
         "/system/app/Settings_W.odex"
@@ -129,43 +129,36 @@
       ]
     }
   },
-  "names": {
-    "btsettings.projection_helper": {
-      "class": "com.android.settings2.bluetooth.iO"
-    }
-  },
   "missing": {
-    "framework.bcm_listener_stub.drive_mode": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.datc_service.is_unit_celsius": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.datc_service.vr_climate_status": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.battery_comp_power": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.climate_power": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.dc_minutes": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.energy_capacity": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.energy_map": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.other_ecu_power": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.target_soc_ac": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.target_soc_dc": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.micom_audio": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
-    "framework.micom_audio.mode": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
-    "framework.micom_audio.new": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
-    "framework.mode_iface": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
-    "framework.mode_iface.current_mode": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
-    "framework.mode_iface_stub": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
-    "framework.mode_iface_stub.as_interface": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
-    "framework.mode_manager": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
-    "framework.mode_manager.current_mode": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
-    "framework.mode_manager.new": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
-    "framework.navi_tbt_trap_info": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.navi_tbt_trap_info.bar_graph_level": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.navi_tbt_trap_info.new": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.navigation_cluster.update_tbt_trap_info": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.navigation_cluster.update_tbt_trap_info_new": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.pgs_service.driving_rear_view_on": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
-    "framework.pgs_service.front_view_on": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
-    "framework.pgs_service.reverse_status": "not checked against this build's stock files yet (verified on US Ioniq 5 260507 and 260903); tools/test-hooks.py confirms it",
-    "framework.usm_manager.hud_ar_view": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "gpm.sensor_source.report_diagnostics": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "gpm.sensor_source.shutdown": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it"
+    "framework.NaviTbtTrapInfo": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.NaviTbtTrapInfo.barGraphLevel": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.NaviTbtTrapInfo.new": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.NavigationCluster.updateTbtTrapInfo": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.NavigationCluster.updateTbtTrapInfoNew": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.UsmManager.getHudArView": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it"
+  },
+  "namesets": {
+    "androidauto": "049a821bef36",
+    "bluetoothsettings": "4ec1eeff5e69",
+    "buttonsettings": "b59e7997350c",
+    "carplay": "5ac4368b9d4d",
+    "framework": "c84f0031b15b",
+    "homesettings": "e4f6369d4182",
+    "iap2": "c39ea47feaf0",
+    "launcher": "2e2345f9eac8",
+    "rightscreen": "563540d64d57",
+    "systemsettings": "cec991262f7f",
+    "themesettings": "7564858b713b"
+  },
+  "sig": {
+    "bluetoothsettings.ProjectionHelper.deviceConnectionsAvailable": "78dd9126b1e70d24",
+    "bluetoothsettings.ProjectionHelper.openDeviceConnections": "3992e4b2185762b2",
+    "bluetoothsettings.ProjectionHelper.openOtherPage": "188748786200352d",
+    "bluetoothsettings.ProjectionHelper.openWirelessPage": "4c117e3a11d56395",
+    "carplay.Iap2Manager.bluetoothAddress": "2edc49e8aa876db7",
+    "carplay.Iap2Manager.setNotifications": "094ff907b5dded7c",
+    "rightscreen.Home.buildViews": "1d313de826db318d",
+    "rightscreen.TestGate.on": "c65792efa099ac9e",
+    "themesettings.SplitItem.type": "4425414b67eb43ee"
   }
 }
