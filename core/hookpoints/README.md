@@ -21,7 +21,8 @@ One file per app: `<app>.json`:
       "app": "launcher",
       "package": "com.android.launcher3",          (null for the framework)
       "files": ["/system/app/Launcher_WP3.odex"],  the stock files the names come from
-      "points": [ { "id", "kind", "of", "find", "about", "allow"?, "safety"? }, ... ]
+      "needs": ["<feature>", ...]?,                 every point of the app (see below)
+      "points": [ { "id", "kind", "of", "find", "about", "allow"?, "safety"?, "needs"? }, ... ]
     }
 
 `kind`: `class`, `method`, `ctor` or `field`. `of`: the class point a member belongs to.
@@ -55,6 +56,17 @@ the hook calls (`Points.method`, `Bridge.hookMethod`) directly.
 `call_audio`, `driving`, `power`, `telematics` (`tools/check-maps.py` checks it). HMG-API's
 safety rules and `docs/hook-points.md` read it. A new point that touches one of these gets
 the tag, and usually `"allow": "observe"` for a getter.
+
+`needs` (an app's, for all its points, or a point's): system features (the `<feature name>`
+entries in `/system/etc/permissions`) without which the app never reaches that code (say, a
+page the app shows only when `com.hkmc.hardware.ev` is on). One
+system build serves many cars, and each car's onebin `featurexml.cfg` turns features off, so
+a point can be mapped on a build and still never run on a given car. That's a switch, not
+proof the car lacks the hardware (the Korean units' Wi-Fi hotspot), so it never refuses a
+mod: HMG-API's install check (`HookCheck`) notes it, and a mod can turn the feature on with
+`feature_flags`. Add it only where the code shows the app checks the feature first.
+An app a car doesn't install at all (its `pkg.cfg`) needs no `needs`: the unit sees its files
+are missing, and a hook on it never runs there (`HookPlan.idle`), without stopping the mod.
 
 Types are Java names (`int`, `java.lang.String`, `android.content.Context`);
 `@<point id>` is another class point's class.

@@ -38,6 +38,10 @@ import java.util.TreeSet;
  *     outcome is the same;
  *   - it and a mod before it that loads both replace the same point.
  *
+ * A declared point whose app this car doesn't install (CarMap.NOT_INSTALLED: the car's
+ * onebin pkg.cfg leaves it out) can't run here, and isn't a reason not to load: the mod
+ * loads, and idle says which of its hooks never run here (ModContext.hook logs it).
+ *
  * A point's catalogue "allow" (CarMap.allow) is the highest mode a mod may hook it with.
  * A mod that declares more for that point doesn't hook it (capped says why: the plan and
  * the Car Report show it, ModContext.hook logs it); the mod and its other hooks load as usual.
@@ -56,6 +60,8 @@ public final class HookPlan {
     public final Map<String, Map<String, String>> points = new TreeMap<String, Map<String, String>>();
     /** mod -> (point -> why it doesn't hook it): it declared more than the point's "allow" */
     public final Map<String, Map<String, String>> capped = new TreeMap<String, Map<String, String>>();
+    /** mod -> (point -> why its hook never runs here): the point's app isn't installed on this car */
+    public final Map<String, Map<String, String>> idle = new TreeMap<String, Map<String, String>>();
     /** mod -> the optional mods it loads without here, and why ("<id> (adds …): <why>") */
     public final Map<String, List<String>> without = new LinkedHashMap<String, List<String>>();
 
@@ -141,6 +147,7 @@ public final class HookPlan {
                 p.refused.put(id, p.refused.get(other) + " (" + other + " is loaded in this app already: the next restart settles it)");
                 for (Map<String, String> on2 : p.points.values()) on2.remove(id);
                 p.capped.remove(id);
+                p.idle.remove(id);
                 break;
             }
         }
@@ -189,7 +196,10 @@ public final class HookPlan {
             if (decl != null && !(decl instanceof Map)) {
                 why = "\"hooks\": \"points\" must be an object: {\"<point id>\": \"observe|change|replace\"}";
             }
-            if (why == null && decl != null) why = p.pointProblem(id, (Map<String, Object>) decl, known, missing, observeOnly, allow);
+            if (why == null && decl != null) {
+                decl = p.live(id, (Map<String, Object>) decl, known, missing);
+                why = p.pointProblem(id, (Map<String, Object>) decl, known, missing, observeOnly, allow);
+            }
             if (why == null) why = p.requiresProblem(id, mod, present);
             if (why == null) why = p.conflict(id, mods);
             if (why != null) {
@@ -222,6 +232,7 @@ public final class HookPlan {
                         p.refused.put(id, "requires " + d.id + ", which isn't loaded (" + p.refused.get(d.id) + ")");
                         for (Map<String, String> on : p.points.values()) on.remove(id);
                         p.capped.remove(id);
+                        p.idle.remove(id);
                         more = true;
                         break;
                     }
@@ -229,6 +240,23 @@ public final class HookPlan {
             }
         }
         return p;
+    }
+
+    /** decl without the points whose app this car doesn't install (those go in idle) */
+    Map<String, Object> live(String id, Map<String, Object> decl, Set<String> known, Map<String, String> missing) {
+        if (known == null || missing == null) return decl;
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        for (Map.Entry<String, Object> e : decl.entrySet()) {
+            String why = known.contains(e.getKey()) || Protected.point(e.getKey()) != null ? null : missing.get(e.getKey());
+            if (!CarMap.notInstalled(why)) {
+                out.put(e.getKey(), e.getValue());
+                continue;
+            }
+            Map<String, String> i = idle.get(id);
+            if (i == null) idle.put(id, i = new TreeMap<String, String>());
+            i.put(e.getKey(), "hook point " + e.getKey() + " never runs here: its app is " + why + "; the mod's other hooks load");
+        }
+        return out;
     }
 
     /** observe < change < replace */
@@ -380,6 +408,10 @@ public final class HookPlan {
         List<String> out = new ArrayList<String>();
         for (Map.Entry<String, String> r : refused.entrySet()) out.add("hooks    " + r.getKey() + " won't load: " + r.getValue());
         for (Map.Entry<String, Map<String, String>> c : capped.entrySet()) {
+            for (String why : c.getValue().values()) out.add("hooks    " + c.getKey() + ": " + why);
+        }
+        for (Map.Entry<String, Map<String, String>> c : idle.entrySet()) {
+            if (refused.containsKey(c.getKey())) continue;
             for (String why : c.getValue().values()) out.add("hooks    " + c.getKey() + ": " + why);
         }
         for (Map.Entry<String, List<String>> w : without.entrySet()) {

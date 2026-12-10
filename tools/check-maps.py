@@ -5,7 +5,7 @@ usage: check-maps.py [--rebuild [--only CAR[,CAR]] [-j N]]
 
 - point ids are unique; a member point's "of" is a class point
 - "allow" (method and constructor points only) is observe or change; "safety" is a list
-  of known tags (SAFETY)
+  of known tags (SAFETY); "needs" (an app's or a point's) is a list of system feature names
 - every map (maps/<make>/<model>/<region>/<firmware>/) has every catalogue point,
   with an entry of the right kind, or lists it in car.json "missing" (with why), and
   a valid car.json
@@ -35,13 +35,22 @@ import cartrees
 import maplib
 # the catalogue's safety tags (core/hookpoints/README.md): what a point touches that the car relies on
 SAFETY = {'camera', 'call_audio', 'driving', 'power', 'telematics'}
+# a "needs" entry: a system feature name, as in /system/etc/permissions (com.hkmc.hardware.ev)
+FEATURE = re.compile(r'(com\.hkmc|com\.mobis|android\.hardware|android\.software|hmgapi)(\.[A-Za-z0-9_]+)+$')
 problems = []
 unconfirmed = {}
+
+
+def check_needs(where, n):
+    if not isinstance(n, list) or not n or len(set(n)) != len(n) or any(not isinstance(f, str) or not FEATURE.match(f) for f in n):
+        problems.append('%s: "needs" %r (a list of system feature names, each once, e.g. com.hkmc.hardware.ev)' % (where, n))
 points = {}
 appfiles = {}  # app -> the files its catalogue says the app is made of
 for f in sorted(glob.glob(os.path.join(REPO, 'core', 'hookpoints', '*.json'))):
     cat = json.load(open(f))
     appfiles[os.path.basename(f)[:-len('.json')]] = cat.get('files')
+    if 'needs' in cat:
+        check_needs(os.path.basename(f), cat['needs'])
     for p in cat['points']:
         if p['id'] in points:
             problems.append('point %s is in the catalogue twice' % p['id'])
@@ -57,6 +66,8 @@ for p in points.values():
             problems.append('%s: "allow" is for method and constructor points (a %s can\'t be hooked)' % (p['id'], p['kind']))
         elif p['allow'] not in ('observe', 'change'):
             problems.append('%s: "allow" %r (observe or change; leave it out to allow all three)' % (p['id'], p['allow']))
+    if 'needs' in p:
+        check_needs(p['id'], p['needs'])
     if 'safety' in p:
         s = p['safety']
         if not isinstance(s, list) or not s or any(t not in SAFETY for t in s) or len(set(s)) != len(s):
@@ -147,6 +158,13 @@ if '--rebuild' in sys.argv:
             cb, ab = maplib.load(os.path.join(REPO, 'maps', folder))
             ca = {k: v for k, v in ca.items() if k not in ('status', 'verified')}
             cb = {k: v for k, v in cb.items() if k not in ('status', 'verified')}
+            # a partial tree lacks some of the car's apps: where it says "no stock <file> in the tree"
+            # and the map says "newer than this map" (the car has the app; units map it themselves),
+            # the map knows more than the tree, and that's no difference
+            ma, mb = ca.get('missing') or {}, cb.get('missing') or {}
+            for p, why in list(ma.items()):
+                if why.startswith('no stock ') and why.endswith(' in the tree') and str(mb.get(p, '')).startswith('newer than'):
+                    ma[p] = mb[p]
             if ca != cb:
                 out.append('%s: car.json rebuilt differently from the stock tree' % folder)
             for app in sorted(set(aa) | set(ab)):

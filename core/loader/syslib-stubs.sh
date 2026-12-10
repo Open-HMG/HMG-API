@@ -19,4 +19,4 @@ mk() {   # mk <lib> <symbol>...
 }
 mk libc cacheflush calloc close dup fcntl getenv getpid getuid memcpy memset mmap mprotect open pthread_create pthread_detach pthread_mutex_lock pthread_mutex_unlock read strlen unsetenv write
 mk liblog __android_log_print
-mk libdl dlerror dlopen dlsym
+mk libdl dlopen dlsym dlerror

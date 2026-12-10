@@ -141,6 +141,21 @@
       "about": "an app starts a service (the Wireless mod: no wired Android Auto for USB drives)"
     },
     {
+      "id": "framework.ContextImpl.startActivity",
+      "kind": "method",
+      "of": "framework.ContextImpl",
+      "find": {
+        "name": "startActivity",
+        "params": [
+          "android.content.Intent",
+          "android.os.Bundle"
+        ],
+        "ret": "void"
+      },
+      "about": "every startActivity from a service or application context ends here (the one-argument form passes a null Bundle)",
+      "allow": "change"
+    },
+    {
       "id": "framework.IoBridge",
       "kind": "class",
       "find": {
@@ -1564,6 +1579,416 @@
       "about": "HKMC's key entry: the key policy's dispatch step hands it every key once Android is up and it passes the key to the car's key dispatcher; negative: the key is used up. A key put back with InputManager.injectInputEvent comes through here again"
     },
     {
+      "id": "framework.ActivityManagerService",
+      "kind": "class",
+      "find": {
+        "name": "com.android.server.am.ActivityManagerService"
+      },
+      "about": "the activity manager (system_server): activities, broadcasts, processes"
+    },
+    {
+      "id": "framework.ActivityManagerService.startActivity",
+      "kind": "method",
+      "of": "framework.ActivityManagerService",
+      "find": {
+        "name": "startActivity",
+        "params": [
+          "android.app.IApplicationThread",
+          "java.lang.String",
+          "android.content.Intent",
+          "java.lang.String",
+          "android.os.IBinder",
+          "java.lang.String",
+          "int",
+          "int",
+          "java.lang.String",
+          "android.os.ParcelFileDescriptor",
+          "android.os.Bundle"
+        ],
+        "ret": "int"
+      },
+      "about": "every app's startActivity (caller, calling package, intent, ...); the rear camera starts this way too",
+      "allow": "observe",
+      "safety": [
+        "camera"
+      ]
+    },
+    {
+      "id": "framework.ActivityManagerService.broadcastIntent",
+      "kind": "method",
+      "of": "framework.ActivityManagerService",
+      "find": {
+        "name": "broadcastIntent",
+        "params": [
+          "android.app.IApplicationThread",
+          "android.content.Intent",
+          "java.lang.String",
+          "android.content.IIntentReceiver",
+          "int",
+          "java.lang.String",
+          "android.os.Bundle",
+          "java.lang.String",
+          "int",
+          "boolean",
+          "boolean",
+          "int"
+        ],
+        "ret": "int"
+      },
+      "about": "every app's sendBroadcast (intent at index 1); the car's camera and mode broadcasts go through it",
+      "allow": "observe",
+      "safety": [
+        "camera"
+      ]
+    },
+    {
+      "id": "framework.ActivityManagerService.updateUsageStats",
+      "kind": "method",
+      "of": "framework.ActivityManagerService",
+      "find": {
+        "name": "updateUsageStats",
+        "params": [
+          "@framework.ActivityRecord",
+          "boolean"
+        ],
+        "ret": "void"
+      },
+      "about": "(activity, resumed): called each time an activity comes to the front or leaves it: the app on screen",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.ActivityManagerService.startProcess",
+      "kind": "method",
+      "of": "framework.ActivityManagerService",
+      "find": {
+        "name": "startProcessLocked",
+        "params": [
+          "@framework.ProcessRecord",
+          "java.lang.String",
+          "java.lang.String"
+        ],
+        "ret": "void"
+      },
+      "about": "(process, host type, host name): a new app process starts",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.ActivityManagerService.appDied",
+      "kind": "method",
+      "of": "framework.ActivityManagerService",
+      "find": {
+        "name": "appDiedLocked",
+        "params": [
+          "@framework.ProcessRecord",
+          "int",
+          "android.app.IApplicationThread"
+        ],
+        "ret": "void"
+      },
+      "about": "(process, pid, thread): an app process died",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.ActivityManagerService.forceStopPackage",
+      "kind": "method",
+      "of": "framework.ActivityManagerService",
+      "find": {
+        "name": "forceStopPackage",
+        "params": [
+          "java.lang.String",
+          "int"
+        ],
+        "ret": "void"
+      },
+      "about": "(package, user)",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.ActivityRecord",
+      "kind": "class",
+      "find": {
+        "name": "com.android.server.am.ActivityRecord"
+      },
+      "about": "one activity in the activity manager"
+    },
+    {
+      "id": "framework.ActivityRecord.packageName",
+      "kind": "field",
+      "of": "framework.ActivityRecord",
+      "find": {
+        "name": "packageName",
+        "type": "java.lang.String"
+      }
+    },
+    {
+      "id": "framework.ActivityRecord.realActivity",
+      "kind": "field",
+      "of": "framework.ActivityRecord",
+      "find": {
+        "name": "realActivity",
+        "type": "android.content.ComponentName"
+      }
+    },
+    {
+      "id": "framework.ProcessRecord",
+      "kind": "class",
+      "find": {
+        "name": "com.android.server.am.ProcessRecord"
+      },
+      "about": "one app process in the activity manager"
+    },
+    {
+      "id": "framework.ProcessRecord.processName",
+      "kind": "field",
+      "of": "framework.ProcessRecord",
+      "find": {
+        "name": "processName",
+        "type": "java.lang.String"
+      }
+    },
+    {
+      "id": "framework.ProcessRecord.pid",
+      "kind": "field",
+      "of": "framework.ProcessRecord",
+      "find": {
+        "name": "pid",
+        "type": "int"
+      }
+    },
+    {
+      "id": "framework.ActivityStack",
+      "kind": "class",
+      "find": {
+        "name": "com.android.server.am.ActivityStack"
+      }
+    },
+    {
+      "id": "framework.ActivityStack.resumeTopActivity",
+      "kind": "method",
+      "of": "framework.ActivityStack",
+      "find": {
+        "name": "resumeTopActivityLocked",
+        "params": [
+          "@framework.ActivityRecord",
+          "android.os.Bundle"
+        ],
+        "ret": "boolean"
+      },
+      "about": "(previous, options): brings the top activity of the stack to the front; HKMC special-cases its telematics apps here",
+      "allow": "observe",
+      "safety": [
+        "camera"
+      ]
+    },
+    {
+      "id": "framework.PackageManagerService",
+      "kind": "class",
+      "find": {
+        "name": "com.android.server.pm.PackageManagerService"
+      },
+      "about": "the package manager (system_server)"
+    },
+    {
+      "id": "framework.PackageManagerService.installNewPackage",
+      "kind": "method",
+      "of": "framework.PackageManagerService",
+      "find": {
+        "name": "installNewPackageLI",
+        "params": [
+          "android.content.pm.PackageParser$Package",
+          "int",
+          "int",
+          "android.os.UserHandle",
+          "java.lang.String",
+          "com.android.server.pm.PackageManagerService$PackageInstalledInfo"
+        ],
+        "ret": "void"
+      },
+      "about": "a new app is installed; while sys.boot_completed is 1 it refuses signers other than the platform's and Mobis'",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.PackageManagerService.deletePackage",
+      "kind": "method",
+      "of": "framework.PackageManagerService",
+      "find": {
+        "name": "deletePackageLI",
+        "params": [
+          "java.lang.String",
+          "android.os.UserHandle",
+          "boolean",
+          "int[]",
+          "boolean[]",
+          "int",
+          "com.android.server.pm.PackageManagerService$PackageRemovedInfo",
+          "boolean"
+        ],
+        "ret": "boolean"
+      },
+      "about": "an app is removed",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.UsbHostManager",
+      "kind": "class",
+      "find": {
+        "name": "com.android.server.usb.UsbHostManager"
+      },
+      "about": "USB host devices (system_server)"
+    },
+    {
+      "id": "framework.UsbHostManager.usbDeviceAdded",
+      "kind": "method",
+      "of": "framework.UsbHostManager",
+      "find": {
+        "name": "usbDeviceAdded",
+        "params": [
+          "java.lang.String",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int[]",
+          "int[]",
+          "java.lang.String",
+          "java.lang.String",
+          "java.lang.String"
+        ],
+        "ret": "void"
+      },
+      "about": "(device name, vendor id, product id, class, subclass, protocol, interface values, endpoint values, manufacturer, product, serial); builds without the serial argument have usbDeviceAddedWithoutSerial instead",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.UsbHostManager.usbDeviceAddedWithoutSerial",
+      "kind": "method",
+      "of": "framework.UsbHostManager",
+      "find": {
+        "name": "usbDeviceAdded",
+        "params": [
+          "java.lang.String",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int[]",
+          "int[]",
+          "java.lang.String",
+          "java.lang.String"
+        ],
+        "ret": "void"
+      },
+      "about": "the same on builds whose usbDeviceAdded takes no serial (most non-EV Hyundai and Kia builds)",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.UsbHostManager.usbDeviceRemoved",
+      "kind": "method",
+      "of": "framework.UsbHostManager",
+      "find": {
+        "name": "usbDeviceRemoved",
+        "params": [
+          "java.lang.String"
+        ],
+        "ret": "void"
+      },
+      "allow": "observe"
+    },
+    {
+      "id": "framework.ShutdownThread",
+      "kind": "class",
+      "find": {
+        "name": "com.android.server.power.ShutdownThread"
+      }
+    },
+    {
+      "id": "framework.ShutdownThread.shutdown",
+      "kind": "method",
+      "of": "framework.ShutdownThread",
+      "find": {
+        "name": "shutdown",
+        "params": [
+          "android.content.Context",
+          "boolean"
+        ],
+        "ret": "void",
+        "static": true
+      },
+      "about": "(context, confirm)",
+      "allow": "observe",
+      "safety": [
+        "power"
+      ]
+    },
+    {
+      "id": "framework.ShutdownThread.reboot",
+      "kind": "method",
+      "of": "framework.ShutdownThread",
+      "find": {
+        "name": "reboot",
+        "params": [
+          "android.content.Context",
+          "java.lang.String",
+          "boolean"
+        ],
+        "ret": "void",
+        "static": true
+      },
+      "about": "(context, reason, confirm)",
+      "allow": "observe",
+      "safety": [
+        "power"
+      ]
+    },
+    {
+      "id": "framework.PowerManagerService",
+      "kind": "class",
+      "find": {
+        "name": "com.android.server.power.PowerManagerService"
+      }
+    },
+    {
+      "id": "framework.PowerManagerService.notifyScreenOn",
+      "kind": "method",
+      "of": "framework.PowerManagerService",
+      "find": {
+        "name": "notifyScreenOn",
+        "params": [],
+        "ret": "void"
+      },
+      "about": "sends mobis.intent.action.SCREEN_ON",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.PowerManagerService.notifyScreenOff",
+      "kind": "method",
+      "of": "framework.PowerManagerService",
+      "find": {
+        "name": "notifyScreenOff",
+        "params": [],
+        "ret": "void"
+      },
+      "about": "sends mobis.intent.action.SCREEN_OFF",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.WindowManagerService.notifyWindowVisibility",
+      "kind": "method",
+      "of": "framework.WindowManagerService",
+      "find": {
+        "name": "sendWindowVisibilityBroadcast",
+        "params": [
+          "android.content.ComponentName",
+          "boolean"
+        ],
+        "ret": "void"
+      },
+      "about": "(activity, now visible): Mobis' window visibility notice (mobis.intent.action.NOTIFY_WINDOW_VISIBILITY)",
+      "allow": "observe"
+    },
+    {
       "id": "framework.ModeKeyDispatcher",
       "kind": "class",
       "find": {
@@ -1611,6 +2036,34 @@
         ],
         "ret": "int"
       }
+    },
+    {
+      "id": "framework.ModeManagerService.handleAvOff",
+      "kind": "method",
+      "of": "framework.ModeManagerService",
+      "find": {
+        "name": "handleAvOff",
+        "params": [
+          "int"
+        ],
+        "ret": "void"
+      },
+      "about": "turns AV off (power key, boot); one branch shows the system's AV off OSD (showNotification(1000), log \"show AV off OSD\") when the right screen won't show its own; two more show it while CarPlay or Android Auto navigation is up",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.ModeManagerService.showNotification",
+      "kind": "method",
+      "of": "framework.ModeManagerService",
+      "find": {
+        "name": "showNotification",
+        "params": [
+          "int"
+        ],
+        "ret": "void"
+      },
+      "about": "the car's mode OSDs by id (1000: AV off)",
+      "allow": "change"
     },
     {
       "id": "framework.CarServices.bcm",
@@ -2549,6 +3002,26 @@
       "about": "asks the cluster for the battery info; answered through onHandleBatteryInfoResp"
     },
     {
+      "id": "framework.ClusterService.updateCallStatus",
+      "kind": "method",
+      "of": "framework.ClusterService",
+      "find": {
+        "name": "updateCallStatus",
+        "params": [
+          "int",
+          "java.lang.String",
+          "java.lang.String",
+          "int"
+        ],
+        "ret": "void"
+      },
+      "about": "(status, number, name, mode): for HMG-API to call, so CarPlay and Android Auto calls show on the cluster like Bluetooth ones (only the phone app and the right screen send it today). Not hookable for mods' reading: caller details stay private",
+      "allow": "observe",
+      "safety": [
+        "call_audio"
+      ]
+    },
+    {
       "id": "framework.CarServices.power",
       "kind": "field",
       "of": "framework.CarServices",
@@ -2830,6 +3303,522 @@
         "name": "getCPConnectedBTAddress",
         "params": [],
         "ret": "java.lang.String"
+      }
+    },
+    {
+      "id": "framework.MicomVolumePanel",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.micom.MicomVolumePanel"
+      },
+      "about": "the system's volume strip (automotive-service.jar, in system_server)"
+    },
+    {
+      "id": "framework.MicomVolumePanel.onShowVolumeChanged",
+      "kind": "method",
+      "of": "framework.MicomVolumePanel",
+      "find": {
+        "name": "onShowVolumeChanged",
+        "params": [
+          "int",
+          "int"
+        ],
+        "ret": "void"
+      },
+      "about": "(stream type, flags): shows the strip"
+    },
+    {
+      "id": "framework.MicomVolumePanel.onShowVolumeChangedNew",
+      "kind": "method",
+      "of": "framework.MicomVolumePanel",
+      "find": {
+        "name": "onShowVolumeChangedNew",
+        "params": [
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int"
+        ],
+        "ret": "void"
+      },
+      "about": "the newer strip; onShowVolumeChanged calls it on builds that have it"
+    },
+    {
+      "id": "framework.VideoView",
+      "kind": "class",
+      "find": {
+        "name": "android.widget.VideoView"
+      }
+    },
+    {
+      "id": "framework.VideoView.setVideoUri",
+      "kind": "method",
+      "of": "framework.VideoView",
+      "find": {
+        "name": "setVideoURI",
+        "params": [
+          "android.net.Uri"
+        ],
+        "ret": "void"
+      },
+      "about": "the start-up and goodbye videos (com.mobis.welcome) play through it, as android.resource://com.mobis.welcome/<raw id>",
+      "allow": "change"
+    },
+    {
+      "id": "framework.UserProfileManager",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.userprofile.UserProfileManager"
+      },
+      "about": "the driver profiles (Driver 1, Driver 2, Guest); names and passwords are left out on purpose"
+    },
+    {
+      "id": "framework.UserProfileManager.new",
+      "kind": "ctor",
+      "of": "framework.UserProfileManager",
+      "find": {
+        "params": [
+          "android.content.Context"
+        ]
+      }
+    },
+    {
+      "id": "framework.UserProfileManager.getUserType",
+      "kind": "method",
+      "of": "framework.UserProfileManager",
+      "find": {
+        "name": "getUserType",
+        "params": [],
+        "ret": "int"
+      },
+      "about": "the active profile: 0 guest, 1 driver 1, 2 driver 2 (UserProfileConstants.UserID)",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.UserProfileManager.isDriver1",
+      "kind": "method",
+      "of": "framework.UserProfileManager",
+      "find": {
+        "name": "isDriver1",
+        "params": [],
+        "ret": "boolean"
+      },
+      "allow": "observe"
+    },
+    {
+      "id": "framework.UserProfileManager.isDriver2",
+      "kind": "method",
+      "of": "framework.UserProfileManager",
+      "find": {
+        "name": "isDriver2",
+        "params": [],
+        "ret": "boolean"
+      },
+      "allow": "observe"
+    },
+    {
+      "id": "framework.UserProfileManager.isGuest",
+      "kind": "method",
+      "of": "framework.UserProfileManager",
+      "find": {
+        "name": "isGuest",
+        "params": [],
+        "ret": "boolean"
+      },
+      "allow": "observe"
+    },
+    {
+      "id": "framework.UserProfileListener",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.userprofile.UserProfileListener"
+      },
+      "about": "the callbacks apps register with the manager (SystemUI, settings, media apps ...)"
+    },
+    {
+      "id": "framework.UserProfileListener.onUserSwitched",
+      "kind": "method",
+      "of": "framework.UserProfileListener",
+      "find": {
+        "name": "onUserSwitched",
+        "params": [
+          "int",
+          "boolean"
+        ],
+        "ret": "void"
+      },
+      "about": "(new profile, ?): the driver profile changed, in every process that listens",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.UserProfileListener.onUserTypeChanged",
+      "kind": "method",
+      "of": "framework.UserProfileListener",
+      "find": {
+        "name": "onUserTypeChanged",
+        "params": [
+          "int"
+        ],
+        "ret": "void"
+      },
+      "about": "(new profile)",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.MicomClusterService",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.micom.ClusterService"
+      },
+      "about": "the cluster service in system_server: every media app sends its now-playing here for the cluster and HUD, so one hook sees all sources. Call status (caller name, number) is left out on purpose"
+    },
+    {
+      "id": "framework.MicomClusterService.updateClusterInfo",
+      "kind": "method",
+      "of": "framework.MicomClusterService",
+      "find": {
+        "name": "updateClusterInfo",
+        "params": [
+          "int",
+          "int",
+          "int",
+          "java.lang.String",
+          "boolean"
+        ],
+        "ret": "void"
+      },
+      "about": "(mode, track, seconds, title, user input): mode is the source (framework.ModeType)",
+      "allow": "change"
+    },
+    {
+      "id": "framework.MicomClusterService.updateClusterWithArtistInfo",
+      "kind": "method",
+      "of": "framework.MicomClusterService",
+      "find": {
+        "name": "updateClusterWithArtistInfo",
+        "params": [
+          "int",
+          "int",
+          "int",
+          "java.lang.String",
+          "java.lang.String",
+          "boolean"
+        ],
+        "ret": "void"
+      },
+      "about": "(mode, track, seconds, title, artist, user input)",
+      "allow": "change"
+    },
+    {
+      "id": "framework.MicomClusterService.updateClusterWithFolderInfo",
+      "kind": "method",
+      "of": "framework.MicomClusterService",
+      "find": {
+        "name": "updateClusterWithFolderInfo",
+        "params": [
+          "int",
+          "int",
+          "int",
+          "java.lang.String",
+          "java.lang.String",
+          "boolean"
+        ],
+        "ret": "void"
+      },
+      "about": "(mode, track, seconds, title, folder, user input)",
+      "allow": "change"
+    },
+    {
+      "id": "framework.MicomClusterService.updateClusterInfoWithArtistForMusicStreaming",
+      "kind": "method",
+      "of": "framework.MicomClusterService",
+      "find": {
+        "name": "updateClusterInfoWithArtistForMusicStreaming",
+        "params": [
+          "int",
+          "int",
+          "int",
+          "java.lang.String",
+          "java.lang.String",
+          "java.lang.String",
+          "boolean"
+        ],
+        "ret": "void"
+      },
+      "about": "(mode, track, seconds, HUD title, cluster title, artist, user input): the streaming apps' form",
+      "allow": "change"
+    },
+    {
+      "id": "framework.MicomClusterService.updateClusterRadioInfo",
+      "kind": "method",
+      "of": "framework.MicomClusterService",
+      "find": {
+        "name": "updateClusterRadioInfo",
+        "params": [
+          "int",
+          "int",
+          "java.lang.String",
+          "boolean"
+        ],
+        "ret": "void"
+      },
+      "about": "(mode, channel or frequency, station, user input)",
+      "allow": "change"
+    },
+    {
+      "id": "framework.ModeType",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.mode.ModeConstants$ModeType"
+      },
+      "about": "the car's mode (source) numbers: AM 0x4, DAB 0xe, IPOD 0x34, BLUETOOTH 0x36, DIPO (CarPlay) 0x73, GPM (Android Auto) 0x74 ..."
+    },
+    {
+      "id": "framework.ModeType.toString",
+      "kind": "method",
+      "of": "framework.ModeType",
+      "find": {
+        "name": "toString",
+        "params": [
+          "int"
+        ],
+        "ret": "java.lang.String",
+        "static": true
+      },
+      "about": "a mode's name"
+    },
+    {
+      "id": "framework.WindowManagerImpl",
+      "kind": "class",
+      "find": {
+        "name": "android.view.WindowManagerImpl"
+      }
+    },
+    {
+      "id": "framework.WindowManagerImpl.addView",
+      "kind": "method",
+      "of": "framework.WindowManagerImpl",
+      "find": {
+        "name": "addView",
+        "params": [
+          "android.view.View",
+          "android.view.ViewGroup$LayoutParams"
+        ],
+        "ret": "void"
+      },
+      "about": "every window an app adds (popups, OSDs, the panel's windows); the params carry its type and title",
+      "allow": "change"
+    },
+    {
+      "id": "framework.CarServices.vehicleOption",
+      "kind": "field",
+      "of": "framework.CarServices",
+      "find": {
+        "name": "VEHICLEOPTION_SERVICE",
+        "type": "java.lang.String",
+        "static": true
+      }
+    },
+    {
+      "id": "framework.VehicleOptionService",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.vehicleoption.IVehicleOptionService"
+      },
+      "about": "the head unit's variant options: what this car was built with, as its variant code says (com.hkmc.vehicleoption)"
+    },
+    {
+      "id": "framework.VehicleOptionService.getVehicleOption",
+      "kind": "method",
+      "of": "framework.VehicleOptionService",
+      "find": {
+        "name": "getVehicleOption",
+        "params": [
+          "int"
+        ],
+        "ret": "int"
+      },
+      "about": "(option id) the stored value, -1 for an id past the list; the ids are VehicleOptionManager's",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.VehicleOptionServiceStub",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.vehicleoption.IVehicleOptionService$Stub"
+      }
+    },
+    {
+      "id": "framework.VehicleOptionServiceStub.asInterface",
+      "kind": "method",
+      "of": "framework.VehicleOptionServiceStub",
+      "find": {
+        "name": "asInterface",
+        "params": [
+          "android.os.IBinder"
+        ],
+        "ret": "@framework.VehicleOptionService",
+        "static": true
+      }
+    },
+    {
+      "id": "framework.VehicleOptionManager",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.vehicleoption.VehicleOptionManager"
+      },
+      "about": "the names of the variant option ids"
+    },
+    {
+      "id": "framework.VehicleOptionManager.doors",
+      "kind": "field",
+      "of": "framework.VehicleOptionManager",
+      "find": {
+        "name": "CPU_VAR_OPT2_DOOR",
+        "type": "int",
+        "static": true
+      }
+    },
+    {
+      "id": "framework.VehicleOptionManager.rearCamera",
+      "kind": "field",
+      "of": "framework.VehicleOptionManager",
+      "find": {
+        "name": "CPU_VAR_OPT3_RRCAM",
+        "type": "int",
+        "static": true
+      }
+    },
+    {
+      "id": "framework.VehicleOptionManager.rightHandDrive",
+      "kind": "field",
+      "of": "framework.VehicleOptionManager",
+      "find": {
+        "name": "CPU_VAR_OPT4_RHD",
+        "type": "int",
+        "static": true
+      }
+    },
+    {
+      "id": "framework.SystemService.vehicleTrimInfo",
+      "kind": "method",
+      "of": "framework.SystemService",
+      "find": {
+        "name": "getVehicleTrimInfo",
+        "params": [],
+        "ret": "int"
+      },
+      "about": "the trim byte the MICOM reports for this car (meanings not worked out: Car Reports across trims will tell)",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.CarServices.audioSetup",
+      "kind": "field",
+      "of": "framework.CarServices",
+      "find": {
+        "name": "AUDIOSETUP_SERVICE",
+        "type": "java.lang.String",
+        "static": true
+      }
+    },
+    {
+      "id": "framework.MicomAudioService",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.media.IMicomAudioService"
+      },
+      "about": "the car's audio service (volumes, streams, mute), which sends each volume step to the amplifier; Android's own stream volumes stay fixed on these cars"
+    },
+    {
+      "id": "framework.MicomAudioService.volume",
+      "kind": "method",
+      "of": "framework.MicomAudioService",
+      "find": {
+        "name": "getVolume",
+        "params": [
+          "int",
+          "int"
+        ],
+        "ret": "int"
+      },
+      "about": "(stream, flags) a stream's volume as the service keeps it, the number the volume strip shows (flags 0); -1 for no source",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.MicomAudioService.currentStream",
+      "kind": "method",
+      "of": "framework.MicomAudioService",
+      "find": {
+        "name": "getCurStreamType",
+        "params": [],
+        "ret": "int"
+      },
+      "about": "the stream playing now (MicomStreamType: AAMUSIC, DiPOMUSIC, AVOFF when no source plays ...)",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.MicomAudioService.knobStream",
+      "kind": "method",
+      "of": "framework.MicomAudioService",
+      "find": {
+        "name": "getVolumeControlEnabledStream",
+        "params": [],
+        "ret": "int"
+      },
+      "about": "the call, ring or Bluetooth stream the volume knob controls while one is active; -1 otherwise",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.MicomAudioService.userMuted",
+      "kind": "method",
+      "of": "framework.MicomAudioService",
+      "find": {
+        "name": "getUserMuteState",
+        "params": [],
+        "ret": "boolean"
+      },
+      "about": "the owner muted the audio",
+      "allow": "observe"
+    },
+    {
+      "id": "framework.MicomAudioServiceStub",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.media.IMicomAudioService$Stub"
+      }
+    },
+    {
+      "id": "framework.MicomAudioServiceStub.asInterface",
+      "kind": "method",
+      "of": "framework.MicomAudioServiceStub",
+      "find": {
+        "name": "asInterface",
+        "params": [
+          "android.os.IBinder"
+        ],
+        "ret": "@framework.MicomAudioService",
+        "static": true
+      }
+    },
+    {
+      "id": "framework.MicomStreamType",
+      "kind": "class",
+      "find": {
+        "name": "com.hkmc.media.MicomAudioManagerConstant$StreamType"
+      },
+      "about": "the audio service's stream numbers, by name"
+    },
+    {
+      "id": "framework.MicomStreamType.avOff",
+      "kind": "field",
+      "of": "framework.MicomStreamType",
+      "find": {
+        "name": "AVOFF",
+        "type": "int",
+        "static": true
       }
     },
     {

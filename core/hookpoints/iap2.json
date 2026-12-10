@@ -227,6 +227,195 @@
         "type": "int",
         "static": true
       }
+    },
+    {
+      "id": "iap2.Iap2Service.sendVehicleStatus",
+      "kind": "method",
+      "of": "iap2.Iap2Service",
+      "find": {
+        "name": "Iap2SendVehicleStatus",
+        "params": [
+          "long",
+          "android.os.Parcel"
+        ],
+        "ret": "boolean"
+      },
+      "about": "(native handle, parcel): sends VehicleStatus to the iPhone (range, outside temperature, low range warning): what CarPlay EV routing reads; needs iap2.InitInfo.useVehicleStatus"
+    },
+    {
+      "id": "iap2.Iap2Service.sendLocationData",
+      "kind": "method",
+      "of": "iap2.Iap2Service",
+      "find": {
+        "name": "Iap2SendLocationData",
+        "params": [
+          "long",
+          "android.os.Parcel"
+        ],
+        "ret": "boolean"
+      },
+      "about": "sends the car's location data to the iPhone (needs the location feature)"
+    },
+    {
+      "id": "iap2.Iap2Service.sendPowerSourceUpdate",
+      "kind": "method",
+      "of": "iap2.Iap2Service",
+      "find": {
+        "name": "Iap2SendPowerSourceUpdate",
+        "params": [
+          "long",
+          "android.os.Parcel"
+        ],
+        "ret": "boolean"
+      },
+      "about": "sends the USB power source state to the iPhone"
+    },
+    {
+      "id": "iap2.Iap2Service.startNowPlaying",
+      "kind": "method",
+      "of": "iap2.Iap2Service",
+      "find": {
+        "name": "Iap2NowPlayingStart",
+        "params": [
+          "long"
+        ],
+        "ret": "boolean"
+      },
+      "about": "asks the iPhone for now-playing updates"
+    },
+    {
+      "id": "iap2.Iap2Service.setNowPlayingInfo",
+      "kind": "method",
+      "of": "iap2.Iap2Service",
+      "find": {
+        "name": "Iap2NowPlayingSetInfo",
+        "params": [
+          "long",
+          "android.os.Parcel"
+        ],
+        "ret": "boolean"
+      }
+    },
+    {
+      "id": "iap2.Iap2Service.startCallState",
+      "kind": "method",
+      "of": "iap2.Iap2Service",
+      "find": {
+        "name": "Iap2TelephonyStartCallState",
+        "params": [
+          "long"
+        ],
+        "ret": "boolean"
+      },
+      "about": "asks the iPhone for call state updates (they arrive through iap2.HandleNoti.sendEvent)",
+      "allow": "observe",
+      "safety": [
+        "call_audio"
+      ]
+    },
+    {
+      "id": "iap2.Iap2Service.startTelephonyUpdates",
+      "kind": "method",
+      "of": "iap2.Iap2Service",
+      "find": {
+        "name": "Iap2TelephonyStartUpdates",
+        "params": [
+          "long"
+        ],
+        "ret": "boolean"
+      },
+      "allow": "observe",
+      "safety": [
+        "call_audio"
+      ]
+    },
+    {
+      "id": "iap2.Iap2Service.startRouteUpdate",
+      "kind": "method",
+      "of": "iap2.Iap2Service",
+      "find": {
+        "name": "Iap2RouteStartUpdate",
+        "params": [
+          "long",
+          "android.os.Parcel"
+        ],
+        "ret": "boolean"
+      },
+      "about": "asks the iPhone for route guidance (turn-by-turn) updates for a component"
+    },
+    {
+      "id": "iap2.Iap2Service.destinationStatus",
+      "kind": "method",
+      "of": "iap2.Iap2Service",
+      "find": {
+        "name": "iap2DestinationStatus",
+        "params": [
+          "long",
+          "android.os.Parcel"
+        ],
+        "ret": "boolean"
+      }
+    },
+    {
+      "id": "iap2.HandleNoti",
+      "kind": "class",
+      "find": {
+        "package": "com.tcc.iap2server",
+        "ctors": [
+          [
+            "java.util.concurrent.BlockingQueue"
+          ],
+          [
+            "java.util.concurrent.BlockingQueue",
+            "boolean"
+          ]
+        ],
+        "methods": [
+          {
+            "params": [
+              "int",
+              "int",
+              "int",
+              "java.lang.Object"
+            ],
+            "ret": "void"
+          }
+        ]
+      },
+      "about": "hands every update the iPhone sends (call state, now playing, route guidance ...) to the service's queue"
+    },
+    {
+      "id": "iap2.HandleNoti.sendEvent",
+      "kind": "method",
+      "of": "iap2.HandleNoti",
+      "find": {
+        "params": [
+          "int",
+          "int",
+          "int",
+          "java.lang.Object"
+        ],
+        "ret": "void"
+      },
+      "about": "(type, a, b, payload): one update from the iPhone. Call state comes this way too",
+      "allow": "observe",
+      "safety": [
+        "call_audio"
+      ]
+    },
+    {
+      "id": "iap2.Iap2Service.startRouteUpdateByName",
+      "kind": "method",
+      "of": "iap2.Iap2Service",
+      "find": {
+        "name": "Iap2RouteStartUpdateByName",
+        "params": [
+          "long",
+          "android.os.Parcel"
+        ],
+        "ret": "boolean"
+      },
+      "about": "asks the iPhone for route guidance updates for a component by name: on every build (some builds have only this form)"
     }
   ],
   "patterns": {

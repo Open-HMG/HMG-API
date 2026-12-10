@@ -119,8 +119,9 @@ final class Mods {
 
     /**
      * What the hook plan gives a mod, at boot (load) and on a live load (lateLoad) alike: each
-     * point it declared, with its mode, and the points it doesn't hook because it declared more
-     * than they allow (ModContext.hook answers those with null and a log line).
+     * point it declared, with its mode, the points it doesn't hook because it declared more
+     * than they allow, and the points of apps this car doesn't install (idle) (ModContext.hook
+     * answers those with null and a log line).
      */
     static void fromPlan(ModContext ctx, hmgapi.engine.HookPlan plan, String id) {
         for (Map.Entry<String, Map<String, String>> e : plan.points.entrySet()) {
@@ -131,6 +132,11 @@ final class Mods {
         if (capped != null) {
             ctx.capped.putAll(capped);
             for (String why : capped.values()) HmgApi.i("mods: " + id + ": " + why);
+        }
+        Map<String, String> idle = plan.idle.get(id);   // an app this car doesn't install: hook() says so, returns null
+        if (idle != null) {
+            ctx.capped.putAll(idle);
+            for (String why : idle.values()) HmgApi.i("mods: " + id + ": " + why);
         }
     }
 
@@ -169,7 +175,7 @@ final class Mods {
             JSONObject settings = new JSONObject((Map<String, Object>) s.get("settings"));
             ModContext ctx = new ModContext(id, String.valueOf(raw.get("version")), dir, settings);
             for (hmgapi.engine.Version.Dep d : hmgapi.engine.Version.deps(raw.get("requires"))) ctx.requires.add(d.id);
-            fromPlan(ctx, p, id);   // as at boot: a point's ceiling holds on a live load too (AwsomeFox on #531)
+            fromPlan(ctx, p, id);   // as at boot: a point's ceiling and idle points hold on a live load too (AwsomeFox on #531)
             ModEntry entry = loadEntry(id, raw, dir, app.context.getDir("hmgapi-dex", 0));
             rawOf.put(id, raw);
             entry.zygoteInit(ctx);

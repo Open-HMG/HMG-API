@@ -1,12 +1,36 @@
 {
+  "iap2.HandleNoti": {
+    "class": "com.tcc.iap2server.Iap2HandleNoti"
+  },
+  "iap2.HandleNoti.sendEvent": {
+    "method": "sendEventToNotiHandler",
+    "params": [
+      "int",
+      "int",
+      "int",
+      "java.lang.Object"
+    ],
+    "ret": "void",
+    "static": false
+  },
   "iap2.Iap2Service": {
     "class": "com.tcc.iap2server.Iap2Service"
+  },
+  "iap2.Iap2Service.destinationStatus": {
+    "method": "iap2DestinationStatus",
+    "params": [
+      "long",
+      "android.os.Parcel"
+    ],
+    "ret": "boolean",
+    "static": false
   },
   "iap2.Iap2Service.getComponent": {
     "method": "getComponent",
     "params": [],
     "ret": "int",
-    "static": true
+    "static": true,
+    "sig": "089f3907b547bb90"
   },
   "iap2.Iap2Service.isConnected": {
     "method": "isConnected",
@@ -50,7 +74,8 @@
       "int"
     ],
     "ret": "void",
-    "static": false
+    "static": false,
+    "sig": "952871bb0d50b32c"
   },
   "iap2.Iap2Service.receiveDisconnect": {
     "method": "receiveDisconnect",
@@ -58,6 +83,34 @@
       "int"
     ],
     "ret": "void",
+    "static": false,
+    "sig": "cf5064196f995665"
+  },
+  "iap2.Iap2Service.sendLocationData": {
+    "method": "Iap2SendLocationData",
+    "params": [
+      "long",
+      "android.os.Parcel"
+    ],
+    "ret": "boolean",
+    "static": false
+  },
+  "iap2.Iap2Service.sendPowerSourceUpdate": {
+    "method": "Iap2SendPowerSourceUpdate",
+    "params": [
+      "long",
+      "android.os.Parcel"
+    ],
+    "ret": "boolean",
+    "static": false
+  },
+  "iap2.Iap2Service.sendVehicleStatus": {
+    "method": "Iap2SendVehicleStatus",
+    "params": [
+      "long",
+      "android.os.Parcel"
+    ],
+    "ret": "boolean",
     "static": false
   },
   "iap2.Iap2Service.setDeviceSerial": {
@@ -66,6 +119,57 @@
       "java.lang.String"
     ],
     "ret": "void",
+    "static": false
+  },
+  "iap2.Iap2Service.setNowPlayingInfo": {
+    "method": "Iap2NowPlayingSetInfo",
+    "params": [
+      "long",
+      "android.os.Parcel"
+    ],
+    "ret": "boolean",
+    "static": false
+  },
+  "iap2.Iap2Service.startCallState": {
+    "method": "Iap2TelephonyStartCallState",
+    "params": [
+      "long"
+    ],
+    "ret": "boolean",
+    "static": false
+  },
+  "iap2.Iap2Service.startNowPlaying": {
+    "method": "Iap2NowPlayingStart",
+    "params": [
+      "long"
+    ],
+    "ret": "boolean",
+    "static": false
+  },
+  "iap2.Iap2Service.startRouteUpdate": {
+    "method": "Iap2RouteStartUpdate",
+    "params": [
+      "long",
+      "android.os.Parcel"
+    ],
+    "ret": "boolean",
+    "static": false
+  },
+  "iap2.Iap2Service.startRouteUpdateByName": {
+    "method": "Iap2RouteStartUpdateByName",
+    "params": [
+      "long",
+      "android.os.Parcel"
+    ],
+    "ret": "boolean",
+    "static": false
+  },
+  "iap2.Iap2Service.startTelephonyUpdates": {
+    "method": "Iap2TelephonyStartUpdates",
+    "params": [
+      "long"
+    ],
+    "ret": "boolean",
     "static": false
   },
   "iap2.InitInfo": {
