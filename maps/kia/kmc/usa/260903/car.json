@@ -1,0 +1,208 @@
+{
+  "make": "kia",
+  "model": "kmc",
+  "name": "K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21",
+  "region": "usa",
+  "firmware": "260903",
+  "products": [
+    "CKPE.USA.",
+    "CKPE23.USA.",
+    "DE20EV.USA.",
+    "DE22EV.USA.",
+    "DE22HEV.USA.",
+    "DE22PHEV.USA.",
+    "DEPEHEV.USA.",
+    "DEPEPHEV.USA.",
+    "DL3.USA.",
+    "DL322.USA.",
+    "MQ4.USA.",
+    "MQ422.USA.",
+    "MQ422HEV.USA.",
+    "MQ4HEV.USA.",
+    "MQ4PHEV.USA.",
+    "ON.USA.",
+    "ON22.USA.",
+    "SK3.USA.",
+    "SK322.USA.",
+    "SK3EV.USA.",
+    "SK3EV22.USA.",
+    "SP2.USA.",
+    "SP222.USA.",
+    "YGPE.USA.",
+    "CKPE.CAN.",
+    "CKPE23.CAN.",
+    "DE20EV.CAN.",
+    "DE22EV.CAN.",
+    "DE22HEV.CAN.",
+    "DE22PHEV.CAN.",
+    "DEPEHEV.CAN.",
+    "DEPEPHEV.CAN.",
+    "DL3.CAN.",
+    "DL322.CAN.",
+    "MQ4.CAN.",
+    "MQ422.CAN.",
+    "MQ422HEV.CAN.",
+    "MQ4HEV.CAN.",
+    "MQ4PHEV.CAN.",
+    "ON.CAN.",
+    "ON22.CAN.",
+    "SK3.CAN.",
+    "SK322.CAN.",
+    "SK3EV.CAN.",
+    "SK3EV22.CAN.",
+    "SP2.CAN.",
+    "SP222.CAN.",
+    "YGPE.CAN."
+  ],
+  "status": "mapped",
+  "verified": null,
+  "files": {
+    "/system/app/HKMC_GPM.odex": "71758cadedd1d5ca8cc4152ee9e4b373",
+    "/system/app/HKMC_BtSettings.odex": "dec494757573d2edd46a2a404f2340a1",
+    "/system/app/ButtonSettings.odex": "4ee890e640597a6b7c3189f18e2864b5",
+    "/system/app/HKMC_DiPO.odex": "d4dda168eedda0049392c1dae9d874ea",
+    "/system/framework/com.tcc.iap2.odex": "13ebe1ce78c192bdabbf9824e98c987b",
+    "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
+    "/system/framework/framework.odex": "0529a5015a876dd30f0cd178c12b5cab",
+    "/system/framework/core.odex": "958bb4f54c1980ec2af57114d3b70ed3",
+    "/system/framework/framework2.odex": "ec06bdf15a9b4f51f701699e8829d147",
+    "/system/framework/automotive.odex": "94c771df5d6073bfe869f9816705eecc",
+    "/system/framework/com.hkmc.ext.hcan.odex": "6f947abbc89632444eb82c7927571229",
+    "/system/framework/automotive-service.odex": "d838fd08adf305164c067ea4861b80c8",
+    "/system/app/HKMC_HomeSetting_WP.odex": "75e96a5e6b16d50692d385c39ed8d06c",
+    "/system/app/Iap2ServerApp.odex": "ba5aa7811b2864fcbb7f28eef6af92bd",
+    "/system/app/Launcher_WP3.odex": "e5ae84c9e25802949c2fe1ff04ba5310",
+    "/system/app/RightScreenHome.odex": "319c539d8d9377c449ac64ba05106a44",
+    "/system/app/Settings_W.odex": "c8d979dbc92e2cc0373999be5a4b18b1",
+    "/system/app/ThemeSettings.odex": "71a561e1119f37eb5121a57bb1b8b6ea"
+  },
+  "apps": [
+    "androidauto",
+    "bluetoothsettings",
+    "buttonsettings",
+    "carplay",
+    "framework",
+    "homesettings",
+    "iap2",
+    "launcher",
+    "rightscreen",
+    "systemsettings",
+    "themesettings"
+  ],
+  "app_files": {
+    "androidauto": {
+      "package": "com.google.android.projection.sink",
+      "files": [
+        "/system/app/HKMC_GPM.odex",
+        "/system/framework/com.broadcom.bt.jar"
+      ]
+    },
+    "bluetoothsettings": {
+      "package": "com.android.btsettings",
+      "files": [
+        "/system/app/HKMC_BtSettings.odex"
+      ]
+    },
+    "buttonsettings": {
+      "package": "com.android.buttonsettings",
+      "files": [
+        "/system/app/ButtonSettings.odex"
+      ]
+    },
+    "carplay": {
+      "package": "com.daudio.app.dipo",
+      "files": [
+        "/system/app/HKMC_DiPO.odex",
+        "/system/framework/com.tcc.iap2.odex",
+        "/system/framework/com.broadcom.bt.jar"
+      ]
+    },
+    "framework": {
+      "package": null,
+      "files": [
+        "/system/framework/framework.odex",
+        "/system/framework/core.odex",
+        "/system/framework/framework2.odex",
+        "/system/framework/automotive.odex",
+        "/system/framework/com.hkmc.ext.hcan.odex",
+        "/system/framework/automotive-service.odex"
+      ]
+    },
+    "homesettings": {
+      "package": "com.hkmc.system.app.homesetting",
+      "files": [
+        "/system/app/HKMC_HomeSetting_WP.odex"
+      ]
+    },
+    "iap2": {
+      "package": "com.tcc.iap2server",
+      "files": [
+        "/system/app/Iap2ServerApp.odex"
+      ]
+    },
+    "launcher": {
+      "package": "com.android.launcher3",
+      "files": [
+        "/system/app/Launcher_WP3.odex"
+      ]
+    },
+    "rightscreen": {
+      "package": "com.mobis.splitscreen.right",
+      "files": [
+        "/system/app/RightScreenHome.odex"
+      ]
+    },
+    "systemsettings": {
+      "package": "com.android.settings",
+      "files": [
+        "/system/app/Settings_W.odex"
+      ]
+    },
+    "themesettings": {
+      "package": "com.android.themesettings",
+      "files": [
+        "/system/app/ThemeSettings.odex"
+      ]
+    }
+  },
+  "missing": {
+    "framework.BcmService.isIgnitionOn": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.DatcListenerStub.temperature": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.DatcService.setFrontClimateControl": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.DatcStatus.driverOnly": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.DatcStatus.driverTempCelsius": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.DatcStatus.operation": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.DatcStatus.passengerTempCelsius": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.DatcStatus.sync": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.HevFlag.addedRangeClimateOff": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.HevFlag.compressorPower": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.HevFlag.rangeHidden": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.HevService.canDbGeneration": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.HscanService.driverSeatBelt": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.HscanService.passengerSeatBelt": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it"
+  },
+  "namesets": {
+    "androidauto": "66bf7267bc70",
+    "bluetoothsettings": "ec4192b8a822",
+    "buttonsettings": "6f53db31a724",
+    "carplay": "d0d281dfb4d9",
+    "framework": "60f5cf22938d",
+    "homesettings": "d19361225c14",
+    "iap2": "c39ea47feaf0",
+    "launcher": "9e706243f71b",
+    "rightscreen": "11137fa154b3",
+    "systemsettings": "7b3ffc20ae4b",
+    "themesettings": "d36fba27984e"
+  },
+  "sig": {
+    "bluetoothsettings.ProjectionHelper.deviceConnectionsAvailable": "78dd9126b1e70d24",
+    "bluetoothsettings.ProjectionHelper.openDeviceConnections": "3992e4b2185762b2",
+    "bluetoothsettings.ProjectionHelper.openOtherPage": "188748786200352d",
+    "bluetoothsettings.ProjectionHelper.openWirelessPage": "4c117e3a11d56395",
+    "carplay.Iap2Manager.bluetoothAddress": "2edc49e8aa876db7",
+    "carplay.Iap2Manager.setNotifications": "094ff907b5dded7c",
+    "rightscreen.Home.buildViews": "1d313de826db318d",
+    "rightscreen.TestGate.on": "c65792efa099ac9e",
+    "themesettings.SplitItem.type": "4425414b67eb43ee"
+  }
+}

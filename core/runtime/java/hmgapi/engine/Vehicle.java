@@ -16,6 +16,9 @@ import java.util.Map;
  * the car's own services too, each with the guard its review gave it.
  */
 public final class Vehicle {
+    /** state/<this>: the guide lines' stock state while a mod has them changed (hmgapi.vehicle.Hub); the vehicle service runs while it's there */
+    public static final String LINES_STOCK = "guide-lines.stock";
+
     private Vehicle() {}
 
     public static final class Reading {
@@ -61,9 +64,10 @@ public final class Vehicle {
         add(m, "hv.conditioning_failure", "raw", 5000, "battery conditioning failure popup flag (BMS), as the car sends it; meaning of values not known yet");
         add(m, "conditioning.state", "text", 1000, "HMG-API's conditioning request: off, requested, waiting, active, stopping, ended (by the car), timed_out");
         add(m, "charging", "raw", 5000, "charging status");
+        add(m, "can_db_generation", "raw", 600000, "the car's CAN database generation (HEV getCanDBGenerationInfo): the stock apps pick which signals to read by it; 2 on E-GMP, 0 on the Creta Electric; - while the car's map doesn't have it");
         add(m, "hv.energy", "Wh", 5000, "usable energy left in the high-voltage battery (HEV ENERGYMAP_1000MS, 2 Wh steps)");
-        add(m, "hv.capacity_nominal", "Wh", 600000, "the battery's nominal energy (HEV BMS_EVENERGYCAPA: 2 Wh steps, 1 Wh on the Creta Electric); doesn't follow wear");
-        add(m, "range", "km", 5000, "range as the cluster shows it (cluster battery info, VCU_DTE_BASE; on the Creta Electric, which doesn't send it there, HEV ADDED_DIST_DATC_OFF)");
+        add(m, "hv.capacity_nominal", "Wh", 600000, "the battery's nominal energy (HEV BMS_EVENERGYCAPA: 2 Wh steps, or 1 Wh as on the Creta Electric: the step that agrees with hv.energy and hv.soc, else 1 below CAN database generation 2); doesn't follow wear");
+        add(m, "range", "km", 5000, "range as the cluster shows it (cluster battery info, VCU_DTE_BASE; below CAN database generation 2, if the cluster doesn't send it, HEV ADDED_DIST_DATC_OFF, as the Creta Electric's EV app reads it)");
         add(m, "charge.target_ac", "%", 30000, "AC charging target (HEV TARGET_SOC_SLOW, 0.5 steps)");
         add(m, "charge.target_dc", "%", 30000, "DC fast charging target (HEV TARGET_SOC_QUICK, 0.5 steps)");
         add(m, "charge.minutes_dc", "min", 30000, "the car's estimate of a DC fast charge to the DC target (HEV NOT_CHAR_QUICK_REM_TIME_EV)");

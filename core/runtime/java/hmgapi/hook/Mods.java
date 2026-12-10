@@ -17,6 +17,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
+import hmgapi.engine.BaseState;
 import hmgapi.engine.DexCacheCleanup;
 import hmgapi.engine.Json;
 import hmgapi.engine.SystemCheck;
@@ -33,6 +34,8 @@ import hmgapi.engine.SystemCheck;
  *
  * A mod whose "system" requirements this unit doesn't meet isn't loaded
  * (state "unsupported"), unless hmgapi.json overrides.ignore_system names it.
+ * Safe mode (/data/hmgapi/SAFE, hmgapi.engine.Safe): no mod is loaded (state "safe");
+ * HMG-API's own entries are.
  */
 final class Mods {
     private Mods() {}
@@ -121,14 +124,18 @@ final class Mods {
      */
     @SuppressWarnings("unchecked")
     static synchronized void lateLoad(String id, LoadedApp app, Map<String, Object> state, java.util.Set<String> trail) {
-        if (loaders.containsKey(id) || !trail.add(id)) return;
+        // never in a protected process; safe mode: none
+        if (Bridge.modsOff || loaders.containsKey(id) || !trail.add(id) || Boolean.TRUE.equals(state.get("safe"))) return;
         Map<String, Object> mods = (Map<String, Object>) state.get("mods");
         Map<String, Object> s = (Map<String, Object>) mods.get(id);
         if (s == null || !Boolean.TRUE.equals(s.get("enabled")) || !Boolean.TRUE.equals(s.get("live"))) return;
         File dir = new File(MODS, id);
         try {
             Map<String, Object> raw = Json.object(read(new File(dir, "mod.json")));
-            if (!(raw.get("hooks") instanceof Map)) return;
+            if (!(raw.get("hooks") instanceof Map)) {
+                loadedIds.add(id);   // nothing to load in an app; on, as at boot (modOn)
+                return;
+            }
             for (hmgapi.engine.Version.Dep d : hmgapi.engine.Version.deps(raw.get("requires"))) lateLoad(d.id, app, state, trail);
             Map<String, String> on = new java.util.HashMap<String, String>();   // turned on now, for "requires"
             for (Map.Entry<String, Object> m : mods.entrySet()) {
@@ -154,11 +161,15 @@ final class Mods {
             entry.zygoteInit(ctx);
             entry.appLoaded(ctx, app);
             withHooks.add(new Loaded(ctx, entry));
+            loadedIds.add(id);
             HmgApi.i("mods: " + id + " loaded live in " + app.processName);
         } catch (Throwable t) {
             HmgApi.e("mods: " + id + " live load in " + app.processName, t);
         }
     }
+
+    /** the mods loaded in this process (at boot in the zygote, or live here), for ModContext.modOn */
+    static final java.util.Set<String> loadedIds = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
 
     /** loaded mods' mod.json, for hook plans of mods loaded later */
     static final Map<String, Map<String, Object>> rawOf = new java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>>();
@@ -249,7 +260,9 @@ final class Mods {
             dirOf.put(id, dir);
         }
         DexCacheCleanup.reconcile(DEX_CACHE, installedIds);
-        Map<String, Map<String, Object>> enabled = hmgapi.engine.HookPlan.enabled(MODS);   // an unreadable mod.json: reported when it's loaded
+        boolean safe = hmgapi.engine.Safe.on(ROOT);
+        if (safe) HmgApi.i("mods: safe mode is on: no mod loads (hmgapid engine safe off, then restart)");
+        Map<String, Map<String, Object>> enabled = hmgapi.engine.HookPlan.enabled(MODS);   // an unreadable mod.json: reported when it's loaded; none in safe mode
         plan = hmgapi.engine.HookPlan.of(enabled, Points.map == null ? null : Points.map.points.keySet(), Points.map == null ? null : Points.map.missing,
                 Points.map == null ? null : Points.map.localOnly());
         List<String> order = new ArrayList<String>(plan.order);
@@ -266,6 +279,11 @@ final class Mods {
             if (new File(dir, ".disabled").exists()) {
                 info.state = "disabled";
                 HmgApi.i("mods: " + id + " is disabled");
+                continue;
+            }
+            if (safe) {
+                info.state = "safe";
+                info.error = "safe mode is on";
                 continue;
             }
             if (plan.refused.containsKey(id)) {
@@ -353,6 +371,7 @@ final class Mods {
             withHooks.add(new Loaded(ctx, entry));
             info.hooks = true;
         }
+        loadedIds.add(id);
         HmgApi.i("mods: loaded " + id + " " + version);
     }
 
@@ -370,6 +389,7 @@ final class Mods {
     private static SystemCheck.Facts facts(Map<String, Object> hmgapi) {
         if (facts == null) {
             facts = new SystemCheck.Facts("", (Map<String, Object>) hmgapi.get("car"));
+            facts.basePowersWifi = BaseState.powersWifi("", hmgapi);
             HmgApi.i("mods: this unit: " + facts.describe());
         }
         return facts;
@@ -439,6 +459,7 @@ final class Mods {
     }
 
     static void appLoaded(LoadedApp app) {
+        if (Bridge.modsOff) return;   // a protected process (hmgapi.engine.Protected): no mod's appLoaded
         try {
             if (app.context != null) DexCacheCleanup.reconcile(app.context.getDir("hmgapi-dex", 0), installedIds);
         } catch (Exception ignored) {

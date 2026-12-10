@@ -6,7 +6,7 @@
   ],
   "points": [
     {
-      "id": "iap2.init_info",
+      "id": "iap2.InitInfo",
       "kind": "class",
       "find": {
         "name": "com.tcc.iap2server.Iap2InitInformationMsg"
@@ -14,9 +14,9 @@
       "about": "what the head unit tells an iPhone it supports (iAP2 identification)"
     },
     {
-      "id": "iap2.init_info.check_supports_features",
+      "id": "iap2.InitInfo.checkSupportsFeatures",
       "kind": "method",
-      "of": "iap2.init_info",
+      "of": "iap2.InitInfo",
       "find": {
         "name": "checkSupportsFeatures",
         "params": [],
@@ -25,9 +25,9 @@
       "about": "sets the supported-feature flags; route guidance only if stepofspec >= 999 (US/Canada: 105)"
     },
     {
-      "id": "iap2.init_info.route_guidance",
+      "id": "iap2.InitInfo.routeGuidance",
       "kind": "field",
-      "of": "iap2.init_info",
+      "of": "iap2.InitInfo",
       "find": {
         "name": "iAP2UsedRouteGuidance",
         "type": "int",
@@ -36,7 +36,7 @@
       "about": "1: offer RouteGuidance (CarPlay turn-by-turn) to the iPhone"
     },
     {
-      "id": "iap2.service",
+      "id": "iap2.Iap2Service",
       "kind": "class",
       "find": {
         "name": "com.tcc.iap2server.Iap2Service",
@@ -45,9 +45,9 @@
       "about": "the iAP2 server (CarPlay's control link)"
     },
     {
-      "id": "iap2.service.on_create",
+      "id": "iap2.Iap2Service.onCreate",
       "kind": "method",
-      "of": "iap2.service",
+      "of": "iap2.Iap2Service",
       "find": {
         "name": "onCreate",
         "params": [],
@@ -55,9 +55,9 @@
       }
     },
     {
-      "id": "iap2.service.is_connected",
+      "id": "iap2.Iap2Service.isConnected",
       "kind": "method",
-      "of": "iap2.service",
+      "of": "iap2.Iap2Service",
       "find": {
         "name": "isConnected",
         "params": [],
@@ -66,9 +66,9 @@
       }
     },
     {
-      "id": "iap2.service.get_component",
+      "id": "iap2.Iap2Service.getComponent",
       "kind": "method",
-      "of": "iap2.service",
+      "of": "iap2.Iap2Service",
       "find": {
         "name": "getComponent",
         "params": [],
@@ -77,9 +77,9 @@
       }
     },
     {
-      "id": "iap2.service.set_device_serial",
+      "id": "iap2.Iap2Service.setDeviceSerial",
       "kind": "method",
-      "of": "iap2.service",
+      "of": "iap2.Iap2Service",
       "find": {
         "name": "setDeviceSerial",
         "params": [
@@ -89,9 +89,9 @@
       }
     },
     {
-      "id": "iap2.service.receive_connect",
+      "id": "iap2.Iap2Service.receiveConnect",
       "kind": "method",
-      "of": "iap2.service",
+      "of": "iap2.Iap2Service",
       "find": {
         "name": "receiveConnect",
         "params": [
@@ -102,9 +102,9 @@
       "about": "start an iAP2 session on a transport component (3..5: Bluetooth)"
     },
     {
-      "id": "iap2.service.receive_disconnect",
+      "id": "iap2.Iap2Service.receiveDisconnect",
       "kind": "method",
-      "of": "iap2.service",
+      "of": "iap2.Iap2Service",
       "find": {
         "name": "receiveDisconnect",
         "params": [
@@ -114,7 +114,7 @@
       }
     },
     {
-      "id": "iap2.service_receiver",
+      "id": "iap2.ServiceReceiver",
       "kind": "class",
       "find": {
         "package": "com.tcc.iap2server",
@@ -124,16 +124,16 @@
         ],
         "fields": [
           {
-            "type": "@iap2.service"
+            "type": "@iap2.Iap2Service"
           }
         ]
       },
       "about": "the iAP2 service's own broadcast receiver (USB CarPlay attach and more); an inner class, so its number can differ"
     },
     {
-      "id": "iap2.service_receiver.on_receive",
+      "id": "iap2.ServiceReceiver.onReceive",
       "kind": "method",
-      "of": "iap2.service_receiver",
+      "of": "iap2.ServiceReceiver",
       "find": {
         "name": "onReceive",
         "params": [
@@ -144,17 +144,17 @@
       }
     },
     {
-      "id": "iap2.service_receiver.service",
+      "id": "iap2.ServiceReceiver.service",
       "kind": "field",
-      "of": "iap2.service_receiver",
+      "of": "iap2.ServiceReceiver",
       "find": {
-        "type": "@iap2.service"
+        "type": "@iap2.Iap2Service"
       }
     },
     {
-      "id": "iap2.service.on_destroy",
+      "id": "iap2.Iap2Service.onDestroy",
       "kind": "method",
-      "of": "iap2.service",
+      "of": "iap2.Iap2Service",
       "find": {
         "name": "onDestroy",
         "params": [],
@@ -163,9 +163,9 @@
       }
     },
     {
-      "id": "iap2.service.on_bind",
+      "id": "iap2.Iap2Service.onBind",
       "kind": "method",
-      "of": "iap2.service",
+      "of": "iap2.Iap2Service",
       "find": {
         "name": "onBind",
         "params": [
@@ -176,9 +176,9 @@
       }
     },
     {
-      "id": "iap2.service.native_handle",
+      "id": "iap2.Iap2Service.nativeHandle",
       "kind": "field",
-      "of": "iap2.service",
+      "of": "iap2.Iap2Service",
       "find": {
         "name": "mHandleIap2",
         "type": "long",
@@ -186,9 +186,9 @@
       }
     },
     {
-      "id": "iap2.service.native_lock",
+      "id": "iap2.Iap2Service.nativeLock",
       "kind": "field",
-      "of": "iap2.service",
+      "of": "iap2.Iap2Service",
       "find": {
         "name": "mLock",
         "type": "java.lang.Object",
@@ -196,9 +196,9 @@
       }
     },
     {
-      "id": "iap2.init_info.use_vehicle_information",
+      "id": "iap2.InitInfo.useVehicleInformation",
       "kind": "field",
-      "of": "iap2.init_info",
+      "of": "iap2.InitInfo",
       "find": {
         "name": "iAP2UsedVehicelInformation",
         "type": "int",
@@ -206,9 +206,9 @@
       }
     },
     {
-      "id": "iap2.init_info.use_vehicle_status",
+      "id": "iap2.InitInfo.useVehicleStatus",
       "kind": "field",
-      "of": "iap2.init_info",
+      "of": "iap2.InitInfo",
       "find": {
         "name": "iAP2UsedVehicleStatus",
         "type": "int",
