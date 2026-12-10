@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Car Report triage knows every Gen5W region.** The Middle East and Indonesia had no name
+  in the triage table (the Middle East was listed under a code Gen5W builds don't use), so a
+  report from one of those cars became a tracker titled with the raw code, which the same
+  table couldn't read back: every later report for that car opened another tracker instead of
+  joining the first. Tracker titles are now read by code as well as by name, so a title
+  written by hand or by the older table is still found (#377).
 - **A base state for every car (#528).** On every head unit with Wi-Fi, HMG-API now turns on
   the Wi-Fi hotspot feature (without it the unit never powers its Wi-Fi chip: Korean builds and
   the older generic Kia and Hyundai builds) and the Wi-Fi client feature itself, at install,

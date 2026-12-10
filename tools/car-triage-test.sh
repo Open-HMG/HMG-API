@@ -69,5 +69,20 @@ check('"null" name: the model instead', ('new', 'Car tracker: CEEV — Korea 260
 r = issue(231, 'Car Report: G70 CAN 260903', QR % 'IKFL.CAN.0000.V016.010.260903')
 check('a tracker never matches itself; suffix after the models is fine', ('dup', 231), decide(dict(r, number=999), trackers))
 check('the report text never mentions anyone', False, '@' in messages(issue(5, 'Car Report: x', '@someone ' + QR % 'CVEV.USA.0000.V015.012.260507'), 'dup', 6)['tracker'])
+
+# every region a Gen5W build names has a name here, and a tracker is read back either way
+r = issue(600, 'Car Report: Kona MES 260903', QR % 'SX2.MES.0000.V016.010.260903')
+check('a Middle East build: named, not left as the code', ('new', 'Car tracker: Kona — Middle East 260903 (SX2)'), decide(r, trackers))
+r = issue(601, 'Car Report: Stargazer IDN 260903', QR % 'KS.IDN.0000.V016.010.260903')
+check('an Indonesian build: named', ('new', 'Car tracker: Stargazer — Indonesia 260903 (KS)'), decide(r, trackers))
+
+named = trackers + [{'number': 610, 'title': 'Car tracker: Kona — Middle East 260903 (SX2)'}]
+check('and the next report for it is a duplicate', ('dup', 610), decide(issue(602, 'Car Report: Kona MES 260903', QR % 'SX2.MES.0000.V016.010.260903'), named))
+
+# #377 is titled with the code ("— KOR 260902"), so a tracker written that way must parse
+coded = trackers + [{'number': 377, 'title': 'Car tracker: Kia Soul — KOR 260902 (SK3)'}]
+check('a tracker titled with the code is still found', ('dup', 377), decide(issue(603, 'Car Report: Soul KOR 260902', QR % 'SK3.KOR.0000.V039.001.260902'), coded))
+check('the code and the name read to the same region', (('KOR', 260902, {'SK3'}),) * 2,
+      (t['tracker_key']('Car tracker: Kia Soul — KOR 260902 (SK3)'), t['tracker_key']('Car tracker: Kia Soul — Korea 260902 (SK3)')))
 sys.exit(fail)
 EOF
