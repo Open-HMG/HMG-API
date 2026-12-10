@@ -25,9 +25,15 @@ changed when it's removed.
 
 ## Install
 
-Download the zip for your route from [Releases](https://github.com/Open-HMG/HMG-API/releases):
-a **USB stick** (no computer), **NEMESIS**, or **adb**. Step by step:
+From a **USB stick**: unzip `hmgapi-<version>-usbentry.zip` from
+[Releases](https://github.com/Open-HMG/HMG-API/releases) onto an empty stick, put it in
+the head unit and restart the unit with it in. No computer, no ADB, no Engineering Mode,
+and nothing has to be on the head unit first. Step by step:
 [Installing HMG-API](https://github.com/Open-HMG/HMG-API/wiki/Installing-HMG-API).
+
+Updates come through the app afterwards (**HMG-API → Updates**), keeping your mods and
+settings. A stick is for the first install, or to repair a head unit whose system files
+a firmware update removed.
 
 HMG-API runs on any Gen5W navigation head unit. Cars with a hook map get everything;
 on others, mods still install and run, and the app's **Car Report** sends what's
@@ -104,16 +110,26 @@ hook point, or an idea. Guides are in the [wiki](https://github.com/Open-HMG/HMG
 
 ### Installers
 
-`tools/mkinstallers.sh` makes three downloads in `out/dist/`, all carrying the same payload and ending in `install/common/install.sh`:
+Every route carries the same payload and ends in `install/common/install.sh`, so they install
+the same thing and [uninstalling](https://github.com/Open-HMG/HMG-API/wiki/Uninstalling) puts
+every file and setting back to the stock bytes.
+
+**The one route owners are given** is the USB-entry stick (`install/usbentry/`,
+`tools/mkusbentry.py`): the head unit's own update extractor stages the agent and payload, and
+its factory init slot installs at the next restart. It needs nothing on the unit first — no
+ADB, no Engineering Mode, no over-the-air updates — so it is the only one in the README, the
+wiki and the release notes.
+
+The rest still build and are still tested. They are **for maintainers and testers, not
+advertised to owners**, and the docs deliberately don't mention them:
 
 | Download | For |
 |---|---|
-| `hmgapi-<v>-usb.zip` | a USB stick. Nothing installed yet: Engineering Mode > USB Copy > DSP > Update OTA. NEMESIS installed: its USB install. HMG-API installed: the app's updates (`HMGAPI/updates`, with the mods). An empty `HMGAPI/UNINSTALL` file uninstalls through the DSP route. |
-| `hmgapi-<v>-nemesis.zip` | for NEMESIS: unzipped onto a stick, like NEMESIS's own packages (`NEMESIS.data` installs `packages/hmgapi.zip`; an update keeps HMG-API and its mods) |
-| `hmgapi-<v>-nemesis-package.zip` | the NEMESIS package on its own, for NEMESIS's Package Store and `nemesis install` |
-| `hmgapi-<v>-adb.zip` | `hmgapi-adb.sh install \| uninstall \| status` over adb (first install: root from NEMESIS) |
+| `hmgapi-<v>-adb.zip` | `hmgapi-adb.sh install \| uninstall \| status` over adb. The development route: fastest loop on a unit that already has root, and how a bricked test unit gets repaired. |
+| `hmgapi-<v>-usb.zip` | the DSP OTA stick (Engineering Mode > USB Copy > DSP > Update OTA), and what the app's own updates unpack (`HMGAPI/updates`); an empty `HMGAPI/UNINSTALL` uninstalls through it |
 
-Uninstalling puts every file and setting HMG-API or a mod changed back to the stock bytes.
+There are no NEMESIS downloads: HMG-API 2.0 doesn't install through NEMESIS, and is never
+installed alongside it (`install/nemesis/README.md`).
 
 ### Build and test
 

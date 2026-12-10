@@ -1,5 +1,7 @@
 #!/bin/sh
 # Make HMG-API's install downloads in out/dist/:
+#   hmgapi-<v>-usbentry.zip the USB-entry stick, the route owners are given: nothing has to
+#                           be on the head unit first (tools/mkusbentry.py, 260 packages)
 #   hmgapi-<v>-usb.zip      a USB stick: DSP OTA (install, update, uninstall) and the app
 #                           (HMGAPI/updates). No NEMESIS.data: NEMESIS offering the same
 #                           package from the stick could start a second install at once
@@ -22,7 +24,7 @@ cd "$(dirname "$0")/.."
 V=$(cat out/payload/VERSION)
 D=$PWD/out/dist
 mkdir -p "$D"
-rm -f "$D/hmgapi-$V-usb.zip" "$D/hmgapi-$V-nemesis.zip" "$D/hmgapi-$V-nemesis-package.zip" "$D/hmgapi-$V-adb.zip"
+rm -f "$D/hmgapi-$V-usbentry.zip" "$D/hmgapi-$V-usb.zip" "$D/hmgapi-$V-nemesis.zip" "$D/hmgapi-$V-nemesis-package.zip" "$D/hmgapi-$V-adb.zip"
 # NEMESIS's package-version: dotted numbers only, a beta before its release
 PV=$(tools/nemesis-version.py "$V")
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
@@ -103,4 +105,14 @@ for z in out/packages/*.zip; do [ -f "$z" ] && cp "$z" "$U/HMGAPI/updates/"; don
 readme install/usb/README.txt "$U/README.txt"
 zipdir "$U" "$D/hmgapi-$V-usb.zip"
 
-for z in usb nemesis nemesis-package adb; do echo "$D/hmgapi-$V-$z.zip $(du -k "$D/hmgapi-$V-$z.zip" | cut -f1) KB"; done
+# USB-entry stick: the one route owners are given. The head unit's own update extractor
+# stages the agent and the payload, and the unit's factory init slot installs at the next
+# restart, so it needs nothing on the unit first. All 260 package names, because the
+# extractor picks by filename and only the car knows which is its own. No --template: every
+# byte in these tars is ours (tools/mkusbentry.py).
+./build.sh usbentry >/dev/null
+rm -rf "$W/usbentry"
+python3 tools/mkusbentry.py --out "$W/usbentry" >/dev/null
+zipdir "$W/usbentry" "$D/hmgapi-$V-usbentry.zip"
+
+for z in usbentry usb nemesis nemesis-package adb; do echo "$D/hmgapi-$V-$z.zip $(du -k "$D/hmgapi-$V-$z.zip" | cut -f1) KB"; done

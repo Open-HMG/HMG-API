@@ -1,0 +1,98 @@
+HMG-API @VERSION@ - installing from a USB stick
+==============================================
+
+For a head unit with nothing installed yet. It needs no ADB, no Engineering Mode
+and no over-the-air updates: the head unit's own update software reads the stick,
+and HMG-API installs at the restart after that.
+
+Copy everything in this folder to the top level of an empty USB stick (FAT32).
+
+  Use an empty stick, and don't reuse one that has a car software update on it.
+  If a manufacturer update file is still on the stick, the head unit reads that
+  instead and never looks at these files. On some cars a leftover update file
+  can also offer to update the car's own control units, which is not something
+  this stick should ever be able to start. Delete anything else on the stick
+  first - a file whose name starts with G5W_ especially.
+
+Then, with the car in P:
+
+  1. Put the stick into the head unit's USB port.
+
+  2. Restart the head unit, with the stick left in, and wait about three
+     minutes.
+
+     The stick has to be in the port while the head unit starts up. That is the
+     whole trick, and it is why there is a restart here: a stick put into a head
+     unit that is already running is not read at all on some cars - no error, no
+     message, no file on the stick.
+
+     Most of these cars switch the head unit on as soon as you unlock the car or
+     open a door, so by the time you can reach the USB port it is already
+     running. Restarting it with the stick in is the easy way round that:
+
+       - If your car has a reset pinhole (a pin-sized hole in the dash near the
+         screen - check the owner's manual, it is not on every car), press it
+         with a straightened paperclip. The screen goes black and comes back.
+
+       - Otherwise: switch the car off, open the driver's door, and wait for the
+         screen to go dark - the head unit stays on for a while after the car is
+         switched off. Then switch the car on again.
+
+     The screen shows an update error. THAT IS EXPECTED, and nothing on the head
+     unit has been changed yet. Note what it says if you report a problem.
+
+     The head unit also writes HMGAPI-usbentry-ready.txt onto the stick. If that
+     file isn't there, the head unit didn't read the stick. Leave the stick in
+     and restart the head unit once more, the same way. Taking it out and
+     putting it back into a running unit will not work. Nothing has been
+     changed, so a retry costs nothing but the restart.
+
+  3. Take the stick out. Leave it out.
+
+  4. Restart the head unit, in P - either way from step 2.
+
+  5. Wait about two minutes after the screen comes up. HMG-API installs, and
+     says so on the screen.
+
+  6. Restart the head unit once more, in P. HMG-API is then on, and its tile is
+     in the menu.
+
+Keep the car in P from step 1 to the end.
+
+While it says it is installing, leave it alone: don't switch the car off, and
+don't press the reset pinhole. That is the one part of this where the head unit
+is part-way through replacing its own files, and cutting it off there can leave
+it unable to start. Restarting is safe everywhere else in this list - before the
+install there is nothing to interrupt, and HMG-API puts back what it changed if
+a later step goes wrong.
+
+Why the stick has to come out at step 4: with it still in, the head unit reads
+it again and holds the new files open, so nothing can start them, and the
+install waits for the next restart. HMG-API notices this and leaves everything
+alone rather than wasting the attempt, so a forgotten stick costs one restart.
+
+If nothing happens at step 5, put the stick back in and read
+HMGAPI-usbentry.log, which HMG-API copies onto the first stick it sees after a
+failed install. Send that file with a report at
+github.com/Open-HMG/HMG-API/issues. The log is also at
+/data/hmgapi/usbentry.log on the head unit, and in HMG-API's own Logs once the
+app is there.
+
+Only for the cars and firmware HMG-API supports (see the compatibility page).
+On a car it doesn't know it stays off and says why; nothing is changed.
+
+NEMESIS: HMG-API is never installed alongside it. On a head unit that has
+NEMESIS this stick changes nothing and says so. Remove NEMESIS first (NEMESIS
+Manager: Wipe NEMESIS), restart, then use the stick.
+
+What it puts on the head unit at step 2, and nothing else:
+
+  /data/local/tmp/MAT/matagent      what installs HMG-API at the next restart
+  /data/local/tmp/MAT/matagent.md5  its checksum, checked before anything runs
+  /data/local/tmp/MAT/payload.tgz   HMG-API itself, checked before it's used
+  /data/app/hmgapi-entry.apk        a small app that starts the one above, once,
+                                    and is removed as soon as it has
+
+Nothing goes onto /system until the install itself runs, and every file it
+replaces there is backed up first, with HMG-API's uninstall putting the exact
+original bytes back.

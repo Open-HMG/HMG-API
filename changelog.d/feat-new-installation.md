@@ -1,0 +1,25 @@
+- **A USB stick that installs HMG-API on a head unit with nothing on it first.** Until now an
+  install needed a way in that most owners don't have: adb, Engineering Mode's DSP update, or
+  NEMESIS. Unzip `hmgapi-<version>-usbentry.zip` onto an empty FAT32 stick, put the stick in,
+  restart the head unit with it in (the dash reset pinhole is the quickest way), wait about
+  three minutes, then restart once more. No computer, no adb, no Engineering Mode. The stick
+  must be in **before** the head unit starts: the car's own update program looks at a stick
+  once per start, so one pushed into a running unit is never read - leave it in and restart
+  again. The install ends in the same place every other route does, so it installs the same
+  thing and uninstalling still puts back the stock bytes. This is now the only route the
+  install guide gives owners; the adb and DSP sticks stay for maintainers and testers.
+  Use an empty stick: a car software update left on it is read instead, and HMG-API's files
+  are never looked at. Off-car tested, and on an emulated head unit.
+- **Where this route comes from, and what is different about it.** The way in - the car's own
+  update program reading a stick as the unit starts, and the property that makes the unit run
+  a factory service - was documented by NEMESIS and ships there as its Option 2, contributed
+  by **sin**. HMG-API's route is built on that, and `NOTICE.md` records which parts. What is
+  different here: no car software update is needed to make a stick, every byte on it is
+  HMG-API's own; it carries a package name for every Gen5W brand, region and variant (260 of
+  them), so every supported car finds the one meant for it, including Singapore and the
+  General builds import cars run; the stick builder refuses to place a flashable image or a
+  signed package descriptor on a stick, so a stick can never offer the head unit firmware;
+  the agent runs from its own factory slot with its own package descriptor and its own
+  install steps; it stops without changing anything if NEMESIS is on the unit, and says to
+  remove NEMESIS first; and it ends in HMG-API's usual installer, so the stock checksum
+  gate, the one-time backup and the uninstall that restores the stock bytes all apply.

@@ -1,0 +1,261 @@
+#!/bin/sh
+# Off-car test of the USB-entry agent (install/usbentry/matagent), on a fake head unit with
+# stand-ins for the unit's own commands. These are the guards that decide whether a bad
+# stick, a damaged payload or a car out of P is survivable, so they are worth checking
+# somewhere that is not a car.
+#   install/usbentry/test.sh
+# UNIT_SH: the shell to run the agent with (an ARM busybox ash is closest to the unit's mksh).
+cd "$(dirname "$0")/../.."
+SH=${UNIT_SH:-sh}
+AGENT=$PWD/install/usbentry/matagent
+fail=0
+check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
+has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
+hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] shouldn't be in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
+
+# A fake unit: the paths the agent uses, a staged payload, and stand-ins for the commands
+# it calls. setup [install.sh exit code]
+setup() {
+    T=$(mktemp -d); export T
+    R=$T/root; M=$R/data/local/tmp/MAT; S=$T/stick
+    mkdir -p "$M" "$R/data/property" "$R/data/hmgapi/public" "$R/dev" "$R/cache" "$T/bin" "$S" "$T/payload"
+    # the payload the stick carries: a stub install.sh whose exit code the test picks
+    echo "${1:-0}" > "$T/rc"
+    cat > "$T/payload/install.sh" <<'EOF'
+#!/bin/sh
+echo "install.sh ran: source=$HMGAPI_SOURCE payload=$1" >> "$T/install.calls"
+cat "$T/log-extra" 2>/dev/null
+exit $(cat "$T/rc")
+EOF
+    echo 1.1.0-test > "$T/payload/VERSION"
+    echo "stub" > "$T/payload/MANIFEST"
+    echo "stub hmgapid" > "$T/payload/hmgapid"
+    (cd "$T/payload" && tar -cf - . | gzip -9 > "$M/payload.tgz")
+    PMD5=$(md5sum < "$M/payload.tgz" | cut -c1-32)
+    # the agent as tools/mkusbentry.py stamps it
+    sed -e "s/@VERSION@/1.1.0-test/" -e "s/@PAYLOAD_MD5@/$PMD5/" "$AGENT" > "$T/matagent"
+    # stand-ins. getprop: boot_completed 1 (Android up) unless the test says otherwise;
+    # the ADB-over-network switch from ADBTCP.
+    cat > "$T/bin/getprop" <<'EOF'
+#!/bin/sh
+case "$1" in
+    sys.boot_completed) echo "${BOOTED:-1}" ;;
+    persist.service.adb.tcp.enable) echo "${ADBTCP:-0}" ;;
+    *) echo "" ;;
+esac
+EOF
+    # the unit's toolbox ifconfig: one argument reads (and exits 255 with no address, printing
+    # "Cannot assign requested address"), two write
+    cat > "$T/bin/ifconfig" <<'EOF'
+#!/bin/sh
+A=$T/eth0.addr
+if [ $# = 1 ]; then
+    [ -s "$A" ] || { echo "eth0: Cannot assign requested address"; exit 255; }
+    echo "eth0: ip $(cat "$A") mask 255.255.255.0 flags [up broadcast running]"; exit 0
+fi
+echo "$@" >> "$T/ifconfig.calls"
+case "$2" in 0.0.0.0) : > "$A" ;; *) echo "$2" > "$A" ;; esac
+EOF
+    printf '#!/bin/sh\necho "$@" >> "$T/am.calls"\n' > "$T/bin/am"
+    printf '#!/bin/sh\necho "$@" >> "$T/pm.calls"\necho Success\n' > "$T/bin/pm"
+    printf '#!/bin/sh\n[ -f "$1" ] || exit 1\nset -- $(md5sum "$1"); echo "$1 $2"\n' > "$T/bin/md5"
+    printf '#!/bin/sh\necho "uid=0(root) gid=0(root)"\n' > "$T/bin/id"
+    printf '#!/bin/sh\nexit 0\n' > "$T/bin/chown"
+    printf '#!/bin/sh\necho stub-date\n' > "$T/bin/date"
+    printf '#!/bin/sh\nexec tar "$@"\n' > "$T/bin/bsdtar"
+    chmod +x "$T/bin"/* "$T/matagent"
+    # HMGAPI_MISC: no BCB to read (recovery_armed). Waits and settles cut to nothing.
+    RUN="env PATH=$T/bin:$PATH ROOT=$R HMGAPI_MISC=$T/no-misc HMGAPI_SETTLE=0 HMGAPI_WAIT=2 \
+         HMGAPI_ETH0_WAIT=0 HMGAPI_LOG_WAIT=5 HMGAPI_USB_DIRS=$S"
+    printf 'mat' > "$R/data/property/persist.sys.swverify"
+    # a stick in the port is not empty: it carries the packages and the unit's marker
+    echo "HMG-API: the head unit read this stick." > "$S/HMGAPI-usbentry-ready.txt"
+}
+run() { out=$($RUN $SH "$T/matagent" 2>&1); rc=$?; }
+# a second start in the same boot keeps the lock; a new boot clears /dev (tmpfs)
+newboot() { rm -rf "$R/dev/.hmgapi-usbentry"; printf 'mat' > "$R/data/property/persist.sys.swverify"; }
+teardown() { rm -rf "$T"; }
+staged() { [ -e "$M/matagent" ] || [ -e "$M/payload.tgz" ] && echo yes || echo no; }
+calls() { grep -c "install.sh ran" "$T/install.calls" 2>/dev/null || echo 0; }
+
+echo "a payload that installs"
+setup 0
+run
+check "install.sh ran once" 1 "$(calls)"
+has "... as the USB-entry route" "source=usbentry" "$(cat "$T/install.calls")"
+check "the trigger is gone" no "$([ -e "$R/data/property/persist.sys.swverify" ] && echo yes || echo no)"
+check "the staged files are cleaned up" no "$(staged)"
+has "the owner is told to restart once more" "head unit once more" "$(cat "$T/am.calls")"
+has "the setup app is removed" "uninstall hmgapi.entry" "$(cat "$T/pm.calls")"
+check "a log is kept where the app finds it" yes "$([ -s "$R/data/hmgapi/usbentry.log" ] && echo yes || echo no)"
+teardown
+
+echo "init starts the agent twice in one boot (the property loads twice)"
+setup 0
+run; run
+check "install.sh still ran only once" 1 "$(calls)"
+teardown
+
+echo "a payload damaged on the way in"
+setup 0
+echo "rubbish" >> "$M/payload.tgz"
+run
+check "install.sh never ran" 0 "$(calls)"
+has "... and says the files arrived damaged" "arrived damaged" "$(cat "$T/am.calls")"
+check "... the trigger is still gone" no "$([ -e "$R/data/property/persist.sys.swverify" ] && echo yes || echo no)"
+check "... the staged files are cleaned up" no "$(staged)"
+teardown
+
+echo "the car isn't in P (install.sh exit 75)"
+setup 75
+run
+check "the trigger is set again, so the next restart retries" mat "$(cat "$R/data/property/persist.sys.swverify" 2>/dev/null)"
+check "... as a file init accepts (no trailing newline)" 3 "$(wc -c < "$R/data/property/persist.sys.swverify" | tr -d ' ')"
+has "... and says to shift to P and restart" "isn't in P" "$(cat "$T/am.calls")"
+teardown
+
+echo "an install that fails for another reason"
+setup 1
+run
+has "says it didn't finish" "didn't finish" "$(cat "$T/am.calls")"
+check "the log is put on the stick for the owner to send" yes "$([ -s "$S/HMGAPI-usbentry.log" ] && echo yes || echo no)"
+check "the trigger is NOT set again (it would fail the same way)" no "$([ -e "$R/data/property/persist.sys.swverify" ] && echo yes || echo no)"
+teardown
+
+echo "an install that fails on a build HMG-API hasn't checked"
+setup 1
+echo "app_process md5 abc isn't a known stock build" > "$T/log-extra"
+run
+has "says so, rather than a plain failure" "hasn't checked your car's software build" "$(cat "$T/am.calls")"
+teardown
+
+echo "an install refused because NEMESIS is there"
+setup 1
+echo "HMG-API isn't installed alongside NEMESIS" > "$T/log-extra"
+run
+has "says to remove NEMESIS first" "Wipe NEMESIS" "$(cat "$T/am.calls")"
+teardown
+
+echo "the eth0 address the factory slot sets"
+setup 0
+mkdir -p "$R/sys/class/net/eth0"; echo 192.168.0.123 > "$T/eth0.addr"
+run
+check "cleared" 1 "$(grep -c '^eth0 0.0.0.0$' "$T/ifconfig.calls")"
+has "... and says it was the slot's doing" "set_adb_ip" "$(cat "$R/data/hmgapi/usbentry.log")"
+check "... the address is really gone" clear "$([ -s "$T/eth0.addr" ] && echo set || echo clear)"
+teardown
+
+setup 0
+mkdir -p "$R/sys/class/net/eth0"; echo 192.168.0.123 > "$T/eth0.addr"
+# in the agent's environment, not this shell's: `VAR=x func` leaks the assignment into the
+# calling shell in both bash and dash, which would carry ADBTCP into the cases below
+RUN="$RUN ADBTCP=1"; run
+check "left alone when the owner's ADB over network is on" untouched "$([ -e "$T/ifconfig.calls" ] && echo touched || echo untouched)"
+check "... their address survives" 192.168.0.123 "$(cat "$T/eth0.addr")"
+teardown
+
+setup 0
+run
+has "no eth0 on the unit is not an error" "nothing to undo" "$(cat "$R/data/hmgapi/usbentry.log")"
+check "... and the install still ran" 1 "$(calls)"
+teardown
+
+echo "a car left out of P restart after restart (the only path that re-arms)"
+setup 75
+i=0
+while [ $i -lt 6 ]; do newboot; run; i=$((i + 1)); done
+check "stopped after 5 starts" 5 "$(calls)"
+check "... and stops re-arming the trigger" no "$([ -e "$R/data/property/persist.sys.swverify" ] && echo yes || echo no)"
+has "... and says why" "GIVING UP" "$(cat "$R/data/hmgapi/usbentry.log")"
+teardown
+
+echo "the same version is already installed (a stick put in again)"
+setup 0
+printf 'version 1.1.0-test\n' > "$R/data/hmgapi/installed.txt"
+run
+check "install.sh didn't run" 0 "$(calls)"
+has "... and says it's already installed" "already installed" "$(cat "$T/am.calls")"
+check "... the staged files are cleaned up" no "$(staged)"
+teardown
+
+echo "an older version is installed (an update)"
+setup 0
+printf 'version 1.0.0\n' > "$R/data/hmgapi/installed.txt"
+run
+check "install.sh ran" 1 "$(calls)"
+teardown
+
+echo "a recovery boot someone else armed"
+setup 0
+mkdir -p "$R/cache/recovery"; : > "$R/cache/recovery/command"
+run
+check "the install still ran" 1 "$(calls)"
+has "... but the owner is warned before restarting" "recovery boot waiting" "$(cat "$T/am.calls")"
+hasnt "... and isn't just told to restart" "head unit once more" "$(cat "$T/am.calls")"
+teardown
+
+echo "the agent never writes the BCB or a recovery command"
+check "dd only ever reads (if=), never writes (of=)" "" "$(grep -n 'dd .*of=' install/usbentry/matagent)"
+check "boot-recovery is only ever compared, never written" "" "$(grep -n 'boot-recovery' install/usbentry/matagent | grep -v 'case\|#')"
+check "no write to /cache/recovery/command" "" "$(grep -n '> *"\?\$ROOT/cache/recovery' install/usbentry/matagent)"
+
+# A UNECE head unit's scanner picks an update by NAME alone, and a G5W_SYSTEM_*.enc plus a
+# G5W_MCU_*.enc pair sends it to the secure-flash popup instead of reading our tar -- an MCU
+# name with an upper version is a MICOM update offer, the one thing this route must never be
+# able to start. An owner can still leave such a file on the stick (the README warns about
+# exactly that); the builder must never put one there itself.
+echo "the builder cannot put a flashable or UNECE-scanned name on the stick"
+check "it writes only new_system_package_*.tar and README.txt into --out" "" \
+    "$(grep -n 'os\.path\.join(a\.out' tools/mkusbentry.py | grep -v 'new_system_package_\|"README.txt"')"
+check "no G5W_ or enc_micom name anywhere in the builder" "" \
+    "$(grep -n 'G5W_\|enc_micom' tools/mkusbentry.py)"
+for f in enc_ micom modem ffu; do
+    check "FLASHABLE refuses a member named $f" yes \
+        "$(grep -q "\"$f" tools/mkusbentry.py && echo yes)"
+done
+check "the template clone keeps only update.info, update_info and usb_news" \
+    'SCAFFOLD_KEEP = ("./update.info", "./update_info", "./usb_news")' \
+    "$(grep -h 'SCAFFOLD_KEEP = ' tools/mkusbentry.py)"
+
+# A release stick carries no manufacturer bytes: --template is for comparing against a real
+# package in testing, and the default writes the scaffold here. Measured on a UNECE Ioniq 6
+# (ECOHMCSE.USA 260903): with no ./update_info the updater notes it missing and extracts
+# ./usb_news/ with the escaping members anyway.
+echo "the stick a release builds has nothing from a manufacturer package in it"
+check "--template is optional" "" "$(grep -n '"--template", required=True' tools/mkusbentry.py)"
+check "no --template means the scaffold is written here" yes \
+    "$(grep -q 'scaffold(a.template) if a.template else scaffold_ours()' tools/mkusbentry.py && echo yes)"
+check "scaffold_ours names only our own members" \
+    './usb_news ./usb_news/ca ./usb_news/us ./update.info' \
+    "$(sed -n '/^def scaffold_ours/,/^def scaffold(/p' tools/mkusbentry.py \
+       | grep -oE '"\./[a-z_./]+"' | tr -d '"' | tr '\n' ' ' | sed 's/ $//')"
+
+# The real thing, when there is a build here to do it with (no build in --fast).
+if [ -f out/payload/MANIFEST ] && [ -f out/hmgapi-entry.apk ]; then
+    BT=$(mktemp -d)
+    if python3 tools/mkusbentry.py --only ECOHMCSE.USA.0000 --out "$BT" >"$BT/log" 2>&1; then
+        TAR=$BT/new_system_package_ECOHMCSE.USA.0000.V099.999.999999.tar
+        NAMES=$(tar -tf "$TAR" 2>/dev/null | sed 's#/$##')
+        has "it says the scaffold is its own" "no manufacturer bytes" "$(cat "$BT/log")"
+        check "the tar has no signed update_info" "" "$(echo "$NAMES" | grep -x '\./update_info')"
+        hasnt "the tar has no cloned release notes" "whatsnews" "$NAMES"
+        has "the descriptor is the one written here" "hmgapi_usbentry_absent.bin" \
+            "$(tar -xOf "$TAR" ./update.info 2>/dev/null)"
+        has "its SHA224 is all zeros, so verification cannot pass" \
+            "00000000000000000000000000000000000000000000000000000000" \
+            "$(tar -xOf "$TAR" ./update.info 2>/dev/null)"
+        # every escaping member, resolved against the extractor's working directory
+        check "the escaping members land only where they are meant to" \
+            "/data/app/hmgapi-entry.apk /data/local/tmp/MAT /data/local/tmp/MAT/matagent /data/local/tmp/MAT/matagent.md5 /data/local/tmp/MAT/payload.tgz /storage/usb0/HMGAPI-usbentry-ready.txt /storage/usb1/HMGAPI-usbentry-ready.txt /storage/usb2/HMGAPI-usbentry-ready.txt" \
+            "$(echo "$NAMES" | sed -n 's#^\./usb_news/\.\./\.\./\.\.##p' | sort | tr '\n' ' ' | sed 's/ $//')"
+    else
+        echo "FAIL  the builder runs with no --template: $(tail -2 "$BT/log")"; fail=1
+    fi
+    rm -rf "$BT"
+else
+    echo "skip  building a real stick (no out/payload or out/hmgapi-entry.apk)"
+fi
+
+echo
+[ $fail = 0 ] && echo "all checks passed" || echo "some checks FAILED"
+exit $fail

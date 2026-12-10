@@ -1,0 +1,283 @@
+#!/system/bin/sh
+# HMG-API's USB entry: the agent. The unit's own init.daudio.rc starts
+# /data/local/tmp/MAT/matagent as a root oneshot service when persist.sys.swverify=mat
+# (a factory slot, "SW VERIFY TEST"). The stick put this file there, with the payload
+# (payload.tgz) and a small app (hmgapi.entry) that sets the property at the first boot
+# after it. README.txt beside this file has the whole flow; tools/mkusbentry.py builds
+# the stick.
+#
+# The stick is in the port BEFORE the head unit starts, and it must be the first stick
+# since that unit started: the unit's update program is a oneshot, is not running on an
+# idle car, and comes alive once per start. A second stick with no restart in between is
+# not looked at at all.
+#
+# Putting a stick into a unit that is already running is the case to avoid, and it is the
+# first thing anyone would try. On the UNECE (.enc) builds it does nothing: the update
+# program does start and report in, but DMClient stays in its UNECE branch
+# (bUnece[true], mUneceUSBReadyComplete[false]) and never asks for the check, so the tar
+# is never read. Measured on a clean ECOHMCSE.USA 260903: three inserts into a running
+# unit over 11 minutes, nothing; the same stick in before the start, read at ~3 minutes.
+# Earlier notes in this project said the opposite and the README was corrected to match
+# them; a clean UNECE unit settled it the other way.
+#
+# One flow covers both build families because of that. The stick-in-before-start path is
+# the one the UNECE builds allow, and it works on the others too (the tar-family units
+# accept either), so it is the single instruction that holds everywhere and the README
+# gives no per-car variant.
+#
+# How an owner gets there: these cars wake the head unit on unlock, so the port is only
+# reachable once it is already running. The stick therefore goes in and the unit is
+# restarted with it still in -- the dash reset pinhole, or car off plus driver's door and
+# back on. Having already mounted the stick does not spend the chance: on the same UNECE
+# build, a hot-plug that was ignored for three minutes, then a hard reset with the stick
+# left in, extracted 108 s into the restart, before Android had finished starting.
+#
+# In order: one run per boot (init starts it twice), take the trigger away, make its own
+# files root-only, undo the eth0 address the `mat` slot sets, wait for Android, remove the
+# setup app, check the payload, run install.sh (whose remount starts the payload's own
+# hmgapid, since nothing is listening yet), say how it went (toast, logs), clean up.
+#
+# Root, before or alongside Android: mksh and toolbox only (no sed, head, printf...).
+# ROOT prefixes every path, and HMGAPI_MISC/HMGAPI_SETTLE/HMGAPI_WAIT stand in, for the
+# off-car tests (install/usbentry/test.sh) only.
+if [ -z "${ROOT:-}" ]; then
+    export PATH=/sbin:/vendor/bin:/system/sbin:/system/bin:/system/xbin${PATH:+:$PATH}
+    export LD_LIBRARY_PATH=/vendor/lib:/system/lib
+fi
+umask 077
+# nothing on a pipe here, but a stop signal must not cut an install short
+trap '' HUP PIPE INT TERM
+ROOT=${ROOT:-}
+
+# stamped by tools/mkusbentry.py: the payload this agent was built with
+VERSION=@VERSION@
+PAYLOAD_MD5=@PAYLOAD_MD5@
+
+M=$ROOT/data/local/tmp/MAT                         # fixed by init.daudio.rc
+PROP=$ROOT/data/property/persist.sys.swverify      # the trigger, as init loads it
+LOCK=$ROOT/dev/.hmgapi-usbentry                    # tmpfs: one run per boot
+P=$ROOT/data/local/tmp/hmgapi-usbentry             # the unpacked payload, root only
+# this agent's own log, and install.sh's output, which is read back for its messages and
+# appended to the log. Two names that can't collide with "$P" plus a suffix: cleanup()
+# removes the unpacked payload, and with the log named "$P.log" it deleted the log too.
+LOG=$ROOT/data/local/tmp/hmgapi-usbentry-agent.log
+ILOG=$ROOT/data/local/tmp/hmgapi-usbentry-install.log
+RUNS=$ROOT/data/local/tmp/hmgapi-usbentry.runs     # "<payload md5> <starts>"
+MISC=${HMGAPI_MISC:-/dev/block/platform/bdm/by-name/misc}
+NET=$ROOT/sys/class/net
+ENTRY=hmgapi.entry                                # the setup app the stick drops in /data/app
+MAX_RUNS=5
+
+log() { echo "$1"; echo "$(date '+%m-%d %H:%M:%S') $1" >> "$LOG" 2>/dev/null; }
+sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
+toast() {
+    log "toast: $1"
+    am broadcast -a com.hkmc.intent.action.TOAST -e com.hkmc.intent.extra.TOAST_MESSAGE "$1" \
+        --ez com.hkmc.intent.extra.TOAST_POPUPSHOWING true >/dev/null 2>&1
+}
+android_up() { [ "$(getprop sys.boot_completed 2>/dev/null)" = 1 ]; }
+
+# the trigger again, for the next boot: as init takes a persistent property file (root:root,
+# 0600, one link, the value with no newline; property_set writes it the same way)
+rearm() {
+    mkdir -p "${PROP%/*}" 2>/dev/null
+    echo -n mat > "$PROP.hmgapi-new" 2>/dev/null && chown root:root "$PROP.hmgapi-new" 2>/dev/null
+    chmod 600 "$PROP.hmgapi-new" 2>/dev/null && mv "$PROP.hmgapi-new" "$PROP" 2>/dev/null \
+        && { log "trigger set again for the next boot"; return 0; }
+    rm -f "$PROP.hmgapi-new" 2>/dev/null
+    log "WARNING: couldn't set the trigger again"
+    return 1
+}
+
+# the `mat` slot also starts set_adb_ip (ifconfig eth0 192.168.0.123): the hotspot's /24, so
+# phones on the hotspot get no address and wireless CarPlay / Android Auto fail. Left alone
+# when the owner's ADB-over-network switch is on: then the address is theirs (it has its own
+# trigger). init doesn't order set_adb_ip and this agent: wait <seconds> for it first.
+# eth0_undo <seconds to wait> [quiet]
+# Read from sysfs: with no address the unit's ifconfig exits 255, so it can't say eth0 is there.
+eth0_undo() {
+    local i=0
+    # said either way, so a log can tell "looked, no eth0" from "never looked". The second
+    # call (after Android is up) passes "quiet" rather than repeating it.
+    [ -d "$NET/eth0" ] || { [ "${2:-}" = quiet ] || log "no eth0 on this unit, nothing to undo"; return 0; }
+    if [ "$(getprop persist.service.adb.tcp.enable 2>/dev/null)" = 1 ]; then
+        log "eth0 left alone: the car's ADB over network is on"
+        return 0
+    fi
+    while :; do
+        case "$(ifconfig eth0 2>/dev/null)" in *192.168.0.123*) break ;; esac
+        [ $i -lt $1 ] || return 0
+        i=$((i + 1)); sleep 1
+    done
+    ifconfig eth0 0.0.0.0 >/dev/null 2>&1
+    case "$(ifconfig eth0 2>/dev/null)" in
+        *192.168.0.123*) log "WARNING: eth0 still has 192.168.0.123 (wireless projection may not get an address)" ;;
+        *) log "eth0: took away 192.168.0.123 (the factory slot's set_adb_ip)" ;;
+    esac
+}
+
+# a recovery boot someone else armed (a stalled update): the next restart would go there, and
+# it would look like HMG-API's doing. This agent never writes either.
+recovery_armed() {
+    [ -f "$ROOT/cache/recovery/command" ] && return 0
+    [ -e "$MISC" ] || return 1
+    case "$(dd if="$MISC" bs=32 count=1 2>/dev/null)" in *boot-recovery*) return 0 ;; esac
+    return 1
+}
+
+# the staged files, the unpacked payload and (when it's done with) the counter
+cleanup() {
+    rm -rf "$M" "$P" "$ILOG" 2>/dev/null
+    [ "$1" = keep-runs ] || rm -f "$RUNS" 2>/dev/null
+}
+
+# keep the log where the app and the Car Report find it
+keep_log() { [ -d "$ROOT/data/hmgapi" ] && cp "$LOG" "$ROOT/data/hmgapi/usbentry.log" 2>/dev/null; }
+
+# a failed install: the owner has no app yet, so the log goes onto the next USB stick put in
+# within <seconds> (a stick with this route's files on it extracts them again, which only
+# means the next restart tries again)
+log_to_stick() {
+    local i=0 d
+    while [ $i -lt $1 ]; do
+        for d in ${HMGAPI_USB_DIRS:-/storage/usb0 /storage/usb1 /storage/usb2}; do
+            [ -d "$d" ] || continue
+            [ -n "$(ls "$d" 2>/dev/null)" ] || continue   # not mounted (an empty mount point)
+            cp "$LOG" "$d/HMGAPI-usbentry.log" 2>/dev/null && { toast "HMG-API: the log is on the USB stick (HMGAPI-usbentry.log)."; return 0; }
+        done
+        i=$((i + 5)); sleep 5
+    done
+    return 1
+}
+
+# ---- one run per boot: init loads persistent properties twice on these builds, so it starts
+# this twice. mkdir is atomic; the second start leaves at once.
+mkdir "$LOCK" 2>/dev/null || exit 0
+
+log "=== HMG-API USB entry, payload $VERSION, $(id 2>/dev/null)"
+
+# ---- take the trigger away first: whatever happens next, the boot after is a normal one
+rm -f "$PROP" 2>/dev/null
+[ -e "$PROP" ] && log "WARNING: couldn't remove $PROP; the agent may start again next boot" || log "trigger taken away"
+
+# ---- the extractor wrote everything 0777 root:system: root only from here on
+chown root:root "$M" "$M/matagent" "$M/payload.tgz" 2>/dev/null
+chmod 700 "$M" "$M/matagent" 2>/dev/null
+chmod 600 "$M/payload.tgz" 2>/dev/null
+
+# ---- a bounded number of starts per payload, so nothing can loop for the life of the car
+n=0 was=
+[ -f "$RUNS" ] && read was n < "$RUNS"
+[ "$was" = "$PAYLOAD_MD5" ] || n=0
+case "$n" in ''|*[!0-9]*) n=0 ;; esac
+n=$((n + 1))
+echo "$PAYLOAD_MD5 $n" > "$RUNS"
+if [ $n -gt $MAX_RUNS ]; then
+    log "GIVING UP: started $MAX_RUNS times with this payload and it never finished; nothing was done"
+    cleanup keep-runs
+    keep_log
+    exit 0
+fi
+log "start $n of at most $MAX_RUNS"
+
+eth0_undo ${HMGAPI_ETH0_WAIT:-10}
+
+# ---- Android: the setup app starts this with Android up; a trigger set by this agent for the
+# next boot (rearm) starts it early in boot. Toasts, pm and install.sh's app step need Android.
+if ! android_up; then
+    log "waiting for Android"
+    i=0
+    while ! android_up; do
+        if [ $i -ge ${HMGAPI_WAIT:-720} ]; then   # 5 s each: an hour
+            log "Android didn't come up; trying again next boot"
+            rearm
+            keep_log
+            exit 0
+        fi
+        i=$((i + 1)); sleep 5
+    done
+    sleep ${HMGAPI_SETTLE:-20}   # the launcher and the projection apps first
+    eth0_undo 0 quiet            # in case set_adb_ip ran late
+fi
+
+# ---- the setup app did its one job
+r=$(pm uninstall "$ENTRY" 2>&1)
+case "$r" in *Success*) log "removed the setup app ($ENTRY)" ;; *) log "setup app: $r" ;; esac
+
+# ---- the payload, as built: the stick's write has no check of its own
+if [ "$(sum "$M/payload.tgz")" != "$PAYLOAD_MD5" ]; then
+    log "FAIL: payload.tgz isn't the one this agent was built with (md5 $(sum "$M/payload.tgz"), want $PAYLOAD_MD5)"
+    toast "HMG-API: the files from the USB stick arrived damaged, so nothing was changed. Copy the stick's files again and repeat the steps."
+    cleanup
+    keep_log
+    exit 0
+fi
+
+# ---- already this version: nothing to do (a stick plugged in again after the install)
+if [ -f "$ROOT/data/hmgapi/installed.txt" ]; then
+    while read k v; do [ "$k" = version ] && break; done < "$ROOT/data/hmgapi/installed.txt"
+    if [ "$k" = version ] && [ "$v" = "$VERSION" ]; then
+        log "HMG-API $VERSION is already installed; nothing to do"
+        toast "HMG-API $VERSION is already installed. Nothing was changed."
+        cleanup
+        keep_log
+        exit 0
+    fi
+fi
+
+rm -rf "$P" 2>/dev/null
+mkdir -p "$P" && gzip -dc "$M/payload.tgz" | bsdtar -xf - -C "$P" 2>>"$LOG"
+if [ ! -f "$P/MANIFEST" ] || [ ! -f "$P/install.sh" ]; then
+    log "FAIL: couldn't unpack the payload"
+    toast "HMG-API: couldn't unpack the files from the USB stick, so nothing was changed."
+    cleanup
+    keep_log
+    exit 0
+fi
+
+chmod 700 "$P/hmgapid" 2>/dev/null   # install.sh's remount starts it when nothing answers
+
+toast "HMG-API $VERSION: installing. Keep the car in P for about a minute."
+HMGAPI_SOURCE=usbentry sh "$P/install.sh" "$P" > "$ILOG" 2>&1
+rc=$?
+cat "$ILOG" >> "$LOG" 2>/dev/null
+log "install.sh: exit $rc"
+
+if [ $rc = 0 ]; then
+    cleanup
+    if recovery_armed; then
+        log "WARNING: a recovery boot is already armed on this unit (not by HMG-API)"
+        toast "HMG-API is installed, but this head unit has a recovery boot waiting that HMG-API didn't set. Before restarting, ask for help at github.com/Open-HMG/HMG-API."
+    elif grep -q '^shown=1$' "$ROOT/data/hmgapi/public/progress" 2>/dev/null; then
+        :   # the progress screen says it, with a restart button
+    else
+        toast "HMG-API $VERSION is installed. Restart the head unit once more to turn it on."
+    fi
+    keep_log
+    exit 0
+fi
+
+
+if [ $rc = 75 ]; then   # install.sh: the car isn't in P (nothing changed)
+    rearm
+    toast "HMG-API: the car isn't in P, so nothing was changed. Shift to P and restart the head unit: the install runs again."
+    rm -rf "$P" "$ILOG" 2>/dev/null
+    keep_log
+    exit 0
+fi
+
+if grep -q "isn't a known stock build" "$ILOG" 2>/dev/null; then
+    t="HMG-API hasn't checked your car's software build yet, so nothing was changed."
+elif grep -q "isn't installed alongside NEMESIS" "$ILOG" 2>/dev/null; then
+    t="HMG-API isn't installed alongside NEMESIS. Nothing was changed. Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS), restart, then use the stick again."
+elif grep -q "LivePatch script is still at" "$ILOG" 2>/dev/null; then
+    t="HMG-API: NEMESIS's LivePatch script is still on this unit. Nothing was changed."
+else
+    t="HMG-API: the install didn't finish."
+fi
+cleanup keep-runs
+keep_log
+toast "$t To get the log, put a USB stick in within 10 minutes."
+log_to_stick ${HMGAPI_LOG_WAIT:-600} || log "no USB stick for the log"
+keep_log
+exit 0
