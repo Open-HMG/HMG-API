@@ -13,7 +13,7 @@ A map keeps an "access" on each field found by a smali pattern only (code(): the
 method's field instructions name, in order): the on-car mapper finds such a field by the code
 that uses it.
 
-usage: dexsig.py <file> [<class> [<method>]]    prints class method(params) sig
+usage: dexsig.py <file> [<class> [<method>]]    prints class method(params) return-type sig
 """
 import struct, sys, zipfile
 
@@ -95,13 +95,14 @@ def load(path):
 
 
 def sigs(path):
-    """{(class, method, (param types...)): 16-hex signature} for every method with code"""
+    """{(class, method, (param types...), return type): 16-hex signature} for every method with code"""
     return {k: v[0] for k, v in code(path).items()}
 
 
 def code(path):
-    """{(class, method, (param types...)): (16-hex signature, [(field class, field name), ...])}:
-    the fields its field instructions name, in order (quickened ones name none)"""
+    """{(class, method, (param types...), return type): (16-hex signature, [(field class, field name), ...])}:
+    the fields its field instructions name, in order (quickened ones name none). The return type is
+    part of the key: a bridge method (or an obfuscator's overload) differs from another only there"""
     b = load(path)
     if not b:
         return {}
@@ -168,7 +169,7 @@ def code(path):
             params = tuple(typ(u2(base + pl + 4 + j * 2)) for j in range(u4(base + pl))) if pl else ()
             fl = []
             sig = walk(b, base + item, fl)
-            out[(cls, string(u4(mo + 4)), params)] = (sig, [field(i) for i in fl])
+            out[(cls, string(u4(mo + 4)), params, typ(u4(proto + 4)))] = (sig, [field(i) for i in fl])
     return out
 
 
@@ -178,7 +179,7 @@ SAMPLE_SIG = walk(sample_item(SAMPLE_UNITS), 0)
 if __name__ == '__main__':
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    for (c, m, ps), s in sorted(sigs(sys.argv[1]).items()):
+    for (c, m, ps, ret), s in sorted(sigs(sys.argv[1]).items()):
         if len(sys.argv) > 2 and c != sys.argv[2] or len(sys.argv) > 3 and m != sys.argv[3]:
             continue
-        print('%s %s(%s) %s' % (c, m, ','.join(ps), s))
+        print('%s %s(%s) %s %s' % (c, m, ','.join(ps), ret, s))

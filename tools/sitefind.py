@@ -164,7 +164,7 @@ def decode(b, o):
     if m in (0xf81f, 0xf83f, 0xf85f, 0xf91f, 0xf93f):
         imm = hw2 & 0xfff
         return 4, 'other', ((o + 4) & ~3) + (imm if (hw1 >> 7) & 1 else -imm)
-    if hw1 & 0xfe5f == 0xe85f:
+    if hw1 & 0xfe5f == 0xe85f and hw1 & 0x0120:   # ldrd literal: P:W 00 is tbb/tbh and ldrex, not ldrd
         imm = (hw2 & 0xff) * 4
         return 4, 'other', ((o + 4) & ~3) + (imm if (hw1 >> 7) & 1 else -imm)
     if hw1 & 0xff3f == 0xed1f and hw2 & 0x0e00 == 0x0a00:   # vldr s/d, [pc, #+-imm]
@@ -610,6 +610,14 @@ def selftest():
     put(0x506, [0xed1f, 0x0b02])                                                   # vldr d0, [pc, #-8]
     check('decode: vldr literal depends on its address', decode(bytes(t), 0x502) == (4, 'other', 0x504 + 8))
     check('decode: ... with a negative offset too', decode(bytes(t), 0x506) == (4, 'other', 0x508 - 8))
+    put(0x600, [0xe9df, 0x0102])                                                   # ldrd r0, r1, [pc, #8]
+    put(0x604, [0xe95f, 0x0102])                                                   # ldrd r0, r1, [pc, #-8]
+    put(0x608, [0xe8df, 0xf001])                                                   # tbb [pc, r1]
+    put(0x60c, [0xe8df, 0xf011])                                                   # tbh [pc, r1, lsl #1]
+    check('decode: ldrd literal depends on its address', decode(bytes(t), 0x600) == (4, 'other', 0x604 + 8))
+    check('decode: ... with a negative offset too', decode(bytes(t), 0x604) == (4, 'other', 0x608 - 8))
+    check('decode: tbb [pc, rX] depends on its address in a way not followed (not read as ldrd)', decode(bytes(t), 0x608) == (4, 'other', None))
+    check('decode: ... tbh too', decode(bytes(t), 0x60c) == (4, 'other', None))
     return fail
 
 
