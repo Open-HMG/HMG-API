@@ -10,6 +10,14 @@ one, and each car's map says what the name is on that car. In a mod's hooks:
 `hmgapi.hook.Points` (`call`, `get`, `cls`, `method`, `field`, `newInstance`, `has`) to
 use one. A point a car's map lacks is off on that car, and the HMG-API app says so.
 
+Some points limit what a mod may do with them (**mods: observe only**): other parts of the
+car act on what they return. A mod that declares more for one doesn't hook it, and its
+other hooks load as usual. **safety** says what a point touches that the car relies on.
+
+A name with `*` is the member's usual name (the one most builds give it), for a point with no
+fixed name: HMG-API finds it by its shape or its code, because the name changes between
+builds (obfuscated ones, for example). A mod uses the point, never that name.
+
 How points are described and found: [core/hookpoints/README.md](../core/hookpoints/README.md).
 Need one that isn't here? Open a "New hook point" issue.
 
@@ -29,10 +37,10 @@ mod SDK ([mod-repos.md](mod-repos.md), section 4).
 | Genesis G70 2023 KOR 260902 | mapped from stock files | 429 of 429 |
 | Genesis G70 2024 MES 260326 | mapped from stock files | 429 of 429 |
 | Genesis G70 2025-26 USA 260903 | mapped from stock files | 429 of 429 |
-| Hyundai Inster JPN 260729 | mapped from stock files | 401 of 429 |
+| Hyundai Inster JPN 260729 | mapped from stock files | 429 of 429 |
 | Hyundai Ioniq 6 CAN 260206 | checked on a car | 397 of 429 |
 | Hyundai Ioniq 6 KOR 260902 | mapped on cars by HMG-API's own mapper | 429 of 429 |
-| Hyundai Ioniq 6 SGP 260907 | mapped on cars by HMG-API's own mapper | 391 of 429 |
+| Hyundai Ioniq 6 SGP 260907 | mapped on cars by HMG-API's own mapper | 429 of 429 |
 | Hyundai Ioniq 6 USA 260507 | mapped from stock files | 357 of 429 |
 | Hyundai Ioniq 6 USA 260903 | checked on a car | 429 of 429 |
 | Hyundai Elantra N USA 260903 | mapped on cars by HMG-API's own mapper | 429 of 429 |
@@ -43,7 +51,7 @@ mod SDK ([mod-repos.md](mod-repos.md), section 4).
 | Hyundai Avante, Sonata, Grandeur, Santa Fe, Palisade, Ioniq, Kona, Veloster N, Venue KOR 260902 | mapped on cars by HMG-API's own mapper | 429 of 429 |
 | Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260507 | mapped from stock files | 429 of 429 |
 | Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 USA 260903 | mapped from stock files | 429 of 429 |
-| Hyundai Stargazer Cartenz X IDN 260907 | mapped from stock files | 391 of 429 |
+| Hyundai Stargazer Cartenz X IDN 260907 | mapped from stock files | 429 of 429 |
 | Hyundai Palisade USA 260507 | mapped from stock files | 357 of 429 |
 | Hyundai Tucson (and Hybrid, Plug-in Hybrid), Santa Cruz, Palisade 2023, Kona Electric 2022-23, Kona N, Elantra N, Venue USA 260903 | mapped on cars by HMG-API's own mapper | 429 of 429 |
 | Hyundai Ioniq 5 CAN 260206 | mapped from stock files | 429 of 429 |
@@ -112,14 +120,14 @@ Android framework and the car's service interfaces (any process).
 | `framework.GpmManager.new` | ctor | `new (android.content.Context)` |  | all |
 | `framework.GpmManager.isGuiding` | method | `isGpmNaviGuidance()` → boolean | Android Auto is guiding | all |
 | `framework.GpmManager.isActivated` | method | `isGpmActivated()` → boolean | Android Auto is connected | all |
-| `framework.GpmManager.isInCall` | method | `isGpmCall()` → boolean | an Android Auto call | all |
+| `framework.GpmManager.isInCall` | method | `isGpmCall()` → boolean | an Android Auto call · **mods: observe only** · safety: call_audio | all |
 | `framework.GpmManager.isAssistantOpen` | method | `isGpmVR()` → boolean | Android Auto's assistant is open (the voice button then goes to Android Auto only) | all |
 | `framework.DipoManager` | class | `android.dipo.DiPOManager` | CarPlay's (DiPO) API; Context.getSystemService("dipo") | all |
 | `framework.DipoManager.isTurnByTurn` | method | `isDiPOTurnByTurnMode()` → boolean | CarPlay is guiding | all |
 | `framework.DipoManager.connectionState` | method | `getCurrentDiPOStat()` → int | 1: CarPlay is connected | all |
-| `framework.DipoManager.currentMode` | method | `getCurrentDiPOMode()` → framework.DipoMode |  | all |
+| `framework.DipoManager.currentMode` | method | `getCurrentDiPOMode()` → framework.DipoMode | **mods: observe only** · safety: call_audio | all |
 | `framework.DipoMode` | class | `android.dipo.DiPOMode` | CarPlay's current resources (speech, phone call) | all |
-| `framework.DipoMode.phoneCall` | method | `getPhoneCall()` → int | not 0: a CarPlay call | all |
+| `framework.DipoMode.phoneCall` | method | `getPhoneCall()` → int | not 0: a CarPlay call · **mods: observe only** · safety: call_audio | all |
 | `framework.DipoMode.speech` | method | `getSpeech()` → int | 1: Siri is open (the voice button then goes to CarPlay only) | all |
 | `framework.NavigationCluster.updateNextTurn` | method | `updateTBTInfo(int, int, float, float, int, int, int, int, int)` → void | turn-by-turn to the cluster/HUD | all |
 | `framework.NavigationCluster.updateArrival` | method | `updateTBTSubInfo(float, int, int, int, int, int, int, float, int)` → void | turn-by-turn to the cluster/HUD | all |
@@ -172,9 +180,9 @@ Android framework and the car's service interfaces (any process).
 | `framework.ServiceManager.getService` | method | `static getService(String)` → android.os.IBinder | a system service by its registered name | all |
 | `framework.SystemService` | class | `com.hkmc.micom.ISystemService` | the car system service (com.hkmc.micom.system) | all |
 | `framework.SystemServiceStub` | class | `com.hkmc.micom.ISystemService$Stub` |  | all |
-| `framework.SystemServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.SystemService |  | all |
-| `framework.SystemService.gearParkStatus` | method | `getGearPStatus()` → int | 1 when the gear is in P | all |
-| `framework.SystemService.parkingBrakeStatus` | method | `getEPBStatus()` → int | electronic parking brake status (2 with it on, EV6 2026-10-31; getParkingBrakeStatus stays 0 on the EV6) | all |
+| `framework.SystemServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.SystemService | **mods: observe only** · safety: driving | all |
+| `framework.SystemService.gearParkStatus` | method | `getGearPStatus()` → int | 1 when the gear is in P · **mods: observe only** · safety: driving | all |
+| `framework.SystemService.parkingBrakeStatus` | method | `getEPBStatus()` → int | electronic parking brake status (2 with it on, EV6 2026-10-31; getParkingBrakeStatus stays 0 on the EV6) · **mods: observe only** · safety: driving | all |
 | `framework.HevService` | class | `com.hkmc.hev.IHEVService` | the EV/hybrid service (com.hkmc.micom.hev) | all |
 | `framework.HevServiceStub` | class | `com.hkmc.hev.IHEVService$Stub` |  | all |
 | `framework.HevServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.HevService |  | all |
@@ -193,17 +201,17 @@ Android framework and the car's service interfaces (any process).
 | `framework.HevFlag.otherElectronicsPower` | field | `static PWR_OTHER_ECU`: int | the electronics' and accessories' power draw now, 10 W steps | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.HevFlag.batteryCompressorPower` | field | `static DATC_BATTERYCOMPPWRCON_W`: int | the compressor's power draw for the battery now (conditioning or cooling), 20 W steps | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.RegulationActivityManager` | class | `com.hkmc.regulation.RegulationActivityManager` | the car's driving restriction (video and the like while moving) | all |
-| `framework.RegulationActivityManager.getInstance` | method | `static getInstance(android.content.Context)` → framework.RegulationActivityManager |  | all |
-| `framework.RegulationActivityManager.status` | method | `getStatus()` → int | 1 while the driving restriction is on | all |
-| `framework.RegulationActivityManager.showPopup` | method | `showRegulationPopup(String)` → void | the car's own "not while driving" popup | all |
+| `framework.RegulationActivityManager.getInstance` | method | `static getInstance(android.content.Context)` → framework.RegulationActivityManager | **mods: observe only** · safety: driving | all |
+| `framework.RegulationActivityManager.status` | method | `getStatus()` → int | 1 while the driving restriction is on · **mods: observe only** · safety: driving | all |
+| `framework.RegulationActivityManager.showPopup` | method | `showRegulationPopup(String)` → void | the car's own "not while driving" popup · **mods: observe only** · safety: driving | all |
 | `framework.HscanService` | class | `com.hkmc.telematics.hscan.tm_interface.ITM_HSCANService` | the telematics CAN readings (tm_hscan_service, com.hkmc.ext.hcan library) | all |
 | `framework.HscanServiceStub` | class | `com.hkmc.telematics.hscan.tm_interface.ITM_HSCANService$Stub` |  | all |
-| `framework.HscanServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.HscanService |  | all |
-| `framework.HscanService.carSpeed` | method | `getCarSpeed(byte)` → float | speed; argument 0 = km/h | all |
-| `framework.HscanService.isMoving` | method | `IsCarMoving()` → boolean |  | all |
-| `framework.HscanService.steeringAngle` | method | `navi_getSasAngleVal()` → float | raw steering angle: signed 16-bit, 0.1 degree (Steering Arcade's, checked on a car; getSasAngleVal gives degrees but its left-turn form is unseen) | all |
-| `framework.HscanService.acceleratorPedal` | method | `getAccelPdlVal()` → float |  | all |
-| `framework.HscanService.brakePressure` | method | `getCylPrsrVal()` → float |  | all |
+| `framework.HscanServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.HscanService | **mods: observe only** · safety: driving | all |
+| `framework.HscanService.carSpeed` | method | `getCarSpeed(byte)` → float | speed; argument 0 = km/h · **mods: observe only** · safety: driving | all |
+| `framework.HscanService.isMoving` | method | `IsCarMoving()` → boolean | **mods: observe only** · safety: driving | all |
+| `framework.HscanService.steeringAngle` | method | `navi_getSasAngleVal()` → float | raw steering angle: signed 16-bit, 0.1 degree (Steering Arcade's, checked on a car; getSasAngleVal gives degrees but its left-turn form is unseen) · **mods: observe only** · safety: driving | all |
+| `framework.HscanService.acceleratorPedal` | method | `getAccelPdlVal()` → float | **mods: observe only** · safety: driving | all |
+| `framework.HscanService.brakePressure` | method | `getCylPrsrVal()` → float | **mods: observe only** · safety: driving | all |
 | `framework.HscanService.battery12vStateOfCharge` | method | `getBatSoc()` → int | 12V battery state of charge, % | all |
 | `framework.HscanService.highVoltageBatteryHealth` | method | `getXEV_Bms_GDS_SOH()` → int |  | all |
 | `framework.HscanService.chargingStatus` | method | `getChargingStatus()` → int |  | all |
@@ -219,8 +227,8 @@ Android framework and the car's service interfaces (any process).
 | `framework.HscanAdapter.serviceName` | field | `static TM_HSCAN_SERVICE`: String | tm_hscan_service | all |
 | `framework.RegulationService` | class | `com.hkmc.regulation.IRegulationManager` |  | all |
 | `framework.RegulationServiceStub` | class | `com.hkmc.regulation.IRegulationManager$Stub` |  | all |
-| `framework.RegulationServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.RegulationService |  | all |
-| `framework.RegulationService.status` | method | `getStatus()` → int | 1 while the driving restriction is on | all |
+| `framework.RegulationServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.RegulationService | **mods: observe only** · safety: driving | all |
+| `framework.RegulationService.status` | method | `getStatus()` → int | 1 while the driving restriction is on · **mods: observe only** · safety: driving | all |
 | `framework.HkmcLoader` | class | `com.hkmc.internal.Loader` | loads the car's own framework jars in system_server | all |
 | `framework.HkmcLoader.automotiveService` | method | `static getAutomotiveServiceJar(android.content.Context)` → framework.HkmcLoader | system_server's loader for automotive-service.jar (the car services, key dispatch) | all |
 | `framework.HkmcLoader.classLoader` | field | `mClassLoader`: ClassLoader |  | all |
@@ -261,9 +269,9 @@ Android framework and the car's service interfaces (any process).
 | `framework.HevService.batteryConditioningRemainingTime` | method | `setBattCondRemainTime(int)` → void |  | all |
 | `framework.PgsService` | class | `com.hkmc.pgs.IPgsService` | parking guidance (cameras) | all |
 | `framework.PgsServiceStub` | class | `com.hkmc.pgs.IPgsService$Stub` |  | all |
-| `framework.PgsServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.PgsService |  | all |
-| `framework.PgsService.requestGuideLines` | method | `requestGuideLineState(int)` → void | rear camera guide lines: 1 off, 2 on | all |
-| `framework.PgsService.guideLines` | method | `getRvmGuideLineState()` → int |  | all |
+| `framework.PgsServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.PgsService | **mods: observe only** · safety: camera | all |
+| `framework.PgsService.requestGuideLines` | method | `requestGuideLineState(int)` → void | rear camera guide lines: 1 off, 2 on (mods turn them on and off with the guide_lines command, which keeps the owner's setting) · **mods: observe only** · safety: camera | all |
+| `framework.PgsService.guideLines` | method | `getRvmGuideLineState()` → int | **mods: observe only** · safety: camera | all |
 | `framework.FactoryService` | class | `com.hkmc.factory.IMicomFactoryService` | factory functions (Engineering Mode) | all |
 | `framework.FactoryServiceStub` | class | `com.hkmc.factory.IMicomFactoryService$Stub` |  | all |
 | `framework.FactoryServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.FactoryService |  | all |
@@ -322,11 +330,11 @@ Android framework and the car's service interfaces (any process).
 | `framework.CarServices.power` | field | `static POWER_SERVICE`: String |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PowerService` | class | `com.hkmc.power.IMicomPowerService` | the head unit's power service (com.hkmc.micom.power): power status, and the system-off responders it waits for before it shuts down | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PowerServiceStub` | class | `com.hkmc.power.IMicomPowerService$Stub` |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
-| `framework.PowerServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.PowerService |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
-| `framework.PowerService.powerStatus` | method | `getPowerStatus()` → int | 0 ACC on (the car is on), 1 logic on (off, the head unit still up), 2 ADM, 5 system ready, 6 delay mode, 7 preparing system off, 255 off (MicomPowerConstants.AccStatus) | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
-| `framework.PowerService.registerSystemOffResponder` | method | `registerSystemOffResponder(framework.PowerListener, String)` → void | the service then tells the listener onSystemOff and waits for its confirmSystemOff (10 s at most) before it shuts the system down; dropped when the listener's process dies | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
-| `framework.PowerService.unregisterSystemOffResponder` | method | `unregisterSystemOffResponder(framework.PowerListener, String)` → void |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
-| `framework.PowerService.confirmSystemOff` | method | `confirmSystemOff(framework.PowerListener, String)` → void | a responder is done: once every responder has confirmed, the shutdown starts | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PowerServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.PowerService | **mods: observe only** · safety: power | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PowerService.powerStatus` | method | `getPowerStatus()` → int | 0 ACC on (the car is on), 1 logic on (off, the head unit still up), 2 ADM, 5 system ready, 6 delay mode, 7 preparing system off, 255 off (MicomPowerConstants.AccStatus) · **mods: observe only** · safety: power | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PowerService.registerSystemOffResponder` | method | `registerSystemOffResponder(framework.PowerListener, String)` → void | the service then tells the listener onSystemOff and waits for its confirmSystemOff (10 s at most) before it shuts the system down; dropped when the listener's process dies · safety: power | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PowerService.unregisterSystemOffResponder` | method | `unregisterSystemOffResponder(framework.PowerListener, String)` → void | safety: power | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PowerService.confirmSystemOff` | method | `confirmSystemOff(framework.PowerListener, String)` → void | a responder is done: once every responder has confirmed, the shutdown starts · safety: power | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PowerListener` | class | `com.hkmc.power.IMicomPowerStatusListener` |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PowerListenerStub` | class | `com.hkmc.power.IMicomPowerStatusListener$Stub` | HMG-API answers its callbacks with a plain binder (only the ones it reads); every callback is one-way | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PowerListenerStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.PowerListener |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
@@ -342,9 +350,9 @@ Android framework and the car's service interfaces (any process).
 | `framework.PhoneProjectionService.onWirelessDisconnected` | method | `onWirelessDisconnected(int, String)` → void | a wireless session ended (type, Bluetooth address) | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PhoneProjectionService.androidAutoAddress` | method | `getAAConnectedBTAddress()` → String |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.PhoneProjectionService.carPlayAddress` | method | `getCPConnectedBTAddress()` → String |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 USA 260507, Hyundai Palisade USA 260507, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
-| `framework.PgsService.isReverseStatus` | method | `isReverseStatus()` → boolean | true while reverse camera / reverse gear view is active | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
-| `framework.PgsService.isDrivingRearViewOn` | method | `isDrivingRearViewOn()` → boolean | true while Driving Rear View Monitor (DRVM) is on screen | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
-| `framework.PgsService.isFrontViewOn` | method | `isFrontViewOn()` → boolean | true while front / surround camera view is on screen | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PgsService.isReverseStatus` | method | `isReverseStatus()` → boolean | true while reverse camera / reverse gear view is active · **mods: observe only** · safety: camera | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PgsService.isDrivingRearViewOn` | method | `isDrivingRearViewOn()` → boolean | true while Driving Rear View Monitor (DRVM) is on screen · **mods: observe only** · safety: camera | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
+| `framework.PgsService.isFrontViewOn` | method | `isFrontViewOn()` → boolean | true while front / surround camera view is on screen · **mods: observe only** · safety: camera | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.ModeManager` | class | `com.hkmc.mode.ModeManager` | the car's foreground mode API (media, radio, projection) | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.ModeManager.new` | ctor | `new (android.content.Context)` |  | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
 | `framework.ModeManager.currentMode` | method | `getCurrentMode()` → int | active foreground mode (54 Bluetooth Audio, 115 CarPlay, 116 Android Auto on US Ioniq 5 260507/260903); read-only query, do not hook as change/replace | not on Genesis G70 USA 260507, Hyundai Ioniq 6 CAN 260206, Hyundai Ioniq 6 USA 260507, Hyundai Elantra USA 260507, Hyundai Palisade USA 260507, Hyundai Creta Electric IND 260902, Kia EV6 IND 260430, Kia EV6 KOR 260902, Kia Niro EV CAN 260206 |
@@ -402,10 +410,10 @@ App `com.android.btsettings`.
 | Point | Kind | Looks for | About | Cars |
 |---|---|---|---|---|
 | `bluetoothsettings.ProjectionHelper` | class | a class in `com.android.settings2.bluetooth` (no fixed name) | BtSettings' static helper that opens the Phone Projection pages | not on Kia EV6 KOR 260902 |
-| `bluetoothsettings.ProjectionHelper.openWirelessPage` | method | `static ?(android.content.Context)` → void | opens the wireless projection page (its only caller is the Phone Projection menu) | not on Kia EV6 KOR 260902 |
-| `bluetoothsettings.ProjectionHelper.deviceConnectionsAvailable` | method | `static ?()` → boolean |  | not on Kia EV6 KOR 260902 |
-| `bluetoothsettings.ProjectionHelper.openDeviceConnections` | method | `static ?(android.content.Context, int)` → void |  | not on Kia EV6 KOR 260902 |
-| `bluetoothsettings.ProjectionHelper.openOtherPage` | method | `static ?(android.content.Context)` → void |  | not on Kia EV6 KOR 260902 |
+| `bluetoothsettings.ProjectionHelper.openWirelessPage` | method | `static aQ*(android.content.Context)` → void | opens the wireless projection page (its only caller is the Phone Projection menu) | not on Kia EV6 KOR 260902 |
+| `bluetoothsettings.ProjectionHelper.deviceConnectionsAvailable` | method | `static ih*()` → boolean |  | not on Kia EV6 KOR 260902 |
+| `bluetoothsettings.ProjectionHelper.openDeviceConnections` | method | `static a*(android.content.Context, int)` → void |  | not on Kia EV6 KOR 260902 |
+| `bluetoothsettings.ProjectionHelper.openOtherPage` | method | `static aj*(android.content.Context)` → void |  | not on Kia EV6 KOR 260902 |
 
 ## buttonsettings
 
@@ -413,37 +421,37 @@ App `com.android.buttonsettings`.
 
 | Point | Kind | Looks for | About | Cars |
 |---|---|---|---|---|
-| `buttonsettings.Item` | class | `com.android.buttonsettings.customviews.CustomItem` | one ★ key choice: title, summary and icon resource ids, and the action it stores | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.Item.new` | ctor | `new (int, int, int, String)` |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.Item.getShortcut` | method | `getShortCut()` → String |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.Row` | class | `com.android.buttonsettings.util.IconTextItem` |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.Row.setCheck` | method | `setCheck(boolean)` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.Row.isCheck` | method | `isCheck()` → boolean |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.Adapter` | class | `com.android.buttonsettings.util.IconTextListAdapter` |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.Adapter.setBooleanList` | method | `setBooleanList(boolean[])` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.Adapter.setListItems` | method | `setListItems(java.util.List)` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Item` | class | a class in `com.android.buttonsettings.customviews` (no fixed name) | one ★ key choice: title, summary and icon resource ids, and the action it stores | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Item.new` | ctor | `new (int, int, int, String)` |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Item.getShortcut` | method | `getShortCut*()` → String |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Row` | class | a class in `com.android.buttonsettings.util` (no fixed name) |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Row.setCheck` | method | `setCheck*(boolean)` → void |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Row.isCheck` | method | `isCheck*()` → boolean |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Adapter` | class | a class in `com.android.buttonsettings.util` (no fixed name) |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Adapter.setBooleanList` | method | `setBooleanList*(boolean[])` → void |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.Adapter.setListItems` | method | `setListItems*(java.util.List)` → void |  | not on Hyundai Creta Electric IND 260902 |
 | `buttonsettings.HeadScreen` | class | `com.android.buttonsettings.CustomButtonSetting` | the head unit ★ key's list of choices | all |
-| `buttonsettings.HeadScreen.menuList` | field | `mMenuList`: java.util.ArrayList |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.HeadScreen.curList` | field | `mCurList`: java.util.List |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.HeadScreen.titleList` | field | `mCustomKeyTitleList`: int[] |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.HeadScreen.checkedList` | field | `mCheckedList`: boolean[] |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.HeadScreen.adapter` | field | `adapter`: buttonsettings.Adapter |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.HeadScreen.keycode` | field | `static mKeycode`: String |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.menuList` | field | `mMenuList*`: java.util.ArrayList |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.curList` | field | `mCurList*`: java.util.List |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.titleList` | field | `mCustomKeyTitleList*`: int[] |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.checkedList` | field | `mCheckedList*`: boolean[] |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.adapter` | field | `adapter*`: buttonsettings.Adapter |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.keycode` | field | `static mKeycode*`: String |  | not on Hyundai Creta Electric IND 260902 |
 | `buttonsettings.HeadScreen.initList` | method | `initList()` → void |  | all |
-| `buttonsettings.HeadScreen.initCustomKey` | method | `initCustomKey()` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.HeadScreen.listItem` | method | `getListItem(int, String, int)` → buttonsettings.Row |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.HeadScreen.setSelected` | method | `setSelectedIdem(int)` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.initCustomKey` | method | `initCustomKey*()` → void |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.listItem` | method | `getListItem*(int, String, int)` → buttonsettings.Row |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.HeadScreen.setSelected` | method | `setSelectedIdem*(int)` → void |  | not on Hyundai Creta Electric IND 260902 |
 | `buttonsettings.WheelScreen` | class | `com.android.buttonsettings.CustomButtonSettingSWRC` | the steering wheel ★ key's list of choices | all |
-| `buttonsettings.WheelScreen.menuList` | field | `mMenuList`: java.util.ArrayList |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.WheelScreen.curList` | field | `mCurList`: java.util.List |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.WheelScreen.titleList` | field | `mCustomKeyTitleList`: int[] |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.WheelScreen.checkedList` | field | `mCheckedList`: boolean[] |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.WheelScreen.adapter` | field | `adapter`: buttonsettings.Adapter |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.WheelScreen.keycode` | field | `static mKeycode`: String |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.menuList` | field | `mMenuList*`: java.util.ArrayList |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.curList` | field | `mCurList*`: java.util.List |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.titleList` | field | `mCustomKeyTitleList*`: int[] |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.checkedList` | field | `mCheckedList*`: boolean[] |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.adapter` | field | `adapter*`: buttonsettings.Adapter |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.keycode` | field | `static mKeycode*`: String |  | not on Hyundai Creta Electric IND 260902 |
 | `buttonsettings.WheelScreen.initList` | method | `initList()` → void |  | all |
-| `buttonsettings.WheelScreen.initCustomKey` | method | `initCustomKey()` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.WheelScreen.listItem` | method | `getListItem(int, String, int)` → buttonsettings.Row |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
-| `buttonsettings.WheelScreen.setSelected` | method | `setSelectedIdem(int)` → void |  | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.initCustomKey` | method | `initCustomKey*()` → void |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.listItem` | method | `getListItem*(int, String, int)` → buttonsettings.Row |  | not on Hyundai Creta Electric IND 260902 |
+| `buttonsettings.WheelScreen.setSelected` | method | `setSelectedIdem*(int)` → void |  | not on Hyundai Creta Electric IND 260902 |
 
 ## carplay
 
@@ -466,15 +474,15 @@ App `com.daudio.app.dipo`.
 | `carplay.Iap2Listener.disconnected` | method | `disconnected(int)` → void | an iAP2 session ended (component) | all |
 | `carplay.Iap2Listener.notify` | method | `notify(int, int, int, com.tcc.iap2.Iap2NotiMsg)` → void | an iAP2 notification (what, arg1, arg2, message) | all |
 | `carplay.Iap2Client` | class | a class in `com.daudio.app.dipo` (no fixed name) | the class that owns DiPO's iAP2 listener | all |
-| `carplay.Iap2Listener.owner` | field | `?`: carplay.Iap2Client | the listener's owner | all |
+| `carplay.Iap2Listener.owner` | field | `mM*`: carplay.Iap2Client | the listener's owner | all |
 | `carplay.Iap2Manager` | class | a class in `com.daudio.app.dipo` (no fixed name) | DiPO's iAP2 manager (binds the iAP2 server, starts and stops route guidance) | all |
-| `carplay.Iap2Client.manager` | field | `?`: carplay.Iap2Manager | the iAP2 manager the listener belongs to | all |
-| `carplay.Iap2Manager.setNotifications` | method | `static ?(carplay.Iap2Manager, boolean)` → boolean | static setter (manager, on): DiPO takes iAP2 notifications while on (set on connect, cleared on disconnect) | all |
+| `carplay.Iap2Client.manager` | field | `Q*`: carplay.Iap2Manager | the iAP2 manager the listener belongs to | all |
+| `carplay.Iap2Manager.setNotifications` | method | `static a*(carplay.Iap2Manager, boolean)` → boolean | static setter (manager, on): DiPO takes iAP2 notifications while on (set on connect, cleared on disconnect) | all |
 | `carplay.SessionListener` | class | a class in `com.daudio.app.dipo` (no fixed name) | DipoService's CarPlay session listener | all |
-| `carplay.SessionListener.sessionDetails` | method | `?(String, String, String, String)` → void | onSessionDetails(device id, ...): saves the CarPlay phone's Bluetooth address | all |
-| `carplay.Iap2Manager.bluetoothAddress` | method | `?()` → String | the phone's Bluetooth address from iAP2 identification (null after an iAP2 drop) | all |
+| `carplay.SessionListener.sessionDetails` | method | `a*(String, String, String, String)` → void | onSessionDetails(device id, ...): saves the CarPlay phone's Bluetooth address | all |
+| `carplay.Iap2Manager.bluetoothAddress` | method | `K*()` → String | the phone's Bluetooth address from iAP2 identification (null after an iAP2 drop) | all |
 | `carplay.Bluetooth` | class | a class in `com.daudio.app.dipo` (no fixed name) | DiPO's Bluetooth manager | all |
-| `carplay.Bluetooth.setCarPlayAddress` | method | `?(String)` → void | stores the CarPlay phone's Bluetooth address (null: kept) | all |
+| `carplay.Bluetooth.setCarPlayAddress` | method | `o*(String)` → void | stores the CarPlay phone's Bluetooth address (null: kept) | all |
 | `carplay.Utils` | class | a class in `com.daudio.app.dipo` (no fixed name) | DiPO's utilities (region and feature checks) | all |
 | `carplay.Utils.isWirelessCarPlaySupported` | method | `isSupportWirelessCarPlay()` → boolean | DiPO's own wireless CarPlay (Hyundai's): the feature file com.hkmc.software.connectivity.carplay_wireless | all |
 | `carplay.BtcmManager` | class | `com.broadcom.bt.hfdevice.hfbtcm.HfDeviceBTCMManager` | Broadcom's Bluetooth connection manager (library com.broadcom.bt, one per process) | all |
@@ -494,7 +502,7 @@ App `com.hkmc.system.app.homesetting`.
 |---|---|---|---|---|
 | `homesettings.EditList` | class | a class in `com.hkmc.system.app.homesetting` (no fixed name) | Edit menu's list of entries (as the launcher's, so the tile can be moved and saved) | all |
 | `homesettings.EditList.load` | method | `load()` → boolean |  | all |
-| `homesettings.EditList.items` | field | `static ?`: java.util.List |  | all |
+| `homesettings.EditList.items` | field | `static cs*`: java.util.List |  | all |
 | `homesettings.EditList.getContext` | method | `getContext()` → android.content.Context |  | all |
 | `homesettings.EditEntry` | class | a class in `com.hkmc.system.app.homesetting` (no fixed name) |  | all |
 | `homesettings.EditEntry.new` | ctor | `new (homesettings.EditList, android.content.Context, String, String, int, int, int)` |  | all |
@@ -506,25 +514,25 @@ App `com.tcc.iap2server`.
 
 | Point | Kind | Looks for | About | Cars |
 |---|---|---|---|---|
-| `iap2.InitInfo` | class | `com.tcc.iap2server.Iap2InitInformationMsg` | what the head unit tells an iPhone it supports (iAP2 identification) | not on Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `iap2.InitInfo.checkSupportsFeatures` | method | `checkSupportsFeatures()` → void | sets the supported-feature flags; route guidance only if stepofspec >= 999 (US/Canada: 105) | not on Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `iap2.InitInfo.routeGuidance` | field | `static iAP2UsedRouteGuidance`: int | 1: offer RouteGuidance (CarPlay turn-by-turn) to the iPhone | not on Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
+| `iap2.InitInfo` | class | a class in `com.tcc.iap2server` (no fixed name) | what the head unit tells an iPhone it supports (iAP2 identification) | all |
+| `iap2.InitInfo.checkSupportsFeatures` | method | `checkSupportsFeatures*()` → void | sets the supported-feature flags; route guidance only if stepofspec >= 999 (US/Canada: 105) | all |
+| `iap2.InitInfo.routeGuidance` | field | `static iAP2UsedRouteGuidance*`: int | 1: offer RouteGuidance (CarPlay turn-by-turn) to the iPhone | all |
 | `iap2.Iap2Service` | class | `com.tcc.iap2server.Iap2Service` | the iAP2 server (CarPlay's control link) | all |
 | `iap2.Iap2Service.onCreate` | method | `onCreate()` → void |  | all |
 | `iap2.Iap2Service.isConnected` | method | `static isConnected()` → boolean |  | all |
-| `iap2.Iap2Service.getComponent` | method | `static getComponent()` → int |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `iap2.Iap2Service.setDeviceSerial` | method | `setDeviceSerial(String)` → void |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `iap2.Iap2Service.receiveConnect` | method | `receiveConnect(int)` → void | start an iAP2 session on a transport component (3..5: Bluetooth) | not on Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
-| `iap2.Iap2Service.receiveDisconnect` | method | `receiveDisconnect(int)` → void |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907 |
+| `iap2.Iap2Service.getComponent` | method | `static getComponent*()` → int |  | all |
+| `iap2.Iap2Service.setDeviceSerial` | method | `setDeviceSerial*(String)` → void |  | all |
+| `iap2.Iap2Service.receiveConnect` | method | `receiveConnect*(int)` → void | start an iAP2 session on a transport component (3..5: Bluetooth) | all |
+| `iap2.Iap2Service.receiveDisconnect` | method | `receiveDisconnect*(int)` → void |  | all |
 | `iap2.ServiceReceiver` | class | a class in `com.tcc.iap2server` (no fixed name) | the iAP2 service's own broadcast receiver (USB CarPlay attach and more); an inner class, so its number can differ | all |
 | `iap2.ServiceReceiver.onReceive` | method | `onReceive(android.content.Context, android.content.Intent)` → void |  | all |
-| `iap2.ServiceReceiver.service` | field | `?`: iap2.Iap2Service |  | all |
+| `iap2.ServiceReceiver.service` | field | `this$0*`: iap2.Iap2Service |  | all |
 | `iap2.Iap2Service.onDestroy` | method | `onDestroy()` → void |  | not on Kia EV6 KOR 260902 |
 | `iap2.Iap2Service.onBind` | method | `onBind(android.content.Intent)` → android.os.IBinder |  | not on Kia EV6 KOR 260902 |
-| `iap2.Iap2Service.nativeHandle` | field | `static mHandleIap2`: long |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Kia EV6 KOR 260902 |
+| `iap2.Iap2Service.nativeHandle` | field | `static mHandleIap2*`: long |  | not on Kia EV6 KOR 260902 |
 | `iap2.Iap2Service.nativeLock` | field | `static mLock`: Object |  | not on Kia EV6 KOR 260902 |
-| `iap2.InitInfo.useVehicleInformation` | field | `static iAP2UsedVehicelInformation`: int |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Kia EV6 KOR 260902 |
-| `iap2.InitInfo.useVehicleStatus` | field | `static iAP2UsedVehicleStatus`: int |  | not on Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Kia EV6 KOR 260902 |
+| `iap2.InitInfo.useVehicleInformation` | field | `static iAP2UsedVehicelInformation*`: int |  | not on Kia EV6 KOR 260902 |
+| `iap2.InitInfo.useVehicleStatus` | field | `static iAP2UsedVehicleStatus*`: int |  | not on Kia EV6 KOR 260902 |
 
 ## launcher
 
@@ -534,7 +542,7 @@ App `com.android.launcher3`.
 |---|---|---|---|---|
 | `launcher.MenuList` | class | a class in `com.android.launcher3` (no fixed name) | the all-apps menu's list of built-in entries (the launcher drops saved entries not in it) | all |
 | `launcher.MenuList.load` | method | `load()` → boolean | fills the list; HMG-API adds mod entries after it | all |
-| `launcher.MenuList.items` | field | `?`: java.util.List |  | all |
+| `launcher.MenuList.items` | field | `by*`: java.util.List |  | all |
 | `launcher.MenuList.lock` | field | `mLock`: Object |  | all |
 | `launcher.MenuList.getContext` | method | `getContext()` → android.content.Context |  | all |
 | `launcher.MenuEntry` | class | a class in `com.android.launcher3` (no fixed name) | one menu entry: package, activity, enabled/disabled icon and title resource ids | all |
@@ -552,13 +560,13 @@ App `com.mobis.splitscreen.right`.
 | `rightscreen.Page.view` | field | `mView`: android.view.View |  | all |
 | `rightscreen.Page.context` | field | `mContext`: android.content.Context |  | all |
 | `rightscreen.Page.handler` | field | `mHandler`: android.os.Handler |  | all |
-| `rightscreen.Home.pageForId` | method | `?(int)` → rightscreen.Page | the page for a view id | all |
-| `rightscreen.Home.buildViews` | method | `?(int, boolean, int)` → void | builds the panel's view list by id (slot 22 is the test page's) | all |
+| `rightscreen.Home.pageForId` | method | `aS*(int)` → rightscreen.Page | the page for a view id | all |
+| `rightscreen.Home.buildViews` | method | `b*(int, boolean, int)` → void | builds the panel's view list by id (slot 22 is the test page's) | all |
 | `rightscreen.TestPage` | class | a class in `com.mobis.splitscreen.right` (no fixed name) | Mobis' unused test page (slot 22, getView returns null): HMG-API's page | all |
 | `rightscreen.TestPage.getView` | method | `getView()` → android.view.View |  | all |
-| `rightscreen.Home.testPage` | field | `?`: rightscreen.TestPage | never set by stock code | all |
+| `rightscreen.Home.testPage` | field | `pq*`: rightscreen.TestPage | never set by stock code | all |
 | `rightscreen.TestGate` | class | a class in `com.mobis.splitscreen.right` (no fixed name) |  | all |
-| `rightscreen.TestGate.on` | method | `static ?()` → boolean | Mobis' test switch for slot 22 (always off on a car; HMG-API answers true only inside page_for_id and build_views) | not on Kia EV6 KOR 260902 |
+| `rightscreen.TestGate.on` | method | `static py*()` → boolean | Mobis' test switch for slot 22 (always off on a car; HMG-API answers true only inside page_for_id and build_views) | not on Kia EV6 KOR 260902 |
 
 ## systemsettings
 
@@ -567,7 +575,7 @@ App `com.android.settings`.
 | Point | Kind | Looks for | About | Cars |
 |---|---|---|---|---|
 | `systemsettings.SplitScreenUtils` | class | `com.android.settings.util.SplitScreenUtils` | Settings' split-screen page list helpers | all |
-| `systemsettings.SplitScreenUtils.supported` | method | `static isSupportViewId(android.content.Context, int)` → boolean | is a panel view id supported here (unsupported ones are dropped from the page lists) | not on Hyundai Inster JPN 260729, Hyundai Ioniq 6 SGP 260907, Hyundai Stargazer Cartenz X IDN 260907, Hyundai Creta Electric IND 260902 |
+| `systemsettings.SplitScreenUtils.supported` | method | `static isSupportViewId*(android.content.Context, int)` → boolean | is a panel view id supported here (unsupported ones are dropped from the page lists) | not on Hyundai Creta Electric IND 260902 |
 
 ## themesettings
 
@@ -577,9 +585,9 @@ App `com.android.themesettings`.
 |---|---|---|---|---|
 | `themesettings.SplitItem` | class | `com.android.themesettings.splitscreensettings.SplitScreenItem` | one page in the split-screen page editor | all |
 | `themesettings.SplitItem.new` | ctor | `new (int, String, boolean)` | (view id, title, on) | all |
-| `themesettings.SplitItem.type` | method | `?()` → int |  | not on Kia EV6 KOR 260902 |
+| `themesettings.SplitItem.type` | method | `gl*()` → int |  | not on Kia EV6 KOR 260902 |
 | `themesettings.SplitItems` | class | a class in `com.android.themesettings.splitscreensettings` (no fixed name) | the editor's page list helpers | all |
-| `themesettings.SplitItems.make` | method | `static ?(android.content.Context, java.util.LinkedHashMap)` → java.util.ArrayList | the editor's items from {view id: on/off}; unknown ids are skipped | all |
-| `themesettings.SplitItems.viewName` | method | `static ?(android.content.Context, int)` → String |  | all |
-| `themesettings.SplitItems.stringId` | method | `static ?(int)` → int | a page's title (string resource id) by view id; 0 for an id it doesn't know, which the saved-list builder passes to getString | all |
-| `themesettings.SplitItems.available` | method | `static ?(int, android.content.Context)` → boolean | whether the editor keeps a page (view id); false for ids it doesn't know, and the editor then saves its list without them | all |
+| `themesettings.SplitItems.make` | method | `static a*(android.content.Context, java.util.LinkedHashMap)` → java.util.ArrayList | the editor's items from {view id: on/off}; unknown ids are skipped | all |
+| `themesettings.SplitItems.viewName` | method | `static d*(android.content.Context, int)` → String |  | all |
+| `themesettings.SplitItems.stringId` | method | `static s*(int)` → int | a page's title (string resource id) by view id; 0 for an id it doesn't know, which the saved-list builder passes to getString | all |
+| `themesettings.SplitItems.available` | method | `static a*(int, android.content.Context)` → boolean | whether the editor keeps a page (view id); false for ids it doesn't know, and the editor then saves its list without them | all |

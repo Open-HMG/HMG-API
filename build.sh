@@ -125,6 +125,8 @@ payload() {
     # the catalogue itself: the on-car mapper (engine map-car) finds points by their shapes
     mkdir -p "$P/maps/catalogue" && cp core/hookpoints/*.json "$P/maps/catalogue/"
     python3 -c 'import glob,json; [print(p["id"]) for f in sorted(glob.glob("core/hookpoints/*.json")) for p in json.load(open(f))["points"]]' > "$P/maps/points.txt"
+    # the catalogue's "allow": the highest mode a mod may hook each listed point with (CarMap.allow)
+    python3 -c 'import glob,json; [print(p["id"], p["allow"]) for f in sorted(glob.glob("core/hookpoints/*.json")) for p in json.load(open(f))["points"] if "allow" in p]' > "$P/maps/point-allow.txt"
     # MAPS.md5, not MAPS: next to the maps folder, names differing only in case are the same
     # name on FAT/exFAT sticks, Windows and macOS (one of the two was lost when unzipped there).
     # LC_ALL=C here and in MANIFEST: the same order, so the same bytes, in any locale
@@ -178,6 +180,7 @@ sdk() {
     cp core/hookpoints/*.json "$S/catalogue/"
     cp core/hookpoints-aliases.json "$S/aliases.json"
     python3 -c 'import glob,json; [print(p["id"]) for f in sorted(glob.glob("core/hookpoints/*.json")) for p in json.load(open(f))["points"]]' > "$S/points.txt"
+    python3 -c 'import glob,json; [print(p["id"], p["allow"]) for f in sorted(glob.glob("core/hookpoints/*.json")) for p in json.load(open(f))["points"] if "allow" in p]' > "$S/point-allow.txt"
     echo "$V" > "$S/VERSION"
     echo "$(git rev-parse HEAD 2>/dev/null || echo local)$(git diff --quiet HEAD 2>/dev/null || echo +)" > "$S/BUILD"
     chmod 755 "$S"/bin/*

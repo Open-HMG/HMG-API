@@ -114,7 +114,7 @@ public final class Engine {
         CarMap map = CarMap.load(root, facts, hmgapi);
         if (host && "1".equals(env("HMGAPI_TEST_ANY_CAR", ""))) return HookPlan.of(enabled, null);   // desktop tests: no map
         if (!map.runnable) return HookPlan.of(enabled, java.util.Collections.<String>emptySet(), offMissing(map));
-        return HookPlan.of(enabled, map.points.keySet(), map.missing, map.localOnly());
+        return HookPlan.of(enabled, map.points.keySet(), map.missing, map.localOnly(), map.allow);
     }
 
     /** hooks off on this car: every catalogue point counts as missing, with the map's reason */
@@ -486,6 +486,7 @@ public final class Engine {
         if (!restoreAll) {
             CarMap map = CarMap.load(root, facts, hmgapi);
             if (!map.runnable) out.add("hooks are off on this car (" + map.reason + "): mods apply without their hooks");
+            else if (map.allowWhy != null) out.add("hook point limits unknown (" + map.allowWhy + "): no point is limited to observe or change; reinstall HMG-API to restore them");
             if (Safe.on(data)) out.add("safe mode is on (" + Safe.describe(data) + "): the mods' files change as planned, but none of them runs until it's off");
         }
         if (!restoreAll && !"plan".equals(cmd) && !"apply".equals(cmd)) {

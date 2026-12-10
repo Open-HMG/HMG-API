@@ -118,6 +118,23 @@ final class Mods {
     }
 
     /**
+     * What the hook plan gives a mod, at boot (load) and on a live load (lateLoad) alike: each
+     * point it declared, with its mode, and the points it doesn't hook because it declared more
+     * than they allow (ModContext.hook answers those with null and a log line).
+     */
+    static void fromPlan(ModContext ctx, hmgapi.engine.HookPlan plan, String id) {
+        for (Map.Entry<String, Map<String, String>> e : plan.points.entrySet()) {
+            String mode = e.getValue().get(id);
+            if (mode != null) ctx.declared.put(e.getKey(), mode);
+        }
+        Map<String, String> capped = plan.capped.get(id);
+        if (capped != null) {
+            ctx.capped.putAll(capped);
+            for (String why : capped.values()) HmgApi.i("mods: " + id + ": " + why);
+        }
+    }
+
+    /**
      * A "live" mod turned on (or installed) while this app runs: loaded here now, with
      * its settings from the public state. Its zygoteInit runs here (late, as this app's
      * uid), then appLoaded. The mods it requires are loaded first.
@@ -144,7 +161,7 @@ final class Mods {
             }
             hmgapi.engine.HookPlan p = hmgapi.engine.HookPlan.late(rawOf, id, raw, on,
                     Points.map == null ? null : Points.map.points.keySet(), Points.map == null ? null : Points.map.missing,
-                    Points.map == null ? null : Points.map.localOnly());
+                    Points.map == null ? null : Points.map.localOnly(), Points.map == null ? null : Points.map.allow);
             if (p.refused.containsKey(id)) {
                 HmgApi.i("mods: " + id + " not loaded live: " + p.refused.get(id));
                 return;
@@ -152,10 +169,7 @@ final class Mods {
             JSONObject settings = new JSONObject((Map<String, Object>) s.get("settings"));
             ModContext ctx = new ModContext(id, String.valueOf(raw.get("version")), dir, settings);
             for (hmgapi.engine.Version.Dep d : hmgapi.engine.Version.deps(raw.get("requires"))) ctx.requires.add(d.id);
-            for (Map.Entry<String, Map<String, String>> e : p.points.entrySet()) {
-                String mode = e.getValue().get(id);
-                if (mode != null) ctx.declared.put(e.getKey(), mode);
-            }
+            fromPlan(ctx, p, id);   // as at boot: a point's ceiling holds on a live load too (AwsomeFox on #531)
             ModEntry entry = loadEntry(id, raw, dir, app.context.getDir("hmgapi-dex", 0));
             rawOf.put(id, raw);
             entry.zygoteInit(ctx);
@@ -264,7 +278,7 @@ final class Mods {
         if (safe) HmgApi.i("mods: safe mode is on: no mod loads (hmgapid engine safe off, then restart)");
         Map<String, Map<String, Object>> enabled = hmgapi.engine.HookPlan.enabled(MODS);   // an unreadable mod.json: reported when it's loaded; none in safe mode
         plan = hmgapi.engine.HookPlan.of(enabled, Points.map == null ? null : Points.map.points.keySet(), Points.map == null ? null : Points.map.missing,
-                Points.map == null ? null : Points.map.localOnly());
+                Points.map == null ? null : Points.map.localOnly(), Points.map == null ? null : Points.map.allow);
         List<String> order = new ArrayList<String>(plan.order);
         for (String id : dirOf.keySet()) if (!order.contains(id)) order.add(id);   // disabled ones, for the list
         for (String id : order) {
@@ -326,10 +340,7 @@ final class Mods {
             if (why != null) HmgApi.i("mods: " + id + ": " + why + "; overrides.ignore_system is set, loading it at the owner's risk");
         }
         ModContext ctx = new ModContext(id, version, dir, settings(id, dir));
-        for (Map.Entry<String, Map<String, String>> e : plan.points.entrySet()) {
-            String mode = e.getValue().get(id);
-            if (mode != null) ctx.declared.put(e.getKey(), mode);
-        }
+        fromPlan(ctx, plan, id);
 
         JSONObject provides = mod.optJSONObject("provides");
         JSONArray entries = provides == null ? null : provides.optJSONArray("launcher");

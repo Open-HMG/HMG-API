@@ -9,7 +9,20 @@
       "id": "buttonsettings.Item",
       "kind": "class",
       "find": {
-        "name": "com.android.buttonsettings.customviews.CustomItem"
+        "package": "com.android.buttonsettings.customviews",
+        "ctors": [
+          [
+            "int",
+            "int",
+            "int",
+            "java.lang.String"
+          ],
+          [
+            "int",
+            "int",
+            "java.lang.String"
+          ]
+        ]
       },
       "about": "one ★ key choice: title, summary and icon resource ids, and the action it stores"
     },
@@ -31,7 +44,6 @@
       "kind": "method",
       "of": "buttonsettings.Item",
       "find": {
-        "name": "getShortCut",
         "params": [],
         "ret": "java.lang.String"
       }
@@ -40,7 +52,22 @@
       "id": "buttonsettings.Row",
       "kind": "class",
       "find": {
-        "name": "com.android.buttonsettings.util.IconTextItem"
+        "package": "com.android.buttonsettings.util",
+        "ctors": [
+          [
+            "int",
+            "java.lang.String",
+            "int",
+            "int",
+            "boolean"
+          ],
+          [
+            "int",
+            "java.lang.String",
+            "int",
+            "boolean"
+          ]
+        ]
       }
     },
     {
@@ -48,7 +75,8 @@
       "kind": "method",
       "of": "buttonsettings.Row",
       "find": {
-        "name": "setCheck",
+        "pattern": "list_calls",
+        "group": "set_check",
         "params": [
           "boolean"
         ],
@@ -60,7 +88,8 @@
       "kind": "method",
       "of": "buttonsettings.Row",
       "find": {
-        "name": "isCheck",
+        "pattern": "list_calls",
+        "group": "is_check",
         "params": [],
         "ret": "boolean"
       }
@@ -69,7 +98,13 @@
       "id": "buttonsettings.Adapter",
       "kind": "class",
       "find": {
-        "name": "com.android.buttonsettings.util.IconTextListAdapter"
+        "package": "com.android.buttonsettings.util",
+        "super": "android.widget.BaseAdapter",
+        "ctors": [
+          [
+            "android.content.Context"
+          ]
+        ]
       }
     },
     {
@@ -77,7 +112,8 @@
       "kind": "method",
       "of": "buttonsettings.Adapter",
       "find": {
-        "name": "setBooleanList",
+        "pattern": "list_calls",
+        "group": "set_bool",
         "params": [
           "boolean[]"
         ],
@@ -89,7 +125,8 @@
       "kind": "method",
       "of": "buttonsettings.Adapter",
       "find": {
-        "name": "setListItems",
+        "pattern": "list_calls",
+        "group": "set_items",
         "params": [
           "java.util.List"
         ],
@@ -110,7 +147,6 @@
       "kind": "field",
       "of": "buttonsettings.HeadScreen",
       "find": {
-        "name": "mMenuList",
         "type": "java.util.ArrayList",
         "static": false
       }
@@ -120,7 +156,6 @@
       "kind": "field",
       "of": "buttonsettings.HeadScreen",
       "find": {
-        "name": "mCurList",
         "type": "java.util.List",
         "static": false
       }
@@ -130,7 +165,6 @@
       "kind": "field",
       "of": "buttonsettings.HeadScreen",
       "find": {
-        "name": "mCustomKeyTitleList",
         "type": "int[]",
         "static": false
       }
@@ -140,7 +174,6 @@
       "kind": "field",
       "of": "buttonsettings.HeadScreen",
       "find": {
-        "name": "mCheckedList",
         "type": "boolean[]",
         "static": false
       }
@@ -150,7 +183,6 @@
       "kind": "field",
       "of": "buttonsettings.HeadScreen",
       "find": {
-        "name": "adapter",
         "type": "@buttonsettings.Adapter",
         "static": false
       }
@@ -160,7 +192,8 @@
       "kind": "field",
       "of": "buttonsettings.HeadScreen",
       "find": {
-        "name": "mKeycode",
+        "pattern": "keycode_head",
+        "group": "keycode",
         "type": "java.lang.String",
         "static": true
       }
@@ -180,9 +213,11 @@
       "kind": "method",
       "of": "buttonsettings.HeadScreen",
       "find": {
-        "name": "initCustomKey",
         "params": [],
-        "ret": "void"
+        "ret": "void",
+        "strings": [
+          "init custom key = com.mobis.intent.action.CUSTOM_SHORTCUT"
+        ]
       }
     },
     {
@@ -190,7 +225,6 @@
       "kind": "method",
       "of": "buttonsettings.HeadScreen",
       "find": {
-        "name": "getListItem",
         "params": [
           "int",
           "java.lang.String",
@@ -204,11 +238,13 @@
       "kind": "method",
       "of": "buttonsettings.HeadScreen",
       "find": {
-        "name": "setSelectedIdem",
         "params": [
           "int"
         ],
-        "ret": "void"
+        "ret": "void",
+        "strings": [
+          "set selectedItem == "
+        ]
       }
     },
     {
@@ -225,7 +261,6 @@
       "kind": "field",
       "of": "buttonsettings.WheelScreen",
       "find": {
-        "name": "mMenuList",
         "type": "java.util.ArrayList",
         "static": false
       }
@@ -235,7 +270,6 @@
       "kind": "field",
       "of": "buttonsettings.WheelScreen",
       "find": {
-        "name": "mCurList",
         "type": "java.util.List",
         "static": false
       }
@@ -245,7 +279,6 @@
       "kind": "field",
       "of": "buttonsettings.WheelScreen",
       "find": {
-        "name": "mCustomKeyTitleList",
         "type": "int[]",
         "static": false
       }
@@ -255,7 +288,6 @@
       "kind": "field",
       "of": "buttonsettings.WheelScreen",
       "find": {
-        "name": "mCheckedList",
         "type": "boolean[]",
         "static": false
       }
@@ -265,7 +297,6 @@
       "kind": "field",
       "of": "buttonsettings.WheelScreen",
       "find": {
-        "name": "adapter",
         "type": "@buttonsettings.Adapter",
         "static": false
       }
@@ -275,7 +306,8 @@
       "kind": "field",
       "of": "buttonsettings.WheelScreen",
       "find": {
-        "name": "mKeycode",
+        "pattern": "keycode_wheel",
+        "group": "keycode",
         "type": "java.lang.String",
         "static": true
       }
@@ -295,9 +327,11 @@
       "kind": "method",
       "of": "buttonsettings.WheelScreen",
       "find": {
-        "name": "initCustomKey",
         "params": [],
-        "ret": "void"
+        "ret": "void",
+        "strings": [
+          "init SWRC key = com.mobis.intent.action.SWRC_CUSTOM_SHORTCUT"
+        ]
       }
     },
     {
@@ -305,7 +339,6 @@
       "kind": "method",
       "of": "buttonsettings.WheelScreen",
       "find": {
-        "name": "getListItem",
         "params": [
           "int",
           "java.lang.String",
@@ -319,12 +352,31 @@
       "kind": "method",
       "of": "buttonsettings.WheelScreen",
       "find": {
-        "name": "setSelectedIdem",
+        "pattern": "select_wheel",
+        "group": "sel",
         "params": [
           "int"
         ],
         "ret": "void"
       }
     }
-  ]
+  ],
+  "patterns": {
+    "list_calls": {
+      "in": "@buttonsettings.HeadScreen",
+      "regex": "invoke-virtual \\{v\\d+\\}, Lcom/android/buttonsettings/util/[\\w$]+;->(?P<is_check>\\w+)\\(\\)Z\\n(?:(?!invoke-virtual \\{v\\d+\\}, Lcom/android/buttonsettings/util/[\\w$]+;->\\w+\\(\\)Z).*\\n){1,90}?invoke-virtual \\{v\\d+, v\\d+\\}, Lcom/android/buttonsettings/util/[\\w$]+;->(?P<set_check>\\w+)\\(Z\\)V\\n(?:.*\\n){1,10}?invoke-virtual \\{v\\d+, v\\d+\\}, Lcom/android/buttonsettings/util/[\\w$]+;->(?P<set_bool>\\w+)\\(\\[Z\\)V\\n(?:.*\\n){1,8}?invoke-virtual \\{v\\d+, v\\d+\\}, Lcom/android/buttonsettings/util/[\\w$]+;->(?P<set_items>\\w+)\\(Ljava/util/List;\\)V\\n(?:.*\\n){1,12}?invoke-virtual \\{v\\d+, v\\d+\\}, Landroid/widget/ListView;->setAdapter"
+    },
+    "keycode_head": {
+      "in": "@buttonsettings.HeadScreen",
+      "regex": "const-string v\\d+, \"persist\\.sys\\.key\\.custom\"\\n(?:\\..*\\n)*const-string v\\d+, \"com\\.mobis\\.intent\\.action\\.CUSTOM_SHORTCUT\"\\n(?:\\..*\\n)*invoke-static \\{v\\d+, v\\d+\\}, Landroid/os/SystemProperties;->get\\(Ljava/lang/String;Ljava/lang/String;\\)Ljava/lang/String;\\n(?:\\..*\\n)*move-result-object v\\d+\\n(?:\\..*\\n)*sput-object v\\d+, L[\\w/$]+;->(?P<keycode>\\w+):Ljava/lang/String;\\n(?:(?!const-string v\\d+, \"persist\\.sys\\.key\\.custom\").*\\n){1,60}?const-string v\\d+, \"com\\.hkmc\\.intent\\.action\\.MYMENU_SHORTCUT\""
+    },
+    "keycode_wheel": {
+      "in": "@buttonsettings.WheelScreen",
+      "regex": "const-string v(\\d+), \"\"\\nsput-object v\\1, L[\\w/$]+;->\\w+:Ljava/lang/String;\\nconst/4 v(\\d+), 0x0\\nsput-object v\\2, L[\\w/$]+;->(?P<keycode>\\w+):Ljava/lang/String;\\nreturn-void"
+    },
+    "select_wheel": {
+      "in": "@buttonsettings.WheelScreen",
+      "regex": "\\.method private (?P<sel>\\w+)\\(I\\)V\\n(?:(?!\\.end method).*\\n){1,14}?const v\\d+, 0x7fffffff\\n(?:(?!\\.end method).*\\n){1,4}?iput p1, p0, L[\\w/$]+;->\\w+:I\\nreturn-void\\n"
+    }
+  }
 }
