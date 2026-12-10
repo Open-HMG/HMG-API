@@ -138,6 +138,35 @@ has "install log on the stick" "installed. Restart the head unit" "$(cat $S/HMGA
 check "staging cleaned up" no "$([ -e $R/data/local/tmp/hmgapi-usb ] && echo yes || echo no)"
 run $TS
 has "stick again: update over itself" "HMG-API's wrapper is in place" "$(cat $S/HMGAPI/install.log)"
+has "... and restarts" "(restart)" "$out"
+
+# another install or uninstall has the lock (an app or adb one, or another stick's): the stick
+# stops with no restart and leaves the staging folder alone (isaacwisdom on #478)
+if [ -d /proc/$$ ]; then
+    sh -c 'sleep 60; :' x-install.sh & HOLDER=$!
+    mkdir -p $R/dev/.hmgapi-install; echo $HOLDER > $R/dev/.hmgapi-install/pid
+    mkdir -p $R/data/local/tmp/hmgapi-usb; echo theirs > $R/data/local/tmp/hmgapi-usb/install.sh
+    LB4=$(tree)
+    run $TS
+    has "another install running: the stick says so" "another install or uninstall is running on this unit. Nothing was changed" "$out"
+    check "... exits 75, no restart, nothing changed" "75 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
+    check "... the running one's staging folder left alone" theirs "$(cat $R/data/local/tmp/hmgapi-usb/install.sh)"
+    : > $S/HMGAPI/UNINSTALL
+    run $TS
+    check "UNINSTALL while another runs: 75, no restart, still installed" "75 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $(installed)"
+    rm $S/HMGAPI/UNINSTALL
+    kill $HOLDER; wait $HOLDER 2>/dev/null || :
+    rm -rf $R/dev/.hmgapi-install $R/data/local/tmp/hmgapi-usb
+else
+    echo "skip  another install running (no /proc here)"
+fi
+# a lock with no pid (a run cut off right after taking it, or one slow to write it): install.sh
+# refuses with 75, and the stick still doesn't restart
+mkdir -p $R/dev/.hmgapi-install; LB4=$(tree)
+run $TS
+check "lock with no pid: install.sh refuses (75), no restart, nothing changed" "75 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
+has "... the stick's log says why" "one that was cut off left it" "$(cat $S/HMGAPI/install.log)"
+rmdir $R/dev/.hmgapi-install
 
 : > $S/HMGAPI/UNINSTALL
 run $TS

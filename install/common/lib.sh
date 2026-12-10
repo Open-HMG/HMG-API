@@ -25,6 +25,9 @@ lock_pid() {
 lock_live() {
     [ -n "$1" ] && [ "$1" != $$ ] && grep -q install.sh "/proc/$1/cmdline" 2>/dev/null
 }
+# install.sh's and uninstall.sh's exit code when another run has the lock (or may have it: a stuck
+# one): the USB stick then stops without its restart, which would cut that run off (isaacwisdom on #478)
+LOCK_HELD=75
 LOCK_STUCK="FAIL: another HMG-API install or uninstall has the lock, or one that was cut off left it. Nothing was changed: wait for it to finish, or restart the head unit."
 # a run that stops while taking a stale lock over: removes its own marker and, only then, take/
 # (never another run's take/: AwsomeFox on #478)
@@ -55,11 +58,11 @@ install_lock() {
             [ -d "$INSTALL_LOCK" ] || { [ $try -lt 2 ] && continue; }
             # still none: a holder that's slow to write it, or one cut off right after its
             # mkdir. They can't be told apart, so it's never taken over (a restart clears /dev)
-            log "$LOCK_STUCK"; exit 1
+            log "$LOCK_STUCK"; exit $LOCK_HELD
         fi
         if lock_live "$p"; then
             log "FAIL: another HMG-API install or uninstall is running (pid $p). Nothing was changed: wait for it to finish."
-            exit 1
+            exit $LOCK_HELD
         fi
         # A stale lock is taken over where it is: the folder stays, so there's never a moment
         # with no lock for a third run to take. Only one run may take it over: the one whose
@@ -71,18 +74,18 @@ install_lock() {
             [ -d "$INSTALL_LOCK" ] || { [ $try -lt 2 ] && continue; }   # released meanwhile: try again
             # another run's takeover: going on (wait), or cut off midway (stays until a restart)
             for m in "$INSTALL_LOCK"/take/*; do
-                lock_live "${m##*/}" && { log "$LOCK_BUSY"; exit 1; }
+                lock_live "${m##*/}" && { log "$LOCK_BUSY"; exit $LOCK_HELD; }
             done
-            log "$LOCK_STUCK"; exit 1
+            log "$LOCK_STUCK"; exit $LOCK_HELD
         fi
         # no marker: its take/ went with the lock (a holder's trap). The take/ there now may be
         # another run's, before its marker: left alone (AwsomeFox on #478)
-        mkdir "$INSTALL_LOCK/take/$$" 2>/dev/null || { log "$LOCK_BUSY"; exit 1; }
+        mkdir "$INSTALL_LOCK/take/$$" 2>/dev/null || { log "$LOCK_BUSY"; exit $LOCK_HELD; }
         q=$(cat "$INSTALL_LOCK/pid" 2>/dev/null)
         if [ "$q" != "$p" ] || lock_live "$q"; then
-            lock_untake; log "$LOCK_BUSY"; exit 1
+            lock_untake; log "$LOCK_BUSY"; exit $LOCK_HELD
         fi
-        lock_pid || { lock_untake; log "$LOCK_BUSY"; exit 1; }
+        lock_pid || { lock_untake; log "$LOCK_BUSY"; exit $LOCK_HELD; }
         lock_untake
         break
     done

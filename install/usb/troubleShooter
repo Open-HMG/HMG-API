@@ -32,7 +32,7 @@ toast() {
 # restart once the DSP agent has the result; the rest runs from /data (deleting
 # /storage/upgrade cuts off this script, which lives there)
 finish() {
-    [ -n "$ROOT" ] && exit "$1"
+    [ -n "$ROOT" ] && { echo "(restart)"; exit "$1"; }   # off-car: what the tests see of the restart
     sync
     cat > /data/local/tmp/hmgapi-ota-finish.sh << 'END'
 #!/system/bin/sh
@@ -43,6 +43,23 @@ reboot
 END
     chmod 755 /data/local/tmp/hmgapi-ota-finish.sh
     exec /data/local/tmp/hmgapi-ota-finish.sh
+}
+
+# Another install or uninstall has the lock (lib.sh's install_lock: install.sh and uninstall.sh
+# exit 75): this stick stops there, with no restart and nothing cleaned up. finish's restart
+# and its emptying of /storage/upgrade would cut that run off, a USB one too (isaacwisdom on
+# #478). Its staging folder is left alone as well: it may be that USB run's.
+LOCK_HELD=75
+busy() {
+    toast "HMG-API: another install or uninstall is running on this unit. Nothing was changed. Use the stick again once it has finished and the head unit has restarted."
+    exit $LOCK_HELD
+}
+# checked before staging: a USB run in progress runs from $STAGE, which staging empties first.
+# install_lock is still what decides; this only keeps the stick off that run's files.
+lock_held() {
+    local p
+    p=$(cat "$ROOT/dev/.hmgapi-install/pid" 2>/dev/null)
+    [ -n "$p" ] && grep -q install.sh "/proc/$p/cmdline" 2>/dev/null
 }
 
 U=
@@ -61,6 +78,7 @@ fi
 # stick file back, uncomment this line and the one in install/nemesis/scripts/postinstall.sh
 #[ -f "$U/HMGAPI/FORCE" ] && export HMGAPI_FORCE=1
 if [ -f "$U/HMGAPI/UNINSTALL" ] || [ -f "$U/HMGAPI/UNINSTALL-PURGE" ]; then
+    lock_held && busy
     UNINSTALL=$ROOT/data/hmgapi/uninstall.sh
     P=$U/HMGAPI/install/payload
     # A failed install (#477) can leave binaries without an on-unit uninstaller.
@@ -87,6 +105,7 @@ if [ -f "$U/HMGAPI/UNINSTALL" ] || [ -f "$U/HMGAPI/UNINSTALL-PURGE" ]; then
     sh "$UNINSTALL" $PURGE > "$STAGE.log" 2>&1
     rc=$?
     cp "$STAGE.log" "$U/HMGAPI/install.log" 2>/dev/null
+    [ $rc = $LOCK_HELD ] && busy
     rm -rf "$STAGE"; rm -f "$STAGE.log"
     if [ $rc = 0 ]; then toast "HMG-API uninstalled, restarting."
     elif grep -q "isn't a known stock build" "$U/HMGAPI/install.log" 2>/dev/null; then toast "$UNKNOWN_TOAST"
@@ -101,11 +120,13 @@ if [ ! -f "$P/MANIFEST" ]; then
 fi
 toast "HMG-API $(cat "$P/VERSION" 2>/dev/null): installing..."
 # from /data: the stick may be pulled, and it may not allow running files
+lock_held && busy
 rm -r "$STAGE" 2>/dev/null
 mkdir -p "${STAGE%/*}" && cp -r "$P" "$STAGE" || { toast "HMG-API: can't copy from the USB stick. Nothing was changed."; finish 1; }
 sh "$STAGE/install.sh" "$STAGE" > "$STAGE.log" 2>&1
 rc=$?
 cp "$STAGE.log" "$U/HMGAPI/install.log" 2>/dev/null
+[ $rc = $LOCK_HELD ] && busy
 rm -r "$STAGE" "$STAGE.log" 2>/dev/null
 if [ $rc = 0 ]; then
     toast "HMG-API installed, restarting."

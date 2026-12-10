@@ -167,7 +167,7 @@ sleep 0.3
 if grep -q install.sh /proc/$hp/cmdline 2>/dev/null; then
     mkdir -p "$L"; echo $hp > "$L/pid"
     IL "echo got in" > "$T/lock.out" && r=0 || r=$?
-    check "install_lock: another install running: refused" "1" "$r"
+    check "install_lock: another install running: refused" "75" "$r"
     check "... saying so, and nothing ran" "yes no" "$(grep -q 'another HMG-API install or uninstall is running' "$T/lock.out" && echo yes) $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
     check "... its lock left alone" "$hp" "$(cat "$L/pid")"
 else
@@ -182,7 +182,7 @@ if [ -d /proc/self ]; then
     printf 'sleep 5\n' > "$T/install.sh"; $SH "$T/install.sh" & hp=$!
     rm -rf "$L"; mkdir -p "$L"; (sleep 0.3; echo $hp > "$L/pid") &
     IL "echo got in" > "$T/lock.out" && r=0 || r=$?
-    check "install_lock: taken a moment ago, no pid yet: read again, refused" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+    check "install_lock: taken a moment ago, no pid yet: read again, refused" "75 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
     kill $hp 2>/dev/null || true; wait 2>/dev/null || true
 else
     echo "skip  install_lock: taken a moment ago (no /proc here)"
@@ -196,11 +196,11 @@ if [ -d /proc/self ]; then
         "$T" "$hp" "$L" "$T" "$(command -v mkdir)" > "$T/mkbin/mkdir"; chmod 755 "$T/mkbin/mkdir"
     rm -rf "$L" "$T/mk.done"; mkdir -p "$L"; echo 999999 > "$L/pid"
     env PATH="$T/mkbin:$PATH" ROOT="$T" LOG="$T/lock.log" $SH -c ". $PWD/lib.sh; install_lock; echo got in" > "$T/lock.out" 2>&1 && r=0 || r=$?
-    check "install_lock: a stale lock another run took over meanwhile: refused" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+    check "install_lock: a stale lock another run took over meanwhile: refused" "75 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
     check "... the other run keeps it, never moved or removed" "$hp yes" "$(cat "$L/pid" 2>/dev/null) $([ -d "$L" ] && echo yes)"
     check "... no take/ left behind" "no" "$([ -d "$L/take" ] && echo yes || echo no)"
     IL "echo got in" > "$T/lock.out" && r=0 || r=$?
-    check "... and a third run is refused too" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+    check "... and a third run is refused too" "75 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
     kill $hp 2>/dev/null || true; wait $hp 2>/dev/null || true
     rm -rf "$L" "$T/mk.done" "$T/mkbin"
 else
@@ -211,7 +211,7 @@ if [ -d /proc/self ]; then
     printf 'sleep 5\n' > "$T/install.sh"; $SH "$T/install.sh" & hp=$!
     rm -rf "$L"; mkdir -p "$L/take/$hp"; echo 999999 > "$L/pid"
     IL "echo got in" > "$T/lock.out" && r=0 || r=$?
-    check "install_lock: a takeover in progress: refused" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+    check "install_lock: a takeover in progress: refused" "75 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
     check "... told to wait" "yes" "$(grep -q 'just started' "$T/lock.out" && echo yes)"
     check "... the lock and its take/ left alone" "999999 yes" "$(cat "$L/pid") $([ -d "$L/take/$hp" ] && echo yes)"
     kill $hp 2>/dev/null || true; wait $hp 2>/dev/null || true
@@ -221,7 +221,7 @@ fi
 # a take/ left by a run cut off midway (its marker's pid gone): waiting won't help, a restart does
 rm -rf "$L"; mkdir -p "$L/take/999998"; echo 999999 > "$L/pid"
 IL "echo got in" > "$T/lock.out" && r=0 || r=$?
-check "install_lock: a take/ left by a run that was cut off: refused" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+check "install_lock: a take/ left by a run that was cut off: refused" "75 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
 check "... saying a restart clears it" "yes" "$(grep -q 'restart the head unit' "$T/lock.out" && echo yes)"
 check "... left as it is" "999999 yes" "$(cat "$L/pid") $([ -d "$L/take/999998" ] && echo yes)"
 # a run that stops removes only its own take/: another run's marker in it keeps it there
@@ -238,7 +238,7 @@ check "install_lock: a lock given back while read: taken on the next try" "0 yes
 # a lock with no pid even after reading again: never taken over (a restart clears /dev)
 rm -rf "$L"; mkdir -p "$L"
 IL "echo got in" > "$T/lock.out" && r=0 || r=$?
-check "install_lock: a lock with no pid: refused" "1 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
+check "install_lock: a lock with no pid: refused" "75 no" "$r $(grep -q 'got in' "$T/lock.out" && echo yes || echo no)"
 check "... saying a restart clears it" "yes" "$(grep -q 'restart the head unit' "$T/lock.out" && echo yes)"
 check "... left as it is" "yes no" "$([ -d "$L" ] && echo yes) $([ -e "$L/pid" ] && echo yes || echo no)"
 rm -rf "$L"
