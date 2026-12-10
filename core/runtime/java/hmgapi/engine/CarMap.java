@@ -97,6 +97,30 @@ public final class CarMap {
     }
 
     /**
+     * The start of the reason for a point whose app this car doesn't install (one system build
+     * serves many cars; each car's onebin pkg.cfg leaves some apps out). Such a point can't run
+     * here, so it doesn't stop a mod from loading: the mod's hook on it just never runs
+     * (HookPlan.idle).
+     */
+    public static final String NOT_INSTALLED = "not installed on this car: ";
+
+    public static boolean notInstalled(String why) {
+        return why != null && why.startsWith(NOT_INSTALLED);
+    }
+
+    /** every stock file of the app is missing from this unit (and from HMG-API's stock backup) */
+    @SuppressWarnings("unchecked")
+    static boolean notInstalled(String root, Map<String, Object> appFiles, String app) {
+        Object o = appFilesOf(appFiles, app);
+        Object files = o instanceof Map ? ((Map<String, Object>) o).get("files") : o;
+        if (!(files instanceof List) || ((List<Object>) files).isEmpty()) return false;
+        for (Object f : (List<Object>) files) {
+            if (new File(root + f).exists() || new File(root + "/data/hmgapi/stock" + f).exists()) return false;
+        }
+        return true;
+    }
+
+    /**
      * The same limits from the catalogue the maps ship with (maps/catalogue/*.json, which the
      * on-car mapper reads): every point's "allow". null when there's no catalogue to read.
      */
@@ -256,7 +280,18 @@ public final class CarMap {
                     m.reason = why + ": hooks are off (another build of the framework needs its own map: `hmgapid engine map-car --write` makes one on this car)";
                     return m;
                 }
-                for (String app : apps) drop(m, app, why);
+                for (String app : apps) drop(m, app, notInstalled(root, appFiles, app)
+                        ? NOT_INSTALLED + "none of its stock files is on this unit (a car's onebin pkg.cfg can leave an app out)" : why);
+            }
+            // an app the build's stock image doesn't have at all (map-car.py: "no stock <file> in the
+            // tree"): not installed when this unit has none of its files either. A unit that has them
+            // runs a build of the app no map covers: missing, as the map says (the mapper may find it)
+            for (Map.Entry<String, String> e : m.missing.entrySet()) {
+                String why = e.getValue(), id = e.getKey();
+                if (why == null || !why.startsWith("no stock ") || !why.endsWith(" in the tree") || id.indexOf('.') < 0) continue;
+                if (notInstalled(root, appFiles, id.substring(0, id.indexOf('.')))) {
+                    e.setValue(NOT_INSTALLED + "the build's stock image doesn't have it, and none of its files is on this unit");
+                }
             }
             saveMd5Cache(root, cache);
             m.status = String.valueOf(m.carJson.get("status"));

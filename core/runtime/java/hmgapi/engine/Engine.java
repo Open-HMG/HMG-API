@@ -89,6 +89,7 @@ public final class Engine {
         "publish-state",
         "apps",
         "sites",
+        "audio-effects [on|off]",
     };
 
     static String usage() {
@@ -106,12 +107,18 @@ public final class Engine {
     public static final String HMGAPI_API = HMGAPI_VERSION.replaceFirst("-.*$", "");
     final String root = env("HMGAPI_ROOT", "");
     final boolean host = "1".equals(env("HMGAPI_HOST", ""));
+    boolean planOnly;   // engine plan: says what an apply would do, writes nothing (AudioEffects.tryLoad)
+    boolean effectsInPlaceOnly;   // AudioEffects.takeOut: a mod's effects only with its libraries on the unit
     boolean gearUnknownOk;   // --gear-unknown-ok: the owner's go-ahead when the car gives no gear reading (ParkGate)
     final String lpatch = env("HMGAPI_LPATCH", "/system/bin/lpatch");
     /** How the enabled mods' hooks fit together (the same rules the zygote's loader uses). */
     HookPlan hookPlan() {
         Map<String, Map<String, Object>> enabled = HookPlan.enabled(new File(data, "mods"));   // as the mod loader reads them
-        CarMap map = CarMap.load(root, facts, hmgapi);
+        return hookPlan(enabled, CarMap.load(root, facts, hmgapi));
+    }
+
+    /** the plan for these mods on this car's map (HookCheck: with a mod that isn't installed yet) */
+    HookPlan hookPlan(Map<String, Map<String, Object>> enabled, CarMap map) {
         if (host && "1".equals(env("HMGAPI_TEST_ANY_CAR", ""))) return HookPlan.of(enabled, null);   // desktop tests: no map
         if (!map.runnable) return HookPlan.of(enabled, java.util.Collections.<String>emptySet(), offMissing(map));
         return HookPlan.of(enabled, map.points.keySet(), map.missing, map.localOnly(), map.allow);
@@ -420,7 +427,9 @@ public final class Engine {
         if ("verify-map".equals(cmd)) return MapCheck.run(this);
         if ("install-check".equals(cmd)) return MapCheck.afterInstall(this, args.length > 1 && "--usb".equals(args[1]));
         if ("map-car".equals(cmd)) return MapProbe.run(this, args);
+        if ("audio-effects".equals(cmd)) return AudioEffects.command(this, args);
         if ("report".equals(cmd)) return Report.run(this, args.length > 1 && "--usb".equals(args[1]));
+        if ("report-options".equals(cmd) && args.length > 1) return Report.fillOptions(this, args[1]);
         if ("problem".equals(cmd)) return ProblemLog.run(this, args);
         if ("boot-guard".equals(cmd)) return BootGuard.run(this, args);
         if ("usb-scan".equals(cmd)) return UsbUpdates.scan(this);
@@ -493,6 +502,7 @@ public final class Engine {
             out.add(usage());
             return 2;
         }
+        planOnly = "plan".equals(cmd);
         Plan p = plan(restoreAll, force);
         p.report(this);
         if (!restoreAll) {
@@ -1011,6 +1021,24 @@ public final class Engine {
         Map<String, String> held = new TreeMap<String, String>();   // path -> why: owned, left as it is (Target.held)
         Map<String, String> fix = new TreeMap<String, String>();    // path -> what the owner can do (Target.fix)
         boolean force;           // --force: owned files that aren't what HMG-API wrote are written again
+        boolean keepBinds;       // only(): the binds stay as they are
+
+        /**
+         * This plan cut down to one file (AudioEffects.takeOut): its target only, no settings and the
+         * binds as they are, so nothing else the mods' plan would change (a mod installed but not
+         * applied yet) is applied with it. The problems of other files aren't this file's.
+         */
+        void only(String path, List<String> problems) {
+            Target t = targets.get(path);
+            targets.clear();
+            if (t != null) targets.put(path, t);
+            settings.clear();
+            settingsRestore.clear();
+            keepBinds = true;
+            rebased.keySet().retainAll(java.util.Collections.singleton(path));
+            rebasedFrom.keySet().retainAll(java.util.Collections.singleton(path));
+            for (java.util.Iterator<String> it = problems.iterator(); it.hasNext(); ) if (!it.next().contains(path)) it.remove();
+        }
 
         /** what apply() writes on /system: a file that changes or goes back to stock */
         boolean filesChange() throws IOException {
@@ -1031,7 +1059,7 @@ public final class Engine {
             for (Target t : targets.values()) if (t.restore || t.result == null || !t.result.equals(owned(t.path))) return false;
             if (force) for (Target t : targets.values()) if (!t.result.equals(md5(sys(t.path)))) return false;
             for (String k : settings.keySet()) if (!String.valueOf(settings.get(k)[0]).equals(ownedSetting(k))) return false;
-            return settingsRestore.isEmpty() && bindsText(binds).equals(currentBinds());
+            return settingsRestore.isEmpty() && (keepBinds || bindsText(binds).equals(currentBinds()));
         }
 
         @SuppressWarnings("unchecked")
@@ -1364,7 +1392,7 @@ public final class Engine {
     Map<String, String> rebaseAccept = new TreeMap<String, String>();
 
     /** change types that edit whatever file is there (merged, keeping every other line) */
-    static final Set<String> MERGES = new LinkedHashSet<String>(java.util.Arrays.asList("lines", "props", "codecs"));
+    static final Set<String> MERGES = new LinkedHashSet<String>(java.util.Arrays.asList("lines", "props", "codecs", "effects"));
 
     /**
      * A file HMG-API changed was changed since by something else (a NEMESIS package
@@ -1687,6 +1715,8 @@ public final class Engine {
         Map<String, String[]> props = new LinkedHashMap<String, String[]>();   // key -> {value or null, mod}
         Map<String, String[]> lines = new LinkedHashMap<String, String[]>();   // line -> {op, mod}
         Map<String, Object[]> codecs = new LinkedHashMap<String, Object[]>();   // codec name -> {{kind, mime} or null (remove), mod}
+        Map<String, String[]> effects = new LinkedHashMap<String, String[]>();   // "library <name>" / "effect <name>" -> {value, mod}
+        Map<String, String> effectsOff = AudioEffects.off(this);
         for (Ch ch : t.changes) {
             String type = ch.type;
             if ("add".equals(type)) {
@@ -1712,6 +1742,31 @@ public final class Engine {
                         mergeCodec(codecs, t.path, name, new String[] { kind, mime }, ch.mod.id);
                     }
                 }
+            } else if ("effects".equals(type)) {
+                if (effectsOff.containsKey(ch.mod.id)) {
+                    out.add("note     " + t.path + ": " + ch.mod.id + "'s audio effects are off (" + effectsOff.get(ch.mod.id)
+                            + "); `hmgapid engine audio-effects on` turns them back on");
+                    continue;
+                }
+                Set<String> own = AudioEffects.adds(ch.mod.patches, ch.mod.activeParts);
+                String bad = AudioEffects.declare(new LinkedHashMap<String, String[]>(), t.path, ch.c, ch.mod.id, own, problems);   // well-formed?
+                if (bad != null) {
+                    problems.add(t.path + ": " + ch.mod.id + ": " + bad);
+                    return;
+                }
+                String missing = effectsInPlaceOnly ? AudioEffects.notInPlace(this, ch.mod, ch.c) : null;
+                if (missing != null) {
+                    out.add("note     " + t.path + ": " + ch.mod.id + "'s audio effects left out: " + missing + " isn't on the unit as the mod has it (not applied)");
+                    continue;
+                }
+                // its libraries test-loaded first: one that crashes never reaches the audio server
+                String crashed = AudioEffects.tryLoad(this, ch.mod, ch.c);
+                if (crashed != null) {
+                    out.add("warning  " + t.path + ": " + ch.mod.id + "'s audio effects left out and turned off" + (planOnly ? " at the apply: " : ": ") + crashed
+                            + " (installing the mod again tries them again)");
+                    continue;
+                }
+                AudioEffects.declare(effects, t.path, ch.c, ch.mod.id, own, problems);
             } else if ("lines".equals(type)) {
                 for (String op : new String[] { "comment", "uncomment", "add", "remove" }) {
                     List<Object> l = (List<Object>) ch.c.get(op);
@@ -1809,6 +1864,18 @@ public final class Engine {
                 return;
             }
             write(work, editCodecs(read(work), codecs));
+        }
+        if (!effects.isEmpty()) {
+            if (!work.isFile()) {
+                problems.add(t.path + ": audio effects need the file");
+                return;
+            }
+            String[] r = AudioEffects.edit(read(work), effects);
+            if (r[1] != null) {
+                problems.add(t.path + ": " + r[1]);
+                return;
+            }
+            write(work, r[0]);
         }
         if (!work.isFile()) {
             t.exists = false;
@@ -2240,7 +2307,7 @@ public final class Engine {
 
             // binds: hmgapid does them after the output is printed (restarting a service like adbd
             // may cut the link that asked); a new list clears earlier failures
-            String bt = bindsText(p.binds);
+            String bt = p.keepBinds ? bindsBefore : bindsText(p.binds);
             if (!bt.equals(bindsBefore)) {
                 write(bindsFile, bt);
                 bindsFailed.delete();

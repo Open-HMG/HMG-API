@@ -32,6 +32,70 @@
     "carplay.CarPlayService": {
       "class": "com.daudio.app.dipo.telechips.CarPlayService"
     },
+    "carplay.CarPlayService.createCarPlay": {
+      "method": "createCarPlay",
+      "params": [
+        "java.lang.String",
+        "java.lang.String",
+        "java.lang.String",
+        "java.lang.String",
+        "java.lang.String",
+        "java.lang.String",
+        "java.lang.String",
+        "java.lang.String",
+        "java.lang.String",
+        "java.lang.String",
+        "boolean",
+        "java.lang.String",
+        "boolean",
+        "boolean",
+        "boolean",
+        "boolean",
+        "boolean",
+        "boolean",
+        "com.daudio.app.dipo.telechips.CarPlayTouchFidelity",
+        "boolean",
+        "com.daudio.app.dipo.telechips.CarPlayPhoneConfig",
+        "boolean",
+        "boolean",
+        "boolean",
+        "com.daudio.app.dipo.telechips.CarPlayPlaybackConfig",
+        "boolean",
+        "boolean",
+        "boolean",
+        "boolean",
+        "boolean",
+        "boolean",
+        "com.daudio.app.dipo.telechips.CarPlayPrimaryDevice",
+        "com.daudio.app.dipo.telechips.CarPlayScreen",
+        "int",
+        "int",
+        "int",
+        "int",
+        "int",
+        "int",
+        "int",
+        "int",
+        "int",
+        "int",
+        "int",
+        "boolean",
+        "com.daudio.app.dipo.telechips.CarPlayScreen",
+        "int",
+        "int",
+        "int",
+        "boolean",
+        "boolean",
+        "double",
+        "long",
+        "boolean",
+        "int",
+        "boolean",
+        "int"
+      ],
+      "ret": "com.daudio.app.dipo.telechips.CarPlayReturn",
+      "static": false
+    },
     "carplay.CarPlayService.decodeFailure": {
       "method": "onNotifyDecodeFailure",
       "params": [
@@ -76,6 +140,22 @@
         "int"
       ],
       "ret": "int",
+      "static": false
+    },
+    "carplay.CarPlayService.requestSiriAction": {
+      "method": "requestSiriAction",
+      "params": [
+        "com.daudio.app.dipo.telechips.CarPlaySiriAction"
+      ],
+      "ret": "void",
+      "static": false
+    },
+    "carplay.CarPlayService.requestUi": {
+      "method": "requestUI",
+      "params": [
+        "java.lang.String"
+      ],
+      "ret": "void",
       "static": false
     },
     "carplay.CarPlayService.restartBonjour": {
@@ -207,6 +287,17 @@
       ],
       "ret": "void",
       "static": false
+    },
+    "carplay.SiriAction": {
+      "class": "com.daudio.app.dipo.telechips.CarPlaySiriAction"
+    },
+    "carplay.SiriAction.get": {
+      "method": "get",
+      "params": [
+        "int"
+      ],
+      "ret": "com.daudio.app.dipo.telechips.CarPlaySiriAction",
+      "static": true
     },
     "carplay.Utils": {
       "class": "com.daudio.app.dipo.i.e"

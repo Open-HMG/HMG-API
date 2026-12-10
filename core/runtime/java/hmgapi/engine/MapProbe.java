@@ -291,6 +291,10 @@ public final class MapProbe {
             Object name = e.get("class");
             Dex.Cls k = name == null ? null : classes.get(String.valueOf(name));
             if (k == null || !classMatches(k, f)) return null;   // a class found by its shape: still that shape here
+            // and still the only one: another class can take on the strings that pick it out
+            // (carplay.Iap2Manager's) and leave the name set as it was; the probe refuses two
+            // (isaacwisdom on #524)
+            for (Dex.Cls x : classes.values()) if (x != k && classMatches(x, f)) return null;
             return k.name;
         }
         Object owner = found.get(String.valueOf(pt.get("of")));
@@ -301,6 +305,9 @@ public final class MapProbe {
         if (e.containsKey("field")) {
             for (Dex.Member m : c.fields) {
                 if (!m.name.equals(e.get("field")) || !m.type.equals(e.get("type")) || !sameStatic(e, m) || !fieldOk(m, f)) continue;
+                // the probe takes a field only when one fits; a name set covers names, not access
+                // flags, so another field of that type can come to fit as well: probe it
+                if (!smali) for (Dex.Member x : c.fields) if (x != m && fieldOk(x, f)) return null;
                 // the code that uses it must still point here, when the name set's builds have code
                 // that names it (an instance field only quickened code reads has none: the name set's
                 // names are this car's, which is all there is to go by)
