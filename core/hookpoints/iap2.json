@@ -9,7 +9,11 @@
       "id": "iap2.InitInfo",
       "kind": "class",
       "find": {
-        "name": "com.tcc.iap2server.Iap2InitInformationMsg"
+        "package": "com.tcc.iap2server",
+        "strings": [
+          "persist.sys.iap2.eaprotocol",
+          "persist.sys.iap2.vehicleinfo"
+        ]
       },
       "about": "what the head unit tells an iPhone it supports (iAP2 identification)"
     },
@@ -18,9 +22,11 @@
       "kind": "method",
       "of": "iap2.InitInfo",
       "find": {
-        "name": "checkSupportsFeatures",
         "params": [],
-        "ret": "void"
+        "ret": "void",
+        "strings": [
+          "persist.sys.iap2.eaprotocol"
+        ]
       },
       "about": "sets the supported-feature flags; route guidance only if stepofspec >= 999 (US/Canada: 105)"
     },
@@ -29,7 +35,8 @@
       "kind": "field",
       "of": "iap2.InitInfo",
       "find": {
-        "name": "iAP2UsedRouteGuidance",
+        "pattern": "init_flags",
+        "group": "rg",
         "type": "int",
         "static": true
       },
@@ -70,7 +77,8 @@
       "kind": "method",
       "of": "iap2.Iap2Service",
       "find": {
-        "name": "getComponent",
+        "pattern": "component",
+        "group": "get",
         "params": [],
         "ret": "int",
         "static": true
@@ -81,11 +89,13 @@
       "kind": "method",
       "of": "iap2.Iap2Service",
       "find": {
-        "name": "setDeviceSerial",
         "params": [
           "java.lang.String"
         ],
-        "ret": "void"
+        "ret": "void",
+        "strings": [
+          "Something wrong with onStart() mConnectionManager is null"
+        ]
       }
     },
     {
@@ -93,7 +103,8 @@
       "kind": "method",
       "of": "iap2.Iap2Service",
       "find": {
-        "name": "receiveConnect",
+        "pattern": "connect",
+        "group": "connect",
         "params": [
           "int"
         ],
@@ -106,7 +117,8 @@
       "kind": "method",
       "of": "iap2.Iap2Service",
       "find": {
-        "name": "receiveDisconnect",
+        "pattern": "disconnect",
+        "group": "disconnect",
         "params": [
           "int"
         ],
@@ -180,7 +192,6 @@
       "kind": "field",
       "of": "iap2.Iap2Service",
       "find": {
-        "name": "mHandleIap2",
         "type": "long",
         "static": true
       }
@@ -200,7 +211,8 @@
       "kind": "field",
       "of": "iap2.InitInfo",
       "find": {
-        "name": "iAP2UsedVehicelInformation",
+        "pattern": "init_flags",
+        "group": "vi",
         "type": "int",
         "static": true
       }
@@ -210,10 +222,33 @@
       "kind": "field",
       "of": "iap2.InitInfo",
       "find": {
-        "name": "iAP2UsedVehicleStatus",
+        "pattern": "vehicle_status",
+        "group": "status",
         "type": "int",
         "static": true
       }
     }
-  ]
+  ],
+  "patterns": {
+    "init_flags": {
+      "in": "@iap2.InitInfo",
+      "regex": "sput v(\\d+), L[\\w/$]+;->(?P<vi>\\w+):I\\nsput v\\1, L[\\w/$]+;->\\w+:I\\nsput v\\1, L[\\w/$]+;->\\w+:I\\nsput v\\1, L[\\w/$]+;->\\w+:I\\n(?:\\..*\\n)*sput v(?!\\1)\\d+, L[\\w/$]+;->(?P<rg>\\w+):I\\n(?=(?:.*\\n)*?const-string v\\d+, \"persist\\.sys\\.iap2\\.vehicleinfo\"\\n(?:.*\\n){1,4}?sput v\\d+, L[\\w/$]+;->(?P=vi):I\\n)"
+    },
+    "vehicle_status": {
+      "in": "@iap2.InitInfo",
+      "regex": "const-string v\\d+, \"persist\\.sys\\.iap2\\.vehiclestatus\"\\n(?:.*\\n){1,4}?sput v\\d+, L[\\w/$]+;->(?P<status>\\w+):I"
+    },
+    "connect": {
+      "in": "@iap2.Iap2Service",
+      "regex": "\\.method private (?P<connect>\\w+)\\(I\\)V\\n(?:(?!invoke|\\.end method).*\\n){1,12}?invoke-static \\{\\}, L[\\w/$]+;->\\w+\\(\\)L[\\w/$]+;\\n(?:(?!\\.end method).*\\n){1,4}?invoke-virtual \\{v\\d+, v\\d+\\}, L[\\w/$]+;->\\w+\\(Landroid/content/Context;\\)V"
+    },
+    "disconnect": {
+      "in": "@iap2.Iap2Service",
+      "regex": "\\.method private (?P<disconnect>\\w+)\\(I\\)V\\n(?:(?!invoke|const-string|\\.end method).*\\n){1,12}?invoke-static \\{[^}]*\\}, Landroid/os/Message;->obtain\\(Landroid/os/Handler;III\\)"
+    },
+    "component": {
+      "in": "@iap2.Iap2Service",
+      "regex": "\\.method public static (?P<get>\\w+)\\(\\)I\\n(?:\\..*\\n)*sget v(\\d+), L[\\w/$]+;->\\w+:I\\nreturn v\\2\\n"
+    }
+  }
 }
