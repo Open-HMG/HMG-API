@@ -72,6 +72,10 @@ final class Report {
             p.run(new File(maps, "catalogue"));
             pj.put("found", (long) p.points.size());
             pj.put("by_reference", new ArrayList<Object>(p.byReference));
+            // each app's name set: one HMG-API has mapped means this car's names for it are known
+            // (maps/names); a new one is the only part a maintainer still maps
+            pj.put("namesets", new TreeMap<String, Object>(p.namesets));
+            pj.put("by_name_set", new ArrayList<Object>(p.byNameSet));
             pj.put("not_found", notNoFiles(p.missing));
             Map<String, Object> noFiles = new TreeMap<String, Object>();
             for (Map.Entry<String, String> m : p.missing.entrySet()) {

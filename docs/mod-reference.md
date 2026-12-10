@@ -109,7 +109,7 @@ it off (`hmgapi.engine.Protected`; `hmgapid engine plan` lists every rule under 
   `com.hkmc.micom.protocol.AVM`/`Camera`/`PGS`/`TMU` and `…protocol.camera.*`,
   `com.hkmc.tmu.*`. A hook there, declared or not, throws `IllegalStateException`
   and is logged as `protected: refused …`.
-- **Hook points no mod declares:** `framework.pgs_service*`, `framework.car_services.pgs`
+- **Hook points no mod declares:** `framework.pgs_service*`, `framework.CarServices.pgs`
   and `framework.tmu*`. A mod that declares one isn't loaded (the plan says why). Use
   the vehicle commands `guide_lines` and `rear_camera` instead.
 
@@ -464,13 +464,13 @@ so in `"conflicts"`.
 
 - `rawReady(mod)`: true while your mod is on and declares `aa_raw`, one of your recipes
   for `libautoreceiver_infobank.so` is in place, an Android Auto session is up, and this
-  car's map has `gpm.sensor_source.report_diagnostics`.
+  car's map has `androidauto.SensorSource.reportDiagnostics`.
 - `sendRaw(mod, byte[] message)`: one sensor batch, the whole message with its type
   first (`80 03`, then the SensorBatch). True when handed to the library; false, and
   nothing sent, when not ready (the first time for a reason other than the session, your
   log says why). Other message types throw `IllegalArgumentException`. Safe from any
   thread: a send never overlaps the session's end. A session starts when
-  `gpm.sensor_source.init` returns true: `rawReady(mod)` is already true in your own
+  `androidauto.SensorSource.init` returns true: `rawReady(mod)` is already true in your own
   after hook on it. It can end at any moment, so check the result of each send.
 - `addNavigationListener(mod, listener)`: the navigation messages apps get as
   `aa_navigation_message` (`onNavigationMessage(type, data)`: 0x8006 or 0x8007),

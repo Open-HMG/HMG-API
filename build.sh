@@ -176,6 +176,7 @@ sdk() {
     rm -f "$S/maps/coverage.json"   # tools/test-hooks.py's baseline, for the repo only
     cp tools/sdk/README.txt LICENSE "$S/"
     cp core/hookpoints/*.json "$S/catalogue/"
+    cp core/hookpoints-aliases.json "$S/aliases.json"
     python3 -c 'import glob,json; [print(p["id"]) for f in sorted(glob.glob("core/hookpoints/*.json")) for p in json.load(open(f))["points"]]' > "$S/points.txt"
     echo "$V" > "$S/VERSION"
     echo "$(git rev-parse HEAD 2>/dev/null || echo local)$(git diff --quiet HEAD 2>/dev/null || echo +)" > "$S/BUILD"

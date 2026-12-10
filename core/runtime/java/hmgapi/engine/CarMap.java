@@ -82,7 +82,7 @@ public final class CarMap {
         return testing ? java.util.Collections.<String>emptySet() : local;
     }
 
-    /** the catalogue app a point belongs to: its id's first part ("themesettings.split_items.make") */
+    /** the catalogue app a point belongs to: its id's first part ("themesettings.SplitItems.make") */
     public static String appOfId(String id) {
         int dot = id.indexOf('.');
         return dot < 0 ? id : id.substring(0, dot);
@@ -90,6 +90,7 @@ public final class CarMap {
 
     /** Has this map every point of a catalogue app ("launcher", "gpm", "framework")? */
     public boolean complete(String app) {
+        app = PointIds.app(app);
         if (points.isEmpty()) return false;
         for (String id : missing.keySet()) if (appOfId(id).equals(app)) return false;
         return true;
@@ -97,6 +98,7 @@ public final class CarMap {
 
     /** The first point of an app this map lacks, and why (for "off" log lines), or null. */
     public String firstMissing(String app) {
+        app = PointIds.app(app);
         for (Map.Entry<String, String> e : missing.entrySet()) {
             if (appOfId(e.getKey()).equals(app)) return e.getKey() + " (" + e.getValue() + ")";
         }
@@ -142,8 +144,9 @@ public final class CarMap {
             for (Object app : (List<Object>) m.carJson.get("apps")) {
                 Map<String, Object> entries = Json.object(Engine.read(new File(dir, app + ".json")));
                 for (Map.Entry<String, Object> e : entries.entrySet()) {
-                    m.points.put(e.getKey(), (Map<String, Object>) e.getValue());
-                    m.appOf.put(e.getKey(), String.valueOf(app));
+                    String id = PointIds.canonical(e.getKey());
+                    m.points.put(id, (Map<String, Object>) e.getValue());
+                    m.appOf.put(id, appOfId(id));
                 }
             }
             return finish(root, m, maps, local);
@@ -162,7 +165,7 @@ public final class CarMap {
             Object listed = m.carJson.get("missing");
             if (listed instanceof Map) {
                 for (Map.Entry<String, Object> e : ((Map<String, Object>) listed).entrySet()) {
-                    m.missing.put(e.getKey(), String.valueOf(e.getValue()));
+                    m.missing.put(PointIds.canonical(e.getKey()), String.valueOf(e.getValue()));
                 }
             }
             File list = new File(maps, "points.txt");
@@ -251,8 +254,9 @@ public final class CarMap {
         m.carJson = local;
         m.car = local.get("name") + " (" + local.get("region") + " " + local.get("firmware") + ", mapped on this car)";
         for (Map.Entry<String, Object> e : ((Map<String, Object>) local.get("points")).entrySet()) {
-            m.points.put(e.getKey(), (Map<String, Object>) e.getValue());
-            m.appOf.put(e.getKey(), appOfId(e.getKey()));
+            String id = PointIds.canonical(e.getKey());
+            m.points.put(id, (Map<String, Object>) e.getValue());
+            m.appOf.put(id, appOfId(id));
         }
         return true;
     }
@@ -268,9 +272,9 @@ public final class CarMap {
         Map<String, Object> files = (Map<String, Object>) local.get("files");
         Map<String, Object> appFiles = (Map<String, Object>) m.carJson.get("app_files");
         for (Map.Entry<String, Object> e : ((Map<String, Object>) local.get("points")).entrySet()) {
-            String id = e.getKey(), app = appOfId(id);
+            String id = PointIds.canonical(e.getKey()), app = appOfId(id);
             if (m.points.containsKey(id) || !olderMap(m.missing.get(id))) continue;
-            Object af = appFiles == null ? null : appFiles.get(app);
+            Object af = appFilesOf(appFiles, app);
             Object fs = af instanceof Map ? ((Map<String, Object>) af).get("files") : null;
             if (!(fs instanceof List) || files == null) continue;
             boolean same = true;
@@ -321,6 +325,14 @@ public final class CarMap {
         return f.getPath().substring(base.getPath().length() + 1);
     }
 
+    /** car.json app_files' entry for an app, keyed by its current or its old id (a map from an older HMG-API) */
+    static Object appFilesOf(Map<String, Object> appFiles, String app) {
+        if (appFiles == null) return null;
+        if (appFiles.containsKey(app)) return appFiles.get(app);
+        for (Map.Entry<String, Object> e : appFiles.entrySet()) if (PointIds.app(e.getKey()).equals(app)) return e.getValue();
+        return null;
+    }
+
     /** the catalogue apps whose names come from a stock file (car.json app_files) */
     @SuppressWarnings("unchecked")
     static List<String> appsUsing(Map<String, Object> appFiles, String file) {
@@ -328,7 +340,7 @@ public final class CarMap {
         if (appFiles == null) return out;
         for (Map.Entry<String, Object> e : appFiles.entrySet()) {
             Object fs = e.getValue() instanceof Map ? ((Map<String, Object>) e.getValue()).get("files") : null;
-            if (fs instanceof List && ((List<Object>) fs).contains(file)) out.add(e.getKey());
+            if (fs instanceof List && ((List<Object>) fs).contains(file)) out.add(PointIds.app(e.getKey()));
         }
         return out;
     }

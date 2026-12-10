@@ -68,7 +68,7 @@ jobs:
           fi
           echo "### Tests: ${tests:-none (nothing they cover changed)}" >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         if: steps.pick.outputs.tests != ''
         with:
           distribution: temurin
@@ -111,8 +111,7 @@ jobs:
         run: |
           case " $TESTS " in *" all "*|*install/*) ;; *) exit 0 ;; esac
           fail=0
-          # install-test.sh joins once main's #523 (bash's null-byte warning in preuninstall.sh) is merged forward
-          for t in install/common/test.sh install/usb/test.sh install/nemesis/sync-test.sh; do
+          for t in install/common/test.sh install/common/install-test.sh install/usb/test.sh install/nemesis/sync-test.sh; do
             [ -f "$t" ] || continue
             if UNIT_SH=bash sh "$t" > "$RUNNER_TEMP/bash.out" 2>&1; then echo "ok    $t (bash): $(grep -c '^ok' "$RUNNER_TEMP/bash.out") checks"
             else echo "FAIL  $t (bash)"; grep '^FAIL' "$RUNNER_TEMP/bash.out" || tail -15 "$RUNNER_TEMP/bash.out"; fail=1; fi
@@ -147,7 +146,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
