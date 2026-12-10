@@ -32,8 +32,9 @@ three repositories, and what owners are told. Rules are [releasing.md](releasing
 
 - **Author key: its own (`e5b72fe0-…`), signing no other mod**, as `docs/mod-repos.md` plans
   for every Open-HMG mod (one key per mod; moving an existing one takes a key handover, which
-  this mod never needs). It goes on `maps/authors.json` here, so HMG-API 1.1.0, the floor
-  `projection-tbt` 1.0.0 needs, already trusts it: no unknown-author warning. Its private half
+  this mod never needs). It goes on `maps/authors.json` here, but that file reaches head units
+  only with an HMG-API release, not with the catalogue: owners on 1.1.0 see the unknown-author
+  warning until a release includes it (step 6). Its private half
   is `MOD_KEY` in the turn-by-turn repository's `release` environment (the repository is in
   Open-HMG).
 - **Its address: `https://github.com/Open-HMG/projection-tbt`.** That's the address in
@@ -62,6 +63,11 @@ three repositories, and what owners are told. Rules are [releasing.md](releasing
       and published **before Wireless 3.0.0-beta.1 is published**, so an owner updating
       Wireless is told `egmp-aa-ev` doesn't work with it, instead of finding out on the road.
 - [ ] Its README: stay on Wireless 2.x until an `egmp-aa-ev` release supports 3.0.
+- [ ] Its catalogue entries are their own PR (#556, 0.8.4, no upper bound). The capped release
+      (or one that works with Wireless 3.0) reaches the catalogue as an ordinary version bump
+      (`catalog-update.yml`) **before this PR merges**: otherwise the catalogue lists an
+      `egmp-aa-ev` that takes any Wireless next to Wireless 3.0, and the planner calls them
+      compatible.
 
 ### 2. The betas, together
 
@@ -117,6 +123,8 @@ three repositories, and what owners are told. Rules are [releasing.md](releasing
       or merge this PR within the hour of publishing, then turn it back on.
 - [ ] If Wireless 2.2.0 entered the catalogue meanwhile (for HMG-API 1.1.0), rebase first;
       `add` refuses a version older than the entry.
+- [ ] Before merging: `catalog/egmp-aa-ev.json` on `main` is a version that caps Wireless below
+      3.0, or one that works with it (step 1).
 - [ ] Both entries in one PR, merged by a maintainer. The descriptions are the mods' own
       (`mod.json`) and tell owners turn-by-turn is its own mod and to update Wireless first.
       The wiki's Community mods page and the pages changed here (Home, the NEMESIS packages
