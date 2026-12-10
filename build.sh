@@ -6,7 +6,7 @@
 # with a MANIFEST of md5s; every installer (adb, NEMESIS, USB stick) carries it.
 # sdk (out/dist/hmgapi-mod-sdk-<version>.zip): what a mod in its own repo builds, tests and
 # packages with (docs/mod-repos.md section 3); not in the default build.
-# Needs clang + lld, a JDK and the Android SDK (build-tools, a platform android.jar).
+# Needs clang + lld, JDK 17 and the Android SDK (build-tools, a platform android.jar).
 # The app is signed with HMG-API's key (HMGAPI_KEY, a .p12 with a .pass beside it);
 # without it, with a throwaway key (fine for tests, not for a release).
 set -e
@@ -168,11 +168,12 @@ sdk() {
 if [ $# -eq 0 ]; then
     set -- hmgapid zygote loader runtime client mods app lpatch payload
 fi
+jdk_ok=   # set once jdk_check passed (never from the environment)
 for part in "$@"; do
     case $part in
         # only the parts that compile Java need JDK 17 (d8 can't read javac 21+ output);
         # hmgapid, zygote, loader, lpatch and payload build without any JDK
-        runtime|client|mods|app|sdk) [ -n "$JDK_OK" ] || { jdk_check || exit 1; JDK_OK=1; }; $part ;;
+        runtime|client|mods|app|sdk) [ -n "$jdk_ok" ] || { jdk_check || exit 1; jdk_ok=1; }; $part ;;
         hmgapid|zygote|loader|lpatch|payload) $part ;;
         *) echo "unknown part: $part"; exit 2 ;;
     esac
