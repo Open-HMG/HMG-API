@@ -11,10 +11,11 @@
 
 ## After a firmware update: "HMG-API's system files are gone", or uninstall fails
 
-A firmware update (Navigation Updater, or an update over the air) puts the head unit's
-system files back to stock. HMG-API's own files and the mods' changes to system files
-go with it; HMG-API's data (mods, settings) stays. If NEMESIS is gone too, install it
-again first, or use the USB stick route.
+A firmware update from the Navigation Updater (USB) puts the head unit's system files
+back to stock. HMG-API's own files and the mods' changes to system files go with it;
+HMG-API's data (mods, settings) stays. If NEMESIS is gone too, install it again first,
+or use the USB stick route. (An update over the air doesn't install on a changed
+system: see [Updating the head unit software](Updating-the-head-unit-software).)
 
 - **To keep using HMG-API:** install it again, any route. It notices the update, drops
   its backups of the old firmware and starts from the new firmware's files; your mods
