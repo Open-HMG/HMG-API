@@ -85,6 +85,22 @@ put symgone "verify sym:fnZ+0x100 32\npatch sym:fnZ+0x110 00bf"
 put plainref "site s 32 $S\nverify s 32\npatch 0x2110 00bf"
 put jumpcond "site s 32 $S\nverify s+0x30 4\njump s+0x30"
 put jumpnot "site s 32 $S\nverify s+0x10 4\njump s+0x10"
+# what the no-java checks once missed (#550): a site in ARM code, a bl to ARM code, a patch no
+# verify covers, a verify past the end, an unknown line, a segment naming a later site, rel32 with
+# no segment, a malformed offset; and what they once refused: an uppercase md5, the last of two
+# built-for lines, a bl to Thumb code
+A=$(md5at $L0 0x3800 32)
+put armsite "site a 32 $A in fnC\nverify a 32\npatch a+0x10 00bf"
+put blarm "site s 32 $S\nverify s 32\nbl s+0x8 sym:fnC"
+put blok "site s 32 $S\nverify s 32\nbl s+0x8 sym:fnB+0x20"
+put noverify "site s 32 $S\nverify s 8\npatch s+0x10 00bf"
+put verifyend "site s 32 $S\nverify s 32\nverify s+0x7fffff 32\npatch s+0x10 00bf"
+put unknown "site s 32 $S\nverify s 32\npach s+0x10 00bf"
+put seglater "segment s 00bf\nsite s 32 $S\nverify s 32\npatch s+0x10 00bf"
+put rel32noseg "site s 32 $S\nverify s 32\npatch s+0x10 00bf\nrel32 0 0 s"
+put badnum "site s 32 $S\nsite u 32 $S at s+zz\nverify s 32\npatch s+0x10 00bf"
+put upper "site s 32 $(echo $S | tr a-f A-F)\nverify s 32\npatch s+0x10 00bf"
+put twobuilt "built-for 0123456789abcdef0123456789abcdef\nbuilt-for $(md5at $L0 0 99999999)\nsite s 32 $S at 0x2100\nverify s 32\npatch s+0x10 00bf"
 mkdir -p $T/j0 $T/j1
 python3 -c "
 import sys
@@ -93,7 +109,9 @@ for src, dst, at in zip(sys.argv[1::3], sys.argv[2::3], sys.argv[3::3]):
     b[o:o + 4] = bytes((0x00, 0xf0, 0x40, 0x80))   # beq.w +0x80
     open(dst, 'wb').write(b)
 " $L0 $T/j0/libt.so 0x2130 $L1 $T/j1/libt.so 0x2194
-for c in symonly:fits:no symfree:no:no symgone:no:no plainref:no:no jumpnot:no:no plain:fits:fits bounded:fits:fits absent:no:no short:no:no twice:no:no inat:no:no pinned:fits:no; do
+for c in symonly:fits:no symfree:no:no symgone:no:no plainref:no:no jumpnot:no:no plain:fits:fits bounded:fits:fits absent:no:no short:no:no twice:no:no inat:no:no pinned:fits:no \
+        armsite:no:no blarm:no:no blok:fits:fits noverify:no:no verifyend:no:no unknown:no:no seglater:no:no rel32noseg:no:no \
+        badnum:no:no upper:fits:fits twobuilt:fits:no; do
     r=${c%%:*}; w=${c#*:}
     for l in $L0 $L1; do
         unit=$(java -cp "$CP" hmgapi.engine.SiteFind $T/fit/$r.recipe $l >/dev/null 2>&1 && echo fits || echo no)
@@ -110,6 +128,15 @@ done
 has "no java: fits says why a jump doesn't fit" "not a conditional b<cond>.w" "$(SITEFIND_NO_ENGINE=1 python3 tools/sitefind.py fits $T/fit/jumpnot.recipe $L0 2>&1)"
 has "no java: fits says why a symbol isn't there" "no exported function fnZ" "$(SITEFIND_NO_ENGINE=1 python3 tools/sitefind.py fits $T/fit/symgone.recipe $L0 2>&1)"
 has "fits says why not, from the unit" "compares only 8 bytes" "$(HMGAPI_ENGINE_CP=$CP python3 tools/sitefind.py fits $T/fit/short.recipe $L0 2>&1)"
+has "no java: fits says a site is in ARM code" "which is ARM code" "$(SITEFIND_NO_ENGINE=1 python3 tools/sitefind.py fits $T/fit/armsite.recipe $L0 2>&1)"
+has "no java: ... and a patch no verify covers" "outside every verify region" "$(SITEFIND_NO_ENGINE=1 python3 tools/sitefind.py fits $T/fit/noverify.recipe $L0 2>&1)"
+hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
+hasnt "a malformed offset: a no, never a traceback" "Traceback" "$(SITEFIND_NO_ENGINE=1 python3 tools/sitefind.py fits $T/fit/badnum.recipe $L0 2>&1)"
+# a resolver that won't run (a typo, an engine without SiteFind) is an error, never a "no"
+set +e; out=$(HMGAPI_ENGINE_CP=$T/nothere python3 tools/sitefind.py fits $T/fit/plain.recipe $L0 2>&1); rc=$?; set -e
+check "no SiteFind at HMGAPI_ENGINE_CP: exit 2" 2 $rc
+has "... saying so" "couldn't run hmgapi.engine.SiteFind from $T/nothere" "$out"
+hasnt "... and no answer" "no" "$(HMGAPI_ENGINE_CP=$T/nothere python3 tools/sitefind.py fits $T/fit/plain.recipe $L0 2>/dev/null)"
 has "scan skips a relocatable recipe and says so" "relocatable" "$(python3 tools/sitefind.py scan $T/fit/plain.recipe --libs $L0)"
 
 cp $D/mods/m/recipes/n.recipe $D/mods/m/recipes_t.recipe
