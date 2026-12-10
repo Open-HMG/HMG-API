@@ -1,0 +1,27 @@
+{
+  "app": "buttonsettings",
+  "name_set": "6ed28fa8d0b0",
+  "files": [
+    "/system/app/ButtonSettings.odex"
+  ],
+  "points": {
+    "buttonsettings.HeadScreen": {
+      "class": "com.android.buttonsettings.CustomButtonSetting"
+    },
+    "buttonsettings.HeadScreen.initList": {
+      "method": "initList",
+      "params": [],
+      "ret": "void",
+      "static": false
+    },
+    "buttonsettings.WheelScreen": {
+      "class": "com.android.buttonsettings.CustomButtonSettingSWRC"
+    },
+    "buttonsettings.WheelScreen.initList": {
+      "method": "initList",
+      "params": [],
+      "ret": "void",
+      "static": false
+    }
+  }
+}

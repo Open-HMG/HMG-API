@@ -44,9 +44,13 @@ else
 fi
 echo "Against HMG-API $VERSION"
 POINTS=$T/points.txt
+# the catalogue's ids, and the old ids it still takes (core/hookpoints-aliases.json, docs/hook-naming.md)
 python3 -I - core/hookpoints/*.json > "$POINTS" <<'PY'
-import json, sys
-print("\n".join(sorted({p["id"] for f in sys.argv[1:] for p in json.load(open(f))["points"]})))
+import json, os, sys
+ids = {p["id"] for f in sys.argv[1:] for p in json.load(open(f))["points"]}
+if os.path.exists("core/hookpoints-aliases.json"):
+    ids |= set(json.load(open("core/hookpoints-aliases.json")))
+print("\n".join(sorted(ids)))
 PY
 [ $# -gt 0 ] || set -- catalog/*.json
 field() { python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$1" "$2"; }

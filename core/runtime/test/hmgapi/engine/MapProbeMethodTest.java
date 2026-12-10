@@ -1,8 +1,10 @@
 package hmgapi.engine;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -21,6 +23,7 @@ public final class MapProbeMethodTest {
         m.isStatic = true;
         m.params = Arrays.asList();
         m.sig = sig;
+        m.strings = new java.util.HashSet<String>();   // as Dex reads a method: its const-strings, none here
         return m;
     }
 
@@ -117,7 +120,123 @@ public final class MapProbeMethodTest {
         if (want.equals(Dex.sigHex(sign(units)))) throw new AssertionError("Dex.walk: a quickened operand didn't change the signature");
         checks++;
         sites();
+        nameSet(root, gate);
         System.out.println("ok    by-reference methods by their code and call sites (" + checks + " checks)");
+    }
+
+    /**
+     * A build with this car's name set has this car's names, but an obfuscated build can still
+     * give two methods' code each other's names: a smali-only method is taken by name set only
+     * when its code here is one those builds have, else it is probed by its code like any other.
+     */
+    @SuppressWarnings("unchecked")
+    static void nameSet(File root, String gate) throws Exception {
+        MapProbe p = new MapProbe(root.getPath(), null, new File(root, "maps"));
+        Dex.Cls c = new Dex.Cls();
+        c.name = "sample.w";
+        c.methods.add(method("py", 0x2222L));   // the other builds' gate name, here other code
+        c.methods.add(method("pz", 0x1111L));   // the gate's code
+        Map<String, Dex.Cls> classes = java.util.Collections.singletonMap(c.name, c);
+        p.found.put("test.gate", c.name);
+        Map<String, Object> pt = Json.object("{\"id\":\"test.gate.on\",\"kind\":\"method\",\"of\":\"test.gate\"}");
+        Map<String, Object> e = Json.object("{\"method\":\"py\",\"params\":[],\"ret\":\"boolean\",\"static\":true,\"sig\":\"" + gate + "\"}");
+        p.nameSetSigs.put("test.gate.on", new java.util.HashSet<String>(Arrays.asList(gate)));
+        if (p.fromNameSet(classes, pt, e) != null) throw new AssertionError("name set: took py, whose code isn't the gate's here");
+        checks++;
+        c.methods.get(0).sig = 0x1111L;   // py has the gate's code here too ...
+        if (p.fromNameSet(classes, pt, e) != null) throw new AssertionError("name set: took py while pz has the same code (the probe finds 2)");
+        checks++;
+        c.methods.get(1).sig = 0x3333L;   // ... and pz no longer does: py is the only fit (AwsomeFox on #524)
+        Object got = p.fromNameSet(classes, pt, e);
+        if (!(got instanceof Map) || !"py".equals(((Map<String, Object>) got).get("method")) || !gate.equals(((Map<String, Object>) got).get("sig")))
+            throw new AssertionError("name set: py with the gate's code not taken: " + got);
+        checks++;
+        // pz now has code another build (not of this name set) has for the gate: the probe counts
+        // it, so it finds 2 and the name set doesn't keep py either (AwsomeFox on #524)
+        List<Map<String, Object>> keep = p.references.get("test.gate.on");
+        p.references.put("test.gate.on", new ArrayList<Map<String, Object>>(Arrays.asList(
+            Json.object("{\"method\":\"pB\",\"sig\":\"" + Dex.sigHex(0x3333L) + "\"}"))));
+        if (p.fromNameSet(classes, pt, e) != null) throw new AssertionError("name set: took py while pz has another build's code for it");
+        checks++;
+        if (keep == null) p.references.remove("test.gate.on"); else p.references.put("test.gate.on", keep);
+        p.nameSetSigs.remove("test.gate.on");   // no build of the name set has a code signature for it
+        if (p.fromNameSet(classes, pt, e) != null) throw new AssertionError("name set: took py with no code to compare");
+        checks++;
+
+        // a method found by its strings (no code signature): the name set's name is taken only
+        // while its code here still holds them, as a firmware update can move the code between
+        // methods of the same shape and keep the name set (isaacwisdom on #524)
+        Dex.Member qa = method("qa", 0L), qb = method("qb", 0L);
+        qa.strings = new java.util.HashSet<String>(Arrays.asList("other"));
+        qb.strings = new java.util.HashSet<String>(Arrays.asList("page_id"));
+        c.methods.add(qa);
+        c.methods.add(qb);
+        Map<String, Object> sp = Json.object("{\"id\":\"test.home.page_for_id\",\"kind\":\"method\",\"of\":\"test.gate\","
+                + "\"find\":{\"ret\":\"boolean\",\"params\":[],\"strings\":[\"page_id\"]}}");
+        Map<String, Object> se = Json.object("{\"method\":\"qa\",\"params\":[],\"ret\":\"boolean\",\"static\":true}");
+        if (p.fromNameSet(classes, sp, se) != null) throw new AssertionError("name set: took qa, which doesn't hold the point's string here");
+        checks++;
+        Object probed = p.point(classes, sp);   // the probe finds the method that does
+        if (!(probed instanceof Map) || !"qb".equals(((Map<String, Object>) probed).get("method")))
+            throw new AssertionError("probe after the name set's name failed: " + probed);
+        checks++;
+        se.put("method", "qb");   // the name set's name holds the string: taken by name set
+        Object byName = p.fromNameSet(classes, sp, se);
+        if (!(byName instanceof Map) || !"qb".equals(((Map<String, Object>) byName).get("method")))
+            throw new AssertionError("name set: qb, which holds the string, not taken: " + byName);
+        checks++;
+        // a second method now holds it too: the probe would refuse "2 methods match", so the
+        // name set doesn't keep the old name either (AwsomeFox on #524)
+        Dex.Member qc = method("qc", 0L);
+        qc.strings = new java.util.HashSet<String>(Arrays.asList("page_id"));
+        c.methods.add(qc);
+        if (p.fromNameSet(classes, sp, se) != null) throw new AssertionError("name set: took qb while qc holds the string too");
+        checks++;
+        c.methods.remove(qc);
+
+        // two stubs with the same code that only the call site tells apart (rightscreen.TestGate.on):
+        // the name set's name is taken only while the site still picks it here. A firmware update
+        // can change just the caller and keep the name set and the code (isaacwisdom on #524)
+        Dex.Cls st = new Dex.Cls();
+        st.name = "sample.s";
+        Dex.Member sa = method("sa", 0x1111L), sb = method("sb", 0x1111L);
+        sb.isVirtual = true;   // what the pattern calls (invoke-virtual)
+        st.methods.add(sa);
+        st.methods.add(sb);
+        Map<String, Dex.Cls> cls3 = new java.util.HashMap<String, Dex.Cls>(classes);
+        cls3.put(st.name, st);
+        p.found.put("test.stub", st.name);
+        Map<String, Object> vp = Json.object("{\"id\":\"test.stub.on\",\"kind\":\"method\",\"of\":\"test.stub\","
+                + "\"find\":{\"pattern\":\"gate\",\"group\":\"m\",\"params\":[],\"ret\":\"boolean\",\"static\":true,\"site\":{\"virtual\":true}}}");
+        Map<String, Object> ve = Json.object("{\"method\":\"sa\",\"params\":[],\"ret\":\"boolean\",\"static\":true,\"sig\":\"" + gate + "\"}");
+        p.nameSetSigs.put("test.stub.on", new java.util.HashSet<String>(Arrays.asList(gate)));
+        if (p.fromNameSet(cls3, vp, ve) != null) throw new AssertionError("name set: took sa, which the call site no longer picks");
+        checks++;
+        ve.put("method", "sb");
+        Object bySiteName = p.fromNameSet(cls3, vp, ve);
+        if (!(bySiteName instanceof Map) || !"sb".equals(((Map<String, Object>) bySiteName).get("method")))
+            throw new AssertionError("name set: sb, which the call site picks, not taken: " + bySiteName);
+        checks++;
+
+        // a class found by its shape: taken by name set only while that shape holds here
+        Dex.Cls home = new Dex.Cls();
+        home.name = "sample.h";
+        home.strings = new java.util.HashSet<String>(Arrays.asList("home"));
+        Map<String, Dex.Cls> cls2 = new java.util.HashMap<String, Dex.Cls>(classes);
+        cls2.put(home.name, home);
+        Map<String, Object> cp = Json.object("{\"id\":\"test.home\",\"kind\":\"class\",\"find\":{\"strings\":[\"home_screen\"]}}");
+        Map<String, Object> ce = Json.object("{\"class\":\"sample.h\"}");
+        if (p.fromNameSet(cls2, cp, ce) != null) throw new AssertionError("name set: took sample.h without the class's string");
+        checks++;
+        home.strings = new java.util.HashSet<String>(Arrays.asList("home_screen"));
+        if (!"sample.h".equals(p.fromNameSet(cls2, cp, ce))) throw new AssertionError("name set: sample.h with its string not taken");
+        checks++;
+
+        // a class only a smali pattern finds (rightscreen.TestPage): a class of that name being
+        // here proves nothing, so it's probed, never taken by name set (AwsomeFox on #524)
+        Map<String, Object> pp = Json.object("{\"id\":\"test.page\",\"kind\":\"class\",\"find\":{\"pattern\":\"page\",\"group\":\"c\"}}");
+        if (p.fromNameSet(cls2, pp, ce) != null) throw new AssertionError("name set: took a pattern-found class by its name");
+        checks++;
     }
 
     static void put4(byte[] b, int o, int v) {

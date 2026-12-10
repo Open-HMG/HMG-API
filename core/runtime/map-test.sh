@@ -10,6 +10,15 @@ javac --release 8 -cp "$CP" -d "$CP" core/runtime/test/hmgapi/engine/MapProbeTes
 java -cp "$CP" hmgapi.engine.MapProbeTest "$T/probe"
 javac --release 8 -cp "$CP" -d "$CP" core/runtime/test/hmgapi/engine/MapProbeMethodTest.java
 java -cp "$CP" hmgapi.engine.MapProbeMethodTest "$T/probe-method" "$(python3 -I -c 'import sys; sys.path.insert(0, "tools"); import dexsig; print(dexsig.SAMPLE_SIG)')"
+# name sets: the unit's hash is tools/nameset.py's, and the mapper takes names only from the same name set
+python3 tools/nameset.py --sample "$T/ns" > "$T/ns-py.txt"
+mkdir -p "$T/ns-tree/app" && cp "$T/ns/sample.odex" "$T/ns-tree/app/Sample.odex"
+NS=$(python3 -I -c 'import sys; sys.path.insert(0, "tools"); import nameset; print(nameset.nameset(sys.argv[1], ["/system/app/Sample.odex"]))' "$T/ns-tree")
+javac --release 8 -cp "$CP" -d "$CP" core/runtime/test/hmgapi/engine/NameSetTest.java
+java -cp "$CP" hmgapi.engine.NameSetTest "$T/ns" "$T/ns-work" "$NS" > "$T/ns-java.txt" || { cat "$T/ns-java.txt"; exit 1; }
+grep -v '^ok    \|^FAIL  ' "$T/ns-java.txt" | diff "$T/ns-py.txt" - >/dev/null && echo "ok    name hashes: Java (NameSet) and tools/nameset.py agree (dex, odex, jar, absent)" \
+    || { echo "FAIL  name hashes differ between NameSet.java and tools/nameset.py"; diff "$T/ns-py.txt" "$T/ns-java.txt"; exit 1; }
+grep '^ok    \|^FAIL  ' "$T/ns-java.txt"
 javac --release 8 -cp "$CP" -d "$CP" core/runtime/test/hmgapi/engine/ReportMapTest.java
 java -cp "$CP" hmgapi.engine.ReportMapTest
 javac --release 8 -cp "$CP" -d "$CP" core/runtime/test/hmgapi/engine/MemoryTest.java
