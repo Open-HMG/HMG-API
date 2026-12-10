@@ -68,20 +68,22 @@ END
 shown() { grep -q '^shown=1$' "$ROOT/data/hmgapi/public/progress" 2>/dev/null; }
 
 # Another install or uninstall has the lock (lib.sh's install_lock: install.sh and uninstall.sh
-# exit 75): this stick stops there, with no restart and nothing cleaned up. finish's restart
+# exit 77; 75 is "not in P", below): this stick stops there, with no restart and nothing cleaned up. finish's restart
 # and its emptying of /storage/upgrade would cut that run off, a USB one too (isaacwisdom on
 # #478). Its staging folder is left alone as well: it may be that USB run's.
-LOCK_HELD=75
+LOCK_HELD=77
 busy() {
     toast "HMG-API: another install or uninstall is running on this unit. Nothing was changed. Use the stick again once it has finished and the head unit has restarted."
     exit $LOCK_HELD
 }
 # checked before staging: a USB run in progress runs from $STAGE, which staging empties first.
-# install_lock is still what decides; this only keeps the stick off that run's files.
+# install_lock is still what decides; this only keeps the stick off that run's files. A lock with
+# no pid yet counts: its holder may be between its mkdir and the pid (install_lock refuses it too).
 lock_held() {
     local p
+    [ -d "$ROOT/dev/.hmgapi-install" ] || return 1
     p=$(cat "$ROOT/dev/.hmgapi-install/pid" 2>/dev/null)
-    [ -n "$p" ] && grep -q install.sh "/proc/$p/cmdline" 2>/dev/null
+    [ -z "$p" ] || grep -q install.sh "/proc/$p/cmdline" 2>/dev/null
 }
 
 U=

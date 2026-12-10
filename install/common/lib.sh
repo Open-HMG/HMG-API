@@ -26,8 +26,10 @@ lock_live() {
     [ -n "$1" ] && [ "$1" != $$ ] && grep -q install.sh "/proc/$1/cmdline" 2>/dev/null
 }
 # install.sh's and uninstall.sh's exit code when another run has the lock (or may have it: a stuck
-# one): the USB stick then stops without its restart, which would cut that run off (isaacwisdom on #478)
-LOCK_HELD=75
+# one): the USB stick then stops without its restart, which would cut that run off (isaacwisdom on
+# #478), and the app says so. Not 75 or 76: those are gear_gate's (not in P, no reading), which the
+# stick and the app read too (AwsomeFox on #478)
+LOCK_HELD=77
 LOCK_STUCK="FAIL: another HMG-API install or uninstall has the lock, or one that was cut off left it. Nothing was changed: wait for it to finish, or restart the head unit."
 # a run that stops while taking a stale lock over: removes its own marker and, only then, take/
 # (never another run's take/: AwsomeFox on #478)

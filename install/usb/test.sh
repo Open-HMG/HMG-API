@@ -163,24 +163,30 @@ if [ -d /proc/$$ ]; then
     LB4=$(tree)
     run $TS
     has "another install running: the stick says so" "another install or uninstall is running on this unit. Nothing was changed" "$out"
-    check "... exits 75, no restart, nothing changed" "75 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
+    check "... exits 77, no restart, nothing changed" "77 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
     check "... the running one's staging folder left alone" theirs "$(cat $R/data/local/tmp/hmgapi-usb/install.sh)"
     : > $S/HMGAPI/UNINSTALL
     run $TS
-    check "UNINSTALL while another runs: 75, no restart, still installed" "75 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $(installed)"
+    check "UNINSTALL while another runs: 77, no restart, still installed" "77 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $(installed)"
     rm $S/HMGAPI/UNINSTALL
     kill $HOLDER; wait $HOLDER 2>/dev/null || :
     rm -rf $R/dev/.hmgapi-install $R/data/local/tmp/hmgapi-usb
 else
     echo "skip  another install running (no /proc here)"
 fi
-# a lock with no pid (a run cut off right after taking it, or one slow to write it): install.sh
-# refuses with 75, and the stick still doesn't restart
+# a lock with no pid (a run cut off right after taking it, or one slow to write it): the stick
+# counts it as held before staging (install_lock refuses it too), with no restart
 mkdir -p $R/dev/.hmgapi-install; LB4=$(tree)
 run $TS
-check "lock with no pid: install.sh refuses (75), no restart, nothing changed" "75 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
-has "... the stick's log says why" "one that was cut off left it" "$(cat $S/HMGAPI/install.log)"
+check "lock with no pid: refused (77), no restart, nothing changed" "77 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
+has "... the stick says so" "another install or uninstall is running on this unit" "$out"
 rmdir $R/dev/.hmgapi-install
+# the lock taken between the stick's look and install.sh's: install.sh's 77 stops it the same way
+cp $P/install.sh $T/install.real; printf 'echo "FAIL: another HMG-API install or uninstall is running"\nexit 77\n' > $P/install.sh; LB4=$(tree)
+run $TS
+check "install.sh refused by the lock (77): no restart, nothing changed" "77 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
+has "... the stick says so" "another install or uninstall is running on this unit" "$out"
+mv $T/install.real $P/install.sh
 
 : > $S/HMGAPI/UNINSTALL
 run $TS
@@ -192,6 +198,10 @@ rm $S/HMGAPI/UNINSTALL
 run $TS
 check "stick install again: HMG-API is in" yes "$(installed)"
 printf '#!/bin/sh\n[ "$*" = "vehicle gear.park" ] && echo "gear.park 0"\n' > $T/gear0; chmod 755 $T/gear0
+# an install out of P: install.sh's gear_gate exits 75, which the stick says as "not in P", not as
+# the lock's 77 (AwsomeFox on #478)
+export HMGAPI_HMGAPID=$T/gear0; run $TS; unset HMGAPI_HMGAPID
+check "install, the car not in P: 75, the P toast, not the lock's" "75 yes no" "$rc $(case "$out" in *"isn't in P"*) echo yes ;; *) echo no ;; esac) $(case "$out" in *"another install or uninstall"*) echo yes ;; *) echo no ;; esac)"
 : > $S/HMGAPI/UNINSTALL
 export HMGAPI_HMGAPID=$T/gear0; run $TS; unset HMGAPI_HMGAPID
 check "UNINSTALL, the car not in P: uninstalled all the same" "0|no" "$rc|$(installed)"
