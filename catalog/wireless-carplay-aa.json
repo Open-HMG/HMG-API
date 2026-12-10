@@ -1,16 +1,16 @@
 {
   "id": "wireless-carplay-aa",
   "name": "Wireless CarPlay + Android Auto",
-  "description": "Wireless CarPlay and Android Auto on the head unit's hotspot, with turn-by-turn on the cluster and HUD.",
+  "description": "Wireless CarPlay and Android Auto on the head unit's hotspot. From 3.0, turn-by-turn on the cluster and HUD is its own mod, Phone Turn-by-Turn (projection-tbt): update this one first, then install that one to keep it.",
   "authors": [
     "VysseCodes"
   ],
   "license": "AGPL-3.0",
   "uuid": "7251ce71-a146-8a1e-958b-dbffc6af7359",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "repo": "https://github.com/Open-HMG/hmgapi-wireless-cp-aa",
-  "download": "https://github.com/Open-HMG/hmgapi-wireless-cp-aa/releases/download/v2.2.0/wireless-carplay-aa-2.2.0.zip",
-  "sha256": "382ed2f40d96a0e20fb1be7535037295169ebbe68a5af3ff69049520a359b727",
+  "download": "https://github.com/Open-HMG/hmgapi-wireless-cp-aa/releases/download/v3.0.0/wireless-carplay-aa-3.0.0.zip",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "hmgapi": ">=1.1.0",
   "system": [
     {
