@@ -65,7 +65,13 @@
  * Fallback: if the stock copy is gone, won't run, or is itself a wrapper or NEMESIS
  * LivePatch's script (both would only come back here: #397, #400), this runs the
  * install's stock backup (/data/hmgapi/stock/system/bin/app_process) under the same
- * check, so Android still starts and HMG-API's repair can run from there. Every
+ * check, so Android still starts and HMG-API's repair can run from there. One read of
+ * each copy also takes its md5: a known stock build (STOCKSUMS) runs first, so a copy
+ * whose headers are whole but whose later blocks never reached storage (it would pass
+ * the exec and die in the linker, and nothing after it would be tried) gives way to a
+ * known backup. A copy stock.txt doesn't know runs only if it's an ELF binary (a forced
+ * install's build). A start that ends with nothing run gives back what the boot guard
+ * counted for it: it loaded no hook. Every
  * app_process caller then runs the backup, not only the root zygote (the shell user's
  * am and pm are app_process too), so before running it this opens its last BAKDIRS
  * folders to traversal (0711: anyone may reach the file, nobody but root may list or
@@ -252,6 +258,13 @@ static void putnum(char *t, int *k, long v)
     while (i) t[(*k)++] = d[--i];
 }
 
+/* a rename itself to disk: fsync the folder it happened in (best effort) */
+static void fsync_dir(const char *dir)
+{
+    long fd = xopen(dir, O_RDONLY | O_DIRECTORY, 0);
+    if (fd >= 0) { xfsync(fd); xclose(fd); }
+}
+
 /* Writes n bytes to path, whole or not at all: to tmp, fsync, then rename over path
    (a power cut leaves the old file or the new one, never a short one). 0, or -1. */
 static int put_file(const char *path, const char *tmp, const char *s, long n)
@@ -262,19 +275,22 @@ static int put_file(const char *path, const char *tmp, const char *s, long n)
     if (r == n && xfsync(fd) < 0) r = -1;
     if (xclose_rc(fd) < 0) r = -1;
     if (r != n || xrename(tmp, path) < 0) { xunlink(tmp); return -1; }
-    fd = xopen(HOOKDIR, O_RDONLY | O_DIRECTORY, 0);   /* the rename itself to disk: best effort */
-    if (fd >= 0) { xfsync(fd); xclose(fd); }
+    fsync_dir(HOOKDIR);
     return 0;
 }
 
 /* Bumps both counters (in a row: starts; this boot: boot). Returns the in-a-row count
    before this start, or -1 when a counter can't be read or written in full; *inboot gets
    this boot's count before this start (the in-a-row one when there's no boot_id). */
+static char id[48];                      /* this kernel boot's boot_id, idn bytes (0: none) */
+static long idn, was_starts = -1, was_inboot;   /* the counts before the last bump, for unbump */
 static long bump_starts(long *inboot)
 {
-    static char b[16], id[48], saved[96];
-    long fd, v, idn = 0, sn = 0, i, k;
+    static char b[16], saved[96];
+    long fd, v, sn = 0, i, k;
     int same, w;
+    was_starts = -1;
+    idn = 0;
     v = readcount(HOOKDIR "/starts", b, sizeof b, &sn);
     if (v < 0) return -1;
     fd = xopen(BOOTID, O_RDONLY, 0);
@@ -308,7 +324,26 @@ static long bump_starts(long *inboot)
         saved[w++] = '\n';
         if (put_file(HOOKDIR "/boot", HOOKDIR "/boot.tmp", saved, w) < 0) return -1;
     }
+    was_starts = v; was_inboot = *inboot;
     return v;
+}
+
+/* Gives back what the last bump_starts counted. For a start that ran no app_process at all: it
+   loaded no hook, so it says nothing about hooks, and a unit waiting for its rescue stick (init
+   starts the zygote every few seconds) mustn't trip the guard with them. */
+static void unbump(void)
+{
+    char t[96]; int n = 0; long i;
+    if (was_starts < 0) return;
+    putnum(t, &n, was_starts); t[n++] = '\n';
+    if (put_file(HOOKDIR "/starts", HOOKDIR "/starts.tmp", t, n) < 0) { put(", can't give back the start it counted"); return; }
+    if (idn > 0) {
+        n = 0;
+        for (i = 0; i < idn && n < (int)sizeof t - 14; i++) t[n++] = id[i];
+        t[n++] = ' '; putnum(t, &n, was_inboot); t[n++] = '\n';
+        if (put_file(HOOKDIR "/boot", HOOKDIR "/boot.tmp", t, n) < 0) { put(", can't give back the start it counted"); return; }
+    }
+    put(", this start not counted");
 }
 /* safe mode on: SAFEFILE, saying why ("boot guard"), written whole */
 static int safe_on(void)
@@ -537,50 +572,6 @@ static void start_hmgapid(char **ev)
     if (pid > 0) xwait(pid);
 }
 
-/* 1 if the file would only run this wrapper again: an HMG-API wrapper (every version
-   names app_process.hmgapi-stock) or NEMESIS LivePatch's script (it runs .real, which
-   is this wrapper under NEMESIS 1.17). Unreadable files return 0: the exec decides.
-   Each pattern is two strings matched back to back, so this binary never holds the
-   LivePatch marker in one piece: NEMESIS's watchdog and our installers recognise its
-   script by that text, and must never take this wrapper for it. */
-static long at(const char *b, long i, long n, const char *s)   /* length of s if b[i..] starts with it, else -1 */
-{
-    long j;
-    for (j = 0; s[j]; j++) if (i + j >= n || b[i + j] != s[j]) return -1;
-    return j;
-}
-static int loops_back(const char *path)
-{
-    static const char *pat[][2] = { { "app_process.hmgapi-stock", "" }, { "# NEMESIS", " LivePatch" } };
-    static char b[4096 + 32];
-    long fd = xopen(path, O_RDONLY, 0), n, keep = 0, i, k, l;
-    if (fd < 0) return 0;
-    while ((n = xread(fd, b + keep, 4096)) > 0) {
-        n += keep;
-        for (k = 0; k < 2; k++)
-            for (i = 0; i < n; i++)
-                if ((l = at(b, i, n, pat[k][0])) >= 0 && at(b, i + l, n, pat[k][1]) >= 0) { xclose(fd); return 1; }
-        keep = n < 31 ? n : 31;            /* a match across two reads */
-        for (i = 0; i < keep; i++) b[i] = b[n - keep + i];
-    }
-    xclose(fd);
-    return 0;
-}
-
-/* exec path unless it loops back; returns only when it didn't run (logs why) */
-static void try_exec(const char *path, char **argv, char **env)
-{
-    long rc;
-    if (loops_back(path)) {
-        put("<3>hmgapi-hook: "); put(path); put(" is a wrapper or LivePatch script, not stock: not running it");
-        flush();
-        return;
-    }
-    rc = xexecve(path, argv, env);
-    put("<3>hmgapi-hook: exec "); put(path); put(" failed, errno "); putn(-rc);
-    flush();
-}
-
 /* MD5 (RFC 1321), for the USB rescue's stock check only */
 static const unsigned MK[64] = {
     0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
@@ -609,20 +600,34 @@ static void md5blk(unsigned *h, const unsigned char *p)
     }
     h[0] += a; h[1] += b; h[2] += c; h[3] += d;
 }
-static void md5hex(const unsigned char *m, ul n, char *hex)   /* hex: 33 bytes */
+/* streaming, so a file is read once for both its md5 and the loop-back check (inspect) */
+typedef struct { unsigned h[4]; unsigned char t[64]; ul n; } md5ctx;
+static void md5init(md5ctx *c)
 {
-    unsigned h[4] = { 0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476 };
-    unsigned char t[128];
-    ul i, r = n & 63, tl = r < 56 ? 64 : 128;
-    for (i = 0; i + 64 <= n; i += 64) md5blk(h, m + i);
-    for (i = 0; i < tl; i++) t[i] = i < r ? m[n - r + i] : i == r ? 0x80 : 0;
-    for (i = 0; i < 4; i++) { t[tl - 8 + i] = (unsigned char)((n << 3) >> (8 * i)); t[tl - 4 + i] = (unsigned char)((n >> 29) >> (8 * i)); }
-    md5blk(h, t); if (tl == 128) md5blk(h, t + 64);
+    c->h[0] = 0x67452301; c->h[1] = 0xefcdab89; c->h[2] = 0x98badcfe; c->h[3] = 0x10325476; c->n = 0;
+}
+static void md5add(md5ctx *c, const unsigned char *p, ul k)
+{
+    while (k--) { c->t[c->n++ & 63] = *p++; if (!(c->n & 63)) md5blk(c->h, c->t); }
+}
+static void md5end(md5ctx *c, char *hex)   /* hex: 33 bytes */
+{
+    ul n = c->n, i;
+    unsigned char one = 0x80, zero = 0, len[8];
+    for (i = 0; i < 4; i++) { len[i] = (unsigned char)((n << 3) >> (8 * i)); len[4 + i] = (unsigned char)((n >> 29) >> (8 * i)); }
+    md5add(c, &one, 1);
+    while ((c->n & 63) != 56) md5add(c, &zero, 1);
+    md5add(c, len, 8);
     for (i = 0; i < 16; i++) {
-        unsigned char v = (unsigned char)(h[i / 4] >> (8 * (i % 4)));
+        unsigned char v = (unsigned char)(c->h[i / 4] >> (8 * (i % 4)));
         hex[2 * i] = "0123456789abcdef"[v >> 4]; hex[2 * i + 1] = "0123456789abcdef"[v & 15];
     }
     hex[32] = 0;
+}
+static void md5hex(const unsigned char *m, ul n, char *hex)
+{
+    md5ctx c;
+    md5init(&c); md5add(&c, m, n); md5end(&c, hex);
 }
 static int known_stock(const char *hex)
 {
@@ -635,6 +640,67 @@ static int known_stock(const char *hex)
         if (*s) s++;
     }
     return 0;
+}
+
+/* What running path would do, from one read of it:
+     0  don't run it: it would only run this wrapper again (an HMG-API wrapper: every version
+        names app_process.hmgapi-stock; or NEMESIS LivePatch's script, which runs .real, this
+        wrapper under NEMESIS 1.17), or it's neither a known stock build nor an ELF binary
+        (a copy cut short, some other script)
+     2  a known stock build: its md5 is in STOCKSUMS, so it is whole
+     1  an ELF binary stock.txt doesn't know (a forced install's build, or a copy damaged past
+        its headers: the caller tries a known one first), or unreadable (the exec decides)
+   Each loop-back pattern is two strings matched back to back, so this binary never holds the
+   LivePatch marker in one piece: NEMESIS's watchdog and our installers recognise its script
+   by that text, and must never take this wrapper for it. */
+static long at(const char *b, long i, long n, const char *s)   /* length of s if b[i..] starts with it, else -1 */
+{
+    long j;
+    for (j = 0; s[j]; j++) if (i + j >= n || b[i + j] != s[j]) return -1;
+    return j;
+}
+static int inspect(const char *path)
+{
+    static const char *pat[][2] = { { "app_process.hmgapi-stock", "" }, { "# NEMESIS", " LivePatch" } };
+    static char b[4096 + 32];
+    static char hex[33];
+    md5ctx c;
+    long fd = xopen(path, O_RDONLY, 0), n, keep = 0, i, k, l, total = 0;
+    int elf = 0;
+    if (fd < 0) return 1;
+    md5init(&c);
+    while ((n = xread(fd, b + keep, 4096)) > 0) {
+        md5add(&c, (const unsigned char *)b + keep, n);
+        if (!total) elf = n >= 4 && b[0] == 0x7f && b[1] == 'E' && b[2] == 'L' && b[3] == 'F';
+        total += n;
+        n += keep;
+        for (k = 0; k < 2; k++)
+            for (i = 0; i < n; i++)
+                if ((l = at(b, i, n, pat[k][0])) >= 0 && at(b, i + l, n, pat[k][1]) >= 0) {
+                    xclose(fd);
+                    put("<3>hmgapi-hook: "); put(path); put(" is a wrapper or LivePatch script, not stock: not running it");
+                    flush();
+                    return 0;
+                }
+        keep = n < 31 ? n : 31;            /* a match across two reads */
+        for (i = 0; i < keep; i++) b[i] = b[n - keep + i];
+    }
+    xclose(fd);
+    md5end(&c, hex);
+    if (known_stock(hex)) return 2;
+    if (elf) return 1;
+    put("<3>hmgapi-hook: "); put(path); put(" is neither a known stock build nor an ELF binary (md5 "); put(hex);
+    put("): not running it");
+    flush();
+    return 0;
+}
+
+/* exec path; returns only when it didn't run (logs why) */
+static void try_exec(const char *path, char **argv, char **env)
+{
+    long rc = xexecve(path, argv, env);
+    put("<3>hmgapi-hook: exec "); put(path); put(" failed, errno "); putn(-rc);
+    flush();
 }
 
 /* sys.boot.vbus=on through init's property socket. prop_msg is cmd, name[32], value[128]: 164 bytes;
@@ -725,6 +791,11 @@ static int usb_rescue(void)
         if (k != n || xfsync(fd) < 0) { xclose(fd); xunlink(tmp); put("<3>hmgapi-hook: writing " STOCKBAK " failed"); flush(); return 0; }
         xclose(fd);
         if (xrename(tmp, STOCKBAK) < 0) { xunlink(tmp); put("<3>hmgapi-hook: rename onto " STOCKBAK " failed"); flush(); return 0; }
+        {   /* dir holds STOCKBAK whole: its folder, for the rename */
+            ul s = 0;
+            for (i = 0; dir[i]; i++) if (dir[i] == '/') s = i;
+            dir[s] = 0; fsync_dir(dir); dir[s] = '/';
+        }
         fd = xopen(STOCKBAK, O_RDONLY, 0);
         k = 0;
         if (fd >= 0) { while (k < (long)sizeof ubuf && (r = xread(fd, ubuf + k, sizeof ubuf - k)) > 0) k += r; xclose(fd); }
@@ -754,7 +825,7 @@ static char preload[] = "LD_PRELOAD=" HOOKLIB;
 
 int main(int argc, char **argv, char **envp)
 {
-    int i, n = 0, zygote = 0, use = 0, reexec = 0;
+    int i, n = 0, zygote = 0, use = 0, reexec = 0, s, b;
     long starts = -1, inboot = 0;
 
     for (i = 1; i < argc; i++)
@@ -806,12 +877,24 @@ int main(int argc, char **argv, char **envp)
     if (use) start_watcher(env);   /* getprop gets the environment without the preload */
     if (use) { env[n++] = preload; env[n] = 0; }
     if (zygote && !reexec && exists(HMGAPID)) start_hmgapid(envp);
-    try_exec(STOCK, argv, env);
-    put("<4>hmgapi-hook: falling back to " STOCKBAK);
-    flush();
-    bak_modes();
-    try_exec(STOCKBAK, argv, env);
+    /* a known stock build first, the stock copy and then the backup; then either if it's an ELF
+       binary stock.txt doesn't know (a forced install's build); then a stick */
+    s = inspect(STOCK);
+    if (s == 2) try_exec(STOCK, argv, env);
+    b = inspect(STOCKBAK);
+    if (s == 1 && b != 2) try_exec(STOCK, argv, env);
+    if (b) {
+        put("<4>hmgapi-hook: falling back to " STOCKBAK);
+        if (s == 1 && b == 2) put(" (a known stock build; " STOCK " isn't)");
+        flush();
+        bak_modes();
+        try_exec(STOCKBAK, argv, env);
+        if (s == 1 && b == 2) try_exec(STOCK, argv, env);
+    }
     if (usb_rescue()) { bak_modes(); try_exec(STOCKBAK, argv, env); }
+    put("<3>hmgapi-hook: nothing to run");
+    if (starts >= 0) unbump();
+    flush();
     return 127;
 }
 

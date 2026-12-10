@@ -7,7 +7,11 @@
   LivePatch's script, either as the stock copy or as the backup, so it can't loop; the
   kernel log says which one ran (`hmgapi-hook: falling back to ...`). (The fallback started
   in #436, which ran an ELF backup; this one also refuses a wrapper or LivePatch's script
-  there.) Every `app_process` caller then runs the backup, the shell user's `am` and `pm`
+  there.) Each copy's md5 is checked as it's read: a known stock build runs first, so a
+  copy whose start is whole but whose later blocks never reached storage gives way to a
+  known backup, and a copy stock.txt doesn't know runs only if it's an ELF binary (a forced
+  install's build). A start that runs nothing isn't counted by the boot guard, so a unit
+  waiting for its rescue stick comes back with hooks on. Every `app_process` caller then runs the backup, the shell user's `am` and `pm`
   too, so it is runnable by anyone (its folders can be passed through but not listed, the
   file is 0755 as on `/system`; only root can change either). If the backup is gone too, a
   USB stick (FAT32, exFAT or NTFS) with `HMGAPI-RESCUE/app_process` is used when its md5 is
@@ -20,9 +24,10 @@
   copies the unit's stock `app_process` (only a known stock build) to
   `HMGAPI-RESCUE/app_process`, so the install stick is the unit's rescue stick (the stick's
   README says to keep it). Any time after an install, Settings > Recovery stick in the
-  HMG-API app makes one on whatever stick is plugged in (`hmgapid engine rescue-stick`).
+  HMG-API app makes one on every stick plugged in (`hmgapid engine rescue-stick`).
   Tested on a Gen5W head unit emulator, not a car (stock copy deleted with hmgapid gone,
   stock copy replaced by a wrapper, and stock copy, backup and hmgapid all gone, with the
   stick in at power-on and plugged in later, on FAT32, exFAT and NTFS sticks; Android
   finished starting each time). Not yet on a car: the emulator can't show whether a real
-  unit powers the USB port this early.
+  unit powers the USB port this early. The known-build order and the boot guard's give-back
+  are tested off-car only.

@@ -35,11 +35,18 @@ echo 1 > "$T/boot_completed"
 mkdir -p "$T/hook"
 echo 5e1d0c34-aaaa-4bbb-8ccc-000000000001 > "$T/boot_id"   # one kernel boot, until a test changes it
 . ../../tools/env.sh
+# the backup stand-in, and both stand-ins' md5s as the known stock builds (the wrapper runs a copy
+# stock.txt doesn't know only if it's an ELF binary)
+printf '#!/bin/sh\necho "BAK:$*"\n' > "$T/bak.good"; chmod +x "$T/bak.good"
+md5() { md5sum < "$1" | cut -c1-32; }
 # the watcher's times, in ms: poll 0.2 s, booted after the launcher's 0.6 s, hung with no
-# system_server at 1 s, booted without a launcher at 2 s, given up at 3 s, this boot's count reset 3 s after booting
-clang $ARM_STATIC -DPOLL_MS=200 -DUP_MS=600 -DHANG_MS=1000 -DNOLAUNCHER_MS=2000 -DGIVEUP_MS=3000 -DSTABLE_MS=3000 \
-  -DSTOCK="\"$T/stock\"" -DSTOCKBAK="\"$T/bak\"" -DBAKDIRS=0 -DKMSG="\"$T/kmsg\"" -DHOOKDIR="\"$T/hook\"" -DHOOKLIB="\"$T/lib.so\"" -DHMGAPID="\"$T/hmgapid\"" -DBOOTID="\"$T/boot_id\"" -DSAFEFILE="\"$T/SAFE\"" \
-  -DGETPROP="\"$T/getprop\"" -DSYSTEM_SERVER="\"$T/system_server\"" -DLAUNCHER="\"$T/launcher\"" \
+# system_server at 1 s, booted without a launcher at 2 s, given up at 3 s, this boot's count reset 3 s after booting.
+# The USB build below uses them too, so its watchers never poll the real getprop.
+DEFS="-DPOLL_MS=200 -DUP_MS=600 -DHANG_MS=1000 -DNOLAUNCHER_MS=2000 -DGIVEUP_MS=3000 -DSTABLE_MS=3000 \
+  -DKMSG=\"$T/kmsg\" -DHOOKDIR=\"$T/hook\" -DHOOKLIB=\"$T/lib.so\" -DHMGAPID=\"$T/hmgapid\" -DBOOTID=\"$T/boot_id\" -DSAFEFILE=\"$T/SAFE\" \
+  -DGETPROP=\"$T/getprop\" -DSYSTEM_SERVER=\"$T/system_server\" -DLAUNCHER=\"$T/launcher\""
+# shellcheck disable=SC2086
+clang $ARM_STATIC $DEFS -DSTOCK="\"$T/stock\"" -DSTOCKBAK="\"$T/bak\"" -DBAKDIRS=0 -DSTOCKSUMS="\"$(md5 "$T/stock"),$(md5 "$T/bak.good")\"" \
   -o "$T/wrap" zygote.c
 fail=0
 check() {  # name, expected-substring, actual
@@ -248,7 +255,7 @@ check "... written with a newline" "1" "$(cat "$T/hook/starts")"
 fresh
 
 # fallback to the install's stock backup (#397: stock copy gone; #400: it's a wrapper)
-printf '#!/bin/sh\necho "BAK:$*"\n' > "$T/bak"; chmod +x "$T/bak"
+cp "$T/bak.good" "$T/bak"
 cp "$T/stock" "$T/stock.good"; rm "$T/stock"
 : > "$T/kmsg"; out=$("$T/wrap" --zygote 2>/dev/null)
 check "stock gone: runs the backup" "BAK:--zygote" "$out"
@@ -265,7 +272,24 @@ out=$("$T/wrap" --zygote 2>/dev/null)
 check "stock empty (exec fails): backup instead" "BAK:--zygote" "$out"
 printf 'short' > "$T/stock"; chmod 755 "$T/stock"   # cut short: no binary, not a script (#436)
 : > "$T/kmsg"; out=$("$T/wrap" -Xzygote --zygote 2>/dev/null)
-check "stock cut short (exec: wrong format): backup instead, same arguments" "BAK:-Xzygote --zygote" "$out"
+check "stock cut short (not ELF, not known): backup instead, same arguments" "BAK:-Xzygote --zygote" "$out"
+check "... logged, with its md5" "$T/stock is neither a known stock build nor an ELF binary (md5 $(md5 "$T/stock"))" "$(cat "$T/kmsg")"
+# #530 review: whole ELF headers, later blocks lost (the exec would pass and the start die in the
+# linker, with nothing after it tried): a known backup goes first
+{ printf '\177ELF'; head -c 9488 /dev/zero; } > "$T/stock"; chmod 755 "$T/stock"
+: > "$T/kmsg"; out=$("$T/wrap" --zygote 2>/dev/null)
+check "stock damaged past its ELF headers, backup known: the backup runs" "BAK:--zygote" "$out"
+check "... logged why" "falling back to $T/bak (a known stock build; $T/stock isn't)" "$(cat "$T/kmsg")"
+printf '#!/bin/sh\necho "OTHER:$*"\n' > "$T/bak"; chmod 755 "$T/bak"
+: > "$T/kmsg"; set +e; out=$("$T/wrap" --zygote 2>/dev/null); rc=$?; set -e
+check "... and with a backup that is some other script: that isn't run" "127" "$rc"
+check "... logged" "$T/bak is neither a known stock build nor an ELF binary" "$(cat "$T/kmsg")"
+cp "$T/system_server" "$T/bak"   # an ELF binary stock.txt doesn't know: a forced install's build
+: > "$T/kmsg"; set +e; out=$("$T/wrap" 0 2>/dev/null); rc=$?; set -e
+check "... an unknown ELF backup (forced install) is still tried after the stock copy" "0" "$rc"
+check "... the stock copy first, then the backup" "exec $T/stock failed, errno 8" "$(cat "$T/kmsg")"
+check "... ..." "falling back to $T/bak" "$(cat "$T/kmsg")"
+cp "$T/bak.good" "$T/bak"
 cp "$T/stock.good" "$T/stock"
 out=$("$T/wrap" --zygote 2>/dev/null)
 check "stock fine: backup not used" "ARGS:--zygote" "$out"
@@ -288,10 +312,23 @@ mkdir -p "$T/usb/HMGAPI-RESCUE" "$T/edge"
 for n in 0 55 56 63 64 119 120 9492; do head -c $n /dev/urandom > "$T/edge/$n"; done
 SUMS=$(md5sum < "$T/stock.good" | cut -c1-32)
 for n in 0 55 56 63 64 119 120 9492; do SUMS="$SUMS,$(md5sum < "$T/edge/$n" | cut -c1-32)"; done
-clang $ARM_STATIC -DUSBTEST -DUSBMNT="\"$T/usb\"" -DSTOCKSUMS="\"$SUMS\"" -DSTOCK="\"$T/stock\"" -DSTOCKBAK="\"$T/st/bak/app_process\"" -DBAKDIRS=2 -DSAFEFILE="\"$T/SAFE\"" \
-  -DKMSG="\"$T/kmsg\"" -DHOOKDIR="\"$T/hook\"" -DHOOKLIB="\"$T/lib.so\"" -DHMGAPID="\"$T/hmgapid\"" -DBOOTID="\"$T/boot_id\"" \
+# shellcheck disable=SC2086
+clang $ARM_STATIC $DEFS -DUSBTEST -DUSBMNT="\"$T/usb\"" -DSTOCKSUMS="\"$SUMS\"" -DSTOCK="\"$T/stock\"" -DSTOCKBAK="\"$T/st/bak/app_process\"" -DBAKDIRS=2 \
   -o "$T/wrapu" zygote.c
 urun() { : > "$T/kmsg"; set +e; out=$("$T/wrapu" "$@" 2>/dev/null); rc=$?; set -e; }
+# #530 review: the unit waits for its stick with hooks on; init starts the zygote every few seconds
+fresh; rm -f "$T/SAFE"; n=0
+while [ $n -lt 8 ]; do urun --zygote; n=$((n + 1)); done
+check "USB: 8 starts with nothing to run, hooks on: each 127" "127" "$rc"
+check "... none counted: the boot guard didn't trip" "no" "$(there "$T/hook/tripped")"
+check "... nor went to safe mode" "no" "$(there "$T/SAFE")"
+check "... the counts as they were" "0 $(cat "$T/boot_id") 0" "$(cat "$T/hook/starts") $(cat "$T/hook/boot")"
+check "... logged" "nothing to run, this start not counted" "$(cat "$T/kmsg")"
+cp "$T/stock.good" "$T/usb/HMGAPI-RESCUE/app_process"
+urun --zygote
+check "... then the stick: the rescued zygote starts with hooks on" "PRELOAD:$T/lib.so" "$out"
+check "... counted as the first start" "1" "$(cat "$T/hook/starts")"
+rm -f "$T/usb/HMGAPI-RESCUE/app_process" "$T/st/bak/app_process"; fresh
 urun --zygote
 check "USB: no stick file, nothing to run: 127" "127" "$rc"
 printf '#!/bin/sh\necho NOT-STOCK\n' > "$T/usb/HMGAPI-RESCUE/app_process"

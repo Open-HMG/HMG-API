@@ -77,7 +77,9 @@ final class SettingsTab {
         Ui.text(page, "Makes a USB stick that brings Android back if HMG-API's copy of a core Android file (app_process) "
                 + "is ever lost and the head unit stops at the logo. It copies this head unit's own stock file to the "
                 + "folder HMGAPI-RESCUE on the stick. Keep the stick; if it's ever needed, plug it in and switch the car "
-                + "on. FAT32, exFAT and NTFS sticks work. The stick you installed HMG-API with already has it.", 16, false, Ui.GREY);
+                + "on. FAT32, exFAT and NTFS sticks work. The stick you installed HMG-API with already has it. It writes to every "
+                + "USB stick plugged in, a music stick too (one small folder, nothing else changed), so take out any you "
+                + "don't want it on.", 16, false, Ui.GREY);
         final TextView msg = Ui.text(page, "", 18, false, Ui.TEXT);
         Ui.button(page, "Make a recovery stick", new View.OnClickListener() {
             @Override
