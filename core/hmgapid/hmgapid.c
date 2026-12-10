@@ -680,6 +680,8 @@ static const char *const ENGINE_OPS[] = {
     "update <id>... | --all | hmgapi [--force]",
     "update-check",
     "update-source <id> catalogue | releases | off | default",
+    "audio-effects [on | off]",
+    "-report-options",
     "-usb-scan",
     "-update-hmgapi",
     "-apps",

@@ -78,6 +78,8 @@ final class Packages {
             e.out.add("installed " + v.id + " " + v.version + (v.uuid != null ? " (author key " + v.uuid + ")" : " (unsigned)")
                     + (wasOff ? ", still turned off" : ""));
             scriptWarnings(e, installed);
+            String fx = AudioEffects.clearOff(e, v.id);   // an update (or the mod installed again) turns its effects back on
+            if (fx != null) e.out.add("note     " + v.id + "'s audio effects are on again (the guard had turned them off: " + fx + ")");
             e.out.add("run `engine apply` (Apply changes in the app) to use it");
             LiveState.publish(e);
             Catalog.updatesChanged(e);
@@ -194,6 +196,12 @@ final class Packages {
             else if (!Version.satisfies(dv, d.range)) {
                 v.notes.add("note     " + v.id + " requires " + d + ", but " + d.id + " " + dv + " is installed: update it before applying");
             }
+        }
+        // what its hooks meet on this car: notes only, the loader decides at each start
+        try {
+            v.notes.addAll(HookCheck.notes(e, facts, dir, v.id, mod));
+        } catch (Exception x) {
+            v.notes.add("note     can't check " + v.id + "'s hooks against this car: " + x);
         }
         if (v.installedVersion != null) {
             int cmp = new Version(v.version).compareTo(new Version(v.installedVersion));

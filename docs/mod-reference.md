@@ -40,6 +40,7 @@ setting). It never edits your code.
 | firewall rules, routes, network settings | `"network"` (see Network): HMG-API keeps them in place, the stock firewall can't take them away |
 | your app closed while driving | `"not_while_driving": ["<your app's package>"]`: the car's own driving restriction and popup |
 | feature flags, the Wi-Fi client, codecs, keyboard lists | see Files and settings that several mods share |
+| your own audio effect (an EQ, say) on Android's sound | patches.json `"effects"` (see Audio effects): runs inside Android's audio server, so the install screen warns the owner |
 | another mod, never to run next to one, or to take over from one | `"requires"`, `"conflicts"`, `"replaces"` (see Other mods) |
 
 Scripts run in the head unit's own shell: **mksh with Android 4.4's toolbox**. There's
@@ -108,7 +109,7 @@ it off (`hmgapi.engine.Protected`; `hmgapid engine plan` lists every rule under 
   `com.hkmc.micom.protocol.AVM`/`Camera`/`PGS`/`TMU` and `…protocol.camera.*`,
   `com.hkmc.tmu.*`. A hook there, declared or not, throws `IllegalStateException`
   and is logged as `protected: refused …`.
-- **Hook points no mod declares:** `framework.pgs_service*`, `framework.car_services.pgs`
+- **Hook points no mod declares:** `framework.pgs_service*`, `framework.CarServices.pgs`
   and `framework.tmu*`. A mod that declares one isn't loaded (the plan says why). Use
   the vehicle commands `guide_lines` and `rear_camera` instead.
 
@@ -249,6 +250,21 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
 | `power` | text | the power service's status: `on`, `logic_on` (the car is off, the head unit still up), `adm`, `system_ready`, `delay_mode`, `preparing_off`, `off` |
 | `doors.closed` | 0/1 | all four doors closed (body control, pushed; the trunk and hood don't count); `-` until the car has said |
 | `parked` | 0/1 | HMG-API's parked state, by the owner's rule (the `parked` / `unparked` car events) |
+| `volume` | steps | the volume the knob controls now, as the volume strip shows it: the call, ring or Bluetooth stream while one is active, else the stream playing (car audio service `getVolume(stream, 0)`); `-` while no source plays |
+| `volume.stream` | raw | that stream's number (the audio service's `MicomAudioManagerConstant.StreamType`: 22 Android Auto music, 14 CarPlay music, ...); `-` while no source plays |
+| `volume.muted` | 0/1 | the owner muted the audio |
+| `option.trim` | raw | the trim byte the MICOM reports for this car (system service `getVehicleTrimInfo`) |
+| `option.doors`, `option.rear_camera`, `option.right_hand_drive` | raw | the head unit's variant options (`VehicleOptionManager` `CPU_VAR_OPT2_DOOR`, `OPT3_RRCAM`, `OPT4_RHD`, through the vehicle option service) |
+
+The `volume*` readings are the car's volume, which its audio service sends to the
+amplifier; Android's own stream volumes stay fixed on these cars. How to read it follows
+[EQ Engine](https://github.com/alexkozler/Gen5W-EQ-Engine) by alexkozler (its Loudness).
+
+The `option.*` readings say what this car was built with. One system build serves many
+cars and trims, and its files can't tell them apart (HUD, cameras, seat options), so the
+head unit's own option data is the only source. Their values are raw until Car Reports
+from different trims show what each means; every Car Report lists them under "What this
+car was built with".
 
 Mods that need an auxiliary power total can sum the individual power readings
 their consumption model uses.
@@ -257,6 +273,83 @@ Each value is read through the car's own interface, by method name from the car'
 hook map, and kept for a short time (100 ms for steering and pedals, up to 60 s
 for battery health), so many mods asking cost the car one read. Per-car identity (VIN, serials) is never a
 reading.
+
+## Audio effects
+
+A mod can put its own audio effect (an EQ, a loudness filter) into Android's effects list,
+`/system/etc/audio_effects.conf`. HMG-API makes the change and takes it back; the effect
+itself is the mod's own code (a native library, `effect_handle_t` as Android 4.4 defines it).
+
+    {"changes": [
+      {"type": "add", "path": "/system/lib/soundfx/libmyeq.so", "src": "lib/libmyeq.so",
+       "mode": "644", "stock": "absent"},
+      {"type": "effects", "path": "/system/etc/audio_effects.conf", "stock": "any",
+       "libraries": {"myeq": "/system/lib/soundfx/libmyeq.so"},
+       "effects": {"myeq_eq": {"library": "myeq", "uuid": "<your effect's implementation uuid>"}}}]}
+
+- The library file is an ordinary `add` change in `/system/lib/soundfx` (stock check, put
+  back exactly on removal). `"effects"` takes libraries there only.
+- HMG-API writes the entries last inside the file's `libraries {}` and `effects {}` blocks,
+  together with other mods' (the same name from two mods only if both say the same). A mod
+  adds its own entries and never replaces or removes a stock one: a name or uuid the stock
+  list has is refused. Removing the mod puts the stock file back byte for byte.
+- Android's audio server reads the list when it starts: a change takes effect at the head
+  unit's next start. HMG-API never restarts the audio server. If your mod offers that
+  (to apply at once), do it only parked, never in reverse, and only when the owner asks.
+- Your app attaches the effect as Android allows (`android.media.audiofx.AudioEffect`, on
+  the output mix or a player's session) and sets its parameters.
+
+**What an effect reaches.** Android Auto's music, Bluetooth audio and apps' sound: what
+Android mixes. CarPlay, as far as we've seen, not: the CarPlay app's library can write to the
+sound hardware directly (tinyalsa) or through Android (`AudioTrack`), and in the EV6 logs we
+have, its music and Siri streams all opened the hardware directly, past Android's mixer. That's
+not checked on other cars or for every kind of CarPlay audio yet. To process CarPlay audio, a
+mod works in the CarPlay app instead: a native patch on `libCarPlayAudio.so` (`hooks.native`
+or `hooks.native_sites`; overlapping regions with another mod's patch are a conflict), or its
+own library loaded through the `framework.Runtime.loadLibrary` hook point. Navigation prompts
+and calls take other paths too.
+
+**Reverse stays stock.** In reverse the car lowers the volume and plays its parking beeps
+through the amplifier (the car's audio service sends both to the MICOM), after any Android
+effect, and the reverse camera app plays nothing through Android. So an effect can't take
+them away. An effect that boosts the level still makes the lowered music louder than stock,
+so keep boosts modest, or go flat in reverse (the `gear.park` reading says when the car is
+out of P; a reverse reading isn't there yet).
+
+**Test-loaded first.** Before your library goes in the list, HMG-API runs it once in a
+throwaway process, the way the audio server would: it loads the library, checks its `AELI`
+(tag, API 3), asks `get_descriptor` for each of your effects' uuids, then `create_effect`,
+`EFFECT_CMD_INIT` and `release_effect`. If it crashes or doesn't answer within 10 seconds,
+your mod's effects stay out of the list and are turned off, with the reason
+(`/data/hmgapi/state/audio-effects-off.json`); the rest of the apply goes on. That matters:
+a library that crashes the audio server while Android is still starting can restart the
+whole head unit (the stock audio service fails on the server's restart), at every start. A
+library that won't load or lacks an effect is only a warning, since the audio server skips
+it the same way. A library that passed isn't run again until its bytes change. Installing
+the mod again (an update) tries again. `hmgapid engine plan` runs the test-load too and says
+what the apply would turn off, but keeps nothing. If HMG-API's own test-load can't start
+(its library missing, say), that's a note, not your library's fault: nothing is kept, and the
+guard still watches.
+
+**The guard.** While an enabled mod has effects on, HMG-API runs its audio effects guard
+(service `hmgapi audioguard`) from the head unit's start, before Android. A new audio server
+process with a crash dump of `/system/bin/mediaserver` is a crash (a restart someone asked
+for leaves no crash dump). If the dump's backtrace runs through your library, your mod's
+effects go off at that first crash. Otherwise two crashes in one start, or two in the first
+5 minutes of starts in a row (a crash then can restart the head unit, which would start a
+count per start over), turn every mod's effects off. A crash that restarts the head unit
+before the guard looks again (every 2 seconds) is counted at the next start, from its crash
+dump. Either way the list is built again without them and the owner is told on screen; from
+the next start the audio is stock. That step changes the effects list only, and keeps only
+the effects of mods whose libraries are on the unit. If an apply is waiting (a trial, or one
+a power cut stopped), it's recovered first, as at a start.
+`hmgapid engine audio-effects` shows which mods have effects and whether they're on;
+`hmgapid engine audio-effects on`, then Apply changes, turns them back on.
+
+**The owner is told.** Installing a mod with `"effects"` shows a warning on the install
+screen: its code runs inside Android's audio server.
+
+The effects list's entries come from your mod; nothing of the car maker's goes in it.
 
 ## Buttons
 
@@ -488,13 +581,13 @@ so in `"conflicts"`.
 
 - `rawReady(mod)`: true while your mod is on and declares `aa_raw`, one of your recipes
   for `libautoreceiver_infobank.so` is in place, an Android Auto session is up, and this
-  car's map has `gpm.sensor_source.report_diagnostics`.
+  car's map has `androidauto.SensorSource.reportDiagnostics`.
 - `sendRaw(mod, byte[] message)`: one sensor batch, the whole message with its type
   first (`80 03`, then the SensorBatch). True when handed to the library; false, and
   nothing sent, when not ready (the first time for a reason other than the session, your
   log says why). Other message types throw `IllegalArgumentException`. Safe from any
   thread: a send never overlaps the session's end. A session starts when
-  `gpm.sensor_source.init` returns true: `rawReady(mod)` is already true in your own
+  `androidauto.SensorSource.init` returns true: `rawReady(mod)` is already true in your own
   after hook on it. It can end at any moment, so check the result of each send.
 - `addNavigationListener(mod, listener)`: the navigation messages apps get as
   `aa_navigation_message` (`onNavigationMessage(type, data)`: 0x8006 or 0x8007),
@@ -671,6 +764,7 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   "type": "video/x-vnd.on2.vp9", "kind": "decoder"}]}`. Added codecs go last
   (lowest priority); comments are never touched; one mod adding what another
   removes is a conflict, with the reason.
+- **Audio effects** (patches.json): see Audio effects below.
 - **File modes** (patches.json): a change's `"mode"` (`"644"`, `"755"`; no setuid,
   setgid or sticky bits) is the mode the file is written with. Without one, a file
   keeps the mode, owner and SELinux label it had before HMG-API first wrote it; a
