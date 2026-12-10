@@ -177,8 +177,16 @@ public final class AudioEffects {
                                 + " the audio effects guard still watches it");
                         continue;
                     }
+                    if (!r.started) {   // the test-load itself failed: nothing known of the library, nothing kept
+                        String last = r.text.trim();
+                        last = last.isEmpty() ? "" : last.substring(last.lastIndexOf('\n') + 1);
+                        e.out.add("note     " + CONF + ": " + mod.id + ": " + path + " not test-loaded (HMG-API's test-load didn't start: "
+                                + (r.code == -1 ? "no answer in time" : "ended with " + r.code) + (last.isEmpty() ? "" : ", " + last) + ");"
+                                + " the audio effects guard still watches it");
+                        continue;
+                    }
                     answer = (r.bad() ? "bad " : r.code == 0 ? "ok " : "warn ") + r.why();
-                    if (!r.bad()) {   // a crash isn't kept: the effects go off, and installing the mod again tries again
+                    if (!r.bad() && !e.planOnly) {   // a crash isn't kept: the effects go off, and installing the mod again tries again
                         seen.put(key.toString(), answer);
                         e.stateDir.mkdirs();
                         Engine.write(new File(e.stateDir, PROBED), Json.write(seen));
@@ -186,6 +194,7 @@ public final class AudioEffects {
                 }
                 if (answer.startsWith("bad ")) {
                     String why = path + ": " + answer.substring(4);
+                    if (e.planOnly) return why;   // engine plan writes nothing: the apply turns them off
                     Map<String, Object> off = new LinkedHashMap<String, Object>(off(e));
                     off.put(mod.id, why);
                     e.stateDir.mkdirs();
@@ -212,6 +221,27 @@ public final class AudioEffects {
     }
 
     /** the mod's "add" changes (active parts): target path -> the mod's file */
+    /**
+     * The guard's step (takeOut) builds the list from what's on the unit: a mod's effects go in only
+     * when each of its libraries is there with the mod's bytes, so a mod installed but not applied
+     * (or a trial its recover just undid) never gets its effects listed. null, or the first library
+     * that isn't.
+     */
+    @SuppressWarnings("unchecked")
+    static String notInPlace(Engine e, Engine.Mod mod, Map<String, Object> c) {
+        Map<String, File> src = sources(mod);
+        for (Object v : ((Map<String, Object>) c.get("libraries")).values()) {
+            String path = String.valueOf(v);
+            File f = src.get(path), on = e.sys(path);
+            try {
+                if (f == null || !on.isFile() || !Engine.md5(f).equals(Engine.md5(on))) return path;
+            } catch (Exception x) {
+                return path;
+            }
+        }
+        return null;
+    }
+
     @SuppressWarnings("unchecked")
     static Map<String, File> sources(Engine.Mod mod) {
         Map<String, File> out = new LinkedHashMap<String, File>();
@@ -393,10 +423,29 @@ public final class AudioEffects {
      * in another mod's other files doesn't stop it. The mods' state is published either way, so
      * hmgapid drops the guard once no mod's effects are on. guard: the guard asked (--guard), so
      * this says it on screen, before the state goes out: publishing it stops the guard.
+     * An apply waiting (a trial, or one a power cut stopped before boot.sh's recover ran) is
+     * recovered first, as boot.sh does: an apply over its journal would lose what it saved. Only
+     * the effects of mods whose libraries are on the unit go in (notInPlace).
      */
     static int takeOut(Engine e, boolean guard) throws Exception {
         int rc = 3;
         try {
+            if (e.journalFile.exists()) {
+                e.out.add("audio effects: an earlier apply isn't finished or is a trial: recovering it first (engine recover)");
+                int before = e.out.size();
+                e.recover();
+                if (e.journalFile.exists()) {
+                    e.out.add("audio effects: " + CONF + " not rebuilt: the recover didn't finish (`engine recover` says why)");
+                    return rc;
+                }
+                for (String l : e.out.subList(before, e.out.size())) {
+                    if (l.startsWith("rolled back")) {
+                        e.out.add("audio effects: restart the head unit once parked: running apps may still use the files the recover put back");
+                        break;
+                    }
+                }
+            }
+            e.effectsInPlaceOnly = true;
             Engine.Plan p = e.plan(false, false);
             p.only(CONF, e.problems);
             if (!e.problems.isEmpty()) {
@@ -449,18 +498,23 @@ public final class AudioEffects {
         if (ts == null) return null;
         for (File t : ts) {
             if (!t.getName().startsWith("tombstone_") || seen.contains(key(t))) continue;
-            try {
-                String head = Engine.read(t);
-                if (head.length() > 8192) head = head.substring(0, 8192);
-                if (head.contains(">>> /system/bin/mediaserver <<<") && head.contains("pid: " + pid + ",")) {
-                    seen.add(key(t));
-                    return t;
-                }
-            } catch (Exception x) {
-                // unreadable: not counted
+            if (mediaDump(t, pid)) {
+                seen.add(key(t));
+                return t;
             }
         }
         return null;
+    }
+
+    /** a crash dump of the audio server (of process pid; any: -1) */
+    static boolean mediaDump(File t, int pid) {
+        try {
+            String head = Engine.read(t);
+            if (head.length() > 8192) head = head.substring(0, 8192);
+            return head.contains(">>> /system/bin/mediaserver <<<") && (pid < 0 || head.contains("pid: " + pid + ","));
+        } catch (Exception x) {
+            return false;   // unreadable: not counted
+        }
     }
 
     /** the pid of the process whose command line starts with name ("/system/bin/mediaserver", "zygote"), or -1 */
@@ -484,10 +538,54 @@ public final class AudioEffects {
     static final class Watch {
         int media;
         final Set<String> seen;
+        /** audio server crash dumps an earlier start's guard never saw (Watch(Engine, String)) */
+        final List<File> missed = new ArrayList<File>();
 
+        /** no earlier start's list: every dump there now was before the guard */
         Watch(String root) {
             seen = dumps(root);
         }
+
+        /**
+         * The guard's start with the dumps it saw before (state/audio-guard.json "seen", saveSeen).
+         * A crash that restarts the head unit between two looks (2 s) leaves a dump no look saw:
+         * an audio server dump that isn't on that list is such a crash (missed), counted at this
+         * start. The list counts only for the same effects list (conf): with another one, or none
+         * saved, every dump there now was before these effects (a stock crash while no mod's
+         * effects were on, or another mod's).
+         */
+        @SuppressWarnings("unchecked")
+        Watch(Engine e, String conf) {
+            seen = dumps(e.root);
+            Map<String, Object> g = rawGuard(e);
+            if (!(g.get("seen") instanceof List) || !conf.equals(g.get("seen_conf"))) return;
+            Set<String> before = new LinkedHashSet<String>();
+            for (Object o : (List<Object>) g.get("seen")) before.add(String.valueOf(o));
+            File[] ts = new File(e.root + "/data/tombstones").listFiles();
+            if (ts == null) return;
+            java.util.Arrays.sort(ts);
+            for (File t : ts) if (t.getName().startsWith("tombstone_") && !before.contains(key(t)) && mediaDump(t, -1)) missed.add(t);
+        }
+    }
+
+    /** audio-guard.json as it is, whichever effects list it counted for */
+    static Map<String, Object> rawGuard(Engine e) {
+        try {
+            File f = new File(e.stateDir, GUARD);
+            if (f.isFile()) return Json.object(Engine.read(f));
+        } catch (Exception x) {
+            // unreadable: as if nothing was saved
+        }
+        return new LinkedHashMap<String, Object>();
+    }
+
+    /** the dumps the guard has seen, for its next start (Watch(Engine, String)), with the effects list they go with */
+    static void saveSeen(Engine e, Set<String> seen, String conf) throws Exception {
+        Map<String, Object> g = rawGuard(e);
+        g.put("seen", new ArrayList<String>(seen));
+        g.put("seen_conf", conf);
+        e.stateDir.mkdirs();
+        Engine.write(new File(e.stateDir, GUARD), Json.write(g));
     }
 
     /**
@@ -531,6 +629,8 @@ public final class AudioEffects {
     @SuppressWarnings("unchecked")
     static int[] count(Engine e, String bootId, String conf, long up) throws Exception {
         Map<String, Object> g = guardState(e, conf);
+        Map<String, Object> raw = rawGuard(e);   // the seen list stays, whichever list it counted for
+        for (String k : new String[] { "seen", "seen_conf" }) if (raw.containsKey(k)) g.put(k, raw.get(k));
         int n = bootId.equals(g.get("boot")) ? num(g, "crashes") : 0;
         int early = num(g, "early") + (up >= 0 && up < EARLY_S ? 1 : 0);
         g.put("conf", conf);
@@ -650,6 +750,20 @@ public final class AudioEffects {
                 + " with them): uninstall the mod with audio effects in the HMG-API app";
     }
 
+    /**
+     * afterCrash turned effects off: the effects list built again without them. hmgapid runs it on
+     * its own: it says it on screen, and publishing the state ends this guard (hmgapid drops it once
+     * no mod's effects are on), maybe before the answer comes back here. false: nothing left to watch.
+     */
+    static boolean stepOff(Engine e) throws Exception {
+        System.out.println("audioguard: building the effects list again without them (engine audio-effects off)");
+        Engine.Run r = Engine.exec(Engine.env("HMGAPI_HMGAPID", "/system/bin/hmgapid"), "engine", "audio-effects", "off", "--guard");
+        System.out.println("audioguard: " + (r.code == 0 ? "effects list without them: " : "effects list NOT rebuilt (" + r.code + "): ") + r.text.trim());
+        List<String> on = withEffects(e.data);
+        on.removeAll(off(e).keySet());
+        return !on.isEmpty();
+    }
+
     public static void main(String[] a) throws Exception {
         Engine e = new Engine();
         List<String> on = withEffects(e.data);
@@ -658,21 +772,26 @@ public final class AudioEffects {
         String bootId = Engine.read(new File(e.root + "/proc/sys/kernel/random/boot_id")).trim();
         String conf = Engine.md5(new File(e.root + CONF));
         // started at "boot", before the zygote, so a crash loop that keeps Android from starting is counted too
-        Watch w = new Watch(e.root);
+        Watch w = new Watch(e, conf);
+        for (File dump : w.missed) {
+            // the head unit restarted from it before a look: an early crash (one that restarts the
+            // unit is what the count across starts is for), its own start
+            System.out.println("audioguard: a crash dump no look saw (" + dump.getName() + "): an earlier start's crash");
+            if (!afterCrash(e, "earlier start " + key(dump), conf, 0, dump).isEmpty()) {
+                if (!stepOff(e)) System.exit(0);
+                conf = Engine.md5(new File(e.root + CONF));
+            }
+        }
+        saveSeen(e, w.seen, conf);
         boolean lasted = false;
         while (true) {
             File dump = crashed(e.root, w);
             long up = uptime(e.root);
+            if (dump != null) saveSeen(e, w.seen, conf);
             if (dump != null && !afterCrash(e, bootId, conf, up, dump).isEmpty()) {
-                // hmgapid runs it on its own: it says it on screen, and publishing the state ends
-                // this guard (hmgapid drops it once no mod's effects are on), maybe before the answer comes back here
-                System.out.println("audioguard: building the effects list again without them (engine audio-effects off)");
-                Engine.Run r = Engine.exec(Engine.env("HMGAPI_HMGAPID", "/system/bin/hmgapid"), "engine", "audio-effects", "off", "--guard");
-                System.out.println("audioguard: " + (r.code == 0 ? "effects list without them: " : "effects list NOT rebuilt (" + r.code + "): ") + r.text.trim());
-                if (r.code == 0) conf = Engine.md5(new File(e.root + CONF));   // other mods' effects may still be on: watch on
-                on = withEffects(e.data);
-                on.removeAll(off(e).keySet());
-                if (on.isEmpty()) System.exit(0);   // nothing left to watch
+                if (!stepOff(e)) System.exit(0);
+                conf = Engine.md5(new File(e.root + CONF));   // other mods' effects may still be on: watch on
+                saveSeen(e, w.seen, conf);
             }
             if (!lasted && up >= EARLY_S) {
                 lasted = true;

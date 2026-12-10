@@ -15,18 +15,27 @@ has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] i
 hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
 md5() { [ -f "$1" ] && md5sum "$1" | cut -d' ' -f1 || echo absent; }
 # the test-load (FxProbe) stood in for: a library whose bytes say "crash" crashes, "nolib" won't load
+# (FxProbe.run's side: "ready" once started, "done <rc>" at the end, as fxprobe.c says them)
 cat > $T/probe <<'X'
 #!/bin/sh
 echo "$1" >> "${0%/*}/probe.log"
 case $(cat "$1") in
+    *nostart*) echo "java.lang.UnsatisfiedLinkError: no libhmgapi_fxprobe"; exit 1 ;;
+esac
+echo ready
+case $(cat "$1") in
+    *exitdie*) for u in $2; do echo "ok $u created test"; done; echo "done 0"; kill -SEGV $$ ;;
     *crash*) echo "crash 11 get_descriptor ${2%% *}"; exit 3 ;;
     *hang*) echo "hang create_effect ${2%% *}"; exit 4 ;;
-    *nolib*) echo "fail load: dlopen failed: cannot locate symbol"; exit 1 ;;
+    *nolib*) echo "fail load: dlopen failed: cannot locate symbol"; echo "done 1"; exit 1 ;;
+    *slow*) sleep 5; exit 0 ;;
+    *sigdie*) kill -SEGV $$ ;;
 esac
 for u in $2; do echo "ok $u created test"; done
+echo "done 0"
 X
 chmod +x $T/probe
-eng() { set +e; out=$(HMGAPI_FXPROBE=$T/probe HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015 HMGAPI_ONEBIN=cvev_us \
+eng() { set +e; out=$(HMGAPI_FXPROBE=$T/probe HMGAPI_FXPROBE_WAIT_S=${WAIT:-20} HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015 HMGAPI_ONEBIN=cvev_us \
         HMGAPI_LPATCH=$REPO/out/lpatch-host java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
 
 mkdir -p $R/system/etc $R/system/lib/soundfx $R/system/onebin/cvev_us $R/data/hmgapi/mods $R/data/hmgapi/settings
@@ -154,6 +163,33 @@ eng audio-effects on
 eng apply
 has "(eqa's effects back for what follows)" "myeq_eq {" "$(cat $R/system/etc/audio_effects.conf)"
 
+# the guard's step with an apply waiting (a trial, or one a power cut stopped before boot.sh's
+# recover): recovered first, as boot.sh does, never an apply over its journal (#551)
+mod eqt eqtfx eqt_eq 99999999-2222-3333-4444-555555555555
+eng apply --trial
+check "(a trial adds another mod's effects)" 0 $rc
+has "(... they're in the list)" "eqt_eq {" "$(cat $R/system/etc/audio_effects.conf)"
+eng apply
+has "(a plain apply is refused while the trial waits)" "an earlier apply isn't finished or is a trial" "$out"
+printf '{"eqa": "Android'"'"'s audio server crashed 2 times in one start with them loaded"}\n' > $R/data/hmgapi/state/audio-effects-off.json
+eng audio-effects off --guard
+check "the guard's step over a trial: done" 0 $rc
+has "... recovers first" "recovering it first" "$out"
+has "... the trial undone" "trial undone" "$out"
+has "... says to restart" "restart the head unit once parked" "$out"
+check "... no journal left" absent "$(md5 $R/data/hmgapi/state/journal.json)"
+check "... the trial's library gone (put back, not left behind)" absent "$(md5 $R/system/lib/soundfx/libeqtfx.so)"
+check "... the stock list (the trial undone, eqa's effects off)" "$STOCK" "$(md5 $R/system/etc/audio_effects.conf)"
+has "... the undone trial's effects not listed without their library" "eqt's audio effects left out: /system/lib/soundfx/libeqtfx.so isn't on the unit" "$out"
+printf 'not json' > $R/data/hmgapi/state/journal.json
+eng audio-effects off --guard
+check "a damaged journal: set aside, then the step" 0 $rc
+check "... no journal left" absent "$(md5 $R/data/hmgapi/state/journal.json)"
+rm -r $R/data/hmgapi/mods/eqt
+eng audio-effects on
+eng apply --force
+has "(eqa's effects back again)" "myeq_eq {" "$(cat $R/system/etc/audio_effects.conf)"
+
 # the test-load: a library that crashes never reaches the list; its mod's effects go off
 : > $T/probe.log; rm -f $R/data/hmgapi/state/audio-probe.json
 eng apply
@@ -161,6 +197,11 @@ check "(the test-load ran for eqa)" 1 "$(grep -c libmyeq $T/probe.log)"
 eng apply
 check "a library that test-loaded fine isn't test-loaded again (its md5 and uuids kept)" 1 "$(grep -c libmyeq $T/probe.log)"
 mod crashy crashfx crash_eq 66666666-2222-3333-4444-555555555555
+rm -f $R/data/hmgapi/state/audio-probe.json
+eng plan
+has "engine plan: says a crashing library would go off" "crashy's audio effects left out and turned off at the apply: /system/lib/soundfx/libcrashfx.so" "$out"
+check "... but writes nothing: no effects turned off" absent "$(md5 $R/data/hmgapi/state/audio-effects-off.json)"
+check "... nor the test-load's answers (eqa's passed)" absent "$(md5 $R/data/hmgapi/state/audio-probe.json)"
 eng apply
 check "a crashing library: the rest still applies" 0 $rc
 has "... says it's left out, and why" "crashy's audio effects left out and turned off: /system/lib/soundfx/libcrashfx.so: its library crashed (signal 11, in get_descriptor for 66666666-2222-3333-4444-555555555555) when HMG-API test-loaded it" "$out"
@@ -181,6 +222,26 @@ eng apply
 has "a library that won't load: only a warning (the audio server skips it, no crash)" "nolib: /system/lib/soundfx/libnolibfx.so: load: dlopen failed: cannot locate symbol (Android's audio server skips it)" "$out"
 has "... its effect still goes in" "nolib_eq {" "$(cat $R/system/etc/audio_effects.conf)"
 rm -r $R/data/hmgapi/mods/nolib
+# FxProbe.run's answers: a test-load that never started, one past its time, a signal, done then a crash
+mod nostart nostartfx nostart_eq 99999999-aaaa-3333-4444-555555555555
+eng apply
+has "a test-load that didn't start: a note, not the library's fault" "nostart: /system/lib/soundfx/libnostartfx.so not test-loaded (HMG-API's test-load didn't start: ended with 1, java.lang.UnsatisfiedLinkError: no libhmgapi_fxprobe); the audio effects guard still watches it" "$out"
+has "... its effect still goes in" "nostart_eq {" "$(cat $R/system/etc/audio_effects.conf)"
+hasnt "... not kept as tested" "nostartfx" "$(cat $R/data/hmgapi/state/audio-probe.json)"
+rm -r $R/data/hmgapi/mods/nostart
+mod slowy slowfx slow_eq 99999999-bbbb-3333-4444-555555555555
+WAIT=1 eng apply
+has "a test-load past its time: killed, left out" "slowy's audio effects left out and turned off: /system/lib/soundfx/libslowfx.so: HMG-API's test-load of its library didn't finish in" "$out"
+rm -r $R/data/hmgapi/mods/slowy; rm -f $R/data/hmgapi/state/audio-effects-off.json
+mod sigdie sigdiefx sigdie_eq 99999999-cccc-3333-4444-555555555555
+eng apply
+has "a test-load killed by a signal after it started: left out" "sigdie's audio effects left out and turned off: /system/lib/soundfx/libsigdiefx.so: HMG-API's test-load of its library ended with 139" "$out"
+rm -r $R/data/hmgapi/mods/sigdie; rm -f $R/data/hmgapi/state/audio-effects-off.json
+mod exitdie exitdiefx exitdie_eq 99999999-dddd-3333-4444-555555555555
+eng apply
+hasnt "done, then a crash on the way out: done's answer counts" "exitdie's audio effects left out" "$out"
+has "... its effect goes in" "exitdie_eq {" "$(cat $R/system/etc/audio_effects.conf)"
+rm -r $R/data/hmgapi/mods/exitdie
 rm -f $R/data/hmgapi/state/audio-probe.json
 set +e; out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015 HMGAPI_ONEBIN=cvev_us HMGAPI_LPATCH=$REPO/out/lpatch-host \
     java -cp "$CP" hmgapi.engine.Engine plan 2>&1); set -e
@@ -327,6 +388,26 @@ public class GuardCount {
         new File(e.stateDir, AudioEffects.OFF).delete(); new File(e.stateDir, AudioEffects.GUARD).delete();
         AudioEffects.afterCrash(e, "boot1", "c1", 40, other);
         System.out.println("a new effects list starts over: " + AudioEffects.afterCrash(e, "boot2", "c2", 40, other));
+        // a crash that restarted the head unit between two looks: its dump counted at the next start
+        new File(e.stateDir, AudioEffects.OFF).delete(); new File(e.stateDir, AudioEffects.GUARD).delete();
+        dump(root, "tombstone_00", "/system/lib/libaudioflinger.so");
+        AudioEffects.Watch w = new AudioEffects.Watch(e, "c1");
+        System.out.println("first start: missed " + w.missed);
+        AudioEffects.saveSeen(e, w.seen, "c1");
+        File late = dump(root, "tombstone_01", "/system/lib/libaudioflinger.so");
+        w = new AudioEffects.Watch(e, "c1");
+        System.out.println("next start: missed " + w.missed.size() + " " + w.missed.get(0).getName());
+        AudioEffects.afterCrash(e, "earlier start " + AudioEffects.key(late), "c1", 0, late);
+        System.out.println("... counted, the seen list kept: " + AudioEffects.rawGuard(e).containsKey("seen") + " early " + AudioEffects.rawGuard(e).get("early"));
+        AudioEffects.saveSeen(e, w.seen, "c1");
+        System.out.println("the start after: missed " + new AudioEffects.Watch(e, "c1").missed);
+        new File(root + "/data/tombstones").mkdirs();
+        Engine.write(new File(root + "/data/tombstones/tombstone_02"), "pid: 9, tid: 9, name: surfaceflinger  >>> /system/bin/surfaceflinger <<<\n");
+        System.out.println("another process's dump: missed " + new AudioEffects.Watch(e, "c1").missed);
+        dump(root, "tombstone_03", "/system/lib/libaudioflinger.so");
+        System.out.println("another effects list: missed " + new AudioEffects.Watch(e, "c2").missed);
+        new File(e.stateDir, AudioEffects.GUARD).delete();
+        System.out.println("nothing saved: missed " + new AudioEffects.Watch(e, "c1").missed);
     }
 }
 J
@@ -341,4 +422,11 @@ has "early crashes in two starts (a reset in between): off" "early, start 2 (aft
 has "... the start that crashed doesn't clear its own count" "the crash's own start doesn't reset it: [moda, modb]" "$G"
 has "... a start that lasted with no crash clears it" "a clean start in between: []" "$G"
 has "... and so does a new effects list" "a new effects list starts over: []" "$G"
+has "the guard's first start: every dump there was before it" "first start: missed []" "$G"
+has "a crash the unit restarted from before a look: found at the next start" "next start: missed 1 tombstone_01" "$G"
+has "... counted as an early crash, the seen list kept" "... counted, the seen list kept: true early 1" "$G"
+has "... once" "the start after: missed []" "$G"
+has "... never another process's dump" "another process's dump: missed []" "$G"
+has "... nor one from before another effects list" "another effects list: missed []" "$G"
+has "... nor any with nothing saved" "nothing saved: missed []" "$G"
 exit $fail

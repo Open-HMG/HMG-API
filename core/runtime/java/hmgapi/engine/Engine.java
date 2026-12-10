@@ -107,6 +107,8 @@ public final class Engine {
     public static final String HMGAPI_API = HMGAPI_VERSION.replaceFirst("-.*$", "");
     final String root = env("HMGAPI_ROOT", "");
     final boolean host = "1".equals(env("HMGAPI_HOST", ""));
+    boolean planOnly;   // engine plan: says what an apply would do, writes nothing (AudioEffects.tryLoad)
+    boolean effectsInPlaceOnly;   // AudioEffects.takeOut: a mod's effects only with its libraries on the unit
     boolean gearUnknownOk;   // --gear-unknown-ok: the owner's go-ahead when the car gives no gear reading (ParkGate)
     final String lpatch = env("HMGAPI_LPATCH", "/system/bin/lpatch");
     /** How the enabled mods' hooks fit together (the same rules the zygote's loader uses). */
@@ -500,6 +502,7 @@ public final class Engine {
             out.add(usage());
             return 2;
         }
+        planOnly = "plan".equals(cmd);
         Plan p = plan(restoreAll, force);
         p.report(this);
         if (!restoreAll) {
@@ -1744,10 +1747,15 @@ public final class Engine {
                     problems.add(t.path + ": " + ch.mod.id + ": " + bad);
                     return;
                 }
+                String missing = effectsInPlaceOnly ? AudioEffects.notInPlace(this, ch.mod, ch.c) : null;
+                if (missing != null) {
+                    out.add("note     " + t.path + ": " + ch.mod.id + "'s audio effects left out: " + missing + " isn't on the unit as the mod has it (not applied)");
+                    continue;
+                }
                 // its libraries test-loaded first: one that crashes never reaches the audio server
                 String crashed = AudioEffects.tryLoad(this, ch.mod, ch.c);
                 if (crashed != null) {
-                    out.add("warning  " + t.path + ": " + ch.mod.id + "'s audio effects left out and turned off: " + crashed
+                    out.add("warning  " + t.path + ": " + ch.mod.id + "'s audio effects left out and turned off" + (planOnly ? " at the apply: " : ": ") + crashed
                             + " (installing the mod again tries them again)");
                     continue;
                 }

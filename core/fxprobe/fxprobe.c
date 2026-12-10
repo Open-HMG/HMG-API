@@ -194,7 +194,7 @@ static int libc_load(const char *c_lib) {
 }
 
 /* lib: the library's path; uuids: the effects' uuids, space-separated (each 36 characters) */
-static int probe(const char *lib, const char *uuids, int timeout) {
+static int steps(const char *lib, const char *uuids, int timeout) {
     sa_t sa;
     unsigned char *z = (unsigned char *) &sa;
     for (unsigned i = 0; i < sizeof sa; i++) z[i] = 0;
@@ -204,6 +204,7 @@ static int probe(const char *lib, const char *uuids, int timeout) {
     sa.sa_handler = on_alarm;
     C.sigaction(SIGALRM, &sa, &g_oldAlarm);
     C.alarm((unsigned) timeout);
+    put("ready\n");   /* FxProbe.run: the test-load started; without it, nothing of the library ran */
 
     g_step = "load";
     void *h = dlopen(lib, RTLD_NOW);
@@ -266,9 +267,22 @@ static int probe(const char *lib, const char *uuids, int timeout) {
         g_uuid = "";
         n++;
     }
-    C.alarm(0);
     if (!n) { put("fail uuid: none given\n"); return 2; }
     return 0;
+}
+
+/* steps(), then on every way out: no alarm, no step (a fault from here on, the VM's exit too, goes
+ * to the handler that was there before), and "done <rc>" so FxProbe.run takes this answer, not
+ * how the process ended */
+static int probe(const char *lib, const char *uuids, int timeout) {
+    int rc = steps(lib, uuids, timeout);
+    C.alarm(0);
+    g_step = "";
+    g_uuid = "";
+    put("done ");
+    putnum(rc);
+    put("\n");
+    return rc;
 }
 
 JNIEXPORT jint JNICALL Java_hmgapi_engine_FxProbe_probe(JNIEnv *env, jclass cls, jstring c_lib, jstring lib, jstring uuids, jint timeout) {

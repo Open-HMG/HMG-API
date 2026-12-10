@@ -11,7 +11,12 @@ import java.util.List;
  * server. main is that process; run starts it and reads what it said.
  *
  * Off the car (the tests) HMGAPI_FXPROBE names a command run as `<command> <library> <uuids>`
- * instead; with neither, nothing is test-loaded (null).
+ * instead (HMGAPI_FXPROBE_WAIT_S: the wait for it); with neither, nothing is test-loaded (null).
+ *
+ * The test-load says "ready" once its handlers are set, before it loads the library, and
+ * "done <rc>" when it's through. No "ready": the test-load itself didn't start (the probe library
+ * didn't load, no such class, ...), so nothing is known of the effect library (started false).
+ * "done": that rc, however the process ended after it.
  */
 final class FxProbe {
     private FxProbe() {}
@@ -32,6 +37,8 @@ final class FxProbe {
     static final class Result {
         int code;
         String text;
+        /** the test-load started ("ready"): false, and the effect library was never loaded */
+        boolean started;
 
         /** it crashed or hung, or the process died some other way: the effects stay out */
         boolean bad() {
@@ -90,7 +97,9 @@ final class FxProbe {
         reader.setDaemon(true);
         reader.start();
         Result r = new Result();
-        long end = System.currentTimeMillis() + (TIMEOUT_S + SLACK_S) * 1000L;
+        int waitS = TIMEOUT_S + SLACK_S;
+        if (e.host) waitS = Integer.parseInt(Engine.env("HMGAPI_FXPROBE_WAIT_S", String.valueOf(waitS)));
+        long end = System.currentTimeMillis() + waitS * 1000L;
         r.code = Integer.MIN_VALUE;
         while (r.code == Integer.MIN_VALUE) {
             try {
@@ -105,7 +114,20 @@ final class FxProbe {
             }
         }
         reader.join(2000);
-        synchronized (out) { r.text = out.toString(); }
+        String said;
+        synchronized (out) { said = out.toString(); }
+        StringBuilder text = new StringBuilder();
+        for (String l : said.split("\n")) {
+            String t = l.trim();
+            if ("ready".equals(t)) {
+                r.started = true;
+            } else if (t.matches("done -?[0-9]+")) {
+                r.code = Integer.parseInt(t.substring(5));
+            } else if (!t.isEmpty()) {
+                text.append(t).append('\n');
+            }
+        }
+        r.text = text.toString();
         return r;
     }
 }

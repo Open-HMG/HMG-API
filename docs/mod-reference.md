@@ -301,7 +301,10 @@ a library that crashes the audio server while Android is still starting can rest
 whole head unit (the stock audio service fails on the server's restart), at every start. A
 library that won't load or lacks an effect is only a warning, since the audio server skips
 it the same way. A library that passed isn't run again until its bytes change. Installing
-the mod again (an update) tries again.
+the mod again (an update) tries again. `hmgapid engine plan` runs the test-load too and says
+what the apply would turn off, but keeps nothing. If HMG-API's own test-load can't start
+(its library missing, say), that's a note, not your library's fault: nothing is kept, and the
+guard still watches.
 
 **The guard.** While an enabled mod has effects on, HMG-API runs its audio effects guard
 (service `hmgapi audioguard`) from the head unit's start, before Android. A new audio server
@@ -309,8 +312,12 @@ process with a crash dump of `/system/bin/mediaserver` is a crash (a restart som
 for leaves no crash dump). If the dump's backtrace runs through your library, your mod's
 effects go off at that first crash. Otherwise two crashes in one start, or two in the first
 5 minutes of starts in a row (a crash then can restart the head unit, which would start a
-count per start over), turn every mod's effects off. Either way the list is built again
-without them and the owner is told on screen; from the next start the audio is stock.
+count per start over), turn every mod's effects off. A crash that restarts the head unit
+before the guard looks again (every 2 seconds) is counted at the next start, from its crash
+dump. Either way the list is built again without them and the owner is told on screen; from
+the next start the audio is stock. That step changes the effects list only, and keeps only
+the effects of mods whose libraries are on the unit. If an apply is waiting (a trial, or one
+a power cut stopped), it's recovered first, as at a start.
 `hmgapid engine audio-effects` shows which mods have effects and whether they're on;
 `hmgapid engine audio-effects on`, then Apply changes, turns them back on.
 
