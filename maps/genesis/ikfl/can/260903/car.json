@@ -119,14 +119,6 @@
       ]
     }
   },
-  "missing": {
-    "framework.NaviTbtTrapInfo": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.NaviTbtTrapInfo.barGraphLevel": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.NaviTbtTrapInfo.new": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.NavigationCluster.updateTbtTrapInfo": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.NavigationCluster.updateTbtTrapInfoNew": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
-    "framework.UsmManager.getHudArView": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)"
-  },
   "namesets": {
     "androidauto": "66bf7267bc70",
     "bluetoothsettings": "6353b7165245",
