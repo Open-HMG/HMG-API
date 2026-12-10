@@ -77,7 +77,7 @@ public class MainActivity extends Activity {
         Ui.button(actions, "Restart unit", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                confirmRestart();
+                Park.confirmRestart(MainActivity.this);
             }
         });
         top.addView(actions);
@@ -187,7 +187,8 @@ public class MainActivity extends Activity {
     void refreshStatus() {
         final int run = ++statusRun;   // an older check finishing later doesn't add its pill too
         pills.removeAllViews();
-        hooksPill();
+        hooksPill(run);
+        if (safeMode()) Ui.pill(pills, "Safe mode: mods off", Ui.WARN);
         if (restartNeeded()) Ui.pill(pills, "Restart needed", Ui.WARN);
         if (planning) return;   // back from Updates: plan() asks already (two at once only wait on each other)
         new Ui.Job<Boolean>() {
@@ -206,15 +207,101 @@ public class MainActivity extends Activity {
         }.start(this);
     }
 
-    private void hooksPill() {
+    private void hooksPill(int run) {
         try {
             JSONObject map = new JSONObject(HmgApiStatus.json).optJSONObject("map");
             if (map == null || !map.optBoolean("on")) Ui.pill(pills, "Hooks off for this car", Ui.WARN);
             else Ui.pill(pills, "Hooks on" + (map.optBoolean("checked_here") || "verified".equals(map.optString("status"))
                     ? " (map checked)" : ""), Ui.ACCENT);
         } catch (Exception e) {
-            Ui.pill(pills, "Hooks not running", Ui.ERROR);
+            whyNotRunning(run, Ui.pill(pills, "Hooks not running", Ui.ERROR));
         }
+    }
+
+    /** the public state (state.json, written by the engine), or an empty one */
+    static JSONObject publicState() {
+        try {
+            return new JSONObject(SettingsTab.read(new java.io.File("/data/hmgapi/public/state.json")));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    /** safe mode on (hmgapi.engine.Safe): every mod off */
+    static boolean safeMode() {
+        return publicState().optBoolean("safe");
+    }
+
+    /**
+     * Hooks not running: the boot guard says whether it turned them off and why (engine
+     * boot-guard). Tapping the pill shows that, with a reset (then a restart) when it tripped.
+     */
+    private void whyNotRunning(final int run, final TextView pill) {
+        new Ui.Job<Hmgapid.Result>() {
+            @Override
+            Hmgapid.Result work() throws Exception {
+                return Hmgapid.call("engine", "boot-guard");
+            }
+
+            @Override
+            void done(Hmgapid.Result r, Exception e) {
+                if (run != statusRun || e != null || r.code != 0) return;
+                final String out = r.output.trim();
+                final boolean tripped = out.contains("boot guard: tripped");
+                TextView p = pill;
+                if (tripped) {
+                    pills.removeView(pill);
+                    p = Ui.pill(pills, "Hooks off: boot guard", Ui.ERROR);
+                }
+                p.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        bootGuard(out, tripped);
+                    }
+                });
+            }
+        }.start(this);
+    }
+
+    private void bootGuard(String out, boolean tripped) {
+        String why = null;
+        StringBuilder counts = new StringBuilder();
+        for (String l : out.split("\n")) {
+            if (l.startsWith("why: ")) why = l.substring(5);
+            else if (l.startsWith("starts ") || l.startsWith("hook/disable")) counts.append(l).append('\n');
+        }
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(tripped ? "HMG-API's boot guard turned its hooks off" : "Hooks not running");
+        if (tripped) {
+            d.setMessage((why != null ? why + "\n\n" : "")
+                    + "Mods with code don't run until you reset it. Turn off or remove the mod you added or changed last, "
+                    + "then reset: hooks are back on after the restart. If Android fails again, the guard turns them off again.\n\n"
+                    + counts.toString().trim())
+                    .setNegativeButton("Not now", null)
+                    .setPositiveButton("Reset and restart", new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface di, int which) {
+                            resetBootGuard();
+                        }
+                    });
+        } else {
+            d.setMessage("The boot guard didn't turn them off.\n\n" + counts.toString().trim()).setPositiveButton("OK", null);
+        }
+        d.show();
+    }
+
+    private void resetBootGuard() {
+        new Ui.Job<Hmgapid.Result>() {
+            @Override
+            Hmgapid.Result work() throws Exception {
+                return Hmgapid.call("engine", "boot-guard", "reset");
+            }
+
+            @Override
+            void done(Hmgapid.Result r, Exception e) {
+                if (e == null && r.code == 0) restart();
+                else message("Couldn't reset the boot guard", e != null ? Hmgapid.unreachable(e) : r.output.trim());
+            }
+        }.start(this);
     }
 
     /** the boot this process runs in (to the 10 s): a restart flag is only for the boot it was set in */
@@ -223,6 +310,8 @@ public class MainActivity extends Activity {
     }
 
     boolean restartNeeded() {
+        // boot.sh rolled a cut-off apply back and waits for the car to be parked to restart, or left it to the owner
+        if (new java.io.File("/data/hmgapi/public/restart-needed").isFile()) return true;
         return getSharedPreferences("hmgapi", MODE_PRIVATE).getLong("restart_boot", -1) == boot();
     }
 
@@ -273,25 +362,38 @@ public class MainActivity extends Activity {
                             : "Everything is applied.");
                     return;
                 }
-                new AlertDialog.Builder(MainActivity.this).setTitle("Apply these changes?").setMessage(shown)
+                final boolean files = filesChange(r.output);
+                new AlertDialog.Builder(MainActivity.this).setTitle("Apply these changes?")
+                        .setMessage(files ? shown + "\n\nThis changes system files, so it only starts with the car in P. " + Park.STAY : shown)
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Apply", new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface d, int which) {
-                                apply();
+                                if (!files) {
+                                    apply(false);
+                                    return;
+                                }
+                                Park.then(MainActivity.this, APPLYING, new Park.Go() {
+                                    @Override
+                                    public void go(boolean unknownOk) {
+                                        apply(unknownOk);
+                                    }
+                                });
                             }
                         }).show();
             }
         }.start(this);
     }
 
-    private void apply() {
+    static final String APPLYING = "Applying changes to system files";
+
+    private void apply(final boolean unknownOk) {
         final AlertDialog wait = new AlertDialog.Builder(this)
                 .setMessage("Applying… (rebuilding apps can take a few minutes; leave the head unit on)").setCancelable(false).show();
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
-                return Hmgapid.call(900000, "engine", "apply");
+                return Hmgapid.call(900000, Park.with(unknownOk, "engine", "apply"));
             }
 
             @Override
@@ -301,6 +403,13 @@ public class MainActivity extends Activity {
                     message("Lost contact while applying", e.getMessage() + ". The apply finishes on its own; open HMG-API again to check.");
                     return;
                 }
+                // the car left P since the check (or gives no reading): nothing was changed
+                if (Park.refused(MainActivity.this, r, APPLYING, new Park.Go() {
+                    @Override
+                    public void go(boolean ok) {
+                        apply(ok);
+                    }
+                })) return;
                 boolean restart = restartNeeded() || r.output.contains("restart the head unit");
                 if (r.output.contains("restart the head unit")) needRestart();
                 AlertDialog.Builder d = new AlertDialog.Builder(MainActivity.this)
@@ -327,6 +436,14 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton("OK", null).show();
     }
 
+    /** Does an engine plan change files on /system (only in P: hmgapi.engine.ParkGate)? */
+    static boolean filesChange(String out) {
+        for (String l : out.split("\n")) {
+            if (l.startsWith("change ") || l.startsWith("update ") || l.startsWith("restore ")) return true;
+        }
+        return false;
+    }
+
     /** Does an engine plan change anything? */
     static boolean changes(String out) {
         for (String l : out.split("\n")) {
@@ -347,32 +464,7 @@ public class MainActivity extends Activity {
         return b.toString().trim();
     }
 
-    private void confirmRestart() {
-        new AlertDialog.Builder(this)
-                .setTitle("Restart the head unit?")
-                .setMessage("The screen goes dark for about a minute. Don't use this while driving with navigation or a call active.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Restart", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface d, int which) {
-                        restart();
-                    }
-                })
-                .show();
-    }
-
     void restart() {
-        new Ui.Job<Hmgapid.Result>() {
-            @Override
-            Hmgapid.Result work() throws Exception {
-                return Hmgapid.call("reboot");
-            }
-
-            @Override
-            void done(Hmgapid.Result r, Exception e) {
-                if (e == null && r.code == 0) return;
-                message("Couldn't restart", e != null ? "hmgapid isn't running (" + e.getMessage() + ")" : r.output.trim());
-            }
-        }.start(this);
+        Park.restart(this);
     }
 }

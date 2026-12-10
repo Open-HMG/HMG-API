@@ -13,6 +13,12 @@ Takes about 10 minutes. Park the car and keep it on (the head unit restarts once
 All three install the same thing, and [uninstalling](Uninstalling) puts every file
 back exactly as it was.
 
+**Put the car in P first, and keep it there until the install is done and the head unit
+has restarted.** Shifting into reverse while an install runs can cut it off half done.
+Once HMG-API is installed it checks the gear itself: restarts, applying changes and
+updates only start in P (on a car that gives no gear reading, the app asks you first).
+Uninstalling always runs, so you can always get back to stock.
+
 ## USB stick
 
 1. Unzip `hmgapi-<version>-usb.zip` onto an empty USB stick (FAT32), at the top level.
@@ -83,6 +89,13 @@ whether HMG-API's hooks are on for your car:
 - **Hooks off for this car**: HMG-API still works (mods' files, settings, apps and
   services), but mods that change the car's own apps wait for your car's hook map.
   Make a [Car Report](Car-Report) and send it: that's what's needed to add your car.
+
+**Wi-Fi is turned on for mods.** On every head unit with Wi-Fi, HMG-API turns on the car's
+Wi-Fi hotspot feature (some cars ship with it off, so the Wi-Fi chip never powers up) and
+makes the car's own Wi-Fi client available. Nothing connects until you or a mod use it.
+Uninstalling puts both back as they were. To keep Wi-Fi as the car had it, turn off
+**HMG-API → Settings → Wi-Fi → Turn on the car's Wi-Fi** (then apply and restart); mods that
+need Wi-Fi may then not work.
 
 A USB stick left in the port can start wired Android Auto and keep wireless from
 connecting, so take it out after installing.

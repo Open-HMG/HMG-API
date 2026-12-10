@@ -71,6 +71,8 @@ final class Packages {
             e.out.add("installed " + v.id + " " + v.version + (v.uuid != null ? " (author key " + v.uuid + ")" : " (unsigned)")
                     + (wasOff ? ", still turned off" : ""));
             scriptWarnings(e, installed);
+            String fx = AudioEffects.clearOff(e, v.id);   // an update (or the mod installed again) turns its effects back on
+            if (fx != null) e.out.add("note     " + v.id + "'s audio effects are on again (the guard had turned them off: " + fx + ")");
             e.out.add("run `engine apply` (Apply changes in the app) to use it");
             LiveState.publish(e);
             return 0;
@@ -145,8 +147,13 @@ final class Packages {
         if (need != null && !Version.meetsHmgapi(Engine.HMGAPI_VERSION, String.valueOf(need))) {
             return refuse(v, v.id + " " + v.version + " needs HMG-API " + need + " (this is " + Engine.HMGAPI_VERSION + ")");
         }
+        if (need != null && Version.meetsHmgapiByModApi(Engine.HMGAPI_VERSION, String.valueOf(need))) {
+            v.notes.add("note     " + v.id + " " + v.version + " asks for HMG-API " + need + ": " + Engine.HMGAPI_VERSION + " keeps that mod API, so it installs");
+        }
         Map<String, Object> car = (Map<String, Object>) e.hmgapi.get("car");
-        String sys = SystemCheck.check(mod.get("system"), new SystemCheck.Facts(e.root, car), SystemCheck.asksHotspot(mod));
+        SystemCheck.Facts facts = new SystemCheck.Facts(e.root, car);
+        facts.basePowersWifi = BaseState.powersWifi(e);
+        String sys = SystemCheck.check(mod.get("system"), facts, SystemCheck.asksHotspot(mod));
         if (sys != null) {
             v.otherCar = sys;
             if (SystemCheck.ignored(e.hmgapi, v.id) || anyCar) {
@@ -159,10 +166,22 @@ final class Packages {
         for (Version.Dep d : Version.deps(mod.get("requires"))) {
             File dm = new File(e.data, "mods/" + d.id + "/mod.json");
             String dv = dm.isFile() ? String.valueOf(Json.object(Engine.read(dm)).get("version")) : null;
-            if (dv == null) v.notes.add("note     " + v.id + " requires " + d + ", which isn't installed: install it before applying");
+            if (d.optional) {
+                String adds = d.adds == null ? "" : " (it adds: " + d.adds + ")";
+                if (dv == null) v.notes.add("note     " + v.id + " works with " + d + adds + ", which isn't installed: it runs without it");
+                else if (!Version.satisfies(dv, d.range)) {
+                    v.notes.add("note     " + v.id + " works with " + d + adds + ", but " + d.id + " " + dv + " is installed: it runs without it");
+                }
+            } else if (dv == null) v.notes.add("note     " + v.id + " requires " + d + ", which isn't installed: install it before applying");
             else if (!Version.satisfies(dv, d.range)) {
                 v.notes.add("note     " + v.id + " requires " + d + ", but " + d.id + " " + dv + " is installed: update it before applying");
             }
+        }
+        // what its hooks meet on this car: notes only, the loader decides at each start
+        try {
+            v.notes.addAll(HookCheck.notes(e, facts, dir, v.id, mod));
+        } catch (Exception x) {
+            v.notes.add("note     can't check " + v.id + "'s hooks against this car: " + x);
         }
         if (v.installedVersion != null) {
             int cmp = new Version(v.version).compareTo(new Version(v.installedVersion));

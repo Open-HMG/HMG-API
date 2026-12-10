@@ -10,6 +10,7 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
+hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
 md5() { md5sum < "$1" | cut -c1-32; }
 # a mod package's files, all but its signature (ECDSA: a new one each time it's signed)
 pkg() { (rm -rf $T/u && mkdir $T/u && cd $T/u && unzip -q "$1" && find . -type f ! -path ./META-HMGAPI/signature | sort | xargs md5sum); }
@@ -139,7 +140,7 @@ has "... says why" "isn't a mod id" "$o"
 
 # ---- the plan test (test/lib.sh plan_test): HMG-API's maps in the SDK, fake units built from them
 python3 $REPO/tools/maplib.py expand $T/expanded > /dev/null
-check "the maps, expanded as the unit reads them, without the repo's coverage baseline" "$(cd $T/expanded && find . -type f -name '*.json' ! -name coverage.json | sort)" "$(cd $T/sdk/maps && find . -type f | sort)"
+check "the maps, expanded as the unit reads them, without the repo's coverage baseline and car folder list" "$(cd $T/expanded && find . -type f -name '*.json' ! -name coverage.json ! -name cars.json | sort)" "$(cd $T/sdk/maps && find . -type f | sort)"
 P=$T/plan; mkdir -p $P/base/recipes $P/user/recipes
 H=0123456789abcdef0123456789abcdef
 rcp() {   # rcp <file> <id> <stock md5> <verify offset>: a one-region recipe for libx.so
@@ -150,9 +151,9 @@ rcp $P/base/recipes/b.recipe base-x 11111111$H 0x100
 rcp $P/user/recipes/same.recipe user-same 11111111$H 0x108
 rcp $P/user/recipes/other.recipe user-other 22222222$H 0x100
 printf '{"id": "base", "version": "1.0.0", "system": {"product": "CVEV.USA."}, "hooks": {"jar": "hooks.jar", "entry": "b.B",
-  "points": {"gpm.navigation_status.next_turn": "observe"}, "native": {"libx.so": ["recipes/b.recipe"]}}}\n' > $P/base/mod.json
+  "points": {"androidauto.NavigationStatus.nextTurn": "observe"}, "native": {"libx.so": ["recipes/b.recipe"]}}}\n' > $P/base/mod.json
 printf '{"id": "user", "version": "1.0.0", "requires": ["base ^1.0"], "system": {"product": "CVEV.USA."}, "hooks": {"jar": "hooks.jar", "entry": "u.U",
-  "points": {"gpm.navigation_status.next_turn": "observe", "gpm.navigation_status.status": "change"},
+  "points": {"androidauto.NavigationStatus.nextTurn": "observe", "androidauto.NavigationStatus.status": "change"},
   "native": {"libx.so": ["recipes/other.recipe", "recipes/same.recipe"]}}}\n' > $P/user/mod.json
 cat > $P/t.sh <<'EOF'
 set -e
@@ -169,7 +170,7 @@ check "... only the cars it names" "$(grep -l '"CVEV.USA."' $REPO/maps/*/*/*/*/c
 has "... HMG-API uses the car's map" "(kia/ev6/usa/260507): HMG-API uses the car's map" "$o"
 has "... every point mapped" "ok    CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): every hook point user uses is mapped" "$o"
 has "... its hooks load" "ok    CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): user's hooks load" "$o"
-has "... the point it shares, and with whom" "info  CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): shares gpm.navigation_status.next_turn: base (observe)" "$o"
+has "... the point it shares, and with whom" "info  CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): shares androidauto.NavigationStatus.nextTurn: base (observe)" "$o"
 has "... its recipes parse" "ok    user recipes/same.recipe parses" "$o"
 has "... a recipe for another build isn't compared" "info  user user-other and base base-x (libx.so): other library builds" "$o"
 has "... the overlap, named" "FAIL  user user-same and base base-x (libx.so): overlap at 0x108-0x110" "$o"
@@ -178,6 +179,18 @@ pt $P/user $P/base
 check "... clear of it: passes" 0 $r
 [ $r = 0 ] || echo "$o"
 has "... says so" "ok    user user-same and base base-x (libx.so): no region overlaps" "$o"
+# a mod that still names a point by its old id (Wireless 2.2.0 does): mapped, as the engine reads it
+cp $P/user/mod.json $P/user-new-ids.json
+python3 - $P/user/mod.json <<'PY2'
+import json, sys
+m = json.load(open(sys.argv[1])); m["hooks"]["points"]["framework.micom_audio.mode"] = "observe"
+json.dump(m, open(sys.argv[1], "w"))
+PY2
+pt $P/user $P/base
+check "plan_test: a point by its old id (core/hookpoints-aliases.json) is mapped" 0 $r
+[ $r = 0 ] || echo "$o"
+has "... every point mapped" "ok    CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): every hook point user uses is mapped" "$o"
+cp $P/user-new-ids.json $P/user/mod.json
 pt $P/user
 check "plan_test without a required mod's folder: fails" 1 $r
 has "... names it" "FAIL  user requires base: give the folder of each" "$o"
@@ -198,7 +211,7 @@ m["system"] = {"model": "NEEV23", "region": "USA"}
 json.dump(m, open(sys.argv[1], "w"))
 PY2
 o=$(HMGAPI_SDK=$T/sdk sh -c '. "$HMGAPI_SDK/test/lib.sh"; plan_cars "$1"' - $P/user)
-check "plan_cars: each map and product the \"system\" names" "hyundai/neev/usa/260507 NEEV23.USA.0000.V000.000.260507|hyundai/neev23/usa/260903 NEEV23.USA.0000.V000.000.260903|" "$(echo "$o" | tr '\n' '|')"
+check "plan_cars: each map and product the \"system\" names" "hyundai/neev/usa/260507 NEEV23.USA.0000.V000.000.260507|hyundai/neev23/usa/260903 NEEV23.USA.0000.V016.010.260903|" "$(echo "$o" | tr '\n' '|')"
 printf '{"id": "base", "version": "1.0.0", "patches": "patches.json"}\n' > $P/base/mod.json
 printf '{"changes": [{"path": "/system/lib/libx.so", "type": "delta", "delta": "x.delta", "stock": ["%s"], "result": "%s"}]}\n' $H $H > $P/base/patches.json
 printf '{"changes": [{"type": "prop", "key": "ro.x", "value": "1"}]}\n' > $P/user/patches.json
@@ -355,8 +368,8 @@ FK=${0%/bin/hmgapid}
 echo "hmgapid $*" >> $FK/hmgapid.log
 case $1 in
 version) echo "hmgapid 1.1.0" ;;
-engine) case $2 in install) echo "installed $3" ;; apply) echo "change ..."; echo "applied" ;; status) echo "HMG-API owns no files" ;; esac ;;
-reboot) echo restarting ;;
+engine) case $2 in install) echo "installed $3" ;; apply) echo "change ..."; [ -f $FK/apply.rc ] && exit $(cat $FK/apply.rc); echo "applied" ;; status) echo "HMG-API owns no files" ;; esac ;;
+reboot) [ -f $FK/reboot.rc ] && { echo "refused"; exit $(cat $FK/reboot.rc); }; echo restarting ;;
 setting-set) printf '%s' "$3" > $FK/data/hmgapi/settings/$2.json; echo saved ;;
 setting-get) cat $FK/data/hmgapi/settings/$2.json ;;
 service-log) echo "log of $2/$3" ;;
@@ -380,6 +393,23 @@ check "... adb dropped during the apply: waits, asks the engine" 0 $r
 [ $r = 0 ] || echo "$o"
 has "... says so" "adb dropped during the apply (it restarts adbd): asking the engine how it went" "$o"
 check "... then status, no restart (--no-reboot)" "hmgapid version|hmgapid engine install $FK/data/local/tmp/my-mod-0.1.0.zip|hmgapid engine apply|hmgapid engine status|" "$(tr '\n' '|' < $FK/hmgapid.log)"
+# an apply and a restart only start in P (HMG-API 2.0): 75 not in P, 76 the gear can't be read
+rm -f $FK/hmgapid.log; echo 75 > $FK/apply.rc
+set +e; o=$($HM install --adb 2>&1); r=$?; set -e
+check "apply refused, not in P (75): stops, no restart" "2|no" "$r|$(grep -q 'hmgapid reboot' $FK/hmgapid.log && echo yes || echo no)"
+has "... says to shift to P" "not applied: the car isn't in P" "$o"
+echo 76 > $FK/apply.rc
+set +e; o=$($HM install --adb 2>&1); r=$?; set -e
+has "apply refused, no gear reading (76): says how to go on" "run this again with --gear-unknown-ok" "$o"
+rm $FK/apply.rc $FK/hmgapid.log
+o=$($HM install --adb --gear-unknown-ok 2>&1) && r=0 || r=$?
+check "--gear-unknown-ok: passed to the apply and the restart" "0|hmgapid engine apply --gear-unknown-ok|hmgapid reboot --gear-unknown-ok" "$r|$(grep 'apply\|reboot' $FK/hmgapid.log | tr '\n' '|' | sed 's/|$//')"
+echo 75 > $FK/reboot.rc
+o=$($HM install --adb 2>&1) && r=0 || r=$?
+check "restart refused, not in P: installed and applied all the same" 0 $r
+hasnt "... doesn't say the unit restarts" "the head unit restarts" "$o"
+has "... says to restart in P" "not restarted: the car isn't in P" "$o"
+rm $FK/reboot.rc
 J='{"name": "it'"'"'s \"quoted\"", "list": [1, 2], "path": "a b;c $HOME"}'
 printf '%s\n' "$J" > $T/s.json
 o=$($HM settings set my-mod $T/s.json 2>&1) && r=0 || r=$?
@@ -433,4 +463,123 @@ check "... a floor that is the SDK's own version: its own points, nothing fetche
 pts "<3" "\"$P1\": \"observe\""
 set +e; o=$(HMGAPI_FLOOR_POINTS=$T/floor.txt python3 $S/check-points.py $T/p/p 2>&1); r=$?; set -e
 check "... points but no floor: fails" 1 $r
+
+# ---- a mod's own build step (an executable build.sh) in a folder not named by its id, as egmp-aa-ev
+# has: hooks.jar from src/, then build.sh's service jar, built from tools/ (left out of the package)
+R=$T/r; mkdir -p $R && cd $R
+F=relay-folder
+mkdir -p $F/tools/relay/src/example/relay && cp -r $M/hello/src $F/
+# an "id" nested before the top-level one: the top-level one is the id
+printf '{"notes": {"id": "not-me"}, "id": "built-step", "version": "1.0.0", "hmgapi": ">=1.0.0", "hooks": {"jar": "hooks.jar", "entry": "example.hello.Hello"},\n "services": [{"name": "relay", "jar": "relay.jar", "class": "example.relay.Relay", "user": "system"}, {"name": "s", "script": "scripts/s.sh", "user": "root"}]}\n' > $F/mod.json
+mkdir -p $F/scripts && printf '#!/system/bin/sh\necho MODE=source\n' > $F/scripts/s.sh
+printf 'package example.relay;\npublic class Relay { public static void main(String[] a) { System.out.println(hmgapi.client.HmgApi.class.getName()); } }\n' \
+    > $F/tools/relay/src/example/relay/Relay.java
+cat > $F/build.sh <<'SH'
+#!/bin/sh
+# the relay service: relay.jar, with hmgapi-client.jar's classes inside
+set -e
+O=${1:?usage: build.sh <out dir>}
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+(cd "$W" && jar xf "$HMGAPI_CLIENT" hmgapi)
+javac --release 8 -Xlint:-options -nowarn -cp "$ANDROID_JAR:$HMGAPI_CLIENT" -d "$W" $(find "$(dirname "$0")/tools/relay/src" -name '*.java')
+"$D8" --release --min-api 19 --lib "$ANDROID_JAR" --output "$O/relay.jar" $(find "$W" -name '*.class')
+echo "relay.jar: sdk=$HMGAPI_SDK out=$O"
+# one of the folder's files, changed at build time: written to the same path in the out dir
+mkdir -p "$O/scripts" && sed 's/MODE=source/MODE=built/' "$(dirname "$0")/scripts/s.sh" > "$O/scripts/s.sh"
+SH
+chmod 755 $F/build.sh
+printf '#!/bin/sh\n[ -f "$HMGAPI_MOD_BUILD/relay.jar" ] && [ -f "$HMGAPI_MOD_BUILD/hooks.jar" ] && echo "ok    built-step: relay.jar and hooks.jar"\n' > $F/test.sh
+o=$(sh $S/build-mod.sh $F out/b 2>&1) && r=0 || r=$?
+check "build-mod.sh: a mod with a build.sh builds" 0 $r
+[ $r = 0 ] || echo "$o"
+check "... its id is mod.json's, not the folder's" "mod built-step" "$(echo "$o" | tail -1)"
+check "... hooks.jar from src/, then build.sh's relay.jar" yes "$([ -f out/b/hooks.jar ] && [ -f out/b/relay.jar ] && echo yes)"
+unzip -p out/b/relay.jar classes.dex > $T/relay.dex
+check "... hmgapi-client inside relay.jar" yes "$(grep -q 'Lhmgapi/client/HmgApi;' $T/relay.dex && grep -q 'Lexample/relay/Relay;' $T/relay.dex && echo yes)"
+has "... build.sh got the out dir as an absolute path, and HMGAPI_SDK" "relay.jar: sdk=$T/sdk out=$R/out/b" "$o"
+o=$(HMGAPI_MOD_BUILD=$R/out/b sh $S/mkmodpkg.sh $F $T/author.key 2>&1) || echo "$o"
+check "mkmodpkg.sh: named by the id" yes "$([ -f out/packages/built-step-1.0.0.zip ] && echo yes)"
+check "... with what build.sh built, without build.sh, src or tools" "hooks.jar|mod.json|relay.jar|scripts/s.sh|" \
+    "$(unzip -Z1 out/packages/built-step-1.0.0.zip | grep -v '^META-HMGAPI/' | sort | tr '\n' '|')"
+check "... build.sh's copy of a folder file over the folder's" "echo MODE=built" "$(unzip -p out/packages/built-step-1.0.0.zip scripts/s.sh | grep MODE)"
+cp out/packages/built-step-1.0.0.zip $T/built-step.zip
+o=$(sh $S/mkmodpkg.sh $F $T/author.key 2>&1) || echo "$o"
+check "... building it itself (no HMGAPI_MOD_BUILD) gives the same files" "$(pkg $T/built-step.zip)" "$(pkg $R/out/packages/built-step-1.0.0.zip)"
+set +e; o=$(HMGAPI_MOD_BUILD=$T/b/hello sh $S/mkmodpkg.sh $F $T/author.key 2>&1); r=$?; set -e
+check "... another mod's build in HMGAPI_MOD_BUILD: refused" 1 "$([ $r -ne 0 ] && echo 1)"
+has "... says so" "isn't built-step as built" "$o"
+printf '#!/bin/sh\necho "no NDK here"; exit 3\n' > $T/fail.sh
+cp -r $F failing && cp $T/fail.sh failing/build.sh && chmod 755 failing/build.sh
+set +e; o=$(sh $S/build-mod.sh failing out/f 2>&1); r=$?; set -e
+check "build-mod.sh: a failing build.sh fails the build" 1 "$([ $r -ne 0 ] && echo 1)"
+has "... with its output, and names it" "no NDK here|build-mod: failing/build.sh $R/out/f failed" "$(echo "$o" | tr '\n' '|')"
+chmod 644 failing/build.sh
+o=$(sh $S/build-mod.sh failing out/f 2>&1) && r=0 || r=$?
+check "... a build.sh that isn't executable isn't run (as mkmodpkg.sh)" 0 $r
+has "... and says so" "failing/build.sh isn't executable, so it isn't run" "$o"
+rm -rf failing out
+mkdir -p noid && printf '{"version": "1.0.0"}\n' > noid/mod.json
+set +e; o=$(sh $S/build-mod.sh noid out/x 2>&1); r=$?; set -e
+check "build-mod.sh: a mod.json without an id: refused" 1 "$([ $r -ne 0 ] && echo 1)"
+has "... says so" 'no "id" in noid/mod.json' "$o"
+rm -rf noid out
+
+# ---- the reusable workflow's own steps (.github/workflows/mod.yml), run here as Actions runs them
+# (bash -e, GITHUB_ENV between steps), on this mod repo: hello, and built-step in relay-folder/
+cp -r $M/hello hello
+GH=$T/gh; mkdir -p $GH; : > $GH/env
+ghstep() {   # ghstep <step name> [VAR=value...]: that step's run: script, with what earlier steps put in
+             # GITHUB_ENV, and the step's env: (the VAR=value)
+    python3 - "$REPO/.github/workflows/mod.yml" "$1" > $GH/step.sh <<'PY' || return 1
+import sys, textwrap
+lines = open(sys.argv[1]).read().split("\n")
+ind = lambda l: len(l) - len(l.lstrip())
+i = next(i for i, l in enumerate(lines) if l.strip() == "- name: " + sys.argv[2])
+j = next(j for j in range(i + 1, len(lines)) if lines[j].strip().startswith("run:"))
+if lines[j].strip() != "run: |":
+    print(lines[j].strip()[4:].strip())
+else:
+    body = []
+    for l in lines[j + 1:]:
+        if l.strip() and ind(l) <= ind(lines[j]):
+            break
+        body.append(l)
+    print(textwrap.dedent("\n".join(body)))
+PY
+    (while IFS= read -r kv; do export "$kv"; done < $GH/env
+     shift; for kv in "$@"; do export "$kv"; done
+     GITHUB_ENV=$GH/env GITHUB_STEP_SUMMARY=$GH/summary RUNNER_TEMP=$GH HMGAPI_SDK=$T/sdk bash -e $GH/step.sh)
+}
+o=$(ghstep "Which mods" MODS= 2>&1) || echo "$o"
+check "workflow, which mods: every folder with a mod.json, by mod.json's id" "hello hello|relay-folder built-step|" "$(tr '\n' '|' < $GH/mod-ids)"
+has "... the summary names both" "Mods: hello, relay-folder (built-step)" "$(cat $GH/summary)"
+o=$(ghstep "HMG-API floor and hook points" REPO=Open-HMG/HMG-API 2>&1) && r=0 || r=$?
+check "workflow, floor and hook points" 0 $r
+[ $r = 0 ] || echo "$o"
+o=$(ghstep "Build" 2>&1) && r=0 || r=$?
+check "workflow, build: out/build/<id>" 0 $r
+[ $r = 0 ] || echo "$o"
+check "... relay-folder in out/build/built-step, its build.sh's relay.jar too" yes "$([ -f out/build/built-step/relay.jar ] && [ -f out/build/hello/hooks.jar ] && echo yes)"
+o=$(ghstep "Tests" 2>&1) && r=0 || r=$?
+check "workflow, tests: each with its own build in HMGAPI_MOD_BUILD" 0 $r
+has "... built-step's test.sh ran" "ok    built-step: relay.jar and hooks.jar" "$o"
+o=$(ghstep "Scripts only use what the head unit has" 2>&1) && r=0 || r=$?
+check "workflow, check-scripts" 0 $r
+o=$(ghstep "Packages (throwaway key)" 2>&1) && r=0 || r=$?
+check "workflow, packages" 0 $r
+[ $r = 0 ] || echo "$o"
+check "... both packages and NEMESIS packages, by id" "built-step-1.0.0-nemesis-package.zip|built-step-1.0.0-nemesis.zip|hello-1.0.0-nemesis-package.zip|hello-1.0.0-nemesis.zip|built-step-1.0.0.zip|hello-1.0.0.zip|" \
+    "$(ls out/dist out/packages | grep zip | tr '\n' '|')"
+check "... built-step's package has relay.jar" yes "$(unzip -Z1 out/packages/built-step-1.0.0.zip | grep -qx relay.jar && echo yes)"
+check "... the throwaway key is gone" "" "$(ls $GH | grep throwaway || true)"
+# which mods: refused before anything is built
+mkdir -p twin && cp hello/mod.json twin/
+set +e; o=$(ghstep "Which mods" MODS= 2>&1); r=$?; set -e
+check "workflow, which mods: two folders with one id: refused" 1 "$([ $r -ne 0 ] && echo 1)"
+has "... names them" "hello and twin are both mod hello" "$o"
+printf '{"id": "Bad_Id"}\n' > twin/mod.json
+set +e; o=$(ghstep "Which mods" MODS=twin 2>&1); r=$?; set -e
+check "... an id the engine refuses: refused" 1 "$([ $r -ne 0 ] && echo 1)"
+has "... says what an id is" "\"id\" is a mod id (a-z, 0-9 and -, up to 64), not 'Bad_Id'" "$o"
+cd $REPO
 exit $fail

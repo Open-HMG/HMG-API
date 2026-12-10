@@ -19,13 +19,15 @@ public final class ModContext {
     volatile JSONObject settings;
     /** off: its hooks pass straight through (the owner turned it off, or a mod it requires) */
     volatile boolean enabled = true;
-    /** mods this one declared in "requires": the only ones whose API it may use */
+    /** mods this one declared in "requires" (optional ones too): the only ones whose API it may use */
     final java.util.Set<String> requires = new java.util.HashSet<String>();
     /** objects mods hand to the mods that require them: mod id -> name -> object */
     static final Map<String, Map<String, Object>> published = new java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>>();
 
     /** point id -> declared mode (mod.json hooks.points) */
     final Map<String, String> declared = new HashMap<String, String>();
+    /** point id -> why this mod doesn't hook it: it declared more than the point allows (HookPlan.capped) */
+    final Map<String, String> capped = new HashMap<String, String>();
 
     ModContext(String id, String version, File dir, JSONObject settings) {
         this.id = id;
@@ -34,13 +36,25 @@ public final class ModContext {
         this.settings = settings;
     }
 
+    /** capped points hook() has already logged */
+    final java.util.Set<String> cappedTold = java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
     /**
      * Hooks one of HMG-API's hook points. It must be declared in mod.json
      * ("hooks": {"points": {"<id>": "observe|change|replace"}}), and the hook may do
      * only what its mode allows: HMG-API undoes the rest and logs it. A replace hook
      * runs after every other hook on that method.
+     *
+     * A point whose catalogue "allow" is lower than the declared mode isn't hooked: this
+     * logs why and returns null, and the mod's other hooks work as usual.
      */
     public java.lang.reflect.Member hook(ClassLoader cl, String point, MethodHook hook) {
+        point = Points.id(point);
+        String cap = capped.get(point);
+        if (cap != null) {
+            if (cappedTold.add(point)) error(cap, null);   // once per point: a mod may call this for every app it loads in
+            return null;
+        }
         String mode = declared.get(point);
         if (mode == null) throw new IllegalStateException(id + ": hook point " + point + " isn't declared in mod.json");
         Guard g = new Guard(this, point, mode, hook);
@@ -123,20 +137,40 @@ public final class ModContext {
      * lpatch recipes, see hmgapi.engine.MemRecipe). The first that fits this build of the
      * library is applied once it's loaded (now, if it already is). A recipe overlapping
      * another mod's on the same library isn't applied (logged). Call it in appLoaded.
+     * Recipes under "native_sites" find their offsets on the unit (hmgapi.engine.SiteFind)
+     * and are tried after the fixed ones: one recipe for every build whose code around the
+     * patch is the same.
      */
     @SuppressWarnings("unchecked")
     public void nativePatch(LoadedApp app, String lib) {
         try {
             Object hooks = Mods.rawOf.get(id) == null ? null : Mods.rawOf.get(id).get("hooks");
-            Object nat = hooks instanceof Map ? ((Map<String, Object>) hooks).get("native") : null;
-            Object files = nat instanceof Map ? ((Map<String, Object>) nat).get(lib) : null;
-            if (!(files instanceof java.util.List)) throw new IllegalStateException(id + ": no recipes for " + lib + " in mod.json hooks.native");
-            java.util.List<String> names = new java.util.ArrayList<String>();
-            for (Object o : (java.util.List<Object>) files) names.add(String.valueOf(o));
-            NativePatch.request(this, lib, NativePatch.read(this, names));
+            java.util.List<String> names = names(hooks, "native", lib), sites = names(hooks, "native_sites", lib);
+            if (names.isEmpty() && sites.isEmpty()) throw new IllegalStateException(id + ": no recipes for " + lib + " in mod.json hooks.native or hooks.native_sites");
+            NativePatch.request(this, lib, NativePatch.read(this, names), NativePatch.readSites(this, sites));
         } catch (Throwable t) {
             error("native patch " + lib + " in " + app.processName, t);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    static java.util.List<String> names(Object hooks, String key, String lib) {
+        java.util.List<String> names = new java.util.ArrayList<String>();
+        Object nat = hooks instanceof Map ? ((Map<String, Object>) hooks).get(key) : null;
+        Object files = nat instanceof Map ? ((Map<String, Object>) nat).get(lib) : null;
+        if (files instanceof java.util.List) for (Object o : (java.util.List<Object>) files) names.add(String.valueOf(o));
+        return names;
+    }
+
+    /**
+     * Whether one of this mod's recipes for lib (nativePatch) is in place in this
+     * process: applied, already there, or built into this build of the library. False
+     * until the library is loaded, so ask when you use the patch, not in appLoaded; and
+     * false when another mod's recipe on the same bytes went on first (the log says so).
+     * Raw Android Auto sends check it for libautoreceiver_infobank.so (ProjectionHooks.rawReady).
+     */
+    public boolean nativePatched(String lib) {
+        return NativePatch.patched(id, lib);
     }
 
     /**
@@ -156,6 +190,17 @@ public final class ModContext {
     }
 
     /**
+     * Is another mod on here: installed, turned on, and loaded in this process (at start,
+     * or live)? So a mod can do more when another one is there (an optional "requires"
+     * entry) or stand back for it, without reading HMG-API's files. It follows the owner's
+     * switches while the app runs, so ask when you need it. In zygoteInit only the mods
+     * loaded before this one count: the ones it requires, optional ones included.
+     */
+    public boolean modOn(String modId) {
+        return hmgapi.engine.HookPlan.on(modId, Mods.loadedIds, Live.stateMods);
+    }
+
+    /**
      * Hands an object to the mods that require this one (they get it with use()).
      * Its type should come from this mod's exported API packages (mod.json "api").
      */
@@ -165,7 +210,10 @@ public final class ModContext {
         m.put(name, api);
     }
 
-    /** An object another mod published; that mod must be in this one's "requires". Null if it hasn't published it. */
+    /**
+     * An object another mod published; that mod must be in this one's "requires" (an
+     * optional entry counts). Null if it hasn't published it, or isn't loaded here.
+     */
     public Object use(String modId, String name) {
         if (!requires.contains(modId)) throw new IllegalStateException(id + " uses " + modId + "'s API but doesn't require it in mod.json");
         Map<String, Object> m = published.get(modId);

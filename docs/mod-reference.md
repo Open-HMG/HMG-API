@@ -28,7 +28,7 @@ setting). It never edits your code.
 | your own APK | `"apps": [{"apk": "…", "package": "…"}]`: installed with the signature workaround, data kept on update, turned off with the mod, removed with it |
 | a tile in the app menu | `"provides": {"launcher": [{"package": "pkg", "class": ".Main"}]}`, with optional day/night pictures (`icon`, `icon_night`) and greyed-out ones (`icon_disabled`, `icon_disabled_night`); `tools/mkicon.sh <picture> <dir>` makes all four in the stock style from any shape (PNG or SVG; add a size and the shape's colour for a logo on its own background, e.g. `66 '#41ae45'`) |
 | to change how the car's own apps behave | `"hooks": {"jar": "hooks.jar", "entry": "my.Entry"}`: your code runs in their processes and hooks them by stable hook point names, mapped per car; the list, and which cars have each: [hook-points.md](hook-points.md) (example: `mods/examples/hello`) |
-| a background process | `"services": [{"name": "…", "script": "…", "user": "root\|system\|app"}]`, or `{"jar": "x.jar", "class": "my.Main", "args": […]}` (`BOOTCLASSPATH` already set); `"restart": true` (default) or `false`; `"start": "android"` (default), `"boot"`, or `"manual"` (only when your app or `hmgapid service-start` asks) |
+| a background process | `"services": [{"name": "…", "script": "…", "user": "root\|system\|app"}]`, or `{"jar": "x.jar", "class": "my.Main", "args": […]}` (`BOOTCLASSPATH` already set); `"restart": true` (default) or `false`; `"start": "android"` (default), `"boot"`, or `"manual"` (only when your app or `hmgapid service-start` asks); `"priority": "low"` (default: nice 10, lowest I/O priority) or `"normal"` |
 | files and settings on the unit | `patches.json` changes (`add`, `lines`, `props`, `setting`, `codecs`, …): merged with other mods, put back on removal |
 | a folder on a USB stick | `"usb": ["MyFolder"]`: your apps get `hmgapi.intent.action.USB_FOLDER`; services ask `hmgapid usb` |
 | to read the car | `"vehicle": {"read": ["battery12v.soc", "gear.park", "hv.soc"]}`, then `hmgapid vehicle <name>…` or `api.vehicle(…)`: no root, one read shared by every mod (see Vehicle readings) |
@@ -40,6 +40,7 @@ setting). It never edits your code.
 | firewall rules, routes, network settings | `"network"` (see Network): HMG-API keeps them in place, the stock firewall can't take them away |
 | your app closed while driving | `"not_while_driving": ["<your app's package>"]`: the car's own driving restriction and popup |
 | feature flags, the Wi-Fi client, codecs, keyboard lists | see Files and settings that several mods share |
+| your own audio effect (an EQ, say) on Android's sound | patches.json `"effects"` (see Audio effects): runs inside Android's audio server, so the install screen warns the owner |
 | another mod, or never to run next to one | `"requires"`, `"conflicts"` (see Other mods) |
 
 Scripts run in the head unit's own shell: **mksh with Android 4.4's toolbox**. There's
@@ -57,6 +58,12 @@ A service's environment: `HMGAPI_MOD`, `HMGAPI_MOD_DIR` (the mod's folder),
 `ANDROID_ROOT` …), the stock `PATH`. Manage services with `hmgapid
 service-start|stop|restart <name>` and read their output with `hmgapid service-log
 <name>`.
+
+hmgapid keeps a service's log at 256 KB, then `.1`, while it runs, and keeps at most
+256 KB of its output a minute (a line in the log says how much it left out). A service
+runs at a low priority (nice 10, the lowest best-effort I/O priority) unless it asks for
+`"priority": "normal"`; ask only for work the driver waits on. In safe mode (the wiki's
+Troubleshooting page) no mod's service runs, `"boot"` ones included.
 
 ### Points mapped on the car itself
 
@@ -79,6 +86,40 @@ For a mod:
 
 The owner can turn local points off ("Use points mapped on this car"), and
 `map-car --forget` deletes them.
+
+### Safety functions: no mod, ever
+
+The rear camera, the 360 view (AVM/SVM), the parking guide lines (PGS) and the
+telematics emergency calls (SOS, eCall) are off limits to every mod. This is built in.
+No setting, override (`overrides.ignore_system` included), stick file or mod.json turns
+it off (`hmgapi.engine.Protected`; `hmgapid engine plan` lists every rule under `safety`):
+
+- **Processes no mod loads in:** `com.hkmc.system.app.rearcamera` (rear camera, 360
+  view, guide lines' screen), `com.hkmc.telematics.ECall` (eCall, where installed) and
+  `com.hkmc.telematics.service` (telematics), with every other process of those
+  packages. So does any stock process (`com.hkmc.`, `com.mobis.`, `com.daudio.` …, never
+  a mod's own app) whose name looks like a camera or emergency-call app (`rearcamera`,
+  `.avm`, `.svm`, `.pgs`, `ecall`, `.sos` …), for builds not checked yet.
+  There, at boot or live, no mod's `zygoteInit`/`appLoaded` runs. The hooks mods put on
+  in the zygote pass straight through, and HMG-API adds nothing of its own. The log
+  says `protected: <process> runs …` once per start.
+- **Classes no mod hooks, in any process:** the camera and telematics services run
+  inside `system_server`, so they're protected by class instead: `com.hkmc.pgs.*`,
+  `com.hkmc.micom.PgsService` (and `PgsServiceV2`), `com.hkmc.micom.TMUService`,
+  `com.hkmc.micom.protocol.AVM`/`Camera`/`PGS`/`TMU` and `…protocol.camera.*`,
+  `com.hkmc.tmu.*`. A hook there, declared or not, throws `IllegalStateException`
+  and is logged as `protected: refused …`.
+- **Hook points no mod declares:** `framework.pgs_service*`, `framework.CarServices.pgs`
+  and `framework.tmu*`. A mod that declares one isn't loaded (the plan says why). Use
+  the vehicle commands `guide_lines` and `rear_camera` instead.
+
+**Direct hooks.** `Hooks.findAndHookMethod` and `Bridge.hookMethod` are public, but a mod
+should hook through `ModContext.hook` and the points it declares. A direct call works
+outside the protected processes and classes. Each one is logged once per process:
+`undeclared hook: <mod> hooked <class>.<method> in <process> directly …`. The Car Report
+lists them (`protection.undeclared_hooks`) next to the refused hooks and the protected
+processes it saw start. If you need a method HMG-API has no point for, ask for a new
+hook point instead.
 
 ## Talking to HMG-API from your app or service
 
@@ -121,6 +162,28 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
   off to use it instead. A mod turned on while apps run (`"live"`) doesn't load next to one
   it conflicts with that those apps loaded, even one turned off since; the next restart
   settles it by the order.
+- **Optional** (`requires` object form, `"optional": true`): a mod yours does more with,
+  but runs without:
+  `{"id": "wireless-carplay-aa", "version": ">=2.2", "optional": true, "adds": "battery preconditioning on the way to a charger"}`.
+  When it's there, on and in range, yours loads after it and may use its API as for a
+  plain `requires`. When it isn't (or it's out of range, or not loaded), yours loads
+  anyway; `engine plan` says `optional <id> runs without <other> (adds: …): <why>`, and
+  the HMG-API app lists it on your mod's page as "Works with <name> (on | off | not
+  installed): <adds>". It never turns your mod off or stops an apply. HMG-API
+  before 2.0 reads it as a plain `requires` (and turns your mod off without it): set your
+  `"hmgapi"` floor to the first 2.0 release if your mod must run without it.
+- **Is another mod on?** In hook code, `mod.modOn("<id>")` (`ModContext`): installed,
+  turned on and loaded in this process. It follows the owner's switches while apps run,
+  so ask when you need it rather than once. In `zygoteInit` only the mods loaded before
+  yours count (those you require, optional ones too): ask from `appLoaded` on for any
+  other. Use it with an optional requirement to do the extra part only when it's there.
+  Two limits. It follows the owner's switches only in apps that load mods' hooks; in other
+  processes it says whether the mod loaded there at start. And an optional mod loaded live
+  after yours (turned on while apps run) reads as on, but its API isn't visible to your code
+  until the next restart. Keep code that names an optional mod's API types in a class of its
+  own, reached only after `modOn` says true, and expect that API only from optional mods
+  loaded before yours: Dalvik checks a class's references when it loads it, so a class that
+  names types it can't find can fail as a whole.
 - These hold for every mod, with or without `patches.json`. A mod HMG-API's engine
   applies (`patches.json`, `feature_flags`, `probe`, `wifi`) that is missing a
   requirement or conflicts with another such mod also stops the apply until it's settled.
@@ -147,6 +210,13 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
 | `hv.conditioning_failure` | raw | the BMS's conditioning failure popup flag (HEV `BMS_BATTCONDFAILPOPUP`); meaning of the values not known yet |
 | `conditioning.state` | text | HMG-API's conditioning request: `off`, `requested` (the indicator can't be read), `waiting`, `active`, `stopping`, `ended` (by the car), `timed_out` |
 | `odometer` | km | HEV service, `ODOMETER` |
+| `hv.energy` | Wh | usable energy left in the battery (HEV `ENERGYMAP_1000MS`, 2 Wh steps; the BMS's own figure, so it follows wear) |
+| `hv.capacity_nominal` | Wh | the battery's nominal energy (HEV `BMS_EVENERGYCAPA`, 77400 on a 77.4 kWh Ioniq 5); doesn't follow wear |
+| `range` | km | range as the cluster shows it (cluster battery info `VCU_DTE_BASE`, asked for at most every 2 s) |
+| `charge.target_ac`, `charge.target_dc` | %, 0.5 steps | the AC and DC charge limits in the EV settings (HEV `TARGET_SOC_SLOW`, `TARGET_SOC_QUICK`) |
+| `charge.minutes_dc` | min | the car's estimate of a DC fast charge to the DC limit, as on the EV screen (HEV `NOT_CHAR_QUICK_REM_TIME_EV`) |
+| `aux.climate_power`, `aux.other_ecu_power`, `aux.battery_conditioning_power` | W | power drawn now by climate control (20 W steps), the electronics and accessories (10 W steps), and the compressor for the battery (20 W steps): HEV `DATC_CLMTPWRCNSMPTN_W`, `PWR_OTHER_ECU`, `DATC_BATTERYCOMPPWRCON_W` |
+| `drive_mode` | raw | body control's drive mode, pushed by the car (0 default, 1 normal, 2 sport, 3 eco, 4 snow); `-` until it has said, again after a wake from QuickBoot, and while the car doesn't know (its `-1`, outside READY). HMG-API never asks for it: asking can show the drive mode pop-up |
 | `seat_heat.<seat>` (driver, passenger, rear_left, rear_right), `seat_vent.<seat>` (driver, passenger: the rear seats have none) | level 0-3 | body control's seat climate step (one value per seat: off, ventilation 1-3 or heat 1-3) |
 | `wheel_heat`, `defogger` | raw | body control's heating status: steering wheel heat (0 off), rear defogger (1 on, 0 off); pushed by the car, `-` until it has said |
 | `seat_state.<seat>` | raw | that step: 2 off, 3-5 ventilation, 6-8 heat |
@@ -155,11 +225,106 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
 | `power` | text | the power service's status: `on`, `logic_on` (the car is off, the head unit still up), `adm`, `system_ready`, `delay_mode`, `preparing_off`, `off` |
 | `doors.closed` | 0/1 | all four doors closed (body control, pushed; the trunk and hood don't count); `-` until the car has said |
 | `parked` | 0/1 | HMG-API's parked state, by the owner's rule (the `parked` / `unparked` car events) |
+| `volume` | steps | the volume the knob controls now, as the volume strip shows it: the call, ring or Bluetooth stream while one is active, else the stream playing (car audio service `getVolume(stream, 0)`); `-` while no source plays |
+| `volume.stream` | raw | that stream's number (the audio service's `MicomAudioManagerConstant.StreamType`: 22 Android Auto music, 14 CarPlay music, ...); `-` while no source plays |
+| `volume.muted` | 0/1 | the owner muted the audio |
+| `option.trim` | raw | the trim byte the MICOM reports for this car (system service `getVehicleTrimInfo`) |
+| `option.doors`, `option.rear_camera`, `option.right_hand_drive` | raw | the head unit's variant options (`VehicleOptionManager` `CPU_VAR_OPT2_DOOR`, `OPT3_RRCAM`, `OPT4_RHD`, through the vehicle option service) |
+
+The `volume*` readings are the car's volume, which its audio service sends to the
+amplifier; Android's own stream volumes stay fixed on these cars. How to read it follows
+[EQ Engine](https://github.com/alexkozler/Gen5W-EQ-Engine) by alexkozler (its Loudness).
+
+The `option.*` readings say what this car was built with. One system build serves many
+cars and trims, and its files can't tell them apart (HUD, cameras, seat options), so the
+head unit's own option data is the only source. Their values are raw until Car Reports
+from different trims show what each means; every Car Report lists them under "What this
+car was built with".
+
+Mods that need an auxiliary power total can sum the individual power readings
+their consumption model uses.
 
 Each value is read through the car's own interface, by method name from the car's
 hook map, and kept for a short time (100 ms for steering and pedals, up to 60 s
 for battery health), so many mods asking cost the car one read. Per-car identity (VIN, serials) is never a
 reading.
+
+## Audio effects
+
+A mod can put its own audio effect (an EQ, a loudness filter) into Android's effects list,
+`/system/etc/audio_effects.conf`. HMG-API makes the change and takes it back; the effect
+itself is the mod's own code (a native library, `effect_handle_t` as Android 4.4 defines it).
+
+    {"changes": [
+      {"type": "add", "path": "/system/lib/soundfx/libmyeq.so", "src": "lib/libmyeq.so",
+       "mode": "644", "stock": "absent"},
+      {"type": "effects", "path": "/system/etc/audio_effects.conf", "stock": "any",
+       "libraries": {"myeq": "/system/lib/soundfx/libmyeq.so"},
+       "effects": {"myeq_eq": {"library": "myeq", "uuid": "<your effect's implementation uuid>"}}}]}
+
+- The library file is an ordinary `add` change in `/system/lib/soundfx` (stock check, put
+  back exactly on removal). `"effects"` takes libraries there only.
+- HMG-API writes the entries last inside the file's `libraries {}` and `effects {}` blocks,
+  together with other mods' (the same name from two mods only if both say the same). A mod
+  adds its own entries and never replaces or removes a stock one: a name or uuid the stock
+  list has is refused. Removing the mod puts the stock file back byte for byte.
+- Android's audio server reads the list when it starts: a change takes effect at the head
+  unit's next start. HMG-API never restarts the audio server. If your mod offers that
+  (to apply at once), do it only parked, never in reverse, and only when the owner asks.
+- Your app attaches the effect as Android allows (`android.media.audiofx.AudioEffect`, on
+  the output mix or a player's session) and sets its parameters.
+
+**What an effect reaches.** Android Auto's music, Bluetooth audio and apps' sound: what
+Android mixes. CarPlay, as far as we've seen, not: the CarPlay app's library can write to the
+sound hardware directly (tinyalsa) or through Android (`AudioTrack`), and in the EV6 logs we
+have, its music and Siri streams all opened the hardware directly, past Android's mixer. That's
+not checked on other cars or for every kind of CarPlay audio yet. To process CarPlay audio, a
+mod works in the CarPlay app instead: a native patch on `libCarPlayAudio.so` (`hooks.native`
+or `hooks.native_sites`; overlapping regions with another mod's patch are a conflict), or its
+own library loaded through the `framework.Runtime.loadLibrary` hook point. Navigation prompts
+and calls take other paths too.
+
+**Reverse stays stock.** In reverse the car lowers the volume and plays its parking beeps
+through the amplifier (the car's audio service sends both to the MICOM), after any Android
+effect, and the reverse camera app plays nothing through Android. So an effect can't take
+them away. An effect that boosts the level still makes the lowered music louder than stock,
+so keep boosts modest, or go flat in reverse (the `gear.park` reading says when the car is
+out of P; a reverse reading isn't there yet).
+
+**Test-loaded first.** Before your library goes in the list, HMG-API runs it once in a
+throwaway process, the way the audio server would: it loads the library, checks its `AELI`
+(tag, API 3), asks `get_descriptor` for each of your effects' uuids, then `create_effect`,
+`EFFECT_CMD_INIT` and `release_effect`. If it crashes or doesn't answer within 10 seconds,
+your mod's effects stay out of the list and are turned off, with the reason
+(`/data/hmgapi/state/audio-effects-off.json`); the rest of the apply goes on. That matters:
+a library that crashes the audio server while Android is still starting can restart the
+whole head unit (the stock audio service fails on the server's restart), at every start. A
+library that won't load or lacks an effect is only a warning, since the audio server skips
+it the same way. A library that passed isn't run again until its bytes change. Installing
+the mod again (an update) tries again. `hmgapid engine plan` runs the test-load too and says
+what the apply would turn off, but keeps nothing. If HMG-API's own test-load can't start
+(its library missing, say), that's a note, not your library's fault: nothing is kept, and the
+guard still watches.
+
+**The guard.** While an enabled mod has effects on, HMG-API runs its audio effects guard
+(service `hmgapi audioguard`) from the head unit's start, before Android. A new audio server
+process with a crash dump of `/system/bin/mediaserver` is a crash (a restart someone asked
+for leaves no crash dump). If the dump's backtrace runs through your library, your mod's
+effects go off at that first crash. Otherwise two crashes in one start, or two in the first
+5 minutes of starts in a row (a crash then can restart the head unit, which would start a
+count per start over), turn every mod's effects off. A crash that restarts the head unit
+before the guard looks again (every 2 seconds) is counted at the next start, from its crash
+dump. Either way the list is built again without them and the owner is told on screen; from
+the next start the audio is stock. That step changes the effects list only, and keeps only
+the effects of mods whose libraries are on the unit. If an apply is waiting (a trial, or one
+a power cut stopped), it's recovered first, as at a start.
+`hmgapid engine audio-effects` shows which mods have effects and whether they're on;
+`hmgapid engine audio-effects on`, then Apply changes, turns them back on.
+
+**The owner is told.** Installing a mod with `"effects"` shows a warning on the install
+screen: its code runs inside Android's audio server.
+
+The effects list's entries come from your mod; nothing of the car maker's goes in it.
 
 ## Buttons
 
@@ -258,6 +423,7 @@ A car without a button ignores bindings to it. The key names are the car's own
   "aa_density": 200,
   "aa_sensors": {"remove": ["speed"], "add": [23]},
   "aa_fuel_types": [10], "aa_ev_connectors": [4, 1],
+  "aa_raw": true,
   "events": true
 }
 ```
@@ -268,9 +434,13 @@ A car without a button ignores bindings to it. The key names are the car's own
   (`overrides.projection {"aa_density": "<mod>"}`).
 - `aa_sensors`: `remove: ["speed"]` doesn't offer the phone the speed sensor (no
   tap/scroll limit while moving; for every mod, the plan says so); `add` offers more
-  sensor types (23: EV data). Library changes a new type needs stay the mod's own
-  native patches (`hooks.native`).
+  sensor types (1-64). The stock library reads types up to 21. A type above 21 (23: EV
+  energy model) needs your own recipe for Android Auto's library (below), and is
+  offered only where it is in place.
 - `aa_fuel_types`, `aa_ev_connectors`: instead of GPM's "unknown".
+- `aa_raw`: your hook code sends raw sensor batches (`ProjectionHooks.sendRaw`,
+  below). Needs your own recipe for Android Auto's library. The plan and the HMG-API
+  app show it.
 - `events`: your apps hear `hmgapi.intent.action.PROJECTION` with `event`
   `aa_connected`, `aa_disconnected`, `aa_navigation_focus` (value: who navigates),
   `aa_guidance` (1 active, 2 inactive, 3 rerouting) and `aa_navigation_message`
@@ -279,6 +449,129 @@ A car without a button ignores bindings to it. The key names are the car's own
   library patch (the Wireless CarPlay/AA mod): require it to get them.
 
 Settings apply through hooks when GPM starts, and every mod's asks are combined.
+
+## Native patches
+
+A mod patches a native library in an app's memory, never its file:
+
+```json
+"hooks": {
+  "native": {"libautoreceiver_infobank.so": ["recipes/ev-sensor-48ee793a.recipe"]},
+  "native_sites": {"libautoreceiver_infobank.so": ["recipes/ev-sensor.sites"]}
+}
+```
+
+and calls `mod.nativePatch(app, "libautoreceiver_infobank.so")` in `appLoaded`. The
+recipes are the mod's: HMG-API ships the mechanism, never a patch.
+
+- **`native`**: fixed recipes (`tools/mkrecipe.py`, `tools/mkmemrecipe.py`), one per build
+  of the library. The first whose stock bytes are in memory is applied.
+- **`native_sites`** (HMG-API 2.0 and later): relocatable recipes, tried after every fixed
+  one. Their offsets are found on the unit by what the code looks like. One recipe then
+  works on every build whose code around the patch is the same, without a new release of the
+  mod. Older HMG-API versions ignore the key, so keep a fixed recipe for them in `native`,
+  or set the mod's `"hmgapi"` floor.
+
+A relocatable recipe is a fixed one with sites (`hmgapi.engine.SiteFind`):
+
+```
+site v0 36 <md5> in AirPlayReceiverSessionStart   # a window found by its md5, in that function
+verify v0 36                                      # its md5s are taken from the library
+jump v0+0x10                                      # the beq.w there made a b.w, same target
+```
+
+- `site <name> <len> <md5> [mask <hex>] [in <function> | at sym:<function>+<off>]`: a
+  window of the library found where exactly one window has that md5. A `mask` bit 0 is a
+  wildcard byte (counted as 0). `in` searches only an exported function, `at` only that
+  place (a symbol plus an offset, still checked by its md5). It compares 16 bytes at least.
+- `verify <ref> <len>`, `patch <ref> <hex>`, `branch`, `rel32`, `segment`: as in a fixed
+  recipe, with `<ref>` a `<site>+<off>` or `sym:<function>+<off>`.
+- `jump <ref>` (a conditional `b<c>.w` made a `b.w`, same target), `bw <ref> <target>` and
+  `bl <ref> <target>`: branches whose bytes are computed for each build.
+- `built-for <md5>`: a plain offset is allowed only on that build.
+
+Nothing is written unless all of this holds:
+- every site matches exactly once;
+- a plain patch writes no wildcard byte;
+- a plain patch has no instruction whose target leaves its site (a branch, a literal load:
+  those are `jump`/`bw`/`bl`, or the recipe is pinned with `built-for`);
+- no site is in an exported function whose symbol says ARM code: the checks read Thumb-2,
+  as these libraries are. Code no exported symbol covers is taken as Thumb, so a site
+  outside every function must be in Thumb code;
+- the bytes the resolver saw are the bytes in memory (`MemRecipe`'s verify, as for every recipe).
+
+The engine finds the sites when a mod is installed, applied or turned on, and at every
+start for a library that changed. It keeps the result by the recipe's and the library's md5
+in `/data/hmgapi/public/sites/`. Sites with `in` or `at` are found right away; a whole-library
+search runs in the background (`engine sites`), so an install or a switch never waits on it,
+and its result is used from the apps' next start. A slow search never runs in the app.
+When every site has `in` or `at`, an app that has no result yet finds the sites itself (it's
+quick). Otherwise the patch waits for the engine, at the next start.
+
+Making one: `tools/sitefind.py relocate <recipe> --lib <the stock library it was made from>`
+turns a fixed recipe into a relocatable one. It:
+- makes each site unique, inside its function where it can;
+- writes branches as `jump`/`bw`/`bl`;
+- names call targets by symbol or by a site of their own;
+- pins (`built-for`) whatever still depends on where it is.
+
+`tools/sitefind.py make <lib> <off> <len> --also <other builds>` makes a site with
+wildcards where builds differ. `java -cp <sdk>/lib/hmgapi-engine.jar:<sdk>/test/hmgapi-engine-test.jar
+hmgapi.engine.SiteFindTest --same <relocatable> <stock lib> <fixed recipe>` checks it comes
+out as the fixed recipe on its own build. `--fuzz <n> <lib>...` checks random sites in your
+libraries are found only where they are.
+
+Added code written into a library's free space (a code cave) uses PC-relative calls and
+can't move; put such code in a `segment` (`tools/mkmemrecipe.py`), with calls into the library
+as `rel32 … sym:<function>`.
+**Your own recipe for Android Auto's library.** HMG-API ships no native patch: they stay
+in the mods. A type above 21 and raw sends need changes to
+`libautoreceiver_infobank.so` that only your mod's recipes make: `hooks.native`, one per
+build of the library, or `hooks.native_sites`, which find their own sites (#230); either
+counts:
+
+```json
+"hooks": {"native": {"libautoreceiver_infobank.so": ["recipes/ev-sensor-48ee793a.recipe", "recipes/ev-sensor-dbfe7bd2.recipe"]}}
+```
+
+Call `mod.nativePatch(app, "libautoreceiver_infobank.so")` in `appLoaded` for GPM.
+egmp-aa-ev's `ev-sensor-<build>.recipe` files are the example: they let the library read
+sensor types up to 26, answer SUCCESS to the phone for a registered type above 21, and
+turn `SensorSource.nativeReportDiagnosticsData` into a send of the whole message.
+HMG-API checks only that one of your recipes for the library is in place, not what it
+changes: without the `reportDiagnosticsData` change, `sendRaw` hands your bytes to the
+library as a diagnostics report. Without
+`hooks.native` or `hooks.native_sites` recipes for that library, `aa_raw` and types above 21 are left out, and
+the plan says why. On a build none of your recipes fits, nothing is patched:
+your types above 21 aren't offered, `rawReady(mod)` stays false, and the log says
+`native patch libautoreceiver_infobank.so not applied`.
+
+Two mods' recipes on the same bytes don't both go on: the one asked for first applies,
+and the other's log says `not applied; <recipe>: conflict with <mod>'s <recipe>`. For
+that other mod, `nativePatched` and `rawReady` stay false, and its types above 21 aren't
+offered, even though the library is patched. Mods that patch the same sites should say
+so in `"conflicts"`.
+
+**From hook code** (GPM's process, `hmgapi.hook.ProjectionHooks`):
+
+- `rawReady(mod)`: true while your mod is on and declares `aa_raw`, one of your recipes
+  for `libautoreceiver_infobank.so` is in place, an Android Auto session is up, and this
+  car's map has `androidauto.SensorSource.reportDiagnostics`.
+- `sendRaw(mod, byte[] message)`: one sensor batch, the whole message with its type
+  first (`80 03`, then the SensorBatch). True when handed to the library; false, and
+  nothing sent, when not ready (the first time for a reason other than the session, your
+  log says why). Other message types throw `IllegalArgumentException`. Safe from any
+  thread: a send never overlaps the session's end. A session starts when
+  `androidauto.SensorSource.init` returns true: `rawReady(mod)` is already true in your own
+  after hook on it. It can end at any moment, so check the result of each send.
+- `addNavigationListener(mod, listener)`: the navigation messages apps get as
+  `aa_navigation_message` (`onNavigationMessage(type, data)`: 0x8006 or 0x8007),
+  while your mod is on. Called on Android Auto's thread: return quickly. They come from
+  the Wireless CarPlay/AA mod's library patch: require it.
+- `mod.nativePatched(lib)` (`ModContext`): whether one of your own `hooks.native`
+  recipes for `lib` is in place in this process (applied, already there, or built into
+  that build of the library). False until the library is loaded, and false when another
+  mod's recipe on the same bytes went on first.
 
 ## Network
 
@@ -353,7 +646,7 @@ For internet, a mod asks for **home Wi-Fi**:
 "wifi": {"home": true}
 ```
 
-With the owner's switch on (HMG-API app, Settings > Home Wi-Fi; it turns the car's own Wi-Fi
+With the owner's switch on (HMG-API app, Settings > Wi-Fi; it turns the car's own Wi-Fi
 client feature on: one file, a restart), the head unit joins the owner's home network **while
 the car is off**: switched off for 30 s (its screen goes dark with it, and the stock apps end
 projection then), or `parked` (car events), whichever comes first. Then the hotspot wireless
@@ -395,6 +688,16 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
 - **Feature flags:** `"feature_flags": ["com.hkmc.software.connectivity.carplay_wireless"]`.
   HMG-API writes the same permissions file for every mod that asks and comments out
   its `featurexml.cfg` line; it stays while any mod wants it.
+- **Base state (HMG-API's own, no mod needed):** on every unit with Wi-Fi (the Broadcom
+  driver, its firmware and `hostapd` in `/system`), HMG-API itself turns on the Wi-Fi
+  hotspot feature and the Wi-Fi client feature below, the same changes a mod would ask for.
+  So a mod no longer needs `"wifi": {"hotspot": true}` or `{"client": true}` just to have
+  Wi-Fi, and `"features": ["hmgapi.wifi"]` in `"system"` is met on a unit where the chip
+  hasn't been seen yet. Asking anyway is fine (shared, nothing changes), and keeps the mod
+  working for an owner who has turned the base state off (HMG-API app, Settings > Wi-Fi, or
+  `hmgapi.json` `"base": false`).
+  The wireless CarPlay and Android Auto features are not part of it: those stay with the
+  mod (`feature_flags`).
 - **Wi-Fi client:** `"wifi": {"client": true}` (the `android.hardware.wifi` feature
   and `persist.wifi.state=3`, as Tilepad's toggle does); any number of mods can ask. The
   stock client and the hotspot don't run together (the stock Wi-Fi stack ignores the
@@ -405,7 +708,7 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   Korean units and some US trims ship without it, or delete it at boot from
   `featurexml.cfg`. Where the stock file is there, HMG-API only comments out its
   `featurexml.cfg` line; where it isn't, HMG-API's own file goes in. Shared by every mod
-  that asks, and back to stock when none does. Both asks can go together.
+  that asks (and the base state), and back to stock when nothing does. Both asks can go together.
   A mod that asks for the hotspot and lists `"features": ["hmgapi.wifi"]` in `"system"`
   also runs on a unit where the chip hasn't been seen yet but its driver, firmware and
   `com.hkmc.software.wifi.module` feature are there (`hmgapi.wifi.unpowered`): the mod
@@ -436,6 +739,7 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   "type": "video/x-vnd.on2.vp9", "kind": "decoder"}]}`. Added codecs go last
   (lowest priority); comments are never touched; one mod adding what another
   removes is a conflict, with the reason.
+- **Audio effects** (patches.json): see Audio effects below.
 - **File modes** (patches.json): a change's `"mode"` (`"644"`, `"755"`; no setuid,
   setgid or sticky bits) is the mode the file is written with. Without one, a file
   keeps the mode, owner and SELinux label it had before HMG-API first wrote it; a
@@ -455,7 +759,8 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
 - **Rear camera turns:** `"vehicle": {"commands": ["rear_camera"]}`, then
   `vehicle-do rear_camera take|release` before and after opening the camera; one mod
   at a time, freed when it's turned off. The car's reverse view always comes first
-  (`com.hkmc.intent.action.CAMERA_APP_START`, the gear).
+  (`com.hkmc.intent.action.CAMERA_APP_START`, the gear). It's coordination only: no
+  mod hooks the camera app or its service (see Safety functions).
 
 ## Vehicle commands
 
@@ -464,6 +769,13 @@ charge_door open` or `api.command("seat_heat", "driver", "low")`, without root. 
 review gave it (park only, one holder of the ambient light, conditioning stopped
 when its mod is turned off ...): the list, arguments and guards are in
 `vehicle-commands.md`.
+
+`guide_lines on|off` keeps the lines' stock state on disk (`state/guide-lines.stock`)
+before the first change. So they go back to stock on `restore`, when the mod is turned
+off, and also after a restart of the vehicle service or the head unit while the mod
+held them, or after the mod's removal. The vehicle service keeps running until they're
+back, retrying until the car's camera service answers. HMG-API's uninstall puts them
+back too.
 
 ## Car events
 
@@ -506,8 +818,8 @@ Each event reaches the mod three ways, all at once:
 HMG-API waits for all three to finish (or their time to run out) before it sends the
 next event (`shutdown` doesn't wait for a `parked` still running), and at `shutdown`
 before it tells the car it's done. It only holds a shutdown up while an
-enabled mod asks for `shutdown`. The vehicle service runs while any enabled mod asks for
-an event. `hmgapid service-log hmgapi vehicle` says what it saw (power, doors) and what
+enabled mod asks for `shutdown`. The vehicle service always runs (HMG-API's own gear check
+before a restart or an install reads `gear.park` through it). `hmgapid service-log hmgapi vehicle` says what it saw (power, doors) and what
 each event did.
 
 ## Packaging
@@ -551,9 +863,10 @@ yours again.
 
 A mod in its own repository builds with the HMG-API mod SDK, `hmgapi-mod-sdk-<version>.zip`
 on each HMG-API release from 1.1.0, its betas and release candidates included (or `./build.sh sdk` here, into `out/dist`). Put the
-mod in a folder named by its id (`my-mod/mod.json`), with `README.md`, `LICENSE` and
+mod in its own folder (`my-mod/mod.json`), with `README.md`, `LICENSE` and
 `.github/` at the repository root: everything in the mod folder but `build.sh`,
-`test.sh`, `src`, `tools` and `native` goes into the package.
+`test.sh`, `src`, `tools` and `native` goes into the package. The folder is usually
+named by the mod's id, but needn't be: the id is always `mod.json`'s `"id"`.
 
 Pin the SDK in `hmgapi-sdk.json` at the root, and call HMG-API's mod workflow from
 `.github/workflows/ci.yml` (`jobs: mod: uses: Open-HMG/HMG-API/.github/workflows/mod.yml@<same pin>`):
@@ -564,10 +877,52 @@ Pin the SDK in `hmgapi-sdk.json` at the root, and call HMG-API's mod workflow fr
 | a release (from 1.1.0-beta.1) | `{"version": "1.1.0", "sha256": "<the zip's, from SHA256SUMS>"}` | `@v1.1.0` |
 
 The workflow checks the mod's `"hmgapi"` floor (at or below the SDK; every
-`hooks.points` entry in that release's points), builds it, runs its `test.sh` and
-`tools/*/test.sh`, checks its scripts, and packages it with a throwaway key. Your
+`hooks.points` entry in that release's points), builds it (into `out/build/<id>`), runs its
+`test.sh` and `tools/*/test.sh` (with that build in `HMGAPI_MOD_BUILD`), checks its scripts,
+and packages that build with a throwaway key. Your
 release workflow signs with your own key. A new hook point is a HMG-API pull request
 first (`docs/mod-repos.md`, section 4).
+
+`build-mod.sh` builds `hooks.jar` from `src/` and the app from `app/`. Anything else the
+package needs (a service's jar, a native binary, files made from others) comes from the
+mod's own build step: an executable `build.sh` in the mod folder (`chmod +x`, and
+`git update-index --chmod=+x`; one that isn't executable is skipped, with a warning).
+`build-mod.sh` runs it last, as `sh <mod>/build.sh <out dir>` (SDKs after 1.1.0-rc.2; older
+ones run it only in `mkmodpkg.sh`, on the package's folder):
+
+- `<out dir>` is an absolute path, and already holds the mod's `*.json`, `hooks.jar` and
+  the APK, nothing else from the folder. Whatever the script writes there goes into the
+  package, over the folder's own file at the same path: a `hooks.jar` built its own way,
+  a script edited at build time. It can't take one of the folder's files out.
+- It runs from the directory `build-mod.sh` was run in (the repository root in the
+  workflow), so it finds its own folder with `$(dirname "$0")`.
+- It gets `HMGAPI_SDK`, `HMGAPI_CP` (HMG-API's runtime, compile only), `HMGAPI_CLIENT`
+  (`hmgapi-client.jar`, for a service or app to bundle), `HMGAPI_MOD_CP`, `ANDROID_JAR`,
+  `D8` and `BT` (the build-tools folder).
+- Its sources stay out of the package: in `tools/` or outside the mod folder. Not in
+  `src/` if `build.sh` builds `hooks.jar` itself: `build-mod.sh` compiles `src/` alone
+  first, with nothing but HMG-API and `stubs/` on the class path.
+
+`mkmodpkg.sh` packages the mod folder with the build on top: from `HMGAPI_MOD_BUILD`
+(as the workflow does, so the package is what the tests saw), or it runs `build-mod.sh`
+itself.
+
+A `build.sh` written for older SDKs: their `mkmodpkg.sh` ran it on the package's folder, a
+copy of the whole mod folder (`scripts/` and all), and `build-mod.sh` didn't run it. Now it
+gets `build-mod.sh`'s out dir, which has no copy of the folder's other files. One that only
+adds files (hmgapi-adbd's `files/hmgapi-adbd`) works as it is. One that changed a file of
+the folder in place (a script, an asset) now finds nothing there to change: have it read
+the folder's file and write the changed one to the same path in `<out dir>` instead, for
+example `mkdir -p "$1/scripts" && sed 's/x/y/' "$(dirname "$0")/scripts/a.sh" > "$1/scripts/a.sh"`. For example, a service jar with `hmgapi-client.jar` inside, from `tools/relay/src`:
+
+```
+#!/bin/sh
+set -e
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+(cd "$W" && jar xf "$HMGAPI_CLIENT" hmgapi)
+javac --release 8 -cp "$ANDROID_JAR:$HMGAPI_CLIENT" -d "$W" $(find "$(dirname "$0")/tools/relay/src" -name '*.java')
+"$D8" --release --min-api 19 --lib "$ANDROID_JAR" --output "$1/relay.jar" $(find "$W" -name '*.class')
+```
 
 A mod whose `build.sh` compiles native code can ask for an Android NDK with
 `with: ndk: "<version>"`, as `sdkmanager` names it (hmgapi-adbd: `21.4.7075529`, r21e).
@@ -602,13 +957,14 @@ the folders to your `test.sh` in `HMGAPI_MOD_DEPS`, for `plan_test` (below).
 pushes the file and reads it on the unit: JSON written through a shell command line loses
 its quotes. Each takes `--dry-run`, which prints the adb commands and runs none.
 
-The same steps by hand, which is what `hmgapi-mod` runs:
+The same steps by hand, which is what `hmgapi-mod` runs (`my-mod` is the folder, `<id>` its
+`mod.json` id):
 
 ```
-$HMGAPI_SDK/bin/build-mod.sh my-mod out/build/my-mod
-HMGAPI_SDK=$HMGAPI_SDK HMGAPI_MOD_BUILD=out/build/my-mod sh my-mod/test.sh
+$HMGAPI_SDK/bin/build-mod.sh my-mod out/build/<id>
+HMGAPI_SDK=$HMGAPI_SDK HMGAPI_MOD_BUILD=$PWD/out/build/<id> sh my-mod/test.sh
 $HMGAPI_SDK/bin/check-scripts.sh my-mod
-$HMGAPI_SDK/bin/mkmodpkg.sh my-mod <your key>
+HMGAPI_MOD_BUILD=$PWD/out/build/<id> $HMGAPI_SDK/bin/mkmodpkg.sh my-mod <your key>
 ```
 
 A `test.sh` sources `$HMGAPI_SDK/test/lib.sh` for `check`, `has`, `eng` (the engine on

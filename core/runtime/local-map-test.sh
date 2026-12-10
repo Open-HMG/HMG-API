@@ -55,6 +55,16 @@ printf '{"enabled": {"watch": true, "change": true}}\n' > $D/settings/hmgapi.jso
 eng plan
 hasnt "a mod observing a point mapped on this car: loads" "watch: " "$(echo "$out" | grep -i 'not loaded\|refused' || true)"
 has "a mod changing one: not loaded, and why" "test.a.later is mapped on this car only, which is enough for observe hooks: a change hook needs it in HMG-API's map" "$out"
+# the points' limits (point-allow.txt, else the catalogue beside the maps): with neither, the plan says so
+has "no point-allow.txt and no catalogue: the plan says no point is limited" "hook point limits unknown (can't read point-allow.txt or the catalogue" "$out"
+printf 'test.a.later observe\n' > $D/maps/point-allow.txt
+eng plan; hasnt "... with point-allow.txt: nothing to say" "hook point limits unknown" "$out"
+has "... and its limit holds" "hooks    change: hook point test.a.later allows observe hooks only" "$out"
+rm $D/maps/point-allow.txt; mkdir -p $D/maps/catalogue
+printf '{"app": "test", "points": [{"id": "test.a.later", "kind": "field", "of": "test.a", "allow": "observe"}]}\n' > $D/maps/catalogue/test.json
+eng plan; hasnt "... without it, the catalogue's limits: nothing to say" "hook point limits unknown" "$out"
+has "... and its limit holds" "hooks    change: hook point test.a.later allows observe hooks only" "$out"
+rm -r $D/maps/catalogue
 mkdir -p $D/settings/allow; touch $D/settings/allow/testing_maps
 eng plan; hasnt "with \"Try unchecked maps\": loads" "mapped on this car only" "$out"
 eng map; has "... and the map says they're for everything" "2 point(s) mapped on this car, 1 point(s) not mapped" "$out"
@@ -80,7 +90,7 @@ F2=$(md5of $R/system/framework/framework.odex)
 rm $L
 eng map; has "another framework build: HMG-API's map doesn't fit" "hook map: mismatch" "$out"
 whole TEST.USA. "$F2"
-eng map; has "... the whole map made on this car stands in, probed, until checked" "hook map: probed for Test (usa 260507, mapped on this car), hooks off" "$out"
+eng map; has "... the whole map made on this car stands in, probed: on unchecked (its stock files match)" "hook map: probed for Test (usa 260507, mapped on this car), hooks on" "$out"
 printf '{"folder": "local", "files": {"/system/app/Test.odex": "%s", "/system/framework/framework.odex": "%s"}, "ok": true}\n' "$S" "$F2" > $D/state/map-check.json
 eng map; has "... checked on this car (verify-map): hooks on" "hook map: probed for Test (usa 260507, mapped on this car), hooks on" "$out"
 rm -r $D/maps/kia
@@ -143,7 +153,7 @@ public class X {
     eng map-car --write; has "--write with HMG-API's map fitting: says --local instead" "map-car --local\` adds the points it lacks" "$out"
     cp $T/fw2/dex/classes.dex $R/system/framework/framework.odex
     eng map-car --write; has "--write on a map that doesn't fit (mismatch): written, outside maps/" "written: /data/hmgapi/state/local-map.json (this car's own map, status probed, instead of kia/test/usa/260507" "$out"
-    eng map; has "... and used as this car's map" "(usa 260507, mapped on this car), hooks off" "$out"
+    eng map; has "... and used as this car's map" "(usa 260507, mapped on this car), hooks on" "$out"
     check "... maps/ untouched" "car.json framework.json test.json" "$(ls $M | tr '\n' ' ' | sed 's/ $//')"
 fi
 

@@ -40,7 +40,8 @@ import java.util.TreeSet;
  * hmgapi.wifi.unpowered (not seen, but the driver, firmware and wifi.module feature are
  * there and the stock hotspot feature isn't: the unit never powers the chip, so it may
  * be there; Korean units and some US trims). A mod that asks HMG-API for the hotspot
- * ("wifi": {"hotspot": true}) turns it on, so for that mod hmgapi.wifi.unpowered meets
+ * ("wifi": {"hotspot": true}) turns it on, and so does HMG-API's base state (BaseState, #528)
+ * for every mod; then hmgapi.wifi.unpowered meets
  * hmgapi.wifi; once the chip has shown on SDIO, it's hmgapi.wifi for every mod.
  *
  * "system" may also be a list of such objects: any one of them is enough, for
@@ -76,6 +77,8 @@ public final class SystemCheck {
         {"NQ5PHEV", "kia", "Sportage Plug-in Hybrid"},
         {"SG2HEV", "kia", "Niro Hybrid"},
         {"SG2PHEV", "kia", "Niro Plug-in Hybrid"},
+        {"SG225HEV", "kia", "Niro Hybrid"},
+        {"SG225PHEV", "kia", "Niro Plug-in Hybrid"},
         {"SK3PE", "kia", "Soul"},
         {"SK3EPE", "kia", "Soul EV"},
         {"SP2PE", "kia", "Seltos"},
@@ -91,6 +94,7 @@ public final class SystemCheck {
         {"CN7", "hyundai", "Elantra"},
         {"CN723", "hyundai", "Elantra"},
         {"CN7HEV", "hyundai", "Elantra Hybrid"},
+        {"CN7HEVPE", "hyundai", "Elantra Hybrid"},
         {"CN7HEV23", "hyundai", "Elantra Hybrid"},
         {"CN7PE", "hyundai", "Elantra"},
         {"CN7NPE", "hyundai", "Elantra N"},
@@ -147,6 +151,74 @@ public final class SystemCheck {
         {"TAM22", "kia", "Ray"},
         {"YGPE", "kia", "K7 (Cadenza)"},
         {"YGPEHEV", "kia", "K7 Hybrid (Cadenza Hybrid)"},
+        {"AI3PE", "hyundai", "Exter"},
+        {"AX1", "hyundai", "Casper"},
+        {"AX1PE", "hyundai", "Casper"},
+        {"AX1EV", "hyundai", "Casper Electric (Inster)"},
+        {"BN7IPE", "hyundai", "Verna"},
+        {"CN7N", "hyundai", "Elantra N (Avante N)"},
+        {"HREV22", "hyundai", "Porter II Electric"},
+        {"HREV24", "hyundai", "Porter II Electric"},
+        {"KS", "hyundai", "Stargazer"},
+        {"NX4", "hyundai", "Tucson"},
+        {"NX4HEV", "hyundai", "Tucson Hybrid"},
+        {"OSNPE", "hyundai", "Kona N"},
+        {"OSPEEV", "hyundai", "Kona Electric"},
+        {"QX23", "hyundai", "Venue"},
+        {"QX27", "hyundai", "Venue"},
+        {"SU2B", "hyundai", "Creta"},
+        {"SU2BFL", "hyundai", "Creta"},
+        {"SU2BSE", "hyundai", "Creta"},
+        {"SU2I25", "hyundai", "Creta"},
+        {"SU2IT25", "hyundai", "Creta"},
+        {"US4", "hyundai", "Staria"},
+        {"US424", "hyundai", "Staria"},
+        {"US4HEV", "hyundai", "Staria Hybrid"},
+        {"PU24", "kia", "Bongo III"},
+        {"PU26", "kia", "Bongo III"},
+        {"PUEV26", "kia", "Bongo III Electric"},
+        {"SK3EVPE", "kia", "Soul EV"},
+        {"IKPE2", "genesis", "G70"},
+        {"AI3", "hyundai", "Exter"},
+        {"AX1EVKEV", "hyundai", "Casper Electric"},
+        {"BI3PE", "hyundai", "i20"},
+        {"BN7", "hyundai", "Verna"},
+        {"CN7HEV22", "hyundai", "Elantra Hybrid (Avante Hybrid)"},
+        {"CN7N23", "hyundai", "Elantra N (Avante N)"},
+        {"GL3", "kia", "K8"},
+        {"GL323", "kia", "K8"},
+        {"GL323HEV", "kia", "K8 Hybrid"},
+        {"GL3HEV", "kia", "K8 Hybrid"},
+        {"HM21", "kia", "Mohave"},
+        {"HM22", "kia", "Mohave"},
+        {"HR24", "hyundai", "Porter II"},
+        {"HR26", "hyundai", "Porter II"},
+        {"HREV26", "hyundai", "Porter II Electric"},
+        {"IGPE", "hyundai", "Grandeur (Azera)"},
+        {"IGPE21", "hyundai", "Grandeur (Azera)"},
+        {"IGPE22", "hyundai", "Grandeur (Azera)"},
+        {"IGPEHEV", "hyundai", "Grandeur Hybrid"},
+        {"IGPE21HEV", "hyundai", "Grandeur Hybrid"},
+        {"IGPE22HEV", "hyundai", "Grandeur Hybrid"},
+        {"JAPE2", "kia", "Morning (Picanto)"},
+        {"KA422", "kia", "Carnival"},
+        {"NX423", "hyundai", "Tucson"},
+        {"NX4HEV23", "hyundai", "Tucson Hybrid"},
+        {"NX4OB", "hyundai", "Santa Cruz"},
+        {"NX4OB23", "hyundai", "Santa Cruz"},
+        {"NX4PHEV", "hyundai", "Tucson Plug-in Hybrid"},
+        {"NX4PHEV23", "hyundai", "Tucson Plug-in Hybrid"},
+        {"OSHEV", "hyundai", "Kona Hybrid"},
+        {"OSPEHEV", "hyundai", "Kona Hybrid"},
+        {"OSNPE23", "hyundai", "Kona N"},
+        {"OSPEEV23", "hyundai", "Kona Electric"},
+        {"PUEV22", "kia", "Bongo III Electric"},
+        {"PUEV24", "kia", "Bongo III Electric"},
+        {"QXFL", "hyundai", "Venue"},
+        {"SU2ILWBFL", "hyundai", "Alcazar"},
+        {"TAM24", "kia", "Ray"},
+        {"TAMEV", "kia", "Ray EV"},
+        {"TAMPE", "kia", "Ray"},
     };
 
     static final String[] KEYS = {"make", "model", "name", "year", "region", "firmware", "product",
@@ -257,6 +329,17 @@ public final class SystemCheck {
          */
         boolean wifiDriver() {
             return features.contains(Engine.HOTSPOT) && !hmgapiHotspot() && driverFiles();
+        }
+
+        /**
+         * The engine sets this when HMG-API's base state powers Wi-Fi on this unit (BaseState):
+         * then hmgapi.wifi.unpowered meets hmgapi.wifi for every mod, not only one asking for the hotspot.
+         */
+        public boolean basePowersWifi;
+
+        /** HMG-API powers the chip: its base state does (the file it writes isn't enough: it may be on its way out) */
+        boolean hmgapiPowers() {
+            return basePowersWifi;
         }
 
         /** the Broadcom driver and its firmware */
@@ -429,13 +512,13 @@ public final class SystemCheck {
             boolean not = e.startsWith("!");
             String name = not ? e.substring(1).trim() : e;
             boolean unpowered = facts.features().contains("hmgapi.wifi.unpowered");
-            boolean has = facts.features().contains(name) || ("hmgapi.wifi".equals(name) && powersWifi && unpowered);
+            boolean has = facts.features().contains(name) || ("hmgapi.wifi".equals(name) && (powersWifi || facts.hmgapiPowers()) && unpowered);
             if (not && has) return "not for units with " + name;
             if (!not && !has) {
                 if (!"hmgapi.wifi".equals(name)) return "needs " + name;
                 return "needs " + name + (unpowered
                         ? " (no Wi-Fi chip seen yet: this car's hotspot feature is off, so the unit never powers it; a mod that"
-                                + " asks HMG-API for the hotspot, \"wifi\": {\"hotspot\": true}, turns it on)"
+                                + " asks HMG-API for the hotspot, \"wifi\": {\"hotspot\": true}, turns it on, and so does HMG-API's base state, which is off here)"
                         : " (no Wi-Fi chip or driver found on this unit)");
             }
         }

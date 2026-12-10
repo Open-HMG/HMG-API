@@ -16,6 +16,9 @@ import java.util.Map;
  * the car's own services too, each with the guard its review gave it.
  */
 public final class Vehicle {
+    /** state/<this>: the guide lines' stock state while a mod has them changed (hmgapi.vehicle.Hub); the vehicle service runs while it's there */
+    public static final String LINES_STOCK = "guide-lines.stock";
+
     private Vehicle() {}
 
     public static final class Reading {
@@ -61,6 +64,16 @@ public final class Vehicle {
         add(m, "hv.conditioning_failure", "raw", 5000, "battery conditioning failure popup flag (BMS), as the car sends it; meaning of values not known yet");
         add(m, "conditioning.state", "text", 1000, "HMG-API's conditioning request: off, requested, waiting, active, stopping, ended (by the car), timed_out");
         add(m, "charging", "raw", 5000, "charging status");
+        add(m, "hv.energy", "Wh", 5000, "usable energy left in the high-voltage battery (HEV ENERGYMAP_1000MS, 2 Wh steps)");
+        add(m, "hv.capacity_nominal", "Wh", 600000, "the battery's nominal energy (HEV BMS_EVENERGYCAPA, 2 Wh steps); doesn't follow wear");
+        add(m, "range", "km", 5000, "range as the cluster shows it (cluster battery info, VCU_DTE_BASE)");
+        add(m, "charge.target_ac", "%", 30000, "AC charging target (HEV TARGET_SOC_SLOW, 0.5 steps)");
+        add(m, "charge.target_dc", "%", 30000, "DC fast charging target (HEV TARGET_SOC_QUICK, 0.5 steps)");
+        add(m, "charge.minutes_dc", "min", 30000, "the car's estimate of a DC fast charge to the DC target (HEV NOT_CHAR_QUICK_REM_TIME_EV)");
+        add(m, "aux.climate_power", "W", 2000, "climate control's power draw now (HEV DATC_CLMTPWRCNSMPTN_W, 20 W steps)");
+        add(m, "aux.other_ecu_power", "W", 2000, "electronics' and accessories' power draw now (HEV PWR_OTHER_ECU, 10 W steps)");
+        add(m, "aux.battery_conditioning_power", "W", 2000, "the compressor's power draw for the battery now (HEV DATC_BATTERYCOMPPWRCON_W, 20 W steps)");
+        add(m, "drive_mode", "raw", 1000, "drive mode, pushed by body control: 0 default, 1 normal, 2 sport, 3 eco, 4 snow; - until it has said (again after a wake from QuickBoot) or while it doesn't know");
         add(m, "odometer", "km", 60000, "odometer");
         for (String seat : new String[] { "driver", "passenger", "rear_left", "rear_right" }) {
             add(m, "seat_heat." + seat, "0-3", 1000, seat + " seat heat level (0 off; a two-level seat, the EV6's rear: 0-2)");
@@ -72,6 +85,19 @@ public final class Vehicle {
         add(m, "outside_temp", "C", 1000, "outside temperature, Celsius (climate control's; converted on a car that shows Fahrenheit)");
         add(m, "outside_temp_f", "F", 1000, "outside temperature, Fahrenheit (climate control's, what the cluster shows)");
         add(m, "guide_lines", "raw", 1000, "rear camera guide lines (1 off, 2 on)");
+        // the car's volume: the car's audio service, not Android's (whose stream volumes stay fixed on
+        // these cars). Reading it this way follows EQ Engine (alexkozler/Gen5W-EQ-Engine, its Loudness),
+        // checked against the stock framework (2026-12-08); no EQ Engine code is used.
+        add(m, "volume", "steps", 500, "the volume the knob controls now, as the volume strip shows it (the call/ring/Bluetooth stream while one is active, else the stream playing); - while no source plays");
+        add(m, "volume.stream", "raw", 500, "that stream's number (the audio service's MicomAudioManagerConstant.StreamType: 22 Android Auto music, 14 CarPlay music, ...); - while no source plays");
+        add(m, "volume.muted", "0/1", 500, "the owner muted the audio");
+        // what this car was built with (its trim), as the head unit knows it: one system build serves
+        // many cars and trims, and the stock files can't tell them apart. Raw until Car Reports from
+        // different trims show what the values mean (the Car Report lists them all).
+        add(m, "option.trim", "raw", 600000, "the trim byte the MICOM reports (system service getVehicleTrimInfo)");
+        add(m, "option.doors", "raw", 600000, "the head unit's variant option for the doors (CPU_VAR_OPT2_DOOR)");
+        add(m, "option.rear_camera", "raw", 600000, "the head unit's variant option for the rear camera (CPU_VAR_OPT3_RRCAM)");
+        add(m, "option.right_hand_drive", "raw", 600000, "the head unit's variant option for right-hand drive (CPU_VAR_OPT4_RHD)");
         READINGS = Collections.unmodifiableMap(m);
     }
 
