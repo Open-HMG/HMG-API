@@ -36,7 +36,7 @@ def jtype(t):
 
 
 def shape(p, usual=None):
-    """usual: the point's entry on most builds (maps/base), for a member found by its code only:
+    """usual: the point's entry on most builds (maps/base), for a member with no fixed name:
     its name there, so a mod author sees which stock member it is (names move between builds)"""
     f = dict(p.get('find', {}))
     if usual and 'name' not in f and p['kind'] in ('field', 'method') and usual.get(p['kind']):
@@ -87,8 +87,9 @@ def render():
          'Some points limit what a mod may do with them (**mods: observe only**): other parts of the',
          'car act on what they return. A mod that declares more for one doesn\'t hook it, and its',
          'other hooks load as usual. **safety** says what a point touches that the car relies on.', '',
-         'A name with `*` is the member\'s name on most builds, for a point found by its code: other',
-         'builds name it differently (obfuscated), so a mod uses the point, never that name.', '',
+         'A name with `*` is the member\'s usual name (the one most builds give it), for a point with no',
+         'fixed name: HMG-API finds it by its shape or its code, because the name changes between',
+         'builds (obfuscated ones, for example). A mod uses the point, never that name.', '',
          'How points are described and found: [core/hookpoints/README.md](../core/hookpoints/README.md).',
          'Need one that isn\'t here? Open a "New hook point" issue.', '',
          'Every point and map lives here, in HMG-API, including the ones only a mod in its own repo',

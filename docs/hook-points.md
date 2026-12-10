@@ -14,8 +14,9 @@ Some points limit what a mod may do with them (**mods: observe only**): other pa
 car act on what they return. A mod that declares more for one doesn't hook it, and its
 other hooks load as usual. **safety** says what a point touches that the car relies on.
 
-A name with `*` is the member's name on most builds, for a point found by its code: other
-builds name it differently (obfuscated), so a mod uses the point, never that name.
+A name with `*` is the member's usual name (the one most builds give it), for a point with no
+fixed name: HMG-API finds it by its shape or its code, because the name changes between
+builds (obfuscated ones, for example). A mod uses the point, never that name.
 
 How points are described and found: [core/hookpoints/README.md](../core/hookpoints/README.md).
 Need one that isn't here? Open a "New hook point" issue.

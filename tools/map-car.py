@@ -342,7 +342,7 @@ class Mapper:
     def sig(self, cat, cls, r):
         """a method's code signature (tools/dexsig.py), kept on smali-only method points: the on-car
         mapper borrows another car's name for one only when the code is the same"""
-        key = (cls, r['method'], tuple(r['params']))
+        key = (cls, r['method'], tuple(r['params']), r['ret'])
         for f in cat['files']:
             if not os.path.isfile(self.local(f)):
                 continue
@@ -362,7 +362,7 @@ class Mapper:
                 continue
             if f not in self.code:
                 self.code[f] = dexsig.code(self.local(f))
-            for (c, _, _), (sig, fl) in self.code[f].items():
+            for (c, _, _, _), (sig, fl) in self.code[f].items():
                 if c == cls and (cls, field) in fl:
                     out.add('%s@%d' % (sig, fl.index((cls, field))))
         return sorted(out)
