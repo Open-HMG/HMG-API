@@ -73,6 +73,8 @@ public class Boot extends BroadcastReceiver {
     }
 
     static void arm() throws Exception {
+        // armed once for this staging: the agent takes DONE away when its run ends, so a stick
+        // staged again (a retry, the next version) arms again
         if (new File(DONE).exists()) {
             note("already armed once, nothing to do");
             return;

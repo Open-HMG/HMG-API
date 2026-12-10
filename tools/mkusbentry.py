@@ -185,7 +185,7 @@ def agent_text(version: str, payload_md5: str) -> bytes:
 
 
 def payload_tgz(payload: str) -> bytes:
-    """out/payload as one gzip blob: ~1.9 MB, against ~4.5 MB unpacked, in each of 260
+    """out/payload as one gzip blob: ~1 MB (0.96 MB for 1.1.0), against ~4.5 MB unpacked, in each of 260
     tars. Fixed times and sorted names, so the same payload gives the same bytes."""
     raw = io.BytesIO()
     with tarfile.open(fileobj=raw, mode="w", format=tarfile.GNU_FORMAT) as tar:

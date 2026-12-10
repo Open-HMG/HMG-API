@@ -57,7 +57,15 @@ echo "$@" >> "$T/ifconfig.calls"
 case "$2" in 0.0.0.0) : > "$A" ;; *) echo "$2" > "$A" ;; esac
 EOF
     printf '#!/bin/sh\necho "$@" >> "$T/am.calls"\n' > "$T/bin/am"
-    printf '#!/bin/sh\necho "$@" >> "$T/pm.calls"\necho Success\n' > "$T/bin/pm"
+    cat > "$T/bin/pm" <<'EOF'
+#!/bin/sh
+case "$1" in
+    path) [ -f "$T/entry" ] && echo "package:/data/app/$2-1.apk"; exit 0 ;;
+    uninstall) rm -f "$T/entry" ;;
+esac
+echo "$@" >> "$T/pm.calls"
+echo Success
+EOF
     printf '#!/bin/sh\n[ -f "$1" ] || exit 1\nset -- $(md5sum "$1"); echo "$1 $2"\n' > "$T/bin/md5"
     printf '#!/bin/sh\necho "uid=0(root) gid=0(root)"\n' > "$T/bin/id"
     printf '#!/bin/sh\nexit 0\n' > "$T/bin/chown"
@@ -169,13 +177,73 @@ check "... and stops re-arming the trigger" no "$([ -e "$R/data/property/persist
 has "... and says why" "GIVING UP" "$(cat "$R/data/hmgapi/usbentry.log")"
 teardown
 
+echo "giving up still takes the factory slot's eth0 address away"
+setup 75
+mkdir -p "$R/sys/class/net/eth0"
+i=0
+while [ $i -lt 5 ]; do newboot; run; i=$((i + 1)); done
+newboot; : > "$T/ifconfig.calls"; echo 192.168.0.123 > "$T/eth0.addr"; run
+has "the sixth start gives up" "GIVING UP" "$(cat "$R/data/hmgapi/usbentry.log")"
+check "... with eth0 cleared first" clear "$([ -s "$T/eth0.addr" ] && echo set || echo clear)"
+teardown
+
+echo "an attempt the owner makes again starts the count over"
+setup 75
+i=0
+while [ $i -lt 5 ]; do newboot; run; i=$((i + 1)); done
+# the stick staged again: the setup app is back and arms this start
+newboot; : > "$T/entry"; run
+check "the install runs again (6 calls), not GIVING UP" 6 "$(calls)"
+has "... and says the count begins again" "start count begins again" "$(cat "$R/data/hmgapi/usbentry.log")"
+teardown
+
+echo "the setup app's armed-once mark"
+setup 0
+mkdir -p "$R/storage/upgrade"; echo 1 > "$R/storage/upgrade/HMGAPI-usbentry.done"
+run
+check "taken away when the run ends, so a stick staged again arms" no "$([ -e "$R/storage/upgrade/HMGAPI-usbentry.done" ] && echo yes || echo no)"
+teardown
+
+setup 1
+mkdir -p "$R/storage/upgrade"; echo 1 > "$R/storage/upgrade/HMGAPI-usbentry.done"
+run
+check "... after a failed install too" no "$([ -e "$R/storage/upgrade/HMGAPI-usbentry.done" ] && echo yes || echo no)"
+teardown
+
+echo "another install or uninstall has the lock (install.sh exit 77)"
+setup 77
+run
+check "the trigger is set again, so the next restart retries" mat "$(cat "$R/data/property/persist.sys.swverify" 2>/dev/null)"
+has "... and says another install is running" "another install or uninstall is running" "$(cat "$T/am.calls")"
+hasnt "... not that the install didn't finish" "didn't finish" "$(cat "$T/am.calls")"
+check "... and waits for no stick" no "$([ -s "$S/HMGAPI-usbentry.log" ] && echo yes || echo no)"
+teardown
+
 echo "the same version is already installed (a stick put in again)"
 setup 0
-printf 'version 1.1.0-test\n' > "$R/data/hmgapi/installed.txt"
+mkdir -p "$R/system/bin"; echo wrapper > "$R/system/bin/app_process"; echo daemon > "$R/system/bin/hmgapid"
+printf 'version 1.1.0-test\nfile %s /system/bin/app_process\nfile %s /system/bin/hmgapid\n' \
+    "$(md5sum < "$R/system/bin/app_process" | cut -c1-32)" "$(md5sum < "$R/system/bin/hmgapid" | cut -c1-32)" > "$R/data/hmgapi/installed.txt"
 run
 check "install.sh didn't run" 0 "$(calls)"
 has "... and says it's already installed" "already installed" "$(cat "$T/am.calls")"
 check "... the staged files are cleaned up" no "$(staged)"
+teardown
+
+echo "the same version, but a firmware update put /system back (the record kept)"
+setup 0
+mkdir -p "$R/system/bin"; echo stock > "$R/system/bin/app_process"; echo daemon > "$R/system/bin/hmgapid"
+printf 'version 1.1.0-test\nfile %s /system/bin/app_process\nfile %s /system/bin/hmgapid\n' \
+    "0123456789abcdef0123456789abcdef" "$(md5sum < "$R/system/bin/hmgapid" | cut -c1-32)" > "$R/data/hmgapi/installed.txt"
+run
+check "install.sh runs (the repair)" 1 "$(calls)"
+has "... and says why" "isn't as the install left it" "$(cat "$R/data/hmgapi/usbentry.log")"
+teardown
+
+setup 0
+printf 'version 1.1.0-test\n' > "$R/data/hmgapi/installed.txt"
+run
+check "a record with no files (can't be checked): install.sh runs" 1 "$(calls)"
 teardown
 
 echo "an older version is installed (an update)"
