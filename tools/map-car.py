@@ -195,6 +195,7 @@ class Mapper:
     def __init__(self, tree, work):
         self.tree, self.work = tree, work
         self.sigs = {}
+        self.code = {}   # file -> dexsig.code(): what each method's field instructions name
         self.fw = os.path.join(tree, 'framework')
         self.framework = {}
         for j in BCP:
@@ -341,7 +342,7 @@ class Mapper:
     def sig(self, cat, cls, r):
         """a method's code signature (tools/dexsig.py), kept on smali-only method points: the on-car
         mapper borrows another car's name for one only when the code is the same"""
-        key = (cls, r['method'], tuple(r['params']))
+        key = (cls, r['method'], tuple(r['params']), r['ret'])
         for f in cat['files']:
             if not os.path.isfile(self.local(f)):
                 continue
@@ -350,6 +351,21 @@ class Mapper:
             if key in self.sigs[f]:
                 return self.sigs[f][key]
         raise MapError('%s.%s: no code in %s' % (cls, r['method'], ', '.join(cat['files'])))
+
+    def access(self, cat, cls, field):
+        """the code that uses a smali-only field (MapProbe.access): each method of its class whose
+        code names it, as "sig@n" (n: its first field instruction that does), sorted. The on-car
+        mapper finds the field on a build no map covers by this code, never by another car's name"""
+        out = set()
+        for f in cat['files']:
+            if not os.path.isfile(self.local(f)):
+                continue
+            if f not in self.code:
+                self.code[f] = dexsig.code(self.local(f))
+            for (c, _, _, _), (sig, fl) in self.code[f].items():
+                if c == cls and (cls, field) in fl:
+                    out.add('%s@%d' % (sig, fl.index((cls, field))))
+        return sorted(out)
 
     def map_catalogue(self, cat, missing=None):
         """the catalogue's points found in the tree. missing: a dict to collect {point: why}
@@ -382,6 +398,10 @@ class Mapper:
                 out[pt['id']] = {'class': r} if pt['kind'] == 'class' else r
                 if pt['kind'] == 'method' and ('pattern' in pt['find'] or 'code' in pt['find']):
                     r['sig'] = self.sig(cat, self.found[pt['of']], r)
+                if pt['kind'] == 'field' and ('pattern' in pt['find'] or 'code' in pt['find']):
+                    acc = self.access(cat, self.found[pt['of']], r['field'])
+                    if acc:   # none: only quickened code reads it (an instance field), nothing to find it by
+                        r['access'] = acc
                 pending.remove(pt)
                 progress = True
             if not progress:
@@ -469,8 +489,8 @@ def run(a, work):
     cj = os.path.join(d, 'car.json')
     prev, old = maplib.load(d, a.maps) if os.path.isfile(cj) else ({}, {})   # either form (tools/maplib.py)
     old = {app: old.get(app) for app in apps}
-    # a map that only gains code signatures ("sig") is the same map: it keeps its status
-    nosig = lambda m: {k: {x: y for x, y in v.items() if x != 'sig'} for k, v in (m or {}).items()}
+    # a map that only gains code facts (a method's "sig", a field's "access") is the same map: it keeps its status
+    nosig = lambda m: {k: {x: y for x, y in v.items() if x not in maplib.CODE_KEYS} for k, v in (m or {}).items()}
     same = all(nosig(old[app]) == nosig(apps[app]) for app in apps) and prev.get('files') == files and prev.get('missing', {}) == (missing or {})
     car = {
         'make': a.make, 'model': a.model, 'name': a.name or prev.get('name') or a.model, 'region': a.region,

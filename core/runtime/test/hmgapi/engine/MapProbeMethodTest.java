@@ -86,6 +86,19 @@ public final class MapProbeMethodTest {
         c.methods.get(1).ret = "int";
         found("shape first, then code", p, c, "py");
 
+        // code that reads the class's layout (a quickened field offset): Button Settings' isCheck and
+        // isCheckOne getters swap code between an obfuscated build and the others, so such code is
+        // only taken under the name another map gives it
+        Dex.Cls lc = new Dex.Cls();
+        lc.name = "sample.l";
+        Dex.Member ax = method("AX", 0x2222L), ay = method("AY", 0x1111L);
+        ax.layout = ay.layout = true;
+        lc.methods.add(ax);
+        lc.methods.add(ay);
+        missing("layout code under another name", p, lc, "reads the class's layout");
+        ay.name = "py";
+        found("layout code under the other map's name", p, lc, "py");
+
         // the same code twice, but the pattern calls it with invoke-virtual: the private one is out
         Map<String, Object> virtualFind = Json.object("{\"pattern\":\"gate\",\"group\":\"m\",\"params\":[],\"ret\":\"boolean\",\"static\":true,\"site\":{\"virtual\":true}}");
         Dex.Cls vc = new Dex.Cls();
@@ -119,7 +132,120 @@ public final class MapProbeMethodTest {
         checks++;
         sites();
         nameSet(root, gate);
+        fieldsByCode(new File(root, "fields"));
         System.out.println("ok    by-reference methods by their code and call sites (" + checks + " checks)");
+    }
+
+    static Dex.Member field(String name, String type) {
+        Dex.Member f = new Dex.Member();
+        f.name = name;
+        f.type = type;
+        f.isStatic = true;
+        return f;
+    }
+
+    static Dex.Member code(String name, long sig, String... fields) {
+        Dex.Member m = method(name, sig);
+        m.ret = "void";
+        m.fieldRefs = Arrays.asList(fields);
+        return m;
+    }
+
+    static String fieldPoint(MapProbe p, Dex.Cls c, Map<String, Object> pt) throws Exception {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> e = (Map<String, Object>) p.point(java.util.Collections.singletonMap(c.name, c), pt);
+        return String.valueOf(e.get("field"));
+    }
+
+    static void fieldMissing(String label, MapProbe p, Dex.Cls c, Map<String, Object> pt, String reason) throws Exception {
+        try {
+            String got = fieldPoint(p, c, pt);
+            throw new AssertionError(label + ": took " + got);
+        } catch (MapProbe.Miss miss) {
+            if (!miss.getMessage().contains(reason)) throw new AssertionError(label + ": " + miss.getMessage());
+            checks++;
+        }
+    }
+
+    /**
+     * Fields only a smali pattern finds (#549): taken by the code that uses them ("access": sig@n,
+     * the n-th field instruction of a method of the class with that code), never by another
+     * build's name. Seen on the iAP2 app: routeGuidance is iAP2UsedRouteGuidance on most builds,
+     * u on the Singapore one, and wireless writes 1 into it, so a wrong pick sets another flag.
+     */
+    @SuppressWarnings("unchecked")
+    static void fieldsByCode(File root) throws Exception {
+        String set = Dex.sigHex(0xa1L), get = Dex.sigHex(0xa2L), init = Dex.sigHex(0xa3L);
+        File dir = new File(root, "maps/make/model/region/plain");
+        dir.mkdirs();
+        Engine.write(new File(dir, "test.json"), "{\"test.ii.rg\":{\"field\":\"iAP2UsedRouteGuidance\",\"type\":\"int\",\"static\":true,"
+                + "\"access\":[\"" + set + "@0\",\"" + get + "@0\",\"" + init + "@2\"]},"
+                + "\"test.ii.vi\":{\"field\":\"q\",\"type\":\"int\",\"static\":true}}");
+        MapProbe p = new MapProbe(root.getPath(), null, new File(root, "maps"));
+        Map<String, Object> rg = Json.object("{\"id\":\"test.ii.rg\",\"kind\":\"field\",\"of\":\"test.ii\","
+                + "\"find\":{\"pattern\":\"init_flags\",\"group\":\"rg\",\"type\":\"int\",\"static\":true}}");
+        Dex.Cls c = new Dex.Cls();
+        c.name = "sample.c";
+        p.found.put("test.ii", c.name);
+        for (String n : new String[] { "u", "q", "p" }) c.fields.add(field(n, "int"));
+        c.fields.add(field("s", "java.lang.String"));
+        c.methods.add(code("y", 0xa1L, "sample.c.u"));                              // sets it
+        c.methods.add(code("M", 0xa2L, "sample.c.u"));                              // its getter ...
+        c.methods.add(code("N", 0xa2L, "sample.c.q"));                              // ... and another's, the same code
+        c.methods.add(code("j", 0xa3L, "sample.c.q", "sample.c.p", "sample.c.u"));  // the flags, in order
+
+        if (!"u".equals(fieldPoint(p, c, rg))) throw new AssertionError("fields: u, which the other builds' code sets, not taken");
+        checks++;
+        if (!p.byReference.contains("test.ii.rg")) throw new AssertionError("fields: not recorded by reference");
+        checks++;
+        Map<String, Object> e = (Map<String, Object>) p.point(java.util.Collections.singletonMap(c.name, c), rg);
+        if (!Arrays.asList(set + "@0", get + "@0", init + "@2").equals(e.get("access")))
+            throw new AssertionError("fields: this build's access, sorted, wanted; got " + e.get("access"));
+        checks++;
+
+        // another build's name is never enough: the map calls it iAP2UsedRouteGuidance, this build
+        // has a field named so, but the code that sets the flag sets u
+        c.fields.add(field("iAP2UsedRouteGuidance", "int"));
+        if (!"u".equals(fieldPoint(p, c, rg))) throw new AssertionError("fields: took the other build's name over the code");
+        checks++;
+        c.fields.remove(c.fields.size() - 1);
+
+        // the code that sets it here sets another field: the accesses disagree, so none
+        c.methods.set(0, code("y", 0xa1L, "sample.c.q"));
+        fieldMissing("code that names two fields", p, c, rg, "names 2 fields");
+        c.methods.set(0, code("y", 0xa1L, "sample.c.u"));
+
+        // only the shared getter code is left: it names u and q, so it says nothing
+        c.methods.remove(3);
+        c.methods.remove(0);
+        fieldMissing("only code several fields share", p, c, rg, "no method in sample.c has the other cars' code");
+
+        // the code names a field of another shape
+        c.methods.add(code("y", 0xa1L, "sample.c.s"));
+        fieldMissing("a field of another type", p, c, rg, "not a field of its shape");
+        c.methods.remove(c.methods.size() - 1);
+
+        // a map entry with no access (one made before #549): no name is taken from it
+        Map<String, Object> vi = Json.object("{\"id\":\"test.ii.vi\",\"kind\":\"field\",\"of\":\"test.ii\","
+                + "\"find\":{\"pattern\":\"init_flags\",\"group\":\"vi\",\"type\":\"int\",\"static\":true}}");
+        fieldMissing("a map with no access", p, c, vi, "no other car's map has the code that uses it");
+
+        // the name set path: the name set's name only while the code here still uses it
+        c.methods.add(0, code("y", 0xa1L, "sample.c.u"));
+        Map<String, Object> ne = Json.object("{\"field\":\"u\",\"type\":\"int\",\"static\":true,\"access\":[\"" + set + "@0\"]}");
+        Map<String, Dex.Cls> classes = java.util.Collections.singletonMap(c.name, c);
+        Object got = p.fromNameSet(classes, rg, ne);
+        if (!(got instanceof Map) || !"u".equals(((Map<String, Object>) got).get("field"))) throw new AssertionError("name set: u not taken: " + got);
+        checks++;
+        c.methods.set(0, code("y", 0xa1L, "sample.c.p"));
+        if (p.fromNameSet(classes, rg, ne) != null) throw new AssertionError("name set: took u, which the code here no longer sets");
+        checks++;
+        // a field no code names (only quickened reads): the name set's name, as there's nothing else
+        ne.remove("access");
+        Object plain = p.fromNameSet(classes, rg, ne);
+        if (!(plain instanceof Map) || !"u".equals(((Map<String, Object>) plain).get("field")) || ((Map<String, Object>) plain).containsKey("access"))
+            throw new AssertionError("name set: a field with no access not taken by its name set name: " + plain);
+        checks++;
     }
 
     /**
