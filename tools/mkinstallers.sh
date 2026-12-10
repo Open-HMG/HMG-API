@@ -1,7 +1,8 @@
 #!/bin/sh
 # Make HMG-API's install downloads in out/dist/:
-#   hmgapi-<v>-usb.zip      a USB stick: DSP OTA (nothing installed yet), NEMESIS
-#                           (NEMESIS.data type=install) and the app (HMGAPI/updates)
+#   hmgapi-<v>-usb.zip      a USB stick: DSP OTA (install, update, uninstall) and the app
+#                           (HMGAPI/updates). No NEMESIS.data: NEMESIS offering the same
+#                           package from the stick could start a second install at once
 #   hmgapi-<v>-nemesis.zip  for NEMESIS 1.16 or newer: unzipped onto a stick, its
 #                           NEMESIS.data (type=list) opens NEMESIS's Package Store on
 #                           packages/hmgapi.zip (the package itself, NEMESIS.data
@@ -92,8 +93,6 @@ with tarfile.open(sys.argv[2], "w", format=tarfile.GNU_FORMAT) as t:
     t.addfile(i, io.BytesIO(data))
 PY
 cp -r out/payload "$U/HMGAPI/install/payload"
-cp "$W/hmgapi.zip" "$U/HMGAPI/install/hmgapi.zip"
-printf '[nemesis]\nversion=1.0\ntype=install\npath=HMGAPI/install/hmgapi.zip\n' > "$U/NEMESIS.data"
 RK=${HMGAPI_RELEASE_KEY:-$HOME/hmg-private/keys/leafia-release.key}
 if [ -f "$RK" ]; then
     cp "$(tools/mkrelease.sh "$RK" | tail -1)" "$U/HMGAPI/updates/"

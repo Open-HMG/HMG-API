@@ -52,6 +52,7 @@ capcheck() {
     exit 1
 }
 capcheck
+install_lock
 log "HMG-API uninstall $(date)"
 # the progress screen (lib.sh, progress_begin): 4 steps; at the last the app itself goes, and
 # its screen with it (the USB stick's toast and adb's output say how it ended)
