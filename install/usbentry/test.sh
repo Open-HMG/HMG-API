@@ -7,6 +7,9 @@
 # UNIT_SH: the shell to run the agent with (an ARM busybox ash is closest to the unit's mksh).
 cd "$(dirname "$0")/../.."
 SH=${UNIT_SH:-sh}
+# The agent writes the trigger with `echo -n` (the unit's mksh has no printf). macOS's /bin/sh is
+# bash with xpg_echo on, which prints "-n" instead: run the agent with bash there.
+[ -z "${UNIT_SH:-}" ] && [ "$(uname)" = Darwin ] && SH=bash
 AGENT=$PWD/install/usbentry/matagent
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
