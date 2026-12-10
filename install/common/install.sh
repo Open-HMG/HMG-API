@@ -100,6 +100,7 @@ backup() {
 }
 
 capcheck
+install_lock
 log "HMG-API $VERSION install $(date)"
 # the progress screen (lib.sh, progress_begin): 6 steps
 if [ -f "$D/installed.txt" ]; then progress_begin update 6; else progress_begin install 6; fi

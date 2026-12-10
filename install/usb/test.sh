@@ -22,13 +22,12 @@ hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in [$3]"; fail=1 ;; *) echo 
 # whose own NEMESIS.data names them
 ini() { unzip -p "$1" "$2" | grep "^$3=" | head -1 | cut -d= -f2-; }
 relok() { case "$1" in ''|/*|*..*|*[\;\|\&\`\$\'\"\(\)\<\>]*) echo no ;; *) echo yes ;; esac; }
+# the USB stick: the DSP OTA route only. NEMESIS reading a NEMESIS.data on it would offer the same
+# package while the DSP route runs: two installs at once
 n=${UZ##*/}
-check "$n: NEMESIS.data says install" install "$(ini "$UZ" NEMESIS.data type)"
-rel=$(ini "$UZ" NEMESIS.data path)
-check "$n: path= is one NEMESIS takes ($rel)" yes "$(relok "$rel")"
-check "$n: path= is in the zip" "$rel" "$(unzip -Z1 "$UZ" | grep -x "$rel" || true)"
-unzip -p "$UZ" "$rel" > $T/inner.zip
-check "$n: the package it installs is HMG-API's" hmgapi "$(ini $T/inner.zip NEMESIS.data id)"
+check "$n: no NEMESIS.data (NEMESIS doesn't offer a second install)" "" "$(unzip -Z1 "$UZ" | grep -x NEMESIS.data || true)"
+check "$n: no NEMESIS package on it" "" "$(unzip -Z1 "$UZ" | grep -x HMGAPI/install/hmgapi.zip || true)"
+check "$n: the DSP OTA entry and the payload" "HMGAPI/install/payload/install.sh ota_package.tar" "$(unzip -Z1 "$UZ" | grep -x -e ota_package.tar -e HMGAPI/install/payload/install.sh | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 # the NEMESIS download: a Package Store list (type=list, NEMESIS 1.16; StoreList.parseList):
 # [package.0], [package.1], ... with no gaps, each a path= to a package on the stick, HMG-API first
 n=${NB##*/}
@@ -153,6 +152,41 @@ hasnt "... and no success toast on top of it" "HMG-API installed, restarting" "$
 rm -f $T/bin/getprop $T/bin/service $T/bin/am $T/am.log; rmdir $R/data/data/hmgapi.app
 run $TS
 has "stick again: update over itself" "HMG-API's wrapper is in place" "$(cat $S/HMGAPI/install.log)"
+has "... and restarts" "(restart)" "$out"
+
+# another install or uninstall has the lock (an app or adb one, or another stick's): the stick
+# stops with no restart and leaves the staging folder alone (isaacwisdom on #478)
+if [ -d /proc/$$ ]; then
+    sh -c 'sleep 60; :' x-install.sh & HOLDER=$!
+    mkdir -p $R/dev/.hmgapi-install; echo $HOLDER > $R/dev/.hmgapi-install/pid
+    mkdir -p $R/data/local/tmp/hmgapi-usb; echo theirs > $R/data/local/tmp/hmgapi-usb/install.sh
+    LB4=$(tree)
+    run $TS
+    has "another install running: the stick says so" "another install or uninstall is running on this unit. Nothing was changed" "$out"
+    check "... exits 77, no restart, nothing changed" "77 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
+    check "... the running one's staging folder left alone" theirs "$(cat $R/data/local/tmp/hmgapi-usb/install.sh)"
+    : > $S/HMGAPI/UNINSTALL
+    run $TS
+    check "UNINSTALL while another runs: 77, no restart, still installed" "77 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $(installed)"
+    rm $S/HMGAPI/UNINSTALL
+    kill $HOLDER; wait $HOLDER 2>/dev/null || :
+    rm -rf $R/dev/.hmgapi-install $R/data/local/tmp/hmgapi-usb
+else
+    echo "skip  another install running (no /proc here)"
+fi
+# a lock with no pid (a run cut off right after taking it, or one slow to write it): the stick
+# counts it as held before staging (install_lock refuses it too), with no restart
+mkdir -p $R/dev/.hmgapi-install; LB4=$(tree)
+run $TS
+check "lock with no pid: refused (77), no restart, nothing changed" "77 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
+has "... the stick says so" "another install or uninstall is running on this unit" "$out"
+rmdir $R/dev/.hmgapi-install
+# the lock taken between the stick's look and install.sh's: install.sh's 77 stops it the same way
+cp $P/install.sh $T/install.real; printf 'echo "FAIL: another HMG-API install or uninstall is running"\nexit 77\n' > $P/install.sh; LB4=$(tree)
+run $TS
+check "install.sh refused by the lock (77): no restart, nothing changed" "77 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
+has "... the stick says so" "another install or uninstall is running on this unit" "$out"
+mv $T/install.real $P/install.sh
 
 : > $S/HMGAPI/UNINSTALL
 run $TS
@@ -164,6 +198,10 @@ rm $S/HMGAPI/UNINSTALL
 run $TS
 check "stick install again: HMG-API is in" yes "$(installed)"
 printf '#!/bin/sh\n[ "$*" = "vehicle gear.park" ] && echo "gear.park 0"\n' > $T/gear0; chmod 755 $T/gear0
+# an install out of P: install.sh's gear_gate exits 75, which the stick says as "not in P", not as
+# the lock's 77 (AwsomeFox on #478)
+export HMGAPI_HMGAPID=$T/gear0; run $TS; unset HMGAPI_HMGAPID
+check "install, the car not in P: 75, the P toast, not the lock's" "75 yes no" "$rc $(case "$out" in *"isn't in P"*) echo yes ;; *) echo no ;; esac) $(case "$out" in *"another install or uninstall"*) echo yes ;; *) echo no ;; esac)"
 : > $S/HMGAPI/UNINSTALL
 export HMGAPI_HMGAPID=$T/gear0; run $TS; unset HMGAPI_HMGAPID
 check "UNINSTALL, the car not in P: uninstalled all the same" "0|no" "$rc|$(installed)"

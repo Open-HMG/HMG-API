@@ -4,6 +4,8 @@
 usage: check-maps.py [--rebuild [--only CAR[,CAR]] [-j N]]
 
 - point ids are unique; a member point's "of" is a class point
+- "allow" (method and constructor points only) is observe or change; "safety" is a list
+  of known tags (SAFETY)
 - every map (maps/<make>/<model>/<region>/<firmware>/) has every catalogue point,
   with an entry of the right kind, or lists it in car.json "missing" (with why), and
   a valid car.json
@@ -16,6 +18,8 @@ usage: check-maps.py [--rebuild [--only CAR[,CAR]] [-j N]]
 - --rebuild: maps with a stock tree on this machine ($HMGAPI_CARS, docs/car-trees.md)
   are made again with map-car.py and must come out identical; trees whose files aren't
   exactly the map's (tools/cars.py list) are skipped
+- a field only a smali pattern finds carries the code that uses it ("access": sig@n, the n-th
+  field instruction of a method of its class, by that method's code signature), if any does.
 - a method only a smali pattern finds carries its code signature ("sig", tools/dexsig.py).
   One without it was mapped before code signatures (often borrowed by name from another
   map on the car): listed as unconfirmed, not a failure; a Car Report or the stock files
@@ -29,6 +33,8 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import cartrees
 import maplib
+# the catalogue's safety tags (core/hookpoints/README.md): what a point touches that the car relies on
+SAFETY = {'camera', 'call_audio', 'driving', 'power', 'telematics'}
 problems = []
 unconfirmed = {}
 points = {}
@@ -45,6 +51,16 @@ for p in points.values():
         o = points.get(p.get('of'))
         if o is None or o['kind'] != 'class':
             problems.append('%s: "of" %s isn\'t a class point' % (p['id'], p.get('of')))
+for p in points.values():
+    if 'allow' in p:
+        if p['kind'] not in ('method', 'ctor'):
+            problems.append('%s: "allow" is for method and constructor points (a %s can\'t be hooked)' % (p['id'], p['kind']))
+        elif p['allow'] not in ('observe', 'change'):
+            problems.append('%s: "allow" %r (observe or change; leave it out to allow all three)' % (p['id'], p['allow']))
+    if 'safety' in p:
+        s = p['safety']
+        if not isinstance(s, list) or not s or any(t not in SAFETY for t in s) or len(set(s)) != len(s):
+            problems.append('%s: "safety" %r (a list of %s, each once)' % (p['id'], s, ', '.join(sorted(SAFETY))))
 members = {}   # class point -> its member points
 for p in points.values():
     if p['kind'] != 'class' and p.get('of') in points:
@@ -94,6 +110,10 @@ for cj in maps:
                 unconfirmed.setdefault(rel, []).append(pid)
             elif not re.fullmatch(r'[0-9a-f]{16}', str(e['sig'])):
                 problems.append('%s: %s has a malformed sig %r' % (rel, pid, e['sig']))
+        elif p['kind'] == 'field' and ('pattern' in p['find'] or 'code' in p['find']):
+            acc = e.get('access')
+            if acc is not None and not (isinstance(acc, list) and all(re.fullmatch(r'[0-9a-f]{16}@[0-9]+', str(x)) for x in acc)):
+                problems.append('%s: %s has a malformed access %r' % (rel, pid, acc))
     for pid in list(entries) + list(missing):
         if pid not in points:
             problems.append('%s: %s isn\'t in the catalogue' % (rel, pid))

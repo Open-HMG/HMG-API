@@ -153,6 +153,34 @@ public final class HookPlanTest {
         p = HookPlan.late(loaded, "r1", r1, on, KNOWN, null);
         check("live: a second replace hook on a point isn't loaded, even first in load order", has(why(p, "r1"), "both replace framework.ContextImpl.startService"), why(p, "r1"));
 
+        // a point's "allow": a mod declaring more doesn't hook that point, its other hooks do
+        Map<String, String> allow = new LinkedHashMap<String, String>();
+        allow.put("launcher.MenuList.load", "observe");
+        Map<String, Map<String, Object>> two = new LinkedHashMap<String, Map<String, Object>>();
+        two.put("cap", Json.object("{\"id\": \"cap\", \"version\": \"1.0.0\", \"hooks\": {\"points\": "
+                + "{\"launcher.menu_list.load\": \"change\", \"framework.ContextImpl.startService\": \"replace\"}}}"));
+        two.put("obs", Json.object("{\"id\": \"obs\", \"version\": \"1.0.0\", \"hooks\": {\"points\": {\"launcher.MenuList.load\": \"observe\"}}}"));
+        p = HookPlan.of(two, KNOWN, null, null, allow);
+        check("allow: a mod declaring more than a point allows still loads", why(p, "cap") == null, p.refused);
+        check("... without that point (an old id counts as the new one)", !p.points.get("launcher.MenuList.load").containsKey("cap"), p.points);
+        check("... with its other hooks", "replace".equals(p.points.get("framework.ContextImpl.startService").get("cap")), p.points);
+        check("... and says why", p.capped.containsKey("cap") && has(p.capped.get("cap").get("launcher.MenuList.load"), "allows observe hooks only"), p.capped);
+        check("... in the plan", has(String.valueOf(p.report()), "hooks    cap: hook point launcher.MenuList.load allows observe hooks only"), p.report());
+        check("allow: an observe hook on it loads", "observe".equals(p.points.get("launcher.MenuList.load").get("obs")) && !p.capped.containsKey("obs"), p.points);
+        allow.put("framework.ContextImpl.startService", "change");
+        p = HookPlan.of(two, KNOWN, null, null, allow);
+        check("allow change: a replace hook is off, with why", has(p.capped.get("cap").get("framework.ContextImpl.startService"), "observe and change hooks, not replace"), p.capped);
+        check("allow: no limits without the list", HookPlan.of(two, KNOWN, null, null, null).capped.isEmpty(), "");
+        // a capped replace hook doesn't conflict with another mod's replace
+        loaded.clear();
+        loaded.put("r2", r2);
+        allow.clear();
+        allow.put("framework.ContextImpl.startService", "change");
+        p = HookPlan.late(loaded, "r1", r1, on, KNOWN, null, null, allow);
+        check("allow: a capped replace hook doesn't count as a second one", why(p, "r1") == null && p.capped.containsKey("r1"), p.refused);
+        check("allow: CarMap reads point-allow.txt", allowFile(), "");
+        check("allow: without point-allow.txt, CarMap reads the catalogue's limits; with neither, none (and why)", allowCatalogue(), "");
+
         // optional "requires": one build of egmp-aa-ev that does more with the Wireless mod
         for (String id : new String[] {"full", "lite"}) {
             new File(mods, id + "/mod.json").delete();
@@ -196,5 +224,32 @@ public final class HookPlanTest {
         check("modOn: on, but not loaded in this process", !HookPlan.on("zwire", here, state), "true");
         check("modOn: not installed", !HookPlan.on("nope", here, state), "true");
         System.exit(fail);
+    }
+
+    static boolean allowFile() throws Exception {
+        File f = new File(mods, "../point-allow.txt");
+        FileOutputStream o = new FileOutputStream(f);
+        o.write("framework.HscanService.carSpeed observe\nframework.X.y change\nbad line here\nframework.X.z replace\n".getBytes("UTF-8"));
+        o.close();
+        Map<String, String> m = CarMap.readAllow(f);
+        return m.size() == 2 && "observe".equals(m.get("framework.HscanService.carSpeed")) && "change".equals(m.get("framework.X.y"))
+                && CarMap.readAllow(new File(mods, "../none.txt")) == null;
+    }
+
+    /** no point-allow.txt: the same limits from the catalogue beside the maps; neither: null (the plan says so) */
+    static boolean allowCatalogue() throws Exception {
+        File cat = new File(mods, "../catalogue-allow-test");
+        cat.mkdirs();
+        FileOutputStream o = new FileOutputStream(new File(cat, "framework.json"));
+        o.write(("{\"points\": [{\"id\": \"framework.HscanService.carSpeed\", \"allow\": \"observe\"},"
+                + " {\"id\": \"framework.X.y\"}, {\"id\": \"framework.X.z\", \"allow\": \"change\"}]}").getBytes("UTF-8"));
+        o.close();
+        Map<String, String> m = CarMap.readAllowFromCatalogue(cat);
+        boolean ok = m != null && m.size() == 2 && "observe".equals(m.get("framework.HscanService.carSpeed")) && "change".equals(m.get("framework.X.z"));
+        ok &= CarMap.readAllowFromCatalogue(new File(mods, "../no-catalogue")) == null;
+        o = new FileOutputStream(new File(cat, "broken.json"));
+        o.write("{not json".getBytes("UTF-8"));
+        o.close();
+        return ok && CarMap.readAllowFromCatalogue(cat) == null;   // a broken file could be the one with the limits
     }
 }

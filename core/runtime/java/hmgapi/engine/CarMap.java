@@ -60,6 +60,12 @@ public final class CarMap {
     public final Map<String, String> missing = new LinkedHashMap<String, String>();
     /** points this unit mapped itself (state/local-map.json "points"), not in HMG-API's map */
     public final java.util.Set<String> local = new java.util.TreeSet<String>();
+    /**
+     * point id -> the highest mode a mod may hook it with ("observe" or "change"), from the
+     * catalogue's "allow" (maps/point-allow.txt, written by build.sh); a point not listed
+     * allows all three. HMG-API's own hooks and calls through Points aren't limited by it.
+     */
+    public final Map<String, String> allow = new LinkedHashMap<String, String>();
     /** the owner's "Try unchecked maps" */
     public boolean testing;
     /** this unit's product and firmware */
@@ -68,6 +74,55 @@ public final class CarMap {
     public String localWhy;
 
     static final String LOCAL = "/data/hmgapi/state/local-map.json";
+
+    /** beside points.txt: "<point id> <observe|change>" per line, the catalogue's "allow" */
+    public static final String ALLOW = "point-allow.txt";
+
+    /** why the points' limits (allow) couldn't be read, or null: then no point is limited (Engine's plan says so) */
+    public String allowWhy;
+
+    /** maps/point-allow.txt as point -> mode; null when it isn't there or can't be read */
+    public static Map<String, String> readAllow(File f) {
+        if (!f.isFile()) return null;
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        try {
+            for (String line : Engine.read(f).split("\n")) {
+                String[] w = line.trim().split("\\s+");
+                if (w.length == 2 && (HookPlan.OBSERVE.equals(w[1]) || HookPlan.CHANGE.equals(w[1]))) out.put(w[0], w[1]);
+            }
+        } catch (Exception x) {
+            return null;
+        }
+        return out;
+    }
+
+    /**
+     * The same limits from the catalogue the maps ship with (maps/catalogue/*.json, which the
+     * on-car mapper reads): every point's "allow". null when there's no catalogue to read.
+     */
+    @SuppressWarnings("unchecked")
+    public static Map<String, String> readAllowFromCatalogue(File dir) {
+        File[] fs = dir.listFiles();
+        if (fs == null) return null;
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        int read = 0;
+        for (File f : fs) {
+            if (!f.getName().endsWith(".json")) continue;
+            try {
+                Object pts = Json.object(Engine.read(f)).get("points");
+                if (!(pts instanceof List)) continue;
+                for (Object o : (List<Object>) pts) {
+                    if (!(o instanceof Map)) continue;
+                    Object a = ((Map<String, Object>) o).get("allow");
+                    if (HookPlan.OBSERVE.equals(a) || HookPlan.CHANGE.equals(a)) out.put(String.valueOf(((Map<String, Object>) o).get("id")), (String) a);
+                }
+                read++;
+            } catch (Exception x) {
+                return null;   // a broken catalogue file could be the one with the limits
+            }
+        }
+        return read == 0 ? null : out;
+    }
 
     /** the reasons a shipped map gives for a point that's only newer than the map (what a unit may map itself) */
     public static boolean olderMap(String why) {
@@ -114,6 +169,12 @@ public final class CarMap {
     public static CarMap load(String root, SystemCheck.Facts facts, Map<String, Object> hmgapi, boolean useLocal) {
         CarMap m = new CarMap();
         File maps = new File(root + "/data/hmgapi/maps");
+        // the points' limits: point-allow.txt, else the catalogue beside it; neither: no point is
+        // limited, and the plan says so (AwsomeFox on #531: a safety list must not quietly vanish)
+        Map<String, String> allow = readAllow(new File(maps, ALLOW));
+        if (allow == null) allow = readAllowFromCatalogue(new File(maps, "catalogue"));
+        if (allow != null) m.allow.putAll(allow);
+        else m.allowWhy = "can't read " + ALLOW + " or the catalogue in " + maps;
         String product = facts.get("product"), firmware = facts.get("firmware");
         m.product = product;
         m.firmware = firmware;

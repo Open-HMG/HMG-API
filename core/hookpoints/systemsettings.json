@@ -18,13 +18,16 @@
       "kind": "method",
       "of": "systemsettings.SplitScreenUtils",
       "find": {
-        "name": "isSupportViewId",
         "params": [
           "android.content.Context",
           "int"
         ],
         "ret": "boolean",
-        "static": true
+        "static": true,
+        "strings": [
+          "com.hkmc.hardware.phev",
+          "com.hkmc.hardware.hev"
+        ]
       },
       "about": "is a panel view id supported here (unsupported ones are dropped from the page lists)"
     }
