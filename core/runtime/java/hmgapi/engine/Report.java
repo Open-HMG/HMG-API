@@ -72,6 +72,10 @@ final class Report {
             p.run(new File(maps, "catalogue"));
             pj.put("found", (long) p.points.size());
             pj.put("by_reference", new ArrayList<Object>(p.byReference));
+            // each app's name set: one HMG-API has mapped means this car's names for it are known
+            // (maps/names); a new one is the only part a maintainer still maps
+            pj.put("namesets", new TreeMap<String, Object>(p.namesets));
+            pj.put("by_name_set", new ArrayList<Object>(p.byNameSet));
             pj.put("not_found", notNoFiles(p.missing));
             Map<String, Object> noFiles = new TreeMap<String, Object>();
             for (Map.Entry<String, String> m : p.missing.entrySet()) {
@@ -127,6 +131,8 @@ final class Report {
                     m.put("supports_this_car", sys == null);
                     if (sys != null) m.put("why_not", sys);
                     if (plan.refused.containsKey(d.getName())) m.put("hooks_not_loaded", plan.refused.get(d.getName()));
+                    if (plan.capped.containsKey(d.getName())) m.put("hooks_capped", new LinkedHashMap<String, Object>(plan.capped.get(d.getName())));
+                    if (plan.idle.containsKey(d.getName())) m.put("hooks_idle", new LinkedHashMap<String, Object>(plan.idle.get(d.getName())));
                 } catch (Exception x) {
                     m.put("id", d.getName());
                     m.put("error", scrub(String.valueOf(x)));
@@ -135,6 +141,7 @@ final class Report {
             }
         }
         r.put("mods", mods);
+        r.put("protection", protection(e));
         r.put("errors", errors(e));
         Map<String, Object> net;
         try {
@@ -149,6 +156,7 @@ final class Report {
         // out: public/reports (the Car Report app reads it), and USB sticks
         String name = "car-report-" + safe(e.facts.get("model")) + "-" + safe(e.facts.get("region")) + "-"
                 + safe(e.facts.get("firmware")) + "-" + stamp;
+        r.put("options", options(e, name));
         String json = Json.write(r), md = markdown(r, name);
         File dir = new File(e.data, "public/reports");
         dir.mkdirs();
@@ -179,16 +187,142 @@ final class Report {
         if (dis != null) e.out.add("check the map: " + dis);
         e.out.add("saved: " + dir.getPath() + "/" + name + ".json");
         if (net.get("summary") != null) e.out.add("network: " + net.get("summary"));
+        Map<String, Object> pr = (Map<String, Object>) r.get("protection");
+        e.out.add("safety: " + ((List<?>) pr.get("processes_seen")).size() + " protected process(es) started with no mod, "
+                + ((List<?>) pr.get("refused")).size() + " mod hook(s) refused, " + ((List<?>) pr.get("undeclared_hooks")).size()
+                + " direct hook(s) outside declared points");
         for (String s : sticks) e.out.add("usb: " + s + "/" + name + ".json");
         if (usb && sticks.isEmpty()) e.out.add("usb: no USB stick found (the report is in HMG-API's folder; adb pull works too)");
         e.out.add("issue-url: " + issueUrl(r, name));
         return 0;
     }
 
+    static String join(List<Object> l) {
+        StringBuilder b = new StringBuilder();
+        for (Object o : l) b.append(b.length() == 0 ? "" : ", ").append('`').append(o).append('`');
+        return b.toString();
+    }
+
     static Map<String, Object> notNoFiles(Map<String, String> missing) {
         Map<String, Object> m = new TreeMap<String, Object>();
         for (Map.Entry<String, String> x : missing.entrySet()) if (!x.getValue().startsWith("no stock ")) m.put(x.getKey(), x.getValue());
         return m;
+    }
+
+    /** how long a report waits for its own read of the options before it's written without them */
+    static final long OPTIONS_WAIT_MS = 20000;
+    static final String WAITING = "waiting for the head unit's answer (this report is updated when it comes)";
+
+    /**
+     * The car's trim and options (Vehicle.READINGS "option.*") through the vehicle service, so
+     * Car Reports show how cars on one build differ. Raw values; "-" where the car doesn't say.
+     * When the service isn't running, a read of its own (a second app_process and a binder call
+     * that can take long, or not come back): it runs on its own, writes its answer to a file and
+     * then runs `engine report-options`, which puts it into the report. The report waits
+     * OPTIONS_WAIT_MS for it, then is written with "status": WAITING, so a Car Report (the
+     * install's own included) never hangs on it.
+     */
+    static Map<String, Object> options(Engine e, String name) {
+        Map<String, Object> out = new java.util.TreeMap<String, Object>();
+        String read = Engine.env("HMGAPI_OPTIONS_READ", "");   // tests: the one-off read's command
+        if (e.host && Engine.env("HMGAPI_HMGAPID", "").isEmpty()) return out;   // desktop tests: no car
+        List<String> cmd = new ArrayList<String>();
+        cmd.add(Engine.env("HMGAPI_HMGAPID", "/system/bin/hmgapid"));
+        cmd.add("vehicle");
+        for (String n : Vehicle.READINGS.keySet()) if (n.startsWith("option.")) cmd.add(n);
+        try {
+            Engine.Run run = Engine.exec(cmd.toArray(new String[0]));
+            parse(run.text, out);
+            if (out.isEmpty() && (!e.host || !read.isEmpty())) {
+                // the vehicle service runs only while a mod reads the car: one read of its own instead
+                StringBuilder one = new StringBuilder(read.isEmpty()
+                        ? "CLASSPATH=/system/framework/hmgapi-hook.jar /system/bin/app_process /system/bin hmgapi.vehicle.Hub read" : read);
+                for (String n : cmd.subList(2, cmd.size())) one.append(' ').append(n);
+                File dir = new File(e.stateDir, "report-options");
+                dir.mkdirs();
+                File ans = new File(dir, name + ".txt");
+                ans.delete();
+                // its own stdio on /dev/null first (Android 4.4's ProcessBuilder can't redirect): it outlives this process
+                String sh = "exec </dev/null >/dev/null 2>&1; " + one + " > '" + ans + ".part' 2>&1; mv '" + ans + ".part' '" + ans + "'; '"
+                        + cmd.get(0) + "' engine report-options '" + name + "'";
+                Process pr = new ProcessBuilder(e.host ? "sh" : "/system/bin/sh", "-c", sh).start();
+                long until = System.currentTimeMillis() + Long.parseLong(Engine.env("HMGAPI_OPTIONS_WAIT_MS", String.valueOf(OPTIONS_WAIT_MS)));
+                while (!ans.isFile() && System.currentTimeMillis() < until) Thread.sleep(200);
+                if (ans.isFile()) {
+                    String text = Engine.read(ans);
+                    ans.delete();   // taken here: report-options finds nothing to do
+                    parse(text, out);
+                    if (out.isEmpty()) out.put("error", scrub((run.text + " " + text).trim()));
+                } else {
+                    out.put("status", WAITING);
+                }
+                pr.getOutputStream().close();
+                pr.getInputStream().close();
+                pr.getErrorStream().close();
+            } else if (out.isEmpty() && !run.text.trim().isEmpty()) {
+                out.put("error", scrub(run.text.trim()));
+            }
+        } catch (Exception x) {
+            out.put("error", scrub(String.valueOf(x)));
+        }
+        return out;
+    }
+
+    /**
+     * engine report-options <report name>: the options read's answer (state/report-options) into
+     * that Car Report, here and on the USB sticks that have it, if it still says WAITING. Nothing
+     * to do when the report took the answer itself. The report may not be written yet (it waits
+     * OPTIONS_WAIT_MS): tried again for a while.
+     */
+    @SuppressWarnings("unchecked")
+    static int fillOptions(Engine e, String name) throws Exception {
+        if (!name.matches("car-report-[A-Za-z0-9.-]+")) {
+            e.out.add("report-options: not a report name: " + name);
+            return 2;
+        }
+        File ans = new File(new File(e.stateDir, "report-options"), name + ".txt");
+        File json = new File(new File(e.data, "public/reports"), name + ".json");
+        for (int i = 0; i < 60 && ans.isFile() && !json.isFile(); i++) Thread.sleep(1000);
+        if (!ans.isFile()) {
+            e.out.add("report-options: " + name + ": nothing to do");
+            return 0;
+        }
+        String text = Engine.read(ans);
+        ans.delete();
+        if (!json.isFile()) {
+            e.out.add("report-options: " + name + ": no such report");
+            return 1;
+        }
+        Map<String, Object> r = Json.object(Engine.read(json));
+        Object o = r.get("options");
+        if (!(o instanceof Map) || !WAITING.equals(((Map<String, Object>) o).get("status"))) {
+            e.out.add("report-options: " + name + ": has its options already");
+            return 0;
+        }
+        Map<String, Object> out = new java.util.TreeMap<String, Object>();
+        parse(text, out);
+        if (out.isEmpty()) out.put("error", scrub(text.trim()));
+        r.put("options", out);
+        String js = Json.write(r), md = markdown(r, name);
+        List<File> dirs = new ArrayList<File>();
+        dirs.add(json.getParentFile());
+        for (String u : USB) dirs.add(new File(e.root + u, "HMG-API reports"));
+        for (File d : dirs) {
+            if (!new File(d, name + ".json").isFile()) continue;
+            Engine.write(new File(d, name + ".json"), js);
+            Engine.write(new File(d, name + ".md"), md);
+            new File(d, name + ".json").setReadable(true, false);
+            new File(d, name + ".md").setReadable(true, false);
+        }
+        e.out.add("report-options: " + name + ": " + (out.containsKey("error") ? "no answer: " + out.get("error") : out.size() + " option(s)"));
+        return 0;
+    }
+
+    static void parse(String text, Map<String, Object> out) {
+        for (String l : text.split("\n")) {
+            String[] w = l.trim().split(" ", 2);
+            if (w.length == 2 && Vehicle.READINGS.containsKey(w[0])) out.put(w[0], w[1]);
+        }
     }
 
     static String safe(String s) {
@@ -210,6 +344,41 @@ final class Report {
             // not installed by the installer (dev setup)
         }
         return null;
+    }
+
+    /**
+     * The safety functions no mod touches (Protected) and what the runtime did about them,
+     * from the log keeper's lines: the protected processes that started (no mod loaded
+     * there), mods' hooks refused, and mods' direct hooks outside their declared points.
+     * Each distinct line once (the time and process id left out), scrubbed.
+     */
+    static Map<String, Object> protection(Engine e) {
+        java.util.Set<String> seen = new java.util.TreeSet<String>(), refused = new java.util.LinkedHashSet<String>(),
+                undeclared = new java.util.LinkedHashSet<String>();
+        for (String name : new String[] { "log.log.1", "log.log" }) {
+            try {
+                File k = new File(e.data, "logs/hmgapi/" + name);
+                if (!k.isFile()) continue;
+                for (String l : Engine.read(k).split("\n")) {
+                    if (!l.contains("/HMG-API")) continue;
+                    int at = l.indexOf("): ");
+                    String msg = scrub(at < 0 ? l : l.substring(at + 3)).trim();
+                    if (msg.startsWith(Protected.UNDECLARED)) undeclared.add(msg.substring(Protected.UNDECLARED.length()));
+                    else if (msg.startsWith(Protected.MARK + "refused ")) refused.add(msg.substring(Protected.MARK.length()));
+                    else if (msg.startsWith(Protected.MARK) && msg.contains(" runs ")) {
+                        seen.add(msg.substring(Protected.MARK.length(), msg.indexOf(" runs ")));
+                    }
+                }
+            } catch (Exception ignored) {
+                // unreadable: left out
+            }
+        }
+        Map<String, Object> p = new LinkedHashMap<String, Object>();
+        p.put("rules", new ArrayList<Object>(Protected.describe()));
+        p.put("processes_seen", new ArrayList<Object>(seen));
+        p.put("refused", new ArrayList<Object>(refused));
+        p.put("undeclared_hooks", new ArrayList<Object>(undeclared));
+        return p;
     }
 
     /** HMG-API's recent warnings and errors: hmgapid's log and the log keeper's (scrubbed, last 60) */
@@ -302,13 +471,37 @@ final class Report {
             for (Map.Entry<String, Object> x : nf.entrySet()) s.append("- `").append(x.getKey()).append("`: ").append(x.getValue()).append("\n");
             s.append("\n");
         }
+        Object opts = r.get("options");
+        if (opts instanceof Map && WAITING.equals(((Map<String, Object>) opts).get("status"))) {
+            s.append("## What this car was built with\n\n");
+            s.append("The head unit hasn't answered yet: ").append(WAITING).append(".\n\n");
+        } else if (opts instanceof Map && !((Map<String, Object>) opts).isEmpty()) {
+            s.append("## What this car was built with\n\n");
+            s.append("Its trim and options as the head unit knows them (raw: Car Reports from other trims tell what they mean).\n\n");
+            for (Map.Entry<String, Object> o : ((Map<String, Object>) opts).entrySet()) s.append("- `").append(o.getKey()).append("`: ").append(o.getValue()).append("\n");
+            s.append("\n");
+        }
         s.append("## Mods\n\n");
         for (Object o : (List<Object>) r.get("mods")) {
             Map<String, Object> m = (Map<String, Object>) o;
             s.append("- ").append(m.get("id")).append(' ').append(m.get("version")).append(Boolean.TRUE.equals(m.get("on")) ? " (on)" : " (off)");
             if (m.get("why_not") != null) s.append(": not for this car (").append(m.get("why_not")).append(")");
             if (m.get("hooks_not_loaded") != null) s.append(": hooks not loaded (").append(m.get("hooks_not_loaded")).append(")");
+            if (m.get("hooks_capped") != null) s.append(": some hooks off (").append(((Map<String, Object>) m.get("hooks_capped")).keySet()).append(" allow less than it declared)");
+            if (m.get("hooks_idle") != null) s.append(": some hooks never run on this car (").append(((Map<String, Object>) m.get("hooks_idle")).keySet()).append(": their app isn't installed here)");
             s.append("\n");
+        }
+        Map<String, Object> pr = (Map<String, Object>) r.get("protection");
+        if (pr != null) {
+            List<Object> seen = (List<Object>) pr.get("processes_seen"), ref = (List<Object>) pr.get("refused"),
+                    und = (List<Object>) pr.get("undeclared_hooks");
+            s.append("\n## Safety functions (no mod, built in)\n\n");
+            s.append("- Protected processes that started here, with no mod loaded: ")
+                    .append(seen.isEmpty() ? "none seen in the kept log" : join(seen)).append("\n");
+            s.append("- Mods' hooks refused: ").append(ref.size()).append("\n");
+            for (Object x : ref) s.append("  - ").append(x).append("\n");
+            s.append("- Direct hooks outside a mod's declared points: ").append(und.size()).append("\n");
+            for (Object x : und) s.append("  - ").append(x).append("\n");
         }
         Map<String, Object> net = (Map<String, Object>) r.get("network");
         if (net != null && net.get("summary") != null) {

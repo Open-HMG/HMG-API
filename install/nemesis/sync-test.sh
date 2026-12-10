@@ -136,7 +136,7 @@ eng nemesis-sync; ecalls > /dev/null
 set +e; o=$(env -u HMGAPI_NEMESIS_SYNC PATH="$T/bin:$PATH" $R/system/xbin/nemesis uninstall hmgapi.demo 2>&1); r=$?; set -e
 check "an owner's uninstall of the listing: done" "0 hmgapi " "$r $(listed)"
 check "... the mod removed from HMG-API" "" "$(mods)"
-check "... through engine remove --from-nemesis and apply" "remove demo --from-nemesis|apply" "$(ecalls | sed 's/^engine //' | tr '\n' '|' | sed 's/|$//')"
+check "... through engine remove --from-nemesis and apply" "remove demo --from-nemesis|apply --gear-unknown-ok" "$(ecalls | sed 's/^engine //' | tr '\n' '|' | sed 's/|$//')"
 
 # ---- the owner's uninstall with a stage left by an interrupted install: still uninstalls
 # (the hook tells an uninstall from an update by /proc/$PPID/cmdline, as on the unit)

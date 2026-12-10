@@ -10,8 +10,10 @@
 #   hmgapi-mod test [<mod>]                  build, deps, then the mod's test.sh, or without one
 #                                            the plan test (test/lib.sh plan_test)
 #   hmgapi-mod package [<mod>] --key <file>  bin/mkmodpkg.sh: the signed package (from 2.0 no NEMESIS one)
-#   hmgapi-mod install --adb [<zip>|<mod>] [--no-reboot]    over adb: push, engine install,
-#                                            engine apply, wait for adb, restart the head unit
+#   hmgapi-mod install --adb [<zip>|<mod>] [--no-reboot] [--gear-unknown-ok]   over adb: push,
+#                                            engine install, apply, wait for adb, restart the unit
+#                                            (apply and restart only in P; --gear-unknown-ok: go on
+#                                            when the gear can't be read, the car in P by your word)
 #   hmgapi-mod logs <id> [<service>]         the mod's lines in HMG-API's log, or a service's log
 #   hmgapi-mod settings get <id>             its settings (/data/hmgapi/settings/<id>.json)
 #   hmgapi-mod settings set <id> <file>      a JSON file as its settings
@@ -231,10 +233,11 @@ package)
     sh "$B/mkmodpkg.sh" "$M" "$key"
     ;;
 install)
-    adb=; arg=; reboot=1
+    adb=; arg=; reboot=1; gok=
     while [ $# -gt 0 ]; do
         case $1 in
             --adb) adb=1; shift ;;
+            --gear-unknown-ok) gok=" --gear-unknown-ok"; shift ;;
             --dry-run) DRY=1; shift ;;
             --no-reboot) reboot=; shift ;;
             -*) die "install: unknown option $1" ;;
@@ -255,22 +258,31 @@ install)
     adb_sh "rm -f $REMOTE_DIR/$base" || true
     [ $r = 0 ] || die "engine install failed (exit $r)"
     # apply restarts adbd when a mod changes it: the link may drop before the exit code comes back
-    r=0; adb_sh "hmgapid engine apply" || r=$?
+    r=0; adb_sh "hmgapid engine apply$gok" || r=$?
     adb_wait
     if [ $r = 255 ]; then
         echo "adb dropped during the apply (it restarts adbd): asking the engine how it went"
         r=0; adb_sh "hmgapid engine status" || r=$?
         if [ -z "$DRY" ] && grep -q "an apply didn't finish" "$TMPF"; then die "the apply didn't finish (engine status above)"; fi
         [ $r = 0 ] || [ $r = 255 ] || die "engine status: exit $r (above)"
+    elif [ $r = 75 ]; then
+        die "not applied: the car isn't in P (an apply only starts in P). $base is installed: shift to P and run this again"
+    elif [ $r = 76 ]; then
+        die "not applied: HMG-API can't read the gear, so it can't check that the car is in P. $base is installed: with the car in P, run this again with --gear-unknown-ok"
     elif [ $r != 0 ]; then
         die "engine apply failed (exit $r): nothing changed, see above"
     fi
     if [ -n "$DRY" ]; then
-        [ -z "$reboot" ] || adb_sh "hmgapid reboot"
+        [ -z "$reboot" ] || adb_sh "hmgapid reboot$gok"
         echo "(dry run: nothing was sent)"
     elif [ -n "$reboot" ]; then
-        adb_sh "hmgapid reboot" || true
-        echo "the head unit restarts; installed $base"
+        r=0; adb_sh "hmgapid reboot$gok" || r=$?
+        case $r in
+            0|255) echo "the head unit restarts; installed $base" ;;   # 255: adb went with the restart
+            75) echo "installed and applied $base, not restarted: the car isn't in P. Shift to P, then restart (hmgapid reboot)" ;;
+            76) echo "installed and applied $base, not restarted: HMG-API can't read the gear. With the car in P: hmgapid reboot --gear-unknown-ok" ;;
+            *) echo "installed and applied $base; the restart failed (exit $r): restart the head unit for hooks and file changes" ;;
+        esac
     else
         echo "installed $base (applied; restart the head unit for hooks and file changes)"
     fi

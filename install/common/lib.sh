@@ -16,33 +16,81 @@ sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 # longer one of these scripts) is taken over. Given back when the script exits, however.
 INSTALL_LOCK=$ROOT/dev/.hmgapi-install
 LOCK_BUSY="FAIL: another HMG-API install or uninstall just started. Nothing was changed: wait for it to finish."
+# the lock's holder, written whole (beside, then renamed): a reader never sees half a pid
+lock_pid() {
+    echo $$ > "$INSTALL_LOCK/pid.$$" && mv "$INSTALL_LOCK/pid.$$" "$INSTALL_LOCK/pid"
+}
+# a pid that's one of these scripts (install.sh or uninstall.sh; the USB stick runs install.sh
+# as its own process)
+lock_live() {
+    [ -n "$1" ] && [ "$1" != $$ ] && grep -q install.sh "/proc/$1/cmdline" 2>/dev/null
+}
+# install.sh's and uninstall.sh's exit code when another run has the lock (or may have it: a stuck
+# one): the USB stick then stops without its restart, which would cut that run off (isaacwisdom on
+# #478), and the app says so. Not 75 or 76: those are gear_gate's (not in P, no reading), which the
+# stick and the app read too (AwsomeFox on #478)
+LOCK_HELD=77
+LOCK_STUCK="FAIL: another HMG-API install or uninstall has the lock, or one that was cut off left it. Nothing was changed: wait for it to finish, or restart the head unit."
+# a run that stops while taking a stale lock over: removes its own marker and, only then, take/
+# (never another run's take/: AwsomeFox on #478)
+lock_untake() {
+    rmdir "$INSTALL_LOCK/take/$$" 2>/dev/null && rmdir "$INSTALL_LOCK/take" 2>/dev/null
+}
 install_lock() {
-    local p q
+    local p q m try=0
     [ -z "$ROOT" ] || mkdir -p "$ROOT/dev"
-    if ! mkdir "$INSTALL_LOCK" 2>/dev/null; then
-        # no lock there after a failed mkdir: /dev can't be written, not another install
-        [ -d "$INSTALL_LOCK" ] || { log "FAIL: couldn't take the install lock ($INSTALL_LOCK). Nothing was changed."; exit 1; }
+    while :; do
+        try=$((try + 1))
+        if mkdir "$INSTALL_LOCK" 2>/dev/null; then
+            # its pid written, or this run doesn't go on (the folder went away under it)
+            lock_pid || { log "FAIL: couldn't take the install lock ($INSTALL_LOCK). Nothing was changed."; exit 1; }
+            break
+        fi
+        # gone again by now: its holder just finished, so one more try gets it. Still none
+        # after that: /dev can't be written, not another install
+        if [ ! -d "$INSTALL_LOCK" ]; then
+            [ $try -lt 2 ] && continue
+            log "FAIL: couldn't take the install lock ($INSTALL_LOCK). Nothing was changed."; exit 1
+        fi
         p=$(cat "$INSTALL_LOCK/pid" 2>/dev/null)
         # no pid yet: its holder may be between its mkdir and writing the pid; read it again
         [ -n "$p" ] || { sleep 1; p=$(cat "$INSTALL_LOCK/pid" 2>/dev/null); }
-        # install.sh or uninstall.sh (the USB stick runs install.sh as its own process)
-        if [ -n "$p" ] && [ "$p" != $$ ] && grep -q install.sh "/proc/$p/cmdline" 2>/dev/null; then
+        if [ -z "$p" ]; then
+            # released in the meantime: try again
+            [ -d "$INSTALL_LOCK" ] || { [ $try -lt 2 ] && continue; }
+            # still none: a holder that's slow to write it, or one cut off right after its
+            # mkdir. They can't be told apart, so it's never taken over (a restart clears /dev)
+            log "$LOCK_STUCK"; exit $LOCK_HELD
+        fi
+        if lock_live "$p"; then
             log "FAIL: another HMG-API install or uninstall is running (pid $p). Nothing was changed: wait for it to finish."
-            exit 1
+            exit $LOCK_HELD
         fi
-        # Take the stale lock over by renaming it: of two runs that both found it stale, only
-        # one rename succeeds. A rename that caught a lock someone took since (its pid isn't
-        # the one found stale) puts it back and stops.
-        mv "$INSTALL_LOCK" "$INSTALL_LOCK.stale.$$" 2>/dev/null || { log "$LOCK_BUSY"; exit 1; }
-        q=$(cat "$INSTALL_LOCK.stale.$$/pid" 2>/dev/null)
-        if [ "$q" != "$p" ]; then
-            mv "$INSTALL_LOCK.stale.$$" "$INSTALL_LOCK" 2>/dev/null || true
-            log "$LOCK_BUSY"; exit 1
+        # A stale lock is taken over where it is: the folder stays, so there's never a moment
+        # with no lock for a third run to take. Only one run may take it over: the one whose
+        # mkdir of its take/ folder succeeds; inside, its own marker (its pid) says whose take/
+        # it is. A holder that's alive never has a take/ (it got the lock by its own mkdir).
+        # Under take/, the pid is read again: if it isn't the stale one found above, someone
+        # took the lock in the meantime, and this run stops.
+        if ! mkdir "$INSTALL_LOCK/take" 2>/dev/null; then
+            [ -d "$INSTALL_LOCK" ] || { [ $try -lt 2 ] && continue; }   # released meanwhile: try again
+            # another run's takeover: going on (wait), or cut off midway (stays until a restart)
+            for m in "$INSTALL_LOCK"/take/*; do
+                lock_live "${m##*/}" && { log "$LOCK_BUSY"; exit $LOCK_HELD; }
+            done
+            log "$LOCK_STUCK"; exit $LOCK_HELD
         fi
-        rm -rf "$INSTALL_LOCK.stale.$$"
-        mkdir "$INSTALL_LOCK" 2>/dev/null || { log "$LOCK_BUSY"; exit 1; }
-    fi
-    echo $$ > "$INSTALL_LOCK/pid"
+        # no marker: its take/ went with the lock (a holder's trap). The take/ there now may be
+        # another run's, before its marker: left alone (AwsomeFox on #478)
+        mkdir "$INSTALL_LOCK/take/$$" 2>/dev/null || { log "$LOCK_BUSY"; exit $LOCK_HELD; }
+        q=$(cat "$INSTALL_LOCK/pid" 2>/dev/null)
+        if [ "$q" != "$p" ] || lock_live "$q"; then
+            lock_untake; log "$LOCK_BUSY"; exit $LOCK_HELD
+        fi
+        lock_pid || { lock_untake; log "$LOCK_BUSY"; exit $LOCK_HELD; }
+        lock_untake
+        break
+    done
     trap 'rm -rf "$INSTALL_LOCK"' EXIT
 }
 # The gear from the car's own system service, with no map, hook or patched file (and no
@@ -157,10 +205,99 @@ ASK_BUILD="HMG-API only takes app_process builds it has checked, and this one is
 REMOUNTED=
 fail() {
     log "FAIL: $1"
+    progress_end failed "$1"
     [ -n "$REMOUNTED" ] && remount ro >/dev/null 2>&1
     exit 1
 }
 
+# gear_gate <what> [warn]: an install only starts in P (the engine's ParkGate, hmgapid reboot):
+# shifting into reverse while one runs can cut it off half done (2026-11-27: a NEMESIS install,
+# no HMG-API, cut off that way left a unit that didn't start). Read through a running hmgapid
+# (`vehicle gear.park`, HMG-API's vehicle service); with no answer there (no hmgapid yet, as on
+# a first install, or its vehicle service isn't up), the car's own system service, read
+# straight (stock_gear_park, #489). Not
+# in P: exit 75, nothing changed, no override. warn (the uninstall, the way back to stock): not
+# in P is a warning, and on, so a car whose map reads P wrong is never kept from stock. No
+# reading from either: a warning to keep the car in P, and on: these routes (USB stick,
+# NEMESIS, adb) have no one to ask, and the owner who started it is the override. HMGAPI_HMGAPID: a stand-in, for off-car
+# tests (with ROOT and none, no check).
+gear_gate() {
+    local what=$1 mode=${2:-} h=${HMGAPI_HMGAPID:-} g=
+    if [ -z "$h" ]; then
+        [ -n "$ROOT" ] && return 0
+        h=/system/bin/hmgapid
+    fi
+    [ -x "$h" ] && set -- $("$h" vehicle gear.park 2>/dev/null) && [ "$1" = gear.park ] && g=$2
+    case "$g" in 0|1) ;; *) if type stock_gear_park >/dev/null 2>&1; then g=$(stock_gear_park); fi ;; esac
+    case "$g" in
+        1) log "in P: keep the car in P until $what is done" ;;
+        0) if [ "$mode" = warn ]; then
+               log "warning: the car doesn't read as in P; going on, since $what goes back to stock (a wrong reading mustn't keep a car from stock). Shift to P and keep it there until $what is done."
+               return 0
+           fi
+           log "FAIL: the car isn't in P, and $what only starts in P (shifting into reverse while it runs can cut it off half done). Shift to P, stay there, and start again. Nothing was changed."
+           progress_end failed "The car isn't in P: shift to P and start again. Nothing was changed."
+           exit 75 ;;
+        *) log "warning: the gear can't be read, so HMG-API can't check that the car is in P: keep it in P until $what is done" ;;
+    esac
+}
+
+# ---- Progress: what the HMG-API app's progress screen (ProgressActivity) shows, for
+# install.sh and uninstall.sh on every route. One file, /data/hmgapi/public/progress, replaced
+# whole at each step (written beside it, then renamed), readable by the app:
+#   op install|update|uninstall, version, step N of steps, text (the step), state
+#   running|done|failed, result (one line), restart no|owner|auto (the USB stick restarts by
+#   itself), source (HMGAPI_SOURCE: usb, app, adb), pid (this script: the screen tells a run
+#   that stopped halfway), shown 1 once the screen was started.
+# The screen is started only with Android up, the app installed and the car in P by an explicit
+# reading (the stock gear reading, else HMG-API's): never over the reverse camera. Without it,
+# the routes' own messages (the USB stick's toasts, adb's output) are all there is.
+PROGRESS=
+progress_begin() {   # <op> <steps>
+    PROGRESS=$D/public/progress P_OP=$1 P_M=$2 P_N=0 P_TEXT= P_STATE=running P_RESULT= P_RESTART=no P_SHOWN=
+    mkdir -p "$D/public" 2>/dev/null && chmod 711 "$D" && chmod 755 "$D/public" || { PROGRESS=; return 0; }
+    progress_write
+    progress_show
+}
+progress() {   # <step> <text>
+    [ -n "$PROGRESS" ] || return 0
+    P_N=$1 P_TEXT=$2
+    log "[$1/$P_M] $2"
+    progress_write
+}
+progress_end() {   # done|failed <result> [no|owner|auto]
+    [ -n "$PROGRESS" ] || return 0
+    P_STATE=$1 P_RESULT=$2 P_RESTART=${3:-no}
+    [ "$1" = done ] && P_N=$P_M
+    progress_write
+}
+progress_write() {
+    { echo "op=$P_OP"; echo "version=$VERSION"; echo "step=$P_N"; echo "steps=$P_M"; echo "text=$P_TEXT"
+      echo "state=$P_STATE"; echo "result=$P_RESULT"; echo "restart=$P_RESTART"; echo "source=${HMGAPI_SOURCE:-}"
+      echo "pid=$$"; echo "shown=$P_SHOWN"; } > "$PROGRESS.new" 2>/dev/null \
+        && chmod 644 "$PROGRESS.new" && mv "$PROGRESS.new" "$PROGRESS" 2>/dev/null
+}
+# start the screen once it can be shown: again after the app was installed (an update replaces
+# the app under it, which closes it). ROOT (off-car tests): only with HMGAPI_TEST_SHOW=1, through
+# the test's own getprop, service and am.
+progress_show() {
+    [ -n "$PROGRESS" ] || return 0
+    [ -z "$ROOT" ] || [ "$HMGAPI_TEST_SHOW" = 1 ] || return 0
+    [ "$(getprop sys.boot_completed 2>/dev/null)" = 1 ] || return 0
+    [ -d "$ROOT/data/data/hmgapi.app" ] || return 0
+    in_park || { log "progress screen: not shown (the car isn't in P by a reading)"; return 0; }
+    am start -n hmgapi.app/.ProgressActivity >/dev/null 2>&1 || return 0
+    P_SHOWN=1; progress_write
+}
+# in P by an explicit reading: the car's own system service, else HMG-API's vehicle service
+in_park() {
+    local g
+    g=$(stock_gear_park)
+    if [ -z "$g" ] && [ -x "$ROOT/system/bin/hmgapid" ]; then
+        case "$("$ROOT/system/bin/hmgapid" vehicle gear.park 2>/dev/null)" in *"gear.park 1"*) g=1 ;; esac
+    fi
+    [ "$g" = 1 ]
+}
 # Installer versions: the release forms emitted by HMG-API (x.y.z and
 # x.y.z-alpha.N/-beta.N/-rc.N). Unknown forms keep the on-unit uninstaller.
 # Build metadata does not change precedence. Bounded decimal fields also avoid
@@ -314,6 +451,7 @@ hook_add() {
         chmod 755 "$_t"
         [ -x "$_f" ] || chmod 644 "$_t"
     fi
+    sync   # whole on disk before it replaces the boot script
     mv "$_t" "$_f"
 }
 
@@ -355,6 +493,7 @@ hook_restore() {
     chmod 755 "$_f.hmgapi-new"
     [ -x "$_f" ] || chmod 644 "$_f.hmgapi-new"
     [ "$(sum "$_f.hmgapi-new")" = "$(sum "$_b")" ] || { rm -f "$_f.hmgapi-new"; return 1; }
+    sync
     mv "$_f.hmgapi-new" "$_f"
 }
 
@@ -370,5 +509,6 @@ hook_remove() {
     hook_strip "$_f" > "$_f.hmgapi-new" || return 1
     chmod 755 "$_f.hmgapi-new"
     [ -x "$_f" ] || chmod 644 "$_f.hmgapi-new"
+    sync
     mv "$_f.hmgapi-new" "$_f"
 }

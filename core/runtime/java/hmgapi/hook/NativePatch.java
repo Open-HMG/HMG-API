@@ -83,12 +83,15 @@ final class NativePatch {
                 if (p.getThrowable() == null) tryAll();
             }
         };
-        if (!Points.needAll("native patches", "framework.runtime.load_library", "framework.runtime.load")) return;
-        Points.hook(null, "framework.runtime.load_library", after);
-        Points.hook(null, "framework.runtime.load", after);
+        if (!Points.needAll("native patches", "framework.Runtime.loadLibrary", "framework.Runtime.load")) return;
+        Points.hook(null, "framework.Runtime.loadLibrary", after);
+        Points.hook(null, "framework.Runtime.load", after);
     }
 
     static synchronized void tryAll() {
+        // a protected process (hmgapi.engine.Protected): no mod's patch, not even one asked for in the
+        // zygote and inherited here (HMG-API's own load hooks below still run there)
+        if (Bridge.modsOff) return;
         Map<String, long[]> maps = null;
         for (NativeOwners.Want w : NativeOwners.waiting()) {
             if (maps == null) maps = maps();

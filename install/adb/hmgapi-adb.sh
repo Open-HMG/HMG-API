@@ -40,13 +40,13 @@ install)
         adb push "$P/maps" "$STAGE/maps" >/dev/null 2>&1 || { echo "couldn't copy the hook maps to the head unit"; exit 1; }
     fi
     log=$(mktemp)
-    root "${F}sh $STAGE/install.sh $STAGE" | tr -d '\r' | tee "$log"
+    root "${F}HMGAPI_SOURCE=adb sh $STAGE/install.sh $STAGE" | tr -d '\r' | tee "$log"
     root "rm -r $STAGE" >/dev/null 2>&1 || true
     grep -q "installed. Restart" "$log" && rc=0 || rc=1
     rm -f "$log"
     exit $rc ;;
 uninstall)
-    root "${F}sh /data/hmgapi/uninstall.sh ${2:-}" | tr -d '\r' ;;
+    root "${F}HMGAPI_SOURCE=adb sh /data/hmgapi/uninstall.sh ${2:-}" | tr -d '\r' ;;
 status)
     root "cat /data/hmgapi/installed.txt 2>/dev/null || echo not installed; /system/bin/hmgapid engine status 2>/dev/null" | tr -d '\r' ;;
 *)

@@ -13,6 +13,12 @@ Takes about 10 minutes. Park the car and keep it on (the head unit restarts once
 Both install the same thing, and [uninstalling](Uninstalling) puts every file back
 exactly as it was.
 
+**Put the car in P first, and keep it there until the install is done and the head unit
+has restarted.** Shifting into reverse while an install runs can cut it off half done.
+Once HMG-API is installed it checks the gear itself: restarts, applying changes and
+updates only start in P (on a car that gives no gear reading, the app asks you first).
+Uninstalling always runs, so you can always get back to stock.
+
 ## USB stick
 
 1. Unzip `hmgapi-<version>-usb.zip` onto an empty USB stick (FAT32), at the top level.

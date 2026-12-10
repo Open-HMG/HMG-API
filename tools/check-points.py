@@ -67,6 +67,14 @@ def own_points():
     return points_of(sorted(glob.glob(os.path.join(HERE, "..", "core/hookpoints/*.json"))))
 
 
+def aliases():
+    """old hook point id -> new (docs/hook-naming.md): the SDK's aliases.json, or the repo's"""
+    for f in (os.path.join(HERE, "..", "aliases.json"), os.path.join(HERE, "..", "core", "hookpoints-aliases.json")):
+        if os.path.isfile(f):
+            return json.load(open(f))
+    return {}
+
+
 def points_of(cat_files):
     return {p["id"] for f in cat_files for p in json.load(open(f))["points"]}
 
@@ -136,7 +144,14 @@ def main(argv):
                 print("FAIL  %s: \"hmgapi\": %r: can't get HMG-API %s's hook points (%s). Is %s a HMG-API release? "
                       "Its floor is the release that first has the mod's hook points." % (mid, rng, text(f), e, text(f)))
                 bad = 1; continue
-        missing = [p for p in points if p not in cache[text(f)]]
+        old = aliases()
+        for p in points:
+            if p in old:
+                print("warn  %s: hook point %s is now %s: the old name still works for now, but will be removed later"
+                      % (mid, p, old[p]))
+        # an old id counts where its release has it under either name (a release after the
+        # rename lists only new ids, and accepts the old ones)
+        missing = [p for p in points if p not in cache[text(f)] and old.get(p) not in cache[text(f)]]
         if missing:
             print("FAIL  %s: not in HMG-API %s's hook points: %s (raise \"hmgapi\" to the release that has them)"
                   % (mid, text(f), ", ".join(missing)))
