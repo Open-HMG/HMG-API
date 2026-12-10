@@ -4,8 +4,12 @@ on every stock tree in $HMGAPI_CARS (docs/car-trees.md): both must find the same
 names. MapProbe reads the dex in each .odex instead of baksmali's output; points that
 only a smali pattern finds, it takes "by reference" from the committed maps of other
 cars (the car's own map is left out, so that path is really tested).
+--fresh: as a build no map covers would be, with names no map has: no name set index, and
+the maps of every build sharing a name set with the car left out too, so each point is found
+by its shape or by the code other builds have (a method's "sig", a field's "access"). A point
+missing there is counted, not a failure; one found as another member is.
 
-usage: probe-test.py [--only CAR[,CAR]] [-j N]
+usage: probe-test.py [--only CAR[,CAR]] [--fresh] [-j N]
 """
 import argparse, concurrent.futures, glob, json, os, shutil, subprocess, sys, tempfile
 
@@ -20,6 +24,7 @@ import maplib  # noqa: E402
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--only')
+    ap.add_argument('--fresh', action='store_true', help='no name sets: every build sharing one with the car left out too')
     ap.add_argument('-j', type=int, default=max(1, min(6, (os.cpu_count() or 2) // 2)), help='cars at once')
     a = ap.parse_args()
     cars = th.trees()
@@ -61,6 +66,15 @@ def main():
             shutil.copytree(allmaps, maps)
             if os.path.isdir(os.path.join(maps, label)):
                 shutil.rmtree(os.path.join(maps, label))
+            if a.fresh:
+                idx = os.path.join(maps, maplib.NAMESET_INDEX)
+                if os.path.isfile(idx):
+                    for builds in json.load(open(idx)).values():
+                        for same in builds.values():
+                            if label in same:
+                                for b in same:
+                                    shutil.rmtree(os.path.join(maps, b), ignore_errors=True)
+                    os.remove(idx)
             r = subprocess.run(['java', '-cp', cp, 'hmgapi.engine.MapProbe', tree, os.path.join(REPO, 'core', 'hookpoints'), maps],
                                capture_output=True, text=True)
             shutil.rmtree(maps, ignore_errors=True)
@@ -74,17 +88,21 @@ def main():
             # methods share: missing, as expected
             noref = {pid for pid, why in miss.items() if pid in want and ('no other car' in why or why.startswith('needs ')
                                                                            or "needs this car's map" in why)}
+            fresh_missed = 0
             for pid in sorted(set(want) | set(pts)):
                 if pid in noref:
+                    continue
+                if a.fresh and pid in want and pid not in pts and pid in miss:
+                    fresh_missed += 1   # with no name set, missing is the safe answer; a wrong pick isn't
                     continue
                 if want.get(pid) != pts.get(pid):
                     diff += 1
                     if diff <= 8:
                         out.append('%s: %s: map-car %s, MapProbe %s' % (label, pid, want.get(pid) or 'missing (%s)' % want_missing.get(pid),
                                                                       pts.get(pid) or 'missing (%s)' % miss.get(pid)))
-            return out, '%s    %s: %d points the same as map-car.py, %d from the same name set, %d by reference, %d need another car\'s map, %d missing in both' % (
+            return out, '%s    %s: %d points the same as map-car.py, %d from the same name set, %d by reference, %d need another car\'s map, %d missing in both%s' % (
                 'ok  ' if not diff else 'FAIL', label, len(pts) - diff, len(got.get('by_name_set', [])), len(byref), len(noref),
-                len(set(miss) & set(want_missing)))
+                len(set(miss) & set(want_missing)), ', %d missing here only (no name set)' % fresh_missed if a.fresh else '')
 
         # several cars at once (-j), in order
         with concurrent.futures.ThreadPoolExecutor(a.j) as ex:

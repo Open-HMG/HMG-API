@@ -10,6 +10,40 @@ javac --release 8 -cp "$CP" -d "$CP" core/runtime/test/hmgapi/engine/MapProbeTes
 java -cp "$CP" hmgapi.engine.MapProbeTest "$T/probe"
 javac --release 8 -cp "$CP" -d "$CP" core/runtime/test/hmgapi/engine/MapProbeMethodTest.java
 java -cp "$CP" hmgapi.engine.MapProbeMethodTest "$T/probe-method" "$(python3 -I -c 'import sys; sys.path.insert(0, "tools"); import dexsig; print(dexsig.SAMPLE_SIG)')"
+# a field's accesses: tools/map-car.py and MapProbe agree on a real dex (the engine's own classes,
+# and a bridge method: the same name and parameters as another, another return type)
+D8=$(. tools/env.sh; echo "$D8"); AJ=$(. tools/env.sh; echo "$ANDROID_JAR")
+if [ -x "$D8" ] && [ -f "$AJ" ]; then
+    javac --release 8 -cp "$CP" -d "$CP" core/runtime/test/hmgapi/engine/AccessDump.java
+    mkdir "$T/dexin" "$T/dex"
+    javac --release 8 -d "$T/dexin" core/runtime/test/dex/Bridge.java
+    cp -r "$CP/hmgapi" "$T/dexin/"
+    "$D8" --min-api 19 --lib "$AJ" --output "$T/dex" $(find "$T/dexin" -name '*.class') 2>/dev/null
+    java -cp "$CP" hmgapi.engine.AccessDump "$T/dex/classes.dex" > "$T/acc-java.txt"
+    python3 -I - "$T/dex/classes.dex" "$T/acc-java.txt" > "$T/acc-py.txt" <<'PY'
+import sys
+sys.path.insert(0, 'tools')
+import dexsig
+code = dexsig.code(sys.argv[1])
+for line in open(sys.argv[2]):
+    cls, field = line.split()[0].rsplit('.', 1)
+    acc = set()   # as MapCar.access (tools/map-car.py)
+    for (c, _, _, _), (sig, fl) in code.items():
+        if c == cls and (cls, field) in fl:
+            acc.add('%s@%d' % (sig, fl.index((cls, field))))
+    print(' '.join(['%s.%s' % (cls, field)] + sorted(acc)))
+PY
+    n=$(grep -c . "$T/acc-java.txt")
+    if ! grep -q '^t\.Bridge\.yes .' "$T/acc-java.txt"; then
+        echo "FAIL  field accesses: MapProbe finds no access of the bridge sample's Bridge.yes"; exit 1
+    elif diff "$T/acc-java.txt" "$T/acc-py.txt" > "$T/acc.diff"; then
+        echo "ok    field accesses: map-car.py and MapProbe agree on all $n fields (bridge methods included)"
+    else
+        echo "FAIL  field accesses differ between MapProbe (<) and map-car.py (>)"; cat "$T/acc.diff"; exit 1
+    fi
+else
+    echo "skip  field accesses: no d8 or android.jar (tools/env.sh)"
+fi
 # name sets: the unit's hash is tools/nameset.py's, and the mapper takes names only from the same name set
 python3 tools/nameset.py --sample "$T/ns" > "$T/ns-py.txt"
 mkdir -p "$T/ns-tree/app" && cp "$T/ns/sample.odex" "$T/ns-tree/app/Sample.odex"

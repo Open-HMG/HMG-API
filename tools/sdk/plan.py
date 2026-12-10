@@ -133,6 +133,10 @@ def unit(root, maps, folder, product, mods):
     sdk_points = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "points.txt")
     if not os.path.isfile(os.path.join(data, "maps", "points.txt")) and os.path.isfile(sdk_points):
         shutil.copy(sdk_points, os.path.join(data, "maps", "points.txt"))
+    # the catalogue's "allow" (a point a mod may only observe, say), as the unit has it
+    sdk_allow = os.path.join(os.path.dirname(sdk_points), "point-allow.txt")
+    if not os.path.isfile(os.path.join(data, "maps", "point-allow.txt")) and os.path.isfile(sdk_allow):
+        shutil.copy(sdk_allow, os.path.join(data, "maps", "point-allow.txt"))
     # a stand-in for each stock file a map was made from, and the maps' md5s the stand-ins'
     for cj in glob.glob(os.path.join(data, "maps", "*", "*", "*", "*", "car.json")):
         car = load(cj)
