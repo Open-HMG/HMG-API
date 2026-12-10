@@ -60,9 +60,9 @@ import java.util.zip.ZipFile;
  * saw, nothing is installed and the new plan is handed back (exit 5) for a second OK.
  *
  * The automatic check stages only pure updates (nothing else installed or turned on, signed with the
- * installed key) into /data/hmgapi/pending/<id>, which the hook loader and apps never read; engine
- * apply puts them in place (the previous version kept in /data/hmgapi/previous/<id>) right before
- * it plans, so new code never runs next to the old version's files.
+ * installed key or one it handed the mod over to) into /data/hmgapi/pending/<id>, which the hook loader
+ * and apps never read; engine apply puts them in place (the previous version kept in
+ * /data/hmgapi/previous/<id> until the apply is final) right before it plans, so new code never runs next to the old version's files.
  */
 final class Catalog {
     static final String BASE = "https://raw.githubusercontent.com/Open-HMG/HMG-API/main/catalog/";
@@ -1871,8 +1871,9 @@ final class Catalog {
     }
 
     /**
-     * The automatic check's staging of one mod: only a pure update, signed with the installed key, into
-     * /data/hmgapi/pending/<id> (engine apply puts it in place). null when staged, else why not.
+     * The automatic check's staging of one mod: only a pure update, signed with the installed key or a key
+     * it handed the mod over to (the entry's "key_from"; Packages.check follows the mod's key-handover.json),
+     * into /data/hmgapi/pending/<id> (engine apply puts it in place). null when staged, else why not.
      */
     String stage(String id) throws Exception {
         Plan p = plan(Arrays.asList(id), true, null);
@@ -1943,11 +1944,6 @@ final class Catalog {
     }
 
     /**
-     * engine apply, before it plans: each staged update checked again (the installed key, this car,
-     * this HMG-API) and put in place, the version it replaces kept in /data/hmgapi/previous/<id>.
-     * Returns the ids put in place (stagedBack undoes them if the apply doesn't go ahead).
-     */
-    /**
      * The staged updates an apply put in mods/ (each one's previous version in previous/<id>), kept in
      * state/staged-swap.json from before the first is moved until the apply's journal is written, which
      * then carries them ("staged"): a cut-off apply or a trial that's undone puts them back (engine
@@ -1976,8 +1972,15 @@ final class Catalog {
         writeWhole(swapFile(e), Json.write(m), false);
     }
 
-    /** the apply that took them is final (not a trial, or a trial kept): nothing to put back any more */
-    static void stagedDone(Engine e) {
+    /**
+     * The apply that took them is final (not a trial, or a trial kept): nothing to put back any more, so the
+     * versions they replaced (previous/<id>) go too. ids: the apply's own (stagedNow, or the kept trial's
+     * journal), with any still on the record (review #423).
+     */
+    static void stagedDone(Engine e, List<String> ids) {
+        Set<String> all = new LinkedHashSet<String>(swapped(e));
+        for (String id : ids) if (id != null && id.matches(ID)) all.add(id);
+        for (String id : all) Engine.rm(new File(e.data, "previous/" + id));
         swapFile(e).delete();
     }
 
@@ -1997,6 +2000,11 @@ final class Catalog {
         return failed;
     }
 
+    /**
+     * engine apply, before it plans: each staged update checked again (the installed key or one it handed the mod over to, this car,
+     * this HMG-API) and put in place, the version it replaces kept in /data/hmgapi/previous/<id> until the apply is final.
+     * Returns the ids put in place (stagedBack undoes them if the apply doesn't go ahead).
+     */
     static List<String> stagedIn(Engine e) throws Exception {
         List<String> done = new ArrayList<String>();
         Catalog c = new Catalog(e);
@@ -2037,7 +2045,7 @@ final class Catalog {
             }
             if (off) new File(inst, ".disabled").createNewFile();
             e.chmodTree(inst);
-            e.out.add("update   " + id + " " + have + " -> " + want + " (staged by the automatic check; " + have + " kept in /data/hmgapi/previous/" + id + ")");
+            e.out.add("update   " + id + " " + have + " -> " + want + " (staged by the automatic check; " + have + " kept in /data/hmgapi/previous/" + id + " until the apply is final)");
         }
         if (done.isEmpty()) swapFile(e).delete();
         return done;
@@ -2066,6 +2074,10 @@ final class Catalog {
                 if (!prev.renameTo(inst)) {
                     e.out.add("couldn't put " + id + "'s previous version back: it's in /data/hmgapi/previous/" + id);
                     failed.add(id);
+                } else {
+                    // a retry after the second move failed below: the staged copy took the installed one's
+                    // switch, and would carry it into mods/ at the next apply (review #423)
+                    new File(pend, ".disabled").delete();
                 }
                 continue;
             }

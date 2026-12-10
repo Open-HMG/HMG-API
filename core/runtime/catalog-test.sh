@@ -273,8 +273,8 @@ has "... said so" "the staged updates (helper) stay staged" "$out"
 rm -r "$D/mods/broken"
 eng apply
 check "apply" 0 $rc
-has "... the staged update put in place first" "update   helper 1.0.0 -> 1.1.0 (staged by the automatic check; 1.0.0 kept in /data/hmgapi/previous/helper)" "$out"
-check "... installed, the previous version kept" "1.1.0 1.0.0" "$(installed helper) $(python3 -c "import json; print(json.load(open('$D/previous/helper/mod.json'))['version'])")"
+has "... the staged update put in place first" "update   helper 1.0.0 -> 1.1.0 (staged by the automatic check; 1.0.0 kept in /data/hmgapi/previous/helper until the apply is final)" "$out"
+check "... installed, and the apply is final: the version before goes (review #423)" "1.1.0 no" "$(installed helper) $([ -d $D/previous/helper ] && echo yes || echo no)"
 check "... nothing left staged" no "$([ -d $D/pending/helper ] && echo yes || echo no)"
 check "... its record gone: the apply is final" no "$([ -f $D/state/staged-swap.json ] && echo yes || echo no)"
 
@@ -289,21 +289,30 @@ check "an apply cut off in its staged updates: the next one waits for recover" 1
 eng recover
 check "... recover: the old version back, the update staged again" "1.1.0 1.2.0" "$(installed helper) $(python3 -c "import json; print(json.load(open('$D/pending/helper/mod.json'))['version'])")"
 check "... its record gone" no "$([ -f $D/state/staged-swap.json ] && echo yes || echo no)"
+# the second move of a put-back failed: the staged copy (it took the switch of a mod that's off) is in pending/,
+# the old one still in previous/. The retry puts the old one back and the staged copy loses the switch, or
+# the next apply would carry it into mods/ and turn the mod off again (review #423)
+mv "$D/mods/helper" "$D/previous/helper"; : > "$D/pending/helper/.disabled"; echo '{"ids": ["helper"]}' > "$D/state/staged-swap.json"
+eng recover
+check "a put-back's retry: the old version back, the staged copy without the switch" "1.1.0 no" "$(installed helper) $([ -f $D/pending/helper/.disabled ] && echo yes || echo no)"
 # cut off after both moves, before the journal was written (the apply was still planning)
 rm -rf "$D/previous/helper"; mv "$D/mods/helper" "$D/previous/helper"; mv "$D/pending/helper" "$D/mods/helper"; echo '{"ids": ["helper"]}' > "$D/state/staged-swap.json"
 eng recover
 check "cut off before its journal: recover puts the old version back" "1.1.0 1.2.0" "$(installed helper) $(python3 -c "import json; print(json.load(open('$D/pending/helper/mod.json'))['version'])")"
 has "... and says so (boot.sh restarts on it)" "rolled back the staged update of helper" "$out"
 # a trial that's undone: its journal and the staged update's record go back together
-rm -rf "$D/previous/helper"; mv "$D/mods/helper" "$D/previous/helper"; mv "$D/pending/helper" "$D/mods/helper"; echo '{"ids": ["helper"]}' > "$D/state/staged-swap.json"
+# (from the journal on, it carries them: their own record is gone)
+rm -rf "$D/previous/helper"; mv "$D/mods/helper" "$D/previous/helper"; mv "$D/pending/helper" "$D/mods/helper"
+rm -rf "$T/helper-before"; cp -R "$D/previous/helper" "$T/helper-before"
 python3 - "$D/state" <<'J'
 import json, os, sys
 d = sys.argv[1]; st = json.load(open(os.path.join(d, "files.json"))) if os.path.exists(os.path.join(d, "files.json")) else {"files": {}, "settings": {}}
-json.dump({"trial": True, "committed": True, "entries": [], "state": st}, open(os.path.join(d, "journal.json"), "w"))
+json.dump({"trial": True, "committed": True, "entries": [], "state": st, "staged": ["helper"]}, open(os.path.join(d, "journal.json"), "w"))
 J
 eng keep
 check "a trial kept: the staged update stays in" "0 1.2.0 no" "$rc $(installed helper) $([ -f $D/state/staged-swap.json ] && echo yes || echo no)"
-rm -rf "$D/mods/helper"; mv "$D/previous/helper" "$D/mods/helper"; pkg helper 1.2.0; listing; eng catalog --refresh; GAP=0 eng update-check
+check "... and the version before goes (review #423)" no "$([ -d $D/previous/helper ] && echo yes || echo no)"
+rm -rf "$D/mods/helper"; mv "$T/helper-before" "$D/mods/helper"; pkg helper 1.2.0; listing; eng catalog --refresh; GAP=0 eng update-check
 rm -rf "$D/previous/helper"; mv "$D/mods/helper" "$D/previous/helper"; mv "$D/pending/helper" "$D/mods/helper"; echo '{"ids": ["helper"]}' > "$D/state/staged-swap.json"
 python3 - "$D/state" <<'J'
 import json, os, sys
@@ -467,7 +476,9 @@ ENTRY=', "conflicts": ["peace"]'; pkg dove 1.0.0 ''
 listing; eng catalog --refresh
 eng catalog-plan dove peace
 has "... and between two mods being installed" "dove 1.0.0 conflicts with peace 1.0.0 (being installed)" "$out"
+mkdir -p "$D/previous/hawk"; echo '{"id": "hawk", "version": "0.9.0"}' > "$D/previous/hawk/mod.json"
 eng remove hawk
+check "a removed mod's staged-update leftover goes with it (review #423)" no "$([ -d $D/previous/hawk ] && echo yes || echo no)"
 
 # ---- a range that can't be read: a plan problem, never a crash
 ENTRY=', "requires": ["lib ^x.y"]'; pkg badrange 1.0.0 ''

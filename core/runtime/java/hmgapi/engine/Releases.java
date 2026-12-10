@@ -25,8 +25,9 @@ import java.util.regex.Pattern;
  *
  * Each release found becomes an entry shaped like a catalogue entry ("source": "release"), kept in
  * /data/hmgapi/catalog/releases.json, so planning, staging and installing are the catalogue's own.
- * Trust is the installed mod's author key: a release is only ever an update by that key (never a
- * first install, a key change or a downgrade), checked by Packages as any update is; the zip's
+ * Trust is the installed mod's author key: a release is only ever an update by that key, or by a key
+ * it handed the mod over to (the mod's key-handover.json, each step signed by the key it leaves),
+ * never a first install or a downgrade; Packages checks it as any update; the zip's
  * id and version must be the release's; its SHA-256 is checked when the release gives one
  * (SHA256SUMS, or the asset's digest). That is what catalog-automerge.yml takes for a catalogue
  * entry with no one looking: a newer version from the mod's own repo's releases, the same key.

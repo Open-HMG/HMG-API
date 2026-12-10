@@ -243,6 +243,7 @@ final class Packages {
         e.testFail("remove", id);
         Engine.rm(installed);
         Engine.rm(new File(e.data, "pending/" + id));
+        Engine.rm(new File(e.data, "previous/" + id));   // a staged update's leftover (review #423)
         File cache = new File(e.data, "dalvik-cache");
         DexCacheCleanup.removeObsoleteShared(cache);
         DexCacheCleanup.removeMod(cache, id);

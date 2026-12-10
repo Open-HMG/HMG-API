@@ -530,7 +530,7 @@ public final class Engine {
         int rc = 0;
         if (p.isEmpty()) {
             out.add("nothing to do");
-            if ("apply".equals(cmd)) Catalog.stagedDone(this);   // the staged updates changed no /system file: they're in for good
+            if ("apply".equals(cmd)) Catalog.stagedDone(this, stagedNow);   // the staged updates changed no /system file: they're in for good
             if ("apply".equals(cmd)) LiveState.publish(this);   // a switch with no file change still reaches running apps
         } else {
             // files on /system change (and apps may be held): only in P (ParkGate). The restore (back
@@ -554,7 +554,7 @@ public final class Engine {
             if (rc != 0) Catalog.stagedBack(this, stagedNow);   // refused before any change (room): staged again
             else {
                 // a trial's staged updates stay on the record with it: `engine keep` keeps them, undoing the trial puts them back
-                if (!trial) Catalog.stagedDone(this);
+                if (!trial) Catalog.stagedDone(this, stagedNow);
                 LiveState.publish(this);
             }
         }
@@ -2991,9 +2991,11 @@ public final class Engine {
             out.add("the last apply didn't finish; it can only be rolled back (`engine recover`)");
             return 1;
         }
+        List<String> staged = new ArrayList<String>();
+        if (j.get("staged") instanceof List) for (Object o : (List<?>) j.get("staged")) staged.add(String.valueOf(o));
         journalFile.delete();
         rm(prevDir);
-        Catalog.stagedDone(this);
+        Catalog.stagedDone(this, staged);
         out.add("kept");
         return 0;
     }
