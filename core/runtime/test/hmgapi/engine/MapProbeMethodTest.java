@@ -27,6 +27,14 @@ public final class MapProbeMethodTest {
         return m;
     }
 
+    static Dex.Member field(String name, String type, boolean isStatic) {
+        Dex.Member m = new Dex.Member();
+        m.name = name;
+        m.type = type;
+        m.isStatic = isStatic;
+        return m;
+    }
+
     static void reference(File maps, String build, String name, String sig) throws Exception {
         File dir = new File(maps, "make/model/region/" + build);
         dir.mkdirs();
@@ -230,6 +238,26 @@ public final class MapProbeMethodTest {
         checks++;
         home.strings = new java.util.HashSet<String>(Arrays.asList("home_screen"));
         if (!"sample.h".equals(p.fromNameSet(cls2, cp, ce))) throw new AssertionError("name set: sample.h with its string not taken");
+        checks++;
+        // still the only class of that shape: another one that took on the string (carplay.Iap2Manager's,
+        // with the name set unchanged) sends it to the probe, which finds two (isaacwisdom on #524)
+        Dex.Cls other = new Dex.Cls();
+        other.name = "sample.o";
+        other.strings = new java.util.HashSet<String>(Arrays.asList("home_screen"));
+        cls2.put(other.name, other);
+        if (p.fromNameSet(cls2, cp, ce) != null) throw new AssertionError("name set: took sample.h while sample.o has its string too");
+        checks++;
+        cls2.remove(other.name);
+
+        // a field found by its type: taken only while no other field of the class fits
+        home.fields.add(field("a", "int", false));
+        p.found.put("test.home", home.name);
+        Map<String, Object> fp = Json.object("{\"id\":\"test.home.count\",\"kind\":\"field\",\"of\":\"test.home\",\"find\":{\"type\":\"int\",\"static\":false}}");
+        Map<String, Object> fe = Json.object("{\"field\":\"a\",\"type\":\"int\",\"static\":false}");
+        if (p.fromNameSet(cls2, fp, fe) == null) throw new AssertionError("name set: the only int field not taken");
+        checks++;
+        home.fields.add(field("b", "int", false));   // was static in the name set's build
+        if (p.fromNameSet(cls2, fp, fe) != null) throw new AssertionError("name set: took a while b fits as well");
         checks++;
 
         // a class only a smali pattern finds (rightscreen.TestPage): a class of that name being

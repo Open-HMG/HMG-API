@@ -291,6 +291,10 @@ public final class MapProbe {
             Object name = e.get("class");
             Dex.Cls k = name == null ? null : classes.get(String.valueOf(name));
             if (k == null || !classMatches(k, f)) return null;   // a class found by its shape: still that shape here
+            // and still the only one: another class can take on the strings that pick it out
+            // (carplay.Iap2Manager's) and leave the name set as it was; the probe refuses two
+            // (isaacwisdom on #524)
+            for (Dex.Cls x : classes.values()) if (x != k && classMatches(x, f)) return null;
             return k.name;
         }
         Object owner = found.get(String.valueOf(pt.get("of")));
@@ -299,8 +303,13 @@ public final class MapProbe {
         if (c == null) return null;
         Map<String, Object> out = new LinkedHashMap<String, Object>(e);
         if (e.containsKey("field")) {
-            for (Dex.Member m : c.fields) if (m.name.equals(e.get("field")) && m.type.equals(e.get("type")) && sameStatic(e, m) && fieldOk(m, f)) return out;
-            return null;
+            Dex.Member hit = null;
+            for (Dex.Member m : c.fields) if (m.name.equals(e.get("field")) && m.type.equals(e.get("type")) && sameStatic(e, m) && fieldOk(m, f)) hit = m;
+            if (hit == null) return null;
+            // the probe takes a field only when one fits; a name set covers names, not access
+            // flags, so another field of that type can come to fit as well: probe it
+            if (!smali) for (Dex.Member x : c.fields) if (x != hit && fieldOk(x, f)) return null;
+            return out;
         }
         if (e.containsKey("ctor")) {
             for (Dex.Member m : c.methods) if (m.name.equals("<init>") && m.params.equals(e.get("ctor"))) return out;
