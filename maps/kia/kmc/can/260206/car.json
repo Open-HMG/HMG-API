@@ -32,6 +32,7 @@
   "status": "mapped",
   "verified": null,
   "files": {
+    "/system/app/HKMC_GPM.odex": "13de3ed57622c3006d50a48b5469285d",
     "/system/app/HKMC_BtSettings.odex": "db369ae8cad94d05e842a36034644d3e",
     "/system/app/ButtonSettings.odex": "559fa1e1cba6410c79666efb7acab614",
     "/system/app/HKMC_DiPO.odex": "f1e82132c19c3a14478cb99a9dfd7560",
@@ -43,7 +44,6 @@
     "/system/framework/automotive.odex": "3062920642cde523a17b500740d109cb",
     "/system/framework/com.hkmc.ext.hcan.odex": "a4e72130ec2f82be2a1f4cfb6352a2bc",
     "/system/framework/automotive-service.odex": "c2966bdb7d0d02d23513274253dda8a6",
-    "/system/app/HKMC_GPM.odex": "13de3ed57622c3006d50a48b5469285d",
     "/system/app/HKMC_HomeSetting_WP.odex": "bf5fe450da0d1815d5d7af33e1d300e5",
     "/system/app/Iap2ServerApp.odex": "ca77dff5d8aa9a0720ad9f86cd1fab73",
     "/system/app/Launcher_WP3.odex": "e894dab275780dab13592b0483e873fa",
@@ -52,20 +52,27 @@
     "/system/app/ThemeSettings.odex": "c92eb6d5e955efe9fe4962600d713778"
   },
   "apps": [
-    "btsettings",
+    "androidauto",
+    "bluetoothsettings",
     "buttonsettings",
-    "dipo",
+    "carplay",
     "framework",
-    "gpm",
-    "homesetting",
+    "homesettings",
     "iap2",
     "launcher",
-    "panel",
-    "settings",
+    "rightscreen",
+    "systemsettings",
     "themesettings"
   ],
   "app_files": {
-    "btsettings": {
+    "androidauto": {
+      "package": "com.google.android.projection.sink",
+      "files": [
+        "/system/app/HKMC_GPM.odex",
+        "/system/framework/com.broadcom.bt.jar"
+      ]
+    },
+    "bluetoothsettings": {
       "package": "com.android.btsettings",
       "files": [
         "/system/app/HKMC_BtSettings.odex"
@@ -77,7 +84,7 @@
         "/system/app/ButtonSettings.odex"
       ]
     },
-    "dipo": {
+    "carplay": {
       "package": "com.daudio.app.dipo",
       "files": [
         "/system/app/HKMC_DiPO.odex",
@@ -96,13 +103,7 @@
         "/system/framework/automotive-service.odex"
       ]
     },
-    "gpm": {
-      "package": "com.google.android.projection.sink",
-      "files": [
-        "/system/app/HKMC_GPM.odex"
-      ]
-    },
-    "homesetting": {
+    "homesettings": {
       "package": "com.hkmc.system.app.homesetting",
       "files": [
         "/system/app/HKMC_HomeSetting_WP.odex"
@@ -120,13 +121,13 @@
         "/system/app/Launcher_WP3.odex"
       ]
     },
-    "panel": {
+    "rightscreen": {
       "package": "com.mobis.splitscreen.right",
       "files": [
         "/system/app/RightScreenHome.odex"
       ]
     },
-    "settings": {
+    "systemsettings": {
       "package": "com.android.settings",
       "files": [
         "/system/app/Settings_W.odex"
@@ -139,44 +140,43 @@
       ]
     }
   },
-  "names": {
-    "dipo.iap2_client.manager": {
-      "field": "L",
-      "type": "com.daudio.app.dipo.e.b",
-      "static": false
-    },
-    "homesetting.edit_list.items": {
-      "field": "cu",
-      "type": "java.util.List",
-      "static": true
-    }
-  },
   "missing": {
-    "framework.bcm_listener_stub.drive_mode": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.datc_service.is_unit_celsius": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.datc_service.vr_climate_status": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.battery_comp_power": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.climate_power": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.dc_minutes": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.energy_capacity": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.energy_map": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.other_ecu_power": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.target_soc_ac": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.target_soc_dc": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "gpm.sensor_source.report_diagnostics": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "gpm.sensor_source.shutdown": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hscan_service.driver_belt": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hscan_service.passenger_belt": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.bcm_service.ignition": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.datc_status.operation": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.datc_status.sync": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.datc_status.driver_only": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.datc_status.driver_temp_c": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.datc_status.passenger_temp_c": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.datc_listener_stub.temperature": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.e_compressor_power": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.added_dist_datc_off": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_flag.display_dte_off": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
-    "framework.hev_service.can_db_generation": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it"
+    "framework.BcmService.isIgnitionOn": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.DatcListenerStub.temperature": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.DatcStatus.driverOnly": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.DatcStatus.driverTempCelsius": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.DatcStatus.operation": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.DatcStatus.passengerTempCelsius": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.DatcStatus.sync": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.HevFlag.addedRangeClimateOff": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.HevFlag.compressorPower": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.HevFlag.rangeHidden": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.HevService.canDbGeneration": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.HscanService.driverSeatBelt": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it",
+    "framework.HscanService.passengerSeatBelt": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API, maps it"
+  },
+  "namesets": {
+    "androidauto": "02122b1f3d55",
+    "bluetoothsettings": "6a37697ac259",
+    "buttonsettings": "b59e7997350c",
+    "carplay": "a5c40fac25bb",
+    "framework": "7a9267c35c3c",
+    "homesettings": "3ecf2fd87035",
+    "iap2": "c39ea47feaf0",
+    "launcher": "ccf81aec67ad",
+    "rightscreen": "c844f73a2360",
+    "systemsettings": "cec991262f7f",
+    "themesettings": "095da9a25795"
+  },
+  "sig": {
+    "bluetoothsettings.ProjectionHelper.deviceConnectionsAvailable": "78dd9126b1e70d24",
+    "bluetoothsettings.ProjectionHelper.openDeviceConnections": "3992e4b2185762b2",
+    "bluetoothsettings.ProjectionHelper.openOtherPage": "188748786200352d",
+    "bluetoothsettings.ProjectionHelper.openWirelessPage": "4c117e3a11d56395",
+    "carplay.Iap2Manager.bluetoothAddress": "2edc49e8aa876db7",
+    "carplay.Iap2Manager.setNotifications": "094ff907b5dded7c",
+    "rightscreen.Home.buildViews": "1d313de826db318d",
+    "rightscreen.TestGate.on": "c65792efa099ac9e",
+    "themesettings.SplitItem.type": "4425414b67eb43ee"
   }
 }

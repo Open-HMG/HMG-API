@@ -186,9 +186,22 @@ Run each as the owner (`adb shell hmgapid vehicle-do ...`). Each answers `ok ...
    on release? (Unknown: the car has no getter for it.)
 6. Guide lines: `vehicle-do guide_lines off`, shift to R and look at the camera view
    (lines gone?), back to P, `vehicle-do guide_lines restore`, R again (lines back?).
-7. Rear camera turns: `vehicle-do rear_camera take` → ok; a second take by another
+   Kept across a restart: `vehicle-do guide_lines off`, then `adb shell cat
+   /data/hmgapi/state/guide-lines.stock` (**expect** `2 <mod>` with the lines on before).
+   Restart the vehicle service (`adb shell hmgapid service-restart hmgapi vehicle`) or the head
+   unit, then shift to R: **expect** the lines back. The log says `guide lines back to 2
+   (stock, kept from before a restart)`, and the file is gone. Do it once more and
+   remove the mod (`hmgapid engine remove <id>`) instead of restarting: the lines come
+   back once the vehicle service starts.
+7. Safety functions, with mods installed (Wireless CarPlay/AA, Car Check and any hook
+   mods): shift to R. **Expect** the rear camera (and the 360 view on a car that has
+   one) with its guide lines, as on a stock car. `adb shell grep 'protected: '
+   /data/hmgapi/logs/hmgapi/log.log` shows `protected: com.hkmc.system.app.rearcamera runs
+   …` and no `refused` line from a mod you didn't expect. `hmgapid engine report`
+   prints a `safety:` line; its numbers match what the log shows.
+8. Rear camera turns: `vehicle-do rear_camera take` → ok; a second take by another
    mod would be refused (the owner always can); `release`.
-8. Startup notice (optional; it has no known undo): `adb shell hmgapid allow
+9. Startup notice (optional; it has no known undo): `adb shell hmgapid allow
    startup_notice on` (the app's switch shows it on), then at the next start, while
    the notice shows, `vehicle-do startup_notice dismiss`. **Note** whether it went
    away. Then `adb shell hmgapid allow startup_notice off`.
@@ -306,6 +319,40 @@ adb shell "while true; do hmgapid service-log hmgapi vehicle; sleep 5; done" | g
 3. Optional, at the very end: `./hmgapi-adb.sh uninstall`, then `adb reboot`: the
    unit is stock (the menu has no HMG-API tile; CarPlay/AA wired as stock).
 
+## 10b. Only in P, and what reverse does to a running install
+
+Car on, foot on the brake, somewhere you can shift to R safely. Log capture running
+(`carlog.sh`, plus `adb shell logcat -v time` for the activity manager).
+
+1. The gear checks (fast, nothing changes):
+   - In D (or N): `adb shell hmgapid reboot` → exit 75, "not restarting: the car isn't
+     in P". `adb shell hmgapid engine apply` with a change pending → exit 75, nothing
+     changed (`engine status`). The app's Restart unit and Apply say "Shift to P first".
+     The USB stick's UNINSTALL in D still uninstalls (install.log: "warning: the car
+     doesn't read as in P"), and its toast says the head unit isn't restarting.
+   - In P: `adb shell hmgapid vehicle gear.park` → `gear.park 1`; Restart works.
+2. Is there a kernel early camera? Power the unit on (cold, not QuickBoot) and shift to
+   R at once: a camera picture before Android's boot animation ends is the kernel's
+   (`earlycamlog.sh` on the unit hints at one). Note how long the picture is missing
+   after an `hmgapid reboot` in P, then shifting to R: the "about a minute" HMG-API
+   warns of.
+3. **Not tested yet: what reverse does to a running install.** Run each in P, then
+   shift to R a few seconds in, and back to P. For each, write down: does the camera
+   cover the screen; does the screen that started it close (Engineering Mode's OTA
+   screen, NEMESIS Manager, the HMG-API app); does the activity manager kill its process
+   (`am_kill`, `am_proc_died` in the log); does the head unit reset; and does the
+   install finish (its log ends with "installed", `engine status` clean, no
+   `state/journal.json`, and the held apps turned on again).
+   - The app's Apply with a mod that changes an app (so apps are held).
+   - The USB stick route (Engineering Mode > USB Copy > DSP > Update OTA), an update over
+     an installed HMG-API: with the vehicle service running it refuses out of P, so
+     start it in P and shift during "installing".
+   - NEMESIS Manager's install of an HMG-API mod package.
+   HMG-API's own steps are built to survive a closed screen (the engine runs under
+   hmgapid, and the installers ignore a closed pipe or hang-up) and a reset (each file
+   synced, then renamed; a cut-off apply rolled back at the next start). NEMESIS's own installs are not HMG-API's: report what you see to
+   NEMESIS too.
+
 ## Results
 
 Copy this and fill it in:
@@ -356,7 +403,7 @@ outside temperature (climate control's status; the system service sends 0).
 | Buttons (key path) | on 260507 keys reach `ModeKeyDispatcher.interceptKeyFromAndroid` (not `ModeManagerService.interceptKeyBefore*`, never called); hook moved there. Every head unit and wheel button arrives once as a key, codes as in the button table; the head unit volume knob is `VOLUME_UP_DUMMY`/`VOLUME_DOWN_DUMMY` (added: `volume_knob_up`/`down`), its press `POWER_AVN` (`power`, watch-only); no end-call key |
 | Button presses | multi-press (x2-x4) dropped: it delays every press or the car acts on each; `hold` is the shortcut and always takes the car's hold. Confirmed: MAP, TUNE, head unit seek and star, wheel star holds fire; their short presses reach the car at release (put back with `InputManager.injectInputEvent` from `WindowManagerService.interceptKey`; calling the car's dispatcher again did nothing); voice short press taken, long press to the phone. A keeping short binding fired on a long press too: fixed (not short past 0.8 s). Voice: owner's choice in Car Check's settings (`when`) |
 | Voice `phone` (Android Auto) | a short press opens Android Auto's assistant: HMG-API sends a voice hold, and the long press repeat Android adds to an injected key at 500 ms (`FLAG_LONG_PRESS`) now passes to the car (it was taken as a new press, so the car saw a short press and started its own assistant). With the assistant open (`GpmManager.isGpmVR`, as the car checks; Siri: `DiPOMode.getSpeech`) the car gets a plain short press, as without HMG-API. Android Auto sends every press to the phone as `KEYCODE_SEARCH` (84) and the phone decides: stock, a short press with Gemini open sometimes ends it, sometimes restarts it; a hold restarts it. Not ours to change. `phone_ptt` (hold = push-to-talk, ends on release): the release ends Android Auto's stream and cuts off the voice command; owner prefers the phone deciding when to stop. Voice remaps parked: Car Check's `voice` defaults to `off` (the car keeps both presses). Wanted later: a press opens the assistant and the phone ends it, with a second press forcing a stop |
-| Side panel page | pass after two fixes: the split-screen editor (ThemeSettings) titles saved pages by string id (`getString(0)` for slot 22 crashed it: `themesettings.split_items.string_id` now answers a made-up id), and its own availability check dropped 22 and saved the lists without it (`themesettings.split_items.available`). "Car" listed, shown and refreshed by a wheel ★ hold |
+| Side panel page | pass after two fixes: the split-screen editor (ThemeSettings) titles saved pages by string id (`getString(0)` for slot 22 crashed it: `themesettings.SplitItems.stringId` now answers a made-up id), and its own availability check dropped 22 and saved the lists without it (`themesettings.SplitItems.available`). "Car" listed, shown and refreshed by a wheel ★ hold |
 | Projection (Android Auto) | density: GPM offers the phone `density: 200, realdensity: 200` at every resolution (`VideoSink : resolution: ...` at session start); hard to see by eye against stock 240. Events reach Car Check (`aa_connected`, `aa_navigation_focus`, `aa_guidance`) after two fixes: a mod's app never opened is "stopped" and Android dropped the broadcasts (now `FLAG_INCLUDE_STOPPED_PACKAGES` for events, button bindings and ★ actions), and a phone that's just gone (Wi-Fi off: ping timeout) ends the session through `GalReceiverService.onDisconnected`, not `GalReceiver.destroy` (both hooked, one `aa_disconnected` per session) |
 | Turn-by-turn (Android Auto) | first drive: nothing on the cluster. The wireless mod had never loaded: the zygote checks `hmgapi.wifi` at 04:30:04, before the chip is on SDIO (`wlan0` appears seconds later), so "no Wi-Fi chip"; wireless AA kept working on the mod's installed files. Now remembered once seen (`/data/hmgapi/public/wifi-chip`, written by the engine). Loading it then showed the DiPO part failing: Dalvik refuses `ClassLoader(null)` (`AppPartLoader`; the desktop JVM allows it). After both: AA library patch applied, navigation yields, CarPlay listener and bridge up; parked with a Maps route the cluster and HUD show the turn (`0d04` type 0x41), road, destination, remaining distance and arrival time |
 | MICOM recording (parked, 100 s) | seat heat (driver, already a reading through USM): `USM_Front_Seat_Heat_SET_M_RESP` byte 3, mirrored in BODY `0xc419` byte 0 and VR `0xd520`: 08 → 07 → 06 → 02 as the owner pressed 3 → 2 → 1 → off. Wheel heat: `USM_SWRC_SET_M_RESP` (`0x9127`) byte 3 / BODY `0xc40d`, 01 on, 00 off, sent only on a change (second recording: on at 2.8 s, off 22 s later). `HEV_EV_HEV_PHEV_DATA_M` (`8c02 57 00 xx`) ramps 0f → 14 → 00 on a ~30 s cycle by itself: not the heater. Headlights: `SYS_RHEOSTAT_M` 09 → 08 (the display dims). Charge door opened: BODY `0xc449` 01 → 02 (its closing fell after the recording). The driver's door was open throughout, so doors weren't tested. `micom-log` returns only the end of the log; pull `/data/hmgapi/logs/hmgapi/micom.log` for a whole session |

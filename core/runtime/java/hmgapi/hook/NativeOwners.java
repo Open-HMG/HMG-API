@@ -24,18 +24,32 @@ final class NativeOwners {
         void error(String msg, Throwable t);
     }
 
+    /** a relocatable recipe resolved for this build of the library: the plain recipe, or null with why[0] */
+    interface Sites {
+        MemRecipe resolve(String name, String text, String path, String md5, String[] why);
+    }
+
     static final class Want {
         final String owner, lib;
         final List<MemRecipe> recipes;
+        /** relocatable recipes (hooks.native_sites): {file name in the mod, text}, tried after the fixed ones */
+        final List<String[]> sites;
+        final Sites resolver;
         final Log log;
         boolean done;
         /** one of its recipes is in place (applied, already there, or the library has it) */
         boolean applied;
 
         Want(String owner, String lib, List<MemRecipe> recipes, Log log) {
+            this(owner, lib, recipes, new ArrayList<String[]>(), null, log);
+        }
+
+        Want(String owner, String lib, List<MemRecipe> recipes, List<String[]> sites, Sites resolver, Log log) {
             this.owner = owner;
             this.lib = lib;
             this.recipes = recipes;
+            this.sites = sites;
+            this.resolver = resolver;
             this.log = log;
         }
     }
@@ -83,7 +97,24 @@ final class NativeOwners {
         List<Owned> here = owned.get(path);
         if (here == null) owned.put(path, here = new ArrayList<Owned>());
         StringBuilder tried = new StringBuilder();
-        for (MemRecipe r : w.recipes) {
+        int n = w.recipes.size() + (w.resolver == null ? 0 : w.sites.size());
+        for (int i = 0; i < n; i++) {
+            MemRecipe r;
+            if (i < w.recipes.size()) {
+                r = w.recipes.get(i);
+            } else {   // relocatable, after every fixed one: the plain recipe for this build, if it has one
+                String[] s = w.sites.get(i - w.recipes.size()), why = new String[1];
+                try {
+                    r = w.resolver.resolve(s[0], s[1], path, md5, why);
+                } catch (Throwable t) {
+                    w.log.error("native patch " + s[0] + " on " + w.lib, t);
+                    continue;
+                }
+                if (r == null) {
+                    tried.append("; ").append(why[0]);
+                    continue;
+                }
+            }
             Owned clash = overlap(here, r.regions());
             if (clash != null) {
                 tried.append("; ").append(r.id).append(": conflict with ").append(clash.owner).append("'s ").append(clash.recipe);
