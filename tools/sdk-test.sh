@@ -10,6 +10,7 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
+hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
 md5() { md5sum < "$1" | cut -c1-32; }
 # a mod package's files, all but its signature (ECDSA: a new one each time it's signed)
 pkg() { (rm -rf $T/u && mkdir $T/u && cd $T/u && unzip -q "$1" && find . -type f ! -path ./META-HMGAPI/signature | sort | xargs md5sum); }
@@ -150,9 +151,9 @@ rcp $P/base/recipes/b.recipe base-x 11111111$H 0x100
 rcp $P/user/recipes/same.recipe user-same 11111111$H 0x108
 rcp $P/user/recipes/other.recipe user-other 22222222$H 0x100
 printf '{"id": "base", "version": "1.0.0", "system": {"product": "CVEV.USA."}, "hooks": {"jar": "hooks.jar", "entry": "b.B",
-  "points": {"gpm.navigation_status.next_turn": "observe"}, "native": {"libx.so": ["recipes/b.recipe"]}}}\n' > $P/base/mod.json
+  "points": {"androidauto.NavigationStatus.nextTurn": "observe"}, "native": {"libx.so": ["recipes/b.recipe"]}}}\n' > $P/base/mod.json
 printf '{"id": "user", "version": "1.0.0", "requires": ["base ^1.0"], "system": {"product": "CVEV.USA."}, "hooks": {"jar": "hooks.jar", "entry": "u.U",
-  "points": {"gpm.navigation_status.next_turn": "observe", "gpm.navigation_status.status": "change"},
+  "points": {"androidauto.NavigationStatus.nextTurn": "observe", "androidauto.NavigationStatus.status": "change"},
   "native": {"libx.so": ["recipes/other.recipe", "recipes/same.recipe"]}}}\n' > $P/user/mod.json
 cat > $P/t.sh <<'EOF'
 set -e
@@ -169,7 +170,7 @@ check "... only the cars it names" "$(grep -l '"CVEV.USA."' $REPO/maps/*/*/*/*/c
 has "... HMG-API uses the car's map" "(kia/ev6/usa/260507): HMG-API uses the car's map" "$o"
 has "... every point mapped" "ok    CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): every hook point user uses is mapped" "$o"
 has "... its hooks load" "ok    CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): user's hooks load" "$o"
-has "... the point it shares, and with whom" "info  CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): shares gpm.navigation_status.next_turn: base (observe)" "$o"
+has "... the point it shares, and with whom" "info  CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): shares androidauto.NavigationStatus.nextTurn: base (observe)" "$o"
 has "... its recipes parse" "ok    user recipes/same.recipe parses" "$o"
 has "... a recipe for another build isn't compared" "info  user user-other and base base-x (libx.so): other library builds" "$o"
 has "... the overlap, named" "FAIL  user user-same and base base-x (libx.so): overlap at 0x108-0x110" "$o"
@@ -178,6 +179,18 @@ pt $P/user $P/base
 check "... clear of it: passes" 0 $r
 [ $r = 0 ] || echo "$o"
 has "... says so" "ok    user user-same and base base-x (libx.so): no region overlaps" "$o"
+# a mod that still names a point by its old id (Wireless 2.2.0 does): mapped, as the engine reads it
+cp $P/user/mod.json $P/user-new-ids.json
+python3 - $P/user/mod.json <<'PY2'
+import json, sys
+m = json.load(open(sys.argv[1])); m["hooks"]["points"]["framework.micom_audio.mode"] = "observe"
+json.dump(m, open(sys.argv[1], "w"))
+PY2
+pt $P/user $P/base
+check "plan_test: a point by its old id (core/hookpoints-aliases.json) is mapped" 0 $r
+[ $r = 0 ] || echo "$o"
+has "... every point mapped" "ok    CVEV.USA.0000.V015.012.260507 (kia/ev6/usa/260507): every hook point user uses is mapped" "$o"
+cp $P/user-new-ids.json $P/user/mod.json
 pt $P/user
 check "plan_test without a required mod's folder: fails" 1 $r
 has "... names it" "FAIL  user requires base: give the folder of each" "$o"
@@ -198,7 +211,7 @@ m["system"] = {"model": "NEEV23", "region": "USA"}
 json.dump(m, open(sys.argv[1], "w"))
 PY2
 o=$(HMGAPI_SDK=$T/sdk sh -c '. "$HMGAPI_SDK/test/lib.sh"; plan_cars "$1"' - $P/user)
-check "plan_cars: each map and product the \"system\" names" "hyundai/neev/usa/260507 NEEV23.USA.0000.V000.000.260507|hyundai/neev23/usa/260903 NEEV23.USA.0000.V000.000.260903|" "$(echo "$o" | tr '\n' '|')"
+check "plan_cars: each map and product the \"system\" names" "hyundai/neev/usa/260507 NEEV23.USA.0000.V000.000.260507|hyundai/neev23/usa/260903 NEEV23.USA.0000.V016.010.260903|" "$(echo "$o" | tr '\n' '|')"
 printf '{"id": "base", "version": "1.0.0", "patches": "patches.json"}\n' > $P/base/mod.json
 printf '{"changes": [{"path": "/system/lib/libx.so", "type": "delta", "delta": "x.delta", "stock": ["%s"], "result": "%s"}]}\n' $H $H > $P/base/patches.json
 printf '{"changes": [{"type": "prop", "key": "ro.x", "value": "1"}]}\n' > $P/user/patches.json
@@ -355,8 +368,8 @@ FK=${0%/bin/hmgapid}
 echo "hmgapid $*" >> $FK/hmgapid.log
 case $1 in
 version) echo "hmgapid 1.1.0" ;;
-engine) case $2 in install) echo "installed $3" ;; apply) echo "change ..."; echo "applied" ;; status) echo "HMG-API owns no files" ;; esac ;;
-reboot) echo restarting ;;
+engine) case $2 in install) echo "installed $3" ;; apply) echo "change ..."; [ -f $FK/apply.rc ] && exit $(cat $FK/apply.rc); echo "applied" ;; status) echo "HMG-API owns no files" ;; esac ;;
+reboot) [ -f $FK/reboot.rc ] && { echo "refused"; exit $(cat $FK/reboot.rc); }; echo restarting ;;
 setting-set) printf '%s' "$3" > $FK/data/hmgapi/settings/$2.json; echo saved ;;
 setting-get) cat $FK/data/hmgapi/settings/$2.json ;;
 service-log) echo "log of $2/$3" ;;
@@ -380,6 +393,23 @@ check "... adb dropped during the apply: waits, asks the engine" 0 $r
 [ $r = 0 ] || echo "$o"
 has "... says so" "adb dropped during the apply (it restarts adbd): asking the engine how it went" "$o"
 check "... then status, no restart (--no-reboot)" "hmgapid version|hmgapid engine install $FK/data/local/tmp/my-mod-0.1.0.zip|hmgapid engine apply|hmgapid engine status|" "$(tr '\n' '|' < $FK/hmgapid.log)"
+# an apply and a restart only start in P (HMG-API 2.0): 75 not in P, 76 the gear can't be read
+rm -f $FK/hmgapid.log; echo 75 > $FK/apply.rc
+set +e; o=$($HM install --adb 2>&1); r=$?; set -e
+check "apply refused, not in P (75): stops, no restart" "2|no" "$r|$(grep -q 'hmgapid reboot' $FK/hmgapid.log && echo yes || echo no)"
+has "... says to shift to P" "not applied: the car isn't in P" "$o"
+echo 76 > $FK/apply.rc
+set +e; o=$($HM install --adb 2>&1); r=$?; set -e
+has "apply refused, no gear reading (76): says how to go on" "run this again with --gear-unknown-ok" "$o"
+rm $FK/apply.rc $FK/hmgapid.log
+o=$($HM install --adb --gear-unknown-ok 2>&1) && r=0 || r=$?
+check "--gear-unknown-ok: passed to the apply and the restart" "0|hmgapid engine apply --gear-unknown-ok|hmgapid reboot --gear-unknown-ok" "$r|$(grep 'apply\|reboot' $FK/hmgapid.log | tr '\n' '|' | sed 's/|$//')"
+echo 75 > $FK/reboot.rc
+o=$($HM install --adb 2>&1) && r=0 || r=$?
+check "restart refused, not in P: installed and applied all the same" 0 $r
+hasnt "... doesn't say the unit restarts" "the head unit restarts" "$o"
+has "... says to restart in P" "not restarted: the car isn't in P" "$o"
+rm $FK/reboot.rc
 J='{"name": "it'"'"'s \"quoted\"", "list": [1, 2], "path": "a b;c $HOME"}'
 printf '%s\n' "$J" > $T/s.json
 o=$($HM settings set my-mod $T/s.json 2>&1) && r=0 || r=$?

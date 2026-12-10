@@ -28,7 +28,8 @@ import java.util.TreeSet;
  * Order: mods a mod requires come before it, otherwise by id. On one method, every
  * observe/change hook runs before a replace hook, so a replacement never hides
  * another mod's hook. Going down that order, a mod isn't loaded (the reason says why) when:
- *   - a hook point it declares has an unknown mode, or isn't on this car's map;
+ *   - a hook point it declares reaches a safety function (Protected.point: the cameras,
+ *     guide lines, telematics), has an unknown mode, or isn't on this car's map;
  *   - a mod it requires isn't installed and turned on, isn't in the version range
  *     it asks for, or isn't loaded;
  *   - it and a mod before it that loads can't run together: either lists the other
@@ -77,6 +78,7 @@ public final class HookPlan {
      */
     public static Map<String, Map<String, Object>> enabled(File modsDir) {
         Map<String, Map<String, Object>> out = new LinkedHashMap<String, Map<String, Object>>();
+        if (Safe.on(modsDir.getParentFile())) return out;   // safe mode: no mod's hooks (Safe)
         File[] dirs = modsDir.listFiles();
         if (dirs == null) return out;
         java.util.Arrays.sort(dirs);
@@ -131,6 +133,18 @@ public final class HookPlan {
         return why != null && why.startsWith("conflict") ? "conflict" : "error";
     }
 
+    /** a mod.json whose hooks.points use the current ids (the rest as it was) */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> withCurrentIds(Map<String, Object> mod) {
+        Object hooks = mod.get("hooks");
+        if (!(hooks instanceof Map) || !(((Map<String, Object>) hooks).get("points") instanceof Map)) return mod;
+        Map<String, Object> h = new LinkedHashMap<String, Object>((Map<String, Object>) hooks);
+        h.put("points", PointIds.canonicalKeys((Map<String, Object>) h.get("points")));
+        Map<String, Object> out = new LinkedHashMap<String, Object>(mod);
+        out.put("hooks", h);
+        return out;
+    }
+
     /** present: id -> version of the mods "requires" may name (null: the mods themselves) */
     @SuppressWarnings("unchecked")
     static HookPlan plan(Map<String, Map<String, Object>> mods, Map<String, String> present, Set<String> known, Map<String, String> missing,
@@ -140,6 +154,10 @@ public final class HookPlan {
             for (Map.Entry<String, Map<String, Object>> m : mods.entrySet()) present.put(m.getKey(), version(m.getValue()));
         }
         HookPlan p = new HookPlan();
+        // mods may still name points by their old ids (docs/hook-naming.md): plan with the new ones
+        Map<String, Map<String, Object>> fixed = new LinkedHashMap<String, Map<String, Object>>();
+        for (Map.Entry<String, Map<String, Object>> m : mods.entrySet()) fixed.put(m.getKey(), withCurrentIds(m.getValue()));
+        mods = fixed;
         // order: requires first, then by id (a loop is broken by id)
         Set<String> done = new LinkedHashSet<String>();
         for (String id : new TreeSet<String>(mods.keySet())) visit(id, mods, done, new LinkedHashSet<String>());
@@ -189,6 +207,8 @@ public final class HookPlan {
     /** a declared point this mod can't hook here, or replaces after a loaded mod: why, or null */
     String pointProblem(String id, Map<String, Object> decl, Set<String> known, Map<String, String> missing, Set<String> observeOnly) {
         for (Map.Entry<String, Object> e : decl.entrySet()) {
+            String safety = Protected.point(e.getKey());   // first: on every car, mapped there or not
+            if (safety != null) return "hook point " + e.getKey() + " reaches " + safety + ": a safety function, no mod hooks it (built in, no override)";
             String mode = String.valueOf(e.getValue());
             if (!OBSERVE.equals(mode) && !CHANGE.equals(mode) && !REPLACE.equals(mode)) {
                 return "hook point " + e.getKey() + ": mode \"" + mode + "\" (observe, change or replace)";

@@ -18,7 +18,7 @@ import java.util.Set;
 public final class HookPlanTest {
     static int fail;
     static File mods;
-    static final Set<String> KNOWN = new HashSet<String>(Arrays.asList("launcher.menu_list.load", "framework.context_impl.start_service"));
+    static final Set<String> KNOWN = new HashSet<String>(Arrays.asList("launcher.MenuList.load", "framework.ContextImpl.startService"));
 
     static void check(String what, boolean ok, Object got) {
         System.out.println((ok ? "ok    " : "FAIL  ") + what + (ok ? "" : ": got " + got));
@@ -64,9 +64,9 @@ public final class HookPlanTest {
         mod("lite", ", \"conflicts\": [\"full\"]");
         mod("wire", "");
         HookPlan p = boot();
-        check("boot: both on, the first in load order loads", why(p, "full") == null && p.points.get("launcher.menu_list.load").containsKey("full"), p.refused);
+        check("boot: both on, the first in load order loads", why(p, "full") == null && p.points.get("launcher.MenuList.load").containsKey("full"), p.refused);
         check("... the other doesn't", has(why(p, "lite"), "conflict: lite 1.0.0 and full 1.0.0 can't run together (each lists the other in \"conflicts\"); full loads, turn it off to use lite instead"), why(p, "lite"));
-        check("... its hooks aren't planned", !p.points.get("launcher.menu_list.load").containsKey("lite"), p.points);
+        check("... its hooks aren't planned", !p.points.get("launcher.MenuList.load").containsKey("lite"), p.points);
         check("... the HMG-API app shows it as a conflict", "conflict".equals(HookPlan.state(why(p, "lite"))), HookPlan.state(why(p, "lite")));
         off("full", true);
         p = boot();
@@ -134,10 +134,10 @@ public final class HookPlanTest {
         loaded.put("lite", json("lite"));
         p = HookPlan.late(loaded, "full", json("full"), on, KNOWN, null);
         check("live: the first in load order turned on while the other is loaded: not loaded either", has(why(p, "full"), "full loads, turn it off to use lite instead (lite is loaded in this app already: the next restart settles it)"), why(p, "full"));
-        check("... nothing of it planned", !p.points.get("launcher.menu_list.load").containsKey("full"), p.points);
+        check("... nothing of it planned", !p.points.get("launcher.MenuList.load").containsKey("full"), p.points);
         loaded.remove("lite");
         p = HookPlan.late(loaded, "full", json("full"), on, KNOWN, null);
-        check("live: with no conflict, it loads", why(p, "full") == null && p.points.get("launcher.menu_list.load").containsKey("full"), p.refused);
+        check("live: with no conflict, it loads", why(p, "full") == null && p.points.get("launcher.MenuList.load").containsKey("full"), p.refused);
         loaded.remove("wire");
         p = HookPlan.late(loaded, "full", json("full"), on, KNOWN, null);
         check("live: a requirement that's on but not loaded in this app counts", why(p, "full") == null, p.refused);
@@ -151,7 +151,7 @@ public final class HookPlanTest {
         loaded.clear();
         loaded.put("r2", r2);
         p = HookPlan.late(loaded, "r1", r1, on, KNOWN, null);
-        check("live: a second replace hook on a point isn't loaded, even first in load order", has(why(p, "r1"), "both replace framework.context_impl.start_service"), why(p, "r1"));
+        check("live: a second replace hook on a point isn't loaded, even first in load order", has(why(p, "r1"), "both replace framework.ContextImpl.startService"), why(p, "r1"));
 
         // optional "requires": one build of egmp-aa-ev that does more with the Wireless mod
         for (String id : new String[] {"full", "lite"}) {
@@ -160,7 +160,7 @@ public final class HookPlanTest {
         }
         mod("ev", ", \"requires\": [{\"id\": \"zwire\", \"version\": \">=2\", \"optional\": true, \"adds\": \"preconditioning\"}, \"wire\"]");
         p = boot();
-        check("optional, not installed: loads", why(p, "ev") == null && p.points.get("launcher.menu_list.load").containsKey("ev"), p.refused);
+        check("optional, not installed: loads", why(p, "ev") == null && p.points.get("launcher.MenuList.load").containsKey("ev"), p.refused);
         check("... and says what it goes without", p.without.get("ev") != null && p.without.get("ev").contains("zwire (adds: preconditioning): isn't installed and turned on"), p.without);
         check("... in the plan's lines", p.report().contains("optional ev runs without zwire (adds: preconditioning): isn't installed and turned on"), p.report());
         mod("zwire", ", \"version\": \"2.1.0\"");
