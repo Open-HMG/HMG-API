@@ -8,6 +8,10 @@
     "test_slot": {
       "in": "com.mobis.splitscreen.right.SplitScreenHome",
       "regex": "invoke-static \\{\\}, Lcom/mobis/splitscreen/right/(?P<gate>[\\w/]+);->(?P<gate_m>\\w+)\\(\\)Z\\nmove-result v0\\nif-eqz v0, :cond_\\w+\\niget-object v0, p0, Lcom/mobis/splitscreen/right/SplitScreenHome;->(?P<test_f>\\w+):Lcom/mobis/splitscreen/right/(?P<test>subviewExample/\\w+);\\ngoto(/16)? :goto_\\w+"
+    },
+    "av_off_view": {
+      "in": "com.mobis.splitscreen.right.SplitScreenHome",
+      "regex": "const-string v\\d+, \" avOff\\(\\) AvOff View Osd Show\"\\n(?:.*\\n){1,3}?iget-object v(\\d+), p0, Lcom/mobis/splitscreen/right/SplitScreenHome;->\\w+:Lcom/mobis/splitscreen/right/(?P<view>\\w+);\\nif-eqz v\\1, :cond_\\w+\\niget-object v\\d+, p0, [^\\n]+\\ninvoke-virtual \\{v\\d+, v\\d+\\}, Lcom/mobis/splitscreen/right/(?P=view);->(?P<show>\\w+)\\(Z\\)V\\niget-object v\\d+, p0, [^\\n]+\\ninvoke-virtual \\{v\\d+\\}, Lcom/mobis/splitscreen/right/(?P=view);->(?P<refresh>\\w+)\\(\\)V"
     }
   },
   "points": [
@@ -179,6 +183,108 @@
         }
       },
       "about": "Mobis' test switch for slot 22 (always off on a car; HMG-API answers true only inside page_for_id and build_views)"
+    },
+    {
+      "id": "rightscreen.SplitScreenService",
+      "kind": "class",
+      "find": {
+        "package": "com.mobis.splitscreen.right",
+        "super": "android.app.Service",
+        "methods": [
+          {
+            "name": "canShowSSOsd",
+            "params": [
+              "boolean",
+              "boolean",
+              "boolean"
+            ],
+            "ret": "boolean"
+          }
+        ]
+      },
+      "about": "the panel's service (rightscreen.Home extends it); other apps ask it, through its binder, whether the panel shows their OSD popups"
+    },
+    {
+      "id": "rightscreen.SplitScreenService.canShowSsOsd",
+      "kind": "method",
+      "of": "rightscreen.SplitScreenService",
+      "find": {
+        "name": "canShowSSOsd",
+        "params": [
+          "boolean",
+          "boolean",
+          "boolean"
+        ],
+        "ret": "boolean"
+      },
+      "about": "canShowSSOsd(), canShowSSOsdWithoutVR(), canShowSSOsdWithDispOff() and the binder stub all end here; false: the asking app shows its own popup (track change, volume) or none"
+    },
+    {
+      "id": "rightscreen.AvOffView",
+      "kind": "class",
+      "find": {
+        "pattern": "av_off_view",
+        "class_group": "view",
+        "package": "com.mobis.splitscreen.right"
+      },
+      "about": "the panel's \"Media off\" page (SplitScreenViewAvOff)"
+    },
+    {
+      "id": "rightscreen.AvOffView.show",
+      "kind": "method",
+      "of": "rightscreen.AvOffView",
+      "find": {
+        "pattern": "av_off_view",
+        "group": "show",
+        "params": [
+          "boolean"
+        ],
+        "ret": "void"
+      },
+      "about": "called only when AV goes off (with true)"
+    },
+    {
+      "id": "rightscreen.AvOffView.refresh",
+      "kind": "method",
+      "of": "rightscreen.AvOffView",
+      "find": {
+        "pattern": "av_off_view",
+        "group": "refresh",
+        "params": [],
+        "ret": "void"
+      },
+      "about": "called only right after show"
+    },
+    {
+      "id": "rightscreen.SplitScreenService.setButtonShow",
+      "kind": "method",
+      "of": "rightscreen.SplitScreenService",
+      "find": {
+        "params": [
+          "boolean",
+          "boolean"
+        ],
+        "ret": "boolean",
+        "strings": [
+          "setButtonShow isOn = "
+        ]
+      },
+      "about": "shows or hides the panel's button (tab)"
+    },
+    {
+      "id": "rightscreen.SplitScreenService.setSplitScreenShow",
+      "kind": "method",
+      "of": "rightscreen.SplitScreenService",
+      "find": {
+        "params": [
+          "boolean"
+        ],
+        "ret": "void",
+        "strings": [
+          "setSplitSeenShow mbToggle : "
+        ]
+      },
+      "about": "shows or hides the panel"
     }
   ]
 }

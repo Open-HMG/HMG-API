@@ -5,6 +5,23 @@
     "/system/app/RightScreenHome.odex"
   ],
   "points": {
+    "rightscreen.AvOffView": {
+      "class": "com.mobis.splitscreen.right.r"
+    },
+    "rightscreen.AvOffView.refresh": {
+      "method": "w",
+      "params": [],
+      "ret": "void",
+      "static": false
+    },
+    "rightscreen.AvOffView.show": {
+      "method": "f",
+      "params": [
+        "boolean"
+      ],
+      "ret": "void",
+      "static": false
+    },
     "rightscreen.Home": {
       "class": "com.mobis.splitscreen.right.SplitScreenHome"
     },
@@ -52,6 +69,36 @@
     "rightscreen.Page.viewId": {
       "field": "viewId",
       "type": "int",
+      "static": false
+    },
+    "rightscreen.SplitScreenService": {
+      "class": "com.mobis.splitscreen.right.k.r"
+    },
+    "rightscreen.SplitScreenService.canShowSsOsd": {
+      "method": "canShowSSOsd",
+      "params": [
+        "boolean",
+        "boolean",
+        "boolean"
+      ],
+      "ret": "boolean",
+      "static": false
+    },
+    "rightscreen.SplitScreenService.setButtonShow": {
+      "method": "f",
+      "params": [
+        "boolean",
+        "boolean"
+      ],
+      "ret": "boolean",
+      "static": false
+    },
+    "rightscreen.SplitScreenService.setSplitScreenShow": {
+      "method": "bh",
+      "params": [
+        "boolean"
+      ],
+      "ret": "void",
       "static": false
     },
     "rightscreen.TestGate": {
