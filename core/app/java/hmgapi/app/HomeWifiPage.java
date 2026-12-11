@@ -63,7 +63,7 @@ final class HomeWifiPage {
                 18, false, Ui.GREY).setPadding(0, 0, 0, 0);
         state.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         final SharedPreferences prefs = a.getSharedPreferences("hmgapi", Context.MODE_PRIVATE);
-        final CheckBox limit = new CheckBox(a);
+        final CheckBox limit = Ui.style(new CheckBox(a));
         limit.setText("Turn off after");
         limit.setTextColor(Ui.GREY);
         Ui.size(limit, 18);

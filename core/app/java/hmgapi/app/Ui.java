@@ -25,7 +25,6 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -357,6 +356,26 @@ final class Ui {
         return sw;
     }
 
+    /** gives a CheckBox the app's look: a rounded square, green with a tick when ticked */
+    static android.widget.CheckBox style(android.widget.CheckBox b) {
+        Context c = b.getContext();
+        int sz = dp(c, 34);
+        GradientDrawable off = box(c, Color.argb(10, 255, 255, 255), Color.rgb(74, 92, 82), 8);
+        off.setSize(sz, sz);
+        GradientDrawable onBack = box(c, ACCENT, 0, 8);
+        onBack.setSize(sz, sz);
+        android.graphics.drawable.LayerDrawable on = new android.graphics.drawable.LayerDrawable(new Drawable[] { onBack, tick(ON_ACCENT) });
+        GradientDrawable dis = box(c, Color.argb(6, 255, 255, 255), Color.rgb(48, 58, 52), 8);
+        dis.setSize(sz, sz);
+        StateListDrawable st = new StateListDrawable();
+        st.addState(new int[] { -android.R.attr.state_enabled }, dis);
+        st.addState(new int[] { android.R.attr.state_checked }, on);
+        st.addState(new int[0], off);
+        b.setButtonDrawable(st);
+        b.setPadding(dp(c, 14), b.getPaddingTop(), b.getPaddingRight(), b.getPaddingBottom());
+        return b;
+    }
+
     /** a line: label on the left, a switch on the right */
     static Switch switchRow(LinearLayout list, String label) {
         Context c = list.getContext();
@@ -549,11 +568,17 @@ final class Ui {
             box.addView(sv);
             boolean any = labels[POS] != null || labels[NEG] != null || labels[NEU] != null;
             if (!any) {
-                ProgressBar bar = new ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal);
-                bar.setIndeterminate(true);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(c, 16));
-                lp.topMargin = dp(c, 16);
-                box.addView(bar, lp);
+                // "please wait": HMG-API's mark with its cells going round (as the rail while an install runs)
+                // left of the words, in place of Android's blue bar
+                box.removeView(sv);
+                LinearLayout wait = row(c);
+                Rail.Mark mark = new Rail.Mark(c);
+                mark.status(Rail.UPDATING);
+                LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(dp(c, 64), dp(c, 64));
+                ml.rightMargin = dp(c, 22);
+                wait.addView(mark, ml);
+                wait.addView(sv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+                box.addView(wait);
             } else {
                 LinearLayout buttons = row(c);
                 buttons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);

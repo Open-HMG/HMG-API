@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")/../.."
 CP=$(mktemp -d); trap 'rm -rf "$CP"' EXIT
-javac -encoding UTF-8 --release 8 -Xlint:-options -nowarn -d "$CP" core/app/java/hmgapi/app/PlanLines.java core/app/java/hmgapi/app/ModFacts.java
+javac -encoding UTF-8 --release 8 -Xlint:-options -nowarn -d "$CP" core/app/java/hmgapi/app/PlanLines.java core/app/java/hmgapi/app/ModFacts.java core/app/java/hmgapi/app/MapLine.java
 got=$(java -cp "$CP" hmgapi.app.PlanLines <<'P'
 change   /system/app/GPM.apk wireless-carplay-aa -> 0123456789abcdef0123456789abcdef
 update   /system/framework/framework.jar hello,adb -> 0123456789abcdef0123456789abcdef
@@ -78,6 +78,28 @@ if [ "$got" = "$want" ]; then
     echo "ok    a mod's facts from the plan: its own lines only, 4 of 6 hook points, files and settings, a row per point and command with a readable name"
 else
     echo "FAIL  ModFacts"
+    printf 'want:\n%s\ngot:\n%s\n' "$want" "$got"
+    exit 1
+fi
+
+# Settings, Hook map: engine map's line (CarMap.describe) as facts (MapLine)
+got=$(java -cp "$CP" hmgapi.app.MapLine \
+    "hook map: verified for Test (usa 260507), hooks on, 3 point(s) not mapped (their features and mods are off)" \
+    "hook map: probed for Test (usa 260507, mapped on this car), hooks on, 2 point(s) mapped on this car (reads and observe hooks)" \
+    "hook map: mismatch, hooks off (framework.jar isn't the map's build)")
+want="Hook map: Checked on a car
+HMG-API's hooks: On
+Points not mapped: 3 points (their features and mods are off)
+Hook map: Mapped on this car, checked here
+HMG-API's hooks: On
+Points mapped on this car: 2 points
+Hook map: Doesn't fit this car's software
+HMG-API's hooks: Off
+Why: framework.jar isn't the map's build"
+if [ "$got" = "$want" ]; then
+    echo "ok    engine map's line as Hook map facts: the map's state in words, hooks, points mapped here and not, why"
+else
+    echo "FAIL  MapLine"
     printf 'want:\n%s\ngot:\n%s\n' "$want" "$got"
     exit 1
 fi

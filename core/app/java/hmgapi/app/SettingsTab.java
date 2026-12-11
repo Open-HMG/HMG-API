@@ -374,7 +374,8 @@ final class SettingsTab {
                     return;
                 }
                 fact(facts, "This car", MainActivity.subtitle());
-                fact(facts, "Hook map", r.replaceFirst("^hook map: ", ""));
+                MapLine m = MapLine.parse(r.split("\n")[0]);
+                for (String[] f : m.facts()) fact(facts, f[0], f[1]);
             }
         }.start(a);
         Ui.gap(two[0], 8);
