@@ -16,10 +16,17 @@ words to another issue (only the facts the QR code fills in), so nobody is menti
 """
 import json, os, re, subprocess, sys
 
+# Gen5W builds name nine regions: USA, CAN, KOR, MES, IND, BRA, IDN, SGP, JPN. The rest
+# below are other head units' or out of scope (Europe and Australia are S5W_L, Linux), kept
+# so a report from one is still read and titled instead of going unparsed.
 REGIONS = {'USA': 'USA', 'CAN': 'Canada', 'KOR': 'Korea', 'IND': 'India', 'SGP': 'Singapore',
+           'MES': 'Middle East', 'IDN': 'Indonesia',
            'AUS': 'Australia', 'NZL': 'New Zealand', 'EUR': 'Europe', 'GEN': 'General', 'MEX': 'Mexico',
-           'RUS': 'Russia', 'CHN': 'China', 'JPN': 'Japan', 'BRA': 'Brazil', 'ARB': 'Middle East'}
-NAMES = {v.lower(): k for k, v in REGIONS.items()}
+           'RUS': 'Russia', 'CHN': 'China', 'JPN': 'Japan', 'BRA': 'Brazil'}
+# A tracker title carries the name ("Middle East"), but read the code back too ("MES"): a
+# title written by hand, or by a version of this file that had no name for the region, says
+# the code, and a tracker that doesn't parse is a tracker every later report misses (#377).
+NAMES = {**{k.lower(): k for k in REGIONS}, **{v.lower(): k for k, v in REGIONS.items()}}
 OLDEST = 260000   # firmware from 2026 on (CLAUDE.md, Recommendations)
 
 # CVEV.USA.0000.V015.012.260507, LX2.USA.S5W_M.V016.010.260903
@@ -51,7 +58,12 @@ def tracker_key(title):
     m = TITLE_TRACKER.match(title or '')
     if not m:
         return None
-    region = NAMES.get(m.group(1).strip().lower())
+    word = m.group(1).strip()
+    region = NAMES.get(word.lower())
+    if not region and re.fullmatch(r'[A-Z]{3}', word):
+        # a code with no name in REGIONS: decide() titles a tracker with the code itself, so it reads
+        # back as that code, or every later report for the build would open another one (AwsomeFox on #559)
+        region = word
     if not region:
         return None
     models = {s for s in re.split(r'[\s/,]+', m.group(3).upper()) if s}
