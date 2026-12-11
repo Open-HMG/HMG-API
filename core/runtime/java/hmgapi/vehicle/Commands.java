@@ -32,6 +32,12 @@ final class Commands {
 
         void conditioningStation(int a, int b);
 
+        /** the owner's Battery Conditioning setting, as the EV settings screen sets it: 2 on, 1 off */
+        void setConditioningSetting(int value);
+
+        /** this car's map has setBatteryConditioning (every name set; a map that lists it missing doesn't) */
+        boolean conditioningSettable();
+
         /** EV ready (HEV status EV_RDY): 1 ready; -1 unknown */
         int ready();
 
@@ -110,7 +116,14 @@ final class Commands {
      * heating from them, so a mod routing to a real charger sends the real ones.
      */
     static final int ROUTE_KM = 9, ROUTE_MIN = 18, KM_MAX = 2046, MIN_MAX = 1022;
-    static final int READY = 1, SETTING_ON = 2;
+    static final int READY = 1, SETTING_ON = 2, SETTING_OFF = 1;
+    /**
+     * conditioning_setting: at most one change per SETTING_GAP_MS; the car's answer comes back in
+     * about 150 ms, read every SETTING_POLL_MS up to SETTING_TRIES times (handle() holds the lock)
+     */
+    static final long SETTING_GAP_MS = 10000, SETTING_POLL_MS = 100;
+    static final int SETTING_TRIES = 5;
+    long settingAt = -SETTING_GAP_MS;
     /**
      * Per model (Launchpad's PreconditioningProfile): the minimum pack temperature at or
      * above which the car usually won't heat (°C; a Kia bulletin and owners' reports, not
@@ -192,14 +205,14 @@ final class Commands {
      * The owner's OK for a mod's commands: the first time a mod uses one, it's refused
      * and the owner is asked (Allow / Don't allow, kept per mod and command). Undoing
      * (release, stop, restore, off) never waits: a mod can always give back what it took.
-     * Not guide_lines off: that turns the owner's guide lines off, a change like "on"
-     * (its undo is restore).
+     * Not guide_lines off or conditioning_setting off: those turn an owner's setting off,
+     * a change like "on" (guide_lines' undo is restore).
      */
     String owner(String mod, String cmd, String a0) {
         // "-" is the owner (root over adb, HMG-API's app): their own request needs no OK from themselves
         if (!car.askFirst() || mod == null || mod.isEmpty() || "hmgapi".equals(mod) || "-".equals(mod)) return null;
         if ("release".equals(a0) || "stop".equals(a0) || "restore".equals(a0)) return null;
-        if ("off".equals(a0) && !"guide_lines".equals(cmd)) return null;
+        if ("off".equals(a0) && !"guide_lines".equals(cmd) && !"conditioning_setting".equals(cmd)) return null;
         String a = car.answer(mod, cmd);
         if ("yes".equals(a)) return null;
         if ("no".equals(a)) return "refused: the owner didn't allow " + cmd + " for " + mod + " (HMG-API app: Settings, Vehicle)";
@@ -212,11 +225,29 @@ final class Commands {
         return "refused: waiting for the owner to allow " + cmd + " for " + mod + " (a question is on the screen)";
     }
 
+    /**
+     * conditioning_setting off from a mod while conditioning may run: refused. Off would end a run,
+     * one a mod started (it would then time out, and block that mod's automatic starts) or the
+     * car's own (e.g. navigating to a fast charger). An indicator that can't be read (-1: a map
+     * without its point) is refused too: off can't be shown to be safe. The owner (adb, HMG-API's
+     * app) may still turn it off.
+     */
+    private String settingRunning(String mod, String a0) {
+        if (!"off".equals(a0) || "-".equals(mod) || "hmgapi".equals(mod)) return null;
+        if (conditioningBy != null) return "refused: battery conditioning is running (" + conditioningBy + ")";
+        int ind = car.conditioningIndicator();
+        if (ind == 1) return "refused: battery conditioning is running";
+        if (ind != 0) return "refused: can't tell whether battery conditioning is running (the car gives no reading)";
+        return null;
+    }
+
     synchronized String handle(String mod, String cmd, String[] args) {
         String a0 = args.length > 0 ? args[0] : "", a1 = args.length > 1 ? args[1] : "", a2 = args.length > 2 ? args[2] : "";
         String r;
         try {
-            r = owner(mod, cmd, a0);
+            // a refusal that no answer changes comes before the owner's question (else Allow is shown, then refused)
+            r = "conditioning_setting".equals(cmd) ? settingRunning(mod, a0) : null;
+            if (r == null) r = owner(mod, cmd, a0);
             if (r == null) r = "conditioning".equals(cmd) ? conditioning(mod, args) : run(mod, cmd, a0, a1);
         } catch (RuntimeException e) {
             r = "refused: the car's service failed (" + e + ")";
@@ -314,6 +345,27 @@ final class Commands {
             }
             car.setGuideLines("on".equals(a0) ? LINES_ON : LINES_OFF);
             return "ok guide lines " + a0;
+        }
+        if ("conditioning_setting".equals(cmd)) {
+            // the owner's Battery Conditioning checkbox (EV settings), sent the way the EV settings screen sends it
+            if (!"on".equals(a0) && !"off".equals(a0)) return "refused: conditioning_setting on|off";
+            if (!car.conditioningSettable()) return "refused: this car's map doesn't have setBatteryConditioning yet";
+            int want = "on".equals(a0) ? SETTING_ON : SETTING_OFF;
+            int now = car.conditioningSetting();
+            if (now != SETTING_ON && now != SETTING_OFF) return "refused: the car's Battery Conditioning setting can't be read";
+            if (now == want) return "ok already " + a0;
+            String running = settingRunning(mod, a0);
+            if (running != null) return running;
+            if (car.now() - settingAt < SETTING_GAP_MS) return "refused: changed less than 10 s ago";
+            settingAt = car.now();
+            car.setConditioningSetting(want);
+            int after = -1;
+            for (int i = 0; i < SETTING_TRIES && after != want; i++) {
+                car.pause(SETTING_POLL_MS);
+                after = car.conditioningSetting();
+            }
+            if (after != want) return "refused: sent, but the car still reports " + (after == SETTING_ON ? "on" : after == SETTING_OFF ? "off" : "unknown");
+            return "ok conditioning setting " + a0;
         }
         if ("rear_camera".equals(cmd)) {
             // coordination only: mods open the camera through the car's own camera service; this says whose turn it is
