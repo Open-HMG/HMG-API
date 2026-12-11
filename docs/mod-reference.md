@@ -77,7 +77,7 @@ A point your mod can do without goes in the object form, with `"optional": true`
 
     "hooks": {"jar": "hooks.jar", "entry": "my.Entry", "points": {
         "androidauto.SensorSource.init": "observe",
-        "androidauto.SensorSource.shutdown": {"mode": "change", "optional": true}
+        "androidauto.SensorSource.shutdown": {"mode": "observe", "optional": true}
     }}
 
 Where the car's map has it, it works as any other point. Where it doesn't (not mapped on
