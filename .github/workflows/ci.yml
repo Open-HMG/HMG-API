@@ -1,7 +1,10 @@
 # Off-car tests for what a change touches (tools/test-select.py: a change to the app
 # runs the app's tests, a mod its own, the build or an unknown path everything), several
 # at once (tools/test-all.sh); a change to documentation only (docs/, wiki/, *.md, issue
-# forms) runs nothing. Every test, weekly and on demand (Actions > CI > Run workflow),
+# forms) runs no tests. A push of one doesn't start CI at all; a pull request of one does, and
+# `test` passes at once with nothing picked: release/2.0's ruleset requires a `test` check,
+# so a PR that never got one (a changelog.d/ entry alone, #561) could never merge.
+# Every test, weekly and on demand (Actions > CI > Run workflow),
 # with ImageMagick for tools/mkicon-test.sh and the downloads built. The fast tier
 # (tools/test-all.sh --fast, what contributors run) on macOS too, so it keeps working there:
 # after a merge, weekly and on demand, and on a PR only with the `macos` label (macos.yml).
@@ -13,8 +16,7 @@ on:
   push:
     branches: [main, "release/**"]
     paths-ignore: ["docs/**", "wiki/**", "**.md", ".github/ISSUE_TEMPLATE/**", ".github/release-notes/**", "LICENSE"]
-  pull_request:
-    paths-ignore: ["docs/**", "wiki/**", "**.md", ".github/ISSUE_TEMPLATE/**", ".github/release-notes/**", "LICENSE"]
+  pull_request:   # every PR, documentation only too: see above
   schedule:
     - cron: "17 6 * * 1"   # Mondays: every test
   workflow_dispatch:
