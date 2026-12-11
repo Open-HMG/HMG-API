@@ -475,6 +475,13 @@ public final class Engine {
                     out.add("note     " + d + " requires " + args[1] + ": it won't load until " + args[1] + " is installed again");
                 }
                 rc = Packages.remove(this, args[1]);
+            } else if (fromNemesis) {
+                // a mod's NEMESIS package (made for HMG-API 1.x) installing it: 2.0 doesn't install through
+                // NEMESIS. Its postinstall fails, so NEMESIS doesn't list it; the mod's own zip is inside.
+                out.add("HMG-API " + HMGAPI_VERSION + " doesn't install mods through NEMESIS, so nothing was installed. "
+                        + "This package carries the mod's own zip (mod/package.zip): put it in HMGAPI/updates on a USB stick "
+                        + "and install it from the HMG-API app.");
+                return 1;
             } else {
                 String uuid = null;
                 boolean anyCar = false;

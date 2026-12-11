@@ -231,7 +231,7 @@
   library build. Mod repos no longer need HMG-API's source for its maps.
 - **Mod SDK: `hmgapi-mod`, a mod's whole loop in one command.** The SDK's `bin/hmgapi-mod` wraps its
   tools: `new` (a mod folder, its test, the SDK pin and CI), `build`, `check`, `test`
-  (with the plan test), `package` (the signed and the NEMESIS package), and `deps`, which
+  (with the plan test), `package` (the signed package), and `deps`, which
   gets the mods `"requires"` names from HMG-API's catalogue, checks each download's SHA-256
   and author key, and caches it. On a head unit over adb: `install --adb` (install, apply,
   wait for adb after adbd's restart, restart the unit), `logs` (HMG-API's log file, not

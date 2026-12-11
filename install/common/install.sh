@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # HMG-API: install or update on the head unit, from an unpacked payload folder.
-# Every way in (adb script, NEMESIS package, USB stick) ends up here, as full root:
+# Every way in (the USB stick, the adb script, the app's and the catalogue's updates) ends up here, as full root:
 #   sh install.sh <payload dir>
 # Puts hmgapid, lpatch, the zygote wrapper, the hook loader and runtime in /system,
 # adds the boot hook, installs the HMG-API app, and turns the hooks on at the next
@@ -8,7 +8,7 @@
 # checked) into /data/hmgapi/stock; uninstall.sh puts them back.
 # HMGAPI_FORCE=1: go on when app_process isn't a known stock build (own risk). For maintainers only,
 # over adb, for now: no USB stick file sets it and no message names it (the stick's HMGAPI/FORCE is
-# off in troubleshooter and the NEMESIS package's postinstall, for putting back later).
+# off in troubleShooter, for putting back later).
 # ROOT prefixes every path, for off-car tests only.
 umask 077
 # a cut-off install can leave /system half changed: a dropped reader of its output (adb, the
@@ -31,8 +31,8 @@ capcheck() {
     while read k v; do [ "$k" = "CapEff:" ] && break; done < /proc/self/status
     v=${v#????????}
     [ $((0x$v & 0x200003)) = $((0x200003)) ] && return 0
-    echo "FAIL: not full root (CapEff ${v}). From adb, use install/adb/hmgapi-adb.sh, or run it"
-    echo "through the NEMESIS daemon (a non-SUID copy of nemesis) or hmgapid."
+    echo "FAIL: not full root (CapEff ${v}). Install with the USB stick; once HMG-API runs, adb"
+    echo "works through hmgapid (install/adb/hmgapi-adb.sh, or hmgapid sh)."
     exit 1
 }
 
