@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build HMG-API into out/.
 #   ./build.sh            everything
-#   ./build.sh <part>     hmgapid | zygote | loader | fetchlib | fxprobe | runtime | client | app | mods | lpatch | payload | sdk
+#   ./build.sh <part>     hmgapid | zygote | loader | fetchlib | fxprobe | runtime | client | app | mods | lpatch | payload | sdk | usbentry
 # payload (out/payload): everything install/common/install.sh puts on the unit,
 # with a MANIFEST of md5s; every installer (adb, USB stick) carries it.
 # sdk (out/dist/hmgapi-mod-sdk-<version>.zip): what a mod in its own repo builds, tests and
@@ -209,6 +209,34 @@ sdk() {
     echo "sdk $V: $Z"
 }
 
+# the USB-entry install route's setup app (out/hmgapi-entry.apk): the stick drops it in
+# /data/app, it arms the unit's own factory init slot once at the next boot, and the agent
+# takes it off again (install/usbentry/README.txt). Self-signed with a throwaway key, which
+# is all it needs: the package manager's signer allowlist applies to `pm install` with
+# Android up, not to the boot-time scan of /data/app that installs this. No resources, and
+# no code but the one receiver. Not in the default build.
+usbentry() {
+    W="$OUT/usbentry-build"
+    E=install/usbentry/entry
+    rm -rf "$W" && mkdir -p "$W/classes" "$W/dex"
+    "$BT/aapt2" link -I "$ANDROID_JAR" --manifest "$E/AndroidManifest.xml" \
+        --min-sdk-version 19 --target-sdk-version 19 -o "$W/base.apk"
+    javac --release 8 -Xlint:-options -nowarn -cp "$ANDROID_JAR" -d "$W/classes" $(find "$E/java" -name '*.java')
+    "$D8" --release --min-api 19 --lib "$ANDROID_JAR" --output "$W/dex" $(find "$W/classes" -name '*.class')
+    cp "$W/base.apk" "$W/unsigned.apk"
+    (cd "$W/dex" && zip -q -X "$W/unsigned.apk" classes.dex)
+    "$BT/zipalign" -f 4 "$W/unsigned.apk" "$W/aligned.apk"
+    K=$OUT/usbentry-entry.p12
+    [ -f "$K" ] || keytool -genkeypair -keystore "$K" -storetype pkcs12 -storepass throwaway \
+        -keypass throwaway -alias entry -keyalg RSA -keysize 2048 -validity 10000 \
+        -dname "CN=HMG-API setup" >/dev/null 2>&1
+    "$BT/apksigner" sign --ks "$K" --ks-pass pass:throwaway --min-sdk-version 9 \
+        --v2-signing-enabled false --v3-signing-enabled false \
+        --out "$OUT/hmgapi-entry.apk" "$W/aligned.apk" 2>/dev/null
+    rm -rf "$W"
+    md5sum "$OUT/hmgapi-entry.apk"
+}
+
 if [ $# -eq 0 ]; then
     set -- hmgapid zygote loader fetchlib fxprobe runtime client mods app lpatch payload
 fi
@@ -217,7 +245,7 @@ for part in "$@"; do
     case $part in
         # only the parts that compile Java need JDK 17 (d8 can't read javac 21+ output);
         # hmgapid, zygote, loader, fetchlib, fxprobe, lpatch and payload build without any JDK
-        runtime|client|mods|app|sdk) [ -n "$jdk_ok" ] || { jdk_check || exit 1; jdk_ok=1; }; $part ;;
+        runtime|client|mods|app|sdk|usbentry) [ -n "$jdk_ok" ] || { jdk_check || exit 1; jdk_ok=1; }; $part ;;
         hmgapid|zygote|loader|fetchlib|fxprobe|lpatch|payload) $part ;;
         *) echo "unknown part: $part"; exit 2 ;;
     esac

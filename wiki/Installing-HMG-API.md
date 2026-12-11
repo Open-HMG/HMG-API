@@ -1,17 +1,14 @@
 # Installing HMG-API
 
-Takes about 10 minutes. Park the car and keep it on (the head unit restarts once).
+HMG-API installs from a USB stick. No computer, no ADB, no Engineering Mode, and
+nothing has to be on the head unit first.
 
-**Which download?** Get it from the [Releases](https://github.com/Open-HMG/HMG-API/releases) page:
+Takes about 15 minutes, most of it waiting. Park the car, keep it in P, and leave it
+switched on until the end. [Uninstalling](Uninstalling) puts every file back exactly
+as it was.
 
-| You have | Use | Steps |
-|---|---|---|
-| Nothing installed, no computer | `hmgapi-<version>-usb.zip` | [USB stick](#usb-stick) |
-| NEMESIS | uninstall it first | [Moving from NEMESIS](#moving-from-nemesis) |
-| HMG-API already, and a computer with adb | `hmgapi-<version>-adb.zip` | [adb](#adb) |
-
-Both install the same thing, and [uninstalling](Uninstalling) puts every file back
-exactly as it was.
+**Download** `hmgapi-<version>-usbentry.zip` from the
+[Releases](https://github.com/Open-HMG/HMG-API/releases) page.
 
 **Put the car in P first, and keep it there until the install is done and the head unit
 has restarted.** Shifting into reverse while an install runs can cut it off half done.
@@ -19,71 +16,124 @@ Once HMG-API is installed it checks the gear itself: restarts, applying changes 
 updates only start in P (on a car that gives no gear reading, the app asks you first).
 Uninstalling always runs, so you can always get back to stock.
 
-## USB stick
+## Put it on a stick
 
-1. Unzip `hmgapi-<version>-usb.zip` onto an empty USB stick (FAT32), at the top level.
-2. Plug the stick into the car's USB port.
-3. Open **Engineering Mode → USB Copy → DSP → Update OTA**.
-   The screen shows "HMG-API … installing", then "HMG-API installed, restarting".
-   Error 684 on the OTA screen afterwards is expected: nothing is undone.
-4. Take the stick out once the head unit has restarted.
+Unzip it onto the top level of an **empty** USB stick formatted as **exFAT** with a
+**Master Boot Record (MBR)** partition table:
 
-What happened is written to `HMGAPI/install.log` on the stick.
+- **Windows:** in File Explorer, right-click the stick, **Format…**, *File system*
+  **exFAT**, **Quick Format**, **Start**. Windows keeps the stick's partition table,
+  which is MBR on almost every stick.
+- **Mac:** **Disk Utility**, **View > Show All Devices**, select the stick itself, **Erase**,
+  *Format* **ExFAT**, *Scheme* **Master Boot Record**. The default scheme (GUID) is not
+  read.
+- NTFS and the Mac formats (Mac OS Extended, APFS) are not read.
 
-## Moving from NEMESIS
+Use an empty stick, and don't reuse one that has a car software update on it. If a
+manufacturer update file is still there, the head unit reads that instead and never
+looks at HMG-API's files. On some cars a leftover update file can also offer to
+update the car's own control units, which is not something this stick should ever be
+able to start. Delete anything else first — a file whose name starts with `G5W_`
+especially.
 
-HMG-API isn't installed alongside NEMESIS: the two take different approaches to the
-same core files. On a unit with NEMESIS, the USB stick stops before changing anything
-and says so.
+## Install it
 
-**NEMESIS only (no HMG-API yet):**
+With the car in P:
 
-1. In **NEMESIS Manager**, uninstall NEMESIS (**Wipe NEMESIS**).
-2. Restart the head unit.
-3. Install HMG-API with the [USB stick](#usb-stick).
+1. **Put the stick into the head unit's USB port.**
 
-**HMG-API 1.x and NEMESIS together:** update HMG-API first (the USB stick or the app's
-**Check USB updates**, as before; units that already have HMG-API still get updates).
-Then uninstall NEMESIS in NEMESIS Manager (**Wipe NEMESIS**) and restart. HMG-API and
-its mods stay installed, including mods you installed through NEMESIS: they were
-HMG-API mods all along, and only their NEMESIS listings go. Update HMG-API before the
-wipe: an older HMG-API is uninstalled along with NEMESIS.
+2. **Restart the head unit, with the stick left in.** Wait about three minutes.
+
+   Why the restart: on some cars, the US Ioniq 6 among them, the head unit reads the
+   stick only if it is in the port while the head unit starts. Put into a head unit
+   that is already running, the stick is ignored there — no error, no message,
+   nothing. Other cars read it either way, but a restart with the stick in works on
+   every car, so that is the one way given here.
+
+   Most of these cars switch the head unit on as soon as you unlock the car or open a
+   door, so by the time you can reach the USB port it is already running. Restarting
+   it with the stick in is the easy way round that:
+
+   - If your car has a **reset pinhole** (a pin-sized hole in the dash near the
+     screen — check the owner's manual, it is not on every car), press it with a
+     straightened paperclip. The screen goes black and comes back.
+   - Otherwise switch the car off, open the driver's door, wait for the screen to go
+     dark, then switch the car on again.
+
+   On the head units checked so far, **nothing shows on the screen** while the head
+   unit reads the stick: no message and no update screen. Give it about three minutes. Nothing on the head unit has been
+   changed yet.
+
+   The head unit also writes `HMGAPI-usbentry-ready.txt` onto the stick. If that file
+   isn't there, the head unit didn't read the stick: leave the stick in and restart
+   once more, the same way. Taking it out and putting it back into a running unit
+   will not work. Nothing has been changed, so a retry costs nothing but the restart.
+
+3. **Take the stick out.** Leave it out — with it still in, the head unit reads it
+   again and holds the new files open, and the install waits for another restart.
+
+4. **Restart the head unit again**, either way from step 2.
+
+5. **Wait about two minutes after the screen comes up.** HMG-API installs and shows
+   its progress on the screen: the step it is on, and the result. Leave it alone
+   while it says it is installing — don't switch the car off and don't press the
+   reset pinhole. That is the one moment the head unit is part-way through replacing
+   its own files.
+
+6. **Put the stick back in for a minute** when it says it is installed. HMG-API puts
+   a recovery copy on it (the `HMGAPI-RESCUE` folder) and says when it's done. Take
+   the stick out and keep it, with the folder on it: if HMG-API's start file on the
+   head unit is ever damaged so that the screen never comes up, putting this stick in
+   lets the head unit start again. You can skip this step: **HMG-API → Settings →
+   Recovery stick** makes one later.
+
+7. **Restart the head unit once more.** HMG-API is then on, and its tile is in the
+   app menu.
+
+If the install fails at step 5, HMG-API says so on the screen. Put the stick back in
+**within ten minutes**: HMG-API copies its log onto it as `HMGAPI-usbentry.log`. Send
+that file with a report at [Issues](https://github.com/Open-HMG/HMG-API/issues). The
+log is also at `/data/hmgapi/usbentry.log` on the head unit, and in HMG-API's own
+**Logs** once the app is there.
+
+If **nothing shows at all** at step 5, the install didn't start, and nothing was
+changed. If the stick was still in, take it out and restart the head unit: the install
+starts then. On a head unit with NEMESIS, see below.
+
+## If the head unit has NEMESIS on it
+
+HMG-API is never installed alongside NEMESIS: the two change the same core files, and
+keeping both has been behind the worst failures we've seen. The stick changes nothing
+on a head unit that has NEMESIS: the install doesn't start, so nothing shows at step 5.
+
+**NEMESIS only (no HMG-API yet):** remove NEMESIS first — **NEMESIS Manager → Wipe
+NEMESIS** — restart the head unit, then use the stick.
+
+**HMG-API 1.x and NEMESIS together:** update HMG-API first, as before (the app's **Check
+USB updates**; units that already have HMG-API still get updates). Then uninstall NEMESIS
+in NEMESIS Manager (**Wipe NEMESIS**) and restart. HMG-API and its mods stay installed,
+including mods you installed through NEMESIS: they were HMG-API mods all along, and only
+their NEMESIS listings go. Update HMG-API before the wipe: an older HMG-API is uninstalled
+along with NEMESIS.
 
 **A mod you only have as a NEMESIS package download:** see
 [Installing and removing mods](Installing-and-removing-mods#a-mod-you-have-as-a-nemesis-package).
 
-## adb
-
-```
-unzip hmgapi-<version>-adb.zip
-```
-```
-cd hmgapi-<version>-adb
-```
-```
-./hmgapi-adb.sh install
-```
-
-Then restart the head unit. This updates or uninstalls an HMG-API that's already
-installed (it uses HMG-API's own root); a first install is the [USB stick](#usb-stick)'s.
-
 ## After installing
-
-After the first restart, the HMG-API app opens once by itself (with the car in P), so
-you can see its status.
-
-**No HMG-API tile in the app menu?** The tile and the ★ choice are added by HMG-API's
-hooks, so a car without a hook map yet doesn't get them. Over adb, open the app with
-`adb shell "hmgapid sh 'sh /data/hmgapi/open.sh'"` (it installs the app first if it's
-missing).
 
 Open **HMG-API** from the app menu (or put it on a ★ key). The bar at the top says
 whether HMG-API's hooks are on for your car:
 
-- **Hooks on**: everything works. Add mods ([Installing and removing mods](Installing-and-removing-mods)).
+- **Hooks on**: everything works. Add mods
+  ([Installing and removing mods](Installing-and-removing-mods)).
 - **Hooks off for this car**: HMG-API still works (mods' files, settings, apps and
   services), but mods that change the car's own apps wait for your car's hook map.
   Make a [Car Report](Car-Report) and send it: that's what's needed to add your car.
+
+**No HMG-API tile in the app menu?** The tile and the ★ choice are added by HMG-API's
+hooks, so a car without a hook map yet doesn't get them. HMG-API opens its own app
+once after an install, so you should see it then; if you need it again later and have
+no tile, a Car Report is the way to get your car's map added.
 
 **Wi-Fi is turned on for mods.** On every head unit with Wi-Fi, HMG-API turns on the car's
 Wi-Fi hotspot feature (some cars ship with it off, so the Wi-Fi chip never powers up) and
@@ -93,4 +143,10 @@ Uninstalling puts both back as they were. To keep Wi-Fi as the car had it, turn 
 need Wi-Fi may then not work.
 
 A USB stick left in the port can start wired Android Auto and keep wireless from
-connecting, so take it out after installing.
+connecting, so keep it out once you're done.
+
+## Updating later
+
+Updates come through the app: **HMG-API → Updates**. They keep your mods and
+settings, and show the same progress screen. You only need a stick for the first
+install, or to repair a head unit whose system files a firmware update removed.

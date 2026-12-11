@@ -247,7 +247,7 @@ gear_gate() {
 # whole at each step (written beside it, then renamed), readable by the app:
 #   op install|update|uninstall, version, step N of steps, text (the step), state
 #   running|done|failed, result (one line), restart no|owner|auto (the USB stick restarts by
-#   itself), source (HMGAPI_SOURCE: usb, app, adb), pid (this script: the screen tells a run
+#   itself), source (HMGAPI_SOURCE: usb, usbentry, app, adb), pid (this script: the screen tells a run
 #   that stopped halfway), shown 1 once the screen was started.
 # The screen is started only with Android up, the app installed and the car in P by an explicit
 # reading (the stock gear reading, else HMG-API's): never over the reverse camera. Without it,
