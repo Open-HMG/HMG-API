@@ -197,6 +197,9 @@ public final class Engine {
         if ("status".equals(cmd) || "map".equals(cmd) || "problem".equals(cmd) || "boot-guard".equals(cmd) || "1".equals(env(LOCKED_ENV, null))) return true;
         // the catalogue's reads (and refreshes: written whole, each in its own temporary folder) don't wait for an apply
         if ("catalog".equals(cmd) || "updates".equals(cmd) || "catalog-plan".equals(cmd)) return true;
+        // the app's Uninstall button waits on its progress screen: with an apply or an install
+        // running, it says so at once (busy, exit 4) instead of sitting on "Starting…" for 15 minutes
+        if ("uninstall-hmgapi".equals(cmd)) return lock(cmd, Long.parseLong(env("HMGAPI_LOCK_WAIT", "5")));
         return lock(cmd, Long.parseLong(env("HMGAPI_LOCK_WAIT", "900")));
     }
 

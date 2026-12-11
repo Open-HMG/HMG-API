@@ -134,7 +134,7 @@ final class SettingsTab {
                         .setPositiveButton(all ? "Uninstall and delete" : "Uninstall", new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface d, int which) {
-                                runUninstall(all);
+                                uninstallInPark(all);
                             }
                         }).show();
             }
@@ -144,8 +144,40 @@ final class SettingsTab {
                 + "(Engineering Mode, DSP, Update OTA), or over adb: hmgapi-adb.sh uninstall.", 16, false, Ui.GREY);
     }
 
+    /**
+     * Only in P, checked here and again by the engine (75, 76). The stick and adb only warn out of
+     * P, but this is one tap on the screen, maybe while driving. No gear reading on this car: no
+     * override here; the owner uses adb or the stick, in P.
+     */
+    void uninstallInPark(final boolean purge) {
+        new Ui.Job<Integer>() {
+            @Override
+            Integer work() throws Exception {
+                Hmgapid.Result r = Hmgapid.call("vehicle", "gear.park");
+                return r.code == 0 ? Park.parse(r.output) : -1;
+            }
+
+            @Override
+            void done(Integer g, Exception e) {
+                int v = e != null || g == null ? -1 : g;
+                if (v == 1) runUninstall(purge);
+                else if (v == 0) Park.notParked(a, "Uninstalling HMG-API");
+                else gearUnknown();
+            }
+        }.start(a);
+    }
+
+    void gearUnknown() {
+        a.message("Can't check that the car is in P",
+                "HMG-API can't read the gear on this car, and it only uninstalls from the screen in P. Two other ways, "
+                        + "with the car in P:\n\n- over adb: hmgapid engine uninstall-hmgapi --gear-unknown-ok (add --purge to delete "
+                        + "your mods and settings too)\n- a USB stick with an empty file named UNINSTALL in its HMGAPI folder "
+                        + "(Engineering Mode, DSP, Update OTA)\n\nNothing was changed.");
+    }
+
     void runUninstall(final boolean purge) {
-        ProgressActivity.openFor(a);
+        final long since = System.currentTimeMillis() - 2000;
+        ProgressActivity.openFor(a, since);
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
@@ -161,16 +193,18 @@ final class SettingsTab {
                             + "restart the head unit once it's done.");
                     return;
                 }
-                if (r.code == UpdatesActivity.LOCK_HELD || r.code == 2 || r.output.startsWith("refused:")) {
-                    // refused before its progress screen began (another install running, no uninstaller):
-                    // the screen would wait on "Starting…" over this answer, so back here. A failure
-                    // partway stays on the progress screen, which says what failed and where the log is
+                if (!ProgressActivity.startedSince(since)) {
+                    // it stopped before its first step, whatever the code (not in P, another run, no
+                    // uninstaller, the root check): the screen would wait on "Starting…" over this answer,
+                    // so back here. A failure partway stays on the progress screen, which names the step
                     a.startActivity(new Intent(a, MainActivity.class)
                             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-                }
-                if (r.code == UpdatesActivity.LOCK_HELD) {
-                    a.message("Not uninstalled", "Another HMG-API install or uninstall is running on this head unit. "
-                            + "Nothing was changed: try again once it has finished.");
+                    if (r.code == Park.NOT_PARKED) Park.notParked(a, "Uninstalling HMG-API");
+                    else if (r.code == Park.UNKNOWN) gearUnknown();
+                    else if (r.code == UpdatesActivity.LOCK_HELD || r.code == 4)
+                        a.message("Not uninstalled", "Something else HMG-API runs (an apply, an install, an update) hasn't "
+                                + "finished. Nothing was changed: try again once it has.");
+                    else a.message("Not uninstalled", r.output.trim());
                     return;
                 }
                 a.message(r.code == 0 ? "HMG-API uninstalled" : "Not uninstalled", r.output.trim());

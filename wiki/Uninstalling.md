@@ -5,7 +5,9 @@ stock bytes, and removes the mods' apps.
 
 - **The HMG-API app:** Settings → Uninstall → **Uninstall HMG-API…** ("Also delete my
   mods and settings" deletes HMG-API's data too: mods, settings, backups). The steps show
-  on the progress screen; at the last one the app removes itself.
+  on the progress screen; at the last one the app removes itself. It only starts with the
+  car in P. On a car where HMG-API can't read the gear, use adb (`adb shell hmgapid engine
+  uninstall-hmgapi --gear-unknown-ok`, with the car in P) or the USB stick below.
 - **USB stick:** add an empty file named `UNINSTALL` to the `HMGAPI` folder of the
   install stick and use the Engineering Mode route (`UNINSTALL-PURGE` also deletes
   HMG-API's data: mods, settings, backups).
