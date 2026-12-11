@@ -74,10 +74,11 @@ To take an over-the-air update with HMG-API installed, see
 ## Help and requests
 
 [Open an issue](https://github.com/Open-HMG/HMG-API/issues/new/choose): something
-doesn't work, a new hook point, or an idea.
+doesn't work, or an idea.
 
-**Car Reports are paused.** HMG-API 2.0 is a big update that changes how car maps are made,
-so every car is being remapped from scratch, and new car maps aren't being taken for now.
+**Car Reports and new hook points are paused.** HMG-API 2.0 is a big update that changes how
+car maps are made, so every car is being remapped from scratch, and new car maps and hook
+points aren't being taken until that run-through is done.
 Pre-2.0 Car Reports and car trackers are closed; a Car Report sent now is closed
 automatically. We'll announce when they open again after 2.0. Guides are in the [wiki](https://github.com/Open-HMG/HMG-API/wiki).
 
