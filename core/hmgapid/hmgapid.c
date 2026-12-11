@@ -819,16 +819,22 @@ static int read_small(const char *p, char *buf, ul cap)
     return (int)t;
 }
 
-static int write_small(const char *p, const char *s)
+static int write_mode(const char *p, const char *s, int mode)
 {
     char t[256];
     sl f;
     path3(t, sizeof t, p, ".tmp", "");
-    f = x_open(t, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    f = x_open(t, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, mode);
     if (f < 0) return -1;
+    x_chmod(t, mode);
     if (wall((int)f, s, slen(s)) || x_fsync(f) < 0) { x_close(f); x_unlink(t); return -1; }
     x_close(f);
     return x_rename(t, p) < 0 ? -1 : 0;
+}
+
+static int write_small(const char *p, const char *s)
+{
+    return write_mode(p, s, 0600);
 }
 
 /* pid whose argv[0] is target and whose executable is src (by dev+inode), or 0 */
@@ -1232,23 +1238,6 @@ static void svc_read(struct svc *v, long now)
     if (n <= 0) { svc_out_close(v, now); return; }
     svc_log_out(v, b, (ul)n, now);
 }
-
-static void write_status(void)
-{
-    static char st[8192];
-    int i;
-    st[0] = 0;
-    for (i = 0; i < nsvc; i++) {
-        line_t l; l.n = 0; l.b[0] = 0;
-        if (svcs[i].gone) continue;
-        lput(&l, svcs[i].f[0]); lput(&l, " "); lput(&l, svcs[i].f[1]); lput(&l, " ");
-        lput(&l, s_names[svcs[i].state]); lput(&l, " "); lnum(&l, svcs[i].pid); lput(&l, " "); lnum(&l, svcs[i].fails);
-        apnd(st, sizeof st, l.b);
-    }
-    write_small(ROOTDIR "/state/services.status", st);
-    status_dirty = 0;
-}
-
 /* A folder with this mode and owner. Never through a symlink: a service's own folder
    belongs to its user, who could put a link where its dalvik-cache goes, and chmod/chown
    by path would then hand that user whatever the link points at. Anything there that
@@ -1268,6 +1257,64 @@ static void mkdir_owned(const char *p, int mode, int uid, int gid)
     if (uid >= 0) x_fchown(fd, uid, gid);
     x_close(fd);
 }
+
+static int ble_enabled(void)
+{
+    unsigned long long st[16];
+    char b[512];
+    sl n, i;
+    if (x_stat64(ROOTDIR "/settings/allow/ble", st) == 0) return 1;
+    n = read_small(ROOTDIR "/public/state.json", b, sizeof b);
+    for (i = 0; i + 10 < n; i++) {
+        if (b[i] == '"' && b[i + 1] == 'b' && b[i + 2] == 'l' && b[i + 3] == 'e' && b[i + 4] == '"' && b[i + 5] == ':') {
+            sl j = i + 6;
+            while (j < n && b[j] == ' ') j++;
+            return j + 4 <= n && b[j] == 't' && b[j + 1] == 'r' && b[j + 2] == 'u' && b[j + 3] == 'e';
+        }
+    }
+    return 0;
+}
+
+static void write_status(void)
+{
+    /* last_pub: public/services.txt as last written (only while BLE is on, for BleAuth).
+       It only changes when a service starts or stops (or the BLE switch flips), so it's
+       rewritten (with an fsync) only then, not on every state change. */
+    static char st[8192], pub[4096], last_pub[4096];
+    static int pub_there;
+    int i, ble = ble_enabled();
+    st[0] = 0; pub[0] = 0;
+    for (i = 0; i < nsvc; i++) {
+        line_t l; l.n = 0; l.b[0] = 0;
+        if (svcs[i].gone) continue;
+        lput(&l, svcs[i].f[0]); lput(&l, " "); lput(&l, svcs[i].f[1]); lput(&l, " ");
+        lput(&l, s_names[svcs[i].state]); lput(&l, " "); lnum(&l, svcs[i].pid); lput(&l, " "); lnum(&l, svcs[i].fails);
+        apnd(st, sizeof st, l.b);
+        if (ble && svcs[i].state == S_RUN && svcs[i].pid > 0 && !seq(svcs[i].f[0], "hmgapi")) {
+            l.n = 0; l.b[0] = 0;
+            lnum(&l, svcs[i].pid); lput(&l, " "); lput(&l, svcs[i].f[0]);
+            apnd(pub, sizeof pub, l.b);
+        }
+    }
+    write_small(ROOTDIR "/state/services.status", st);
+    if (!ble) {
+        if (pub_there) {
+            x_unlink(ROOTDIR "/public/services.txt");
+            last_pub[0] = 0;
+            pub_there = 0;
+        }
+    } else if (!pub_there || !seq(pub, last_pub)) {
+        mkdir_owned(ROOTDIR "/public", 0755, -1, -1);
+        if (write_mode(ROOTDIR "/public/services.txt", pub, 0644) == 0) {
+            ul k = 0;
+            while (pub[k] && k + 1 < sizeof last_pub) { last_pub[k] = pub[k]; k++; }
+            last_pub[k] = 0;
+            pub_there = 1;
+        }
+    }
+    status_dirty = 0;
+}
+
 
 /* the user a service runs as: uid, gid, groups; -1 when its app isn't installed */
 static int svc_user(const char *user, u32 *gids, int *ng)
@@ -1677,6 +1724,11 @@ static void svc_tick(void)
         }
         if (v->state == S_WAIT && v->pid == 0 && v->next && now >= v->next && (seq(v->f[3], "boot") || android_up)) svc_start(v, now);
     }
+    {
+        static int last_ble = -1;
+        int ble = ble_enabled();
+        if (ble != last_ble) { last_ble = ble; status_dirty = 1; }
+    }
     if (status_dirty) write_status();
 }
 
@@ -2011,8 +2063,10 @@ static int op_allow(int fd, int argc, char **argv)
     unsigned long long st[16];
     if (seq(argv[1], "commands_reset") && argc == 3 && seq(argv[2], "on")) return forget_answers(fd);
     if (!seq(argv[1], "startup_notice") && !seq(argv[1], "block_ambient_light") && !seq(argv[1], "trust_commands")
-        && !seq(argv[1], "ota_updates") && !seq(argv[1], "home_wifi") && !seq(argv[1], "testing_maps") && !seq(argv[1], "no_local_points") && !seq(argv[1], "no_base_state") && !answer_name(argv[1])) {
-        say(fd, "unknown switch (startup_notice, block_ambient_light, trust_commands, ota_updates, home_wifi, testing_maps, no_local_points, no_base_state, cmd.<mod>.<command>, "
+        && !seq(argv[1], "ota_updates") && !seq(argv[1], "home_wifi") && !seq(argv[1], "ble")
+        && !seq(argv[1], "testing_maps") && !seq(argv[1], "no_local_points") && !seq(argv[1], "no_base_state")
+        && !answer_name(argv[1])) {
+        say(fd, "unknown switch (startup_notice, block_ambient_light, trust_commands, ota_updates, home_wifi, ble, testing_maps, no_local_points, no_base_state, cmd.<mod>.<command>, "
                 "nocmd.<mod>.<command>, commands_reset)\n");
         return 2;
     }
@@ -2033,6 +2087,8 @@ static int op_allow(int fd, int argc, char **argv)
         say(fd, "allow <what> on|off\n");
         return 2;
     }
+    if (seq(argv[1], "ble")) status_dirty = 1;
+    publish_state();
     say(fd, argv[2]);
     say(fd, "\n");
     return 0;
@@ -2222,6 +2278,7 @@ static int daemon_main(void)
     x_chmod(ROOTDIR "/hook", 0700);
     x_mkdir(ROOTDIR "/state", 0700);
     x_unlink(ROOTDIR "/state/services.status");   /* nothing runs yet */
+    x_unlink(ROOTDIR "/public/services.txt");
     s = x_socket(1, 1 | 02000000 /* SOCK_STREAM | SOCK_CLOEXEC */, 0);
     if (s < 0) return 1;
     r = x_bind(s, &a, alen);

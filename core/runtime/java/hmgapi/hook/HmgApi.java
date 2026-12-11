@@ -176,6 +176,8 @@ final class HmgApi {
                 ProjectionHooks.gpm(app);   // needs only the points it hooks (ProjectionHooks.GPM_POINTS)
             } else if ("com.daudio.app.dipo".equals(app.packageName)) {
                 if (Points.need("CarPlay projection", "carplay")) ProjectionHooks.dipo(app);
+            } else if (BleHooks.PACKAGE.equals(app.packageName)) {
+                BleHooks.init(app, Mods.bleAllowed());
             }
             else if (Mods.APP_PACKAGE.equals(app.packageName)) {
                 Hooks.findClass("hmgapi.app.HmgApiStatus", app.classLoader).getField("json")

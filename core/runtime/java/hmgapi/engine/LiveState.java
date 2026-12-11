@@ -92,6 +92,7 @@ final class LiveState {
             for (ModRuntime.App a : d.apps) apps.add(a.pkg);
             if (!apps.isEmpty()) s.put("apps", apps);
             if (!d.usb.isEmpty()) s.put("usb", new java.util.ArrayList<Object>(d.usb));
+            if (d.ble) s.put("ble", true);
             if (!d.notWhileDriving.isEmpty()) s.put("not_while_driving", new java.util.ArrayList<Object>(d.notWhileDriving));
             if (!d.panel.isEmpty()) s.put("panel", new java.util.ArrayList<Object>(d.panel));
             mods.put(m.getKey(), s);
@@ -106,6 +107,7 @@ final class LiveState {
         for (String n : notes) e.out.add(n);
         Map<String, Object> state = new LinkedHashMap<String, Object>();
         state.put("serial", System.currentTimeMillis());
+        state.put("ble", ModRuntime.bleOn(e));
         if (Safe.on(e.data)) {   // the app's "Safe mode" pill and switch
             state.put("safe", true);
             state.put("safe_why", Safe.why(e.data));

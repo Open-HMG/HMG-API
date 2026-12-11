@@ -106,6 +106,16 @@ final class SettingsTab {
         owner("Ambient light", "Mods that change the ambient light put your colour or theme and brightness back when they let "
                 + "go; a change you make in the car's menu becomes the one they put back. Turn this on to keep every mod off the light.",
                 "Block mod light control", "block_ambient_light", false, null);
+        owner("Bluetooth LE (testing)", "Off (the default): HMG-API starts no Bluetooth LE code in the car's Bluetooth app. "
+                + "On: mods that declare Bluetooth LE (OBD-II adapters, sensors, relays) can scan and connect alongside phone calls "
+                + "and wireless CarPlay and Android Auto. Takes effect at the next restart.",
+                "Bluetooth LE (testing)", "ble", false, new Runnable() {
+                    @Override
+                    public void run() {
+                        a.needRestart();
+                        a.plan();
+                    }
+                });
         parkRule();
     }
 

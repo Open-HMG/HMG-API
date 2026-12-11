@@ -113,6 +113,8 @@ final class Report {
         }
 
         // mods: installed, on, and whether they load on this car
+        boolean bleOn = ModRuntime.bleOn(e);
+        List<String> bleModsWaiting = new ArrayList<String>();
         HookPlan plan = e.hookPlan();
         List<Object> mods = new ArrayList<Object>();
         File[] ds = new File(e.data, "mods").listFiles();
@@ -124,13 +126,22 @@ final class Report {
                 Map<String, Object> m = new LinkedHashMap<String, Object>();
                 try {
                     Map<String, Object> raw = Json.object(Engine.read(mf));
+                    boolean modOn = !new File(d, ".disabled").exists();
                     m.put("id", raw.get("id"));
                     m.put("version", raw.get("version"));
-                    m.put("on", !new File(d, ".disabled").exists());
+                    m.put("on", modOn);
                     String sys = raw.containsKey("system") ? SystemCheck.check(raw.get("system"), e.facts, SystemCheck.asksHotspot(raw)) : null;
                     m.put("supports_this_car", sys == null);
                     if (sys != null) m.put("why_not", sys);
                     if (plan.refused.containsKey(d.getName())) m.put("hooks_not_loaded", plan.refused.get(d.getName()));
+                    ModRuntime.Decl decl = ModRuntime.of(d.getName(), raw, null);
+                    if (decl.ble) {
+                        m.put("ble", Boolean.TRUE);
+                        if (modOn && !bleOn) {
+                            m.put("ble_off_warning", "BLE is off (owner setting)");
+                            bleModsWaiting.add(String.valueOf(raw.get("id") != null ? raw.get("id") : d.getName()));
+                        }
+                    }
                     if (plan.capped.containsKey(d.getName())) m.put("hooks_capped", new LinkedHashMap<String, Object>(plan.capped.get(d.getName())));
                     if (plan.idle.containsKey(d.getName())) m.put("hooks_idle", new LinkedHashMap<String, Object>(plan.idle.get(d.getName())));
                 } catch (Exception x) {
@@ -141,6 +152,8 @@ final class Report {
             }
         }
         r.put("mods", mods);
+        Map<String, Object> ble = collectBle(e, bleOn, bleModsWaiting);
+        r.put("ble", ble);
         r.put("protection", protection(e));
         r.put("errors", errors(e));
         Map<String, Object> net;
@@ -186,6 +199,7 @@ final class Report {
         String dis = disagreement(pj);
         if (dis != null) e.out.add("check the map: " + dis);
         e.out.add("saved: " + dir.getPath() + "/" + name + ".json");
+        e.out.add("ble: " + bleSummaryLine(ble));
         if (net.get("summary") != null) e.out.add("network: " + net.get("summary"));
         Map<String, Object> pr = (Map<String, Object>) r.get("protection");
         e.out.add("safety: " + ((List<?>) pr.get("processes_seen")).size() + " protected process(es) started with no mod, "
@@ -449,6 +463,11 @@ final class Report {
         s.append("- HMG-API ").append(r.get("hmgapi")).append(r.get("build") != null ? " (build " + r.get("build") + ")" : "").append(", product `").append(unit.get("product")).append("`, platform ")
                 .append(unit.get("platform")).append(", Android ").append(unit.get("android")).append(", Wi-Fi chip: ")
                 .append(Boolean.TRUE.equals(unit.get("wifi_chip")) ? "yes" : "no").append("\n");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> ble = (Map<String, Object>) r.get("ble");
+        if (ble != null) {
+            s.append("- Bluetooth LE (testing): ").append(bleSummaryLine(ble)).append("\n");
+        }
         s.append("- ").append(map.get("summary")).append("\n");
         Map<String, Object> nf = (Map<String, Object>) pj.get("not_found");
         s.append("- Mapped from this car's files: ").append(pj.get("found")).append(" points found, ")
@@ -487,6 +506,7 @@ final class Report {
             s.append("- ").append(m.get("id")).append(' ').append(m.get("version")).append(Boolean.TRUE.equals(m.get("on")) ? " (on)" : " (off)");
             if (m.get("why_not") != null) s.append(": not for this car (").append(m.get("why_not")).append(")");
             if (m.get("hooks_not_loaded") != null) s.append(": hooks not loaded (").append(m.get("hooks_not_loaded")).append(")");
+            if (m.get("ble_off_warning") != null) s.append(": ").append(m.get("ble_off_warning"));
             if (m.get("hooks_capped") != null) s.append(": some hooks off (").append(((Map<String, Object>) m.get("hooks_capped")).keySet()).append(" allow less than it declared)");
             if (m.get("hooks_idle") != null) s.append(": some hooks never run on this car (").append(((Map<String, Object>) m.get("hooks_idle")).keySet()).append(": their app isn't installed here)");
             s.append("\n");
@@ -522,6 +542,86 @@ final class Report {
         return s.toString();
     }
 
+    static Map<String, Object> collectBle(Engine e, boolean bleOn, List<String> bleModsWaiting) {
+        Map<String, Object> b = new LinkedHashMap<String, Object>();
+        b.put("on", Boolean.valueOf(bleOn));
+        String ctrl = null;
+        if (bleOn && !e.host) {
+            ctrl = queryLiveBleController();
+        }
+        if (ctrl == null && bleOn) {
+            ctrl = lastLoggedBleController(e);
+        }
+        b.put("controller", ctrl);
+        if (!bleOn && !bleModsWaiting.isEmpty()) {
+            b.put("warning", "BLE is off (owner setting: turn on Bluetooth LE (testing) in HMG-API settings); waiting: "
+                    + ModRuntime.join(bleModsWaiting));
+        }
+        return b;
+    }
+
+    static String bleSummaryLine(Map<String, Object> ble) {
+        if (ble == null) return "off";
+        boolean on = Boolean.TRUE.equals(ble.get("on"));
+        Object ctrl = ble.get("controller");
+        Object warn = ble.get("warning");
+        if (on) {
+            return "on (" + (ctrl != null ? "controller: " + ctrl : "controller: none answered") + ")";
+        }
+        return warn != null ? "off — " + warn : "off";
+    }
+
+    /** Queries @hmgapi-ble CONTROLLER over Android's LocalSocket when BLE is on (never called when off). */
+    static String queryLiveBleController() {
+        Object sock = null;
+        try {
+            Class<?> sockCls = Class.forName("android.net.LocalSocket");
+            Class<?> addrCls = Class.forName("android.net.LocalSocketAddress");
+            Class<?> nsCls = Class.forName("android.net.LocalSocketAddress$Namespace");
+            Object abstractNs = Enum.valueOf((Class<Enum>) nsCls.asSubclass(Enum.class), "ABSTRACT");
+            Object addr = addrCls.getConstructor(String.class, nsCls).newInstance("hmgapi-ble", abstractNs);
+            sock = sockCls.getConstructor().newInstance();
+            sockCls.getMethod("connect", addrCls).invoke(sock, addr);
+            sockCls.getMethod("setSoTimeout", int.class).invoke(sock, Integer.valueOf(3000));
+            java.io.OutputStream out = (java.io.OutputStream) sockCls.getMethod("getOutputStream").invoke(sock);
+            out.write("CONTROLLER\n".getBytes("UTF-8"));
+            out.flush();
+            java.io.InputStream in = (java.io.InputStream) sockCls.getMethod("getInputStream").invoke(sock);
+            java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(in, "UTF-8"), 256);
+            String rsp = br.readLine();
+            if (rsp == null) return null;
+            String t = rsp.trim();
+            if (t.isEmpty() || "unknown".equalsIgnoreCase(t) || t.startsWith("ERR ")) return null;
+            return scrub(t);
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (sock != null) {
+                try { sock.getClass().getMethod("close").invoke(sock); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    /** Fallback to the last "ble: controller: ..." line recorded by LogKeeper in logs/hmgapi/log.log. */
+    static String lastLoggedBleController(Engine e) {
+        String found = null;
+        for (String name : new String[] { "log.log.1", "log.log" }) {
+            try {
+                File k = new File(e.data, "logs/hmgapi/" + name);
+                if (!k.isFile()) continue;
+                for (String l : Engine.read(k).split("\n")) {
+                    int idx = l.indexOf("ble: controller: ");
+                    if (idx >= 0) {
+                        String cand = l.substring(idx + "ble: controller: ".length()).trim();
+                        if (!cand.isEmpty()) found = scrub(cand);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return found;
+    }
+
     /** the points the map's car.json lists as missing (said) that this unit found and the map still lacks, with the map's why */
     static Map<String, Object> foundHereMissingInMap(Map<String, Object> said, Map<String, ?> foundHere, Map<String, ?> inMap) {
         Map<String, Object> out = new TreeMap<String, Object>();
@@ -552,13 +652,15 @@ final class Report {
     @SuppressWarnings("unchecked")
     static String issueUrl(Map<String, Object> r, String name) throws Exception {
         Map<String, Object> unit = (Map<String, Object>) r.get("unit"), map = (Map<String, Object>) r.get("map"),
-                pj = (Map<String, Object>) r.get("map_car");
+                pj = (Map<String, Object>) r.get("map_car"), ble = (Map<String, Object>) r.get("ble");
         Map<String, Object> nf = (Map<String, Object>) pj.get("not_found");
         String title = "Car Report: " + carName(unit) + " " + unit.get("region") + " " + unit.get("firmware");
         String body = "Product: " + unit.get("product") + "\nHMG-API: " + r.get("hmgapi")
                 + (r.get("build") != null ? "\nBuild: " + r.get("build") : "") + "\nMap: " + map.get("status")
                 + (Boolean.TRUE.equals(map.get("hooks_on")) ? " (hooks on)" : " (hooks off)")
                 + "\nFound on this car: " + pj.get("found") + " points, " + (nf == null ? 0 : nf.size()) + " not found"
+                + (ble != null && (Boolean.TRUE.equals(ble.get("on")) || ble.get("warning") != null)
+                        ? "\nBLE: " + bleSummaryLine(ble) : "")
                 + (r.get("network") instanceof Map && ((Map<String, Object>) r.get("network")).get("summary") != null
                         ? "\nNetwork: " + ((Map<String, Object>) r.get("network")).get("summary") : "")
                 + "\n\nPlease attach " + name + ".json (USB stick: HMG-API reports; adb: adb pull /data/hmgapi/public/reports/).";
