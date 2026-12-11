@@ -87,6 +87,7 @@ public final class Engine {
         "boot-guard [reset]",
         "usb-scan",
         "update-hmgapi <zip>",
+        "uninstall-hmgapi [--purge]",
         "publish-state",
         "apps",
         "sites",
@@ -237,6 +238,20 @@ public final class Engine {
             return new File("/proc/self").getCanonicalFile().getName();
         } catch (IOException e) {
             return "?";
+        }
+    }
+
+    /** lets go of the lock before this run ends (SelfUninstall: its script runs engine commands of its own) */
+    static void unlock() {
+        java.io.RandomAccessFile f = lockFile;
+        lockFile = null;
+        locked = false;
+        if (f != null) {
+            try {
+                f.close();   // the lock goes with the file
+            } catch (IOException e) {
+                // closed already
+            }
         }
     }
 
@@ -455,6 +470,7 @@ public final class Engine {
             }
             return UsbUpdates.updateHmgApi(this, args[1], force);
         }
+        if ("uninstall-hmgapi".equals(cmd)) return SelfUninstall.run(this, args);
         if ("map".equals(cmd)) {
             out.add(CarMap.load(root, facts, hmgapi).describe());
             return 0;

@@ -145,7 +145,7 @@ counts as a failed start.
 The first time, it turns **safe mode** on: no mod runs, and HMG-API's own hooks
 (its tile, its ★ choice) get one more try. The top bar says "Safe mode: mods off".
 Turn off or remove the mod you added or changed last, then turn safe mode off
-(Settings → Safe mode) and restart; that resets the boot guard too. Over adb:
+(Settings → Safety) and restart; that resets the boot guard too. Over adb:
 
 ```
 adb shell "hmgapid engine safe off"

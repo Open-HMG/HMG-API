@@ -109,4 +109,33 @@ rm -rf $U $T/usb1
 eng rescue-stick
 check "rescue-stick: no stick: fails" 1 $rc
 has "... says so" "no USB stick written" "$out"
+
+# engine uninstall-hmgapi: the app's Uninstall button runs the installed uninstaller. The fake one
+# runs an engine command of its own with no wait for the lock, as uninstall.sh's `hmgapid engine
+# restore` does (through the daemon, so without this run's HMGAPI_ENGINE_LOCKED): the lock must be free.
+rm -f $R/data/hmgapi/uninstall.sh
+eng uninstall-hmgapi
+check "uninstall-hmgapi: no uninstaller on the unit: refused" 1 $rc
+has "... says to use the stick" "an empty file named UNINSTALL" "$out"
+eng uninstall-hmgapi --all
+check "uninstall-hmgapi: an unknown option: usage" 2 $rc
+cat > $R/data/hmgapi/uninstall.sh <<EOF
+#!/bin/sh
+echo "fake uninstaller ran with [\$*] from \$HMGAPI_SOURCE, root \$ROOT, locked [\$HMGAPI_ENGINE_LOCKED]"
+HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_LOCK_WAIT=0 java -cp "$CP" hmgapi.engine.Engine recover >/dev/null 2>&1
+echo "its own engine run: \$?"
+: > "\$ROOT/uninstalled"
+exit 0
+EOF
+eng uninstall-hmgapi
+check "uninstall-hmgapi: runs the uninstaller" 0 $rc
+has "... its output passed on, as the app's" "fake uninstaller ran with [] from app, root $R, locked []" "$out"
+has "... with the engine lock free for its own engine commands" "its own engine run: 0" "$out"
+check "... it ran" yes "$([ -e $R/uninstalled ] && echo yes)"
+eng uninstall-hmgapi --purge
+has "uninstall-hmgapi --purge: passed on" "ran with [--purge]" "$out"
+printf '#!/bin/sh\necho "FAIL: something went wrong"\nexit 77\n' > $R/data/hmgapi/uninstall.sh
+eng uninstall-hmgapi
+check "uninstall-hmgapi: the uninstaller's exit code (77: another install running)" 77 $rc
+has "... and its words" "FAIL: something went wrong" "$out"
 exit $fail

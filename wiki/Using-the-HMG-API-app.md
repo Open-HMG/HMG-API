@@ -8,20 +8,40 @@ app opens once by itself at the first restart (with the car in P); otherwise, ov
 `adb shell "hmgapid sh 'sh /data/hmgapi/open.sh'"` (it installs the app first if it's
 missing).
 
-## The top bar
+## The rail and the header
 
-- **Status**: whether HMG-API's hooks are on for your car, **Safe mode: mods off**, **Changes not applied**
-  (switches or settings saved but not applied yet) and **Restart needed** (a mod with
-  code was turned on or off, or a setting that takes effect at the next start).
-- **Apply changes**: shows a plan of everything that will change, then applies it.
-- **Check USB updates**: HMG-API releases and mod packages in `HMGAPI/updates/` on a USB stick.
-- **Restart unit**.
+On the left, a rail of icons: **Mods**, **Get mods**, **Settings**, **Car Report** and
+**Logs** (Get mods shows how many updates are waiting). At its top is HMG-API's mark, the
+logo's H, whose centre light says how HMG-API is doing at a glance:
+
+| Centre light | Meaning |
+|---|---|
+| 🟢 green | all good |
+| 🟡 yellow | changes not applied yet, or a restart needed |
+| 🔴 red | a problem: HMG-API's hooks aren't running, or the boot guard turned them off |
+| ⭕ hollow | safe mode is on: no mod runs |
+| cells lighting in turn | an install, update or uninstall is running |
+
+Over each screen, the header:
+
+- **Status**: whether HMG-API's hooks are on for your car, **In P** or **Not in P** (the gear,
+  as HMG-API's P check reads it; nothing on a car that gives no reading), **Safe mode: mods
+  off**, **N changes not applied** (switches or settings saved but not applied yet) and
+  **Restart needed** (a mod with code was turned on or off, or a setting that takes effect at
+  the next start).
+- **Restart unit** and **Apply changes** (shows what will change, then applies it).
+
+With safe mode on, or after the boot guard turned the hooks off, a banner under the header
+says so on every screen, with the way out.
+
+HMG-API's tile in the app menu shows the same H. While something waits for you (safe mode
+on, updates found) its centre is hollow.
 
 ## Mods
 
 ![Mods](images/mods.png)
 
-Every installed mod, with its state:
+Every installed mod as a card with its switch and its state:
 
 | Colour | Meaning |
 |---|---|
@@ -30,27 +50,52 @@ Every installed mod, with its state:
 | 🔴 red | not running on this car (it needs a hook point your car's map doesn't have yet), a mod it needs is missing or off, or an error. It says why; a [Car Report](Car-Report) helps get a missing hook point added |
 | ⚪ grey | off |
 
-Pick a mod for its switch, its settings, its log (HMG-API's lines for it and its
-services' output) and **Remove**. A mod that does more alongside another one lists it
-there ("Works with …"), with what it adds and whether that one is on.
+Pick a mod to see its switch, its status, how many of the hook points it asks for load on
+your car ("12 of 14 here"), what it changes (files, settings, the hotspot), and a row for
+each hook point and car command it uses: **Loaded**, **Limited to watch** (your car's map
+lets mods only watch that point, so the mod's hook there stays off), **Never runs here** (the
+app isn't on your car), **Shared** with another mod. Then its settings, and **View log**
+(HMG-API's lines for it and its services' output), **What it changes** and **Remove**. A mod that does more alongside another one lists it there ("Works with …"), with what
+it adds and whether that one is on.
+
+## Get mods
+
+The catalogue on the left (mods the HMG-API project lists, downloaded over home Wi-Fi), as
+cards with a search box and filters (works on this car, all, updates, installed, not
+installed); tap a card for everything about it. Updates on the right: newer versions of your
+mods and of HMG-API, **Update all**, and **Check the USB stick** (HMG-API releases and mod zips
+in `HMGAPI/updates/` on a USB stick). Installs start only with the car in P.
 
 ## Settings
 
 ![Settings](images/settings.png)
 
 - **Vehicle**: HMG-API asks you before a mod's first use of a car command (seat
-  heat, charge door, ambient light…), once per mod and command. Giving back what a
-  mod took never asks. Also the startup notice and ambient light switches.
-- **Updates**: over-the-air updates (blocked by default, so an update can't replace
-  what HMG-API and your mods depend on; USB and dealer updates still work).
+  heat, charge door, ambient light…), once per mod and command, and **Forget my answers**.
+  Giving back what a mod took never asks. When the car counts as parked (for mods that tidy
+  up when you leave), the startup notice and ambient light switches.
+- **Wi-Fi**: home Wi-Fi (the switch, where it is now, **Connect now** with a time limit),
+  saved networks and those seen last time, and the car's own Wi-Fi switch.
 - **Phone projection**: what mods change in Android Auto and CarPlay.
+- **Updates**: the automatic check when home Wi-Fi connects, downloading mod updates ahead,
+  the car's own over-the-air updates (blocked by default, so an update can't replace what
+  HMG-API and your mods depend on; USB and dealer updates still work), and the USB stick.
 - **Hook map**: your car's map, a check of it, mapping your car from its own software,
   and trying maps that haven't been checked on a car yet.
-- **Safe mode**: every mod off at once without removing anything (no mod's hooks,
+- **Safety**: safe mode, every mod off at once without removing anything (no mod's hooks,
   services, apps or network rules), to see whether a mod is behind a problem. HMG-API and
-  the app stay on; the top bar says "Safe mode: mods off" while it's on. HMG-API turns it
+  the app stay on; the header says "Safe mode: mods off" while it's on. HMG-API turns it
   on by itself if Android keeps failing to start with mods. See
   [Troubleshooting](Troubleshooting#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing).
+  Below it, the boot guard's state (with **Reset and restart** when it has turned the hooks
+  off), and the car's safety functions no mod may touch (the rear camera, 360 view and
+  guide lines, the emergency call): there's no switch for those.
+- **Recovery stick**: **Make a recovery stick** copies this head unit's own stock `app_process`
+  to `HMGAPI-RESCUE/` on every USB stick plugged in. If the head unit ever stops at the logo
+  because HMG-API's copy of that file was lost, plug the stick in and switch the car on.
+- **Uninstall**: **Uninstall HMG-API…** puts every change back to stock and removes HMG-API,
+  this app too ("Also delete my mods and settings" deletes HMG-API's data as well). Restart
+  the head unit once it's done.
 - **About**.
 
 ## Car Report
@@ -70,7 +115,9 @@ warnings and errors.
 
 Switching a mod on or off and changing its settings are saved at once, and many mods
 pick the change up right away. Anything that changes files waits for **Apply
-changes**, which first shows the plan, for example:
+changes**, which first shows what will change, grouped: warnings, mod updates, system
+files, settings, hook limits, network and notes. In the engine's own words (adb, `hmgapid
+engine plan`), for example:
 
 ```
 app      dev.example.player (app/Player.apk) [player]
