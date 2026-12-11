@@ -1,5 +1,5 @@
 name: Car or firmware support (Car Report)
-description: Ask for a car, region or head unit software version HMG-API doesn't support yet, or send what's missing on yours.
+description: Ask for a car, region or head unit software version HMG-API doesn't support yet, or send what's missing on yours. While Car Reports are paused (see the README), a report is answered and closed automatically.
 title: "Car Report: "
 labels: [car-report]
 body:
