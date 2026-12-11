@@ -513,6 +513,24 @@ public final class CommandsTest {
         ocs.indicator = 0;
         check("... off once it's over", "ok conditioning setting off", ownc.handle("cond", "conditioning_setting", new String[] { "off" }));
 
+        // the refusal comes before the owner's question: Allow would change nothing
+        FakeCar qcs = new FakeCar();
+        Commands askc = new Commands(qcs);
+        qcs.setting = 2;
+        qcs.indicator = 1;
+        qcs.askFirst = true;
+        check("a mod's off while conditioning runs: refused without asking", "refused: battery conditioning is running", askc.handle("cond", "conditioning_setting", new String[] { "off" }));
+        check("... no question on the screen, nothing sent", "", calls(qcs));
+        // an indicator the car doesn't give (a map without its point): a mod's off fails closed
+        qcs.indicator = -1;
+        check("a mod's off with no indicator reading: refused", "refused: can't tell whether battery conditioning is running (the car gives no reading)",
+                askc.handle("cond", "conditioning_setting", new String[] { "off" }));
+        check("... nothing asked or sent", "", calls(qcs));
+        check("... the owner may still", "ok conditioning setting off", askc.handle("-", "conditioning_setting", new String[] { "off" }));
+        qcs.now += 20000;
+        qcs.setting = 1;
+        check("... and a mod's on is still asked as before", true, askc.handle("cond", "conditioning_setting", new String[] { "on" }).startsWith("refused: waiting for the owner"));
+
         System.exit(fail);
     }
 }

@@ -35,7 +35,7 @@ final class Commands {
         /** the owner's Battery Conditioning setting, as the EV settings screen sets it: 2 on, 1 off */
         void setConditioningSetting(int value);
 
-        /** this car's map has setBatteryConditioning (only builds checked against their stock files do) */
+        /** this car's map has setBatteryConditioning (every name set; a map that lists it missing doesn't) */
         boolean conditioningSettable();
 
         /** EV ready (HEV status EV_RDY): 1 ready; -1 unknown */
@@ -225,11 +225,29 @@ final class Commands {
         return "refused: waiting for the owner to allow " + cmd + " for " + mod + " (a question is on the screen)";
     }
 
+    /**
+     * conditioning_setting off from a mod while conditioning may run: refused. Off would end a run,
+     * one a mod started (it would then time out, and block that mod's automatic starts) or the
+     * car's own (e.g. navigating to a fast charger). An indicator that can't be read (-1: a map
+     * without its point) is refused too: off can't be shown to be safe. The owner (adb, HMG-API's
+     * app) may still turn it off.
+     */
+    private String settingRunning(String mod, String a0) {
+        if (!"off".equals(a0) || "-".equals(mod) || "hmgapi".equals(mod)) return null;
+        if (conditioningBy != null) return "refused: battery conditioning is running (" + conditioningBy + ")";
+        int ind = car.conditioningIndicator();
+        if (ind == 1) return "refused: battery conditioning is running";
+        if (ind != 0) return "refused: can't tell whether battery conditioning is running (the car gives no reading)";
+        return null;
+    }
+
     synchronized String handle(String mod, String cmd, String[] args) {
         String a0 = args.length > 0 ? args[0] : "", a1 = args.length > 1 ? args[1] : "", a2 = args.length > 2 ? args[2] : "";
         String r;
         try {
-            r = owner(mod, cmd, a0);
+            // a refusal that no answer changes comes before the owner's question (else Allow is shown, then refused)
+            r = "conditioning_setting".equals(cmd) ? settingRunning(mod, a0) : null;
+            if (r == null) r = owner(mod, cmd, a0);
             if (r == null) r = "conditioning".equals(cmd) ? conditioning(mod, args) : run(mod, cmd, a0, a1);
         } catch (RuntimeException e) {
             r = "refused: the car's service failed (" + e + ")";
@@ -336,12 +354,8 @@ final class Commands {
             int now = car.conditioningSetting();
             if (now != SETTING_ON && now != SETTING_OFF) return "refused: the car's Battery Conditioning setting can't be read";
             if (now == want) return "ok already " + a0;
-            // off would end a conditioning run: one a mod started (it would then time out, and block
-            // that mod's automatic starts), or the car's own (e.g. navigating to a fast charger).
-            // The owner (adb, HMG-API's app) may still turn it off.
-            boolean byOwner = "-".equals(mod) || "hmgapi".equals(mod);
-            if (want == SETTING_OFF && !byOwner && (conditioningBy != null || car.conditioningIndicator() == 1))
-                return "refused: battery conditioning is running" + (conditioningBy != null ? " (" + conditioningBy + ")" : "");
+            String running = settingRunning(mod, a0);
+            if (running != null) return running;
             if (car.now() - settingAt < SETTING_GAP_MS) return "refused: changed less than 10 s ago";
             settingAt = car.now();
             car.setConditioningSetting(want);

@@ -207,10 +207,13 @@ P (`ISystemService.getGearPStatus`, 36), HEV status flags (`IHEVService.getHEVSt
   refused if the car didn't take it. `off` waits for the owner's OK like `on` (it turns
   an owner setting off, as `guide_lines off` does), and a mod's `off` is refused while
   conditioning runs (a mod's `conditioning` run, or the car's own: indicator on), since
-  it would end it; the owner (adb, HMG-API's app) can still turn it off.
-- **Maps:** only the US Ioniq 5 260507 map has the point (the car log shows the stock
-  app calling it there). The other builds list it as missing until
-  `tools/test-hooks.py` checks it against their stock files; until then the command is
-  refused there ("this car's map doesn't have setBatteryConditioning yet").
+  it would end it, and when the indicator can't be read; this refusal comes before the
+  owner's question. The owner (adb, HMG-API's app) can still turn it off.
+- **Maps:** the point is in `maps/base` and every framework name set: the method is in
+  each stock framework the maintainers have (US, Canada, Korea, India), found by its code
+  signature. The two maps with no stock tree to check against (EV6 India 260430, EV6
+  Korea 260902) list it as missing; the unit maps it itself there (`map-car --local` at
+  boot) and checks it on that car. Where a map doesn't have it, the command is refused
+  ("this car's map doesn't have setBatteryConditioning yet").
 - **Not yet checked:** sent from HMG-API on a car; whether the telematics unit (and
   so Bluelink) learns of a change that didn't come from the EV settings screen.

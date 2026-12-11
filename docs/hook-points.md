@@ -66,8 +66,8 @@ mod SDK ([mod-repos.md](mod-repos.md), section 4).
 | Hyundai Creta, Tucson, Venue, Verna, Exter, i20 (V010) IND 260430 | mapped on cars by HMG-API's own mapper | 630 of 631 | 10 |
 | Kia K3, K8, Carnival, Sportage, Niro, Mohave, Seltos, Ray, Bongo III EV KOR 260902 | mapped on cars by HMG-API's own mapper | 630 of 631 | 21 |
 | Kia EV6 CAN 260206 | mapped from stock files | 559 of 631 | 3 |
-| Kia EV6 IND 260430 | mapped on cars by HMG-API's own mapper | 458 of 631 | - |
-| Kia EV6 KOR 260902 | mapped on cars by HMG-API's own mapper | 425 of 631 | - |
+| Kia EV6 IND 260430 | mapped on cars by HMG-API's own mapper | 457 of 631 | - |
+| Kia EV6 KOR 260902 | mapped on cars by HMG-API's own mapper | 424 of 631 | - |
 | Kia EV6 USA 260507 | checked on a car | 630 of 631 | 1 |
 | Kia EV6 USA 260903 | mapped from stock files | 630 of 631 | 3 |
 | Kia Carnival USA 260507 | mapped from stock files | 559 of 631 | 28 |
@@ -298,7 +298,7 @@ Android framework and the car's service interfaces (any process).
 | `framework.HevService.batteryConditioningStation` | method | `setBattCondEvStation(int, int)` → void | battery conditioning: "routed to a charging station" (2,3 start; 0,0 stop), as the navigation sends | all · 775 of 775 car folders |
 | `framework.HevService.batteryConditioningRouteDistance` | method | `setBattCondRouteDis(int)` → void |  | all · 775 of 775 car folders |
 | `framework.HevService.batteryConditioningRemainingTime` | method | `setBattCondRemainTime(int)` → void |  | all · 775 of 775 car folders |
-| `framework.HevService.batteryConditioningSetting` | method | `setBatteryConditioning(int)` → void | the owner's Battery Conditioning setting (EV settings): 2 on, 1 off, as the EV settings screen (HKMC_TAppEV3) sends it; the car reports it back as HEV status EV_BATTERYCONDITIONING | all · 775 of 775 car folders |
+| `framework.HevService.batteryConditioningSetting` | method | `setBatteryConditioning(int)` → void | the owner's Battery Conditioning setting (EV settings): 2 on, 1 off, as the EV settings screen (HKMC_TAppEV3) sends it; the car reports it back as HEV status EV_BATTERYCONDITIONING | not on Kia EV6 IND 260430, Kia EV6 KOR 260902 · 775 of 775 car folders |
 | `framework.PgsService` | class | `com.hkmc.pgs.IPgsService` | parking guidance (cameras) | all · 775 of 775 car folders |
 | `framework.PgsServiceStub` | class | `com.hkmc.pgs.IPgsService$Stub` |  | all · 775 of 775 car folders |
 | `framework.PgsServiceStub.asInterface` | method | `static asInterface(android.os.IBinder)` → framework.PgsService | **mods: observe only** · safety: camera | all · 775 of 775 car folders |

@@ -302,6 +302,7 @@
     "ev.Page.view": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API maps it",
     "framework.CarServices.audioSetup": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API maps it",
     "framework.CarServices.vehicleOption": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API maps it",
+    "framework.HevService.batteryConditioningSetting": "not in the Car Report: newer than the HMG-API that made it (a Car Report from a newer HMG-API maps it)",
     "framework.MicomAudioService": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API maps it",
     "framework.MicomAudioService.currentStream": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API maps it",
     "framework.MicomAudioService.knobStream": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API maps it",
