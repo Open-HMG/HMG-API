@@ -1,4 +1,4 @@
-- **A mod can declare a hook point optional.** Until now, a mod that declared a point a car's
+- **A mod can declare a hook point optional** (#566). Until now, a mod that declared a point a car's
   map lacks didn't load any of its hooks on that car. A point written as
   `{"mode": "change", "optional": true}` in `hooks.points` is now hooked where the car's map
   has it and skipped where it doesn't: not mapped on that car yet, not in the HMG-API the
