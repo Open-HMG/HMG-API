@@ -123,6 +123,14 @@ check "the stock copy reaches storage (sync) before the wrapper is written" "kee
 check "app_process is the wrapper" "$(md5sum < $P/app_process)" "$(md5sum < $R/system/bin/app_process)"
 check "stock app_process kept beside it" "$(md5sum < $T/real)" "$(md5sum < $R/system/bin/app_process.hmgapi-stock)"
 check "stock app_process backed up" "$(md5sum < $T/real)" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
+# modes as ls prints them (no GNU stat -c: macOS's stat differs)
+modes() { for f; do ls -ld "$f" | cut -c1-10; done | xargs; }
+check "... runnable by any caller, as the wrapper's fallback needs (folders 711, file 755)" "drwx--x--x drwx--x--x drwx--x--x -rwxr-xr-x" "$(cd $R/data/hmgapi/stock && modes . system system/bin system/bin/app_process)"
+if [ -d $R/data/hmgapi/stock/system/etc ]; then
+    check "... other backups stay root only" "drwx------" "$(modes $R/data/hmgapi/stock/system/etc)"
+else
+    echo "skip  other backups stay root only (no other backup in this install)"
+fi
 for f in bin/hmgapid bin/lpatch lib/libhmgapi_hook.so framework/hmgapi-hook.jar; do
     check "installed $f" "$(md5sum < $P/${f##*/})" "$(md5sum < $R/system/$f 2>/dev/null)"
 done
@@ -275,9 +283,12 @@ check "hooks off" no "$([ -f $R/data/hmgapi/hook/enable ] && echo yes || echo no
 check "waiting app removed" no "$([ -f $R/data/hmgapi/public/HmgApi.apk ] && echo yes || echo no)"
 
 run $P/install.sh $P
+mkdir -p $R/data/data/com.android.launcher3/files
+echo '{"seeded":{}}' > $R/data/data/com.android.launcher3/files/hmgapi-seeded-menu.json
 mkdir -p $R/data/nemesis/apps/hmgapi/scripts; printf '[nemesis]\nid=hmgapi\n' > $R/data/nemesis/apps/hmgapi/NEMESIS.data; : > $T/nemesis.log
 export HMGAPI_FROM_NEMESIS=1; run $R/data/hmgapi/uninstall.sh; unset HMGAPI_FROM_NEMESIS
 check "uninstall run by NEMESIS: NEMESIS isn't called (it's unlisting it already)" "" "$(cat $T/nemesis.log)"
+check "uninstall removes launcher seeded-menu state file" no "$([ -e $R/data/data/com.android.launcher3/files/hmgapi-seeded-menu.json ] && echo yes || echo no)"
 rm -rf $R/data/nemesis/apps/hmgapi
 run $P/install.sh $P
 run $R/data/hmgapi/uninstall.sh --purge

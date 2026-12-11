@@ -6,7 +6,7 @@
 # with a MANIFEST of md5s; every installer (adb, USB stick) carries it.
 # sdk (out/dist/hmgapi-mod-sdk-<version>.zip): what a mod in its own repo builds, tests and
 # packages with (docs/mod-repos.md section 3); not in the default build.
-# Needs clang + lld, a JDK and the Android SDK (build-tools, a platform android.jar).
+# Needs clang + lld, JDK 17 and the Android SDK (build-tools, a platform android.jar).
 # The app is signed with HMG-API's key (HMGAPI_KEY, a .p12 with a .pass beside it);
 # without it, with a throwaway key (fine for tests, not for a release).
 set -e
@@ -19,7 +19,16 @@ mkdir -p "$OUT"
 hmgapid() { OUT="$OUT" sh core/hmgapid/build.sh; }
 
 zygote() {
-    clang $ARM_STATIC -Wall -o "$OUT/app_process" core/zygote/zygote.c
+    # the known stock app_process md5s, built in for the USB rescue (a stick can't add to them)
+    sums=$(grep -v '^#' install/common/stock.txt | while read -r m _; do [ -n "$m" ] && printf '%s,' "$m"; done)
+    # One app_process serves every build checked so far. The rescue takes any md5 listed, so with a
+    # second one a stick made on one build could rescue a car on another (and install.sh and
+    # uninstall.sh would then put that file on /system): the wrapper has to check the unit's build first.
+    case "${sums%,}" in *,*)
+        echo "install/common/stock.txt lists more than one app_process md5: the zygote wrapper's USB rescue must check the unit's build before that (#530)" >&2
+        return 1 ;;
+    esac
+    clang $ARM_STATIC -Wall -DSTOCKSUMS="\"${sums%,}\"" -o "$OUT/app_process" core/zygote/zygote.c
     md5sum "$OUT/app_process"
 }
 
@@ -203,9 +212,13 @@ sdk() {
 if [ $# -eq 0 ]; then
     set -- hmgapid zygote loader fetchlib fxprobe runtime client mods app lpatch payload
 fi
+jdk_ok=   # set once jdk_check passed (never from the environment)
 for part in "$@"; do
     case $part in
-        hmgapid|zygote|loader|fetchlib|fxprobe|runtime|client|mods|app|lpatch|payload|sdk) $part ;;
+        # only the parts that compile Java need JDK 17 (d8 can't read javac 21+ output);
+        # hmgapid, zygote, loader, fetchlib, fxprobe, lpatch and payload build without any JDK
+        runtime|client|mods|app|sdk) [ -n "$jdk_ok" ] || { jdk_check || exit 1; jdk_ok=1; }; $part ;;
+        hmgapid|zygote|loader|fetchlib|fxprobe|lpatch|payload) $part ;;
         *) echo "unknown part: $part"; exit 2 ;;
     esac
 done

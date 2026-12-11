@@ -58,7 +58,7 @@ DOCS = ['docs/*', 'wiki/*', '*.md', '.github/ISSUE_TEMPLATE/*', '.github/release
         'LICENSE', 'NOTICE.md', '.gitignore', 'docs/img/*']
 RULES = [
     # the build itself, the test runner, the CI: everything
-    (['build.sh', 'tools/env.sh', 'tools/test-all.sh', 'tools/test-select.py', 'tools/engine-classes.sh', '.github/workflows/ci.yml',
+    (['build.sh', 'tools/env.sh', 'tools/test-all.sh', 'tools/test-select.py', 'tools/engine-classes.sh', '.github/workflows/ci.yml', '.github/workflows/macos.yml',
       'core/loader/*', 'core/client/*'], ALL),
     (['core/hmgapid/*'], ['core/hmgapid/test.sh'] + INSTALL),
     (['core/zygote/*'], ['core/zygote/test.sh'] + INSTALL),
@@ -67,7 +67,7 @@ RULES = [
     # the engine also gives the version the installers and the SDK are named by (Engine.java)
     (['core/runtime/java/hmgapi/engine/*', 'core/runtime/test/hmgapi/engine/*'], ENGINE + INSTALL + SDK),
     # hooks and the vehicle service: their own tests, and the SDK (mods compile against them)
-    (['core/runtime/java/hmgapi/hook/*', 'core/runtime/test/hmgapi/hook/*'], ['core/runtime/keys-test.sh', 'core/runtime/mod-dex-test.sh', 'core/runtime/aa-raw-test.sh', 'core/runtime/local-map-test.sh'] + SDK),
+    (['core/runtime/java/hmgapi/hook/*', 'core/runtime/test/hmgapi/hook/*'], ['core/runtime/hooks-test.sh', 'core/runtime/keys-test.sh', 'core/runtime/mod-dex-test.sh', 'core/runtime/aa-raw-test.sh', 'core/runtime/local-map-test.sh'] + SDK),
     (['core/runtime/java/hmgapi/vehicle/*', 'core/runtime/test/hmgapi/vehicle/*'], ['core/runtime/commands-test.sh'] + SDK),
     (['core/runtime/stubs/*'], SDK),
     (['core/runtime/*-test.sh'], []),   # a test itself: it runs (select() adds every changed test)
@@ -87,6 +87,7 @@ RULES = [
     # the mod SDK and the reusable mod workflow
     (['tools/build-mod.sh', 'tools/check-points.py', 'tools/sdk/*', 'tools/sdk-test.sh', 'tools/mkrecipe.py', 'tools/mkdelta.py', 'tools/mkmemrecipe.py', 'tools/mkicon.sh', 'tools/mod-draft.py', 'tools/check-scripts.sh', '.github/workflows/mod.yml'], SDK),
     (['tools/mod-draft*'], ['tools/mod-draft-test.sh']),
+    (['tools/env-test.sh'], ['tools/env-test.sh']),
     # every tool that orders versions, against Version (docs/releasing.md)
     (['tools/check-points.py', 'tools/catalog.py', 'tools/version-test.sh'], ['tools/version-test.sh']),
     (['tools/mkicon.sh', 'tools/mkicon-hmgapi.sh', 'tools/mkicon-test.sh'], ['tools/mkicon-test.sh']),
