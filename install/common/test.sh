@@ -482,6 +482,7 @@ rm -f "$D/state/held.txt"
 # an install cut off (a power cut): its progress file still says running
 mkdir -p "$D/public"
 pg() { printf 'op=install\nversion=2.0.0\nstep=3\nsteps=6\ntext=Putting files on /system\nstate=%s\nresult=\nrestart=no\nsource=usb\npid=4242\nshown=1\n' "$1" > "$D/public/progress"; }
+pgb() { printf 'op=install\nstep=3\ntext=Put \\back a\\c b=c\nstate=running\nresult=\nrestart=owner\n' > "$D/public/progress"; }
 pgv() { while IFS='=' read -r k v; do [ "$k" = "$1" ] && echo "$v"; done < "$D/public/progress"; }
 pg running; env ROOT="$T" $SH "$PWD/boot.sh" > "$T/boot.out" 2>&1
 check "boot: a progress file left running by a cut-off install: marked failed" "failed no" "$(pgv state) $(pgv restart)"
@@ -490,6 +491,20 @@ check "... the step it stopped at kept for the screen" "3 Putting files on /syst
 check "... readable by the app" "-rw-r--r--" "$(ls -l "$D/public/progress" | cut -c1-10)"
 pg done; env ROOT="$T" $SH "$PWD/boot.sh" > /dev/null 2>&1
 check "boot: a finished one is left alone" "done" "$(pgv state)"
+pgb; env ROOT="$T" $SH "$PWD/boot.sh" > /dev/null 2>&1
+# grep -F -x reads the file itself: echo (pgv, check's own output) would expand the backslashes in dash
+check "boot: the lines it doesn't change come through byte for byte (backslashes, a second =)" "1 failed no" \
+    "$(grep -c -F -x 'text=Put \back a\c b=c' "$D/public/progress") $(pgv state) $(pgv restart)"
+check "... one line per key, nothing left beside it" "1 1 1 no" "$(grep -c '^state=' "$D/public/progress") $(grep -c '^result=' "$D/public/progress") $(grep -c '^restart=' "$D/public/progress") $([ -e "$D/public/progress.new" ] && echo yes || echo no)"
+# the install lock, without /proc: a lock being taken (no pid yet) is left alone; one whose
+# holder is gone (no such pid) doesn't keep a stale file running
+mkdir -p "$T/dev/.hmgapi-install"
+pg running; env ROOT="$T" $SH "$PWD/boot.sh" > /dev/null 2>&1
+check "boot: the install lock being taken (no pid yet): left running" "running" "$(pgv state)"
+echo 999999999 > "$T/dev/.hmgapi-install/pid"
+env ROOT="$T" $SH "$PWD/boot.sh" > /dev/null 2>&1
+check "boot: a lock whose holder is gone: marked failed" "failed" "$(pgv state)"
+rm -rf "$T/dev/.hmgapi-install"
 if [ -d /proc/$$ ]; then
     sh -c 'sleep 30; :' x-install.sh & HOLDER=$!
     mkdir -p "$T/dev/.hmgapi-install"; echo $HOLDER > "$T/dev/.hmgapi-install/pid"

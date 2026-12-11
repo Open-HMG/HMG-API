@@ -36,20 +36,22 @@ rm -f $D/public/restart-needed   # a restart the last boot was waiting for: this
 PG=$D/public/progress
 if [ -f "$PG" ] && grep -q '^state=running$' "$PG"; then
     lp=$(cat $ROOT/dev/.hmgapi-install/pid 2>/dev/null)
+    # the same live test as lib.sh's lock_live (keep the two alike): lib.sh isn't sourced here
     if [ -n "$lp" ] && grep -q install.sh /proc/$lp/cmdline 2>/dev/null; then
         :   # running now
     elif [ -d $ROOT/dev/.hmgapi-install ] && [ -z "$lp" ]; then
         :   # being taken right now
     else
-        while IFS='=' read -r k v; do
-            case "$k" in
-                state) echo "state=failed" ;;
-                result) echo "result=It was cut off before it finished (the head unit lost power or restarted). Run it again to finish." ;;
-                restart) echo "restart=no" ;;
-                *) echo "$k=$v" ;;
-            esac
-        done < "$PG" > "$PG.new" && chmod 644 "$PG.new" && mv "$PG.new" "$PG" \
-            && echo "$(date) progress: an install or uninstall was cut off, marked failed for the app"
+        # every other line copied as it is (grep, not echo: the unit's mksh expands backslashes in
+        # echo's arguments), then the three that change; the app reads key=value lines in any order
+        if { grep -v -e '^state=' -e '^result=' -e '^restart=' "$PG"
+             echo "state=failed"
+             echo "result=It was cut off before it finished (the head unit lost power or restarted). Run it again to finish."
+             echo "restart=no"; } > "$PG.new" && chmod 644 "$PG.new" && mv "$PG.new" "$PG"; then
+            echo "$(date) progress: an install or uninstall was cut off, marked failed for the app"
+        else
+            rm -f "$PG.new"
+        fi
     fi
 fi
 
