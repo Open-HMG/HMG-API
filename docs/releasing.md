@@ -68,8 +68,11 @@ for the release they belong to:
   (`gh pr edit <n> --base release/2.1`).
 - The PR template asks which branch a PR is for; a maintainer retargets PRs opened against
   the wrong one. That retargeting is the cost of keeping `main` as the default branch.
-- CI runs on every pull request, into any branch and documentation-only too (a release
-  branch requires its `test` check), and on pushes to `main` and `release/**`.
+- CI runs on pull requests and on pushes to `main` and `release/**`. A release branch
+  requires its `test` check, so there CI runs on documentation-only pull requests too.
+- **The wiki publishes from `main` only** (`wiki.yml`). A `wiki/` change goes with the code
+  it describes and is published when that line's final is merged into `main`; a wiki fix
+  for what's already released goes straight to `main`.
 
 A patch for an older line (1.0.3 after 1.1.0 is out) is published but not "Latest":
 the release workflow marks only the highest final as Latest. Check the "Set as the
