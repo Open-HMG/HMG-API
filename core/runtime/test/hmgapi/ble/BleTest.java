@@ -341,8 +341,8 @@ public final class BleTest {
                 Integer.valueOf(1), Integer.valueOf(ctl.readLeHostSupportCount.get()));
         check("init: HCI_Write_LE_Host_Support(1, 1) enabled on active session",
                 Boolean.TRUE, Boolean.valueOf(ctl.leHostSupportEnabled.get()));
-        check("init: HCI_Set_Event_Mask preserves Classic bits + enables bit 61",
-                "ffffffff07f8bf3d", ctl.lastEventMaskHex);
+        check("init: HCI_Set_Event_Mask preserves stock Classic bits + enables bit 61",
+                "ffffffffffffbf3d", ctl.lastEventMaskHex);
 
         StreamPair spTpms = new StreamPair(16384);
         startServerWorker(central, spTpms, "tpms");
@@ -473,8 +473,8 @@ public final class BleTest {
                 Boolean.FALSE, Boolean.valueOf(ctl.leHostSupportEnabled.get()));
         check("idle: LE event mask cleared to zeros when idle",
                 Boolean.TRUE, Boolean.valueOf(ctl.leEventMaskCleared.get()));
-        check("idle: HCI_Set_Event_Mask clears bit 61 while preserving Classic bits",
-                "ffffffff07f8bf1d", ctl.lastEventMaskHex);
+        check("idle: HCI_Set_Event_Mask clears bit 61 and restores stock 0x1DBFFFFFFFFFFFFF",
+                "ffffffffffffbf1d", ctl.lastEventMaskHex);
 
         spBatt.closeAll();
         spTpms.closeAll();
@@ -704,7 +704,7 @@ public final class BleTest {
 
         // Simulate stock Bluedroid cold-boot HCI_Reset (0x0C03) + HCI_Set_Event_Mask wiping bit 61 & LE Host Support
         ctl.setLeHostSupport(0, 0);
-        ctl.lastEventMaskHex = "ffffffff07f8bf1d";
+        ctl.lastEventMaskHex = "ffffffffffffbf1d";
         ctl.emitCommandComplete(BleCentral.HCI_RESET, new byte[] { 0x00 });
         ctl.emitCommandComplete(BleCentral.HCI_SET_EVENT_MASK, new byte[] { 0x00 });
 
@@ -714,7 +714,7 @@ public final class BleTest {
         check("cold-boot: unsolicited Bluedroid HCI_Reset/Set_Event_Mask triggers automatic LE restore",
                 Boolean.TRUE, Boolean.valueOf(ctl.leHostSupportEnabled.get()));
         check("cold-boot: bit 61 (0x3E LE Meta Event) restored after Bluedroid reset",
-                "ffffffff07f8bf3d", ctl.lastEventMaskHex);
+                "ffffffffffffbf3d", ctl.lastEventMaskHex);
 
         // Also test onAdapterOn() + 0x0C Command Disallowed healing + addrType 0 -> 1 fallback
         ctl.setLeHostSupport(0, 0);
@@ -1151,6 +1151,11 @@ public final class BleTest {
         checkTrue("controller: STATUS includes cached controller summary",
                 central.buildStatusSummary().contains(
                         "controller=Broadcom (0x000f), BT 5.0, HCI rev 0x0056, LMP subver 0x6606, LE buffers 27x4, stack bplus"));
+        check("controller: Marvell (0x0048) manufacturer ID formatted",
+                "Marvell (0x0048), BT 4.2, HCI rev 0x0012, LMP subver 0x2201, LE buffers 27x8, stack aosp",
+                BleCentral.formatControllerSummary(new byte[] {
+                    0x00, 8, 0x12, 0x00, 8, 0x48, 0x00, 0x01, 0x22
+                }, 27, 8, 7));
     }
 
     // -------------------------------------------------------------------------

@@ -556,11 +556,11 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
             savedLeHostSupport = new byte[] { prevHostRsp[1], prevHostRsp[2] };
         }
 
-        // 2. HCI_Set_Event_Mask: enable all defined Classic BR/EDR, PIN, SCO/eSCO, EIR, and SSP
-        //    events (AOSP HCI_DEFAULT_EVENT_MASK 0x1DBFF807_FFFFFFFF) + bit 61 (0x3E LE Meta Event).
+        // 2. HCI_Set_Event_Mask: stock Android 4.4 Bluedroid HCI_LISBON_EVENT_MASK_EXT
+        //    (0x1DBFFFFFFFFFFFFF) + bit 61 (0x3E LE Meta Event, HCI_DUMO_EVENT_MASK_EXT = 0x3DBFFFFFFFFFFFFF).
         byte[] evtMask = new byte[] {
             (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF,
-            (byte) 0x07, (byte) 0xF8, (byte) 0xBF, (byte) 0x3D
+            (byte) 0xFF, (byte) 0xFF, (byte) 0xBF, (byte) 0x3D
         };
         byte[] evtRsp = sendHciCommandSync(HCI_SET_EVENT_MASK, evtMask, 2000);
         if (evtRsp == null || evtRsp.length < 1 || evtRsp[0] != 0x00) {
@@ -686,6 +686,7 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
             case 0x000d: return "TI";
             case 0x0002: return "Intel";
             case 0x0046: return "MediaTek";
+            case 0x0048: return "Marvell";
             default: return null;
         }
     }
@@ -718,7 +719,7 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
             sendHciCommandSync(HCI_WRITE_LE_HOST_SUPPORT, hostParams, 1500);
             byte[] classicEvtMask = new byte[] {
                 (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF,
-                (byte) 0x07, (byte) 0xF8, (byte) 0xBF, (byte) 0x1D
+                (byte) 0xFF, (byte) 0xFF, (byte) 0xBF, (byte) 0x1D
             };
             sendHciCommandSync(HCI_SET_EVENT_MASK, classicEvtMask, 1500);
             info("LE host support restored to idle ("
