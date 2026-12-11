@@ -35,7 +35,8 @@
 # In order: one run per boot (init starts it twice), take the trigger away, make its own
 # files root-only, undo the eth0 address the `mat` slot sets, wait for Android, remove the
 # setup app, check the payload, run install.sh (whose remount starts the payload's own
-# hmgapid, since nothing is listening yet), say how it went (toast, logs), clean up.
+# hmgapid, since nothing is listening yet), say how it went (toast, logs), clean up, and
+# after an install ask for the stick back to put a recovery copy on it.
 #
 # Root, before or alongside Android: mksh and toolbox only (no sed, head, printf...).
 # ROOT prefixes every path, and HMGAPI_MISC/HMGAPI_SETTLE/HMGAPI_WAIT stand in, for the
@@ -64,6 +65,7 @@ LOG=$ROOT/data/local/tmp/hmgapi-usbentry-agent.log
 ILOG=$ROOT/data/local/tmp/hmgapi-usbentry-install.log
 RUNS=$ROOT/data/local/tmp/hmgapi-usbentry.runs     # "<payload md5> <starts>"
 DONE=$ROOT/storage/upgrade/HMGAPI-usbentry.done    # the setup app's "armed once" mark (Boot.java)
+RESTAGED=$ROOT/data/hmgapi/usbentry.restaged       # "<payload md5>": the stick went back in for the recovery copy
 MISC=${HMGAPI_MISC:-/dev/block/platform/bdm/by-name/misc}
 NET=$ROOT/sys/class/net
 ENTRY=hmgapi.entry                                # the setup app the stick drops in /data/app
@@ -167,6 +169,61 @@ log_to_stick() {
     return 1
 }
 
+# a USB stick is mounted at <dir>: listed in /proc/mounts, or (where that can't be read) not an
+# empty mount point. An empty stick counts too, which the second test alone would miss.
+on_stick() {
+    local dev dir rest
+    while read dev dir rest; do [ "$dir" = "$1" ] && return 0; done 2>/dev/null < "$ROOT/proc/mounts"
+    [ -n "$(ls "$1" 2>/dev/null)" ]
+}
+
+# The recovery copy (#530): this unit's stock app_process, which the zygote wrapper takes from
+# a stick's HMGAPI-RESCUE/ when its stock copy and the /data backup are both lost. Prints
+# "<md5> <file>" for the stock copy or the backup, whichever is a build in the payload's
+# stock.txt (the list built into that wrapper); nothing for any other file.
+rescue_src() {
+    local f s m l
+    [ -f "$P/stock.txt" ] || return 1
+    for f in "$ROOT/system/bin/app_process.hmgapi-stock" "$ROOT/data/hmgapi/stock/system/bin/app_process"; do
+        s=$(sum "$f")
+        [ -n "$s" ] || continue
+        while read m l; do [ "$m" = "$s" ] && { echo "$s $f"; return 0; }; done < "$P/stock.txt"
+    done
+    return 1
+}
+
+# The stick is out while the install runs (README step 3), so the copy waits for it to go back
+# in: now, before the restart that first runs the wrapper, which is the earliest it can matter.
+# On the tar-family builds a stick put into a running unit is read again, so the route's files
+# are staged once more; RESTAGED tells the next run (already installed) to clean them up quietly.
+# rescue_to_stick <md5> <file> <seconds to wait>
+rescue_to_stick() {
+    local i=0 d r
+    log "recovery copy: waiting up to $3 s for the USB stick"
+    while [ $i -lt $3 ]; do
+        for d in ${HMGAPI_USB_DIRS:-/storage/usb0 /storage/usb1 /storage/usb2}; do
+            [ -d "$d" ] && on_stick "$d" || continue
+            echo "$PAYLOAD_MD5" > "$RESTAGED" 2>/dev/null
+            r=$d/HMGAPI-RESCUE
+            if mkdir -p "$r" 2>/dev/null && cp "$2" "$r/app_process.new" 2>/dev/null \
+                && [ "$(sum "$r/app_process.new")" = "$1" ] && mv "$r/app_process.new" "$r/app_process" 2>/dev/null; then
+                sync
+                log "recovery copy: $r/app_process is this unit's stock app_process ($1)"
+                toast "HMG-API: the recovery copy is on the USB stick. Take the stick out and keep it, then restart the head unit to turn HMG-API on."
+                return 0
+            fi
+            rm -f "$r/app_process.new" 2>/dev/null
+            log "recovery copy: couldn't write it to $d (HMG-API is installed)"
+            toast "HMG-API couldn't put the recovery copy on the USB stick. Restart the head unit to turn HMG-API on; its Settings can make a recovery stick later."
+            return 1
+        done
+        i=$((i + 5)); sleep 5
+    done
+    log "recovery copy: no USB stick came; HMG-API's Settings can make one later"
+    toast "HMG-API $VERSION is installed. Restart the head unit once more to turn it on."
+    return 1
+}
+
 # ---- one run per boot: init loads persistent properties twice on these builds, so it starts
 # this twice. mkdir is atomic; the second start leaves at once.
 mkdir "$LOCK" 2>/dev/null || exit 0
@@ -177,6 +234,12 @@ mkdir "$LOCK" 2>/dev/null || exit 0
 trap 'rm -f "$DONE" 2>/dev/null' EXIT
 
 log "=== HMG-API USB entry, payload $VERSION, $(id 2>/dev/null)"
+
+# the last run's install asked for the stick back (recovery copy): this run may be the files it
+# staged again. Used by this run only, whatever it finds.
+restaged=
+[ -f "$RESTAGED" ] && read restaged < "$RESTAGED"
+rm -f "$RESTAGED" 2>/dev/null
 
 # ---- take the trigger away first: whatever happens next, the boot after is a normal one
 rm -f "$PROP" 2>/dev/null
@@ -246,6 +309,12 @@ if [ -f "$ROOT/data/hmgapi/installed.txt" ]; then
     while read k v; do [ "$k" = version ] && break; done < "$ROOT/data/hmgapi/installed.txt"
     if [ "$k" = version ] && [ "$v" = "$VERSION" ] && ! installed_whole; then
         log "HMG-API $VERSION is installed, but /system isn't as the install left it (a firmware update?): installing again"
+    elif [ "$k" = version ] && [ "$v" = "$VERSION" ] && [ "$restaged" = "$PAYLOAD_MD5" ]; then
+        # nothing for the owner to see: they did what the install asked
+        log "HMG-API $VERSION is already installed: the stick went back in for the recovery copy and its files were staged again; cleaning up"
+        cleanup
+        keep_log
+        exit 0
     elif [ "$k" = version ] && [ "$v" = "$VERSION" ]; then
         log "HMG-API $VERSION is already installed; nothing to do"
         toast "HMG-API $VERSION is already installed. Nothing was changed."
@@ -276,16 +345,22 @@ cat "$ILOG" >> "$LOG" 2>/dev/null
 log "install.sh: exit $rc"
 
 if [ $rc = 0 ]; then
+    rs=$(rescue_src)   # before cleanup, which takes the payload's stock.txt with it
+    [ -n "$rs" ] || log "recovery copy: no stock app_process of a known build here, so none is offered"
     cleanup
     if recovery_armed; then
         log "WARNING: a recovery boot is already armed on this unit (not by HMG-API)"
         toast "HMG-API is installed, but this head unit has a recovery boot waiting that HMG-API didn't set. Before restarting, ask for help at github.com/Open-HMG/HMG-API."
+        rs=   # that warning is the one thing to say; Settings makes a recovery stick later
     elif grep -q '^shown=1$' "$ROOT/data/hmgapi/public/progress" 2>/dev/null; then
-        :   # the progress screen says it, with a restart button
+        :   # the progress screen says it, with a restart button, and asks for the stick back
+    elif [ -n "$rs" ]; then
+        toast "HMG-API $VERSION is installed. Before restarting, put the USB stick back in for a minute: HMG-API keeps a recovery copy on it."
     else
         toast "HMG-API $VERSION is installed. Restart the head unit once more to turn it on."
     fi
     keep_log
+    [ -n "$rs" ] && { rescue_to_stick $rs ${HMGAPI_RESCUE_WAIT:-600}; keep_log; }
     exit 0
 fi
 

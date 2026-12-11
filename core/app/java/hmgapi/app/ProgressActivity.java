@@ -197,7 +197,11 @@ public class ProgressActivity extends Activity {
             result.setText(get(m, "result"));
             String restart = get(m, "restart");
             note.setTextColor(Ui.TEXT);
+            // usbentry: the stick is out while it installs; its agent waits 10 minutes for it to come
+            // back and puts the recovery copy on it (install/usbentry/matagent, rescue_to_stick)
             note.setText("auto".equals(restart) ? "The head unit restarts by itself in a few seconds. Take the USB stick out once it has."
+                    : "owner".equals(restart) && "usbentry".equals(source) && !"uninstall".equals(op)
+                        ? "Before restarting, put the USB stick back in for a minute: HMG-API keeps a recovery copy on it. Then take it out, keep it, and restart the head unit to finish."
                     : "owner".equals(restart) ? "Restart the head unit to finish." : "");
             end("done", restart);
         } else {

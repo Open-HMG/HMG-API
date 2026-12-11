@@ -271,6 +271,107 @@ has "... but the owner is warned before restarting" "recovery boot waiting" "$(c
 hasnt "... and isn't just told to restart" "head unit once more" "$(cat "$T/am.calls")"
 teardown
 
+# The recovery copy (#530) after an install: the unit's stock app_process onto the stick, once
+# the stick is back in. stockunit [file]: a stock copy (or, with "backup", only the /data backup)
+# whose md5 the payload's stock.txt lists, with the payload and agent built again to carry it.
+stockunit() {
+    mkdir -p "$R/system/bin" "$R/data/hmgapi/stock/system/bin"
+    echo "stock app_process" > "$T/stock.bin"
+    if [ "${1:-}" = backup ]; then
+        echo "a damaged stock copy" > "$R/system/bin/app_process.hmgapi-stock"
+        cp "$T/stock.bin" "$R/data/hmgapi/stock/system/bin/app_process"
+    else
+        cp "$T/stock.bin" "$R/system/bin/app_process.hmgapi-stock"
+    fi
+    SMD5=$(md5sum < "$T/stock.bin" | cut -c1-32)
+    printf '# Stock app_process builds\n%s Gen5W stock (test)\n' "${2:-$SMD5}" > "$T/payload/stock.txt"
+    (cd "$T/payload" && tar -cf - . | gzip -9 > "$M/payload.tgz")
+    PMD5=$(md5sum < "$M/payload.tgz" | cut -c1-32)
+    sed -e "s/@VERSION@/1.1.0-test/" -e "s/@PAYLOAD_MD5@/$PMD5/" "$AGENT" > "$T/matagent"
+    cp "$M/payload.tgz" "$T/payload.tgz.kept"
+}
+rescued() { [ -f "$S/HMGAPI-RESCUE/app_process" ] && md5sum < "$S/HMGAPI-RESCUE/app_process" | cut -c1-32 || echo none; }
+
+echo "the recovery copy: an install asks for the stick back and puts the stock app_process on it"
+setup 0
+stockunit
+run
+check "install.sh ran" 1 "$(calls)"
+has "the owner is asked to put the stick back in" "put the USB stick back in" "$(cat "$T/am.calls")"
+check "the stick has the unit's stock app_process" "$SMD5" "$(rescued)"
+check "... with no temp file left" no "$([ -e "$S/HMGAPI-RESCUE/app_process.new" ] && echo yes || echo no)"
+has "... and says to keep the stick, then restart" "recovery copy is on the USB stick" "$(cat "$T/am.calls")"
+check "the next run is told the stick went back in" "$PMD5" "$(cat "$R/data/hmgapi/usbentry.restaged" 2>/dev/null)"
+has "the log names the copy" "is this unit's stock app_process" "$(cat "$R/data/hmgapi/usbentry.log")"
+
+echo "... and the files that stick staged again (tar-family units read it again) go quietly"
+echo wrapper > "$R/system/bin/app_process"
+printf 'version 1.1.0-test\nfile %s /system/bin/app_process\n' "$(md5sum < "$R/system/bin/app_process" | cut -c1-32)" \
+    > "$R/data/hmgapi/installed.txt"
+mkdir -p "$M"; cp "$T/payload.tgz.kept" "$M/payload.tgz"; : > "$T/am.calls"
+newboot; run
+check "install.sh didn't run again" 1 "$(calls)"
+hasnt "... with no 'already installed' message the owner didn't ask for" "already installed" "$(cat "$T/am.calls")"
+check "... the staged files are cleaned up" no "$(staged)"
+check "... and the mark is used up" no "$([ -e "$R/data/hmgapi/usbentry.restaged" ] && echo yes || echo no)"
+mkdir -p "$M"; cp "$T/payload.tgz.kept" "$M/payload.tgz"
+newboot; run
+has "the same stick used again later still says it's already installed" "already installed" "$(cat "$T/am.calls")"
+teardown
+
+echo "the recovery copy from the /data backup when the stock copy isn't a known build"
+setup 0
+stockunit backup
+run
+check "the backup's bytes are on the stick" "$SMD5" "$(rescued)"
+teardown
+
+echo "no recovery copy of a build stock.txt doesn't list"
+setup 0
+stockunit "" 0123456789abcdef0123456789abcdef
+run
+check "nothing on the stick" none "$(rescued)"
+hasnt "... the stick isn't asked for" "put the USB stick back in" "$(cat "$T/am.calls")"
+has "... just the restart" "head unit once more" "$(cat "$T/am.calls")"
+check "... and no mark for the next run" no "$([ -e "$R/data/hmgapi/usbentry.restaged" ] && echo yes || echo no)"
+teardown
+
+echo "the stick never comes back"
+setup 0
+stockunit
+RUN="$RUN HMGAPI_USB_DIRS=$T/no-stick HMGAPI_RESCUE_WAIT=5"; run
+check "nothing written" none "$(rescued)"
+has "the log says Settings can make one later" "Settings can make one later" "$(cat "$R/data/hmgapi/usbentry.log")"
+has "... and the owner is told to restart" "head unit once more" "$(cat "$T/am.calls")"
+check "... and no mark for the next run" no "$([ -e "$R/data/hmgapi/usbentry.restaged" ] && echo yes || echo no)"
+teardown
+
+echo "an empty stick counts once /proc/mounts lists it"
+setup 0
+stockunit
+E=$T/empty-stick; mkdir -p "$E" "$R/proc"; echo "/dev/block/vold/8:1 $E vfat rw 0 0" > "$R/proc/mounts"
+RUN="$RUN HMGAPI_USB_DIRS=$E"; run
+check "the copy is on it" "$SMD5" "$(md5sum < "$E/HMGAPI-RESCUE/app_process" 2>/dev/null | cut -c1-32)"
+teardown
+
+echo "the progress screen is up: it asks for the stick, the agent still copies"
+setup 0
+stockunit
+echo "shown=1" > "$R/data/hmgapi/public/progress"
+run
+hasnt "no toast over the screen asking for it" "put the USB stick back in" "$(cat "$T/am.calls")"
+check "the copy is on the stick" "$SMD5" "$(rescued)"
+teardown
+
+echo "a recovery boot someone else armed: only that warning, no recovery copy"
+setup 0
+stockunit
+mkdir -p "$R/cache/recovery"; : > "$R/cache/recovery/command"
+run
+check "nothing on the stick" none "$(rescued)"
+hasnt "... the stick isn't asked for" "put the USB stick back in" "$(cat "$T/am.calls")"
+teardown
+
 echo "the agent never writes the BCB or a recovery command"
 check "dd only ever reads (if=), never writes (of=)" "" "$(grep -n 'dd .*of=' install/usbentry/matagent)"
 check "boot-recovery is only ever compared, never written" "" "$(grep -n 'boot-recovery' install/usbentry/matagent | grep -v 'case\|#')"

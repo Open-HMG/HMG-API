@@ -71,7 +71,14 @@ With the car in P:
    reset pinhole. That is the one moment the head unit is part-way through replacing
    its own files.
 
-6. **Restart the head unit once more.** HMG-API is then on, and its tile is in the
+6. **Put the stick back in for a minute** when it says it is installed. HMG-API puts
+   a recovery copy on it (the `HMGAPI-RESCUE` folder) and says when it's done. Take
+   the stick out and keep it, with the folder on it: if HMG-API's start file on the
+   head unit is ever damaged so that the screen never comes up, putting this stick in
+   lets the head unit start again. You can skip this step: **HMG-API → Settings →
+   Recovery stick** makes one later.
+
+7. **Restart the head unit once more.** HMG-API is then on, and its tile is in the
    app menu.
 
 If nothing happens at step 5, put the stick back in and read `HMGAPI-usbentry.log`,

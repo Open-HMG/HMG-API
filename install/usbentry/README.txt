@@ -57,7 +57,14 @@ Then, with the car in P:
   5. Wait about two minutes after the screen comes up. HMG-API installs, and
      says so on the screen.
 
-  6. Restart the head unit once more, in P. HMG-API is then on, and its tile is
+  6. When it says it is installed, put the stick back in for a minute. HMG-API
+     puts a recovery copy on it (the HMGAPI-RESCUE folder) and says when it's
+     done. Take the stick out and keep it, with the folder on it. If HMG-API's
+     start file on the head unit is ever damaged so that the screen never comes
+     up, putting this stick in lets the head unit start again. You can skip
+     this step: HMG-API's Settings can make a recovery stick later.
+
+  7. Restart the head unit once more, in P. HMG-API is then on, and its tile is
      in the menu.
 
 Keep the car in P from step 1 to the end.

@@ -10,6 +10,10 @@
   install guide gives owners; the adb and DSP sticks stay for maintainers and testers.
   Use an empty stick: a car software update left on it is read instead, and HMG-API's files
   are never looked at. Off-car tested, and on an emulated head unit.
+  Once it's installed, HMG-API asks for the stick back for a minute and puts a recovery copy
+  on it (`HMGAPI-RESCUE/app_process`, the unit's stock file, only a build HMG-API knows), so
+  the install stick is also the stick that starts a head unit whose `app_process` was lost.
+  Skipping it is fine: Settings makes a recovery stick later.
 - **Where this route comes from, and what is different about it.** The way in - the car's own
   update program reading a stick as the unit starts, and the property that makes the unit run
   a factory service - was documented by NEMESIS and ships there as its Option 2, contributed
