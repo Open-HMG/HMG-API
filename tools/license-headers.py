@@ -10,9 +10,9 @@
   license-headers.py --fix [path...] write the headers (all files, or the ones named)
   license-headers.py --show path...  print the header a file would get
 
-A contributor is anyone (through .mailmap, so a GitHub handle) with 5 or more lines added or
-removed in that file over its history (git log --follow), merges left out (in a file too
-small for anyone to reach that, whoever changed the most lines). Bots are skipped;
+A contributor is anyone (through .mailmap, so a GitHub handle) with 5 or more lines in the
+file as it is now (git blame: lines since removed or rewritten don't count), merges' own
+lines left out (in a file too small for anyone to reach that, whoever has the most lines). Bots are skipped;
 commits an AI assistant authored count for the person whose pull request brought them in
 (ASSISTED). Lines in EXTRA are for code taken from another project (NOTICE.md).
 """
@@ -22,6 +22,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 try:
     import tomllib   # Python 3.11+
 except ImportError:   # older Pythons (a Mac's system python3 is 3.9): tomli, else read_reuse_toml below
@@ -174,24 +175,60 @@ def handle(sha, name, email):
     return None if "[bot]" in name else name
 
 
+_MERGES = None
+
+
+def merge_commits():
+    """Every merge commit's sha, once per run: their own lines (conflict resolutions) count for no one."""
+    global _MERGES
+    if _MERGES is None:
+        try:
+            _MERGES = set(git("rev-list", "--merges", "HEAD").split())
+        except subprocess.CalledProcessError:   # no commits yet
+            _MERGES = set()
+    return _MERGES
+
+
 def contributors(path):
-    """[(handle, first year, last year)], in order of first contribution."""
-    out = git("log", "--follow", "--no-merges", "-p", "--no-color", "--no-ext-diff", "-U0",
-              "--date=format:%Y", "--format=%x01%H\t%aN\t%aE\t%ad", "--", path)
+    """[(handle, first year, last year)], in order of first contribution.
+
+    Counted from the lines that are in the file now (git blame, through .mailmap): copyright
+    follows what's still there, so lines someone removed, or that were since rewritten, earn
+    nothing. Lines moved within the file keep their author (-M); whitespace-only changes don't
+    count (-w). Not -C: across files it credits imports, @Override and other boilerplate to
+    whoever wrote similar lines elsewhere, which isn't authorship.
+    Blank lines and the SPDX header lines count for no one, nor do merges' own lines."""
+    try:
+        out = git("blame", "--line-porcelain", "-w", "-M", "HEAD", "--", path)
+    except subprocess.CalledProcessError:   # not committed yet
+        return []
     lines, years, first = {}, {}, {}
-    # newest first; per commit, the lines it added or removed, leaving out blank lines and the
-    # SPDX header lines themselves (so the commits that write headers count for no one)
-    for i, commit in enumerate(out.split("\x01")[1:]):
-        meta, _, diff = commit.partition("\n")
-        sha, name, email, year = meta.split("\t")
-        n = sum(1 for l in diff.splitlines()
-                if l[:1] in "+-" and l[:3] not in ("+++", "---") and l[1:].strip()
-                and COPYRIGHT not in l and LICENSE_ID not in l)
-        who = handle(sha, name, email) if n else None
-        if who:
-            lines[who] = lines.get(who, 0) + n
-            years.setdefault(who, set()).add(int(year))
-            first[who] = -i   # the last one seen is the earliest
+    merges = merge_commits()
+    sha = name = email = None
+    when = 0
+    for l in out.splitlines():
+        if l.startswith("\t"):   # the line itself, after its commit's details
+            text = l[1:]
+            if not text.strip() or COPYRIGHT in text or LICENSE_ID in text:
+                continue
+            if sha in merges or set(sha) == {"0"}:
+                continue
+            who = handle(sha, name, email)
+            if who:
+                lines[who] = lines.get(who, 0) + 1
+                year = time.gmtime(when).tm_year
+                years.setdefault(who, set()).add(year)
+                first[who] = min(first.get(who, when), when)
+            continue
+        key, _, value = l.partition(" ")
+        if len(key) == 40 and all(c in "0123456789abcdef" for c in key):
+            sha = key
+        elif key == "author":
+            name = value
+        elif key == "author-mail":
+            email = value.strip("<>")
+        elif key == "author-time":
+            when = int(value)
     keep = [h for h in years if lines.get(h, 0) >= MIN_LINES]
     if not keep and lines:   # a file too small for anyone to reach the minimum: its main author
         keep = [max(lines, key=lines.get)]

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 VysseCodes
-# SPDX-FileCopyrightText: 2026 AwsomeFox
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Which off-car tests a change needs: changed paths (one per line, stdin) in, the

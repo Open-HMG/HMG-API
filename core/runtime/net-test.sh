@@ -1,6 +1,5 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 VysseCodes
-# SPDX-FileCopyrightText: 2026 AwsomeFox
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
 
 # Off-car test of mods' network asks (Network): what the engine makes of mod.json

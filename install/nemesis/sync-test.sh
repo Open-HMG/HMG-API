@@ -1,6 +1,5 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 VysseCodes
-# SPDX-FileCopyrightText: 2026 AwsomeFox
 # SPDX-FileCopyrightText: 2026 isaacwisdom
 # SPDX-License-Identifier: AGPL-3.0-or-later
 

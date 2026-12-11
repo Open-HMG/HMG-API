@@ -1,6 +1,5 @@
 // SPDX-FileCopyrightText: 2026 VysseCodes
 // SPDX-FileCopyrightText: 2026 ferretfritter
-// SPDX-FileCopyrightText: 2026 zpoon
 // SPDX-FileCopyrightText: 2026 AwsomeFox
 // SPDX-FileCopyrightText: 2026 lemoyneiv
 // SPDX-FileCopyrightText: 2026 isaacwisdom

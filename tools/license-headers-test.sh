@@ -65,6 +65,19 @@ c bob bob@example.com "five more lines from bob"
 check "--stale: a new contributor" "run.sh" "$(python3 tools/license-headers.py --stale 2>/dev/null | sed -n 1p)"
 python3 tools/license-headers.py --fix run.sh >/dev/null
 check "--fix: bob after alice" "# SPDX-FileCopyrightText: 2026 bob" "$(sed -n 3p run.sh)"
+c tools tools@example.com "headers again"
+
+# credit follows the lines that are still there (git blame), not lines ever added or removed
+grep -v '^echo d' run.sh > run.sh.new && cat run.sh.new > run.sh && rm run.sh.new   # the bot's 7 lines
+c dave dave@example.com "dave only removes lines"
+python3 tools/license-headers.py --fix run.sh >/dev/null
+hasnt "removing lines earns no line" "dave" run.sh
+sed -i.bak 's/^echo b\([0-9]\)$/echo e\1 rewritten/' run.sh && rm -f run.sh.bak   # every one of bob's lines
+c eve eve@example.com "eve rewrites bob's lines"
+python3 tools/license-headers.py --fix run.sh >/dev/null
+hasnt "lines all rewritten by someone else: no line any more" "2026 bob" run.sh
+has "... the one who rewrote them gets it" "2026 eve" run.sh
+has "... the original author keeps theirs" "2026 alice" run.sh
 
 sed -i.bak 's/MPL-2.0/AGPL-3.0-or-later/' core/client/A.java && rm -f core/client/A.java.bak
 printf 'x = 1\n' > new.py
