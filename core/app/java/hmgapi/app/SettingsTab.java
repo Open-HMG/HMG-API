@@ -35,6 +35,7 @@ final class SettingsTab {
         root.setGravity(0);
         LinearLayout side = Ui.panel(Ui.column(a), 16);
         cats = Ui.scrolling(side, 1, LinearLayout.LayoutParams.MATCH_PARENT);
+        ((View) cats.getParent()).setVerticalScrollBarEnabled(false);   // a short list: no scrollbar flashing on it
         root.addView(side, new LinearLayout.LayoutParams(Ui.dp(a, 380), LinearLayout.LayoutParams.MATCH_PARENT));
         LinearLayout right = Ui.panel(Ui.column(a), 0);
         page = Ui.scrolling(right, 1, LinearLayout.LayoutParams.MATCH_PARENT);

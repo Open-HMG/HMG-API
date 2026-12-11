@@ -174,7 +174,7 @@ final class SettingsForm {
         rb.setButtonDrawable(new android.graphics.drawable.StateListDrawable());   // no circle (4.4 takes no null here safely)
         rb.setText(label);
         Ui.size(rb, 19);
-        rb.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        rb.setTypeface(Ui.bold());
         rb.setGravity(android.view.Gravity.CENTER);
         rb.setPadding(Ui.dp(a, 22), 0, Ui.dp(a, 22), 0);
         rb.setTextColor(new android.content.res.ColorStateList(new int[][] { { android.R.attr.state_checked }, {} },

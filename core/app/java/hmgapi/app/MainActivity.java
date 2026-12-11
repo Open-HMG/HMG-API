@@ -39,6 +39,8 @@ public class MainActivity extends Activity {
     private boolean pendingChanges;
     private boolean planning;   // plan() is running: the status pill comes from its answer
     private boolean hooksDown;   // hooks not running, or the boot guard turned them off
+    /** the Mods screen while it's shown: redrawn when a plan arrives (its stats and hook points come from it) */
+    private ModsTab modsTab;
     /** the mod settings on screen (Mods tab), saved before Apply or a change of screen */
     SettingsForm form;
     private int statusRun;
@@ -162,7 +164,8 @@ public class MainActivity extends Activity {
             two.addView(Ui.panel(new UpdatesTab(this).view(), 0), rl);
             v = two;
         } else {
-            v = n == MODS ? new ModsTab(this).view() : n == SETTINGS ? new SettingsTab(this).view()
+            modsTab = n == MODS ? new ModsTab(this) : null;
+            v = n == MODS ? modsTab.view() : n == SETTINGS ? new SettingsTab(this).view()
                     : n == REPORT ? Ui.panel(new ReportTab(this).view(), 0) : Ui.panel(new LogsTab(this).view(), 20);
         }
         content.addView(v);
@@ -178,11 +181,19 @@ public class MainActivity extends Activity {
     }
 
     /** "1.0.0 · Kia EV6 (usa 260507)" from the hook runtime's status */
+    /** "(usa 260903)" -> "(USA 260903)" */
+    static String upRegion(String car) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\(([a-z]{2,4}) ").matcher(car);
+        return m.find() ? car.substring(0, m.start(1)) + m.group(1).toUpperCase(java.util.Locale.ROOT) + car.substring(m.end(1)) : car;
+    }
+
     static String subtitle() {
         try {
             JSONObject s = new JSONObject(HmgApiStatus.json);
             JSONObject map = s.optJSONObject("map");
-            return s.optString("hmgapi") + (map != null && map.has("car") ? "  ·  " + map.optString("car") : "");
+            // "Kia EV6 (usa 260903)": the region as people write it, USA
+            String car = map != null && map.has("car") ? upRegion(map.optString("car")) : null;
+            return s.optString("hmgapi") + (car != null ? "  ·  " + car : "");
         } catch (Exception e) {
             return "hooks not running";
         }
@@ -217,6 +228,7 @@ public class MainActivity extends Activity {
                 pendingChanges = e == null && Boolean.TRUE.equals(changed);
                 changesPill();
                 mark();
+                if (modsTab != null) modsTab.planArrived();
             }
         }.start(this);
     }
@@ -457,6 +469,7 @@ public class MainActivity extends Activity {
                 pendingChanges = changed;
                 changesPill();
                 mark();
+                if (modsTab != null) modsTab.planArrived();
                 if (e != null) {
                     message("Couldn't check", e.getMessage());
                     return;

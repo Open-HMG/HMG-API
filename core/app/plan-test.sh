@@ -51,7 +51,8 @@ fi
 # one mod's facts on the Mods screen (ModFacts): its lines (not another mod's, not a path holding its
 # id), its files and settings, and a row per hook point it asks for with its state from the hooks lines
 got=$(java -cp "$CP" hmgapi.app.ModFacts dmm framework.Gear.state=change framework.ModeManager.currentMode=observe \
-    framework.HevService.batteryConditioningSetting=observe launcher.Home.show=observe command:seat_heat <<'P'
+    framework.HevService.batteryConditioningSetting=observe launcher.Home.show=observe gpm.receiver.destroy=observe \
+    gpm.navigation_status.status=observe command:seat_heat <<'P'
 change   /system/app/GPM.apk dmm,wireless -> 0123456789abcdef0123456789abcdef
 same     /system/framework/framework.jar hello,dmm
 change   /system/app/Other.apk wireless -> 0123456789abcdef0123456789abcdef
@@ -62,7 +63,7 @@ hooks    dmm: hook point launcher.Home.show never runs here: its app is not inst
 hooks    framework.ModeManager.currentMode: dmm (observe), other (change) share it
 P
 )
-want="hooks: 2 of 4 here
+want="hooks: 4 of 6 here
 changes: 2 files, 1 setting, hotspot
 file: /system/app/GPM.apk  (with the next apply)
 file: /system/framework/framework.jar
@@ -70,9 +71,11 @@ row: Gear | framework.Gear.state | Change | Limited to watch
 row: Current mode | framework.ModeManager.currentMode | Watch | Loaded | Shared
 row: Battery conditioning setting | framework.HevService.batteryConditioningSetting | Watch | Loaded
 row: Home | launcher.Home.show | Watch | Never runs here
+row: Receiver destroy | gpm.receiver.destroy | Watch | Loaded
+row: Navigation status | gpm.navigation_status.status | Watch | Loaded
 row: Seat heat | command seat_heat | Command | Asks once"
 if [ "$got" = "$want" ]; then
-    echo "ok    a mod's facts from the plan: its own lines only, 2 of 4 hook points, files and settings, a row per point and command"
+    echo "ok    a mod's facts from the plan: its own lines only, 4 of 6 hook points, files and settings, a row per point and command with a readable name"
 else
     echo "FAIL  ModFacts"
     printf 'want:\n%s\ngot:\n%s\n' "$want" "$got"

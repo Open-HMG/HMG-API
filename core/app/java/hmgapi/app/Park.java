@@ -66,7 +66,7 @@ final class Park {
             boolean p = g.equals("P");
             t.setText(p && unknown ? "?" : g);
             Ui.size(t, p ? 30 : 26);
-            t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            t.setTypeface(Ui.bold());
             t.setGravity(android.view.Gravity.CENTER);
             t.setTextColor(p ? Ui.WARN : android.graphics.Color.rgb(111, 122, 116));
             t.setBackground(p ? Ui.box(c, android.graphics.Color.argb(30, 230, 196, 90), Ui.WARN, 16)

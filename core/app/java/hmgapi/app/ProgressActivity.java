@@ -125,7 +125,7 @@ public class ProgressActivity extends Activity {
             TextView sq = new TextView(this);
             Ui.size(sq, 18);
             sq.setGravity(Gravity.CENTER);
-            sq.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            sq.setTypeface(Ui.bold());
             sq.setText(past || now ? "" : String.valueOf(i));
             sq.setTextColor(past ? Ui.ON_ACCENT : Ui.GREY);
             sq.setBackground(past ? new LayerDrawable(new Drawable[] { Ui.box(this, c, 0, 9), Ui.tick(Ui.ON_ACCENT) }) : Ui.box(this, now ? Color.argb(40, Color.red(c), Color.green(c), Color.blue(c)) : 0, c, 9));
@@ -136,7 +136,7 @@ public class ProgressActivity extends Activity {
             t.setText(names[i - 1]);
             Ui.size(t, now ? 22 : 20);
             t.setTextColor(now ? Ui.TEXT : past ? Ui.GREY : Ui.OFF);
-            if (now) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            if (now) t.setTypeface(Ui.bold());
             r.addView(t);
             list.addView(r);
         }

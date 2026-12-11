@@ -52,6 +52,33 @@ final class Ui {
 
     private Ui() {}
 
+    /**
+     * Roboto, regular and bold. On these units Android's default family is the car's own font and
+     * only its bold is Roboto, so the two weights didn't match: the files are loaded by path
+     * (Android 4.4 ships both), and the default family is only the fallback.
+     */
+    private static Typeface regular, bold;
+
+    static Typeface regular() {
+        if (regular == null) regular = font("Roboto-Regular.ttf", Typeface.DEFAULT);
+        return regular;
+    }
+
+    static Typeface bold() {
+        if (bold == null) bold = font("Roboto-Bold.ttf", Typeface.DEFAULT_BOLD);
+        return bold;
+    }
+
+    private static Typeface font(String file, Typeface fallback) {
+        try {
+            java.io.File f = new java.io.File("/system/fonts/" + file);
+            if (f.isFile()) return Typeface.createFromFile(f);
+        } catch (RuntimeException e) {
+            // a font file Android can't read: the default family
+        }
+        return fallback;
+    }
+
     /** A scrolling page on the glow; returns the column to add views to. */
     static LinearLayout page(Activity a) {
         ScrollView scroll = new ScrollView(a);
@@ -92,7 +119,7 @@ final class Ui {
         t.setText(s);
         size(t, sp);
         t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        if (bold) t.setTypeface(Ui.bold());
         t.setLineSpacing(0, 1.12f);
         t.setPadding(0, dp(list.getContext(), 4), 0, dp(list.getContext(), 4));
         list.addView(t);
@@ -131,8 +158,10 @@ final class Ui {
         b.setText(label);
         b.setAllCaps(false);
         size(b, 20);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(kind == PRIMARY ? ON_ACCENT : kind == DANGER ? ERROR : TEXT);
+        b.setTypeface(Ui.bold());
+        // disabled: the theme's grey, readable on the dark (Holo's own dimming made it near black)
+        b.setTextColor(new android.content.res.ColorStateList(new int[][] { { -android.R.attr.state_enabled }, {} },
+                new int[] { OFF, kind == PRIMARY ? ON_ACCENT : kind == DANGER ? ERROR : TEXT }));
         b.setBackground(buttonBack(c, kind));
         int p = dp(c, 24);
         b.setPadding(p, dp(c, 12), p, dp(c, 12));
@@ -268,7 +297,7 @@ final class Ui {
         TextView t = new TextView(c);
         t.setText(s);
         size(t, 18);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Ui.bold());
         t.setTextColor(TEXT);
         t.setSingleLine(true);
         t.setBackground(box(c, Color.argb(30, Color.red(color), Color.green(color), Color.blue(color)),
@@ -391,6 +420,8 @@ final class Ui {
 
     /** text size in "sp" as written in this app, scaled like dp */
     static void size(TextView t, float sp) {
+        Typeface now = t.getTypeface();
+        if (now != Typeface.MONOSPACE) t.setTypeface(now != null && now.isBold() ? bold() : regular());
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.max(sp, SMALLEST) * t.getResources().getDisplayMetrics().scaledDensity * K);
     }
 
@@ -573,7 +604,7 @@ final class Ui {
         String n = name.trim();
         t.setText(n.isEmpty() ? "?" : n.substring(0, 1).toUpperCase(java.util.Locale.ROOT));
         size(t, Math.max(SMALLEST, sizeDp * 2 / 5));
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Ui.bold());
         t.setGravity(Gravity.CENTER);
         int[] k = off ? TILE_OFF : tileColours(id);
         t.setTextColor(k[1]);
@@ -588,7 +619,7 @@ final class Ui {
         TextView t = new TextView(c);
         t.setText(label);
         size(t, 18);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Ui.bold());
         t.setSingleLine(true);
         t.setGravity(Gravity.CENTER);
         t.setTextColor(on ? Color.rgb(15, 19, 17) : Color.rgb(207, 215, 210));

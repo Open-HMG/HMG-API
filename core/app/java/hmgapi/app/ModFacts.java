@@ -67,14 +67,27 @@ final class ModFacts {
         }
     }
 
-    /** "framework.HevService.batteryConditioningSetting": "Battery conditioning setting" (Gear.state: "Gear") */
+    /**
+     * A point's name for people, from its id: the last part in words; a generic last word (state,
+     * show…) gives the part before it; a single other word gets the part before it too, the same
+     * word once ("framework.HevService.batteryConditioningSetting": "Battery conditioning setting",
+     * "framework.Gear.state": "Gear", "gpm.receiver.destroy": "Receiver destroy",
+     * "gpm.navigation_status.status": "Navigation status").
+     */
     static String friendly(String point) {
         String[] parts = point.split("[.]");
-        String w = parts[parts.length - 1];
-        if (parts.length > 1 && w.matches("state|value|get|set|on|changed|run|start|show|update")) w = parts[parts.length - 2];
-        w = w.replaceAll("Service$|Manager$", "").replace('_', ' ');
-        String s = w.replaceAll("([a-z0-9])([A-Z])", "$1 $2").toLowerCase(Locale.ROOT).trim();
+        String last = words(parts[parts.length - 1]), prev = parts.length > 2 ? words(parts[parts.length - 2]) : "";
+        String s;
+        if (prev.length() > 0 && last.matches("state|value|get|set|on|changed|run|start|show|update")) s = prev;
+        else if (prev.length() > 0 && !last.contains(" ")) s = prev.equals(last) || prev.endsWith(" " + last) ? prev : prev + " " + last;
+        else s = last;
         return s.isEmpty() ? point : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
+    /** "batteryConditioningSetting", "navigation_status", "HevService": lower-case words ("hev") */
+    private static String words(String w) {
+        w = w.replaceAll("Service$|Manager$", "").replace('_', ' ');
+        return w.replaceAll("([a-z0-9])([A-Z])", "$1 $2").toLowerCase(Locale.ROOT).trim();
     }
 
     static String kind(String mode) {

@@ -57,7 +57,7 @@ final class Rail extends LinearLayout {
             f.addView(glyphs[i], gl);
             TextView b = new TextView(c);
             Ui.size(b, 16);
-            b.setTypeface(Typeface.DEFAULT_BOLD);
+            b.setTypeface(Ui.bold());
             b.setTextColor(Color.rgb(6, 22, 10));
             b.setGravity(Gravity.CENTER);
             b.setBackground(Ui.box(c, Ui.ACCENT, 0, 13));
@@ -86,7 +86,9 @@ final class Rail extends LinearLayout {
         name.setText("HMG-API");
         Ui.size(name, 16);
         name.setTextColor(Color.rgb(141, 153, 143));
-        addView(name);
+        name.setGravity(Gravity.CENTER);
+        name.setSingleLine(true);
+        addView(name, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
     }
 
     void select(int n) {

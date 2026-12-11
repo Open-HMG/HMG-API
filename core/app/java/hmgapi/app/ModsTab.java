@@ -401,7 +401,7 @@ final class ModsTab {
         if (!rows.isEmpty()) {
             Ui.line(detail);
             Ui.heading(detail, "Hook points and car commands");
-            for (ModFacts.Row r : rows) pointRow(r);
+            pointRows(rows, false);
         }
 
         Ui.line(detail);
@@ -441,8 +441,52 @@ final class ModsTab {
         detail.addView(buttons, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
+    /** the most rows shown before "Show all" */
+    static final int FEW = 8;
+
+    /**
+     * The rows: all of them when there are few or the owner asked; else the ones that don't load
+     * as asked (limited, never runs here, off) and the car commands, then a line saying the rest
+     * load, with Show all.
+     */
+    void pointRows(final List<ModFacts.Row> rows, boolean all) {
+        final LinearLayout box = Ui.column(a);
+        detail.addView(box, detail.getChildCount());
+        int loaded = 0;
+        for (ModFacts.Row r : rows) {
+            boolean point = !"Command".equals(r.kind);
+            if (all || rows.size() <= FEW || !point || r.level > 0) pointRow(box, r);
+            else loaded++;
+        }
+        if (loaded == 0) return;
+        LinearLayout more = Ui.row(a);
+        more.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 4));
+        TextView t = Ui.text(more, (loaded == rows.size() ? "All " : "The other ") + loaded + " hook points load here.", 19, false, Ui.GREEN);
+        t.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        Ui.button(more, "Show all " + rows.size(), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                box.removeAllViews();
+                int at = detail.indexOfChild(box);
+                detail.removeView(box);
+                LinearLayout full = Ui.column(a);
+                detail.addView(full, at);
+                for (ModFacts.Row r : rows) pointRow(full, r);
+            }
+        });
+        box.addView(more);
+    }
+
+    /** a plan arrived: the list's states and the open mod's stats and rows can change (not while a setting is being typed) */
+    void planArrived() {
+        if (mods.isEmpty()) return;
+        drawList();
+        if (a.form != null && a.form.unsaved()) return;
+        for (Mod m : mods) if (m.id.equals(chosen)) show(m);
+    }
+
     /** a hook point or car command: its name and kind, its id, a tag, its state here */
-    void pointRow(ModFacts.Row r) {
+    void pointRow(LinearLayout detail, ModFacts.Row r) {
         LinearLayout row = Ui.row(a);
         row.setMinimumHeight(Ui.dp(a, 64));
         row.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
