@@ -256,7 +256,9 @@ if [ -f "$ROOT/data/hmgapi/installed.txt" ]; then
 fi
 
 rm -rf "$P" 2>/dev/null
-mkdir -p "$P" && gzip -dc "$M/payload.tgz" | bsdtar -xf - -C "$P" 2>>"$LOG"
+# bsdtar reads the gzip itself: the unit's gzip takes no "-dc" (it reads it as a file name, prints
+# "-dc: No such file or directory" and gives bsdtar nothing, which then unpacks nothing)
+mkdir -p "$P" && bsdtar -xzf "$M/payload.tgz" -C "$P" 2>>"$LOG"
 if [ ! -f "$P/MANIFEST" ] || [ ! -f "$P/install.sh" ]; then
     log "FAIL: couldn't unpack the payload"
     toast "HMG-API: couldn't unpack the files from the USB stick, so nothing was changed."

@@ -74,6 +74,12 @@ EOF
     printf '#!/bin/sh\nexit 0\n' > "$T/bin/chown"
     printf '#!/bin/sh\necho stub-date\n' > "$T/bin/date"
     printf '#!/bin/sh\nexec tar "$@"\n' > "$T/bin/bsdtar"
+    # the unit's gzip: no combined options ("-dc" is taken for a file name), as on a stock EV6
+    cat > "$T/bin/gzip" <<'EOF'
+#!/bin/sh
+for a in "$@"; do case "$a" in -??*) echo "$a: No such file or directory" >&2; exit 1 ;; esac; done
+exec /bin/gzip "$@"
+EOF
     chmod +x "$T/bin"/* "$T/matagent"
     # HMGAPI_MISC: no BCB to read (recovery_armed). Waits and settles cut to nothing.
     RUN="env PATH=$T/bin:$PATH ROOT=$R HMGAPI_MISC=$T/no-misc HMGAPI_SETTLE=0 HMGAPI_WAIT=2 \
