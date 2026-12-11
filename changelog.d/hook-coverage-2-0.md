@@ -2,9 +2,8 @@
   effects** (#551).
   - New apps mods can hook: climate, USB music, SystemUI, EV, vehicle settings, MediaGate,
     Bluetooth audio, the general, sound and display settings, voice, navigation and phone
-    projection; and more of the framework, the right screen, CarPlay, Android Auto, iAP2,
-    button settings and system settings. Each maps on every build that has its code. Call and
-    driving points are observe-only.
+    projection; and more of the framework, the right screen, CarPlay, Android Auto and iAP2.
+    Each maps on every build that has its code. Call and driving points are observe-only.
   - The install screen and `engine install` say what a mod's hooks meet on this car: hooks
     that won't load here and why, safety functions, points this car leaves out, missing
     requirements, native recipes that don't fit. Notes only; nothing is refused for them.
