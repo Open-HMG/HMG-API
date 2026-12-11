@@ -1,5 +1,6 @@
 <!-- Which branch? A fix for the current release: release/1.1. A feature, new hook point or
-     mod API: the next minor's release/1.x. Docs that don't ship: main. (docs/releasing.md) -->
+     mod API: the next release's branch (release/2.0). Docs that don't ship, and tooling the
+     repository's workflows run from main: main. (docs/releasing.md, Branches) -->
 
 ## What this changes
 

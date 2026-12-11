@@ -1,4 +1,4 @@
-# Releasing: versions, release candidates, hotfixes
+# Releasing: versions, branches, release candidates
 
 How HMG-API and its mods are numbered and released. The same rules hold for core and every
 mod repo; each counts its own numbers.
@@ -52,31 +52,36 @@ for the release they belong to:
 
 | Branch | What goes in | Tags from it |
 |---|---|---|
-| `release/<major>.<minor>` for the current final (`release/1.1`) | fixes for that line: bugs, maps for already supported cars, docs that ship | its patches and their rcs (`v1.1.1`, `v1.1.1-rc.1`) |
-| `release/<major>.<minor>` for the next minor (`release/1.2`) | features, new hook points, new mod API, new mod.json fields, and the fixes from the line before | its alphas, betas, rcs and final (`v1.2.0-rc.1`, `v1.2.0`) |
-| `main` | the latest final, plus docs and repo housekeeping that doesn't ship | none |
+| `release/1.1`, the current final's line | fixes for 1.1.x: bugs, maps for already supported cars, docs that ship | its patches and their rcs (`v1.1.1`, `v1.1.1-rc.1`) |
+| `release/2.0`, the next release | features, new hook points, new mod API, new mod.json fields; and every fix from `release/1.1`, merged forward | its alphas, betas, rcs and final (`v2.0.0-alpha.1`, `v2.0.0`) |
+| `main` | the latest final, plus what doesn't ship: docs, and the tooling the repository's own workflows run from `main` (Car Report triage, the catalogue) | none |
 
 - **A fix goes into the oldest line it's for**, then is merged forward (`release/1.1` into
-  `release/1.2`) so the next minor has it too. Don't cherry-pick fixes between lines.
+  `release/2.0`), so the next release has it too. Don't cherry-pick fixes between lines.
+- **Tooling a workflow runs from `main` goes into `main`** (`tools/car-triage.py`, say:
+  `car-triage.yml` checks it out from `main`). In a release branch it wouldn't take effect
+  until that release's final. `main` is merged into the release branches from time to time,
+  so they have it too.
 - **At each final**, its release branch is merged into `main`, so `main` is always the
-  latest release. When a minor's final is out, the next one's branch is created from it
-  (`git switch -c release/1.3 v1.2.0`) and the held feature PRs are retargeted to it
-  (`gh pr edit <n> --base release/1.3`).
+  latest release. The next line's branch is created from the final's tag
+  (`git switch -c release/2.1 v2.0.0`), and the PRs held for it are retargeted
+  (`gh pr edit <n> --base release/2.1`).
 - The PR template asks which branch a PR is for; a maintainer retargets PRs opened against
-  the wrong one.
-- CI runs on pull requests into any branch and on pushes to `main` and `release/**`.
+  the wrong one. That retargeting is the cost of keeping `main` as the default branch.
+- CI runs on every pull request, into any branch and documentation-only too (a release
+  branch requires its `test` check), and on pushes to `main` and `release/**`.
 
-A hotfix for an older line (1.0.3 after 1.1.0 is out) is published but not "Latest":
+A patch for an older line (1.0.3 after 1.1.0 is out) is published but not "Latest":
 the release workflow marks only the highest final as Latest. Check the "Set as the
 latest release" box is clear when publishing such a draft.
 
 ## The release candidate flow
 
-1. **Betas** (optional): features may still land on the next minor's branch. Each beta is
-   cut from it.
+1. **Alphas and betas** (optional): features may still land on the release's branch. Each
+   is cut from it. 2.0's alpha.1 holds every PR meant for 2.0; after it, only fixes.
 2. **rc.1 = feature freeze.** A cutoff date for maintainers goes out first (a tracking
    issue). From rc.1, the branch takes only fixes for the release until the final is out;
-   features wait in their PRs (or go to the minor after).
+   features wait in their PRs (or go to the release after).
 3. **rc.N+1 only for a blocker:** something that would make the final worse than the
    release before it (install or uninstall fails, a car that worked stops working, a
    crash loop, data loss). Small fixes that aren't blockers wait for the next patch.
@@ -87,18 +92,21 @@ latest release" box is clear when publishing such a draft.
 A patch (1.1.1) can have its own rc when the fix is risky; usually it doesn't.
 
 The release PR for each (branch `release/v<version>`, into the line's release branch):
-`HMGAPI_VERSION`, the app manifest's version, the CHANGELOG ("Unreleased" becomes
-"<version> (date)"), and `.github/release-notes/v<version>.md`. A maintainer merges it and
-pushes the tag on that branch; the release workflow builds a **draft** once its `release`
-environment is approved. A maintainer checks the draft off-car: every file in `SHA256SUMS`,
-the version in the update package, and the bundled mods as `tools/release-mods.txt` pins
-them. Then **every release, rcs included, is checked on a car before it's published**
-(Discussion #444: an RC is only offered as an update after an on-car check). An alpha,
-beta or rc is published as a pre-release; a final as Latest.
+`HMGAPI_VERSION`, the app manifest's version, the CHANGELOG (`tools/changelog.py release
+<version>`: what's under "Unreleased" and every `changelog.d/` entry, oldest first, go under
+"<version> (date)", and those files are deleted), and `.github/release-notes/v<version>.md`.
+A maintainer merges it and pushes the tag on that branch; the release workflow builds a
+**draft** once its `release` environment is approved. A
+maintainer checks the draft off-car: every file in `SHA256SUMS`, the version in the
+update package, and the bundled mods as `tools/release-mods.txt` pins them. Then **every
+release, alphas, betas and rcs included, is checked on a car before it's published**
+(Discussion #444: an RC is only offered as an update after an on-car check), and the
+release notes name the cars it was checked on. An alpha, beta or rc is published as a
+pre-release; a final as Latest. A maintainers-only alpha (2.0's alpha.1) carries the car
+checks its PRs left for it; its list is the release's maintainers issue.
 
 A core pre-release that bundles a mod's pre-release needs that mod's release published
-first: `tools/release-mods.txt` pins its download, which a draft doesn't serve. A final
-bundles only mods' finals, so their catalogue entries come first.
+first: `tools/release-mods.txt` pins its download, which a draft doesn't serve.
 
 ## Mods
 
@@ -126,7 +134,7 @@ alongside core 1.1.0-rc.1).
 
 | Kind | GitHub release | Catalogue (`catalog/`, the wiki's Community mods page) | Bundled in core |
 |---|---|---|---|
-| core final | published, **Latest** (unless it's a hotfix to an older line) | — | — |
+| core final | published, **Latest** (unless it's a patch for an older line) | — | — |
 | core alpha, beta, rc | published as a **pre-release**, never Latest | — | — |
 | mod final | published in the mod's repo | **yes**: the catalogue PR (`tools/catalog.py add`, printed by the release run) | by the next core release, through its catalogue entry |
 | mod alpha, beta, rc | published as a pre-release in the mod's repo | **no**: `catalog.py` refuses pre-releases | only by a core pre-release, pinned in `tools/release-mods.txt` |
