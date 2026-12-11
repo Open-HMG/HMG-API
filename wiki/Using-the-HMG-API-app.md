@@ -93,6 +93,9 @@ in `HMGAPI/updates/` on a USB stick). Installs start only with the car in P.
 - **Recovery stick**: **Make a recovery stick** copies this head unit's own stock `app_process`
   to `HMGAPI-RESCUE/` on every USB stick plugged in. If the head unit ever stops at the logo
   because HMG-API's copy of that file was lost, plug the stick in and switch the car on.
+- **Uninstall**: **Uninstall HMG-API…** puts every change back to stock and removes HMG-API,
+  this app too ("Also delete my mods and settings" deletes HMG-API's data as well). Restart
+  the head unit once it's done.
 - **About**.
 
 ## Car Report
