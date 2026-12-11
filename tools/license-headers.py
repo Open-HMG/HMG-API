@@ -12,9 +12,9 @@
 
 A contributor is anyone (by GitHub username, linked) with 5 or more lines in the
 file as it is now (git blame: lines since removed or rewritten don't count), merges' own
-lines left out (in a file too small for anyone to reach that, whoever has the most lines). Bots are skipped;
-commits an AI assistant authored count for the person whose pull request brought them in
-(ASSISTED). Lines in EXTRA are for code taken from another project (NOTICE.md).
+lines left out (in a file too small for anyone to reach that, whoever has the most lines). Never an AI: an AI's commit
+counts for the person it shows as committing it, else for whoever opened the pull request that
+brought it in (ASSISTED, offline). Bots are skipped. Lines in EXTRA are for code taken from another project (NOTICE.md).
 """
 
 import fnmatch
@@ -55,7 +55,12 @@ EXTRA = {
     "core/hmgapid/hmgapid.c": ["xwtk (NEMESIS) <https://github.com/xwtk>"],
 }
 
-# commit (prefix) -> handle, for commits authored by an AI assistant
+# Who gets the credit for a commit: never an AI. The person it shows: its author, or, when the
+# author is an AI, its committer, if that's a person (not an AI, and not GitHub's own web-flow
+# identity, which commits what's merged in the browser). When both are AIs: the person whose
+# pull request brought it in, asked of GitHub; ASSISTED is the answer when GitHub can't be
+# asked (offline). Bots get no credit.
+# commit (prefix) -> handle, for commits whose author and committer are both an AI assistant
 ASSISTED = {
     "cfa79a0c": "DeFlight", "00e3dde0": "DeFlight", "e121f981": "DeFlight", "1251d062": "DeFlight",
     "449fbbd0": "VysseCodes", "b7f209b2": "VysseCodes", "27edf0d8": "VysseCodes",
@@ -64,6 +69,7 @@ ASSISTED = {
     "6554d51e": "VysseCodes", "406e1ac6": "VysseCodes", "6ba3e2a7": "VysseCodes",
 }
 ASSISTANT_EMAILS = {"noreply@anthropic.com"}
+NOT_A_PERSON = ASSISTANT_EMAILS | {"noreply@github.com"}   # GitHub's web-flow committer
 
 COMMENT = {".java": "//", ".c": "//", ".h": "//", ".sh": "#", ".py": "#"}
 FALLBACK = "HMG-API contributors"   # a file with no qualifying commit yet (new, not committed)
@@ -203,17 +209,40 @@ def github_login(sha, email):
     return login
 
 
-def handle(sha, name, email):
-    """Who a commit counts for: its author's GitHub username, the PR's author for an
-    assistant's commit (ASSISTED), None for a bot."""
-    if email in ASSISTANT_EMAILS:
-        who = next((h for c, h in ASSISTED.items() if sha.startswith(c)), None)
+_PR_AUTHORS = {}
+
+
+def pr_author(sha):
+    """The GitHub username of whoever opened the pull request that brought this commit in, asked
+    of GitHub (once per commit); ASSISTED when GitHub can't be asked."""
+    if sha not in _PR_AUTHORS:
+        who = None
+        if os.environ.get("HMGAPI_GITHUB_OFFLINE") != "1":
+            try:
+                who = subprocess.run(["gh", "api", f"repos/{REPO}/commits/{sha}/pulls", "--jq", ".[0].user.login // empty"],
+                                     check=True, capture_output=True, text=True).stdout.strip() or None
+            except (OSError, subprocess.CalledProcessError):
+                who = None
         if who is None:
-            print(f"note: {sha[:8]} (AI assistant) has no ASSISTED entry, skipped", file=sys.stderr)
-        return who
+            who = next((h for c, h in ASSISTED.items() if sha.startswith(c)), None)
+        _PR_AUTHORS[sha] = who
+    return _PR_AUTHORS[sha]
+
+
+def handle(sha, name, email, committer=None, committer_email=None):
+    """Who a commit counts for (never an AI; see ASSISTED above): its author's GitHub username;
+    for an AI's commit, its committer if that's a person, else the PR's author; None for a bot."""
     if "[bot]" in name:
         return None
-    return github_login(sha, email) or UNRESOLVED
+    if email not in ASSISTANT_EMAILS:
+        return github_login(sha, email) or UNRESOLVED
+    if committer_email and committer_email not in NOT_A_PERSON and "[bot]" not in (committer or ""):
+        return github_login(sha, committer_email) or UNRESOLVED
+    who = pr_author(sha)
+    if who is None:
+        print(f"note: {sha[:8]} was made by an AI assistant and GitHub can't say whose pull request "
+              f"brought it in: it counts for no one (add it to ASSISTED)", file=sys.stderr)
+    return who
 
 
 _MERGES = None
@@ -245,7 +274,7 @@ def contributors(path):
         return []
     lines, years, first = {}, {}, {}
     merges = merge_commits()
-    sha = name = email = None
+    sha = name = email = cname = cemail = None
     when = 0
     for l in out.splitlines():
         if l.startswith("\t"):   # the line itself, after its commit's details
@@ -254,7 +283,7 @@ def contributors(path):
                 continue
             if sha in merges or set(sha) == {"0"}:
                 continue
-            who = handle(sha, name, email)
+            who = handle(sha, name, email, cname, cemail)
             if who:
                 lines[who] = lines.get(who, 0) + 1
                 year = time.gmtime(when).tm_year
@@ -268,6 +297,10 @@ def contributors(path):
             name = value
         elif key == "author-mail":
             email = value.strip("<>")
+        elif key == "committer":
+            cname = value
+        elif key == "committer-mail":
+            cemail = value.strip("<>")
         elif key == "author-time":
             when = int(value)
     keep = [h for h in years if lines.get(h, 0) >= MIN_LINES]

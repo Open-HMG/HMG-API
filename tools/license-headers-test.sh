@@ -94,6 +94,25 @@ check "a noreply address: its account, linked" "# SPDX-FileCopyrightText: 2026 f
 check "an author GitHub can't name: HMG-API contributors, no link" "# SPDX-FileCopyrightText: 2026 HMG-API contributors" "$(sed -n 1p by_gina.py)"
 check "no email address in any header" "" "$(grep -h 'SPDX-FileCopyrightText' run.sh by_frank.py by_gina.py core/client/A.java small.py | grep '@' || true)"
 
+# never an AI: an AI's commit counts for the person who committed it; committed by the AI too,
+# for whoever's pull request brought it in (GitHub; ASSISTED offline), here no one; a person's
+# commit with an AI as co-author counts for the person
+for i in 1 2 3 4 5 6; do echo "h$i = $i" >> by_ai.py; done
+git add -A && GIT_COMMITTER_NAME=alice GIT_COMMITTER_EMAIL=alice@old.example.com GIT_AUTHOR_DATE=2026-01-01T00:00:00 \
+    git -c user.name=Claude -c user.email=noreply@anthropic.com commit -qm "an AI's commit, committed by alice"
+for i in 1 2 3 4 5 6; do echo "k$i = $i" >> by_ai_only.py; done
+git add -A && GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com GIT_AUTHOR_DATE=2026-01-01T00:00:00 \
+    git -c user.name=Claude -c user.email=noreply@anthropic.com commit -qm "an AI's commit, committed by the AI"
+for i in 1 2 3 4 5 6; do echo "m$i = $i" >> co_authored.py; done
+git add -A && GIT_AUTHOR_DATE=2026-01-01T00:00:00 git -c user.name=carol -c user.email=carol@example.com \
+    commit -qm "carol, with help" -m "Co-authored-by: Claude <noreply@anthropic.com>"
+python3 tools/license-headers.py --fix by_ai.py by_ai_only.py co_authored.py 2>"$T/ai.err" >/dev/null
+check "an AI's commit: the person who committed it" "# SPDX-FileCopyrightText: 2026 alice <https://github.com/alice>" "$(sed -n 1p by_ai.py)"
+check "committed by the AI too, no pull request to ask about: no one (never the AI)" "# SPDX-FileCopyrightText: HMG-API contributors" "$(sed -n 1p by_ai_only.py)"
+check "... and it says so" yes "$(grep -q 'made by an AI assistant' "$T/ai.err" && echo yes || echo no)"
+check "a person's commit with an AI co-author: the person" "# SPDX-FileCopyrightText: 2026 carol <https://github.com/carol>" "$(sed -n 1p co_authored.py)"
+check "no AI named in any header" "" "$(grep -h 'SPDX-FileCopyrightText' by_ai.py by_ai_only.py co_authored.py | grep -i -E 'claude|anthropic' || true)"
+
 sed -i.bak 's/MPL-2.0/AGPL-3.0-or-later/' core/client/A.java && rm -f core/client/A.java.bak
 printf 'x = 1\n' > new.py
 printf 'data\n' > data.bin

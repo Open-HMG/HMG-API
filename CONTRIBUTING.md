@@ -62,5 +62,7 @@ one; once your commit is in, `python3 tools/license-headers.py --fix <file>` wri
 file's current lines (`git blame`: lines since removed or rewritten don't count), named by
 their GitHub username with a link to it. The tool asks GitHub which account made each commit
 (`gh`, logged in), so no email address is kept in the repo; offline, an author it can't name
-counts as "HMG-API contributors". Contributor lines are brought up to date with each
-release, so you don't need to add yourself to files you change.
+counts as "HMG-API contributors". An AI is never credited: a commit an AI made counts for
+the person who committed it, or else for whoever opened the pull request that brought it in;
+a commit you made with an AI's help is yours. Contributor lines are brought up to date with
+each release, so you don't need to add yourself to files you change.
