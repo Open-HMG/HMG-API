@@ -1,7 +1,8 @@
 # Contributing
 
-Thanks for helping. Bug reports, Car Reports and ideas go in
+Thanks for helping. Bug reports and ideas go in
 [issues](https://github.com/Open-HMG/HMG-API/issues/new/choose); code and docs in pull requests.
+Car Reports and new car maps are paused until HMG-API 2.0, which remaps every car.
 
 ## Before a pull request
 

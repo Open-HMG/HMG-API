@@ -4,6 +4,10 @@
 # build's report becomes its tracker. Anything it can't read is left for a maintainer.
 # Each comment says it was sorted automatically and how to get it reopened.
 #
+# Paused for HMG-API 2.0 (every car is being remapped): unless the repository variable
+# CAR_REPORTS_OPEN is "true", a new Car Report gets the pause answer and is closed.
+# Setting the variable turns the sorting below back on, no commit needed.
+#
 # The issue's text is only read by the script (never put into a shell command), and the
 # job runs main's code with the repo token, limited to issues.
 name: Car Report triage
@@ -35,7 +39,23 @@ jobs:
       contents: read
       issues: write
     steps:
+      - name: Paused until 2.0
+        if: vars.CAR_REPORTS_OPEN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number || inputs.issue }}
+          DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'yes' || '' }}
+        run: |
+          case "$ISSUE" in ''|*[!0-9]*) echo "odd issue number"; exit 1 ;; esac
+          body='Thanks for the report! HMG-API 2.0 is a big update that changes how car maps are made, so every car is being remapped from scratch, and we are not taking new car maps for now. We will announce when Car Reports open again after 2.0; a report from 2.0 is what we will need then.
+
+          <sub>Closed automatically while Car Reports are paused. For a bug that is not about car support, please use the bug form.</sub>'
+          if [ -n "$DRY" ]; then echo "would close #$ISSUE:"; echo "$body"; exit 0; fi
+          gh issue close "$ISSUE" --reason "not planned" --comment "$body"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: vars.CAR_REPORTS_OPEN == 'true'
         with:
           ref: main
           persist-credentials: false
@@ -43,6 +63,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Sort the report
+        if: vars.CAR_REPORTS_OPEN == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

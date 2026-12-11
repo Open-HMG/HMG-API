@@ -30,8 +30,8 @@ a **USB stick** (no computer), **NEMESIS**, or **adb**. Step by step:
 [Installing HMG-API](https://github.com/Open-HMG/HMG-API/wiki/Installing-HMG-API).
 
 HMG-API runs on any Gen5W navigation head unit. Cars with a hook map get everything;
-on others, mods still install and run, and the app's **Car Report** sends what's
-needed to add your car ([Supported cars](https://github.com/Open-HMG/HMG-API/wiki/Supported-cars)).
+on others, mods still install and run ([Supported cars](https://github.com/Open-HMG/HMG-API/wiki/Supported-cars)).
+New cars are on hold: HMG-API 2.0 remaps every car, so Car Reports are paused until then.
 
 After a firmware update, install HMG-API again: the update removes its system files,
 and the install starts again from the new firmware's
@@ -74,8 +74,12 @@ To take an over-the-air update with HMG-API installed, see
 ## Help and requests
 
 [Open an issue](https://github.com/Open-HMG/HMG-API/issues/new/choose): something
-doesn't work, car or firmware support (the Car Report's QR code fills it in), a new
-hook point, or an idea. Guides are in the [wiki](https://github.com/Open-HMG/HMG-API/wiki).
+doesn't work, a new hook point, or an idea.
+
+**Car Reports are paused.** HMG-API 2.0 is a big update that changes how car maps are made,
+so every car is being remapped from scratch, and new car maps aren't being taken for now.
+Pre-2.0 Car Reports and car trackers are closed; a Car Report sent now is closed
+automatically. We'll announce when they open again after 2.0. Guides are in the [wiki](https://github.com/Open-HMG/HMG-API/wiki).
 
 > **Status: [1.1.0](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0).** It is the last release checked with NEMESIS (1.17.1): HMG-API is [separating from NEMESIS](https://github.com/Open-HMG/HMG-API/discussions/444). Tested on a US Kia EV6 (260507): the hook runtime,
 > mods, the app, buttons, the side panel, Android Auto turn-by-turn and projection
