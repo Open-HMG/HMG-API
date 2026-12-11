@@ -138,6 +138,36 @@ four repo environments; each is `v*`-tag-only with Admin bypass.
 `maps/authors.json`: the key's `repos` gets the new repo URLs (the catalogue checks
 an entry's `repo` against them).
 
+### Later: each mod its own key
+
+Decision B was the only way while a new key stranded installed cars. Key handovers
+(`key-handover.json`, the mod reference's "Moving to a new key") remove that, so each
+Open-HMG mod moves to its own key, one mod at a time:
+
+1. A HMG-API release that reads handovers is out (older units refuse the new key's
+   update whatever the file says, so each mod's `"hmgapi"` floor names that release).
+2. For each of `wireless-carplay-aa`, `adb`, `adbd` and `nemesis-shortcut`, VysseCodes:
+   `Signing keygen` a key for that mod; `Signing handover <mod folder> <shared key>
+   <new key>.pub` and commit `key-handover.json`; replace `MOD_KEY` (and
+   `.github/mod-key.pub`) in that repo's `release` environment; raise `"hmgapi"`.
+3. Its next release goes into the catalogue by a maintainer's PR (`tools/catalog.py
+   add` takes the new key and writes `"key_from"`; not an auto-merged bump).
+4. When all four have moved, the shared key `7251ce71-…` signs nothing new. Keep it
+   offline: it still signs further handovers, should a car still be on it.
+
+A mod that moves to a new **id** (two mods folded into one: the EV routing mods' CarPlay half,
+`egmp-carplay-ev-routing`, into `egmp-aa-ev`) can't use a handover, which keeps the id. The
+new mod lists the old id in `"replaces"` (docs/mod-reference.md, Other mods), and the old
+mod's author signs a step for the old id into the new mod's `key-handover.json` (not needed
+when both are signed with the same key). `catalog.py add` copies `"replaces"` into the entry and
+records the handing key in `"replaces_keys"`, and the catalogue offers the new mod to owners
+whose old copy carries that key, removing the old one in the same install with its settings
+carried where the keys match. A maintainer reviews it: a version bump that adds `"replaces"`
+or `"replaces_keys"` isn't auto-merged.
+
+New Open-HMG mods (Phone Turn-by-Turn is the first) start with their own key and need
+no handover.
+
 ## 6. Core release bundling
 
 `tools/release-mods.txt` becomes a list of catalogue ids (`wireless-carplay-aa`, `adb`,
