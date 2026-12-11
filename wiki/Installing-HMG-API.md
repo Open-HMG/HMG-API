@@ -35,9 +35,11 @@ With the car in P:
 
 2. **Restart the head unit, with the stick left in.** Wait about three minutes.
 
-   The stick has to be in the port while the head unit starts up. That is the whole
-   trick, and it is why there is a restart here: a stick put into a head unit that is
-   already running is not read at all on some cars — no error, no message, nothing.
+   Why the restart: on some cars, the US Ioniq 6 among them, the head unit reads the
+   stick only if it is in the port while the head unit starts. Put into a head unit
+   that is already running, the stick is ignored there — no error, no message,
+   nothing. Other cars read it either way, but a restart with the stick in works on
+   every car, so that is the one way given here.
 
    Most of these cars switch the head unit on as soon as you unlock the car or open a
    door, so by the time you can reach the USB port it is already running. Restarting
