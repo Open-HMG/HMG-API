@@ -101,19 +101,13 @@ final class SettingsForm {
                 LinearLayout holder = side ? Ui.row(a) : list;
                 TextView title = Ui.text(side ? holder : list, s.optString("title", key), 19, false, Ui.TEXT);
                 if (side) title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-                RadioGroup g = new RadioGroup(a);
-                g.setOrientation(side ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-                g.setBackground(Ui.box(a, android.graphics.Color.argb(10, 255, 255, 255), android.graphics.Color.rgb(44, 54, 49), 14));
-                g.setPadding(Ui.dp(a, 4), Ui.dp(a, 4), Ui.dp(a, 4), Ui.dp(a, 4));
+                String[] labels = new String[n], vals = new String[n];
                 for (int k = 0; k < n; k++) {
                     JSONObject o = opts.optJSONObject(k);
-                    RadioButton rb = segment(o.optString("title", o.optString("value")));
-                    rb.setTag(o.optString("value"));
-                    rb.setId(1000 + k);
-                    g.addView(rb, new RadioGroup.LayoutParams(side ? RadioGroup.LayoutParams.WRAP_CONTENT : RadioGroup.LayoutParams.MATCH_PARENT,
-                            Ui.dp(a, 52)));
-                    if (o.optString("value").equals(String.valueOf(value))) g.check(rb.getId());
+                    vals[k] = o.optString("value");
+                    labels[k] = o.optString("title", vals[k]);
                 }
+                RadioGroup g = Ui.segmented(a, labels, vals, String.valueOf(value), !side);
                 g.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
                     @Override
                     public void onCheckedChanged(RadioGroup group, int checked) {
@@ -166,24 +160,6 @@ final class SettingsForm {
         } catch (Exception e) {
             stored = "";   // a stored value the form can't show: the first change saves them all
         }
-    }
-
-    /** one choice of a segmented control: green when chosen, no radio circle */
-    private RadioButton segment(String label) {
-        RadioButton rb = new RadioButton(a);
-        rb.setButtonDrawable(new android.graphics.drawable.StateListDrawable());   // no circle (4.4 takes no null here safely)
-        rb.setText(label);
-        Ui.size(rb, 19);
-        rb.setTypeface(Ui.bold());
-        rb.setGravity(android.view.Gravity.CENTER);
-        rb.setPadding(Ui.dp(a, 22), 0, Ui.dp(a, 22), 0);
-        rb.setTextColor(new android.content.res.ColorStateList(new int[][] { { android.R.attr.state_checked }, {} },
-                new int[] { Ui.ON_ACCENT, Ui.TEXT }));
-        android.graphics.drawable.StateListDrawable back = new android.graphics.drawable.StateListDrawable();
-        back.addState(new int[] { android.R.attr.state_checked }, Ui.box(a, Ui.ACCENT, 0, 11));
-        back.addState(new int[0], new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        rb.setBackground(back);
-        return rb;
     }
 
     /** Are there edits not saved yet (a text field still open)? */

@@ -62,19 +62,24 @@ it adds and whether that one is on.
 
 The catalogue on the left (mods the HMG-API project lists, downloaded over home Wi-Fi), as
 cards with a search box and filters (works on this car, all, updates, installed, not
-installed); tap a card for everything about it. Updates on the right: newer versions of your mods and of HMG-API, the automatic check,
-**Check the USB stick** (HMG-API releases and mod zips in `HMGAPI/updates/` on a USB stick),
-and the car's own over-the-air updates.
+installed); tap a card for everything about it. Updates on the right: newer versions of your
+mods and of HMG-API, **Update all**, and **Check the USB stick** (HMG-API releases and mod zips
+in `HMGAPI/updates/` on a USB stick). Installs start only with the car in P.
 
 ## Settings
 
 ![Settings](images/settings.png)
 
 - **Vehicle**: HMG-API asks you before a mod's first use of a car command (seat
-  heat, charge door, ambient light…), once per mod and command. Giving back what a
-  mod took never asks. Also the startup notice and ambient light switches.
-- **Wi-Fi**: home Wi-Fi, for the catalogue and updates.
+  heat, charge door, ambient light…), once per mod and command, and **Forget my answers**.
+  Giving back what a mod took never asks. When the car counts as parked (for mods that tidy
+  up when you leave), the startup notice and ambient light switches.
+- **Wi-Fi**: home Wi-Fi (the switch, where it is now, **Connect now** with a time limit),
+  saved networks and those seen last time, and the car's own Wi-Fi switch.
 - **Phone projection**: what mods change in Android Auto and CarPlay.
+- **Updates**: the automatic check when home Wi-Fi connects, downloading mod updates ahead,
+  the car's own over-the-air updates (blocked by default, so an update can't replace what
+  HMG-API and your mods depend on; USB and dealer updates still work), and the USB stick.
 - **Hook map**: your car's map, a check of it, mapping your car from its own software,
   and trying maps that haven't been checked on a car yet.
 - **Safety**: safe mode, every mod off at once without removing anything (no mod's hooks,
@@ -85,6 +90,9 @@ and the car's own over-the-air updates.
   Below it, the boot guard's state (with **Reset boot guard** when it has turned the hooks
   off), and the car's safety functions no mod may touch (the rear camera, 360 view and
   guide lines, the emergency call): there's no switch for those.
+- **Recovery stick**: **Make a recovery stick** copies this head unit's own stock `app_process`
+  to `HMGAPI-RESCUE/` on every USB stick plugged in. If the head unit ever stops at the logo
+  because HMG-API's copy of that file was lost, plug the stick in and switch the car on.
 - **About**.
 
 ## Car Report

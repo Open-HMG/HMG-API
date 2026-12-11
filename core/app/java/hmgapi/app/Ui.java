@@ -585,6 +585,38 @@ final class Ui {
         }
     }
 
+    /**
+     * A segmented control: the choices side by side (stacked: vertical), the chosen one green. Its
+     * buttons' ids are 1000 + their index and their tags the values.
+     */
+    static android.widget.RadioGroup segmented(Context c, String[] labels, String[] values, String chosen, boolean vertical) {
+        android.widget.RadioGroup g = new android.widget.RadioGroup(c);
+        g.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        g.setBackground(box(c, Color.argb(10, 255, 255, 255), Color.rgb(44, 54, 49), 14));
+        g.setPadding(dp(c, 4), dp(c, 4), dp(c, 4), dp(c, 4));
+        for (int k = 0; k < labels.length; k++) {
+            android.widget.RadioButton rb = new android.widget.RadioButton(c);
+            rb.setButtonDrawable(new StateListDrawable());   // no radio circle
+            rb.setText(labels[k]);
+            size(rb, 19);
+            rb.setTypeface(bold());
+            rb.setGravity(Gravity.CENTER);
+            rb.setPadding(dp(c, 22), 0, dp(c, 22), 0);
+            rb.setTextColor(new android.content.res.ColorStateList(new int[][] { { android.R.attr.state_checked }, { -android.R.attr.state_enabled }, {} },
+                    new int[] { ON_ACCENT, OFF, TEXT }));
+            StateListDrawable back = new StateListDrawable();
+            back.addState(new int[] { android.R.attr.state_checked }, box(c, ACCENT, 0, 11));
+            back.addState(new int[0], new ColorDrawable(Color.TRANSPARENT));
+            rb.setBackground(back);
+            rb.setTag(values[k]);
+            rb.setId(1000 + k);
+            g.addView(rb, new android.widget.RadioGroup.LayoutParams(vertical ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(c, 52)));
+            if (values[k].equals(chosen)) g.check(rb.getId());
+        }
+        return g;
+    }
+
     /** tile colours (background, letter), as in the design; a mod keeps its pair (by its id) */
     private static final int[][] TILES = {
         { Color.rgb(30, 58, 95), Color.rgb(207, 226, 255) }, { Color.rgb(58, 47, 26), Color.rgb(245, 220, 160) },
