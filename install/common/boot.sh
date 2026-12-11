@@ -114,7 +114,8 @@ if [ -f $D/state/open-once ]; then (
         echo "$(date) open-once: open.sh failed (exit $rc): next start"
     fi
 ) </dev/null >$D/open-once.log 2>&1 & fi
-if [ -f $D/state/journal.json ]; then
+# a journal, or staged updates an apply put in mods/ (state/staged-swap.json) before it was cut off
+if [ -f $D/state/journal.json ] || [ -f $D/state/staged-swap.json ]; then
     # Restart only after a recover that finished (it takes the journal away). One that
     # failed part-way has "rolled back" in its log too and keeps the journal: restarting
     # on that would come straight back here, at every start. It's tried again at the
