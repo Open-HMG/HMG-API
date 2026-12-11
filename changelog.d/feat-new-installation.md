@@ -1,8 +1,13 @@
 - **A USB stick that installs HMG-API on a head unit with nothing on it first.** Until now an
   install needed a way in that most owners don't have: adb, Engineering Mode's DSP update, or
-  NEMESIS. Unzip `hmgapi-<version>-usbentry.zip` onto an empty FAT32 stick, put the stick in,
-  restart the head unit with it in (the dash reset pinhole is the quickest way), wait about
-  three minutes, then restart once more. No computer, no adb, no Engineering Mode. The stick
+  NEMESIS. Unzip `hmgapi-<version>-usbentry.zip` onto an empty FAT32 stick, then, in P: put
+  the stick in; restart the head unit with it in (the dash reset pinhole is the quickest way)
+  and wait about three minutes; take the stick out and leave it out; restart again; wait about
+  two minutes while HMG-API installs and shows its progress; put the stick back in for a
+  minute for a recovery copy (optional, below); then restart once more. No computer, no adb,
+  no Engineering Mode. With the stick still in at the second restart the install doesn't
+  start (the head unit holds the new files open), and the next restart with it out tries
+  again. The stick
   must be in **before** the head unit starts: the car's own update program looks at a stick
   once per start, so one pushed into a running unit is never read - leave it in and restart
   again. The install ends in the same place every other route does, so it installs the same

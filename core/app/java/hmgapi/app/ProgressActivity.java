@@ -28,7 +28,10 @@ import java.util.Map;
  * Updates opens it too. It only reads that file: leaving the screen never stops the installer.
  *
  * File: key=value lines. op install|update|uninstall, version, step, steps, text, state
- * running|done|failed, result, restart no|owner|auto, source usb|usbentry|app|adb, pid, shown.
+ * running|done|failed, result, restart no|owner|auto, source usb|usbentry|app|adb, pid, shown;
+ * from the USB-entry agent after its install (install/usbentry/matagent, progress_add): rescue=1
+ * (it waits for the stick, for the recovery copy) or recovery=armed (a recovery boot someone
+ * else set is waiting: no restart).
  */
 public class ProgressActivity extends Activity {
     static final String FILE = "/data/hmgapi/public/progress";
@@ -196,12 +199,20 @@ public class ProgressActivity extends Activity {
             result.setTextColor(Ui.GREEN);
             result.setText(get(m, "result"));
             String restart = get(m, "restart");
+            if ("armed".equals(get(m, "recovery"))) {
+                // the next restart would go into a recovery someone else set and look like HMG-API's
+                // doing: the agent's toast says the same, so no restart button here
+                note.setTextColor(Ui.WARN);
+                note.setText("This head unit has a recovery boot waiting that HMG-API didn't set. Don't restart it yet: ask for help at github.com/Open-HMG/HMG-API.");
+                end("done", "no");
+                return;
+            }
             note.setTextColor(Ui.TEXT);
-            // usbentry: the stick is out while it installs; its agent waits 10 minutes for it to come
-            // back and puts the recovery copy on it (install/usbentry/matagent, rescue_to_stick)
+            // usbentry: the stick is out while it installs; with rescue=1 its agent waits 10 minutes for
+            // it to come back and puts the recovery copy on it (install/usbentry/matagent, rescue_to_stick)
             note.setText("auto".equals(restart) ? "The head unit restarts by itself in a few seconds. Take the USB stick out once it has."
-                    : "owner".equals(restart) && "usbentry".equals(source) && !"uninstall".equals(op)
-                        ? "Before restarting, put the USB stick back in for a minute: HMG-API keeps a recovery copy on it. Then take it out, keep it, and restart the head unit to finish."
+                    : "owner".equals(restart) && "1".equals(get(m, "rescue"))
+                        ? "Before restarting, put the USB stick back in for a minute: HMG-API keeps a recovery copy on it and says when it's done. Then take it out, keep it, and restart the head unit to finish."
                     : "owner".equals(restart) ? "Restart the head unit to finish." : "");
             end("done", restart);
         } else {

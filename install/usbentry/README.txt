@@ -46,8 +46,9 @@ Then, with the car in P:
          screen to go dark - the head unit stays on for a while after the car is
          switched off. Then switch the car on again.
 
-     Nothing shows on the screen while the head unit reads the stick: no
-     message and no update screen. Give it about three minutes. Nothing on the
+     On the head units checked so far, nothing shows on the screen while the
+     head unit reads the stick: no message and no update screen. Give it about
+     three minutes. Nothing on the
      head unit has been changed yet.
 
      The head unit also writes HMGAPI-usbentry-ready.txt onto the stick. If that
@@ -87,19 +88,24 @@ it again and holds the new files open, so nothing can start them, and the
 install waits for the next restart. HMG-API notices this and leaves everything
 alone rather than wasting the attempt, so a forgotten stick costs one restart.
 
-If nothing happens at step 5, put the stick back in and read
-HMGAPI-usbentry.log, which HMG-API copies onto the first stick it sees after a
-failed install. Send that file with a report at
+If the install fails at step 5, HMG-API says so on the screen. Put the stick
+back in within ten minutes: HMG-API copies its log onto it as
+HMGAPI-usbentry.log. Send that file with a report at
 github.com/Open-HMG/HMG-API/issues. The log is also at
 /data/hmgapi/usbentry.log on the head unit, and in HMG-API's own Logs once the
 app is there.
+
+If nothing shows at all at step 5, the install didn't start, and nothing was
+changed. If the stick was still in, take it out and restart the head unit: the
+install starts then. On a head unit with NEMESIS, see below.
 
 Only for the cars and firmware HMG-API supports (see the compatibility page).
 On a car it doesn't know it stays off and says why; nothing is changed.
 
 NEMESIS: HMG-API is never installed alongside it. On a head unit that has
-NEMESIS this stick changes nothing and says so. Remove NEMESIS first (NEMESIS
-Manager: Wipe NEMESIS), restart, then use the stick.
+NEMESIS this stick changes nothing: the install doesn't start, so nothing shows
+at step 5. Remove NEMESIS first (NEMESIS Manager: Wipe NEMESIS), restart, then
+use the stick.
 
 What it puts on the head unit at step 2, and nothing else:
 

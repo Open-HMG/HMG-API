@@ -60,8 +60,8 @@ With the car in P:
    - Otherwise switch the car off, open the driver's door, wait for the screen to go
      dark, then switch the car on again.
 
-   **Nothing shows on the screen** while the head unit reads the stick: no message and
-   no update screen. Give it about three minutes. Nothing on the head unit has been
+   On the head units checked so far, **nothing shows on the screen** while the head
+   unit reads the stick: no message and no update screen. Give it about three minutes. Nothing on the head unit has been
    changed yet.
 
    The head unit also writes `HMGAPI-usbentry-ready.txt` onto the stick. If that file
@@ -90,17 +90,21 @@ With the car in P:
 7. **Restart the head unit once more.** HMG-API is then on, and its tile is in the
    app menu.
 
-If nothing happens at step 5, put the stick back in and read `HMGAPI-usbentry.log`,
-which HMG-API copies onto the first stick it sees after a failed install. Send that
-file with a report at [Issues](https://github.com/Open-HMG/HMG-API/issues). The log is
-also at `/data/hmgapi/usbentry.log` on the head unit, and in HMG-API's own **Logs**
-once the app is there.
+If the install fails at step 5, HMG-API says so on the screen. Put the stick back in
+**within ten minutes**: HMG-API copies its log onto it as `HMGAPI-usbentry.log`. Send
+that file with a report at [Issues](https://github.com/Open-HMG/HMG-API/issues). The
+log is also at `/data/hmgapi/usbentry.log` on the head unit, and in HMG-API's own
+**Logs** once the app is there.
+
+If **nothing shows at all** at step 5, the install didn't start, and nothing was
+changed. If the stick was still in, take it out and restart the head unit: the install
+starts then. On a head unit with NEMESIS, see below.
 
 ## If the head unit has NEMESIS on it
 
 HMG-API is never installed alongside NEMESIS: the two change the same core files, and
 keeping both has been behind the worst failures we've seen. The stick changes nothing
-on a head unit that has NEMESIS, and says so.
+on a head unit that has NEMESIS: the install doesn't start, so nothing shows at step 5.
 
 Remove NEMESIS first — **NEMESIS Manager → Wipe NEMESIS** — restart the head unit,
 then use the stick.

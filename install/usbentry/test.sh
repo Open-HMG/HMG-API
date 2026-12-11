@@ -360,16 +360,41 @@ stockunit
 echo "shown=1" > "$R/data/hmgapi/public/progress"
 run
 hasnt "no toast over the screen asking for it" "put the USB stick back in" "$(cat "$T/am.calls")"
+check "... the screen is told the agent waits for the stick (rescue=1)" "shown=1|rescue=1" "$(tr '\n' '|' < "$R/data/hmgapi/public/progress" | sed 's/|$//')"
 check "the copy is on the stick" "$SMD5" "$(rescued)"
+teardown
+
+echo "the progress screen is up, no build stock.txt lists: the screen isn't told to ask for the stick"
+setup 0
+stockunit "" 0123456789abcdef0123456789abcdef
+echo "shown=1" > "$R/data/hmgapi/public/progress"
+run
+check "no rescue=1 in the progress file" "shown=1" "$(cat "$R/data/hmgapi/public/progress")"
+check "nothing on the stick" none "$(rescued)"
+teardown
+
+echo "the copy comes out short: the stick keeps no recovery copy, not even an earlier one"
+setup 0
+stockunit
+mkdir -p "$S/HMGAPI-RESCUE"; echo "an earlier copy from another unit" > "$S/HMGAPI-RESCUE/app_process"
+printf '#!/bin/sh\ncase "$2" in *app_process.new) echo short > "$2"; exit 0 ;; esac\nexec /bin/cp "$@"\n' > "$T/bin/cp"; chmod +x "$T/bin/cp"
+run
+check "neither the new copy nor the earlier one is left" "none no" "$(rescued) $([ -e "$S/HMGAPI-RESCUE/app_process.new" ] && echo yes || echo no)"
+has "... and the owner is told the stick has none" "so the stick has none" "$(cat "$T/am.calls")"
+rm -f "$T/bin/cp"
 teardown
 
 echo "a recovery boot someone else armed: only that warning, no recovery copy"
 setup 0
 stockunit
 mkdir -p "$R/cache/recovery"; : > "$R/cache/recovery/command"
+echo "shown=1" > "$R/data/hmgapi/public/progress"
 run
 check "nothing on the stick" none "$(rescued)"
 hasnt "... the stick isn't asked for" "put the USB stick back in" "$(cat "$T/am.calls")"
+has "... the owner is warned before restarting" "recovery boot waiting" "$(cat "$T/am.calls")"
+check "... the progress screen is told (recovery=armed), and not to ask for the stick" "shown=1|recovery=armed" \
+    "$(tr '\n' '|' < "$R/data/hmgapi/public/progress" | sed 's/|$//')"
 teardown
 
 echo "the agent never writes the BCB or a recovery command"

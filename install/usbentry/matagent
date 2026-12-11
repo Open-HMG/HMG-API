@@ -150,6 +150,15 @@ cleanup() {
     [ "$1" = keep-runs ] || rm -f "$RUNS" 2>/dev/null
 }
 
+# one more line in the progress file install.sh left (lib.sh progress_write: written beside it,
+# then renamed), for the progress screen: rescue=1 (this agent waits for the stick) or
+# recovery=armed (a recovery boot waits: no restart)
+progress_add() {
+    local f="$ROOT/data/hmgapi/public/progress"
+    [ -f "$f" ] || return 0
+    { cat "$f"; echo "$1"; } > "$f.new" 2>/dev/null && chmod 644 "$f.new" && mv "$f.new" "$f" 2>/dev/null
+}
+
 # keep the log where the app and the Car Report find it
 keep_log() { [ -d "$ROOT/data/hmgapi" ] && cp "$LOG" "$ROOT/data/hmgapi/usbentry.log" 2>/dev/null; }
 
@@ -212,9 +221,11 @@ rescue_to_stick() {
                 toast "HMG-API: the recovery copy is on the USB stick. Take the stick out and keep it, then restart the head unit to turn HMG-API on."
                 return 0
             fi
-            rm -f "$r/app_process.new" 2>/dev/null
-            log "recovery copy: couldn't write it to $d (HMG-API is installed)"
-            toast "HMG-API couldn't put the recovery copy on the USB stick. Restart the head unit to turn HMG-API on; its Settings can make a recovery stick later."
+            # an earlier copy already there (another unit's, or an older one) goes too: the owner is
+            # about to be told this stick has no recovery copy, so it mustn't keep one we didn't check
+            rm -f "$r/app_process.new" "$r/app_process" 2>/dev/null
+            log "recovery copy: couldn't write it to $d (HMG-API is installed); no recovery copy left on the stick"
+            toast "HMG-API couldn't put the recovery copy on the USB stick, so the stick has none. Restart the head unit to turn HMG-API on; its Settings can make a recovery stick later."
             return 1
         done
         i=$((i + 5)); sleep 5
@@ -352,13 +363,15 @@ if [ $rc = 0 ]; then
         log "WARNING: a recovery boot is already armed on this unit (not by HMG-API)"
         toast "HMG-API is installed, but this head unit has a recovery boot waiting that HMG-API didn't set. Before restarting, ask for help at github.com/Open-HMG/HMG-API."
         rs=   # that warning is the one thing to say; Settings makes a recovery stick later
+        progress_add recovery=armed   # the screen says the same, with no restart button
     elif grep -q '^shown=1$' "$ROOT/data/hmgapi/public/progress" 2>/dev/null; then
-        :   # the progress screen says it, with a restart button, and asks for the stick back
+        :   # the progress screen says it, with a restart button (and asks for the stick back on rescue=1)
     elif [ -n "$rs" ]; then
         toast "HMG-API $VERSION is installed. Before restarting, put the USB stick back in for a minute: HMG-API keeps a recovery copy on it."
     else
         toast "HMG-API $VERSION is installed. Restart the head unit once more to turn it on."
     fi
+    [ -n "$rs" ] && progress_add rescue=1   # the screen asks for the stick only now: the agent waits for it
     keep_log
     [ -n "$rs" ] && { rescue_to_stick $rs ${HMGAPI_RESCUE_WAIT:-600}; keep_log; }
     exit 0
