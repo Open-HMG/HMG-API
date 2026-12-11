@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Every catalogue mod's listed release against this branch's engine (tools/mod-compat.sh):
 # what a mod that never updates gets from this HMG-API. On a PR or push that changes the
 # engine, the hook points or the catalogue, weekly, and on demand. A mod that fails is a

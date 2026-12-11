@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """mkrecipe.py - turn a (stock, patched) file pair into an lpatch recipe.
 
 usage: mkrecipe.py <id> <device-path> <stock> <patched> [--context N] [--gap N]

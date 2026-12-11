@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 isaacwisdom
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 package hmgapi.vehicle;
 
 /** The cluster's shared battery-info reply and request cooldown. */

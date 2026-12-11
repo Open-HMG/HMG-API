@@ -49,4 +49,16 @@ Thanks for helping. Bug reports, Car Reports and ideas go in
 - Vehicle commands go through the car's own services, never our own CAN frames.
 - Commit messages describe the change in plain words.
 
-By contributing you agree your work is licensed under the project's AGPL-3.0.
+By contributing you agree your work is licensed under the licence in each file's header:
+AGPL-3.0-or-later for most of HMG-API; MPL-2.0 for the client library, the SDK's templates
+and test helpers and the example mods; the mod exception on the runtime and loader (README
+"Licence").
+
+### Licence headers
+
+Every code file starts with an SPDX header: who wrote it and its licence. A new file needs
+one; once your commit is in, `python3 tools/license-headers.py --fix <file>` writes it
+(`--check` is what CI runs). Contributor lines come from git history: anyone with 5 or more
+lines changed in the file, under their GitHub handle through `.mailmap` (add yourself there
+if you commit under another name or email). They're brought up to date with each release,
+so you don't need to add yourself to files you change.

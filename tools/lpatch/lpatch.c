@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 VysseCodes
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /*
  * lpatch - verify-then-patch tool for HMG Gen5W head units (HMG Leafia Plus).
  *

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Hook maps as the repo keeps them: one base map plus each build's differences.
 
 The names a hook point resolves to hardly change between system builds (docs/research/base-map.md),

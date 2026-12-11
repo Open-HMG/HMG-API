@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of what mods run besides hooks (ModRuntime, ModApps): the state
 # files hmgapid reads (apps.txt, services.txt, usb.txt), the plan's lines, and
 # `engine apps` installing, turning off and removing the mods' own apps

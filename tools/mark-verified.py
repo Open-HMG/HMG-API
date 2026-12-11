@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Mark a car's hook map verified, from `hmgapid engine verify-map` run on that car.
 
 usage: tools/mark-verified.py <map-check.json | car-report.json> --by <who> [--maps DIR]

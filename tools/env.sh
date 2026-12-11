@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Shared build settings, sourced by build.sh and the tests.
 SDK=${ANDROID_HOME:-$HOME/Android}
 BT=$(ls -d "$SDK"/build-tools/* 2>/dev/null | tail -1)

@@ -1,4 +1,8 @@
 #!/system/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # HMG-API at boot, once hmgapid is up. Run by `hmgapid boot` (the zygote wrapper at every
 # zygote start, the boot hook's one line in install-recovery.sh and qb_runtime.sh, and
 # HMG-API's NEMESIS service), detached from its caller, and once per boot: the first call

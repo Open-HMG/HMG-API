@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Sorts a new Car Report (tools/car-triage.py): firmware older than 2026 gets the
 # "update first" answer and is closed; a build that has an open tracker is folded into
 # it (the tracker gets the report's facts, the report is closed as a duplicate); a new

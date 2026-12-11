@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: MPL-2.0
+
 # Off-car test of the hello mod with the mod SDK (the template for a mod's own test.sh):
 # the engine takes the built mod, publishes it as on, and removes it again.
 # The mod workflow runs it with HMGAPI_SDK (the unpacked SDK) and HMGAPI_MOD_BUILD

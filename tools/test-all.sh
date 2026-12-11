@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Run the off-car tests, several at once (-j, default one per CPU).
 #   tools/test-all.sh [--fast] [-j N] [test script...]   only those (default: every one)
 # --fast: the tests that need no ARM toolchain and no build: a JDK, python3 with

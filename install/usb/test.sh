@@ -1,4 +1,9 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-FileCopyrightText: 2026 isaacwisdom
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Off-car test of the USB stick installer (troubleShooter, as the DSP OTA runs it) on a
 # fake head unit: install, update, uninstall from the stick; and an older release's NEMESIS
 # listing uninstalled in NEMESIS Manager (HMG-API's uninstall runs).

@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Make a signed mod package: out/packages/<id>-<version>.zip from mods/<id>, signed
 # with the author's key: the mod folder (but build.sh, test.sh, src, tools, native) with
 # what build-mod.sh built on top (hooks.jar, the APK, and what the mod's executable

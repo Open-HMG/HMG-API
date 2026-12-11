@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 VysseCodes
+// SPDX-FileCopyrightText: 2026 isaacwisdom
+// SPDX-FileCopyrightText: 2026 AwsomeFox
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 package hmgapi.engine;
 
 import java.io.File;

@@ -65,4 +65,10 @@ them on stock files with car_tree. HMGAPI_MAPS: other maps (a newer HMG-API's ma
 
 A key: java -cp lib/hmgapi-engine.jar hmgapi.engine.Signing keygen <key file>
 How mods are built outside HMG-API: docs/mod-reference.md in the HMG-API repo,
-"Building a mod outside this repo". AGPL-3.0 (LICENSE).
+"Building a mod outside this repo".
+
+Licences (texts in LICENSES/): this README, lib/hmgapi-client.jar, test/lib.sh, test/plan.py,
+bin/hmgapi-mod and bin/mod-deps.py are MPL-2.0, so a mod can bundle or copy them under its own licence. lib/hmgapi-runtime.jar
+is AGPL-3.0-or-later with the HMG-API mod exception: a mod that uses it only to build
+against the mod API can carry any licence. The tools in bin/, src/ and the other jars are
+AGPL-3.0-or-later (LICENSE); using them to build a mod doesn't put the mod under it.

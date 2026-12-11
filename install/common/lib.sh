@@ -1,3 +1,9 @@
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-FileCopyrightText: 2026 zpoon
+# SPDX-FileCopyrightText: 2026 isaacwisdom
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # HMG-API installer: shared functions, sourced by install/uninstall on the head unit.
 # mksh-safe: the unit has no sed, head, tail, wc or awk. ROOT prefixes paths in tests.
 ROOT=${ROOT:-}

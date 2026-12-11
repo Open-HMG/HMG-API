@@ -1,4 +1,8 @@
 #!/system/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 isaacwisdom
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # NEMESIS preuninstall (full root, a child of the nemesis process). NEMESIS runs it
 # for an uninstall and also before an update: its update runs the old package's
 # preuninstall with the new package already staged in

@@ -1,0 +1,26 @@
+version = 1
+SPDX-PackageName = "HMG-API"
+SPDX-PackageDownloadLocation = "https://github.com/Open-HMG/HMG-API"
+
+# Licences for the files that can't carry a comment header (data, images, documents).
+# Code (.java, .c, .sh, .py, scripts, workflows) has its own header: tools/license-headers.py.
+# The last matching entry wins.
+
+[[annotations]]
+path = [
+    "**.json", "**.md", "**.png", "**.txt", "**.xml", "**.in",
+    ".gitignore", ".mailmap", ".github/CODEOWNERS",
+    ".github/*.yml", ".github/ISSUE_TEMPLATE/**",
+]
+SPDX-FileCopyrightText = "2026 HMG-API contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
+path = ["core/runtime/**.txt"]
+SPDX-FileCopyrightText = "2026 HMG-API contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception"
+
+[[annotations]]
+path = ["mods/examples/**", "install/nemesis/mod/**", "tools/sdk/**", "core/client/**"]
+SPDX-FileCopyrightText = "2026 HMG-API contributors"
+SPDX-License-Identifier = "MPL-2.0"

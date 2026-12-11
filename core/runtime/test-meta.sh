@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Sourced by the engine's off-car tests (engine-test.sh, safety-test.sh, overlap-test.sh), with $R the
 # simulated root. Off the unit the engine (FileMeta) keeps a file's real mode, and its owner and SELinux
 # label in $R/meta.txt, one "<path> <uid> <gid> <context|->" per line.

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 VysseCodes
+// SPDX-FileCopyrightText: 2026 AwsomeFox
+// SPDX-FileCopyrightText: xwtk (NEMESIS)
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /*
  * hmgapid: HMG-API's root daemon, and its client (same binary).
  *
@@ -37,7 +42,7 @@
  * 'X' u32 exit code.
  *
  * Freestanding for ARM (no libc, raw syscalls), like lpatch.
- * AGPL-3.0-or-later; parts derived from NEMESIS (AGPL-3.0, xwtk).
+ * AGPL-3.0-only, as the NEMESIS code it builds on (AGPL-3.0, xwtk, no "or later").
  */
 typedef unsigned long ul;
 typedef unsigned int u32;

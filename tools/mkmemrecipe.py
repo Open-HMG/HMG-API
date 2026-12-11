@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """mkmemrecipe.py - a memory recipe (hmgapi.engine.MemRecipe) from a (stock, patched)
 library pair whose patched build carries extra code in a new segment.
 

@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Versions sort the same everywhere (docs/releasing.md): hmgapi.engine.Version (order and
 # ranges, VersionTest), and on VersionTest's list tools/check-points.py and tools/catalog.py.
 set -e

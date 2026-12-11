@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Opens a catalogue pull request for each entry whose repo has a newer final release
 # (tools/catalog.py updates): the entry written again from that release's zip, as add
 # does. A bump of one entry is merged by the Catalogue auto-merge once the Catalogue

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-FileCopyrightText: 2026 Weab-chan
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Make a car's hook map from Car Reports (the map the car made of itself).
 
 usage: report-map.py <car-report.json>... [--maps DIR] [--status probed]

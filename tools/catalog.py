@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """The community mod catalogue: catalog/<id>.json, one per mod, added by pull request.
 Each entry points at the author's own signed release zip (pinned by SHA-256) and repo;
 the author's key goes on HMG-API's trusted author list (maps/authors.json) with it, so

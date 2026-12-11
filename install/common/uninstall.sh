@@ -1,4 +1,10 @@
 #!/system/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-FileCopyrightText: 2026 zpoon
+# SPDX-FileCopyrightText: 2026 isaacwisdom
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # HMG-API: uninstall from the head unit, as full root:
 #   sh /data/hmgapi/uninstall.sh [--purge]
 # First every file and setting mods changed goes back to stock (engine restore),

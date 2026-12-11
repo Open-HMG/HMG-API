@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 VysseCodes
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 /* A test audio effect library (Android 4.4 effect library API 3.0) for HMG-API's test-load
    (core/fxprobe) and the audio effects guard. MODE 0 works; it crashes on purpose with
    MODE 1 when loaded (a constructor), 2 when asked for its descriptor, 3 when an effect is

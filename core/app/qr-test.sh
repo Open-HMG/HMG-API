@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Off-car test of the Car Report screen's QR code (core/app/java/hmgapi/app/QrCode.java): for texts of
 # several lengths (versions 1 to 25, with and without version bits), every module must
 # be what python's qrcode library makes with the same version, error correction (M)

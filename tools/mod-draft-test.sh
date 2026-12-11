@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Test of tools/mod-draft.py on a made-up package.
 set -e
 cd "$(dirname "$0")/.."

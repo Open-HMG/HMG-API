@@ -1,3 +1,10 @@
+// SPDX-FileCopyrightText: 2026 VysseCodes
+// SPDX-FileCopyrightText: 2026 zpoon
+// SPDX-FileCopyrightText: 2026 AwsomeFox
+// SPDX-FileCopyrightText: 2026 lemoyneiv
+// SPDX-FileCopyrightText: 2026 isaacwisdom
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 package hmgapi.vehicle;
 
 import android.net.LocalServerSocket;

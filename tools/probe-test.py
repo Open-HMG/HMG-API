@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """The on-car mapper (hmgapi.engine.MapProbe, `engine map-car`) against tools/map-car.py,
 on every stock tree in $HMGAPI_CARS (docs/car-trees.md): both must find the same points with the same
 names. MapProbe reads the dex in each .odex instead of baksmali's output; points that

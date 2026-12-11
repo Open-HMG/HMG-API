@@ -1,4 +1,7 @@
 #!/system/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Install or update the HMG-API app on the head unit.
 #   adb push out/HmgApi.apk /data/local/tmp/HmgApi.apk
 #   adb shell "hmgapid sh 'sh /data/local/tmp/hmgapi/install-app.sh'"   (or nemesis root -c)

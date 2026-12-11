@@ -1,4 +1,7 @@
 #!/system/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: MPL-2.0
+
 # HMG-API example service. hmgapid runs it (as "user", here system) once Android is
 # up, restarts it if it stops, and stops it when the mod is turned off. Its output
 # goes to /data/hmgapi/logs/hello-service/hello.log (hmgapid service-log).

@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Off-car test of the mod SDK (./build.sh sdk): it has what docs/mod-repos.md section 3
 # lists, and a mod repo outside HMG-API builds, tests, checks and packages the example
 # mods with it alone, to the same bytes as this repo's own build and tools.
@@ -24,7 +28,8 @@ missing=""
 for f in lib/hmgapi-runtime.jar lib/hmgapi-runtime-stubs.jar lib/hmgapi-client.jar lib/hmgapi-engine.jar bin/lpatch-host \
     src/lpatch/lpatch.c src/lpatch/build.sh bin/build-mod.sh bin/mkmodpkg.sh bin/check-scripts.sh \
     unit-commands.txt bin/mkrecipe.py bin/mkdelta.py bin/mkmemrecipe.py bin/mkicon.sh bin/mod-draft.py test/lib.sh \
-    points.txt VERSION bin/check-points.py bin/env.sh test/hmgapi-engine-test.jar; do
+    points.txt VERSION bin/check-points.py bin/env.sh test/hmgapi-engine-test.jar \
+    LICENSE LICENSES/MPL-2.0.txt LICENSES/AGPL-3.0-or-later.txt LICENSES/LicenseRef-HMG-API-mod-exception.txt; do
     echo "$L" | grep -qx "$f" || missing="$missing $f"
 done
 check "every part the doc lists" "" "$missing"

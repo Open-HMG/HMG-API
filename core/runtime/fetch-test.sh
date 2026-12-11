@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of the engine's HTTPS pieces (Http, NativeFetch.Web, Sha256, DnsLookup), then the
 # library itself (core/fetch/fetch.c) built for this computer (-DHOST: no SO_MARK or wlan0 here)
 # against a local TLS server, when there's a C compiler, the JDK's jni.h and an OpenSSL 1.1+/3

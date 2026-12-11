@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of native patches in memory (hmgapi.engine.MemRecipe) on synthetic
 # libraries. A mod's own recipes on real stock libraries are the mod's test (MemRecipeTest
 # with <stock> <patched> <recipe> triples; the mod SDK has it in test/hmgapi-engine-test.jar).

@@ -1,4 +1,7 @@
 #!/system/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # HMG-API: put a boot hook back if something else took it out. NEMESIS's install and
 # its updates (1.16.6 included) write /system/etc/install-recovery.sh as a whole new
 # file, which drops HMG-API's block from it; the one in qb_runtime.sh still starts

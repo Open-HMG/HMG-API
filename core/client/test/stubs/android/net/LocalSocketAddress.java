@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 AwsomeFox
+// SPDX-License-Identifier: MPL-2.0
+
 package android.net;
 
 /** test stand-in */

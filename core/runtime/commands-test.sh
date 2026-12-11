@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of the vehicle commands' guards (vehicle/Commands) against a fake car,
 # of what the MICOM watch never writes (vehicle/Scrub), and of the outside
 # temperature's -40 rules (vehicle/Ambient), of when the car counts as parked and how a car

@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Weab-chan
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Report import regressions, using synthetic reports only (no car files)."""
 import copy, json, pathlib, subprocess, sys, tempfile, unittest
 

@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # A test build: one branch's change for a tester to try on their car, before it's merged.
 # Its own kind beside releases and pre-releases: tag test-<name>, built and signed by the
 # release workflow (.github/workflows/release.yml), published as a GitHub pre-release

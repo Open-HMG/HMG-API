@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """The hook point naming convention (docs/hook-naming.md), applied to the catalogue: old id ->
 new id for every point. Case comes from rules; word changes are listed here by hand, so each
 one is reviewed once. Writes core/hookpoints-aliases.json ({old: new}, only ids that change).

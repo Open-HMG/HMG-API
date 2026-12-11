@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Names the frames in a MICOM watch recording (hmgapid micom-log, or
 /data/hmgapi/logs/hmgapi/micom.log) from the car's catalogue (tools/micom-catalogue.py).
 

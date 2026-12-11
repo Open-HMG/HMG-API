@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # tools/env.sh's javac choice and check, with fake javacs and d8s: JAVAC=javac (the program on
 # PATH, not env.sh's own javac function), JAVAC as a path, JAVA17_HOME; no javac, JDK 8 and 9;
 # javac 21+ refused with build-tools 34's d8 or none, let through with a newer d8; and build.sh

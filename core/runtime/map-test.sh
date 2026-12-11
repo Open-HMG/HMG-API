@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of the hook map gate (hmgapi.engine.CarMap, through `engine map`
 # and `engine plan`): which map a car gets, when its hooks run, and which points a
 # partial map lacks. Mods apply on any car; without a good map, without their hooks.

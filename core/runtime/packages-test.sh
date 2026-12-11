@@ -1,4 +1,9 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 isaacwisdom
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of mod packages (engine install/remove): signatures, author UUIDs,
 # the first-install confirmation, versions, system requirements, unsafe zips,
 # and that settings and on/off survive an update.

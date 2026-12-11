@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Off-car test of hmgapid under qemu-arm (binfmt): the real daemon and client,
 # pointed at a temp root, the host's sh, and a fake packages.list. Three builds
 # test the three kinds of caller: shell/root, the hmgapi.app uid, anyone else.

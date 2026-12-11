@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of the install-time hook check (hmgapi.engine.HookCheck, through `engine install`):
 # what a mod's hooks meet on this car, said before it's installed, and the loader's "idle"
 # state for a point whose app this car doesn't install.

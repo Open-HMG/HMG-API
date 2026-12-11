@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # HMG-API's icon (its app-menu tile and the app's own icon) from the logo's green
 # letters (docs/img/hmg-api.png), in the stock tile style (tools/mkicon.sh): day and
 # night, normal and greyed out, for hdpi (the head units' density, as the launcher's own tiles).

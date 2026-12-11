@@ -1,4 +1,10 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-FileCopyrightText: 2026 zpoon
+# SPDX-FileCopyrightText: 2026 isaacwisdom
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Off-car test of install.sh / uninstall.sh against a fake head unit: install,
 # update, uninstall must leave /system byte-identical; refusals change nothing.
 # UNIT_SH: the shell to run them with (busybox ash is closest to the unit's mksh).

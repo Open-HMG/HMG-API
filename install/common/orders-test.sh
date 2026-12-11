@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Every order of events on a made-up head unit (tools/zygote-orders.py): this tree's install.sh
 # and uninstall.sh, with older releases' from their git tags, NEMESIS 1.17 installed and
 # uninstalled, restarts, firmware installs and factory resets, and installs with a copy cut off.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """The stock car trees on this machine (docs/car-trees.md), for the tools and tests that need them.
 
 $HMGAPI_CARS (default ~/hmg-cars) is laid out like maps/: <make>/<model>/<region>/<firmware>/system/

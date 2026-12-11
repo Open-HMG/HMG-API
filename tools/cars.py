@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """The stock car trees on this machine, and every test that needs them (docs/car-trees.md).
 
 usage: cars.py list

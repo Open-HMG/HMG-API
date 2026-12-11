@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """maplib.to_namesets (maplib.py namesets): converting some builds never changes another
 build's map. A name set file is shared by every build with that name set, so it is written
 from all of them, and a point one of them lacks stays missing there."""

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 VysseCodes
+// SPDX-License-Identifier: MPL-2.0
+
 package dev.hmgapi.example.panel;
 
 import android.app.PendingIntent;

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 VysseCodes
+// SPDX-FileCopyrightText: 2026 AwsomeFox
+// SPDX-License-Identifier: MPL-2.0
+
 package hmgapi.client;
 
 import android.content.Context;

@@ -54,8 +54,10 @@ without new features is still a PATCH.
 
 The release PR for each (branch `release/v<version>`, as for 1.0.2): `HMGAPI_VERSION`,
 the CHANGELOG (`tools/changelog.py release <version>`: what's under "Unreleased" and every
-`changelog.d/` entry, oldest first, go under "<version> (date)", and those files are deleted), and
-`.github/release-notes/v<version>.md`. A maintainer merges it and pushes the tag; the
+`changelog.d/` entry, oldest first, go under "<version> (date)", and those files are deleted),
+`.github/release-notes/v<version>.md`, and the licence headers brought up to date
+(`tools/license-headers.py --stale` lists the files with someone new; `--fix` writes them;
+CONTRIBUTING.md "Licence"). A maintainer merges it and pushes the tag; the
 release workflow builds a **draft** once its `release` environment is approved. A
 maintainer checks the draft off-car: every file in `SHA256SUMS`, the version in the
 update package, and the bundled mods as `tools/release-mods.txt` pins them. Then:

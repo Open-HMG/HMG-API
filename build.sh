@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Build HMG-API into out/.
 #   ./build.sh            everything
 #   ./build.sh <part>     hmgapid | zygote | loader | fetchlib | fxprobe | runtime | client | app | mods | lpatch | payload | sdk
@@ -195,6 +199,9 @@ sdk() {
     rm -f "$S/maps/coverage.json"   # tools/test-hooks.py's baseline, for the repo only
     rm -f "$S/maps/cars.json"       # tools/carcounts.py's car folders, for the docs only
     cp tools/sdk/README.txt LICENSE "$S/"
+    # the licences the SDK's files are under (tools/sdk/README.txt); not AGPL-3.0-only: nothing in it is
+    mkdir -p "$S/LICENSES"
+    cp LICENSES/AGPL-3.0-or-later.txt LICENSES/MPL-2.0.txt LICENSES/LicenseRef-HMG-API-mod-exception.txt "$S/LICENSES/"
     cp core/hookpoints/*.json "$S/catalogue/"
     cp core/hookpoints-aliases.json "$S/aliases.json"
     python3 -c 'import glob,json; [print(p["id"]) for f in sorted(glob.glob("core/hookpoints/*.json")) for p in json.load(open(f))["points"]]' > "$S/points.txt"

@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Off-car test of tools/micom-decode.py on a made-up recording and catalogue.
 set -e
 cd "$(dirname "$0")/.."

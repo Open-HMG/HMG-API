@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # The fast tier (tools/test-all.sh --fast, what contributors run) on macOS, so it keeps working
 # there: BSD sed/grep/find, bash 3.2, /bin/sh with xpg_echo. Called by ci.yml after every push to
 # main and the release branches, weekly and on demand. On a PR only with the `macos` label: macOS

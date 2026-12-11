@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: MPL-2.0
+
 # A HMG-API mod's CI, for mod repos to call (docs/mod-repos.md section 9):
 #
 #   jobs:

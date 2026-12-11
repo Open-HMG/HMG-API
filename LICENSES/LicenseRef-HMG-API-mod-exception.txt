@@ -1,0 +1,25 @@
+HMG-API mod exception
+
+Additional permission under GNU AGPL version 3 section 7
+
+This permission applies to the files of HMG-API whose license header reads
+"AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception": HMG-API's runtime
+(core/runtime) and its loader (core/loader).
+
+A "Mod" is a work that HMG-API's runtime loads as a mod, and that uses HMG-API
+only through the Mod API: the public classes, methods and fields in the
+hmgapi-runtime.jar and hmgapi-client.jar files of a released HMG-API mod SDK,
+and the mod files (mod.json and the formats it names) described in HMG-API's
+documentation.
+
+As a special exception, the copyright holders of these files give you
+permission to combine, link or run a Mod with HMG-API, and to convey a Mod
+under terms of your choice, regardless of the license of the files a Mod uses
+or of the combined work that results when HMG-API loads it. A Mod does not
+become subject to the GNU Affero General Public License by using the Mod API.
+
+This exception does not change the license of HMG-API itself. HMG-API, and any
+modified version of it, stays under the GNU Affero General Public License. If
+you modify these files, you may extend this exception to your version, but you
+are not obliged to do so. If you do not wish to do so, delete this exception
+statement from your version.

@@ -1,4 +1,7 @@
 #!/system/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # HMG-API: install the HMG-API app once Android is up. An install that ran while
 # Android was down (adb, or a NEMESIS stick with NEMESIS.emergency) leaves the app in
 # /data/hmgapi/public/HmgApi.apk (readable by the package manager); install.sh

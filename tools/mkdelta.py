@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Make an lpatch delta (.lpd): rebuilds <target> from the head unit's own <source>.
 
 usage: mkdelta.py <source> <target> <out.lpd>

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """The MICOM protocol of one car, from its own framework: every category (CID), the
 functions in it (name -> code; codes with 0x8000 come from the MICOM, the rest go to
 it) and the named constants each category defines (signal indices, enum values).

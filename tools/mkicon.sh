@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Make app-menu tile pictures in the stock style from any picture (PNG, JPEG, SVG):
 # the shape, sized and centred on a 99x99 transparent tile like the launcher's own
 # hom_*_66 icons, filled with the stock gradient (cyan top left to purple bottom

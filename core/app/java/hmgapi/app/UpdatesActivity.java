@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 VysseCodes
+// SPDX-FileCopyrightText: 2026 AwsomeFox
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 package hmgapi.app;
 
 import android.app.Activity;

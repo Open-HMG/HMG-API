@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of mods' audio effects (hmgapi.engine.AudioEffects): patches.json "effects" on
 # /system/etc/audio_effects.conf (merged inside its blocks, never a stock entry, back to the
 # stock bytes), the install warning, the guard service, and the guard's crash count.

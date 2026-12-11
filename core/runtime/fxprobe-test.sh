@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of the audio effects test-load (core/fxprobe/fxprobe.c, hmgapi.engine.FxProbe):
 # the library built for this computer (-DHOST) runs test effect libraries (core/runtime/test/fx)
 # that crash in each step, hang, or answer wrongly, through FxProbe.main (the process FxProbe.run

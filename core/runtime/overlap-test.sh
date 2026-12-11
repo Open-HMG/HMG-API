@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of HMG-API on a unit where a NEMESIS package already changed the same
 # files (an older wireless CarPlay/AA package), and of that package uninstalled
 # afterwards, the "wrong" order: NEMESIS puts its stock copies back and deletes its

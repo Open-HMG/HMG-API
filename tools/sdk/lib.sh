@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-License-Identifier: MPL-2.0
+
 # Helpers for a mod's test.sh, in the mod SDK as test/lib.sh (the same check/has/eng the
 # mods' tests in HMG-API used). A test sources it after setting R, the fake head unit's root:
 #   . "$HMGAPI_SDK/test/lib.sh"
