@@ -1,8 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Car or firmware support (Car Reports paused)
-    url: https://github.com/Open-HMG/HMG-API#help-and-requests
-    about: Every car is being remapped for HMG-API 2.0, so new car maps aren't being taken for now.
   - name: Install guide and help
     url: https://github.com/Open-HMG/HMG-API/wiki
     about: Installing, removing, and fixing common problems.
