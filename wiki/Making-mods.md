@@ -23,37 +23,12 @@ Packaging: `tools/mkmodpkg.sh <mod folder> <your key>` (make a key once with
 `java -cp out/engine-host hmgapi.engine.Signing keygen <file>`). Keep the key safe:
 only packages signed with it update your mod.
 
-### As a NEMESIS package
+### NEMESIS packages
 
-Owners with NEMESIS can install your mod from NEMESIS Manager, a USB stick or the
-Package Store. One command wraps your signed zip:
-
-```
-tools/mknemesismod.sh out/packages/my-mod-1.0.0.zip
-```
-
-It makes `out/dist/my-mod-1.0.0-nemesis.zip` (unzipped onto a stick, NEMESIS
-installs it) and `my-mod-1.0.0-nemesis-package.zip` (the package itself, for the
-Package Store or `nemesis install`). The package's id is `hmgapi.<your mod id>`, it
-needs HMG-API 1.0 or newer (`depends="hmgapi@>=1.0"`), and its `os` comes from your
-`mod.json` `"system"`. Each mod in your `"requires"` goes in `depends` too, from the
-lowest version its range allows (`"wireless-carplay-aa >=2.1.0"` becomes
-`hmgapi.wireless-carplay-aa@>=2.1.0`), so NEMESIS won't install yours without it.
-NEMESIS checks only that lowest version: the rest of a range (`^`, `~`, an upper bound)
-is HMG-API's own check, and the build prints a note saying so. If your mod changes files another NEMESIS package changes too,
-list that package against `hmgapi.<your mod id>` in a file like
-`install/nemesis/conflicts.txt` and point `HMGAPI_NEMESIS_CONFLICTS` at it: they go in
-`depends` as `!<id>`, and NEMESIS won't install the two together. It carries your zip unchanged; its scripts (the template in
-`install/nemesis/mod/`) do only what the HMG-API app does, through `hmgapid`:
-
-- install and update: `engine install` (same signature, author key and car checks),
-  then `engine apply`. A first install whose apply fails comes out again.
-- uninstall: `engine remove`, then `engine apply`: everything the mod changed goes
-  back to stock, its settings stay. A NEMESIS update skips this, so the mod and its
-  settings stay while the new version goes in.
-
-Don't add your own install steps to these scripts: put every change in
-`patches.json`, so HMG-API backs it up and removing the mod puts it back.
+HMG-API 2.0 doesn't install mods through NEMESIS, so there's no NEMESIS package to
+make: release your signed zip. Owners who have an older release of a mod only as a
+NEMESIS package can take the zip out of it
+([Installing and removing mods](Installing-and-removing-mods#a-mod-you-have-as-a-nemesis-package)).
 
 ## Listing your mod
 

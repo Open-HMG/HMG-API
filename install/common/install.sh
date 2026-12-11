@@ -402,7 +402,10 @@ rm -f "$D/hook/boot" "$D/hook/tripped" "$D/hook/disable"
     done
     echo "file $(sum "$B") /system/bin/app_process"   # the wrapper, wherever it is ($Z)
 } > "$D/installed.txt"
-cp "$P/uninstall.sh" "$P/lib.sh" "$P/stock.txt" "$P/app-pending.sh" "$P/hook-check.sh" "$P/boot.sh" "$D/" && chmod 700 "$D/uninstall.sh" "$D/app-pending.sh" "$D/hook-check.sh" "$D/boot.sh"
+cp "$P/uninstall.sh" "$P/lib.sh" "$P/stock.txt" "$P/app-pending.sh" "$P/hook-check.sh" "$P/after-nemesis.sh" "$P/boot.sh" "$D/" && chmod 700 "$D/uninstall.sh" "$D/app-pending.sh" "$D/hook-check.sh" "$D/after-nemesis.sh" "$D/boot.sh"
+# NEMESIS on the unit now (an update of a unit that has both): after-nemesis.sh checks HMG-API once
+# it's gone
+{ [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; } && mkdir -p "$D/state" && : > "$D/state/nemesis.seen"
 # open.sh (NEMESIS Manager's Launch, adb) installs the app from this copy if it's missing, then opens it
 cp "$P/app-open.sh" "$D/open.sh" && chmod 700 "$D/open.sh" || fail "keep open.sh"
 # boot.sh opens the app once after the restart, so the owner sees HMG-API's status without the tile

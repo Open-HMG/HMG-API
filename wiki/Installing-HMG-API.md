@@ -106,8 +106,18 @@ HMG-API is never installed alongside NEMESIS: the two change the same core files
 keeping both has been behind the worst failures we've seen. The stick changes nothing
 on a head unit that has NEMESIS: the install doesn't start, so nothing shows at step 5.
 
-Remove NEMESIS first — **NEMESIS Manager → Wipe NEMESIS** — restart the head unit,
-then use the stick.
+**NEMESIS only (no HMG-API yet):** remove NEMESIS first — **NEMESIS Manager → Wipe
+NEMESIS** — restart the head unit, then use the stick.
+
+**HMG-API 1.x and NEMESIS together:** update HMG-API first, as before (the app's **Check
+USB updates**; units that already have HMG-API still get updates). Then uninstall NEMESIS
+in NEMESIS Manager (**Wipe NEMESIS**) and restart. HMG-API and its mods stay installed,
+including mods you installed through NEMESIS: they were HMG-API mods all along, and only
+their NEMESIS listings go. Update HMG-API before the wipe: an older HMG-API is uninstalled
+along with NEMESIS.
+
+**A mod you only have as a NEMESIS package download:** see
+[Installing and removing mods](Installing-and-removing-mods#a-mod-you-have-as-a-nemesis-package).
 
 ## After installing
 

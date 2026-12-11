@@ -201,6 +201,7 @@ public class MainActivity extends Activity {
         final int run = ++statusRun;   // an older check finishing later doesn't add its pill too
         pills.removeAllViews();
         hooksPill(run);
+        afterNemesisPill();
         if (safeMode()) Ui.pill(pills, "Safe mode: mods off", Ui.WARN);
         if (restartNeeded()) Ui.pill(pills, "Restart needed", Ui.WARN);
         if (planning) return;   // back from Updates: plan() asks already (two at once only wait on each other)
@@ -246,6 +247,75 @@ public class MainActivity extends Activity {
     }
 
     /**
+     * After NEMESIS was removed, HMG-API checks its own state once at the next start
+     * (after-nemesis.sh, /data/hmgapi/public/after-nemesis): a pill with what it found. HMG-API
+     * names what NEMESIS left and doesn't touch it. An all-clear, or only what NEMESIS left, can be
+     * hidden; HMG-API's own problems stay until a later start finds them gone. The script checks
+     * again at each start while anything is off, and rewrites the file (a new "when", so a hidden
+     * notice shows again) only when what it found changes.
+     */
+    static final String AFTER_NEMESIS = "/data/hmgapi/public/after-nemesis";
+
+    private void afterNemesisPill() {
+        final java.util.List<String> lines = new java.util.ArrayList<String>();
+        java.io.BufferedReader r = null;
+        try {
+            r = new java.io.BufferedReader(new java.io.InputStreamReader(new java.io.FileInputStream(AFTER_NEMESIS), "UTF-8"));
+            for (String l; (l = r.readLine()) != null; ) lines.add(l);
+        } catch (Exception e) {
+            return;   // no file: NEMESIS never left this unit (or never was on it)
+        } finally {
+            try {
+                if (r != null) r.close();
+            } catch (Exception ignored) {
+            }
+        }
+        String when = "", result = "";
+        int n = 0;
+        final StringBuilder own = new StringBuilder(), left = new StringBuilder(), notes = new StringBuilder();
+        for (String l : lines) {
+            int sp = l.indexOf(' ');
+            String k = sp < 0 ? l : l.substring(0, sp), v = sp < 0 ? "" : l.substring(sp + 1);
+            if ("when".equals(k)) when = v;
+            else if ("result".equals(k)) result = v;
+            else if ("ok".equals(k)) own.append("✓ ").append(v).append('\n');
+            else if ("problem".equals(k)) { own.append("✗ ").append(v).append('\n'); n++; }
+            else if ("leftover".equals(k)) { left.append("• ").append(v).append('\n'); n++; }
+            else if ("note".equals(k)) notes.append("• ").append(v).append('\n');
+        }
+        final boolean ok = "ok".equals(result);
+        final boolean hideable = !"problems".equals(result);   // only what NEMESIS left, or nothing: the owner may hide it
+        final String key = when;
+        final SharedPreferences prefs = getSharedPreferences("hmgapi", MODE_PRIVATE);
+        if (hideable && key.equals(prefs.getString("after_nemesis_hidden", null))) return;
+        TextView pill = Ui.pill(pills, ok ? "NEMESIS removed: HMG-API checked"
+                : hideable ? "After NEMESIS: " + n + " left by NEMESIS" : "After NEMESIS: " + n + " to look at",
+                ok ? Ui.ACCENT : Ui.WARN);
+        final String text = "HMG-API checked its own state after NEMESIS was removed (" + when + ").\n\n"
+                + "HMG-API:\n" + own
+                + (left.length() > 0 ? "\nLeft by NEMESIS (HMG-API doesn't touch these):\n" + left : "")
+                + (notes.length() > 0 ? "\nWorth knowing:\n" + notes : "");
+        pill.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                AlertDialog.Builder d = new AlertDialog.Builder(MainActivity.this)
+                        .setTitle(ok ? "NEMESIS removed" : "After removing NEMESIS").setMessage(text.trim())
+                        .setPositiveButton("OK", null);
+                if (hideable) {
+                    d.setNegativeButton("Hide this", new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface x, int which) {
+                            prefs.edit().putString("after_nemesis_hidden", key).apply();
+                            refreshStatus();
+                        }
+                    });
+                }
+                d.show();
+            }
+        });
+    }
+
+    /**
      * Hooks not running: the boot guard says whether it turned them off and why (engine
      * boot-guard). Tapping the pill shows that, with a reset (then a restart) when it tripped.
      */
@@ -263,8 +333,14 @@ public class MainActivity extends Activity {
                 final boolean tripped = out.contains("boot guard: tripped");
                 TextView p = pill;
                 if (tripped) {
+                    // in the place of the pill it replaces, ahead of the pills added after it
+                    int at = pills.indexOfChild(pill);
                     pills.removeView(pill);
                     p = Ui.pill(pills, "Hooks off: boot guard", Ui.ERROR);
+                    if (at >= 0) {
+                        pills.removeView(p);
+                        pills.addView(p, at);
+                    }
                 }
                 p.setOnClickListener(new View.OnClickListener() {
                     @Override

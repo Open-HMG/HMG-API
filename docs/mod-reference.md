@@ -7,10 +7,9 @@ want (a button, the rear camera, a file).
 
 ## Already have a Gen5W project?
 
-You can offer it as an HMG-API mod as well, without changing how you ship it today.
-HMG-API runs on top of NEMESIS (it installs through it and uses its root), so your
-existing package and an HMG-API mod of it can live side by side, and you choose
-which to offer.
+You can offer it as an HMG-API mod as well. HMG-API installs on its own (a USB stick,
+or adb once it's there) and isn't installed alongside NEMESIS, so owners on HMG-API
+get your project as a mod.
 
 ```
 tools/mod-draft.py path/to/your/package --out my-mod
@@ -880,22 +879,12 @@ each event did.
 tools/mkmodpkg.sh my-mod <your key>
 ```
 
-A mod that clashes with a NEMESIS package (both change the same files or settings) lists
-it: `"nemesis_conflicts": ["wireless.projection"]`. The mod's NEMESIS package
-(`tools/mknemesismod.sh`) then refuses to install while that package is there, and the
-other way round. A mod installed through HMG-API gets the same refusal when HMG-API lists
-it in NEMESIS (engine `nemesis-sync`). The engine's own install ignores the field.
-
 A mod that needs another lists it in `"requires"` (`"wireless-carplay-aa >=2.1.0"`, or
-`{"id": "wireless-carplay-aa", "version": ">=2.1.0"}`). Its NEMESIS package then depends on
-that mod's package, from the lowest version the range lets in
-(`hmgapi.wireless-carplay-aa@>=2.1.0`; a pre-release floor like `^2.2.0-rc.1` as its
-package-version, `2.1.99.1`), so NEMESIS won't install it without that mod. An optional
-entry (`"optional": true`, a mod yours runs without) stays out of it.
-NEMESIS checks only that floor: the rest of a range (`^`, `~`, an exact version, an upper
-bound) is HMG-API's own check, and `mknemesismod.sh` prints a note when it leaves part of
-a range out. A `"requires"` entry that isn't a mod id, or a mod both required and
-refused in `"nemesis_conflicts"`, stops the build (`install/nemesis/README.md`).
+`{"id": "wireless-carplay-aa", "version": ">=2.1.0"}`).
+
+`"nemesis_conflicts"` (a list of NEMESIS package ids) was for the NEMESIS package HMG-API
+1.x made of a mod. 2.0 makes none, so the field is ignored; a mod that still has it
+installs as before.
 
 Your key (`java -cp out/engine-host hmgapi.engine.Signing keygen <file>`) signs every
 version. The mod's id comes with a UUID made from it, and only packages signed

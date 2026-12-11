@@ -28,7 +28,9 @@ changed when it's removed.
 From a **USB stick**: unzip `hmgapi-<version>-usbentry.zip` from
 [Releases](https://github.com/Open-HMG/HMG-API/releases) onto an empty stick, put it in
 the head unit and restart the unit with it in. No computer, no ADB, no Engineering Mode,
-and nothing has to be on the head unit first. Step by step:
+and nothing has to be on the head unit first. HMG-API isn't installed alongside
+NEMESIS: on a unit with NEMESIS, uninstall it first with NEMESIS Manager (Wipe NEMESIS).
+Step by step:
 [Installing HMG-API](https://github.com/Open-HMG/HMG-API/wiki/Installing-HMG-API).
 
 Updates come through the app afterwards (**HMG-API → Updates**), keeping your mods and
@@ -101,9 +103,9 @@ hook point, or an idea. Guides are in the [wiki](https://github.com/Open-HMG/HMG
 | `core/runtime` | `hmgapi-hook.jar`: hook API, mod loader, launcher and ★-key extension points |
 | `core/app` | the HMG-API app (`hmgapi.app`) |
 | `core/client` | `hmgapi-client.jar`: for mods' own apps and services (settings, services, USB folders, notices) |
-| `install/` | installers: `adb/`, `nemesis/`, `usb/` (DSP OTA), shared `common/` |
+| `install/` | installers: `usb/` (DSP OTA), `adb/`, shared `common/`; `nemesis/` keeps only the uninstall hooks for older releases' NEMESIS listings |
 | `core/hookpoints`, `maps/` | the hook point catalogue (stable names; every point and the cars that have it: [docs/hook-points.md](docs/hook-points.md)) and each car's map (`maps/coverage.json`: which points every car has) |
-| `mods/examples` | API examples and test fixtures: `hello`, `hello-service`, `side-panel`, `car-check` and more. The mods HMG-API ships live in their own repos: [Wireless CarPlay + Android Auto](https://github.com/Open-HMG/hmgapi-wireless-cp-aa), [ADB](https://github.com/Open-HMG/hmgapi-adb), [adbd](https://github.com/Open-HMG/hmgapi-adbd), [NEMESIS in the app menu](https://github.com/Open-HMG/hmgapi-nemesis-shortcut) ([docs/mod-repos.md](docs/mod-repos.md)) |
+| `mods/examples` | API examples and test fixtures: `hello`, `hello-service`, `side-panel`, `car-check` and more. The mods HMG-API ships live in their own repos: [Wireless CarPlay + Android Auto](https://github.com/Open-HMG/hmgapi-wireless-cp-aa), [ADB](https://github.com/Open-HMG/hmgapi-adb), [adbd](https://github.com/Open-HMG/hmgapi-adbd) ([docs/mod-repos.md](docs/mod-repos.md)) |
 | `docs/` | `mod-reference.md` (the `mod.json` reference; `tools/mod-draft.py` drafts one from an existing package), `api-plan.md` (what each community project uses), `vehicle-commands.md`, `micom-map.md`, `car-test.md` (the on-car test session) |
 | `wiki/` | the owners' wiki (GitHub wiki pages: installing, mods, the app, troubleshooting) |
 | `tools/` | `lpatch`, patch makers, build settings |
@@ -125,7 +127,7 @@ advertised to owners**, and the docs deliberately don't mention them:
 
 | Download | For |
 |---|---|
-| `hmgapi-<v>-adb.zip` | `hmgapi-adb.sh install \| uninstall \| status` over adb. The development route: fastest loop on a unit that already has root, and how a bricked test unit gets repaired. |
+| `hmgapi-<v>-adb.zip` | `hmgapi-adb.sh install \| uninstall \| status` over adb, once HMG-API is installed (it uses HMG-API's own root; a first install is a stick's). The development route: the fastest loop on a test unit. |
 | `hmgapi-<v>-usb.zip` | the DSP OTA stick (Engineering Mode > USB Copy > DSP > Update OTA), and what the app's own updates unpack (`HMGAPI/updates`); an empty `HMGAPI/UNINSTALL` uninstalls through it |
 
 There are no NEMESIS downloads: HMG-API 2.0 doesn't install through NEMESIS, and is never
