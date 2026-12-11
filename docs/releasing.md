@@ -123,7 +123,7 @@ alongside core 1.1.0-rc.1).
 |---|---|---|---|
 | core final | published, **Latest** (unless it's a hotfix to an older line) | — | — |
 | core alpha, beta, rc | published as a **pre-release**, never Latest | — | — |
-| mod final | published in the mod's repo | **yes**: the catalogue PR (`tools/catalog.py add`, printed by the release run) | by the next core release, through its catalogue entry |
+| mod final | published in the mod's repo | **yes**: the first listing is a catalogue PR (`tools/catalog.py add`, printed by the release run); each later final is opened within the hour by the Catalogue updates workflow (`tools/catalog.py updates`) and auto-merged as a bump | by the next core release, through its catalogue entry |
 | mod alpha, beta, rc | published as a pre-release in the mod's repo | **no**: `catalog.py` refuses pre-releases | only by a core pre-release, pinned in `tools/release-mods.txt` |
 | core test build | published as a **pre-release** `test-<name>`, never Latest (below) | — | — |
 
