@@ -84,5 +84,12 @@ coded = trackers + [{'number': 377, 'title': 'Car tracker: Kia Soul — KOR 2609
 check('a tracker titled with the code is still found', ('dup', 377), decide(issue(603, 'Car Report: Soul KOR 260902', QR % 'SK3.KOR.0000.V039.001.260902'), coded))
 check('the code and the name read to the same region', (('KOR', 260902, {'SK3'}),) * 2,
       (t['tracker_key']('Car tracker: Kia Soul — KOR 260902 (SK3)'), t['tracker_key']('Car tracker: Kia Soul — Korea 260902 (SK3)')))
+
+# a region code with no name here (none yet): titled with the code, and that title reads back
+r = issue(604, 'Car Report: Kona THA 260903', QR % 'SX2.THA.0000.V016.010.260903')
+check('a region code with no name: titled with the code', ('new', 'Car tracker: Kona — THA 260903 (SX2)'), decide(r, trackers))
+unnamed = trackers + [{'number': 620, 'title': 'Car tracker: Kona — THA 260903 (SX2)'}]
+check('... and the next report for it is a duplicate', ('dup', 620), decide(issue(605, 'Car Report: Kona THA 260903', QR % 'SX2.THA.0000.V016.010.260903'), unnamed))
+check('... but a name it doesn\'t know (not a code) still reads as nothing', None, t['tracker_key']('Car tracker: Kona — Atlantis 260903 (SX2)'))
 sys.exit(fail)
 EOF

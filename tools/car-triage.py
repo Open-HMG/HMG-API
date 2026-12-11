@@ -58,7 +58,12 @@ def tracker_key(title):
     m = TITLE_TRACKER.match(title or '')
     if not m:
         return None
-    region = NAMES.get(m.group(1).strip().lower())
+    word = m.group(1).strip()
+    region = NAMES.get(word.lower())
+    if not region and re.fullmatch(r'[A-Z]{3}', word):
+        # a code with no name in REGIONS: decide() titles a tracker with the code itself, so it reads
+        # back as that code, or every later report for the build would open another one (AwsomeFox on #559)
+        region = word
     if not region:
         return None
     models = {s for s in re.split(r'[\s/,]+', m.group(3).upper()) if s}
