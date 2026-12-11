@@ -437,6 +437,17 @@ final class HmgApi {
                 }
             }
         }
+        if (!disabled && pic == null && Mods.APP_PACKAGE.equals(m.packageName) && attention()) {
+            // HMG-API's own tile: its centre light hollow while something waits for the owner
+            // (safe mode on, updates found), like the app's own status mark
+            try {
+                Resources r = ctx.getPackageManager().getResourcesForApplication(Mods.APP_PACKAGE);
+                int rid = r.getIdentifier("ic_hmgapi_attention", "drawable", Mods.APP_PACKAGE);
+                if (rid != 0) return r.getDrawable(rid);
+            } catch (Exception e) {
+                e("[" + m.mod + "] attention entry icon", e);
+            }
+        }
         if (pic == null) pic = night && m.iconNight != null ? m.iconNight : m.iconDay;
         if (pic != null) {
             android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeByteArray(pic, 0, pic.length);
@@ -450,6 +461,37 @@ final class HmgApi {
         } catch (Exception e) {
             e("[" + m.mod + "] entry icon", e);
             return null;
+        }
+    }
+
+    /**
+     * Something waits for the owner: safe mode on (public/state.json "safe") or updates found
+     * (public/updates.json "count"). Both are world-readable, written whole by the engine; read
+     * each time the launcher asks for the tile, so the picture follows them from its next redraw.
+     */
+    static boolean attention() {
+        try {
+            if (new org.json.JSONObject(readSmall(new java.io.File("/data/hmgapi/public/state.json"))).optBoolean("safe")) return true;
+        } catch (Exception ignored) {
+            // none yet: not safe mode
+        }
+        try {
+            return new org.json.JSONObject(readSmall(new java.io.File("/data/hmgapi/public/updates.json"))).optInt("count") > 0;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static String readSmall(java.io.File f) throws java.io.IOException {
+        if (f.length() > 1 << 20) throw new java.io.IOException("too big");
+        byte[] b = new byte[(int) f.length()];
+        java.io.FileInputStream in = new java.io.FileInputStream(f);
+        try {
+            int n = 0, k;
+            while (n < b.length && (k = in.read(b, n, b.length - n)) > 0) n += k;
+            return new String(b, 0, n, "UTF-8");
+        } finally {
+            in.close();
         }
     }
 

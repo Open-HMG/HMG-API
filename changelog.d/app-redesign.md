@@ -11,3 +11,7 @@
   shows what changes grouped (warnings, mod updates, system files, settings, hook limits,
   network, notes) instead of raw engine lines. The progress screen lists every step with its
   square (done, now, to come). Every dialog, and the car command prompt, has the same look.
+- **HMG-API's tile has a new icon, and tells you when something waits.** The H as seven cells,
+  its centre round; with safe mode on or updates found, the centre is hollow (the launcher
+  shows it from its next redraw). Off-car tested only: the app is compile-checked against
+  Android 4.4's API, not yet run on a car.
