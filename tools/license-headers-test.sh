@@ -1,9 +1,10 @@
 #!/bin/sh
-# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# tools/license-headers.py on a made-up repo: who gets a line (the 5-line minimum, .mailmap,
-# bots, an assistant's commit), each folder's licence, shebangs kept, --check and --stale.
+# tools/license-headers.py on a made-up repo: who gets a line (the 5-line minimum, GitHub
+# usernames, bots, an assistant's commit), each folder's licence, shebangs kept, --check and
+# --stale. GitHub is never asked: HMGAPI_GITHUB_LOGINS stands in for its answers.
 # REUSE-IgnoreStart (the SPDX lines below are test data, not this file's licence)
 set -e
 cd "$(dirname "$0")/.."
@@ -20,11 +21,14 @@ cp LICENSES/*.txt "$T/r/LICENSES/"
 cat > "$T/r/REUSE.toml" <<'EOF'
 version = 1
 [[annotations]]
-path = ["**.md", ".mailmap"]
+path = ["**.md"]
 SPDX-FileCopyrightText = "2026 HMG-API contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 EOF
-printf 'alice <alice@example.com> <alice@old.example.com>\n' > "$T/r/.mailmap"
+# what GitHub would answer: the account behind each author email (frank's noreply address names
+# his own; gina's GitHub can't name)
+printf 'alice@old.example.com alice\nbob@example.com bob\ncarol@example.com carol\ndave@example.com dave\neve@example.com eve\ntools@example.com tools\n' > "$T/logins"
+HMGAPI_GITHUB_LOGINS=$T/logins HMGAPI_GITHUB_OFFLINE=1; export HMGAPI_GITHUB_LOGINS HMGAPI_GITHUB_OFFLINE
 cd "$T/r"
 git init -q
 c() { git add -A && GIT_AUTHOR_DATE=2026-01-01T00:00:00 git -c user.name="$1" -c user.email="$2" commit -qm "$3"; }
@@ -45,11 +49,11 @@ c carol carol@example.com "client, runtime, a small file"
 
 python3 tools/license-headers.py --fix >/dev/null
 check "shebang stays first" "#!/bin/sh" "$(sed -n 1p run.sh)"
-check "header after the shebang" "# SPDX-FileCopyrightText: 2026 alice" "$(sed -n 2p run.sh)"
+check "header after the shebang, the GitHub username linked" "# SPDX-FileCopyrightText: 2026 alice <https://github.com/alice>" "$(sed -n 2p run.sh)"
 check "the file's own comment after a blank line" "# a script" "$(sed -n 5p run.sh)"
 hasnt "under 5 lines: no line" "bob" run.sh
 hasnt "bots: no line" "dependabot" run.sh
-has ".mailmap names" "2026 alice" run.sh
+has "an old email of the same account: the same username" "2026 alice <https://github.com/alice>" run.sh
 has "default licence" "SPDX-License-Identifier: AGPL-3.0-or-later" run.sh
 has "core/client: MPL-2.0" "// SPDX-License-Identifier: MPL-2.0" core/client/A.java
 has "core/runtime: the mod exception" "AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception" core/runtime/B.java
@@ -64,7 +68,7 @@ for i in 1 2 3 4 5; do echo "echo b$i" >> run.sh; done
 c bob bob@example.com "five more lines from bob"
 check "--stale: a new contributor" "run.sh" "$(python3 tools/license-headers.py --stale 2>/dev/null | sed -n 1p)"
 python3 tools/license-headers.py --fix run.sh >/dev/null
-check "--fix: bob after alice" "# SPDX-FileCopyrightText: 2026 bob" "$(sed -n 3p run.sh)"
+check "--fix: bob after alice" "# SPDX-FileCopyrightText: 2026 bob <https://github.com/bob>" "$(sed -n 3p run.sh)"
 c tools tools@example.com "headers again"
 
 # credit follows the lines that are still there (git blame), not lines ever added or removed
@@ -78,6 +82,17 @@ python3 tools/license-headers.py --fix run.sh >/dev/null
 hasnt "lines all rewritten by someone else: no line any more" "2026 bob" run.sh
 has "... the one who rewrote them gets it" "2026 eve" run.sh
 has "... the original author keeps theirs" "2026 alice" run.sh
+
+# identities: a GitHub noreply address names its account; an author GitHub can't name counts as
+# "HMG-API contributors"; no email address is ever written
+for i in 1 2 3 4 5 6; do echo "f$i = $i" >> by_frank.py; done
+c frank 12345+frank@users.noreply.github.com "frank's file"
+for i in 1 2 3 4 5 6; do echo "g$i = $i" >> by_gina.py; done
+c gina gina@nowhere.example "gina's file"
+python3 tools/license-headers.py --fix by_frank.py by_gina.py 2>/dev/null >/dev/null
+check "a noreply address: its account, linked" "# SPDX-FileCopyrightText: 2026 frank <https://github.com/frank>" "$(sed -n 1p by_frank.py)"
+check "an author GitHub can't name: HMG-API contributors, no link" "# SPDX-FileCopyrightText: 2026 HMG-API contributors" "$(sed -n 1p by_gina.py)"
+check "no email address in any header" "" "$(grep -h 'SPDX-FileCopyrightText' run.sh by_frank.py by_gina.py core/client/A.java small.py | grep '@' || true)"
 
 sed -i.bak 's/MPL-2.0/AGPL-3.0-or-later/' core/client/A.java && rm -f core/client/A.java.bak
 printf 'x = 1\n' > new.py

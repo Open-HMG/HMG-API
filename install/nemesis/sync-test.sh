@@ -1,6 +1,6 @@
 #!/bin/sh
-# SPDX-FileCopyrightText: 2026 VysseCodes
-# SPDX-FileCopyrightText: 2026 isaacwisdom
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-FileCopyrightText: 2026 isaacwisdom <https://github.com/isaacwisdom>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Off-car test of engine nemesis-sync (NemesisSync.java) and the hooks it keeps in an older

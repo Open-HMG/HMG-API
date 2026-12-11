@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
 # SPDX-License-Identifier: MPL-2.0
 
 # NEMESIS preuninstall for a HMG-API mod package (full root, a child of the nemesis

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Run the off-car tests, several at once (-j, default one per CPU).

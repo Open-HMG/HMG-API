@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-FileCopyrightText: 2026 zpoon
+# SPDX-FileCopyrightText: 2026 zpoon <https://github.com/zpoon>
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
 
 # Off-car test of the script check (hmgapi.engine.ScriptCheck): shell forms it must

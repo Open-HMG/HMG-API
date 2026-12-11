@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Hook maps as the repo keeps them: one base map plus each build's differences.

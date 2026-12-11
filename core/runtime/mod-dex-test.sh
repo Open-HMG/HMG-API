@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-FileCopyrightText: 2026 isaacwisdom
+# SPDX-FileCopyrightText: 2026 isaacwisdom <https://github.com/isaacwisdom>
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
 
 # Off-car checks for the cache paths used by boot, late-load and app-part loaders.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 VysseCodes
-# SPDX-FileCopyrightText: 2026 sirishant
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-FileCopyrightText: 2026 sirishant <https://github.com/sirishant>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Check the hook point catalogue and every car's map.

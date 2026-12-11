@@ -59,7 +59,8 @@ and test helpers and the example mods; the mod exception on the runtime and load
 Every code file starts with an SPDX header: who wrote it and its licence. A new file needs
 one; once your commit is in, `python3 tools/license-headers.py --fix <file>` writes it
 (`--check` is what CI runs). Contributor lines come from git: anyone with 5 or more of the
-file's current lines (`git blame`: lines since removed or rewritten don't count), under their
-GitHub handle through `.mailmap` (add yourself there
-if you commit under another name or email). They're brought up to date with each release,
-so you don't need to add yourself to files you change.
+file's current lines (`git blame`: lines since removed or rewritten don't count), named by
+their GitHub username with a link to it. The tool asks GitHub which account made each commit
+(`gh`, logged in), so no email address is kept in the repo; offline, an author it can't name
+counts as "HMG-API contributors". Contributor lines are brought up to date with each
+release, so you don't need to add yourself to files you change.

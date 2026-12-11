@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Test of tools/mkicon.sh: a shape with transparency (an SVG), one without (a black square on white),

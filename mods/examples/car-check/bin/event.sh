@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
 # SPDX-License-Identifier: MPL-2.0
 
 # Car Check: one line per car event in its log (hmgapid service-log car-check on-<event>).

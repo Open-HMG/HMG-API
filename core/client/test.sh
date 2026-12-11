@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
 # SPDX-License-Identifier: MPL-2.0
 
 # Off-car test of hmgapi-client's settings calls (HmgApi.settings, saveSettings) against a fake

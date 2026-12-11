@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """License headers (SPDX, the REUSE layout): who wrote each file, from git, and its licence.
@@ -10,7 +10,7 @@
   license-headers.py --fix [path...] write the headers (all files, or the ones named)
   license-headers.py --show path...  print the header a file would get
 
-A contributor is anyone (through .mailmap, so a GitHub handle) with 5 or more lines in the
+A contributor is anyone (by GitHub username, linked) with 5 or more lines in the
 file as it is now (git blame: lines since removed or rewritten don't count), merges' own
 lines left out (in a file too small for anyone to reach that, whoever has the most lines). Bots are skipped;
 commits an AI assistant authored count for the person whose pull request brought them in
@@ -52,7 +52,7 @@ LICENSES = [
 DEFAULT_LICENSE = "AGPL-3.0-or-later"
 
 EXTRA = {
-    "core/hmgapid/hmgapid.c": ["xwtk (NEMESIS)"],
+    "core/hmgapid/hmgapid.c": ["xwtk (NEMESIS) <https://github.com/xwtk>"],
 }
 
 # commit (prefix) -> handle, for commits authored by an AI assistant
@@ -164,15 +164,56 @@ def reuse_match(path, patterns):
     return hit
 
 
+REPO = os.environ.get("HMGAPI_GITHUB_REPO", "Open-HMG/HMG-API")
+UNRESOLVED = "HMG-API contributors"   # an author GitHub couldn't name (offline, no gh): no link
+NOREPLY = re.compile(r"^(?:\d+\+)?([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)@users\.noreply\.github\.com$")
+_LOGINS = {}
+
+
+def github_login(sha, email):
+    """The GitHub account behind a commit's author email: named by a noreply address itself,
+    else asked of GitHub (the account that made the commit, `gh api`), once per email. No
+    email is kept anywhere. None when GitHub can't say (offline, no gh, an unlinked email).
+    HMGAPI_GITHUB_LOGINS (a file of "email login" lines) answers instead, for the tests;
+    HMGAPI_GITHUB_OFFLINE=1 never asks."""
+    if email in _LOGINS:
+        return _LOGINS[email]
+    login = None
+    table = os.environ.get("HMGAPI_GITHUB_LOGINS")
+    if table:
+        with open(table, encoding="utf-8") as f:
+            for l in f:
+                e, _, who = l.strip().partition(" ")
+                if e == email and who:
+                    login = who.strip()
+    if login is None:
+        m = NOREPLY.match(email)
+        if m:
+            login = m.group(1)
+    if login is None and os.environ.get("HMGAPI_GITHUB_OFFLINE") != "1":
+        try:
+            login = subprocess.run(["gh", "api", f"repos/{REPO}/commits/{sha}", "--jq", ".author.login // empty"],
+                                   check=True, capture_output=True, text=True).stdout.strip() or None
+        except (OSError, subprocess.CalledProcessError):
+            login = None
+    if login is None:
+        print(f"note: no GitHub account found for the author of {sha[:8]}: their lines count for "
+              f"\"{UNRESOLVED}\" (run with gh logged in to name them)", file=sys.stderr)
+    _LOGINS[email] = login
+    return login
+
+
 def handle(sha, name, email):
-    """Who a commit counts for: the .mailmap name, the PR's author for an assistant's commit,
-    None for a bot."""
+    """Who a commit counts for: its author's GitHub username, the PR's author for an
+    assistant's commit (ASSISTED), None for a bot."""
     if email in ASSISTANT_EMAILS:
         who = next((h for c, h in ASSISTED.items() if sha.startswith(c)), None)
         if who is None:
             print(f"note: {sha[:8]} (AI assistant) has no ASSISTED entry, skipped", file=sys.stderr)
         return who
-    return None if "[bot]" in name else name
+    if "[bot]" in name:
+        return None
+    return github_login(sha, email) or UNRESOLVED
 
 
 _MERGES = None
@@ -192,7 +233,7 @@ def merge_commits():
 def contributors(path):
     """[(handle, first year, last year)], in order of first contribution.
 
-    Counted from the lines that are in the file now (git blame, through .mailmap): copyright
+    Counted from the lines that are in the file now (git blame), by GitHub username: copyright
     follows what's still there, so lines someone removed, or that were since rewritten, earn
     nothing. Lines moved within the file keep their author (-M); whitespace-only changes don't
     count (-w). Not -C: across files it credits imports, @Override and other boilerplate to
@@ -239,7 +280,8 @@ def contributors(path):
 def header_lines(path):
     c = comment_of(path)
     people = contributors(path)
-    held = [f"{y0}-{y1} {h}" if y0 != y1 else f"{y0} {h}" for h, y0, y1 in people]
+    held = [(f"{y0}-{y1} " if y0 != y1 else f"{y0} ") + (h if h == UNRESOLVED else f"{h} <https://github.com/{h}>")
+            for h, y0, y1 in people]
     if not people:
         held = [FALLBACK]
     held += EXTRA.get(path, [])

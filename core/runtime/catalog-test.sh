@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
 
 # Off-car test of the catalogue and updates (Catalog): the catalogue fetched (index.json, or GitHub's

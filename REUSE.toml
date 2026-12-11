@@ -9,7 +9,7 @@ SPDX-PackageDownloadLocation = "https://github.com/Open-HMG/HMG-API"
 [[annotations]]
 path = [
     "**.json", "**.md", "**.png", "**.txt", "**.xml", "**.in",
-    ".gitignore", ".mailmap", ".github/CODEOWNERS",
+    ".gitignore", ".github/CODEOWNERS",
     ".github/*.yml", ".github/ISSUE_TEMPLATE/**",
 ]
 SPDX-FileCopyrightText = "2026 HMG-API contributors"

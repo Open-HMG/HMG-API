@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 VysseCodes
+// SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
 // SPDX-License-Identifier: MPL-2.0
 
 package dev.hmgapi.example.carcheck;

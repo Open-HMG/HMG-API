@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 VysseCodes
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # The fast tier (tools/test-all.sh --fast, what contributors run) on macOS, so it keeps working

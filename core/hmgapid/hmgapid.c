@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 VysseCodes
-// SPDX-FileCopyrightText: 2026 AwsomeFox
-// SPDX-FileCopyrightText: xwtk (NEMESIS)
+// SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+// SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+// SPDX-FileCopyrightText: xwtk (NEMESIS) <https://github.com/xwtk>
 // SPDX-License-Identifier: AGPL-3.0-only
 
 /*

@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 AwsomeFox
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
 
 # Sourced by the engine's off-car tests (engine-test.sh, safety-test.sh, overlap-test.sh), with $R the

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Weab-chan
+// SPDX-FileCopyrightText: 2026 Weab-chan <https://github.com/Weab-chan>
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
 
 package hmgapi.engine;
