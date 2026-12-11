@@ -61,9 +61,8 @@ BEFORE=$(tree)
 # the payload's binaries, with this tree's scripts (so a script edit needs no rebuild)
 P=$T/payload; cp -r $PL $P
 cp install/common/install.sh install/common/uninstall.sh install/common/lib.sh install/common/stock.txt install/common/app-pending.sh install/common/app-open.sh install/common/hook-check.sh install/common/boot.sh $P/
-rm -rf $P/nemesis; mkdir -p $P/nemesis/mod $P/nemesis/bin
-cp -r install/nemesis/scripts $P/nemesis/scripts; cp -r install/nemesis/mod/scripts $P/nemesis/mod/scripts
-cp install/nemesis/bin/open.sh install/nemesis/bin/start.sh $P/nemesis/bin/; cp install/nemesis/conflicts.txt $P/nemesis/
+rm -rf $P/nemesis; mkdir -p $P/nemesis/scripts $P/nemesis/mod/scripts
+cp install/nemesis/scripts/preuninstall.sh $P/nemesis/scripts/; cp install/nemesis/mod/scripts/preuninstall.sh $P/nemesis/mod/scripts/
 [ -f "$STOCK" ] || echo "$(md5sum < $R/system/bin/app_process | cut -c1-32) test stock" > $P/stock.txt
 (cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh boot.sh MAPS.md5 > MANIFEST)
 
@@ -124,6 +123,14 @@ check "the stock copy reaches storage (sync) before the wrapper is written" "kee
 check "app_process is the wrapper" "$(md5sum < $P/app_process)" "$(md5sum < $R/system/bin/app_process)"
 check "stock app_process kept beside it" "$(md5sum < $T/real)" "$(md5sum < $R/system/bin/app_process.hmgapi-stock)"
 check "stock app_process backed up" "$(md5sum < $T/real)" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
+# modes as ls prints them (no GNU stat -c: macOS's stat differs)
+modes() { for f; do ls -ld "$f" | cut -c1-10; done | xargs; }
+check "... runnable by any caller, as the wrapper's fallback needs (folders 711, file 755)" "drwx--x--x drwx--x--x drwx--x--x -rwxr-xr-x" "$(cd $R/data/hmgapi/stock && modes . system system/bin system/bin/app_process)"
+if [ -d $R/data/hmgapi/stock/system/etc ]; then
+    check "... other backups stay root only" "drwx------" "$(modes $R/data/hmgapi/stock/system/etc)"
+else
+    echo "skip  other backups stay root only (no other backup in this install)"
+fi
 for f in bin/hmgapid bin/lpatch lib/libhmgapi_hook.so framework/hmgapi-hook.jar; do
     check "installed $f" "$(md5sum < $P/${f##*/})" "$(md5sum < $R/system/$f 2>/dev/null)"
 done
@@ -149,7 +156,7 @@ check "a copy of the app kept, readable by the package manager" "-rw-r--r--" "$(
 check "open.sh kept" yes "$([ -f $R/data/hmgapi/open.sh ] && echo yes)"
 check "hook-check.sh kept, root only" "-rwx------" "$(ls -l $R/data/hmgapi/hook-check.sh | cut -c1-10)"
 has "boot.sh: puts a rewritten boot script's block back (hook-check.sh)" "hook-check.sh" "$(cat $R/data/hmgapi/boot.sh)"
-check "HMG-API's NEMESIS scripts and conflicts kept, for engine nemesis-sync" yes "$([ -f $R/data/hmgapi/nemesis/scripts/preuninstall.sh ] && [ -f $R/data/hmgapi/nemesis/mod/scripts/preuninstall.sh ] && [ -f $R/data/hmgapi/nemesis/conflicts.txt ] && echo yes)"
+check "the hooks for older releases' NEMESIS listings kept, for engine nemesis-sync" yes "$([ -f $R/data/hmgapi/nemesis/scripts/preuninstall.sh ] && [ -f $R/data/hmgapi/nemesis/mod/scripts/preuninstall.sh ] && echo yes)"
 has "boot.sh: engine nemesis-sync when NEMESIS is there" "engine nemesis-sync" "$(cat $R/data/hmgapi/boot.sh)"
 check "hook maps installed" yes "$([ -f $R/data/hmgapi/maps/kia/ev6/usa/260507/car.json ] && [ -s $R/data/hmgapi/maps/points.txt ] && echo yes)"
 has "install record" "file $(md5sum < $P/app_process | cut -c1-32) /system/bin/app_process" "$(cat $R/data/hmgapi/installed.txt)"
@@ -273,9 +280,12 @@ check "hooks off" no "$([ -f $R/data/hmgapi/hook/enable ] && echo yes || echo no
 check "waiting app removed" no "$([ -f $R/data/hmgapi/public/HmgApi.apk ] && echo yes || echo no)"
 
 run $P/install.sh $P
+mkdir -p $R/data/data/com.android.launcher3/files
+echo '{"seeded":{}}' > $R/data/data/com.android.launcher3/files/hmgapi-seeded-menu.json
 mkdir -p $R/data/nemesis/apps/hmgapi/scripts; printf '[nemesis]\nid=hmgapi\n' > $R/data/nemesis/apps/hmgapi/NEMESIS.data; : > $T/nemesis.log
 export HMGAPI_FROM_NEMESIS=1; run $R/data/hmgapi/uninstall.sh; unset HMGAPI_FROM_NEMESIS
 check "uninstall run by NEMESIS: NEMESIS isn't called (it's unlisting it already)" "" "$(cat $T/nemesis.log)"
+check "uninstall removes launcher seeded-menu state file" no "$([ -e $R/data/data/com.android.launcher3/files/hmgapi-seeded-menu.json ] && echo yes || echo no)"
 rm -rf $R/data/nemesis/apps/hmgapi
 run $P/install.sh $P
 run $R/data/hmgapi/uninstall.sh --purge
