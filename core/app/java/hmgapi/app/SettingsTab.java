@@ -389,13 +389,21 @@ final class SettingsTab {
             Ui.text(page, "HMG-API turned safe mode on by itself: Android failed to start several times in a row. Turn off or "
                     + "remove the mod you added or changed last (Mods), then turn safe mode off and restart.", 17, true, Ui.WARN);
         }
-        Ui.text(page, "Turns every mod off at once without removing anything: no mod's hooks (from the next restart), services, "
-                + "apps or network rules (adb stays reachable). HMG-API and this app stay on, so you can turn it off here. Use it when something goes "
-                + "wrong after adding or changing a mod, to see whether a mod is the cause. The mods' changes to system files stay "
-                + "as they are: turning a mod off and applying, or uninstalling, puts those back.", 16, false, Ui.GREY);
-        Ui.text(page, "HMG-API also turns it on by itself if Android keeps failing to start with mods. Without the screen, over adb: "
-                + "adb shell \"hmgapid engine safe on\" (or off).", 16, false, Ui.GREY);
-        final Switch sw = Ui.switchRow(page, "Safe mode (all mods off)");
+        // safe mode: a card with the switch
+        LinearLayout card = Ui.card(page);
+        LinearLayout top = Ui.row(a);
+        LinearLayout words = Ui.column(a);
+        Ui.text(words, "Safe mode", 23, true, Ui.TEXT).setPadding(0, 0, 0, 0);
+        Ui.text(words, "Turns every mod off at once without removing anything: no mod's hooks (from the next restart), services, apps "
+                + "or network rules; adb stays reachable. HMG-API and this app stay on. Use it to see whether a mod is behind a problem.",
+                19, false, Ui.GREY);
+        top.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        final Switch sw = Ui.style(new Switch(a));
+        sw.setContentDescription("Safe mode");
+        LinearLayout.LayoutParams swl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        swl.leftMargin = Ui.dp(a, 22);
+        top.addView(sw, swl);
+        card.addView(top);
         sw.setChecked(on);
         sw.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override
@@ -418,17 +426,83 @@ final class SettingsTab {
                 }.start(a);
             }
         });
-        Ui.line(page);
-        Ui.heading(page, "Off limits to every mod");
-        Ui.text(page, "The car's safety functions: no mod runs in their apps or hooks their code, and there's no switch to allow it. "
-                + "Mods that ask are refused when they're applied.", 16, false, Ui.GREY);
-        LinearLayout k = Ui.card(page);
+
+        // two cards side by side: the boot guard's state, what no mod may touch
+        LinearLayout two = Ui.row(a);
+        two.setGravity(0);
+        two.setBaselineAligned(false);
+        LinearLayout guard = Ui.column(a);
+        guard.setBackground(Ui.cardBack(a, false));
+        guard.setPadding(Ui.dp(a, 22), Ui.dp(a, 18), Ui.dp(a, 22), Ui.dp(a, 18));
+        two.addView(guard, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        LinearLayout limits = Ui.column(a);
+        limits.setBackground(Ui.cardBack(a, false));
+        limits.setPadding(Ui.dp(a, 22), Ui.dp(a, 18), Ui.dp(a, 22), Ui.dp(a, 18));
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1);
+        ll.leftMargin = Ui.dp(a, 16);
+        two.addView(limits, ll);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tl.topMargin = Ui.dp(a, 10);
+        page.addView(two, tl);
+
+        LinearLayout gh = Ui.row(a);
+        Ui.text(gh, "Boot guard", 22, true, Ui.TEXT).setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        final TextView state = Ui.pill(gh, "Checking", Ui.GREY);
+        guard.addView(gh);
+        final TextView guardText = Ui.text(guard, "", 19, false, Ui.GREY);
+        final android.widget.Button reset = Ui.button(guard, "Reset boot guard", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.resetBootGuard();
+            }
+        });
+        reset.setEnabled(false);
+        new Ui.Job<Hmgapid.Result>() {
+            @Override
+            Hmgapid.Result work() throws Exception {
+                return Hmgapid.call("engine", "boot-guard");
+            }
+
+            @Override
+            void done(Hmgapid.Result r, Exception e) {
+                if (e != null || r.code != 0) {
+                    guardText.setText("Can't read it: " + (e != null ? Hmgapid.unreachable(e) : r.output.trim()));
+                    return;
+                }
+                boolean tripped = r.output.contains("boot guard: tripped");
+                String why = null;
+                StringBuilder counts = new StringBuilder();
+                for (String l : r.output.split("\n")) {
+                    if (l.startsWith("why: ")) why = l.substring(5);
+                    else if (l.startsWith("starts ")) counts.append(counts.length() > 0 ? "\n" : "").append(l.substring(0, 1).toUpperCase(java.util.Locale.ROOT))
+                            .append(l.substring(1));
+                }
+                ((LinearLayout) state.getParent()).removeView(state);
+                Ui.pill((LinearLayout) guard.getChildAt(0), tripped ? "Hooks off" : "OK", tripped ? Ui.ERROR : Ui.ACCENT);
+                guardText.setText((tripped ? "Android failed to start with mods" + (why != null ? ": " + why : "") + ". Turn off or remove "
+                        + "the mod you changed last, then reset: hooks are back after the restart.\n" : "Android started normally. "
+                        + "If it keeps failing with mods, safe mode comes on first; if that fails too, hooks stay off until you reset it.\n")
+                        + counts);
+                reset.setEnabled(tripped);
+            }
+        }.start(a);
+
+        LinearLayout lh = Ui.row(a);
+        Ui.text(lh, "Off limits to every mod", 22, true, Ui.TEXT);
+        limits.addView(lh);
         for (String l : offLimits(MainActivity.lastPlan)) {
-            LinearLayout r = Ui.row(a);
-            r.addView(Ui.dot(a, Ui.ACCENT, 12));
-            Ui.text(r, l, 19, false, Ui.TEXT);
-            k.addView(r);
+            TextView c = Ui.text(limits, l, 18, false, Ui.TEXT);
+            c.setBackground(Ui.box(a, android.graphics.Color.argb(13, 255, 255, 255), 0, 10));
+            c.setPadding(Ui.dp(a, 14), Ui.dp(a, 8), Ui.dp(a, 14), Ui.dp(a, 8));
+            LinearLayout.LayoutParams cl = (LinearLayout.LayoutParams) c.getLayoutParams();
+            if (cl == null) cl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            cl.width = LinearLayout.LayoutParams.WRAP_CONTENT;
+            cl.topMargin = Ui.dp(a, 8);
+            c.setLayoutParams(cl);
         }
+        Ui.text(limits, "No mod loads in these and none hooks their code, and there's no override.", 19, false, Ui.GREY);
+
+        Ui.text(page, "Without the screen, over adb: adb shell \"hmgapid engine safe on\" (or off).", 17, false, Ui.GREY);
     }
 
     void run(String waiting, final String... cmd) {

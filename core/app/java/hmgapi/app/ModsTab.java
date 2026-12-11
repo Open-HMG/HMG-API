@@ -36,6 +36,10 @@ final class ModsTab {
         List<String> requires = new ArrayList<String>();
         boolean enabled, hasCode;
         List<String> services = new ArrayList<String>();
+        /** its mod.json: hook points (id -> observe|change|replace), car commands, the hotspot, network rules */
+        java.util.Map<String, String> points = new java.util.LinkedHashMap<String, String>();
+        List<String> commands = new ArrayList<String>();
+        boolean hotspot, network;
         /** optional "requires" entries: {id, what it adds (or "")} */
         List<String[]> optional = new ArrayList<String[]>();
 
@@ -119,6 +123,18 @@ final class ModsTab {
                         JSONArray au = j.optJSONArray("authors");
                         for (int i = 0; au != null && i < au.length(); i++) m.authors += (i > 0 ? ", " : "") + au.optString(i);
                         m.hasCode = j.has("hooks");
+                        JSONObject hk = j.optJSONObject("hooks");
+                        JSONObject pts = hk == null ? null : hk.optJSONObject("points");
+                        for (java.util.Iterator<String> it = pts == null ? null : pts.keys(); it != null && it.hasNext(); ) {
+                            String k = it.next();
+                            m.points.put(k, pts.optString(k));
+                        }
+                        JSONObject veh = j.optJSONObject("vehicle");
+                        JSONArray cm = veh == null ? null : veh.optJSONArray("commands");
+                        for (int i = 0; cm != null && i < cm.length(); i++) m.commands.add(cm.optString(i));
+                        JSONObject wifi = j.optJSONObject("wifi");
+                        m.hotspot = wifi != null && wifi.optBoolean("hotspot");
+                        m.network = j.has("network");
                         JSONArray rq = j.optJSONArray("requires");
                         for (int i = 0; rq != null && i < rq.length(); i++) {
                             Object o = rq.get(i);
@@ -199,7 +215,7 @@ final class ModsTab {
             row.setBackground(Ui.cardBack(a, sel));
             row.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 16), Ui.dp(a, 12));
             row.setMinimumHeight(Ui.dp(a, 92));
-            row.addView(tile(m, 60));
+            row.addView(Ui.tile(a, m.id, m.name, !m.enabled, 56));
             LinearLayout t = Ui.column(a);
             TextView name = Ui.text(t, m.name, 21, true, Ui.TEXT);
             name.setPadding(0, 0, 0, 0);
@@ -208,8 +224,12 @@ final class ModsTab {
             LinearLayout st = Ui.row(a);
             st.addView(Ui.dot(a, m.color(), 12));
             ((LinearLayout.LayoutParams) st.getChildAt(0).getLayoutParams()).setMargins(0, 0, Ui.dp(a, 10), 0);
-            TextView sub = Ui.text(st, join(m.label(), m.update != null ? "update " + m.update : m.version), 18, false,
-                    m.update != null ? Ui.GREEN : m.color() == Ui.ACCENT || m.color() == Ui.OFF ? Ui.GREY : m.color());
+            int off = 0;
+            for (ModFacts.Row r : ModFacts.rows(MainActivity.lastPlan, m.id, m.points, m.commands, m.enabled)) if (r.level == 1 || r.level == 2) off++;
+            String state = m.label().equals("On") ? (off > 0 ? "On  \u00b7  " + off + (off == 1 ? " hook off" : " hooks off") : "On  \u00b7  running")
+                    : m.label();
+            TextView sub = Ui.text(st, join(state, m.update != null ? "update " + m.update : null), 18, false,
+                    m.update != null ? Ui.GREEN : off > 0 && m.enabled ? Ui.WARN : m.color() == Ui.ACCENT ? Ui.GREEN : m.color() == Ui.OFF ? Ui.GREY : m.color());
             sub.setPadding(0, 0, 0, 0);
             sub.setSingleLine(true);
             sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -244,23 +264,6 @@ final class ModsTab {
             lp.bottomMargin = Ui.dp(a, 10);
             list.addView(row, lp);
         }
-    }
-
-    /** the mod's tile: its first letter on a square tinted with its state's colour */
-    TextView tile(Mod m, int size) {
-        TextView t = new TextView(a);
-        String n = m.name.trim();
-        t.setText(n.isEmpty() ? "?" : n.substring(0, 1).toUpperCase(java.util.Locale.ROOT));
-        Ui.size(t, size * 2 / 5);
-        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        t.setGravity(android.view.Gravity.CENTER);
-        int c = m.color();
-        t.setTextColor(c == Ui.OFF ? Ui.GREY : c);
-        t.setBackground(Ui.box(a, android.graphics.Color.argb(34, android.graphics.Color.red(c), android.graphics.Color.green(c),
-                android.graphics.Color.blue(c)), android.graphics.Color.argb(90, android.graphics.Color.red(c),
-                android.graphics.Color.green(c), android.graphics.Color.blue(c)), size / 4));
-        t.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(a, size), Ui.dp(a, size)));
-        return t;
     }
 
     /** the mod on or off (hmgapid enable/disable): takes effect with Apply, or at the restart for code */
@@ -304,42 +307,37 @@ final class ModsTab {
         return box;
     }
 
-    /**
-     * The hook point limits the last engine plan gave for this mod (HookPlan.report: "hooks <id>
-     * won't load: why", "hooks <id>: why" for a capped or idle point, "optional <id> runs without x").
-     */
-    static List<String> limits(String plan, String id) {
-        List<String> out = new ArrayList<String>();
-        if (plan == null) return out;
-        for (String l : plan.split("\n")) {
-            String t = l.replaceAll("^(hooks|optional) +", "$1 ");
-            if (t.startsWith("hooks " + id + " won't load: ")) out.add("Won't load: " + t.substring(("hooks " + id + " won't load: ").length()));
-            else if (t.startsWith("hooks " + id + ": ")) out.add(t.substring(("hooks " + id + ": ").length()));
-            else if (t.startsWith("optional " + id + " runs without ")) out.add("Runs without " + t.substring(("optional " + id + " runs without ").length()));
-        }
-        return out;
-    }
-
     void show(final Mod m) {
         a.form = null;
         detail.removeAllViews();
+        final List<ModFacts.Row> rows = ModFacts.rows(MainActivity.lastPlan, m.id, m.points, m.commands, m.enabled);
         LinearLayout head = Ui.row(a);
-        head.addView(tile(m, 84));
+        head.addView(Ui.tile(a, m.id, m.name, !m.enabled, 72));
         LinearLayout names = Ui.column(a);
-        names.setPadding(Ui.dp(a, 22), 0, 0, 0);
+        names.setPadding(Ui.dp(a, 20), 0, 0, 0);
         Ui.title(names, m.name);
-        Ui.text(names, join(m.authors.isEmpty() ? null : "by " + m.authors, m.license), 18, false, Ui.GREY).setPadding(0, 0, 0, 0);
+        Ui.text(names, join(m.version, m.authors.isEmpty() ? null : "by " + m.authors, m.license), 19, false, Ui.GREY).setPadding(0, 0, 0, 0);
         head.addView(names, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        Switch on = Ui.style(new Switch(a));
+        on.setChecked(m.enabled);
+        on.setContentDescription(m.name + " on");
+        on.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton b, boolean checked) {
+                toggle(m, checked);
+            }
+        });
+        head.addView(on);
         detail.addView(head);
         Ui.gap(detail, 16);
         LinearLayout stats = Ui.row(a);
-        Ui.stat(stats, "State", m.label(), m.color() == Ui.OFF ? Ui.GREY : m.color() == Ui.ACCENT ? Ui.GREEN : m.color());
-        Ui.stat(stats, "Version", m.version.isEmpty() ? "?" : m.update != null ? m.version + "  \u2192  " + m.update : m.version,
-                m.update != null ? Ui.GREEN : Ui.TEXT);
-        Ui.stat(stats, "Updates", "catalogue".equals(m.source) ? "Catalogue" : "releases".equals(m.source) ? "Its releases"
-                : "off".equals(m.source) ? "Off" : m.listed ? "Catalogue" : "USB only", Ui.TEXT);
-        Ui.stat(stats, "Runs", m.hasCode ? (m.services.isEmpty() ? "Code in apps" : "Code + service") : m.services.isEmpty() ? "Files only" : "Service",
-                Ui.TEXT);
+        int off = 0;
+        for (ModFacts.Row r : rows) if (r.level > 0 && r.level < 3) off++;
+        String status = m.label() + (m.enabled && off > 0 ? ", " + off + (off == 1 ? " hook off" : " hooks off") : "");
+        Ui.stat(stats, "Status", status, off > 0 && m.enabled ? Ui.WARN : m.color() == Ui.OFF ? Ui.GREY : m.color() == Ui.ACCENT ? Ui.GREEN : m.color());
+        String hc = ModFacts.hookCount(rows);
+        Ui.stat(stats, "Hook points", hc != null ? hc : m.hasCode ? "None asked" : "No code", Ui.TEXT);
+        Ui.stat(stats, "Changes", ModFacts.summary(MainActivity.lastPlan, m.id, m.hotspot, m.network), Ui.TEXT);
         detail.addView(stats);
         Ui.gap(detail, 8);
         if (m.enabled && m.color() != Ui.ACCENT && m.error != null) {
@@ -353,12 +351,9 @@ final class ModsTab {
                 });
             }
         }
-        List<String> lim = limits(MainActivity.lastPlan, m.id);
-        if (!lim.isEmpty()) {
-            StringBuilder b = new StringBuilder();
-            for (String l : lim) b.append(b.length() > 0 ? "\n" : "").append(l);
-            detail.addView(notice("Limited on this car", b.toString() + "\nHMG-API keeps a mod's hooks to the points its map allows "
-                    + "here; the rest of the mod runs.", Ui.WARN));
+        if (off > 0 && m.enabled) {
+            detail.addView(notice("Limited on this car", "This car's map lets mods use " + (off == 1 ? "one of its hook points" : off + " of its hook points")
+                    + " only partly or not at all, so " + (off == 1 ? "that hook stays" : "those hooks stay") + " off. Its other hooks work.", Ui.WARN));
         }
         if (!m.description.isEmpty()) Ui.text(detail, m.description, 19, false, Ui.TEXT);
         if (m.withdrawn != null) {
@@ -403,9 +398,15 @@ final class ModsTab {
         }
         if (m.listed || m.repo != null) updatesFrom(m);
 
+        if (!rows.isEmpty()) {
+            Ui.line(detail);
+            Ui.heading(detail, "Hook points and car commands");
+            for (ModFacts.Row r : rows) pointRow(r);
+        }
+
         Ui.line(detail);
         Ui.heading(detail, "Settings");
-        LinearLayout settings = Ui.column(a);   // filled when they're read: keeps its place above the log
+        LinearLayout settings = Ui.column(a);   // filled when they're read
         detail.addView(settings);
         a.form = new SettingsForm(a, settings, m.id, new Runnable() {
             @Override
@@ -415,10 +416,65 @@ final class ModsTab {
         });
         a.form.load();
 
-        Ui.line(detail);
-        Ui.heading(detail, "Log");
-        final TextView log = Ui.mono(detail);
+        Ui.gap(detail, 12);
+        LinearLayout buttons = Ui.row(a);
+        Ui.button(buttons, "View log", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showLog(m);
+            }
+        });
+        Ui.button(buttons, "What it changes", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showChanges(m);
+            }
+        });
+        View fill = new View(a);
+        buttons.addView(fill, new LinearLayout.LayoutParams(0, 1, 1));
+        Ui.button(buttons, "Remove", Ui.DANGER, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                confirmRemove(m);
+            }
+        });
+        detail.addView(buttons, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+    }
+
+    /** a hook point or car command: its name and kind, its id, a tag, its state here */
+    void pointRow(ModFacts.Row r) {
+        LinearLayout row = Ui.row(a);
+        row.setMinimumHeight(Ui.dp(a, 64));
+        row.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
+        LinearLayout t = Ui.column(a);
+        TextView n = Ui.text(t, r.name + "  \u00b7  " + r.kind, 20, false, Ui.TEXT);
+        n.setPadding(0, 0, 0, 0);
+        TextView id = Ui.text(t, r.id, 17, false, Ui.GREY);
+        id.setPadding(0, 0, 0, 0);
+        id.setSingleLine(true);
+        id.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        if (r.tag != null) {
+            TextView tag = Ui.text(row, r.tag, 18, false, Ui.WARN);
+            tag.setBackground(Ui.box(a, android.graphics.Color.rgb(58, 50, 32), 0, 8));
+            tag.setPadding(Ui.dp(a, 12), Ui.dp(a, 4), Ui.dp(a, 12), Ui.dp(a, 4));
+            ((LinearLayout.LayoutParams) tag.getLayoutParams()).rightMargin = Ui.dp(a, 14);
+        }
+        int c = r.level == 0 ? Ui.ACCENT : r.level == 1 ? Ui.WARN : Ui.GREY;
+        TextView st = Ui.text(row, r.state, 19, r.level == 1, c);
+        st.setPadding(0, 0, 0, 0);
+        detail.addView(row);
+        View rule = new View(a);
+        rule.setBackgroundColor(Ui.LINE);
+        detail.addView(rule, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(a, 2))));
+    }
+
+    /** the mod's log: HMG-API's lines for it, then its services' last lines */
+    void showLog(final Mod m) {
+        final LinearLayout box = Ui.column(a);
+        final TextView log = Ui.mono(box);
         log.setText("Loading…");
+        new Ui.Ask(a).setTitle(m.name + ": log").setView(box).setPositiveButton("Close", null).show();
         new Ui.Job<String>() {
             @Override
             String work() throws Exception {
@@ -431,7 +487,7 @@ final class ModsTab {
                     Hmgapid.Result r = Hmgapid.call("service-log", m.id, sv);
                     if (r.code != 0) continue;
                     String[] ls = r.output.split("\n");
-                    s.append("\n— service ").append(sv).append(" —\n");
+                    s.append("\n\u2014 service ").append(sv).append(" \u2014\n");
                     for (int i = Math.max(0, ls.length - 40); i < ls.length; i++) s.append(ls[i]).append('\n');
                 }
                 return s.toString().trim();
@@ -442,14 +498,40 @@ final class ModsTab {
                 log.setText(e != null ? "Can't read the log: " + e.getMessage() : r.isEmpty() ? "Nothing logged yet." : tail(r, 120));
             }
         }.start(a);
+    }
 
-        Ui.line(detail);
-        Ui.button(detail, "Remove " + m.name, Ui.DANGER, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                confirmRemove(m);
+    /** what the mod changes on this car, from the last plan: files, settings, and the rest it asks for */
+    void showChanges(Mod m) {
+        LinearLayout box = Ui.column(a);
+        String plan = MainActivity.lastPlan;
+        if (plan == null) {
+            Ui.text(box, "HMG-API hasn't checked yet: open this again in a moment.", 19, false, Ui.GREY);
+        } else {
+            List<String> files = ModFacts.files(plan, m.id), settings = new ArrayList<String>(), other = new ArrayList<String>();
+            for (String l : ModFacts.lines(plan, m.id)) {
+                String w = l.split(" ", 2)[0];
+                String rest = l.substring(w.length()).trim().replaceAll(" -> [0-9a-f]{32}", "");
+                if (w.equals("setting")) settings.add(rest);
+                else if (!w.equals("change") && !w.equals("update") && !w.equals("same") && !w.equals("wrote") && !w.equals("hooks")
+                        && !w.equals("ok")) other.add(l.trim().replaceAll(" +", " "));
             }
-        });
+            if (m.hotspot) other.add("the Wi-Fi hotspot, turned on for it");
+            group(box, "System files", files);
+            group(box, "Settings", settings);
+            group(box, "Also", other);
+            if (files.isEmpty() && settings.isEmpty() && other.isEmpty()) {
+                Ui.text(box, m.name + " changes no system file or setting on this car.", 19, false, Ui.GREY);
+            }
+            Ui.text(box, "Everything here goes back to stock when the mod is removed and the changes are applied.", 17, false, Ui.GREY);
+        }
+        new Ui.Ask(a).setTitle("What " + m.name + " changes").setView(box).setPositiveButton("Close", null).show();
+    }
+
+    private void group(LinearLayout box, String head, List<String> lines) {
+        if (lines.isEmpty()) return;
+        Ui.heading(box, head + "  (" + lines.size() + ")");
+        LinearLayout k = Ui.card(box);
+        for (String l : lines) Ui.text(k, l, 18, false, Ui.TEXT);
     }
 
     /** where the mod's updates come from: the catalogue, its own GitHub releases, or nowhere (engine update-source) */

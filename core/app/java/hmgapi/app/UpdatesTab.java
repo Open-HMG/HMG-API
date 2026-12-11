@@ -44,8 +44,13 @@ final class UpdatesTab {
                 + "on GitHub), and of HMG-API itself. HMG-API checks each time "
                 + "the head unit joins your home Wi-Fi (the car off at home), and never over the car's mobile data.", 16, false, Ui.GREY);
         when = Ui.text(list, "", 15, false, Ui.GREY);
+        TextView inP = Ui.text(list, "Installs start only with the car in P.", 18, false, Ui.WARN);
+        inP.setCompoundDrawables(Ui.square(a, Ui.WARN, 12), null, null, null);
+        inP.setCompoundDrawablePadding(Ui.dp(a, 12));
+        inP.setBackground(Ui.box(a, android.graphics.Color.argb(30, 230, 196, 90), 0, 12));
+        inP.setPadding(Ui.dp(a, 16), Ui.dp(a, 10), Ui.dp(a, 16), Ui.dp(a, 10));
         message = Ui.text(list, "", 18, false, Ui.WARN);
-        LinearLayout buttons = Ui.row(a);
+        LinearLayout buttons = Ui.column(a);   // stacked: the Updates panel is narrow
         Ui.button(buttons, "Check now", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -65,7 +70,7 @@ final class UpdatesTab {
             }
         });
         connect.setVisibility(View.GONE);
-        all = Ui.button(buttons, "Update all mods", true, null);
+        all = Ui.button(buttons, "Update all", true, null);
         all.setVisibility(View.GONE);
         list.addView(buttons);
         rows = new LinearLayout(a);

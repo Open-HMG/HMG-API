@@ -402,7 +402,7 @@ final class Ui {
     static final class Ask {
         private final Context c;
         private CharSequence title, message;
-        private View view;
+        private View view, lead;
         private boolean cancelable = true;
         private final String[] labels = new String[3];
         private final DialogInterface.OnClickListener[] clicks = new DialogInterface.OnClickListener[3];
@@ -419,6 +419,12 @@ final class Ui {
 
         Ask setMessage(CharSequence m) {
             message = m;
+            return this;
+        }
+
+        /** a picture left of the title (the gear in Shift to P) */
+        Ask setLead(View v) {
+            lead = v;
             return this;
         }
 
@@ -466,7 +472,18 @@ final class Ui {
             final Dialog d = new Dialog(c, android.R.style.Theme_Holo_Dialog_NoActionBar);
             d.requestWindowFeature(Window.FEATURE_NO_TITLE);
             LinearLayout box = panel(column(c), 32);
-            if (title != null) title(box, String.valueOf(title));
+            if (lead != null) {
+                LinearLayout top = row(c);
+                top.addView(lead);
+                LinearLayout words = column(c);
+                words.setPadding(dp(c, 26), 0, 0, 0);
+                if (title != null) title(words, String.valueOf(title));
+                top.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+                top.setPadding(0, 0, 0, dp(c, 14));
+                box.addView(top);
+            } else if (title != null) {
+                title(box, String.valueOf(title));
+            }
             final int max = Math.round(c.getResources().getDisplayMetrics().heightPixels * 0.62f);
             ScrollView sv = new ScrollView(c) {
                 @Override
@@ -535,6 +552,101 @@ final class Ui {
             d.show();
             return d;
         }
+    }
+
+    /** tile colours (background, letter), as in the design; a mod keeps its pair (by its id) */
+    private static final int[][] TILES = {
+        { Color.rgb(30, 58, 95), Color.rgb(207, 226, 255) }, { Color.rgb(58, 47, 26), Color.rgb(245, 220, 160) },
+        { Color.rgb(23, 58, 43), Color.rgb(185, 236, 210) }, { Color.rgb(23, 58, 58), Color.rgb(189, 240, 238) },
+        { Color.rgb(59, 43, 90), Color.rgb(226, 214, 255) }, { Color.rgb(19, 48, 59), Color.rgb(191, 234, 246) },
+        { Color.rgb(61, 38, 34), Color.rgb(255, 211, 204) },
+    };
+    static final int[] TILE_OFF = { Color.rgb(42, 47, 44), Color.rgb(201, 209, 204) };
+
+    static int[] tileColours(String id) {
+        return TILES[(id.hashCode() & 0x7fffffff) % TILES.length];
+    }
+
+    /** a mod's tile: its first letter on its colour pair (greyed when off) */
+    static TextView tile(Context c, String id, String name, boolean off, int sizeDp) {
+        TextView t = new TextView(c);
+        String n = name.trim();
+        t.setText(n.isEmpty() ? "?" : n.substring(0, 1).toUpperCase(java.util.Locale.ROOT));
+        size(t, Math.max(SMALLEST, sizeDp * 2 / 5));
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        int[] k = off ? TILE_OFF : tileColours(id);
+        t.setTextColor(k[1]);
+        t.setBackground(box(c, k[0], 0, Math.max(10, sizeDp / 4)));
+        t.setLayoutParams(new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
+        return t;
+    }
+
+    /** a filter chip: light when chosen, outlined when not */
+    static TextView chip(LinearLayout row, String label, boolean on, View.OnClickListener click) {
+        Context c = row.getContext();
+        TextView t = new TextView(c);
+        t.setText(label);
+        size(t, 18);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setSingleLine(true);
+        t.setGravity(Gravity.CENTER);
+        t.setTextColor(on ? Color.rgb(15, 19, 17) : Color.rgb(207, 215, 210));
+        t.setBackground(on ? box(c, TEXT, 0, 24) : box(c, 0, Color.rgb(52, 64, 58), 24));
+        t.setPadding(dp(c, 20), 0, dp(c, 20), 0);
+        t.setOnClickListener(click);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(c, 48));
+        lp.setMargins(0, 0, dp(c, 10), 0);
+        row.addView(t, lp);
+        return t;
+    }
+
+    /** a text box in the look (search, settings' text and numbers) */
+    static android.widget.EditText field(Context c, String hint) {
+        android.widget.EditText t = new android.widget.EditText(c);
+        t.setHint(hint);
+        t.setHintTextColor(OFF);
+        t.setTextColor(TEXT);
+        size(t, 20);
+        t.setSingleLine(true);
+        t.setBackground(box(c, Color.argb(10, 255, 255, 255), Color.rgb(44, 54, 49), 14));
+        t.setPadding(dp(c, 18), 0, dp(c, 18), 0);
+        t.setMinHeight(dp(c, 58));
+        return t;
+    }
+
+    /** a tick, drawn (no font on 4.4 is sure to have one) */
+    static Drawable tick(final int color) {
+        return new Drawable() {
+            private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            public void draw(Canvas cv) {
+                Rect b = getBounds();
+                float w = b.width(), h = b.height();
+                p.setColor(color);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(Math.max(2f, w * 0.12f));
+                p.setStrokeCap(Paint.Cap.ROUND);
+                p.setStrokeJoin(Paint.Join.ROUND);
+                android.graphics.Path path = new android.graphics.Path();
+                path.moveTo(b.left + w * 0.26f, b.top + h * 0.52f);
+                path.lineTo(b.left + w * 0.44f, b.top + h * 0.70f);
+                path.lineTo(b.left + w * 0.76f, b.top + h * 0.34f);
+                cv.drawPath(path, p);
+            }
+
+            @Override
+            public void setAlpha(int alpha) {}
+
+            @Override
+            public void setColorFilter(ColorFilter cf) {}
+
+            @Override
+            public int getOpacity() {
+                return PixelFormat.TRANSLUCENT;
+            }
+        };
     }
 
     /** Run off the UI thread, then show the result on it. */

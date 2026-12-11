@@ -128,7 +128,7 @@ public class ProgressActivity extends Activity {
             sq.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             sq.setText(past || now ? "" : String.valueOf(i));
             sq.setTextColor(past ? Ui.ON_ACCENT : Ui.GREY);
-            sq.setBackground(past ? Ui.box(this, c, 0, 9) : Ui.box(this, now ? Color.argb(40, Color.red(c), Color.green(c), Color.blue(c)) : 0, c, 9));
+            sq.setBackground(past ? new LayerDrawable(new Drawable[] { Ui.box(this, c, 0, 9), Ui.tick(Ui.ON_ACCENT) }) : Ui.box(this, now ? Color.argb(40, Color.red(c), Color.green(c), Color.blue(c)) : 0, c, 9));
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36));
             sl.rightMargin = Ui.dp(this, 18);
             r.addView(sq, sl);

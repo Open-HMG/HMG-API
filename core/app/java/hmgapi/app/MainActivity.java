@@ -156,8 +156,8 @@ public class MainActivity extends Activity {
             // the catalogue on the left, updates on the right: one place to get mods and keep them current
             LinearLayout two = Ui.row(this);
             two.setGravity(0);
-            two.addView(Ui.panel(new CatalogTab(this).view(), 0), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.25f));
-            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1);
+            two.addView(Ui.panel(new CatalogTab(this).view(), 0), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(Ui.dp(this, 500), LinearLayout.LayoutParams.MATCH_PARENT);
             rl.leftMargin = Ui.dp(this, 22);
             two.addView(Ui.panel(new UpdatesTab(this).view(), 0), rl);
             v = two;
@@ -193,8 +193,10 @@ public class MainActivity extends Activity {
     void refreshStatus() {
         final int run = ++statusRun;   // an older check finishing later doesn't add its pill too
         pills.removeAllViews();
+        changesPill = null;
         hooksDown = false;
         hooksPill(run);
+        gearPill(run);
         boolean safe = safeMode();
         if (safe) Ui.pill(pills, "Safe mode: mods off", Ui.WARN);
         if (restartNeeded()) Ui.pill(pills, "Restart needed", Ui.WARN);
@@ -213,8 +215,48 @@ public class MainActivity extends Activity {
             void done(Boolean changed, Exception e) {
                 if (run != statusRun) return;
                 pendingChanges = e == null && Boolean.TRUE.equals(changed);
-                if (pendingChanges) Ui.pill(pills, "Changes not applied", Ui.WARN);
+                changesPill();
                 mark();
+            }
+        }.start(this);
+    }
+
+    private TextView changesPill;
+
+    /** "N changes not applied", from the last plan (one pill, replaced) */
+    private void changesPill() {
+        if (changesPill != null) pills.removeView(changesPill);
+        changesPill = null;
+        if (!pendingChanges) return;
+        int n = changeCount(lastPlan);
+        changesPill = Ui.pill(pills, n == 1 ? "1 change not applied" : n > 1 ? n + " changes not applied" : "Changes not applied", Ui.WARN);
+    }
+
+    /** the plan's lines that change something (files, settings) */
+    static int changeCount(String out) {
+        int n = 0;
+        if (out == null) return 0;
+        for (String l : out.split("\n")) {
+            if (l.startsWith("change ") || l.startsWith("update ") || l.startsWith("restore ") || l.startsWith("setting ")) n++;
+        }
+        return n;
+    }
+
+    /** the gear, as the P check reads it: "In P", "Not in P", or nothing when the car gives no reading */
+    private void gearPill(final int run) {
+        new Ui.Job<Integer>() {
+            @Override
+            Integer work() throws Exception {
+                Hmgapid.Result r = Hmgapid.call("vehicle", "gear.park");
+                return r.code == 0 ? Park.parse(r.output) : -1;
+            }
+
+            @Override
+            void done(Integer g, Exception e) {
+                if (run != statusRun || e != null || g == null || g < 0) return;
+                TextView p = Ui.pill(pills, g == 1 ? "In P" : "Not in P", g == 1 ? Ui.ACCENT : Ui.WARN);
+                pills.removeView(p);
+                pills.addView(p, Math.min(1, pills.getChildCount()));   // after the hooks pill
             }
         }.start(this);
     }
@@ -353,7 +395,7 @@ public class MainActivity extends Activity {
         d.show();
     }
 
-    private void resetBootGuard() {
+    void resetBootGuard() {
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
@@ -412,8 +454,8 @@ public class MainActivity extends Activity {
                 statusRun++;   // this answer is newer than any check still running
                 boolean changed = e == null && r.code == 0 && changes(r.output);
                 if (e == null && r.code == 0) lastPlan = r.output;
-                if (changed && !pendingChanges) Ui.pill(pills, "Changes not applied", Ui.WARN);
                 pendingChanges = changed;
+                changesPill();
                 mark();
                 if (e != null) {
                     message("Couldn't check", e.getMessage());

@@ -24,9 +24,11 @@ logo's H, whose centre light says how HMG-API is doing at a glance:
 
 Over each screen, the header:
 
-- **Status**: whether HMG-API's hooks are on for your car, **Safe mode: mods off**, **Changes not applied**
-  (switches or settings saved but not applied yet) and **Restart needed** (a mod with
-  code was turned on or off, or a setting that takes effect at the next start).
+- **Status**: whether HMG-API's hooks are on for your car, **In P** or **Not in P** (the gear,
+  as HMG-API's P check reads it; nothing on a car that gives no reading), **Safe mode: mods
+  off**, **N changes not applied** (switches or settings saved but not applied yet) and
+  **Restart needed** (a mod with code was turned on or off, or a setting that takes effect at
+  the next start).
 - **Restart unit** and **Apply changes** (shows what will change, then applies it).
 
 With safe mode on, or after the boot guard turned the hooks off, a banner under the header
@@ -48,17 +50,19 @@ Every installed mod as a card with its switch and its state:
 | 🔴 red | not running on this car (it needs a hook point your car's map doesn't have yet), a mod it needs is missing or off, or an error. It says why; a [Car Report](Car-Report) helps get a missing hook point added |
 | ⚪ grey | off |
 
-Pick a mod to see its state, version, where its updates come from and how it runs (files
-only, code in the car's apps, a service), its settings, its log (HMG-API's lines for it and
-its services' output) and **Remove**. When your car's map lets a mod use only part of what
-it asks for, **Limited on this car** says which hook points and why; the rest of the mod
-runs. A mod that does more alongside another one lists it there ("Works with …"), with what
+Pick a mod to see its switch, its status, how many of the hook points it asks for load on
+your car ("12 of 14 here"), what it changes (files, settings, the hotspot), and a row for
+each hook point and car command it uses: **Loaded**, **Limited to watch** (your car's map
+lets mods only watch that point, so the mod's hook there stays off), **Never runs here** (the
+app isn't on your car), **Shared** with another mod. Then its settings, and **View log**
+(HMG-API's lines for it and its services' output), **What it changes** and **Remove**. A mod that does more alongside another one lists it there ("Works with …"), with what
 it adds and whether that one is on.
 
 ## Get mods
 
-The catalogue on the left (mods the HMG-API project lists, downloaded over home Wi-Fi) and
-updates on the right: newer versions of your mods and of HMG-API, the automatic check,
+The catalogue on the left (mods the HMG-API project lists, downloaded over home Wi-Fi), as
+cards with a search box and filters (works on this car, all, updates, installed, not
+installed); tap a card for everything about it. Updates on the right: newer versions of your mods and of HMG-API, the automatic check,
 **Check the USB stick** (HMG-API releases and mod zips in `HMGAPI/updates/` on a USB stick),
 and the car's own over-the-air updates.
 
@@ -78,7 +82,8 @@ and the car's own over-the-air updates.
   the app stay on; the header says "Safe mode: mods off" while it's on. HMG-API turns it
   on by itself if Android keeps failing to start with mods. See
   [Troubleshooting](Troubleshooting#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing).
-  Below it, the car's safety functions no mod may touch (the rear camera, 360 view and
+  Below it, the boot guard's state (with **Reset boot guard** when it has turned the hooks
+  off), and the car's safety functions no mod may touch (the rear camera, 360 view and
   guide lines, the emergency call): there's no switch for those.
 - **About**.
 

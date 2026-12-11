@@ -94,17 +94,24 @@ final class SettingsForm {
                 });
                 inputs.put(key, sw);
             } else if ("choice".equals(type)) {
-                Ui.text(list, s.optString("title", key), 19, false, Ui.TEXT);
-                RadioGroup g = new RadioGroup(a);
+                // a segmented control: the choices side by side (up to 4, beside the title), else stacked
                 JSONArray opts = s.optJSONArray("options");
-                for (int k = 0; opts != null && k < opts.length(); k++) {
+                int n = opts == null ? 0 : opts.length();
+                boolean side = n <= 4;
+                LinearLayout holder = side ? Ui.row(a) : list;
+                TextView title = Ui.text(side ? holder : list, s.optString("title", key), 19, false, Ui.TEXT);
+                if (side) title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+                RadioGroup g = new RadioGroup(a);
+                g.setOrientation(side ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+                g.setBackground(Ui.box(a, android.graphics.Color.argb(10, 255, 255, 255), android.graphics.Color.rgb(44, 54, 49), 14));
+                g.setPadding(Ui.dp(a, 4), Ui.dp(a, 4), Ui.dp(a, 4), Ui.dp(a, 4));
+                for (int k = 0; k < n; k++) {
                     JSONObject o = opts.optJSONObject(k);
-                    RadioButton rb = new RadioButton(a);
-                    rb.setText(o.optString("title", o.optString("value")));
-                    rb.setTextColor(Ui.TEXT);
+                    RadioButton rb = segment(o.optString("title", o.optString("value")));
                     rb.setTag(o.optString("value"));
                     rb.setId(1000 + k);
-                    g.addView(rb);
+                    g.addView(rb, new RadioGroup.LayoutParams(side ? RadioGroup.LayoutParams.WRAP_CONTENT : RadioGroup.LayoutParams.MATCH_PARENT,
+                            Ui.dp(a, 52)));
                     if (o.optString("value").equals(String.valueOf(value))) g.check(rb.getId());
                 }
                 g.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
@@ -113,14 +120,18 @@ final class SettingsForm {
                         save();
                     }
                 });
-                list.addView(g);
+                if (side) {
+                    holder.addView(g);
+                    holder.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 8));
+                    list.addView(holder);
+                } else {
+                    list.addView(g);
+                }
                 inputs.put(key, g);
             } else {
                 Ui.text(list, s.optString("title", key), 19, false, Ui.TEXT);
-                EditText t = new EditText(a);
+                EditText t = Ui.field(a, "");
                 t.setText(value == null || value == JSONObject.NULL ? "" : String.valueOf(value));
-                t.setTextColor(Ui.TEXT);
-                t.setSingleLine(true);
                 t.setImeOptions(EditorInfo.IME_ACTION_DONE);
                 if ("number".equals(type)) t.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
                 t.setOnFocusChangeListener(new View.OnFocusChangeListener() {
@@ -140,8 +151,13 @@ final class SettingsForm {
                 inputs.put(key, t);
             }
             types.put(key, type);
-            if (s.optString("description").length() > 0) Ui.text(list, s.optString("description"), 15, false, Ui.GREY);
-            if (s.optString("warning").length() > 0) Ui.text(list, s.optString("warning"), 15, false, Ui.WARN);
+            if (s.optString("description").length() > 0) Ui.text(list, s.optString("description"), 17, false, Ui.GREY);
+            if (s.optString("warning").length() > 0) Ui.text(list, s.optString("warning"), 17, false, Ui.WARN);
+            View rule = new View(a);   // a line under each setting, as in the design
+            rule.setBackgroundColor(Ui.LINE);
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(a, 2)));
+            rl.setMargins(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
+            list.addView(rule, rl);
         }
         message = Ui.text(list, "Changes are saved as you make them. Apply changes (top) puts them on the head unit.",
                 16, false, Ui.GREY);
@@ -150,6 +166,24 @@ final class SettingsForm {
         } catch (Exception e) {
             stored = "";   // a stored value the form can't show: the first change saves them all
         }
+    }
+
+    /** one choice of a segmented control: green when chosen, no radio circle */
+    private RadioButton segment(String label) {
+        RadioButton rb = new RadioButton(a);
+        rb.setButtonDrawable(new android.graphics.drawable.StateListDrawable());   // no circle (4.4 takes no null here safely)
+        rb.setText(label);
+        Ui.size(rb, 19);
+        rb.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        rb.setGravity(android.view.Gravity.CENTER);
+        rb.setPadding(Ui.dp(a, 22), 0, Ui.dp(a, 22), 0);
+        rb.setTextColor(new android.content.res.ColorStateList(new int[][] { { android.R.attr.state_checked }, {} },
+                new int[] { Ui.ON_ACCENT, Ui.TEXT }));
+        android.graphics.drawable.StateListDrawable back = new android.graphics.drawable.StateListDrawable();
+        back.addState(new int[] { android.R.attr.state_checked }, Ui.box(a, Ui.ACCENT, 0, 11));
+        back.addState(new int[0], new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        rb.setBackground(back);
+        return rb;
     }
 
     /** Are there edits not saved yet (a text field still open)? */

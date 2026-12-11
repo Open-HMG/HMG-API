@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")/../.."
 CP=$(mktemp -d); trap 'rm -rf "$CP"' EXIT
-javac -encoding UTF-8 --release 8 -Xlint:-options -nowarn -d "$CP" core/app/java/hmgapi/app/PlanLines.java
+javac -encoding UTF-8 --release 8 -Xlint:-options -nowarn -d "$CP" core/app/java/hmgapi/app/PlanLines.java core/app/java/hmgapi/app/ModFacts.java
 got=$(java -cp "$CP" hmgapi.app.PlanLines <<'P'
 change   /system/app/GPM.apk wireless-carplay-aa -> 0123456789abcdef0123456789abcdef
 update   /system/framework/framework.jar hello,adb -> 0123456789abcdef0123456789abcdef
@@ -44,6 +44,37 @@ if [ "$got" = "$want" ]; then
     echo "ok    an engine plan's $(echo "$want" | wc -l) lines for the owner under their headings, md5s and same/wrote/safety left out"
 else
     echo "FAIL  the Apply dialog's groups"
+    printf 'want:\n%s\ngot:\n%s\n' "$want" "$got"
+    exit 1
+fi
+
+# one mod's facts on the Mods screen (ModFacts): its lines (not another mod's, not a path holding its
+# id), its files and settings, and a row per hook point it asks for with its state from the hooks lines
+got=$(java -cp "$CP" hmgapi.app.ModFacts dmm framework.Gear.state=change framework.ModeManager.currentMode=observe \
+    framework.HevService.batteryConditioningSetting=observe launcher.Home.show=observe command:seat_heat <<'P'
+change   /system/app/GPM.apk dmm,wireless -> 0123456789abcdef0123456789abcdef
+same     /system/framework/framework.jar hello,dmm
+change   /system/app/Other.apk wireless -> 0123456789abcdef0123456789abcdef
+change   /data/hmgapi/mods/dmm/x.cfg other -> 0123456789abcdef0123456789abcdef
+setting  persist.dmm.mode = 1 [dmm]
+hooks    dmm: hook point framework.Gear.state allows observe hooks only (other parts of the car act on what it returns): this mod's change hook on it is off, its other hooks load
+hooks    dmm: hook point launcher.Home.show never runs here: its app is not installed on this car; the mod's other hooks load
+hooks    framework.ModeManager.currentMode: dmm (observe), other (change) share it
+P
+)
+want="hooks: 2 of 4 here
+changes: 2 files, 1 setting, hotspot
+file: /system/app/GPM.apk  (with the next apply)
+file: /system/framework/framework.jar
+row: Gear | framework.Gear.state | Change | Limited to watch
+row: Current mode | framework.ModeManager.currentMode | Watch | Loaded | Shared
+row: Battery conditioning setting | framework.HevService.batteryConditioningSetting | Watch | Loaded
+row: Home | launcher.Home.show | Watch | Never runs here
+row: Seat heat | command seat_heat | Command | Asks once"
+if [ "$got" = "$want" ]; then
+    echo "ok    a mod's facts from the plan: its own lines only, 2 of 4 hook points, files and settings, a row per point and command"
+else
+    echo "FAIL  ModFacts"
     printf 'want:\n%s\ngot:\n%s\n' "$want" "$got"
     exit 1
 fi
