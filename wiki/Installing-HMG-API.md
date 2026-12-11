@@ -18,7 +18,16 @@ Uninstalling always runs, so you can always get back to stock.
 
 ## Put it on a stick
 
-Unzip it onto the top level of an **empty** USB stick (FAT32).
+Unzip it onto the top level of an **empty** USB stick formatted as **exFAT** with a
+**Master Boot Record (MBR)** partition table:
+
+- **Windows:** in File Explorer, right-click the stick, **Format…**, *File system*
+  **exFAT**, **Quick Format**, **Start**. Windows keeps the stick's partition table,
+  which is MBR on almost every stick.
+- **Mac:** **Disk Utility**, **View > Show All Devices**, select the stick itself, **Erase**,
+  *Format* **ExFAT**, *Scheme* **Master Boot Record**. The default scheme (GUID) is not
+  read.
+- NTFS and the Mac formats (Mac OS Extended, APFS) are not read.
 
 Use an empty stick, and don't reuse one that has a car software update on it. If a
 manufacturer update file is still there, the head unit reads that instead and never

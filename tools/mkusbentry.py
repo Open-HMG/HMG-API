@@ -299,7 +299,7 @@ def main():
     print("  scaffold " + (f"CLONED from {os.path.basename(a.template)} -- testing only, "
                            "these tars carry manufacturer bytes" if a.template
                            else "written here; no manufacturer bytes on the stick"))
-    print("\nCopy everything in that folder to the top level of an empty FAT32 stick.")
+    print("\nCopy everything in that folder to the top level of an empty exFAT stick (MBR partition table).")
     print("README.txt beside them has the owner's steps.")
 
 
