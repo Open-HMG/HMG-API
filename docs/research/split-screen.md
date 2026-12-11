@@ -4,9 +4,23 @@ Goal: when the right-hand split-screen panel (`com.mobis.splitscreen.right`,
 `RightScreenHome.apk`) opens, the app area gets narrower (content pushed left), like a
 docked side panel, instead of the panel drawing over the current screen.
 
-Research only (2026-11-08): read from the stock trees, nothing changed on a car.
-Questions that need the car are marked **Q** and collected with their adb commands at
-the end.
+Research only (2026-11-08): read from the stock trees. Questions that need the car are
+marked **Q** and collected with their adb commands at the end.
+
+> **Status (2026-12-11): held for a release after 2.0.** 2.0 takes no new hook points until
+> its final mapping run-through, and this work needs some. What changed since this was written:
+> - **Q9 is answered on a car** (US EV6 260507, 2026-11-09): with the feature file removed, the
+>   panel docks and apps that support it move over; putting the file back restores the
+>   overlay exactly. The file isn't in `featurexml.cfg`, so the change survives restarts.
+> - **2.0 already has the panel's show/hide**, mapped on all 54 of its maps:
+>   `rightscreen.SplitScreenService` (this doc's `SplitScreenBase`),
+>   `.setSplitScreenShow` (`bh(boolean)`, the `setSplitSeenShow` log) and `.setButtonShow`
+>   (the tab). A "panel on or off" mod can be built on 2.0 as it is; only per-app hiding and
+>   the docked mode need new points.
+> - **Names follow 2.0's convention** (`docs/hook-naming.md`). The proposed points below are
+>   renamed to it; the ids this doc first used (`panel.base…`, `dipo.config…`,
+>   `framework.hkmc_feature…`) were never catalogue ids.
+> - In 2.0 HMG-API doesn't use NEMESIS: Q9's commands use `hmgapid remount`.
 
 **Short answer.** The stock firmware already has the docked mode, complete, in the
 window manager policy. Mobis switches it off on these cars with one feature file,
@@ -193,7 +207,7 @@ All three turn off the same feature in some form. They differ in what's allowed 
 - **Risk:** none from us. The panel space stays reserved for the whole session even
   while the panel is closed (**Q6**, **Q7**).
 - **Extend it to wireless CarPlay:** a DiPO hook so `mU()` ignores the wireless feature
-  (new point, e.g. `dipo.config.session_width` on `e/a/i.mU`). The wireless mod's
+  (new point, e.g. `carplay.Config.sessionWidth` on `e/a/i.mU`; DiPO is the `carplay` app). The wireless mod's
   repository has to agree; the mod is in `Open-HMG/hmgapi-wireless-carplay-aa`.
 - Checked: code on all four cars; the UI is **not checked**.
 
@@ -203,7 +217,7 @@ All three turn off the same feature in some form. They differ in what's allowed 
   only activities on a "resizes" list (the narrow-layout apps above, HMG-API's app)
   get the 1280 px area. Everything else keeps today's overlay.
 - **Hooks (no /system change):**
-  - new framework point `framework.hkmc_feature.has_feature`
+  - new framework point `framework.Feature.hasFeature`
     (`com.hkmc.Feature.hasFeature(String)`, `framework2`, not obfuscated): answer
     `false` for `com.hkmc.software.splitscreen.floating`. `Feature` isn't preloaded
     (not in `preloaded-classes`), and each process reads the permission files itself, so
@@ -212,13 +226,14 @@ All three turn off the same feature in some form. They differ in what's allowed 
     the panel, system_server (WMS, `Dialog`), RadioNA, MediaGate, USB Music and the other
     apps that check `floating` (BTAudio, NatureSound, HDData, BtPhoneContacts, SoundHound,
     TApps, VoiceMemo, InCallUI, Weather).
-  - new panel points: `panel.base` (`SplitScreenBase`, the `Service` subclass with
-    public `setFreezeSS(boolean, String)`) and `panel.base.check_freeze` (`D(String)`,
-    found by its string "checkFreezeSS but resumed class is not registered"). After it
+  - panel points: `rightscreen.SplitScreenService` (in 2.0; `SplitScreenBase`, the
+    `Service` subclass with public `setFreezeSS(boolean, String)`) and the new
+    `rightscreen.SplitScreenService.checkFreeze` (`D(String)`, found by its string
+    "checkFreezeSS but resumed class is not registered"). After it
     runs, HMG-API calls `freezeResizingBySplitScreen(true)` unless the resumed activity's
     package is on the list.
-  - Each new point has to be mapped for every car in `maps/`, so the 260903 Ioniq 5's
-    files are needed (Q11).
+  - Each new point has to be mapped for every car in `maps/` (in 2.0, through
+    `maps/base` and the name sets, which cover the 260903 builds too).
 - **Back to stock:** turn the option off and restart. The panel picks its mode once in
   `onCreate` (persistent process), and each app reads `Feature` once, so reboot.
   Nothing on `/system` to restore.
@@ -276,13 +291,14 @@ shows at all, everywhere or per app**. The community mod *Gen5W Split Screen Blo
 
 ### Points a panel on/off (and per-app) choice needs
 
-| Point (proposed) | What | Found by |
-|---|---|---|
-| `panel.base` | the panel's base `Service` subclass (`k/r` on the US EV6 and Ioniq 6) | `public setFreezeSS(boolean, String)`; the strings below |
-| `panel.base.set_shown` | `bh(boolean)`: shows or hides the panel | string `setSplitSeenShow` |
-| `panel.base.tab` | the slide-out tab's view (field, `FrameLayout`) | type, in `panel.base` |
-| `panel.base.check_freeze` | `D(String)`: runs on every activity switch with the resumed class name, so a per-app rule can hide the panel (and the tab) there | string `checkFreezeSS but resumed class is not registered` |
-| `panel.base.btn_off` (optional) | the panel's own "button off" list (`addBtnOffScreen`), which already hides it for DiPO, GPM, navigation and others | `BtnOffScreen` strings |
+| Point | In 2.0? | What | Found by |
+|---|---|---|---|
+| `rightscreen.SplitScreenService` | **yes** | the panel's base `Service` subclass (`k/r` on the US EV6 and Ioniq 6) | `public setFreezeSS(boolean, String)`; the strings below |
+| `rightscreen.SplitScreenService.setSplitScreenShow` | **yes** | `bh(boolean)`: shows or hides the panel | string `setSplitSeenShow` |
+| `rightscreen.SplitScreenService.setButtonShow` | **yes** | shows or hides the panel's button (the slide-out tab), which may make a `tab` field point unnecessary | string `setButtonShow isOn = ` |
+| `rightscreen.SplitScreenService.tab` | new, maybe | the slide-out tab's view (field, `FrameLayout`), what the blocker hides; only if `setButtonShow` isn't enough | type, in the service |
+| `rightscreen.SplitScreenService.checkFreeze` | new | `D(String)`: runs on every activity switch with the resumed class name, so a per-app rule can hide the panel (and the tab) there | string `checkFreezeSS but resumed class is not registered` |
+| `rightscreen.SplitScreenService.addButtonOffScreen` | new, optional | the panel's own "button off" list (`addBtnOffScreen`), which already hides it for DiPO, GPM, navigation and others | `BtnOffScreen` strings |
 
 **Can they be mapped?** Yes, from stock files: every stock tree we have holds those
 anchor strings in `RightScreenHome.odex` (checked 2026-11-19):
@@ -306,7 +322,8 @@ anchor strings in `RightScreenHome.odex` (checked 2026-11-19):
 
 17 trees, 13 panel builds, each with `setSplitSeenShow` (10 hits), `checkFreezeSS` (2) and
 the button-off strings (22). The maps made on cars (no stock tree) get the points from
-a Car Report made with an HMG-API that has them.
+a Car Report made with an HMG-API that has them. (2.0 maps every 2026 build by name set,
+so the new points would be added to `maps/base/rightscreen.json` and its name sets.)
 
 ### Where it goes
 
@@ -317,10 +334,12 @@ a Car Report made with an HMG-API that has them.
 - **Effort and risk:** about 1-2 days with tests. Low risk: hooks only, nothing on
   `/system`; off means the stock panel.
 - **Docked mode** (Option 1/2) stays a separate, later step: it needs the
-  `Feature.hasFeature` hook in every process and system_server, the on-car Q9 test, and
-  projection can't resize during a session.
+  `framework.Feature.hasFeature` hook in every process and system_server, and projection
+  can't resize during a session. The on-car Q9 test is done (it works; see Status).
 
-**Status:** planned after 1.1.0 (`release/1.2`); not started.
+**Status:** after 2.0, in the next release's branch; not started. The panel on/off part can
+start on 2.0's points as they are; per-app hiding waits for `checkFreeze`, which 2.0's hook
+freeze holds back until the mapping run-through.
 
 ## Questions for the car
 
@@ -337,7 +356,7 @@ start streaming first and then do the action.
 | Q6 | CarPlay session size, setting off and on | `adb shell logcat -v time \| grep -E "mSetScreenWidth\|createCarPlay"` while CarPlay connects |
 | Q7 | Android Auto video configurations offered | `adb shell logcat -v time \| grep -E "resolution: \|isSplitScreenEnabled"` while AA connects |
 | Q8 | `fullsize`: what it changes on screen | compare a screenshot with the panel open: `adb shell screencap -p /sdcard/ss.png` and `adb pull /sdcard/ss.png ~/Downloads/` |
-| Q9 | Docked path works (**writes /system**: needs the md5 gate and backup first; not done in this research) | `adb shell "hmgapid sh 'umask 077; mkdir -p /data/hmgapi/research && cp /system/etc/permissions/com.hkmc.software.splitscreen.floating.xml /data/hmgapi/research/ && nemesis remount rw && rm /system/etc/permissions/com.hkmc.software.splitscreen.floating.xml; nemesis remount ro'"`, reboot, open the panel, then Q3's policy command (expect right edge 1280) and `adb shell dumpsys window \| grep mCurConfiguration` (expect `w853dp`). Put it back with the reverse copy (`chmod 644`, owner root) and check its md5 against the stock tree |
+| Q9 | Docked path works. **Done 2026-11-09 on a US EV6 260507: it does** (PR #141). (**Writes /system**: needs the md5 gate and backup first) | `adb shell "hmgapid sh 'umask 077; mkdir -p /data/hmgapi/research && cp /system/etc/permissions/com.hkmc.software.splitscreen.floating.xml /data/hmgapi/research/ && hmgapid remount rw && rm /system/etc/permissions/com.hkmc.software.splitscreen.floating.xml; hmgapid remount ro'"`, reboot, open the panel, then Q3's policy command (expect right edge 1280) and `adb shell dumpsys window \| grep mCurConfiguration` (expect `w853dp`). Put it back with the reverse copy (`chmod 644`, owner root) and check its md5 against the stock tree |
 | Q10 | DiPO touch coordinates are normalized (decides whether scaling CarPlay can keep touch right) | `adb shell logcat -v time \| grep -i -E "OnTouchScreen\|touch"` while touching CarPlay |
 | Q11 | 2023+ Ioniq 5 (260903): same features and policy | `adb shell ls /system/etc/permissions \| grep splitscreen`, `adb shell md5 /system/framework/android.policy.odex /system/app/RightScreenHome.odex`, and pull those files privately to map them |
 | Q12 | Navigation at 1280 px unfrozen | only after Q9: open navigation, open the panel, look at the map; `adb shell logcat -v time \| grep -i -E "setFreezeSS\|checkFreezeSS"` |
