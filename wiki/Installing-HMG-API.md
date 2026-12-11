@@ -49,8 +49,9 @@ With the car in P:
    - Otherwise switch the car off, open the driver's door, wait for the screen to go
      dark, then switch the car on again.
 
-   The screen shows an **update error. That is expected** — nothing on the head unit
-   has been changed yet. Note what it says if you report a problem.
+   **Nothing shows on the screen** while the head unit reads the stick: no message and
+   no update screen. Give it about three minutes. Nothing on the head unit has been
+   changed yet.
 
    The head unit also writes `HMGAPI-usbentry-ready.txt` onto the stick. If that file
    isn't there, the head unit didn't read the stick: leave the stick in and restart
