@@ -120,6 +120,7 @@ final class Rail extends LinearLayout {
             public void run() {
                 step++;
                 invalidate();
+                if (status == UPDATING) postDelayed(this, 350);   // the one chain: onDraw never posts
             }
         };
 
@@ -128,7 +129,10 @@ final class Rail extends LinearLayout {
         }
 
         void status(int s) {
+            if (s == status) return;   // polled every 500 ms by the progress screen: no redraw, no second chain
             status = s;
+            removeCallbacks(tick);
+            if (s == UPDATING) postDelayed(tick, 350);
             invalidate();
         }
 
@@ -155,12 +159,18 @@ final class Rail extends LinearLayout {
                 p.setColor(light);
                 cv.drawOval(cell(ox, oy, k, 1, 1, 0), p);
             }
-            if (status == UPDATING) postDelayed(tick, 350);
         }
 
         private static RectF cell(float ox, float oy, float k, int col, int row, float inset) {
             float x = 100 + col * 110 + inset, y = 100 + row * 110 + inset, s = 92 - 2 * inset;
             return new RectF(ox + x * k, oy + y * k, ox + (x + s) * k, oy + (y + s) * k);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            removeCallbacks(tick);
+            if (status == UPDATING) postDelayed(tick, 350);
         }
 
         @Override

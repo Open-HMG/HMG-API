@@ -25,10 +25,20 @@ final class Steps {
         "Removing the HMG-API app (this screen closes)",
     };
 
-    /** the names for op (install, update, uninstall) with this many steps, or null */
-    static String[] of(String op, int steps) {
+    /**
+     * the names for op (install, update, uninstall) with this many steps, or null; text: the
+     * running step's own name from the file (an update's new installer can rename its steps
+     * while this app, the old one, draws them: a name that differs means another list)
+     */
+    static String[] of(String op, int steps, int step, String text) {
         String[] s = "uninstall".equals(op) ? UNINSTALL : INSTALL;
-        return s.length == steps ? s : null;
+        if (s.length != steps) return null;
+        if (text != null && !text.isEmpty() && step >= 1 && step <= s.length && !s[step - 1].equals(text)) return null;
+        return s;
+    }
+
+    static String[] of(String op, int steps) {
+        return of(op, steps, 0, null);
     }
 
     /** for the test: one script's names, one per line */

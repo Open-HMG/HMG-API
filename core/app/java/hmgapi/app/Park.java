@@ -69,12 +69,21 @@ final class Park {
             t.setTypeface(Ui.bold());
             t.setGravity(android.view.Gravity.CENTER);
             t.setTextColor(p ? Ui.WARN : android.graphics.Color.rgb(111, 122, 116));
-            t.setBackground(p ? Ui.box(c, android.graphics.Color.argb(30, 230, 196, 90), Ui.WARN, 16)
-                    : Ui.box(c, android.graphics.Color.rgb(38, 48, 43), 0, 16));
+            if (p) {
+                // where to go, not where the car is: a dashed outline, nothing lit
+                android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+                d.setCornerRadius(Ui.dp(c, 16));
+                d.setStroke(Math.max(2, Ui.dp(c, 3)), Ui.WARN, Ui.dp(c, 10), Ui.dp(c, 7));
+                t.setBackground(d);
+            } else {
+                t.setBackground(Ui.box(c, android.graphics.Color.rgb(38, 48, 43), 0, 16));
+            }
             android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(Ui.dp(c, 70), Ui.dp(c, 70));
             lp.rightMargin = Ui.dp(c, 10);
             row.addView(t, lp);
         }
+        android.widget.TextView to = Ui.text(row, unknown ? "Is it in P?" : "Shift to P", 20, true, Ui.WARN);
+        to.setPadding(Ui.dp(c, 8), 0, 0, 0);
         return row;
     }
 

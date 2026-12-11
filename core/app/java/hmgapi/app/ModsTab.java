@@ -39,6 +39,8 @@ final class ModsTab {
         /** its mod.json: hook points (id -> observe|change|replace), car commands, the hotspot, network rules */
         java.util.Map<String, String> points = new java.util.LinkedHashMap<String, String>();
         List<String> commands = new ArrayList<String>();
+        /** the owner's answers: command -> allowed | not allowed (none: asks once) */
+        java.util.Map<String, String> answers = new java.util.HashMap<String, String>();
         boolean hotspot, network;
         /** optional "requires" entries: {id, what it adds (or "")} */
         List<String[]> optional = new ArrayList<String[]>();
@@ -107,6 +109,7 @@ final class ModsTab {
                 JSONArray ups = up == null ? null : up.optJSONArray("mods");
                 JSONObject srcs = up == null ? null : up.optJSONObject("sources");
                 JSONArray wds = up == null ? null : up.optJSONArray("withdrawn");
+                Boolean trusted = null;   // Settings > Vehicle: mods' commands allowed without asking
                 for (String line : Hmgapid.call("mods").output.split("\n")) {
                     String[] w = line.split("\t");
                     if (w.length < 2) continue;
@@ -127,11 +130,20 @@ final class ModsTab {
                         JSONObject pts = hk == null ? null : hk.optJSONObject("points");
                         for (java.util.Iterator<String> it = pts == null ? null : pts.keys(); it != null && it.hasNext(); ) {
                             String k = it.next();
-                            m.points.put(k, pts.optString(k));
+                            // "mode" or, since #566, {"mode": ..., "optional": true}
+                            JSONObject o = pts.optJSONObject(k);
+                            m.points.put(k, o != null ? o.optString("mode") : pts.optString(k));
                         }
+                        // old ids as the engine reports them now (its lines use current ids)
+                        m.points = ModFacts.canonicalKeys(m.points, aliases(a));
                         JSONObject veh = j.optJSONObject("vehicle");
                         JSONArray cm = veh == null ? null : veh.optJSONArray("commands");
                         for (int i = 0; cm != null && i < cm.length(); i++) m.commands.add(cm.optString(i));
+                        for (String c : m.commands) {
+                            if (trusted == null) trusted = "on".equals(Hmgapid.call("allow", "trust_commands").output.trim());
+                            if (trusted || "on".equals(Hmgapid.call("allow", "cmd." + m.id + "." + c).output.trim())) m.answers.put(c, "allowed");
+                            else if ("on".equals(Hmgapid.call("allow", "nocmd." + m.id + "." + c).output.trim())) m.answers.put(c, "not allowed");
+                        }
                         JSONObject wifi = j.optJSONObject("wifi");
                         m.hotspot = wifi != null && wifi.optBoolean("hotspot");
                         m.network = j.has("network");
@@ -225,10 +237,12 @@ final class ModsTab {
             st.addView(Ui.dot(a, m.color(), 12));
             ((LinearLayout.LayoutParams) st.getChildAt(0).getLayoutParams()).setMargins(0, 0, Ui.dp(a, 10), 0);
             int off = 0;
-            for (ModFacts.Row r : ModFacts.rows(MainActivity.lastPlan, m.id, m.points, m.commands, m.enabled)) if (r.level == 1 || r.level == 2) off++;
+            for (ModFacts.Row r : ModFacts.rows(MainActivity.lastPlan, m.id, m.points, m.commands, m.enabled)) {
+                if (!"Command".equals(r.kind) && (r.level == 1 || r.level == 2)) off++;
+            }
             String state = m.label().equals("On") ? (off > 0 ? "On  \u00b7  " + off + (off == 1 ? " hook off" : " hooks off") : "On  \u00b7  running")
                     : m.label();
-            TextView sub = Ui.text(st, join(state, m.update != null ? "update " + m.update : null), 18, false,
+            TextView sub = Ui.text(st, join(state, m.version.isEmpty() ? null : m.version, m.update != null ? "update " + m.update : null), 18, false,
                     m.update != null ? Ui.GREEN : off > 0 && m.enabled ? Ui.WARN : m.color() == Ui.ACCENT ? Ui.GREEN : m.color() == Ui.OFF ? Ui.GREY : m.color());
             sub.setPadding(0, 0, 0, 0);
             sub.setSingleLine(true);
@@ -310,7 +324,7 @@ final class ModsTab {
     void show(final Mod m) {
         a.form = null;
         detail.removeAllViews();
-        final List<ModFacts.Row> rows = ModFacts.rows(MainActivity.lastPlan, m.id, m.points, m.commands, m.enabled);
+        final List<ModFacts.Row> rows = ModFacts.rows(MainActivity.lastPlan, m.id, m.points, m.commands, m.enabled, m.answers);
         LinearLayout head = Ui.row(a);
         head.addView(Ui.tile(a, m.id, m.name, !m.enabled, 72));
         LinearLayout names = Ui.column(a);
@@ -332,12 +346,12 @@ final class ModsTab {
         Ui.gap(detail, 16);
         LinearLayout stats = Ui.row(a);
         int off = 0;
-        for (ModFacts.Row r : rows) if (r.level > 0 && r.level < 3) off++;
+        for (ModFacts.Row r : rows) if (!"Command".equals(r.kind) && r.level > 0 && r.level < 3) off++;
         String status = m.label() + (m.enabled && off > 0 ? ", " + off + (off == 1 ? " hook off" : " hooks off") : "");
         Ui.stat(stats, "Status", status, off > 0 && m.enabled ? Ui.WARN : m.color() == Ui.OFF ? Ui.GREY : m.color() == Ui.ACCENT ? Ui.GREEN : m.color());
         String hc = ModFacts.hookCount(rows);
         Ui.stat(stats, "Hook points", hc != null ? hc : m.hasCode ? "None asked" : "No code", Ui.TEXT);
-        Ui.stat(stats, "Changes", ModFacts.summary(MainActivity.lastPlan, m.id, m.hotspot, m.network), Ui.TEXT);
+        Ui.stat(stats, "Changes", ModFacts.summary(MainActivity.lastPlan, m.id, m.hotspot, m.network, m.enabled), Ui.TEXT);
         detail.addView(stats);
         Ui.gap(detail, 8);
         if (m.enabled && m.color() != Ui.ACCENT && m.error != null) {
@@ -453,15 +467,18 @@ final class ModsTab {
         final LinearLayout box = Ui.column(a);
         detail.addView(box, detail.getChildCount());
         int loaded = 0;
+        boolean checking = false;
         for (ModFacts.Row r : rows) {
             boolean point = !"Command".equals(r.kind);
-            if (all || rows.size() <= FEW || !point || r.level > 0) pointRow(box, r);
+            if (all || rows.size() <= FEW || !point || r.level > 0 && r.level != 4) pointRow(box, r);
             else loaded++;
+            if (r.level == 4) checking = true;
         }
         if (loaded == 0) return;
         LinearLayout more = Ui.row(a);
         more.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 4));
-        TextView t = Ui.text(more, (loaded == rows.size() ? "All " : "The other ") + loaded + " hook points load here.", 19, false, Ui.GREEN);
+        TextView t = Ui.text(more, checking ? "Checking " + loaded + " hook points…"
+                : (loaded == rows.size() ? "All " : "The other ") + loaded + " hook points load here.", 19, false, checking ? Ui.GREY : Ui.GREEN);
         t.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         Ui.button(more, "Show all " + rows.size(), new View.OnClickListener() {
             @Override
@@ -504,7 +521,7 @@ final class ModsTab {
             tag.setPadding(Ui.dp(a, 12), Ui.dp(a, 4), Ui.dp(a, 12), Ui.dp(a, 4));
             ((LinearLayout.LayoutParams) tag.getLayoutParams()).rightMargin = Ui.dp(a, 14);
         }
-        int c = r.level == 0 ? Ui.ACCENT : r.level == 1 ? Ui.WARN : Ui.GREY;
+        int c = r.level == 0 ? Ui.ACCENT : r.level == 1 ? Ui.WARN : r.level == 5 ? Ui.TEXT : Ui.GREY;
         TextView st = Ui.text(row, r.state, 19, r.level == 1, c);
         st.setPadding(0, 0, 0, 0);
         detail.addView(row);
@@ -615,6 +632,29 @@ final class ModsTab {
                 }.start(a);
             }
         });
+    }
+
+    private static java.util.Map<String, String> aliases;
+
+    /** old hook point id -> new (core/hookpoints-aliases.json, packed as an asset), read once */
+    static synchronized java.util.Map<String, String> aliases(android.content.Context c) {
+        if (aliases != null) return aliases;
+        java.util.Map<String, String> m = new java.util.HashMap<String, String>();
+        try {
+            java.io.InputStream in = c.getAssets().open("hookpoints-aliases.json");
+            try {
+                JSONObject j = new JSONObject(new String(UsbFolders.readAll(in), "UTF-8"));
+                for (java.util.Iterator<String> it = j.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    m.put(k, j.optString(k));
+                }
+            } finally {
+                in.close();
+            }
+        } catch (Exception e) {
+            // none packed: ids as the mod names them
+        }
+        return aliases = m;
     }
 
     static String join(String... parts) {

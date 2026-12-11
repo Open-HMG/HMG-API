@@ -94,19 +94,22 @@ final class SettingsForm {
                 });
                 inputs.put(key, sw);
             } else if ("choice".equals(type)) {
-                // a segmented control: the choices side by side (up to 4, beside the title), else stacked
+                // a segmented control: the choices side by side (up to 4 short ones, beside the title), else stacked
                 JSONArray opts = s.optJSONArray("options");
                 int n = opts == null ? 0 : opts.length();
-                boolean side = n <= 4;
-                LinearLayout holder = side ? Ui.row(a) : list;
-                TextView title = Ui.text(side ? holder : list, s.optString("title", key), 19, false, Ui.TEXT);
-                if (side) title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
                 String[] labels = new String[n], vals = new String[n];
+                int chars = 0;
                 for (int k = 0; k < n; k++) {
                     JSONObject o = opts.optJSONObject(k);
                     vals[k] = o.optString("value");
                     labels[k] = o.optString("title", vals[k]);
+                    chars += labels[k].length();
                 }
+                // beside the title only when they fit there: long labels squeeze the title to nothing
+                boolean side = n <= 4 && chars <= 48;
+                LinearLayout holder = side ? Ui.row(a) : list;
+                TextView title = Ui.text(side ? holder : list, s.optString("title", key), 19, false, Ui.TEXT);
+                if (side) title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
                 RadioGroup g = Ui.segmented(a, labels, vals, String.valueOf(value), !side);
                 g.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
                     @Override

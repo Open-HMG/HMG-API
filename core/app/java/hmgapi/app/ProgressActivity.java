@@ -40,6 +40,7 @@ public class ProgressActivity extends Activity {
     private TextView title, stepLine, stepText, note, result;
     private ProgressBar bar;
     private LinearLayout buttons, list;
+    private android.widget.ScrollView scroll;
     private Rail.Mark mark;
     private String listKey = "";
     private long since;
@@ -56,7 +57,10 @@ public class ProgressActivity extends Activity {
         java.util.Map<String, String> m = readFile(0);
         if (m == null || !"running".equals(m.get("state"))) return false;
         int pid = num(m, "pid");
-        return pid <= 0 || new File("/proc/" + pid).exists();
+        // no pid (an installer from before it was written): running only while the file is fresh
+        // (each step rewrites it); a file cut off by a power loss is marked failed at boot (#564)
+        if (pid <= 0) return System.currentTimeMillis() - new File(FILE).lastModified() < 10 * 60 * 1000L;
+        return new File("/proc/" + pid).exists();
     }
 
     @Override
@@ -78,7 +82,15 @@ public class ProgressActivity extends Activity {
         LinearLayout page = Ui.column(this);
         panel.addView(page, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         outer.addView(panel, new LinearLayout.LayoutParams(Ui.dp(this, 1240), LinearLayout.LayoutParams.WRAP_CONTENT));
-        setContentView(outer);
+        // scrolls: six steps, a wrapped result and the buttons are about the screen's height
+        scroll = new android.widget.ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackground(Ui.glow());
+        outer.setBackground(null);
+        outer.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 16));
+        scroll.addView(outer, new android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT));
+        setContentView(scroll);
         Ui.text(page, "HMG-API", 18, true, Ui.GREY).setPadding(0, 0, 0, 0);
         title = Ui.text(page, "", 34, true, Ui.TEXT);
         Ui.gap(page, 12);
@@ -236,7 +248,7 @@ public class ProgressActivity extends Activity {
             int pid = num(m, "pid");
             gone = pid > 0 && !new File("/proc/" + pid).exists() ? gone + 1 : 0;
         }
-        String[] names = Steps.of(op, steps);
+        String[] names = Steps.of(op, steps, step, "running".equals(state) ? get(m, "text") : null);
         boolean alive = "running".equals(state) && gone < 3;
         steps(names, step, alive ? "running" : "running".equals(state) ? "stopped" : state);
         mark.status(alive ? Rail.UPDATING : "done".equals(state) ? Rail.OK : "running".equals(state) ? Rail.APPLY : Rail.PROBLEM);
@@ -324,6 +336,13 @@ public class ProgressActivity extends Activity {
                 }
             });
         }
+        // the result and its buttons in view (the page may be taller than the screen)
+        scroll.post(new Runnable() {
+            @Override
+            public void run() {
+                scroll.fullScroll(View.FOCUS_DOWN);
+            }
+        });
     }
 
     private void restart() {

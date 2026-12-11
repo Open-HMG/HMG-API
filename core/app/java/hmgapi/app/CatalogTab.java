@@ -28,8 +28,9 @@ final class CatalogTab {
     private Button connect;
     private JSONArray mods;
     private boolean online;
-    private String query = "";
-    private int filter;
+    private static String query = "";
+    private static int filter;   // kept while the app runs, like the search
+
     private LinearLayout chips;
     static final String[] FILTERS = { "Works on this car", "All", "Updates", "Installed", "Not installed" };
 
@@ -46,6 +47,7 @@ final class CatalogTab {
         top.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         android.widget.EditText search = Ui.field(a, "Search mods");
         search.setContentDescription("Search mods");
+        search.setText(query);
         search.addTextChangedListener(new android.text.TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence c, int s, int n, int k) {}
@@ -112,6 +114,7 @@ final class CatalogTab {
 
     private void load(final boolean refresh) {
         message.setText(refresh ? "Checking the catalogue…" : "Loading…");
+        message.setVisibility(View.VISIBLE);   // GONE after a load with nothing to say
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
@@ -127,6 +130,7 @@ final class CatalogTab {
                     d = CatalogFlow.json(r.output);
                 } catch (Exception x) {
                     message.setText(e != null ? Hmgapid.unreachable(e) : "Couldn't read the catalogue: " + x.getMessage());
+                    message.setVisibility(View.VISIBLE);
                     return;
                 }
                 online = d.optBoolean("online");
@@ -146,7 +150,8 @@ final class CatalogTab {
     /** does m pass the chosen filter and the search? */
     private boolean shown(JSONObject m) {
         String st = m.optString("status");
-        boolean fits = !m.has("unfit");
+        // "Works on this car" keeps the cards that only need a newer HMG-API: they say to update it
+        boolean fits = !m.has("unfit") || !m.optString("unfit").startsWith("car: ");
         boolean f = filter == 0 ? fits : filter == 1 || (filter == 2 ? "update".equals(st)
                 : filter == 3 ? "same".equals(st) || "update".equals(st) || "older".equals(st) : "new".equals(st) || st.isEmpty());
         if (!f) return false;

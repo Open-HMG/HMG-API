@@ -144,7 +144,18 @@ final class SettingsTab {
         row.setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 4));
         parent.addView(row);
         Ui.allowSwitch(a, sw, name, inverted, changed);
+        tapRow(row, sw);
         return sw;
+    }
+
+    /** the whole row toggles its switch: the switch alone is a small target */
+    static void tapRow(View row, final Switch sw) {
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (sw.isEnabled()) sw.toggle();
+            }
+        });
     }
 
     /** a line between parts of a card */
@@ -497,6 +508,7 @@ final class SettingsTab {
         row.addView(purge, sl);
         row.setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 12));
         k.addView(row);
+        tapRow(row, purge);
         Ui.button(k, "Uninstall HMG-API…", Ui.DANGER, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -632,7 +644,8 @@ final class SettingsTab {
         LinearLayout words = Ui.column(a);
         Ui.text(words, "Safe mode", 23, true, Ui.TEXT).setPadding(0, 0, 0, 0);
         Ui.text(words, "Turns every mod off at once without removing anything: no mod's hooks (from the next restart), services, apps "
-                + "or network rules; adb stays reachable. HMG-API and this app stay on. Use it to see whether a mod is behind a problem.",
+                + "or network rules; adb stays reachable. HMG-API and this app stay on. Use it to see whether a mod is behind a problem. "
+                + "Changes mods made to system files stay as they are: Remove a mod, or uninstall, to put those back.",
                 19, false, Ui.GREY);
         top.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         final Switch sw = Ui.style(new Switch(a));
@@ -641,6 +654,7 @@ final class SettingsTab {
         swl.leftMargin = Ui.dp(a, 22);
         top.addView(sw, swl);
         card.addView(top);
+        tapRow(top, sw);
         sw.setChecked(on);
         sw.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override
@@ -687,10 +701,20 @@ final class SettingsTab {
         final TextView state = Ui.pill(gh, "Checking", Ui.GREY);
         guard.addView(gh);
         final TextView guardText = Ui.text(guard, "", 19, false, Ui.GREY);
-        final android.widget.Button reset = Ui.button(guard, "Reset boot guard", new View.OnClickListener() {
+        final android.widget.Button reset = Ui.button(guard, "Reset and restart…", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                a.resetBootGuard();
+                // the reset restarts the head unit (hooks come back with the next boot): ask first, as the banner does
+                new Ui.Ask(a).setTitle("Reset the boot guard?")
+                        .setMessage("The head unit restarts and the hooks are back on after it. Turn off or remove the mod "
+                                + "you added or changed last first: if Android fails again, the guard turns them off again.")
+                        .setNegativeButton("Not now", null)
+                        .setPositiveButton("Reset and restart", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int w) {
+                                a.resetBootGuard();
+                            }
+                        }).show();
             }
         });
         reset.setEnabled(false);

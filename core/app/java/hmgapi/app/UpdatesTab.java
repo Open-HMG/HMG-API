@@ -44,7 +44,7 @@ final class UpdatesTab {
                 + "on GitHub), and of HMG-API itself. HMG-API checks each time "
                 + "the head unit joins your home Wi-Fi (the car off at home), and never over the car's mobile data.", 16, false, Ui.GREY);
         when = Ui.text(list, "", 15, false, Ui.GREY);
-        TextView inP = Ui.text(list, "Installs start only with the car in P.", 18, false, Ui.WARN);
+        TextView inP = Ui.text(list, "Mod updates install in any gear; applying them, and updating HMG-API itself, start only with the car in P.", 18, false, Ui.WARN);
         inP.setCompoundDrawables(Ui.square(a, Ui.WARN, 12), null, null, null);
         inP.setCompoundDrawablePadding(Ui.dp(a, 12));
         inP.setBackground(Ui.box(a, android.graphics.Color.argb(30, 230, 196, 90), 0, 12));

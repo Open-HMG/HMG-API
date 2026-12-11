@@ -87,7 +87,7 @@ in `HMGAPI/updates/` on a USB stick). Installs start only with the car in P.
   the app stay on; the header says "Safe mode: mods off" while it's on. HMG-API turns it
   on by itself if Android keeps failing to start with mods. See
   [Troubleshooting](Troubleshooting#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing).
-  Below it, the boot guard's state (with **Reset boot guard** when it has turned the hooks
+  Below it, the boot guard's state (with **Reset and restart** when it has turned the hooks
   off), and the car's safety functions no mod may touch (the rear camera, 360 view and
   guide lines, the emergency call): there's no switch for those.
 - **Recovery stick**: **Make a recovery stick** copies this head unit's own stock `app_process`

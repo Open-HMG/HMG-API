@@ -392,6 +392,7 @@ final class Ui {
         r.addView(sw, lp);
         r.setPadding(0, dp(c, 8), 0, dp(c, 8));
         list.addView(r);
+        SettingsTab.tapRow(r, sw);   // the label toggles it too
         return sw;
     }
 
@@ -534,7 +535,11 @@ final class Ui {
             } else if (title != null) {
                 title(box, String.valueOf(title));
             }
-            final int max = Math.round(c.getResources().getDisplayMetrics().heightPixels * 0.62f);
+            // of the window, not the screen: the head unit's status bar takes part of it
+            android.graphics.Rect win = new android.graphics.Rect();
+            if (c instanceof Activity) ((Activity) c).getWindow().getDecorView().getWindowVisibleDisplayFrame(win);
+            int tall = win.height() > 0 ? win.height() : c.getResources().getDisplayMetrics().heightPixels;
+            final int max = Math.round(tall * 0.58f);
             ScrollView sv = new ScrollView(c) {
                 @Override
                 protected void onMeasure(int w, int h) {

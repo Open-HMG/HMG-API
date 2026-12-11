@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     private boolean pendingChanges;
     private boolean planning;   // plan() is running: the status pill comes from its answer
     private boolean hooksDown;   // hooks not running, or the boot guard turned them off
+    private boolean hooksOff;    // hooks off for this car (no usable map): the light is yellow
     /** the Mods screen while it's shown: redrawn when a plan arrives (its stats and hook points come from it) */
     private ModsTab modsTab;
     /** the mod settings on screen (Mods tab), saved before Apply or a change of screen */
@@ -206,6 +207,7 @@ public class MainActivity extends Activity {
         pills.removeAllViews();
         changesPill = null;
         hooksDown = false;
+        hooksOff = false;
         hooksPill(run);
         gearPill(run);
         boolean safe = safeMode();
@@ -218,7 +220,7 @@ public class MainActivity extends Activity {
             @Override
             Boolean work() throws Exception {
                 Hmgapid.Result r = Hmgapid.call(600000, "engine", "plan");
-                if (r.code == 0) lastPlan = r.output;
+                if (r.code == 0 || r.code == PLAN_PROBLEM) lastPlan = r.output;   // a problem's plan still has the hook lines
                 return r.code == 0 && changes(r.output);
             }
 
@@ -241,17 +243,15 @@ public class MainActivity extends Activity {
         changesPill = null;
         if (!pendingChanges) return;
         int n = changeCount(lastPlan);
-        changesPill = Ui.pill(pills, n == 1 ? "1 change not applied" : n > 1 ? n + " changes not applied" : "Changes not applied", Ui.WARN);
+        changesPill = Ui.pill(pills, n == 1 ? "1 mod's changes not applied" : n > 1 ? n + " mods' changes not applied" : "Changes not applied", Ui.WARN);
+        // first: the one to act on stays in view when the row is full (it doesn't wrap)
+        pills.removeView(changesPill);
+        pills.addView(changesPill, 0);
     }
 
-    /** the plan's lines that change something (files, settings) */
+    /** how many mods the plan's changes are for (a mod patching 5 files counts once) */
     static int changeCount(String out) {
-        int n = 0;
-        if (out == null) return 0;
-        for (String l : out.split("\n")) {
-            if (l.startsWith("change ") || l.startsWith("update ") || l.startsWith("restore ") || l.startsWith("setting ")) n++;
-        }
-        return n;
+        return PlanLines.changedMods(out).size();
     }
 
     /** the gear, as the P check reads it: "In P", "Not in P", or nothing when the car gives no reading */
@@ -276,7 +276,10 @@ public class MainActivity extends Activity {
     private void hooksPill(int run) {
         try {
             JSONObject map = new JSONObject(HmgApiStatus.json).optJSONObject("map");
-            if (map == null || !map.optBoolean("on")) Ui.pill(pills, "Hooks off for this car", Ui.WARN);
+            if (map == null || !map.optBoolean("on")) {
+                hooksOff = true;
+                Ui.pill(pills, "Hooks off for this car", Ui.WARN);
+            }
             else Ui.pill(pills, "Hooks on" + (map.optBoolean("checked_here") || "verified".equals(map.optString("status"))
                     ? " (map checked)" : ""), Ui.ACCENT);
         } catch (Exception e) {
@@ -287,9 +290,26 @@ public class MainActivity extends Activity {
 
     /** the rail's status light, from what the header shows */
     private void mark() {
-        rail.status(hooksDown ? Rail.PROBLEM : safeMode() ? Rail.SAFE : ProgressActivity.running() ? Rail.UPDATING
-                : pendingChanges || restartNeeded() ? Rail.APPLY : Rail.OK);
+        boolean installing = ProgressActivity.running();
+        rail.status(hooksDown ? Rail.PROBLEM : safeMode() ? Rail.SAFE : installing ? Rail.UPDATING
+                : pendingChanges || hooksOff || restartNeeded() ? Rail.APPLY : Rail.OK);
         rail.badge(GET, updatesCount());
+        // while an install runs, look again every 5 s: the light stops cycling when it ends
+        rail.removeCallbacks(remark);
+        if (installing) rail.postDelayed(remark, 5000);
+    }
+
+    private final Runnable remark = new Runnable() {
+        @Override
+        public void run() {
+            mark();
+        }
+    };
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus && rail != null) mark();   // back from a dialog or the progress screen
     }
 
     /** safe mode on: a banner under the header, on every screen, with the way out */
@@ -300,8 +320,13 @@ public class MainActivity extends Activity {
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        SettingsTab.current = SettingsTab.SAFE;
-                        show(SETTINGS);
+                        saveThen(new Runnable() {   // a mod setting being typed is saved first, as the rail does
+                            @Override
+                            public void run() {
+                                SettingsTab.current = SettingsTab.SAFE;
+                                show(SETTINGS);
+                            }
+                        });
                     }
                 });
     }
@@ -443,10 +468,12 @@ public class MainActivity extends Activity {
     // ---- apply (engine plan first, then apply on confirmation)
 
     static final int UPDATES = 1;
+    /** engine plan's exit when a mod has a problem: nothing applies, but the plan is whole */
+    static final int PLAN_PROBLEM = 3;
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
-        if (request == UPDATES && current == MODS) show(MODS);   // the Mods tab again: new mods, versions, the updates count
+        if (request == UPDATES && (current == MODS || current == GET)) show(current);   // again: new mods, versions, the updates count
         if (request == UPDATES && result == RESULT_OK) plan();   // mods were installed: apply them (plan first)
     }
 
@@ -465,7 +492,7 @@ public class MainActivity extends Activity {
                 planning = false;
                 statusRun++;   // this answer is newer than any check still running
                 boolean changed = e == null && r.code == 0 && changes(r.output);
-                if (e == null && r.code == 0) lastPlan = r.output;
+                if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) lastPlan = r.output;
                 pendingChanges = changed;
                 changesPill();
                 mark();
@@ -549,6 +576,11 @@ public class MainActivity extends Activity {
                     d.setPositiveButton("OK", null);
                 }
                 d.show();
+                if (r.code == 0) {   // applied: no changes wait (the next plan says so too, a while later)
+                    pendingChanges = false;
+                    changesPill();
+                    mark();
+                }
                 refreshStatus();
                 show(current);
             }
