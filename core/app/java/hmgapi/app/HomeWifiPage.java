@@ -1,6 +1,5 @@
 package hmgapi.app;
 
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
@@ -36,7 +35,7 @@ final class HomeWifiPage {
     }
 
     void show(final SettingsTab tab) {
-        Ui.text(page, "Home Wi-Fi", 21, true, Ui.TEXT);
+        Ui.heading(page, "Home Wi-Fi");
         Ui.text(page, "On: when the car has been off for 30 seconds, the head unit joins your home Wi-Fi. "
                 + "The car's Wi-Fi for wireless CarPlay and Android Auto goes off meanwhile and comes back when you switch "
                 + "on. Only HMG-API and mods that ask use home Wi-Fi; the car's own services stay on its mobile data. "
@@ -109,7 +108,7 @@ final class HomeWifiPage {
                 + "tap Back, the head unit restarts, or the minutes are up (with the box ticked). You can leave this app meanwhile.",
                 14, false, Ui.GREY);
         Ui.line(page);
-        Ui.text(page, "Saved networks", 21, true, Ui.TEXT);
+        Ui.heading(page, "Saved networks");
         saved = Ui.column(a);
         page.addView(saved);
         Ui.button(page, "Add a network", new View.OnClickListener() {
@@ -122,7 +121,7 @@ final class HomeWifiPage {
         found = Ui.column(a);
         page.addView(found);
         Ui.line(page);
-        Ui.text(page, "Mobile data", 21, true, Ui.TEXT);
+        Ui.heading(page, "Mobile data");
         Ui.text(page, "Mods never use the car's mobile data, DNS lookups included: only home Wi-Fi, for the mods that ask. "
                 + "To let one mod use it anyway, at your own risk, list it in hmgapi.json overrides.allow_cellular.", 16, false, Ui.GREY);
         loadSaved();
@@ -133,7 +132,7 @@ final class HomeWifiPage {
         final EditText name = new EditText(a);
         name.setHint("Network name");
         name.setSingleLine(true);
-        new AlertDialog.Builder(a).setTitle("Add a network").setView(name)
+        new Ui.Ask(a).setTitle("Add a network").setView(name)
                 .setPositiveButton("Next", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int w) {
@@ -283,7 +282,7 @@ final class HomeWifiPage {
                 final EditText key = new EditText(a);
                 key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
                 key.setHint("Key");
-                new AlertDialog.Builder(a).setTitle(name).setView(key)
+                new Ui.Ask(a).setTitle(name).setView(key)
                         .setPositiveButton("Join", new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface d, int w) {

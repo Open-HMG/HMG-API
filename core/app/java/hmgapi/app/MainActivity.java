@@ -1,7 +1,6 @@
 package hmgapi.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -18,46 +17,74 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 /**
- * HMG-API's app: a top bar (what HMG-API is doing on this car: hooks, changes not
- * applied yet, a restart needed; Apply changes, USB updates, Restart) over four
- * tabs: Mods (each mod's state, switch, settings and log), Settings (HMG-API's own,
- * by category), Car Report, Logs.
+ * HMG-API's app: an icon rail on the left (HMG-API's mark, its centre the status light: all
+ * good, changes to apply, a problem, safe mode, an install running; then one icon per screen),
+ * and on the right a header (the screen's name, HMG-API's version and car, what HMG-API is
+ * doing on this car: hooks, safe mode, changes not applied, a restart needed; Restart and Apply)
+ * over the screen: Mods (each mod's state, switch, settings and log), Get mods (the catalogue
+ * and updates), Settings (HMG-API's own, by category), Car Report, Logs.
  */
 public class MainActivity extends Activity {
-    static final String[] TABS = { "Installed mods", "Catalogue", "Updates", "Settings", "Car Report", "Logs" };
-    static final int MODS = 0, CATALOGUE = 1, UPDATES_TAB = 2, SETTINGS = 3, REPORT = 4, LOGS = 5;
+    static final String[] TABS = { "Mods", "Get mods", "Settings", "Car Report", "Logs" };
+    static final int[] ICONS = { Rail.ICON_MODS, Rail.ICON_GET, Rail.ICON_SETTINGS, Rail.ICON_REPORT, Rail.ICON_LOGS };
+    static final int MODS = 0, GET = 1, SETTINGS = 2, REPORT = 3, LOGS = 4;
+    /** the catalogue and updates share the Get mods screen */
+    static final int CATALOGUE = GET, UPDATES_TAB = GET;
     private LinearLayout pills;
     private FrameLayout content;
-    private final TextView[] tabs = new TextView[TABS.length];
-    private final View[] marks = new View[TABS.length];
+    private Rail rail;
+    private TextView heading;
+    private LinearLayout banner;
     int current;   // the tab shown (ProblemPage redraws only its own)
     private boolean pendingChanges;
     private boolean planning;   // plan() is running: the status pill comes from its answer
+    private boolean hooksDown;   // hooks not running, or the boot guard turned them off
     /** the mod settings on screen (Mods tab), saved before Apply or a change of screen */
     SettingsForm form;
     private int statusRun;
+    /** the last engine plan's output (the Mods screen shows a mod's hook point limits from it), or null */
+    static String lastPlan;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        LinearLayout root = Ui.column(this);
-        root.setBackgroundColor(Ui.BG);
+        LinearLayout root = Ui.row(this);
+        root.setGravity(0);
+        root.setBackground(Ui.glow());
+        rail = new Rail(this, TABS, ICONS, new Rail.Pick() {
+            @Override
+            public void pick(final int n) {
+                saveThen(new Runnable() {
+                    @Override
+                    public void run() {
+                        show(n);
+                    }
+                });
+            }
+        });
+        root.addView(rail, new LinearLayout.LayoutParams(Ui.dp(this, 104), LinearLayout.LayoutParams.MATCH_PARENT));
+        View edge = new View(this);
+        edge.setBackgroundColor(Ui.EDGE);
+        root.addView(edge, new LinearLayout.LayoutParams(Math.max(1, Ui.dp(this, 2)), LinearLayout.LayoutParams.MATCH_PARENT));
 
-        // top bar
+        LinearLayout main = Ui.column(this);
+        main.setPadding(Ui.dp(this, 32), Ui.dp(this, 22), Ui.dp(this, 32), Ui.dp(this, 24));
+        // header: the screen's name over HMG-API's version and car; the status pills; Restart, Apply
         LinearLayout top = Ui.row(this);
-        top.setBackgroundColor(Ui.PANEL);
-        top.setPadding(Ui.dp(this, 20), Ui.dp(this, 12), Ui.dp(this, 20), Ui.dp(this, 12));
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(getApplicationInfo().icon);
-        top.addView(logo, new LinearLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 56)));
         LinearLayout title = Ui.column(this);
-        title.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 24), 0);
-        Ui.text(title, "HMG-API", 26, true, Ui.TEXT).setPadding(0, 0, 0, 0);
-        Ui.text(title, subtitle(), 15, false, Ui.GREY).setPadding(0, 0, 0, 0);
+        heading = Ui.title(title, "");
+        Ui.text(title, subtitle(), 18, false, Ui.GREY).setPadding(0, 0, 0, 0);
         top.addView(title);
         pills = Ui.row(this);
+        pills.setPadding(Ui.dp(this, 28), 0, Ui.dp(this, 12), 0);
         top.addView(pills, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         LinearLayout actions = Ui.row(this);
+        Ui.button(actions, "Restart unit", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Park.confirmRestart(MainActivity.this);
+            }
+        });
         Ui.button(actions, "Apply changes", true, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -68,59 +95,17 @@ public class MainActivity extends Activity {
                     }
                 }, false);
             }
-        });
-        Ui.button(actions, "Check USB updates", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivityForResult(new Intent(MainActivity.this, UpdatesActivity.class), UPDATES);
-            }
-        });
-        Ui.button(actions, "Restart unit", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Park.confirmRestart(MainActivity.this);
-            }
-        });
+        }).setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         top.addView(actions);
-        root.addView(top);
-
-        // tabs
-        LinearLayout tabRow = Ui.row(this);
-        tabRow.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), 0);
-        for (int i = 0; i < TABS.length; i++) {
-            final int n = i;
-            LinearLayout t = Ui.column(this);
-            tabs[i] = new TextView(this);
-            tabs[i].setText(i == UPDATES_TAB ? updatesLabel() : TABS[i]);
-            Ui.size(tabs[i], 21);
-            tabs[i].setPadding(Ui.dp(this, 4), Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 8));
-            t.addView(tabs[i]);
-            marks[i] = new View(this);
-            marks[i].setBackground(Ui.box(this, Ui.ACCENT, 0, 2));
-            int w = (int) tabs[i].getPaint().measureText(TABS[i]) + Ui.dp(this, 8);   // the underline: as wide as its name
-            t.addView(marks[i], new LinearLayout.LayoutParams(w, Ui.dp(this, 4)));
-            t.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    saveThen(new Runnable() {
-                        @Override
-                        public void run() {
-                            show(n);
-                        }
-                    });
-                }
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.rightMargin = Ui.dp(this, 44);
-            tabRow.addView(t, lp);
-        }
-        root.addView(tabRow);
-        View rule = new View(this);
-        rule.setBackgroundColor(Ui.LINE);
-        root.addView(rule, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        main.addView(top);
+        // safe mode or the boot guard: said under the header on every screen, with the way out
+        banner = Ui.column(this);
+        main.addView(banner);
         content = new FrameLayout(this);
-        root.addView(content, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1);
+        cl.topMargin = Ui.dp(this, 18);
+        main.addView(content, cl);
+        root.addView(main, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
         setContentView(root);
         show(getIntent().getIntExtra("tab", 0));
     }
@@ -142,7 +127,7 @@ public class MainActivity extends Activity {
         saveThen(next, true);
     }
 
-    /** status: refresh the top bar's pills after a save (Apply doesn't: its plan sets them) */
+    /** status: refresh the header's pills after a save (Apply doesn't: its plan sets them) */
     void saveThen(final Runnable next, final boolean status) {
         if (form == null) {
             next.run();
@@ -159,28 +144,36 @@ public class MainActivity extends Activity {
     }
 
     void show(int n) {
+        if (n < 0 || n >= TABS.length) n = MODS;
         current = n;
         form = null;
-        for (int i = 0; i < TABS.length; i++) {
-            tabs[i].setTextColor(i == n ? Ui.TEXT : Ui.GREY);
-            tabs[i].setTypeface(i == n ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            marks[i].setVisibility(i == n ? View.VISIBLE : View.INVISIBLE);
-        }
+        rail.select(n);
+        heading.setText(TABS[n]);
+        rail.badge(GET, updatesCount());
         content.removeAllViews();
-        tabs[UPDATES_TAB].setText(updatesLabel());
-        View v = n == MODS ? new ModsTab(this).view() : n == CATALOGUE ? new CatalogTab(this).view()
-                : n == UPDATES_TAB ? new UpdatesTab(this).view() : n == SETTINGS ? new SettingsTab(this).view()
-                : n == REPORT ? new ReportTab(this).view() : new LogsTab(this).view();
+        View v;
+        if (n == GET) {
+            // the catalogue on the left, updates on the right: one place to get mods and keep them current
+            LinearLayout two = Ui.row(this);
+            two.setGravity(0);
+            two.addView(Ui.panel(new CatalogTab(this).view(), 0), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.25f));
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1);
+            rl.leftMargin = Ui.dp(this, 22);
+            two.addView(Ui.panel(new UpdatesTab(this).view(), 0), rl);
+            v = two;
+        } else {
+            v = n == MODS ? new ModsTab(this).view() : n == SETTINGS ? new SettingsTab(this).view()
+                    : n == REPORT ? Ui.panel(new ReportTab(this).view(), 0) : Ui.panel(new LogsTab(this).view(), 20);
+        }
         content.addView(v);
     }
 
-    /** "Updates (n)" when the last check found any (public/updates.json, written by the engine) */
-    static String updatesLabel() {
+    /** how many updates the last check found (public/updates.json, written by the engine) */
+    static int updatesCount() {
         try {
-            int n = new org.json.JSONObject(UsbFolders.read(new java.io.File("/data/hmgapi/public/updates.json"))).optInt("count");
-            return n > 0 ? "Updates (" + n + ")" : "Updates";
+            return new org.json.JSONObject(UsbFolders.read(new java.io.File("/data/hmgapi/public/updates.json"))).optInt("count");
         } catch (Exception e) {
-            return "Updates";
+            return 0;
         }
     }
 
@@ -200,14 +193,19 @@ public class MainActivity extends Activity {
     void refreshStatus() {
         final int run = ++statusRun;   // an older check finishing later doesn't add its pill too
         pills.removeAllViews();
+        hooksDown = false;
         hooksPill(run);
-        if (safeMode()) Ui.pill(pills, "Safe mode: mods off", Ui.WARN);
+        boolean safe = safeMode();
+        if (safe) Ui.pill(pills, "Safe mode: mods off", Ui.WARN);
         if (restartNeeded()) Ui.pill(pills, "Restart needed", Ui.WARN);
+        banner(safe);
+        mark();
         if (planning) return;   // back from Updates: plan() asks already (two at once only wait on each other)
         new Ui.Job<Boolean>() {
             @Override
             Boolean work() throws Exception {
                 Hmgapid.Result r = Hmgapid.call(600000, "engine", "plan");
+                if (r.code == 0) lastPlan = r.output;
                 return r.code == 0 && changes(r.output);
             }
 
@@ -216,6 +214,7 @@ public class MainActivity extends Activity {
                 if (run != statusRun) return;
                 pendingChanges = e == null && Boolean.TRUE.equals(changed);
                 if (pendingChanges) Ui.pill(pills, "Changes not applied", Ui.WARN);
+                mark();
             }
         }.start(this);
     }
@@ -227,8 +226,59 @@ public class MainActivity extends Activity {
             else Ui.pill(pills, "Hooks on" + (map.optBoolean("checked_here") || "verified".equals(map.optString("status"))
                     ? " (map checked)" : ""), Ui.ACCENT);
         } catch (Exception e) {
+            hooksDown = true;
             whyNotRunning(run, Ui.pill(pills, "Hooks not running", Ui.ERROR));
         }
+    }
+
+    /** the rail's status light, from what the header shows */
+    private void mark() {
+        rail.status(hooksDown ? Rail.PROBLEM : safeMode() ? Rail.SAFE : ProgressActivity.running() ? Rail.UPDATING
+                : pendingChanges || restartNeeded() ? Rail.APPLY : Rail.OK);
+        rail.badge(GET, updatesCount());
+    }
+
+    /** safe mode on: a banner under the header, on every screen, with the way out */
+    private void banner(boolean safe) {
+        banner.removeAllViews();
+        if (!safe) return;
+        alert("Safe mode is on: no mod runs", "HMG-API's own hooks run, your mods don't. Nothing was removed: turn it off in Settings, Safety, then restart.", Ui.WARN, "Safety settings",
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        SettingsTab.current = SettingsTab.SAFE;
+                        show(SETTINGS);
+                    }
+                });
+    }
+
+    private void guardBanner(final String out) {
+        banner.removeAllViews();
+        alert("The boot guard turned HMG-API's hooks off", "Android didn't finish starting several times in a row. Mods with code "
+                + "don't run until you reset it.", Ui.ERROR, "What happened", new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        bootGuard(out, true);
+                    }
+                });
+    }
+
+    private void alert(String head, String text, int color, String button, View.OnClickListener click) {
+        LinearLayout row = Ui.row(this);
+        row.setBackground(Ui.box(this, android.graphics.Color.argb(28, android.graphics.Color.red(color), android.graphics.Color.green(color),
+                android.graphics.Color.blue(color)), android.graphics.Color.argb(120, android.graphics.Color.red(color),
+                android.graphics.Color.green(color), android.graphics.Color.blue(color)), 14));
+        row.setPadding(Ui.dp(this, 20), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+        View sq = Ui.dot(this, color, 16);
+        row.addView(sq);
+        LinearLayout words = Ui.column(this);
+        Ui.text(words, head, 20, true, Ui.TEXT).setPadding(0, 0, 0, 0);
+        Ui.text(words, text, 18, false, Ui.GREY).setPadding(0, 0, 0, 0);
+        row.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        Ui.button(row, button, click);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(this, 16);
+        banner.addView(row, lp);
     }
 
     /** the public state (state.json, written by the engine), or an empty one */
@@ -265,6 +315,7 @@ public class MainActivity extends Activity {
                 if (tripped) {
                     pills.removeView(pill);
                     p = Ui.pill(pills, "Hooks off: boot guard", Ui.ERROR);
+                    guardBanner(out);
                 }
                 p.setOnClickListener(new View.OnClickListener() {
                     @Override
@@ -283,7 +334,7 @@ public class MainActivity extends Activity {
             if (l.startsWith("why: ")) why = l.substring(5);
             else if (l.startsWith("starts ") || l.startsWith("hook/disable")) counts.append(l).append('\n');
         }
-        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(tripped ? "HMG-API's boot guard turned its hooks off" : "Hooks not running");
+        Ui.Ask d = new Ui.Ask(this).setTitle(tripped ? "HMG-API's boot guard turned its hooks off" : "Hooks not running");
         if (tripped) {
             d.setMessage((why != null ? why + "\n\n" : "")
                     + "Mods with code don't run until you reset it. Turn off or remove the mod you added or changed last, "
@@ -346,7 +397,7 @@ public class MainActivity extends Activity {
     }
 
     void plan() {
-        final AlertDialog wait = new AlertDialog.Builder(this).setMessage("Checking what would change…").show();
+        final android.app.Dialog wait = new Ui.Ask(this).setMessage("Checking what would change…").show();
         planning = true;
         new Ui.Job<Hmgapid.Result>() {
             @Override
@@ -360,15 +411,17 @@ public class MainActivity extends Activity {
                 planning = false;
                 statusRun++;   // this answer is newer than any check still running
                 boolean changed = e == null && r.code == 0 && changes(r.output);
+                if (e == null && r.code == 0) lastPlan = r.output;
                 if (changed && !pendingChanges) Ui.pill(pills, "Changes not applied", Ui.WARN);
                 pendingChanges = changed;
+                mark();
                 if (e != null) {
                     message("Couldn't check", e.getMessage());
                     return;
                 }
-                String shown = readable(r.output);
                 if (r.code != 0) {
-                    message("Can't apply", shown);
+                    new Ui.Ask(MainActivity.this).setTitle("Can't apply").setView(PlanView.view(MainActivity.this, r.output))
+                            .setPositiveButton("OK", null).show();
                     return;
                 }
                 if (!changes(r.output)) {
@@ -377,8 +430,9 @@ public class MainActivity extends Activity {
                     return;
                 }
                 final boolean files = filesChange(r.output);
-                new AlertDialog.Builder(MainActivity.this).setTitle("Apply these changes?")
-                        .setMessage(files ? shown + "\n\nThis changes system files, so it only starts with the car in P. " + Park.STAY : shown)
+                new Ui.Ask(MainActivity.this).setTitle("Apply these changes?")
+                        .setMessage(files ? "This changes system files, so it only starts with the car in P. " + Park.STAY : null)
+                        .setView(PlanView.view(MainActivity.this, r.output))
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Apply", new DialogInterface.OnClickListener() {
                             @Override
@@ -402,7 +456,7 @@ public class MainActivity extends Activity {
     static final String APPLYING = "Applying changes to system files";
 
     private void apply(final boolean unknownOk) {
-        final AlertDialog wait = new AlertDialog.Builder(this)
+        final android.app.Dialog wait = new Ui.Ask(this)
                 .setMessage("Applying… (rebuilding apps can take a few minutes; leave the head unit on)").setCancelable(false).show();
         new Ui.Job<Hmgapid.Result>() {
             @Override
@@ -426,9 +480,9 @@ public class MainActivity extends Activity {
                 })) return;
                 boolean restart = restartNeeded() || r.output.contains("restart the head unit");
                 if (r.output.contains("restart the head unit")) needRestart();
-                AlertDialog.Builder d = new AlertDialog.Builder(MainActivity.this)
+                Ui.Ask d = new Ui.Ask(MainActivity.this)
                         .setTitle(r.code == 0 ? (restart ? "Applied: restart to finish" : "Applied") : "Not applied")
-                        .setMessage(readable(r.output));
+                        .setView(PlanView.view(MainActivity.this, r.output));
                 if (r.code == 0 && restart) {
                     d.setNegativeButton("Later", null).setPositiveButton("Restart now", new DialogInterface.OnClickListener() {
                         @Override
@@ -447,7 +501,7 @@ public class MainActivity extends Activity {
     }
 
     void message(String title, String text) {
-        new AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton("OK", null).show();
+        new Ui.Ask(this).setTitle(title).setMessage(text).setPositiveButton("OK", null).show();
     }
 
     /** Does an engine plan change files on /system (only in P: hmgapi.engine.ParkGate)? */

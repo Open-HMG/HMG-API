@@ -144,7 +144,7 @@ final class SettingsForm {
             if (s.optString("warning").length() > 0) Ui.text(list, s.optString("warning"), 15, false, Ui.WARN);
         }
         message = Ui.text(list, "Changes are saved as you make them. Apply changes (top) puts them on the head unit.",
-                16, false, Color.GRAY);
+                16, false, Ui.GREY);
         try {
             stored = values().toString();
         } catch (Exception e) {
@@ -264,7 +264,7 @@ final class SettingsForm {
         message.setText("Not saved: " + why);
         message.setTextColor(Ui.ERROR);
         if (waiting && !a.isFinishing()) {
-            new android.app.AlertDialog.Builder(a).setTitle("A setting isn't saved").setMessage(why)
+            new Ui.Ask(a).setTitle("A setting isn't saved").setMessage(why)
                     .setPositiveButton("OK", null).show();
         }
     }

@@ -1,8 +1,6 @@
 package hmgapi.app;
 
-import android.app.AlertDialog;
 import android.content.DialogInterface;
-import android.content.Intent;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.Switch;
@@ -17,14 +15,15 @@ import java.io.FileInputStream;
 /**
  * HMG-API's own settings, by category: Vehicle (the owner's switches for mods'
  * commands), Wi-Fi (the car's Wi-Fi and home Wi-Fi), Phone projection (what mods set), Hook map (this car's map,
- * checks, mapping it from its own files), Safe mode (every mod off: engine safe), Recovery stick
- * (engine rescue-stick), Uninstall (engine uninstall-hmgapi), About. Updates (the catalogue's, USB, the car's own over-the-air ones) are
- * the Updates tab's. The switches are kept by hmgapid (allow <name>).
+ * checks, mapping it from its own files), Safety (every mod off: engine safe; what no mod may touch), Recovery
+ * stick (engine rescue-stick), About. Updates (the catalogue's, USB, the car's own over-the-air ones) are
+ * Get mods' (Updates). The switches are kept by hmgapid (allow <name>).
  */
 final class SettingsTab {
-    static final String[] CATS = { "Vehicle", "Wi-Fi", "Phone projection", "Hook map", "Safe mode", "Recovery stick", "Uninstall", "About" };
+    static final String[] CATS = { "Vehicle", "Wi-Fi", "Phone projection", "Hook map", "Safety", "Recovery stick", "About" };
     final MainActivity a;
     LinearLayout cats, page;
+    static final int SAFE = 4;   // CATS: Safety (safe mode, what no mod may touch)
     static int current;   // the category shown last, kept while the app runs
 
     SettingsTab(MainActivity a) {
@@ -34,14 +33,15 @@ final class SettingsTab {
     View view() {
         LinearLayout root = Ui.row(a);
         root.setGravity(0);
-        LinearLayout side = Ui.column(a);
-        side.setBackgroundColor(Ui.PANEL);
+        LinearLayout side = Ui.panel(Ui.column(a), 16);
         cats = Ui.scrolling(side, 1, LinearLayout.LayoutParams.MATCH_PARENT);
-        root.addView(side, new LinearLayout.LayoutParams(Ui.dp(a, 360), LinearLayout.LayoutParams.MATCH_PARENT));
-        LinearLayout right = Ui.column(a);
+        root.addView(side, new LinearLayout.LayoutParams(Ui.dp(a, 380), LinearLayout.LayoutParams.MATCH_PARENT));
+        LinearLayout right = Ui.panel(Ui.column(a), 0);
         page = Ui.scrolling(right, 1, LinearLayout.LayoutParams.MATCH_PARENT);
-        page.setPadding(Ui.dp(a, 36), Ui.dp(a, 16), Ui.dp(a, 32), Ui.dp(a, 24));
-        root.addView(right, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        page.setPadding(Ui.dp(a, 36), Ui.dp(a, 26), Ui.dp(a, 36), Ui.dp(a, 26));
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1);
+        rl.leftMargin = Ui.dp(a, 22);
+        root.addView(right, rl);
         show(current);
         return root;
     }
@@ -52,9 +52,13 @@ final class SettingsTab {
         cats.removeAllViews();
         for (int i = 0; i < CATS.length; i++) {
             final int k = i;
-            TextView t = Ui.text(cats, CATS[i], 21, i == n, i == n ? Ui.TEXT : Ui.GREY);
-            t.setPadding(Ui.dp(a, 28), Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14));
-            if (i == n) t.setBackgroundColor(Ui.PANEL2);
+            TextView t = Ui.text(cats, CATS[i], 21, i == n, i == n ? Ui.GREEN : Ui.TEXT);
+            t.setPadding(Ui.dp(a, 22), Ui.dp(a, 18), Ui.dp(a, 12), Ui.dp(a, 18));
+            t.setBackground(i == n ? Ui.cardBack(a, true) : null);
+            LinearLayout.LayoutParams tl = (LinearLayout.LayoutParams) t.getLayoutParams();
+            if (tl == null) tl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            tl.bottomMargin = Ui.dp(a, 6);
+            t.setLayoutParams(tl);
             t.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -63,15 +67,14 @@ final class SettingsTab {
             });
         }
         page.removeAllViews();
-        Ui.text(page, CATS[n], 28, true, Ui.TEXT);
+        Ui.title(page, CATS[n]);
         String c = CATS[n];
         if ("Vehicle".equals(c)) vehicle();
         else if ("Wi-Fi".equals(c)) homeWifi();
         else if ("Phone projection".equals(c)) projection();
         else if ("Hook map".equals(c)) hookMap();
-        else if ("Safe mode".equals(c)) safeMode();
+        else if ("Safety".equals(c)) safeMode();
         else if ("Recovery stick".equals(c)) recovery();
-        else if ("Uninstall".equals(c)) uninstall();
         else about();
     }
 
@@ -108,79 +111,8 @@ final class SettingsTab {
         });
     }
 
-    /**
-     * engine uninstall-hmgapi: the installed uninstaller (/data/hmgapi/uninstall.sh), as the USB
-     * stick and adb run it. Its steps show on the progress screen; at the last one this app goes.
-     */
-    void uninstall() {
-        Ui.text(page, "Takes HMG-API off this head unit. Every file and setting HMG-API or a mod changed goes back to "
-                + "the stock bytes, HMG-API's own system files go, the mods' apps are turned off and this app is "
-                + "removed. Then restart the head unit. It takes a few minutes; keep the car switched on.", 16, false, Ui.GREY);
-        Ui.text(page, "Your mods, their settings and HMG-API's stock backups stay in HMG-API's folder unless you choose "
-                + "to delete them too, so installing HMG-API again brings your mods back.", 16, false, Ui.GREY);
-        Ui.text(page, "Something wrong with a mod? Safe mode turns every mod off without removing anything.", 16, false, Ui.GREY);
-        final Switch purge = Ui.switchRow(page, "Also delete my mods and settings");
-        Ui.button(page, "Uninstall HMG-API…", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                final boolean all = purge.isChecked();
-                new AlertDialog.Builder(a).setTitle("Uninstall HMG-API?")
-                        .setMessage(all
-                                ? "Everything goes back to stock, this app is removed, and your mods and settings are deleted. "
-                                        + "This can't be undone."
-                                : "Everything goes back to stock and this app is removed. Your mods and settings stay on the "
-                                        + "head unit for a later install.")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton(all ? "Uninstall and delete" : "Uninstall", new DialogInterface.OnClickListener() {
-                            @Override
-                            public void onClick(DialogInterface d, int which) {
-                                runUninstall(all);
-                            }
-                        }).show();
-            }
-        });
-        Ui.line(page);
-        Ui.text(page, "Without the screen: a USB stick with an empty file named UNINSTALL in its HMGAPI folder "
-                + "(Engineering Mode, DSP, Update OTA), or over adb: hmgapi-adb.sh uninstall.", 16, false, Ui.GREY);
-    }
-
-    void runUninstall(final boolean purge) {
-        ProgressActivity.openFor(a);
-        new Ui.Job<Hmgapid.Result>() {
-            @Override
-            Hmgapid.Result work() throws Exception {
-                return purge ? Hmgapid.call(900000, "engine", "uninstall-hmgapi", "--purge")
-                        : Hmgapid.call(900000, "engine", "uninstall-hmgapi");
-            }
-
-            @Override
-            void done(Hmgapid.Result r, Exception e) {
-                // at its last step the uninstaller removes this app: usually nothing is left to answer
-                if (e != null) {
-                    a.message("Lost contact while uninstalling", e.getMessage() + ". The uninstaller finishes on its own; "
-                            + "restart the head unit once it's done.");
-                    return;
-                }
-                if (r.code == UpdatesActivity.LOCK_HELD || r.code == 2 || r.output.startsWith("refused:")) {
-                    // refused before its progress screen began (another install running, no uninstaller):
-                    // the screen would wait on "Starting…" over this answer, so back here. A failure
-                    // partway stays on the progress screen, which says what failed and where the log is
-                    a.startActivity(new Intent(a, MainActivity.class)
-                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-                }
-                if (r.code == UpdatesActivity.LOCK_HELD) {
-                    a.message("Not uninstalled", "Another HMG-API install or uninstall is running on this head unit. "
-                            + "Nothing was changed: try again once it has finished.");
-                    return;
-                }
-                a.message(r.code == 0 ? "HMG-API uninstalled" : "Not uninstalled", r.output.trim());
-                if (r.code == 0) a.needRestart();
-            }
-        }.start(a);
-    }
-
     void owner(String title, String about, String label, String name, boolean inverted, Runnable changed) {
-        Ui.text(page, title, 21, true, Ui.TEXT);
+        Ui.heading(page, title);
         Ui.text(page, about, 16, false, Ui.GREY);
         Switch sw = Ui.switchRow(page, label);
         Ui.allowSwitch(a, sw, name, inverted, changed);
@@ -226,7 +158,7 @@ final class SettingsTab {
     };
 
     void parkRule() {
-        Ui.text(page, "When the car is parked", 21, true, Ui.TEXT);
+        Ui.heading(page, "When the car is parked");
         Ui.text(page, "Mods can tidy up when you park and leave: Wireless CarPlay + Android Auto ends the phone's session, "
                 + "so your phone lets go of the car. Each choice also needs the car off and in P. The head unit stays on for a while "
                 + "after you switch off, so \"All doors closed\" is already true while you sit in the car. Switching the car on again "
@@ -382,7 +314,7 @@ final class SettingsTab {
         Ui.button(buttons, "Map this car from its files", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                new AlertDialog.Builder(a).setTitle("Map this car from its own files?")
+                new Ui.Ask(a).setTitle("Map this car from its own files?")
                         .setMessage("HMG-API finds its hook points in this car's apps. If HMG-API has no map for this car, or "
                                 + "its map doesn't fit this car's software, it keeps this one (\"probed\"); its hooks run after "
                                 + "the map check passes and a restart. A Car Report sends it to HMG-API's maintainers.")
@@ -426,6 +358,30 @@ final class SettingsTab {
     }
 
     /** safe mode: every mod off, HMG-API and this app on (hmgapid engine safe on|off) */
+    /**
+     * The car's safety functions no mod may touch (hmgapi.engine.Protected, no override): from the
+     * last engine plan's "safety process" lines when there is one, else the list as built in.
+     */
+    static java.util.List<String> offLimits(String plan) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<String>();
+        if (plan != null) {
+            for (String l : plan.split("\n")) {
+                if (!l.startsWith("safety ")) continue;
+                String t = l.replaceFirst("^safety +", "").replaceFirst(" \\(no mod, built in\\)$", "");
+                int c = t.indexOf(": ");
+                if (!t.startsWith("process ") || c < 0) continue;   // the apps; their classes and points say the same in code terms
+                t = t.substring(c + 2);
+                out.add(t.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + t.substring(1));
+            }
+        }
+        if (out.isEmpty()) {
+            out.add("The rear camera, 360 view (AVM/SVM) and parking guide lines");
+            out.add("The emergency call (eCall)");
+            out.add("Telematics: SOS and crash calls");
+        }
+        return new java.util.ArrayList<String>(out);
+    }
+
     void safeMode() {
         JSONObject st = MainActivity.publicState();
         boolean on = st.optBoolean("safe");
@@ -463,10 +419,20 @@ final class SettingsTab {
             }
         });
         Ui.line(page);
+        Ui.heading(page, "Off limits to every mod");
+        Ui.text(page, "The car's safety functions: no mod runs in their apps or hooks their code, and there's no switch to allow it. "
+                + "Mods that ask are refused when they're applied.", 16, false, Ui.GREY);
+        LinearLayout k = Ui.card(page);
+        for (String l : offLimits(MainActivity.lastPlan)) {
+            LinearLayout r = Ui.row(a);
+            r.addView(Ui.dot(a, Ui.ACCENT, 12));
+            Ui.text(r, l, 19, false, Ui.TEXT);
+            k.addView(r);
+        }
     }
 
     void run(String waiting, final String... cmd) {
-        final AlertDialog wait = new AlertDialog.Builder(a).setMessage(waiting).setCancelable(false).show();
+        final android.app.Dialog wait = new Ui.Ask(a).setMessage(waiting).setCancelable(false).show();
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {

@@ -13,6 +13,7 @@ import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.graphics.Color;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -38,7 +39,9 @@ public class ProgressActivity extends Activity {
     private final Handler tick = new Handler();
     private TextView title, stepLine, stepText, note, result;
     private ProgressBar bar;
-    private LinearLayout buttons;
+    private LinearLayout buttons, list;
+    private Rail.Mark mark;
+    private String listKey = "";
     private long since;
     private int gone;   // polls in a row that found the installer's pid gone
     private String shownEnd = "";
@@ -48,32 +51,95 @@ public class ProgressActivity extends Activity {
         a.startActivity(new Intent(a, ProgressActivity.class).putExtra(SINCE, System.currentTimeMillis() - 2000));
     }
 
+    /** a run in progress right now (for the app's status light): the file says running and its installer is alive */
+    static boolean running() {
+        java.util.Map<String, String> m = readFile(0);
+        if (m == null || !"running".equals(m.get("state"))) return false;
+        int pid = num(m, "pid");
+        return pid <= 0 || new File("/proc/" + pid).exists();
+    }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         since = getIntent().getLongExtra(SINCE, 0);
-        LinearLayout page = Ui.page(this);
-        Ui.text(page, "HMG-API", 18, false, Ui.GREY);
+        // the glow, one panel in the middle: HMG-API's mark (its light shows the state), the title,
+        // the bar, the steps (each a square: done, now, to come), what to do, the buttons
+        LinearLayout outer = Ui.row(this);
+        outer.setGravity(Gravity.CENTER);
+        outer.setBackground(Ui.glow());
+        LinearLayout panel = Ui.panel(Ui.row(this), 40);
+        panel.setGravity(Gravity.TOP);
+        mark = new Rail.Mark(this);
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(Ui.dp(this, 150), Ui.dp(this, 150));
+        ml.rightMargin = Ui.dp(this, 40);
+        panel.addView(mark, ml);
+        LinearLayout page = Ui.column(this);
+        panel.addView(page, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        outer.addView(panel, new LinearLayout.LayoutParams(Ui.dp(this, 1240), LinearLayout.LayoutParams.WRAP_CONTENT));
+        setContentView(outer);
+        Ui.text(page, "HMG-API", 18, true, Ui.GREY).setPadding(0, 0, 0, 0);
         title = Ui.text(page, "", 34, true, Ui.TEXT);
-        Ui.gap(page, 16);
+        Ui.gap(page, 12);
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        Drawable back = Ui.box(this, Ui.PANEL2, 0, 8);
-        Drawable front = new ClipDrawable(Ui.box(this, Ui.ACCENT, 0, 8), Gravity.LEFT, ClipDrawable.HORIZONTAL);
+        Drawable back = Ui.box(this, Color.rgb(36, 50, 42), 0, 7);
+        Drawable front = new ClipDrawable(Ui.box(this, Ui.ACCENT, 0, 7), Gravity.LEFT, ClipDrawable.HORIZONTAL);
         LayerDrawable layers = new LayerDrawable(new Drawable[] {back, front});
         layers.setId(0, android.R.id.background);
         layers.setId(1, android.R.id.progress);
         bar.setProgressDrawable(layers);
         page.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 14)));
-        Ui.gap(page, 12);
-        stepLine = Ui.text(page, "", 20, false, Ui.GREY);
-        stepText = Ui.text(page, "", 26, false, Ui.TEXT);
-        Ui.gap(page, 16);
-        result = Ui.text(page, "", 24, true, Ui.TEXT);
-        note = Ui.text(page, "", 22, false, Ui.WARN);
-        Ui.gap(page, 12);
+        Ui.gap(page, 8);
+        stepLine = Ui.text(page, "", 19, false, Ui.GREY);
+        list = Ui.column(this);
+        page.addView(list);
+        stepText = Ui.text(page, "", 24, false, Ui.TEXT);
+        Ui.gap(page, 8);
+        result = Ui.text(page, "", 22, true, Ui.TEXT);
+        note = Ui.text(page, "", 20, false, Ui.WARN);
+        Ui.gap(page, 8);
         buttons = Ui.row(this);
         page.addView(buttons);
+    }
+
+    /**
+     * The step list: each step a square, green with a tick when done, the logo's green outline
+     * for the one running (yellow when it stopped there, red when it failed there), dim to come.
+     * names null (an installer this app doesn't know): only the current step, in stepText.
+     */
+    private void steps(String[] names, int step, String state) {
+        String key = (names == null ? "-" : names.length) + "/" + step + "/" + state;
+        if (key.equals(listKey)) return;
+        listKey = key;
+        list.removeAllViews();
+        stepText.setVisibility(names == null ? View.VISIBLE : View.GONE);
+        if (names == null) return;
+        boolean done = "done".equals(state);
+        for (int i = 1; i <= names.length; i++) {
+            boolean past = done || i < step, now = !done && i == step;
+            int c = past ? Ui.ACCENT : now ? ("running".equals(state) ? Ui.GREEN : "failed".equals(state) ? Ui.ERROR : Ui.WARN)
+                    : Color.rgb(58, 72, 64);
+            LinearLayout r = Ui.row(this);
+            r.setPadding(0, Ui.dp(this, 5), 0, Ui.dp(this, 5));
+            TextView sq = new TextView(this);
+            Ui.size(sq, 18);
+            sq.setGravity(Gravity.CENTER);
+            sq.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            sq.setText(past || now ? "" : String.valueOf(i));
+            sq.setTextColor(past ? Ui.ON_ACCENT : Ui.GREY);
+            sq.setBackground(past ? Ui.box(this, c, 0, 9) : Ui.box(this, now ? Color.argb(40, Color.red(c), Color.green(c), Color.blue(c)) : 0, c, 9));
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36));
+            sl.rightMargin = Ui.dp(this, 18);
+            r.addView(sq, sl);
+            TextView t = new TextView(this);
+            t.setText(names[i - 1]);
+            Ui.size(t, now ? 22 : 20);
+            t.setTextColor(now ? Ui.TEXT : past ? Ui.GREY : Ui.OFF);
+            if (now) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            r.addView(t);
+            list.addView(r);
+        }
     }
 
     @Override
@@ -106,6 +172,10 @@ public class ProgressActivity extends Activity {
 
     /** the file's lines, or null when there's none (or only an older run's) */
     private Map<String, String> read() {
+        return readFile(since);
+    }
+
+    private static Map<String, String> readFile(long since) {
         File f = new File(FILE);
         if (!f.isFile() || (since > 0 && f.lastModified() < since)) return null;
         Map<String, String> m = new HashMap<String, String>();
@@ -142,6 +212,8 @@ public class ProgressActivity extends Activity {
 
     private void show(Map<String, String> m) {
         if (m == null) {
+            mark.status(since > 0 ? Rail.UPDATING : Rail.OK);
+            steps(null, 0, "");
             title.setText(since > 0 ? "Starting…" : "Nothing is being installed");
             bar.setVisibility(since > 0 ? View.VISIBLE : View.GONE);
             bar.setMax(1);
@@ -164,7 +236,11 @@ public class ProgressActivity extends Activity {
             int pid = num(m, "pid");
             gone = pid > 0 && !new File("/proc/" + pid).exists() ? gone + 1 : 0;
         }
-        if ("running".equals(state) && gone < 3) {
+        String[] names = Steps.of(op, steps);
+        boolean alive = "running".equals(state) && gone < 3;
+        steps(names, step, alive ? "running" : "running".equals(state) ? "stopped" : state);
+        mark.status(alive ? Rail.UPDATING : "done".equals(state) ? Rail.OK : "running".equals(state) ? Rail.APPLY : Rail.PROBLEM);
+        if (alive) {
             title.setText("update".equals(op) ? "Updating HMG-API" + (v.isEmpty() ? "" : " to " + v)
                     : "uninstall".equals(op) ? "Uninstalling HMG-API" : "Installing " + name);
             stepLine.setText(step > 0 ? "Step " + step + " of " + steps : "");

@@ -1,6 +1,5 @@
 package hmgapi.app;
 
-import android.app.AlertDialog;
 import android.graphics.Color;
 import android.view.View;
 import android.widget.Button;
@@ -30,13 +29,12 @@ final class CatalogTab {
 
     View view() {
         LinearLayout root = Ui.column(a);
-        root.setBackgroundColor(Ui.BG);
         LinearLayout list = Ui.scrolling(root, 1, LinearLayout.LayoutParams.MATCH_PARENT);
-        list.setPadding(Ui.dp(a, 32), Ui.dp(a, 16), Ui.dp(a, 32), Ui.dp(a, 24));
-        Ui.text(list, "Get mods", 30, true, Ui.GREEN);
+        list.setPadding(Ui.dp(a, 28), Ui.dp(a, 24), Ui.dp(a, 28), Ui.dp(a, 24));
+        Ui.title(list, "Catalogue");
         Ui.text(list, "HMG-API's mod catalogue: mods the HMG-API project lists, each from its author's own GitHub release. "
-                + "Mods they need are installed with them. Checked and downloaded over home Wi-Fi only.", 16, false, Color.GRAY);
-        when = Ui.text(list, "", 15, false, Color.GRAY);
+                + "Mods they need are installed with them. Checked and downloaded over home Wi-Fi only.", 16, false, Ui.GREY);
+        when = Ui.text(list, "", 15, false, Ui.GREY);
         message = Ui.text(list, "", 18, false, Ui.WARN);
         LinearLayout buttons = Ui.row(a);
         Ui.button(buttons, "Check now", new View.OnClickListener() {
@@ -99,28 +97,28 @@ final class CatalogTab {
     }
 
     private void row(final JSONObject m, boolean online) {
-        Ui.gap(rows, 14);
+        final LinearLayout rows = Ui.card(this.rows);
         String st = m.optString("status");
         boolean unfit = m.has("unfit"), hmgapiUnfit = unfit && !m.optString("unfit").startsWith("car: ");
-        Ui.text(rows, m.optString("name", m.optString("id")) + "  " + m.optString("version"), 22, true, hmgapiUnfit ? Color.GRAY : Color.WHITE);
+        Ui.text(rows, m.optString("name", m.optString("id")) + "  " + m.optString("version"), 22, true, hmgapiUnfit ? Ui.GREY : Ui.TEXT);
         String what;
         if ("same".equals(st)) what = "Installed" + (m.optBoolean("enabled", true) ? "" : " (turned off)");
         else if ("update".equals(st)) what = "Update from " + m.optString("installed");
         else if ("older".equals(st)) what = "Installed " + m.optString("installed") + " (newer than the catalogue's)";
         else what = "Not installed";
-        Ui.text(rows, what, 16, false, "update".equals(st) ? Ui.GREEN : Color.LTGRAY);
-        if (m.optString("description").length() > 0) Ui.text(rows, m.optString("description"), 15, false, Color.GRAY);
+        Ui.text(rows, what, 16, false, "update".equals(st) ? Ui.GREEN : Ui.GREY);
+        if (m.optString("description").length() > 0) Ui.text(rows, m.optString("description"), 15, false, Ui.GREY);
         JSONArray au = m.optJSONArray("authors");
         StringBuilder by = new StringBuilder();
         for (int i = 0; au != null && i < au.length(); i++) by.append(i > 0 ? ", " : "").append(au.optString(i));
         if (by.length() > 0) Ui.text(rows, "By " + by + (m.optBoolean("trusted") ? "" : "  ·  not on HMG-API's trusted author list"
                 + ("new".equals(st) ? ": installing it needs your yes" : "")), 15, false,
-                m.optBoolean("trusted") ? Color.GRAY : Ui.WARN);
+                m.optBoolean("trusted") ? Ui.GREY : Ui.WARN);
         JSONArray req = m.optJSONArray("requires");
         if (req != null && req.length() > 0) {
             StringBuilder b = new StringBuilder();
             for (int i = 0; i < req.length(); i++) b.append(i > 0 ? ", " : "").append(req.optString(i));
-            Ui.text(rows, "Needs " + b + " (installed with it if missing)", 15, false, Color.GRAY);
+            Ui.text(rows, "Needs " + b + " (installed with it if missing)", 15, false, Ui.GREY);
         }
         if (unfit) Ui.text(rows, hmgapiUnfit ? "Can't install: " + m.optString("unfit") : "Not listed for this head unit: " + m.optString("unfit").substring(5)
                 + (m.optBoolean("any_car") ? " (you chose to use it here)" : ""),
@@ -140,14 +138,14 @@ final class CatalogTab {
 
                     @Override
                     public void failed(String output) {
-                        new AlertDialog.Builder(a).setTitle("Not installed").setMessage(output)
+                        new Ui.Ask(a).setTitle("Not installed").setMessage(output)
                                 .setPositiveButton("OK", null).show();
                         load(false);
                     }
 
                     @Override
                     void lost(String message) {
-                        new AlertDialog.Builder(a).setTitle("Still installing").setMessage(message)
+                        new Ui.Ask(a).setTitle("Still installing").setMessage(message)
                                 .setPositiveButton("OK", null).show();
                     }
                 });

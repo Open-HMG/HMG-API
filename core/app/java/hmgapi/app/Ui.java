@@ -1,39 +1,61 @@
 package hmgapi.app;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
+import android.content.DialogInterface;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
+import android.graphics.Rect;
+import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
-/** The few views HMG-API's screens are made of (plain code, no layouts: the app stays tiny). */
+/**
+ * The few views HMG-API's screens are made of (plain code, no layouts: the app stays tiny).
+ * The look: a dark green glow behind rounded panels, cards inside them, the logo's green for
+ * what's on and the one main button, square status dots like the logo's cells.
+ */
 final class Ui {
-    static final int BG = Color.rgb(16, 20, 18);
-    static final int PANEL = Color.rgb(26, 32, 29);
-    static final int PANEL2 = Color.rgb(34, 42, 38);
-    static final int LINE = Color.rgb(52, 62, 57);
-    static final int ACCENT = Color.rgb(65, 174, 71);    // the logo's green
+    static final int BG = Color.rgb(11, 18, 14);
+    static final int PANEL = Color.rgb(24, 36, 29);       // a panel's colour, for what draws on one
+    static final int PANEL2 = Color.rgb(31, 43, 36);      // a card on a panel
+    static final int LINE = Color.rgb(34, 48, 41);
+    static final int EDGE = Color.rgb(30, 42, 35);        // a panel's border
+    static final int ACCENT = Color.rgb(65, 174, 71);     // the logo's green
     static final int GREEN = Color.rgb(150, 220, 160);
     static final int WARN = Color.rgb(230, 196, 90);
-    static final int ERROR = Color.rgb(232, 96, 84);
-    static final int GREY = Color.rgb(150, 158, 153);
-    static final int OFF = Color.rgb(95, 102, 98);
+    static final int ERROR = Color.rgb(240, 138, 128);
+    static final int GREY = Color.rgb(167, 180, 172);
+    static final int OFF = Color.rgb(95, 106, 99);
     static final int TEXT = Color.rgb(235, 240, 236);
+    static final int ON_ACCENT = Color.rgb(10, 20, 12);   // text on the green
 
     private Ui() {}
 
-    /** A scrolling page; returns the column to add views to. */
+    /** A scrolling page on the glow; returns the column to add views to. */
     static LinearLayout page(Activity a) {
         ScrollView scroll = new ScrollView(a);
-        scroll.setBackgroundColor(BG);
+        scroll.setBackground(glow());
         LinearLayout list = column(a);
         int pad = dp(a, 32);
         list.setPadding(pad, dp(a, 24), pad, dp(a, 24));
@@ -58,6 +80,7 @@ final class Ui {
     /** a scrolling column inside a parent, filling it */
     static LinearLayout scrolling(LinearLayout parent, float weight, int width) {
         ScrollView s = new ScrollView(parent.getContext());
+        s.setVerticalFadingEdgeEnabled(false);
         LinearLayout col = column(parent.getContext());
         s.addView(col);
         parent.addView(s, new LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.MATCH_PARENT, weight));
@@ -70,26 +93,51 @@ final class Ui {
         size(t, sp);
         t.setTextColor(color);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setLineSpacing(0, 1.12f);
         t.setPadding(0, dp(list.getContext(), 4), 0, dp(list.getContext(), 4));
         list.addView(t);
         return t;
     }
 
+    /** a page or panel heading */
+    static TextView title(LinearLayout list, String s) {
+        TextView t = text(list, s, 28, true, TEXT);
+        t.setPadding(0, 0, 0, dp(list.getContext(), 2));
+        return t;
+    }
+
+    /** a heading inside a page (a group of settings) */
+    static TextView heading(LinearLayout list, String s) {
+        TextView t = text(list, s, 21, true, GREEN);
+        t.setPadding(0, dp(list.getContext(), 10), 0, dp(list.getContext(), 4));
+        return t;
+    }
+
+    // ---- buttons: one primary (green) per screen, secondary, danger (Remove, Uninstall)
+
+    static final int SECONDARY = 0, PRIMARY = 1, DANGER = 2;
+
     static Button button(LinearLayout list, String label, View.OnClickListener click) {
-        return button(list, label, false, click);
+        return button(list, label, SECONDARY, click);
     }
 
     static Button button(LinearLayout list, String label, boolean primary, View.OnClickListener click) {
+        return button(list, label, primary ? PRIMARY : SECONDARY, click);
+    }
+
+    static Button button(LinearLayout list, String label, int kind, View.OnClickListener click) {
         Context c = list.getContext();
         Button b = new Button(c);
         b.setText(label);
         b.setAllCaps(false);
         size(b, 20);
-        b.setTextColor(primary ? Color.rgb(10, 20, 12) : TEXT);
-        if (primary) b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setBackground(box(c, primary ? ACCENT : PANEL2, primary ? 0 : LINE, 10));
-        int p = dp(c, 20);
-        b.setPadding(p, dp(c, 10), p, dp(c, 10));
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTextColor(kind == PRIMARY ? ON_ACCENT : kind == DANGER ? ERROR : TEXT);
+        b.setBackground(buttonBack(c, kind));
+        int p = dp(c, 24);
+        b.setPadding(p, dp(c, 12), p, dp(c, 12));
+        b.setMinHeight(dp(c, 64));
+        b.setMinimumHeight(dp(c, 64));
         b.setOnClickListener(click);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -98,27 +146,137 @@ final class Ui {
         return b;
     }
 
+    private static Drawable buttonBack(Context c, int kind) {
+        int fill = kind == PRIMARY ? ACCENT : Color.argb(14, 255, 255, 255);
+        int border = kind == PRIMARY ? 0 : kind == DANGER ? Color.rgb(110, 58, 54) : Color.rgb(48, 66, 56);
+        int down = kind == PRIMARY ? Color.rgb(52, 140, 57) : Color.argb(40, 255, 255, 255);
+        StateListDrawable s = new StateListDrawable();
+        s.addState(new int[] { android.R.attr.state_pressed }, box(c, down, border, 12));
+        s.addState(new int[] { -android.R.attr.state_enabled }, box(c, Color.argb(8, 255, 255, 255), Color.rgb(36, 48, 42), 12));
+        s.addState(new int[0], box(c, fill, border, 12));
+        return s;
+    }
+
     /** a rounded box: fill, optional border (0: none), radius in dp */
     static GradientDrawable box(Context c, int fill, int border, int radius) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(fill);
         d.setCornerRadius(dp(c, radius));
-        if (border != 0) d.setStroke(dp(c, 2), border);
+        if (border != 0) d.setStroke(Math.max(1, dp(c, 2)), border);
         return d;
     }
 
-    /** a status pill: a coloured dot and a short text, outlined in the same colour */
+    /** a panel's background: a slight diagonal gradient, a thin border, round corners */
+    static Drawable panelBack(Context c) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[] { Color.argb(235, 28, 42, 34), Color.argb(235, 15, 23, 19) });
+        d.setCornerRadius(dp(c, 20));
+        d.setStroke(Math.max(1, dp(c, 2)), EDGE);
+        return d;
+    }
+
+    /** a card inside a panel (a mod's row, a stat, a group of settings) */
+    static Drawable cardBack(Context c, boolean selected) {
+        return box(c, selected ? Color.rgb(21, 48, 28) : Color.argb(10, 255, 255, 255),
+                selected ? Color.rgb(42, 103, 50) : Color.rgb(34, 48, 41), 14);
+    }
+
+    /** makes v a panel, with a margin around it (dp) */
+    static <V extends View> V panel(V v, int pad) {
+        Context c = v.getContext();
+        v.setBackground(panelBack(c));
+        v.setPadding(dp(c, pad), dp(c, pad), dp(c, pad), dp(c, pad));
+        return v;
+    }
+
+    /** a card column added to list */
+    static LinearLayout card(LinearLayout list) {
+        Context c = list.getContext();
+        LinearLayout k = column(c);
+        k.setBackground(cardBack(c, false));
+        int p = dp(c, 20);
+        k.setPadding(p, dp(c, 14), p, dp(c, 14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(c, 6), 0, dp(c, 6));
+        list.addView(k, lp);
+        return k;
+    }
+
+    /** a small card with a label over a value (a mod's version, state, source) */
+    static TextView stat(LinearLayout row, String label, String value, int color) {
+        Context c = row.getContext();
+        LinearLayout k = column(c);
+        k.setBackground(cardBack(c, false));
+        k.setPadding(dp(c, 18), dp(c, 12), dp(c, 18), dp(c, 12));
+        text(k, label, 17, false, GREY).setPadding(0, 0, 0, 0);
+        TextView v = text(k, value, 22, true, color);
+        v.setPadding(0, dp(c, 2), 0, 0);
+        v.setSingleLine(true);
+        v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        lp.setMargins(0, 0, dp(c, 12), 0);
+        row.addView(k, lp);
+        return v;
+    }
+
+    /** the app's background: a soft green glow low in the middle, fading to near black */
+    static Drawable glow() {
+        return new Drawable() {
+            private final Paint p = new Paint();
+            private Rect last;
+
+            @Override
+            public void draw(Canvas cv) {
+                Rect b = getBounds();
+                if (!b.equals(last)) {
+                    last = new Rect(b);
+                    float cx = b.left + b.width() * 0.52f, cy = b.top + b.height() * 0.62f;
+                    float r = Math.max(b.width() * 0.42f, b.height() * 0.8f);
+                    p.setShader(new RadialGradient(cx, cy, r, new int[] { Color.rgb(21, 47, 25), BG, Color.rgb(8, 13, 10) },
+                            new float[] { 0f, 0.62f, 1f }, Shader.TileMode.CLAMP));
+                }
+                cv.drawRect(b, p);
+            }
+
+            @Override
+            public void setAlpha(int alpha) {}
+
+            @Override
+            public void setColorFilter(ColorFilter cf) {}
+
+            @Override
+            public int getOpacity() {
+                return PixelFormat.OPAQUE;
+            }
+        };
+    }
+
+    /** a square status dot, like the logo's cells */
+    static Drawable square(Context c, int color, int sizeDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(c, Math.max(2, sizeDp / 4)));
+        d.setSize(dp(c, sizeDp), dp(c, sizeDp));
+        d.setBounds(0, 0, dp(c, sizeDp), dp(c, sizeDp));
+        return d;
+    }
+
+    /** a status pill: a square dot and a short text, on a tint of the same colour */
     static TextView pill(LinearLayout list, String s, int color) {
         Context c = list.getContext();
         TextView t = new TextView(c);
-        t.setText("●  " + s);
-        size(t, 17);
+        t.setText(s);
+        size(t, 18);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setTextColor(TEXT);
-        t.setBackground(box(c, PANEL2, color, 18));
-        t.setPadding(dp(c, 14), dp(c, 6), dp(c, 16), dp(c, 6));
-        android.text.SpannableString sp = new android.text.SpannableString(t.getText());
-        sp.setSpan(new android.text.style.ForegroundColorSpan(color), 0, 1, 0);
-        t.setText(sp);
+        t.setSingleLine(true);
+        t.setBackground(box(c, Color.argb(30, Color.red(color), Color.green(color), Color.blue(color)),
+                Color.argb(110, Color.red(color), Color.green(color), Color.blue(color)), 12));
+        t.setCompoundDrawables(square(c, color, 12), null, null, null);
+        t.setCompoundDrawablePadding(dp(c, 12));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(dp(c, 16), dp(c, 8), dp(c, 18), dp(c, 8));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, dp(c, 4), dp(c, 10), dp(c, 4));
@@ -126,17 +284,48 @@ final class Ui {
         return t;
     }
 
-    /** a small round dot */
+    /** a small square dot (a mod row's state) */
     static View dot(Context c, int color, int sizeDp) {
         View v = new View(c);
-        GradientDrawable d = new GradientDrawable();
-        d.setShape(GradientDrawable.OVAL);
-        d.setColor(color);
-        v.setBackground(d);
+        v.setBackground(square(c, color, sizeDp));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp));
-        lp.setMargins(dp(c, 4), 0, dp(c, 16), 0);
+        lp.setMargins(dp(c, 4), 0, dp(c, 14), 0);
         v.setLayoutParams(lp);
         return v;
+    }
+
+    /** gives a Switch the app's look: a green track when on, a light knob, no ON/OFF text */
+    static Switch style(Switch sw) {
+        Context c = sw.getContext();
+        sw.setTextOn("");
+        sw.setTextOff("");
+        int h = dp(c, 40);
+        StateListDrawable track = new StateListDrawable();
+        GradientDrawable on = box(c, ACCENT, 0, 20), off = box(c, Color.rgb(51, 64, 58), 0, 20);
+        GradientDrawable dis = box(c, Color.rgb(30, 38, 34), Color.rgb(44, 54, 49), 20);
+        for (GradientDrawable g : new GradientDrawable[] { on, off, dis }) g.setSize(2 * h, h);
+        track.addState(new int[] { -android.R.attr.state_enabled }, dis);
+        track.addState(new int[] { android.R.attr.state_checked }, on);
+        track.addState(new int[0], off);
+        GradientDrawable knob = new GradientDrawable();
+        knob.setShape(GradientDrawable.OVAL);
+        knob.setColor(Color.rgb(6, 22, 10));
+        knob.setSize(h, h);
+        GradientDrawable knobOff = new GradientDrawable();
+        knobOff.setShape(GradientDrawable.OVAL);
+        knobOff.setColor(Color.rgb(141, 153, 143));
+        knobOff.setSize(h, h);
+        StateListDrawable thumb = new StateListDrawable();
+        int in = dp(c, 5);
+        thumb.addState(new int[] { android.R.attr.state_checked }, new InsetDrawable(knob, in));
+        thumb.addState(new int[0], new InsetDrawable(knobOff, in));
+        sw.setThumbDrawable(thumb);
+        sw.setTrackDrawable(track);
+        // Android 4.4 sizes the thumb from its text plus this padding (not from the drawable, as
+        // from 5.0): with no text, half the knob on each side makes it a knob wide, the switch two
+        sw.setThumbTextPadding(h / 2);
+        sw.setSwitchMinWidth(2 * h);
+        return sw;
     }
 
     /** a line: label on the left, a switch on the right */
@@ -148,9 +337,12 @@ final class Ui {
         size(t, 19);
         t.setTextColor(TEXT);
         r.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        Switch sw = new Switch(c);
-        r.addView(sw);
-        r.setPadding(0, dp(c, 6), 0, dp(c, 6));
+        Switch sw = style(new Switch(c));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = dp(c, 16);
+        r.addView(sw, lp);
+        r.setPadding(0, dp(c, 8), 0, dp(c, 8));
         list.addView(r);
         return sw;
     }
@@ -160,10 +352,10 @@ final class Ui {
         Context c = list.getContext();
         TextView t = new TextView(c);
         t.setTypeface(Typeface.MONOSPACE);
-        size(t, 15);
-        t.setTextColor(Color.rgb(190, 200, 194));
-        t.setBackground(box(c, Color.rgb(10, 13, 12), LINE, 8));
-        int p = dp(c, 14);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, 16 * t.getResources().getDisplayMetrics().scaledDensity * K);
+        t.setTextColor(Color.rgb(196, 206, 200));
+        t.setBackground(box(c, Color.argb(150, 6, 10, 8), LINE, 14));
+        int p = dp(c, 16);
         t.setPadding(p, p, p, p);
         t.setTextIsSelectable(true);
         list.addView(t, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -173,8 +365,8 @@ final class Ui {
     static void line(LinearLayout list) {
         View v = new View(list.getContext());
         v.setBackgroundColor(LINE);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1);
-        lp.setMargins(0, dp(list.getContext(), 12), 0, dp(list.getContext(), 12));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(list.getContext(), 2)));
+        lp.setMargins(0, dp(list.getContext(), 14), 0, dp(list.getContext(), 14));
         list.addView(v, lp);
     }
 
@@ -190,13 +382,159 @@ final class Ui {
      */
     static final float K = 0.66f;
 
+    /** no text smaller than this (in this app's sp): it's read at arm's length, often at a glance */
+    static final int SMALLEST = 17;
+
     static int dp(Context c, int v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density * K);
     }
 
     /** text size in "sp" as written in this app, scaled like dp */
     static void size(TextView t, float sp) {
-        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp * t.getResources().getDisplayMetrics().scaledDensity * K);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.max(sp, SMALLEST) * t.getResources().getDisplayMetrics().scaledDensity * K);
+    }
+
+    /**
+     * A dialog in the app's look, with AlertDialog.Builder's calls (title, message, a view,
+     * up to three buttons). show() returns the Dialog. With no buttons it's a "please wait":
+     * a progress bar under the message.
+     */
+    static final class Ask {
+        private final Context c;
+        private CharSequence title, message;
+        private View view;
+        private boolean cancelable = true;
+        private final String[] labels = new String[3];
+        private final DialogInterface.OnClickListener[] clicks = new DialogInterface.OnClickListener[3];
+        private static final int POS = 0, NEG = 1, NEU = 2;
+
+        Ask(Context c) {
+            this.c = c;
+        }
+
+        Ask setTitle(CharSequence t) {
+            title = t;
+            return this;
+        }
+
+        Ask setMessage(CharSequence m) {
+            message = m;
+            return this;
+        }
+
+        Ask setView(View v) {
+            view = v;
+            return this;
+        }
+
+        private String[] items;
+        private boolean[] picked;
+        private DialogInterface.OnMultiChoiceClickListener pick;
+
+        /** a list to tick: a switch per item (picked is updated as the owner switches) */
+        Ask setMultiChoiceItems(String[] items, boolean[] picked, DialogInterface.OnMultiChoiceClickListener k) {
+            this.items = items;
+            this.picked = picked;
+            pick = k;
+            return this;
+        }
+
+        Ask setCancelable(boolean b) {
+            cancelable = b;
+            return this;
+        }
+
+        Ask setPositiveButton(CharSequence l, DialogInterface.OnClickListener k) {
+            labels[POS] = String.valueOf(l);
+            clicks[POS] = k;
+            return this;
+        }
+
+        Ask setNegativeButton(CharSequence l, DialogInterface.OnClickListener k) {
+            labels[NEG] = String.valueOf(l);
+            clicks[NEG] = k;
+            return this;
+        }
+
+        Ask setNeutralButton(CharSequence l, DialogInterface.OnClickListener k) {
+            labels[NEU] = String.valueOf(l);
+            clicks[NEU] = k;
+            return this;
+        }
+
+        Dialog show() {
+            final Dialog d = new Dialog(c, android.R.style.Theme_Holo_Dialog_NoActionBar);
+            d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            LinearLayout box = panel(column(c), 32);
+            if (title != null) title(box, String.valueOf(title));
+            final int max = Math.round(c.getResources().getDisplayMetrics().heightPixels * 0.62f);
+            ScrollView sv = new ScrollView(c) {
+                @Override
+                protected void onMeasure(int w, int h) {
+                    super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(max, View.MeasureSpec.AT_MOST));
+                }
+            };
+            LinearLayout body = column(c);
+            sv.addView(body);
+            if (message != null) {
+                TextView m = text(body, "", 19, false, GREY);
+                m.setText(message);
+            }
+            if (items != null) {
+                for (int i = 0; i < items.length; i++) {
+                    final int n = i;
+                    Switch sw = switchRow(body, items[i]);
+                    sw.setChecked(picked != null && picked[i]);
+                    sw.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+                        @Override
+                        public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
+                            if (picked != null) picked[n] = on;
+                            if (pick != null) pick.onClick(d, n, on);
+                        }
+                    });
+                }
+            }
+            if (view != null) {
+                if (view.getParent() != null) ((ViewGroup) view.getParent()).removeView(view);
+                body.addView(view);
+            }
+            box.addView(sv);
+            boolean any = labels[POS] != null || labels[NEG] != null || labels[NEU] != null;
+            if (!any) {
+                ProgressBar bar = new ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal);
+                bar.setIndeterminate(true);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(c, 16));
+                lp.topMargin = dp(c, 16);
+                box.addView(bar, lp);
+            } else {
+                LinearLayout buttons = row(c);
+                buttons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+                buttons.setPadding(0, dp(c, 16), 0, 0);
+                for (final int which : new int[] { NEU, NEG, POS }) {
+                    if (labels[which] == null) continue;
+                    boolean danger = which == POS && labels[POS].matches("(?i)(remove|uninstall|delete|reset).*");
+                    button(buttons, labels[which], which == POS ? (danger ? DANGER : PRIMARY) : SECONDARY, new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            d.dismiss();
+                            if (clicks[which] != null) clicks[which].onClick(d, which == POS ? DialogInterface.BUTTON_POSITIVE
+                                    : which == NEG ? DialogInterface.BUTTON_NEGATIVE : DialogInterface.BUTTON_NEUTRAL);
+                        }
+                    });
+                }
+                box.addView(buttons, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
+            d.setContentView(box);
+            d.setCancelable(cancelable);
+            Window w = d.getWindow();
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(Math.min(dp(c, 1100), Math.round(c.getResources().getDisplayMetrics().widthPixels * 0.8f)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setDimAmount(0.7f);
+            d.show();
+            return d;
+        }
     }
 
     /** Run off the UI thread, then show the result on it. */

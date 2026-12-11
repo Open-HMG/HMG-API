@@ -1,7 +1,6 @@
 package hmgapi.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.DialogInterface;
 
 /**
@@ -57,14 +56,14 @@ final class Park {
     }
 
     static void notParked(Activity a, String what) {
-        new AlertDialog.Builder(a).setTitle("Shift to P first")
+        new Ui.Ask(a).setTitle("Shift to P first")
                 .setMessage(what + " only starts with the car in P: shifting into reverse while it runs can cut it off "
                         + "half done, and a restart takes the reverse camera's picture away for about a minute. Nothing was changed.")
                 .setPositiveButton("OK", null).show();
     }
 
     static void unknown(Activity a, final String what, final Go go) {
-        new AlertDialog.Builder(a).setTitle("Is the car in P?")
+        new Ui.Ask(a).setTitle("Is the car in P?")
                 .setMessage("HMG-API can't read the gear on this car, so it can't check that it's in P. " + what
                         + " should only run in P: shifting into reverse while it runs can cut it off half done, and a "
                         + "restart takes the reverse camera's picture away for about a minute.\n\nPut the car in P. " + STAY)
@@ -105,7 +104,7 @@ final class Park {
 
     /** Restart the head unit: asked first, then only in P (every restart button: Main, Updates) */
     static void confirmRestart(final Activity a) {
-        new AlertDialog.Builder(a)
+        new Ui.Ask(a)
                 .setTitle("Restart the head unit?")
                 .setMessage("The screen goes dark for about a minute, and the reverse camera's picture with it, so this "
                         + "only runs with the car in P. Don't use it with navigation or a call active.")
@@ -148,7 +147,7 @@ final class Park {
                         restartNow(a, ok);
                     }
                 })) return;
-                new AlertDialog.Builder(a).setTitle("Couldn't restart")
+                new Ui.Ask(a).setTitle("Couldn't restart")
                         .setMessage(e != null ? "hmgapid isn't running (" + e.getMessage() + ")" : r.output.trim())
                         .setPositiveButton("OK", null).show();
             }

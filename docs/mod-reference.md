@@ -949,7 +949,7 @@ A mod the catalogue doesn't list (installed from USB or adb, private, or waiting
 its catalogue PR) still gets updates over home Wi-Fi when its `mod.json` has
 `"repo": "https://github.com/<owner>/<repo>"`. The head unit checks that repo's GitHub
 releases (one API call per repo, at most every 6 hours) and offers the newest one
-that is newer than what's installed, in the Updates tab, saying where it came from:
+that is newer than what's installed, in Get mods (Updates), saying where it came from:
 
 - Tag releases `vX.Y.Z` (or `vX.Y.Z-beta.N`, marked as a pre-release). An owner on a
   final version gets finals; an owner on a pre-release gets that mod's pre-releases too.

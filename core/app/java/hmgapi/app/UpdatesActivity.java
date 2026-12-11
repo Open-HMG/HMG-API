@@ -1,7 +1,6 @@
 package hmgapi.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Color;
@@ -30,7 +29,7 @@ public class UpdatesActivity extends Activity {
         super.onCreate(state);
         list = Ui.page(this);
         Ui.text(list, "Updates from USB", 30, true, Ui.GREEN);
-        Ui.text(list, "Put HMG-API releases and mod packages (zips) in HMGAPI/updates/ on a USB stick.", 16, false, Color.GRAY);
+        Ui.text(list, "Put HMG-API releases and mod packages (zips) in HMGAPI/updates/ on a USB stick.", 16, false, Ui.GREY);
         message = Ui.text(list, "", 18, false, Ui.WARN);
         Ui.button(list, "Check the USB stick again", new View.OnClickListener() {
             @Override
@@ -81,20 +80,20 @@ public class UpdatesActivity extends Activity {
     }
 
     private void row(final JSONObject p) {
-        Ui.gap(rows, 12);
+        final LinearLayout rows = Ui.card(this.rows);
         String kind = p.optString("kind"), status = p.optString("status");
         String file = p.optString("file");
         String title = "unknown".equals(kind) ? file.substring(file.lastIndexOf('/') + 1)
                 : p.optString("name") + "  " + p.optString("version");
-        Ui.text(rows, title, 22, true, "refused".equals(status) ? Color.GRAY : Color.WHITE);
+        Ui.text(rows, title, 22, true, "refused".equals(status) ? Ui.GREY : Ui.TEXT);
         String what;
         if ("refused".equals(status)) what = "Can't install: " + p.optString("reason").replaceFirst("\\. To install it anyway.*$", "");
         else if ("new".equals(status)) what = "New mod";
         else if ("update".equals(status)) what = "Update from " + p.optString("installed");
         else if ("same".equals(status)) what = "Already installed (this version)";
         else what = "Older than the installed " + p.optString("installed");
-        Ui.text(rows, what, 16, false, "refused".equals(status) ? Ui.ERROR : Color.LTGRAY);
-        if (p.optString("description").length() > 0) Ui.text(rows, p.optString("description"), 15, false, Color.GRAY);
+        Ui.text(rows, what, 16, false, "refused".equals(status) ? Ui.ERROR : Ui.GREY);
+        if (p.optString("description").length() > 0) Ui.text(rows, p.optString("description"), 15, false, Ui.GREY);
         JSONArray notes = p.optJSONArray("notes");
         for (int i = 0; notes != null && i < notes.length(); i++) {
             Ui.text(rows, notes.optString(i).replaceFirst("^note +", ""), 15, false, Ui.WARN);
@@ -129,7 +128,7 @@ public class UpdatesActivity extends Activity {
 
     /** Only the car is wrong (mod.json "system"): the owner may install it anyway. */
     private void confirmAnyCar(final JSONObject p) {
-        new AlertDialog.Builder(this)
+        new Ui.Ask(this)
                 .setTitle("Install " + p.optString("name") + " anyway?")
                 .setMessage("Its author didn't list this head unit:\n\n" + p.optString("reason").replaceFirst("\\. To install it anyway.*$", "")
                         + "\n\nIt may not work here, or may need something this unit doesn't have. HMG-API keeps a backup of "
@@ -146,7 +145,7 @@ public class UpdatesActivity extends Activity {
     }
 
     private void confirmAuthor(final JSONObject p, final boolean anyCar) {
-        new AlertDialog.Builder(this)
+        new Ui.Ask(this)
                 .setTitle("Install " + p.optString("name") + "?")
                 .setMessage("This mod's author isn't on HMG-API's trusted author list (author key "
                         + p.optString("uuid") + ").\n\nOnly install mods from authors you trust: a mod's code runs inside "
@@ -197,7 +196,7 @@ public class UpdatesActivity extends Activity {
     }
 
     private void confirmHmgApi(final JSONObject p) {
-        new AlertDialog.Builder(this)
+        new Ui.Ask(this)
                 .setTitle("Update HMG-API to " + p.optString("version") + "?")
                 .setMessage("HMG-API's installer runs (it takes a minute; leave the head unit on), then the head unit "
                         + "needs a restart. Your mods and settings stay.\n\nIt changes system files, so it only starts with "
@@ -246,7 +245,7 @@ public class UpdatesActivity extends Activity {
                             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
                 }
                 if (r.code == LOCK_HELD) {
-                    new AlertDialog.Builder(UpdatesActivity.this).setTitle("Not updated")
+                    new Ui.Ask(UpdatesActivity.this).setTitle("Not updated")
                             .setMessage("Another HMG-API install or uninstall is running on this head unit. Nothing was changed: "
                                     + "try again once it has finished.").setPositiveButton("OK", null).show();
                     message.setText("Not updated: another install or uninstall is running.");
@@ -261,7 +260,7 @@ public class UpdatesActivity extends Activity {
                     message.setText("Not updated yet: the car must be in P.");
                     return;
                 }
-                AlertDialog.Builder d = new AlertDialog.Builder(UpdatesActivity.this)
+                Ui.Ask d = new Ui.Ask(UpdatesActivity.this)
                         .setTitle(r.code == 0 ? "HMG-API updated" : "Not updated").setMessage(r.output.trim());
                 if (r.code == 0) {
                     d.setNegativeButton("Later", null).setPositiveButton("Restart now", new DialogInterface.OnClickListener() {
