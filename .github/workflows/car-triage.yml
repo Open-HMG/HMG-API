@@ -39,8 +39,10 @@ jobs:
       contents: read
       issues: write
     steps:
+      # paused: a new "Car Report:" issue gets the answer and is closed. A manual run is a
+      # maintainer sorting one on purpose, so it sorts as usual, paused or not (AwsomeFox on #567)
       - name: Paused until 2.0
-        if: vars.CAR_REPORTS_OPEN != 'true'
+        if: vars.CAR_REPORTS_OPEN != 'true' && github.event_name == 'issues'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -55,7 +57,7 @@ jobs:
           gh issue close "$ISSUE" --reason "not planned" --comment "$body"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: vars.CAR_REPORTS_OPEN == 'true'
+        if: vars.CAR_REPORTS_OPEN == 'true' || github.event_name == 'workflow_dispatch'
         with:
           ref: main
           persist-credentials: false
@@ -63,7 +65,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Sort the report
-        if: vars.CAR_REPORTS_OPEN == 'true'
+        if: vars.CAR_REPORTS_OPEN == 'true' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
