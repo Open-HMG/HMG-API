@@ -28,7 +28,8 @@ import java.util.regex.Pattern;
  *
  * Writes /data/hmgapi/public/reports/<name>.json and .md (--usb: also to
  * "HMG-API reports" on every USB stick), and prints the summary, the file name and
- * a link to a pre-filled GitHub issue (issue-url: ...).
+ * a link to a pre-filled GitHub issue (issue-url: ...). The folder keeps the newest
+ * KEEP_REPORTS Car Reports (prune); the copies on USB sticks are the owner's.
  */
 final class Report {
     private Report() {}
@@ -167,6 +168,7 @@ final class Report {
         Engine.write(new File(dir, name + ".md"), md);
         new File(dir, name + ".json").setReadable(true, false);
         new File(dir, name + ".md").setReadable(true, false);
+        int pruned = prune(dir, "car-report-", KEEP_REPORTS);
         List<String> sticks = new ArrayList<String>();
         if (usb) {
             for (String u : USB) {
@@ -187,6 +189,7 @@ final class Report {
         String dis = disagreement(pj);
         if (dis != null) e.out.add("check the map: " + dis);
         e.out.add("saved: " + dir.getPath() + "/" + name + ".json");
+        if (pruned > 0) e.out.add("removed: " + pruned + " older Car Report(s) (the newest " + KEEP_REPORTS + " are kept)");
         if (net.get("summary") != null) e.out.add("network: " + net.get("summary"));
         Map<String, Object> pr = (Map<String, Object>) r.get("protection");
         e.out.add("safety: " + ((List<?>) pr.get("processes_seen")).size() + " protected process(es) started with no mod, "
@@ -330,6 +333,43 @@ final class Report {
         return s == null ? "unknown" : s.replaceAll("[^A-Za-z0-9.]", "").toLowerCase();
     }
 
+    /** Car Reports kept in public/reports; a new one deletes the oldest past this (/data is small on these units) */
+    static final int KEEP_REPORTS = 5;
+
+    /**
+     * Keeps the newest `keep` reports in dir whose names start with prefix (a report: its files with
+     * one name, .json and .md or .txt), newest by their files' times; deletes the others. Returns how
+     * many it deleted.
+     */
+    static int prune(File dir, String prefix, int keep) {
+        File[] fs = dir.listFiles();
+        if (fs == null) return 0;
+        final Map<String, Long> newest = new TreeMap<String, Long>();
+        for (File f : fs) {
+            String n = f.getName();
+            if (!f.isFile() || !n.startsWith(prefix)) continue;
+            String base = base(n);
+            Long t = newest.get(base);
+            if (t == null || f.lastModified() > t) newest.put(base, f.lastModified());
+        }
+        List<String> bases = new ArrayList<String>(newest.keySet());
+        java.util.Collections.sort(bases, new java.util.Comparator<String>() {
+            public int compare(String a, String b) {
+                int c = Long.compare(newest.get(b), newest.get(a));
+                return c != 0 ? c : b.compareTo(a);   // the same second: the later stamp in the name
+            }
+        });
+        java.util.Set<String> old = new java.util.HashSet<String>(bases.subList(Math.min(keep, bases.size()), bases.size()));
+        for (File f : fs) if (f.isFile() && f.getName().startsWith(prefix) && old.contains(base(f.getName()))) f.delete();
+        return old.size();
+    }
+
+    /** a report file's name without its extension (names can have dots: the firmware, the region) */
+    private static String base(String n) {
+        int dot = n.lastIndexOf('.');
+        return dot > 0 ? n.substring(0, dot) : n;
+    }
+
     /** the installed build (installed.txt "build": commit and date, + if built with changes), or null */
     static String installedBuild(Engine e) {
         try {
@@ -385,16 +425,17 @@ final class Report {
     /** HMG-API's recent warnings and errors: hmgapid's log and the log keeper's (scrubbed, last 60) */
     static List<Object> errors(Engine e) {
         List<String> lines = new ArrayList<String>();
-        try {
-            File log = new File(e.data, "hmgapid.log");
-            if (log.isFile()) {
+        for (String name : new String[] { "hmgapid.log.1", "hmgapid.log" }) {   // LOG_MAX, then .1
+            try {
+                File log = new File(e.data, name);
+                if (!log.isFile()) continue;
                 for (String l : Engine.read(log).split("\n")) {
                     String x = l.toLowerCase();
                     if (x.contains("error") || x.contains("fail") || x.contains("refused") || x.contains("exception")) lines.add(l);
                 }
+            } catch (Exception ignored) {
+                // no log
             }
-        } catch (Exception ignored) {
-            // no log
         }
         // HMG-API's own log (the log keeper: every process's HMG-API lines), warnings and errors
         for (String name : new String[] { "log.log.1", "log.log" }) {
