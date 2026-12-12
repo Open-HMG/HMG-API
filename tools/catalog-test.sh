@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Test of tools/catalog.py (the community mod catalogue) in a throwaway git repo:
 # add, check (fields, author keys, --base rules), fetch and the wiki page. No network:
 # CI's catalogue job runs `check --download` on the real links.

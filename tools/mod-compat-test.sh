@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Off-car test of tools/mod-compat.sh: catalogue entries pointing at local signed mods (file://),
 # one that works and one for each way a mod can fail on this HMG-API.
 set -e

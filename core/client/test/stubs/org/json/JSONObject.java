@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+// SPDX-License-Identifier: MPL-2.0
+
 package org.json;
 
 /** test stand-in: keeps an object's text as it came (enough for what the client passes through) */

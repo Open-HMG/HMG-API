@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: MPL-2.0
+
 """Fake head units for a mod's plan test, from HMG-API's hook maps (in the mod SDK as
 test/plan.py; test/lib.sh's plan_* functions call it, see there).
 

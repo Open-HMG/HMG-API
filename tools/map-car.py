@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Map every HMG-API hook point for one car, from its stock files.
 
 usage: map-car.py <stock tree> --make kia --model ev6 --region usa --firmware 260507 \\

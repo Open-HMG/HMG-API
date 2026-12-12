@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Make a signed HMG-API release: out/releases/hmgapi-<version>.zip (the payload,
 # signed with HMG-API's release key). On a USB stick in HMGAPI/updates/, the HMG-API
 # app offers it; over adb: hmgapid engine update-hmgapi <zip>.

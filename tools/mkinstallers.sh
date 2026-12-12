@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Make HMG-API's install downloads in out/dist/:
 #   hmgapi-<v>-usb.zip      a USB stick: DSP OTA (install, update, uninstall) and the app
 #                           (HMGAPI/updates). No NEMESIS.data: NEMESIS offering the same

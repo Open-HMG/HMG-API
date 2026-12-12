@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Every catalogue mod's listed release against this tree's engine: what a mod that never
 # updates gets from this HMG-API (#468, mods keep working on 2.0). Per mod, on a made-up
 # head unit:

@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Test of tools/cars.py and tools/cartrees.py on made-up trees and maps (a few bytes each,
 # no car files): list (exact, partial, different, no map), where, the old .local files,
 # and test (skips, a mod's test on every car with HMGAPI_CAR, FAIL's exit code, --report).

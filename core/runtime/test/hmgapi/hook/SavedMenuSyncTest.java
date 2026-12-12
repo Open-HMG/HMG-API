@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lemoyneiv <https://github.com/lemoyneiv>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 package hmgapi.hook;
 
 import hmgapi.engine.Json;

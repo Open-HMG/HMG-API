@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /* libhmgapi_fetch.so: one HTTPS request, or one DNS query, for HMG-API's engine (hmgapi.engine.NativeFetch):
  * the catalogue, mod zips and HMG-API releases, over home Wi-Fi only (Catalog).
  *

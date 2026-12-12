@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # The wiki's source is wiki/ in this repo: on each change to it on main, the GitHub
 # wiki gets the same pages and images, plus the Community mods page made from the
 # catalogue (catalog/, tools/catalog.py wiki).

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+// SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+// SPDX-FileCopyrightText: 2026 lemoyneiv <https://github.com/lemoyneiv>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 package hmgapi.hook;
 
 import android.content.ComponentName;

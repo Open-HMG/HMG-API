@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # The hook point catalogue and every car map (tools/check-maps.py; --rebuild where a stock tree is known),
 # docs/hook-points.md made from them (tools/mkhookdoc.py),
 # then, for the stock trees on this machine ($HMGAPI_CARS, docs/car-trees.md): every point on every car (tools/test-hooks.py) and the

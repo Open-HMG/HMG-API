@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of the patch engine (hmgapi.engine) on a desktop JVM, against a
 # fake head unit in a temp folder: real recipes/deltas (tools/mkrecipe.py,
 # mkdelta.py) applied by lpatch-host. Needs a JDK, python3 with bsdiff4, and

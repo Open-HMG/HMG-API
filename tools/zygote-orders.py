@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Does any order of events leave a head unit that can't start Android?
 
 Runs the real install.sh and uninstall.sh (this tree's, and older releases' from their git

@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of the catalogue and updates (Catalog): the catalogue fetched (index.json, or GitHub's
 # folder listing; a bad index, an entry that doesn't come), what each mod would do here, dependencies
 # (requires installed first, a required mod that's off turned on, requires only the zip names and

@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # tools/car-triage.py decides as a maintainer would on the shapes of real Car Reports
 # (the QR form, the app's markdown report, a hand-written request): old firmware closed,
 # a known build folded into its tracker, a new build made a tracker, anything unclear left.

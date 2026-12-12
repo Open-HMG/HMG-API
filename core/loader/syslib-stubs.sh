@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Link-time stand-ins for the head unit's libc.so, liblog.so and libdl.so: the loader
 # links against these (each exports, by name, the functions the loader calls), and
 # on the car the dynamic linker binds them to the unit's real libraries. Our own

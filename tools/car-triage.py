@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Car Report triage: what to do with a new "Car Report:" issue (.github/workflows/car-triage.yml).
 
   tools/car-triage.py <issue number> [--dry-run]     decide and act (gh, GH_TOKEN)

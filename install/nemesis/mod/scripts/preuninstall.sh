@@ -1,4 +1,7 @@
 #!/system/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: MPL-2.0
+
 # NEMESIS preuninstall for a HMG-API mod package (full root, a child of the nemesis
 # process): removes the mod from HMG-API and applies, so everything it changed goes
 # back to stock (its settings stay in /data/hmgapi/settings, as with Remove in the

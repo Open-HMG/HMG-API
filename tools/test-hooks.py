@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Test every hook point (and every mod's hooks) against every car we have stock files for.
 
 usage: test-hooks.py [--update | --save-passing] [--only CAR[,CAR]] [--points] [-j N]

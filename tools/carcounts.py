@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """maps/cars.json: per mapped build, its car folders and the catalogue apps each one leaves out.
 
 One system build serves many cars: /system/onebin/<car>/ holds each one's switches, and its

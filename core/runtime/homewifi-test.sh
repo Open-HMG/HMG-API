@@ -1,4 +1,9 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-FileCopyrightText: 2026 isaacwisdom <https://github.com/isaacwisdom>
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of home Wi-Fi and mods kept off the car's cellular link (HomeWifi):
 # what the engine makes of the owner's switch, mod.json "wifi": {"home": true} and
 # overrides.allow_cellular (state/mods-net.txt, service-gids.txt, the keepers' lines,

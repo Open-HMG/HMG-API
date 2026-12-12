@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 zpoon <https://github.com/zpoon>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of the script check (hmgapi.engine.ScriptCheck): shell forms it must
 # read as the shell does (continued lines, a|b) case patterns, nested parentheses in
 # $((...))) without reporting missing commands, and the real misses it must still find.

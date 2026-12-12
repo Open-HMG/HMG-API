@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Write docs/hook-points.md: every hook point, by app, and the cars that have it.
 
 usage: mkhookdoc.py [--check]

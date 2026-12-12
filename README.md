@@ -137,4 +137,17 @@ them on every car you have, and `--report` gives the results to paste in a PR.
 
 ## Licence
 
-AGPL-3.0 (see `LICENSE` and `NOTICE.md`).
+AGPL-3.0-or-later (`LICENSE`), with these parts under other terms:
+
+- **What mods bundle or copy** (the client library `core/client`, the SDK's own files in
+  `tools/sdk`, `mods/examples`, the old NEMESIS package hooks in `install/nemesis/mod`, the mod
+  CI workflow): MPL-2.0, so a mod can bundle and copy them under its own licence. The rest of
+  the SDK (its tools and the runtime jar) is under the licences below; building a mod with it
+  doesn't put the mod under them.
+- **The runtime and loader** (`core/runtime`, `core/loader`): AGPL-3.0-or-later with the
+  HMG-API mod exception (`LICENSES/LicenseRef-HMG-API-mod-exception.txt`): a mod that uses
+  HMG-API through the mod API can carry any licence.
+- **`core/hmgapid/hmgapid.c`**: AGPL-3.0-only, as the NEMESIS code it builds on.
+
+Each file says its own licence and who wrote it in an SPDX header (or in `REUSE.toml` for
+files that can't carry one); the texts are in `LICENSES/`. Credits: `NOTICE.md`.

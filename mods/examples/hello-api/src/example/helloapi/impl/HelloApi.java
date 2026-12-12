@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+// SPDX-License-Identifier: MPL-2.0
+
 package example.helloapi.impl;
 
 import example.helloapi.api.Greeter;

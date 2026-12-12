@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of mod system requirements (hmgapi.engine.SystemCheck, and the
 # engine refusing or leaving out parts) on a desktop JVM, against a fake US EV6.
 set -e

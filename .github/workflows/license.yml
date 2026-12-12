@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Every file has a licence: an SPDX header with the licence its folder takes, or an entry in
+# REUSE.toml (tools/license-headers.py --check; CONTRIBUTING.md "Licence headers"). On every
+# PR and push, documentation included. Contributor lines are brought up to date at release
+# (docs/releasing.md), not here.
+name: Licence
+
+on:
+  push:
+    branches: [main, "release/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Licence headers
+        run: python3 tools/license-headers.py --check

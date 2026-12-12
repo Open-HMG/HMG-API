@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Install, update or uninstall HMG-API on a head unit over adb (USB or Wi-Fi).
 #   ./hmgapi-adb.sh install            install or update (HMG-API's payload/ next to this script)
 #   ./hmgapi-adb.sh uninstall [--purge] everything back to stock (--purge: also /data/hmgapi)

@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of the engine's safety rules and the change features the
 # Wireless mod needs: build.prop guards, boot-critical files, live persist.*
 # props, optional changes, delta candidates, the stock odex from a NEMESIS backup.

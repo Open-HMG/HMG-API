@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+// SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 /*
  * libhmgapi_hook.so: preloaded into the zygote by the app_process wrapper
  * (zygote.c), so it is mapped in every app forked from it.
@@ -25,7 +29,7 @@
  * dvmFillStackTraceElements).
  *
  * Built against the head unit's own libc.so/liblog.so/libdl.so (no NDK), so no
- * system headers. AGPL-3.0-or-later.
+ * system headers. AGPL-3.0-or-later with the HMG-API mod exception (its SPDX header).
  */
 #include <stdarg.h>
 

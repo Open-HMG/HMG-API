@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # The community mod catalogue (catalog/, maps/authors.json): every entry well-formed,
 # and each new or changed one's download fetched and checked (SHA-256, signature,
 # id, version) against the base branch's rules (tools/catalog.py check).

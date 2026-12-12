@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+// SPDX-License-Identifier: MPL-2.0
+
 package hmgapi.client;
 
 import java.io.ByteArrayOutputStream;

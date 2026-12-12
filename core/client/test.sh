@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+# SPDX-License-Identifier: MPL-2.0
+
 # Off-car test of hmgapi-client's settings calls (HmgApi.settings, saveSettings) against a fake
 # hmgapid (core/client/test: stand-ins for the few Android and org.json classes it uses), as the
 # daemon sees them: a service hmgapid runs as root names its mod (HMGAPI_MOD), nothing else does.

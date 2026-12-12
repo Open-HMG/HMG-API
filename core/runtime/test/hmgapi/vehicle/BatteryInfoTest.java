@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 isaacwisdom <https://github.com/isaacwisdom>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 package hmgapi.vehicle;
 
 /** Simulates cluster replies and overlapping reads on an elapsed-realtime clock. */

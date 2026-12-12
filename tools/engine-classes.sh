@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # engine-classes.sh <dir>: hmgapi.engine compiled into <dir>, for the off-car tests. Copied from
 # HMGAPI_TEST_ENGINE when tools/test-all.sh compiled it once for the run (javac is most of a
 # test's time, and of the CPU when they run side by side); compiled here otherwise.

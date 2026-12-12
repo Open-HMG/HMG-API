@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Build one mod folder: hooks.jar from src/ (against HMG-API's runtime, compile only),
 # the app APK from app/ (with hmgapi-client.jar inside), and the mod's *.json, then the
 # mod's own build step, an executable <mod dir>/build.sh, if it has one.

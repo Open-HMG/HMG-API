@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """sitefind.py - relocatable native recipes ("hooks": {"native_sites": ...}): sites found by
 what the code looks like, not where it is (hmgapi.engine.SiteFind resolves them on the unit;
 docs/mod-reference.md, "Native patches").

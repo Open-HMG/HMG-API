@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /* libhmgapi_fxprobe.so: a mod's audio effect library test-loaded the way Android's audio server
  * would load it, in a throwaway process (hmgapi.engine.FxProbe, its own app_process), before the
  * library goes in the effects list (AudioEffects.tryLoad).

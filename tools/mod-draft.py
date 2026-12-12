@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Draft an HMG-API mod of an existing Gen5W package, for authors who want to offer
 their project as a mod as well (the package itself keeps working as it does).
 

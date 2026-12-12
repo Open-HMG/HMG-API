@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """CHANGELOG entries as files: each PR adds its own entry in changelog.d/ instead of
 editing CHANGELOG.md, so two PRs never touch the same lines (changelog.d/README.md).
 

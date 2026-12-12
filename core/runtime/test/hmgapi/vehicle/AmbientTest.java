@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 package hmgapi.vehicle;
 
 /** The outside temperature's -40 rules (Ambient), off the car. */

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+# SPDX-License-Identifier: MPL-2.0
+
 """The mods a mod requires ("requires" in mod.json), from HMG-API's mod catalogue (in the
 mod SDK as bin/mod-deps.py; `hmgapi-mod deps` runs it).
 

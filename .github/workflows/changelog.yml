@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Every PR into main or a release branch carries its CHANGELOG entry as a file in
 # changelog.d/ (changelog.d/README.md), not as an edit to CHANGELOG.md, so PRs don't
 # conflict over it. The no-changelog label skips the "has an entry" part.

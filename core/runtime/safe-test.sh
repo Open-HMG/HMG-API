@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of safe mode (Safe): `engine safe on|off|status`, and what the engine
 # publishes while /data/hmgapi/SAFE is there: no mod's services (HMG-API's own stay),
 # apps, network rules, hooks or vehicle readings; the public state says so; turning it

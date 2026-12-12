@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Check that lpatch.c builds into a working lpatch with the clang you have.
 # Builds in a temp dir, runs every command on generated files, and requires the
 # ARM build (under qemu) and the host build to give identical output and files.

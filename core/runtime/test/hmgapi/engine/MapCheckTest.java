@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 package hmgapi.engine;
 
 /** MapCheck.loadable: the file verify-map's class loader opens for each of an app's map files. */

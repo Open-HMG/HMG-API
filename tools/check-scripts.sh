@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Every script that runs on a head unit (each mod's, and HMG-API's installer) only
 # calls commands the unit has: core/runtime/unit-commands.txt (a US EV6's /system/bin
 # and /system/xbin: mksh and Android 4.4's toolbox, so no sed, tr, awk, head, tail...).

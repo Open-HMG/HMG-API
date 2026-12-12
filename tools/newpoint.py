@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Onboard a new hook point: try a draft on every stock tree, and when it misses some builds, try the
 usual fixes until one finds it everywhere the app is.
 

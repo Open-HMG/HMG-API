@@ -1,4 +1,7 @@
 #!/system/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # HMG-API: open the HMG-API app, installing it first if it isn't there (an install
 # that failed, or the app removed). Installed as /data/hmgapi/open.sh; run as root by
 # NEMESIS Manager's Launch (the package's [app.0], bin/open.sh) or over adb:

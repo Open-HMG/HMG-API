@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of the engine's journal and backups: recover puts back settings, live props
 # and binds as well as files (a trial, an apply cut off part-way); stock backups are taken
 # checked and used only when they're still the stock file; room is checked before an

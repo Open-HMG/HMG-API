@@ -1,4 +1,9 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-FileCopyrightText: 2026 AwsomeFox <https://github.com/AwsomeFox>
+# SPDX-FileCopyrightText: 2026 lemoyneiv <https://github.com/lemoyneiv>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-HMG-API-mod-exception
+
 # Off-car test of hook plans (hmgapi.engine.HookPlan through `engine plan`): load
 # order, declared modes, and conflicts when two mods replace the same hook point; the
 # safety functions no mod touches (hmgapi.engine.Protected) and the Car Report's account of them.

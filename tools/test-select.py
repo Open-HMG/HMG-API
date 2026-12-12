@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 VysseCodes <https://github.com/VysseCodes>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Which off-car tests a change needs: changed paths (one per line, stdin) in, the
 test scripts to run out (one per line, in tools/test-all.sh's order), or nothing
 when only documentation changed. A path no rule knows runs everything, so a new
@@ -98,6 +101,7 @@ RULES = [
     (['tools/check-scripts.sh'], ['tools/check-scripts.sh']),
     (['tools/changelog*', '.github/workflows/changelog.yml'], ['tools/changelog-test.sh']),
     (['tools/requirements.txt'], ALL),
+    (['tools/license-headers*', 'REUSE.toml', 'LICENSES/*', '.mailmap', '.github/workflows/license.yml'], ['tools/license-headers-test.sh']),
     (['.github/workflows/release.yml', '.github/workflows/wiki.yml', '.github/CODEOWNERS', '.github/FUNDING.yml', '.github/dependabot.yml'], []),
 ]
 
