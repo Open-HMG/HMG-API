@@ -243,6 +243,7 @@ pid=$(run root services svc | awk '$2 == "loop" { print $4 }')
 grep -v '^svc loop ' "$S/state/services.txt" > "$S/state/s.tmp" && mv "$S/state/s.tmp" "$S/state/services.txt"
 waitfor '[ -z "$(st loop)" ]' || true
 check "mod turned off (line gone): service stopped and dropped" "" "$(st loop)"
+waitfor '! kill -0 "$pid" 2>/dev/null' || true   # dropped from the list at once, TERM ends it a moment later
 check "... its process ended" no "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
 check "app may list services" 0 "$(code app services)"
 check "other may not" 13 "$(code other services)"
