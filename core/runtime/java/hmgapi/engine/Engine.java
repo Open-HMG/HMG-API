@@ -87,7 +87,7 @@ public final class Engine {
         "boot-guard [reset]",
         "usb-scan",
         "update-hmgapi <zip>",
-        "uninstall-hmgapi [--purge]",
+        "uninstall-hmgapi [--purge] [--gear-unknown-ok]",
         "publish-state",
         "apps",
         "sites",
