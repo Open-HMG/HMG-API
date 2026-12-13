@@ -26,7 +26,7 @@ setup() {
     echo "${1:-0}" > "$T/rc"
     cat > "$T/payload/install.sh" <<'EOF'
 #!/bin/sh
-echo "install.sh ran: source=$HMGAPI_SOURCE payload=$1" >> "$T/install.calls"
+echo "install.sh ran: source=$HMGAPI_SOURCE payload=$1 recovery=$HMGAPI_RECOVERY_ARMED" >> "$T/install.calls"
 cat "$T/log-extra" 2>/dev/null
 exit $(cat "$T/rc")
 EOF
@@ -358,10 +358,25 @@ echo "the progress screen is up: it asks for the stick, the agent still copies"
 setup 0
 stockunit
 echo "shown=1" > "$R/data/hmgapi/public/progress"
+# what the screen reads while the agent copies: kept by a cp stand-in at the moment of the copy
+printf '#!/bin/sh\ncase "$2" in *app_process.new) cp_real=1 ;; esac\n[ -n "$cp_real" ] && /bin/cp "%s" "%s"\nexec /bin/cp "$@"\n' \
+    "$R/data/hmgapi/public/progress" "$T/progress-at-copy" > "$T/bin/cp"; chmod +x "$T/bin/cp"
 run
+rm -f "$T/bin/cp"
 hasnt "no toast over the screen asking for it" "put the USB stick back in" "$(cat "$T/am.calls")"
-check "... the screen is told the agent waits for the stick (rescue=1)" "shown=1|rescue=1" "$(tr '\n' '|' < "$R/data/hmgapi/public/progress" | sed 's/|$//')"
+check "... while it waits, the screen is told so (rescue=1)" "shown=1|rescue=1" "$(tr '\n' '|' < "$T/progress-at-copy" 2>/dev/null | sed 's/|$//')"
+check "... once the copy is on it, the screen stops asking (rescue=done, one rescue line)" "shown=1|rescue=done" \
+    "$(tr '\n' '|' < "$R/data/hmgapi/public/progress" | sed 's/|$//')"
 check "the copy is on the stick" "$SMD5" "$(rescued)"
+teardown
+
+echo "the progress screen is up and the stick never comes back: the screen stops asking"
+setup 0
+stockunit
+echo "shown=1" > "$R/data/hmgapi/public/progress"
+RUN="$RUN HMGAPI_USB_DIRS=$T/no-stick HMGAPI_RESCUE_WAIT=5"; run
+check "rescue=none after the wait" "shown=1|rescue=none" "$(tr '\n' '|' < "$R/data/hmgapi/public/progress" | sed 's/|$//')"
+check "nothing written" none "$(rescued)"
 teardown
 
 echo "the progress screen is up, no build stock.txt lists: the screen isn't told to ask for the stick"
@@ -393,6 +408,7 @@ run
 check "nothing on the stick" none "$(rescued)"
 hasnt "... the stick isn't asked for" "put the USB stick back in" "$(cat "$T/am.calls")"
 has "... the owner is warned before restarting" "recovery boot waiting" "$(cat "$T/am.calls")"
+has "... install.sh was told before it ran, so the screen has it from its first line" "recovery=1" "$(cat "$T/install.calls")"
 check "... the progress screen is told (recovery=armed), and not to ask for the stick" "shown=1|recovery=armed" \
     "$(tr '\n' '|' < "$R/data/hmgapi/public/progress" | sed 's/|$//')"
 teardown

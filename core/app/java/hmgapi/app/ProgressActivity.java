@@ -29,9 +29,9 @@ import java.util.Map;
  *
  * File: key=value lines. op install|update|uninstall, version, step, steps, text, state
  * running|done|failed, result, restart no|owner|auto, source usb|usbentry|app|adb, pid, shown;
- * from the USB-entry agent after its install (install/usbentry/matagent, progress_add): rescue=1
- * (it waits for the stick, for the recovery copy) or recovery=armed (a recovery boot someone
- * else set is waiting: no restart).
+ * from the USB-entry agent (install/usbentry/matagent, progress_set): rescue=1 (it waits for the
+ * stick, for the recovery copy), then rescue=done or rescue=none; recovery=armed (a recovery boot
+ * someone else set is waiting: no restart; from the first line when the agent found it first).
  */
 public class ProgressActivity extends Activity {
     static final String FILE = "/data/hmgapi/public/progress";
@@ -209,10 +209,16 @@ public class ProgressActivity extends Activity {
             }
             note.setTextColor(Ui.TEXT);
             // usbentry: the stick is out while it installs; with rescue=1 its agent waits 10 minutes for
-            // it to come back and puts the recovery copy on it (install/usbentry/matagent, rescue_to_stick)
+            // it to come back and puts the recovery copy on it (install/usbentry/matagent, rescue_to_stick),
+            // then says done (on the stick) or none (no stick came, or the copy failed)
+            String rescue = get(m, "rescue");
             note.setText("auto".equals(restart) ? "The head unit restarts by itself in a few seconds. Take the USB stick out once it has."
-                    : "owner".equals(restart) && "1".equals(get(m, "rescue"))
+                    : "owner".equals(restart) && "1".equals(rescue)
                         ? "Before restarting, put the USB stick back in for a minute: HMG-API keeps a recovery copy on it and says when it's done. Then take it out, keep it, and restart the head unit to finish."
+                    : "owner".equals(restart) && "done".equals(rescue)
+                        ? "The recovery copy is on the USB stick. Take the stick out and keep it, then restart the head unit to finish."
+                    : "owner".equals(restart) && "none".equals(rescue)
+                        ? "No recovery copy was made: HMG-API's Settings can make a recovery stick later. Restart the head unit to finish."
                     : "owner".equals(restart) ? "Restart the head unit to finish." : "");
             end("done", restart);
         } else {

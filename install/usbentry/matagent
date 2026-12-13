@@ -150,13 +150,15 @@ cleanup() {
     [ "$1" = keep-runs ] || rm -f "$RUNS" 2>/dev/null
 }
 
-# one more line in the progress file install.sh left (lib.sh progress_write: written beside it,
-# then renamed), for the progress screen: rescue=1 (this agent waits for the stick) or
-# recovery=armed (a recovery boot waits: no restart)
-progress_add() {
-    local f="$ROOT/data/hmgapi/public/progress"
+# progress_set <key> <value>: that line in the progress file install.sh left (lib.sh progress_write:
+# written beside it, then renamed) replaced, or added, for the progress screen: rescue=1 (this agent
+# waits for the stick), then rescue=done or rescue=none once it's through; recovery=armed (a
+# recovery boot waits: no restart; lib.sh writes it from the start when HMGAPI_RECOVERY_ARMED=1)
+progress_set() {
+    local f="$ROOT/data/hmgapi/public/progress" l
     [ -f "$f" ] || return 0
-    { cat "$f"; echo "$1"; } > "$f.new" 2>/dev/null && chmod 644 "$f.new" && mv "$f.new" "$f" 2>/dev/null
+    { while IFS= read -r l; do case $l in "$1="*) ;; *) echo "$l" ;; esac; done < "$f"; echo "$1=$2"; } \
+        > "$f.new" 2>/dev/null && chmod 644 "$f.new" && mv "$f.new" "$f" 2>/dev/null
 }
 
 # keep the log where the app and the Car Report find it
@@ -350,7 +352,10 @@ fi
 chmod 700 "$P/hmgapid" 2>/dev/null   # install.sh's remount starts it when nothing answers
 
 toast "HMG-API $VERSION: installing. Keep the car in P for about a minute."
-HMGAPI_SOURCE=usbentry sh "$P/install.sh" "$P" > "$ILOG" 2>&1
+# a recovery boot someone else set doesn't depend on the install: checked first, so the progress
+# screen has recovery=armed from its first line and never shows its restart button before it
+ra=; recovery_armed && ra=1
+HMGAPI_SOURCE=usbentry HMGAPI_RECOVERY_ARMED=$ra sh "$P/install.sh" "$P" > "$ILOG" 2>&1
 rc=$?
 cat "$ILOG" >> "$LOG" 2>/dev/null
 log "install.sh: exit $rc"
@@ -359,11 +364,11 @@ if [ $rc = 0 ]; then
     rs=$(rescue_src)   # before cleanup, which takes the payload's stock.txt with it
     [ -n "$rs" ] || log "recovery copy: no stock app_process of a known build here, so none is offered"
     cleanup
-    if recovery_armed; then
+    if [ -n "$ra" ] || recovery_armed; then
         log "WARNING: a recovery boot is already armed on this unit (not by HMG-API)"
         toast "HMG-API is installed, but this head unit has a recovery boot waiting that HMG-API didn't set. Before restarting, ask for help at github.com/Open-HMG/HMG-API."
         rs=   # that warning is the one thing to say; Settings makes a recovery stick later
-        progress_add recovery=armed   # the screen says the same, with no restart button
+        progress_set recovery armed   # the screen says the same, with no restart button (already there if armed before)
     elif grep -q '^shown=1$' "$ROOT/data/hmgapi/public/progress" 2>/dev/null; then
         :   # the progress screen says it, with a restart button (and asks for the stick back on rescue=1)
     elif [ -n "$rs" ]; then
@@ -371,9 +376,13 @@ if [ $rc = 0 ]; then
     else
         toast "HMG-API $VERSION is installed. Restart the head unit once more to turn it on."
     fi
-    [ -n "$rs" ] && progress_add rescue=1   # the screen asks for the stick only now: the agent waits for it
+    [ -n "$rs" ] && progress_set rescue 1   # the screen asks for the stick only now: the agent waits for it
     keep_log
-    [ -n "$rs" ] && { rescue_to_stick $rs ${HMGAPI_RESCUE_WAIT:-600}; keep_log; }
+    if [ -n "$rs" ]; then
+        # then the screen stops asking for it: done (the copy is on it) or none (no stick, or the copy failed)
+        if rescue_to_stick $rs ${HMGAPI_RESCUE_WAIT:-600}; then progress_set rescue done; else progress_set rescue none; fi
+        keep_log
+    fi
     exit 0
 fi
 

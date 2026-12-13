@@ -1,6 +1,7 @@
 - **A USB stick that installs HMG-API on a head unit with nothing on it first.** Until now an
   install needed a way in that most owners don't have: adb, Engineering Mode's DSP update, or
-  NEMESIS. Unzip `hmgapi-<version>-usbentry.zip` onto an empty FAT32 stick, then, in P: put
+  NEMESIS. Unzip `hmgapi-<version>-usbentry.zip` onto an empty stick formatted as exFAT with a Master
+  Boot Record partition table (the README says how), then, in P: put
   the stick in; restart the head unit with it in (the dash reset pinhole is the quickest way)
   and wait about three minutes; take the stick out and leave it out; restart again; wait about
   two minutes while HMG-API installs and shows its progress; put the stick back in for a
@@ -29,6 +30,7 @@
   General builds import cars run; the stick builder refuses to place a flashable image or a
   signed package descriptor on a stick, so a stick can never offer the head unit firmware;
   the agent runs from its own factory slot with its own package descriptor and its own
-  install steps; it stops without changing anything if NEMESIS is on the unit, and says to
-  remove NEMESIS first; and it ends in HMG-API's usual installer, so the stock checksum
+  install steps; on a unit with NEMESIS the install doesn't start and nothing is changed
+  (nothing shows on the screen either: remove NEMESIS first, NEMESIS Manager's Wipe NEMESIS,
+  as the install guide says); and it ends in HMG-API's usual installer, so the stock checksum
   gate, the one-time backup and the uninstall that restores the stock bytes all apply.

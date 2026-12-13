@@ -274,7 +274,9 @@ progress_end() {   # done|failed <result> [no|owner|auto]
 progress_write() {
     { echo "op=$P_OP"; echo "version=$VERSION"; echo "step=$P_N"; echo "steps=$P_M"; echo "text=$P_TEXT"
       echo "state=$P_STATE"; echo "result=$P_RESULT"; echo "restart=$P_RESTART"; echo "source=${HMGAPI_SOURCE:-}"
-      echo "pid=$$"; echo "shown=$P_SHOWN"; } > "$PROGRESS.new" 2>/dev/null \
+      echo "pid=$$"; echo "shown=$P_SHOWN"
+      # the USB-entry agent found a recovery boot someone else set (install/usbentry/matagent)
+      if [ "$HMGAPI_RECOVERY_ARMED" = 1 ]; then echo "recovery=armed"; fi; } > "$PROGRESS.new" 2>/dev/null \
         && chmod 644 "$PROGRESS.new" && mv "$PROGRESS.new" "$PROGRESS" 2>/dev/null
 }
 # start the screen once it can be shown: again after the app was installed (an update replaces
