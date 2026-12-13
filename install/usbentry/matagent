@@ -302,9 +302,15 @@ if ! android_up; then
     eth0_undo 0 quiet            # in case set_adb_ip ran late
 fi
 
-# ---- the setup app did its one job
+# ---- the setup app did its one job. Once it's gone it can't arm this staging again (only a
+# stick staged again brings it back), so its mark goes too: a restart from here on, install.sh
+# included, skips the exit trap, and a mark left behind would stop that next staging arming.
+# After the uninstall, not before: the app writes the mark a moment after arming.
 r=$(pm uninstall "$ENTRY" 2>&1)
-case "$r" in *Success*) log "removed the setup app ($ENTRY)" ;; *) log "setup app: $r" ;; esac
+case "$r" in
+    *Success*) log "removed the setup app ($ENTRY)"; rm -f "$DONE" 2>/dev/null ;;
+    *) log "setup app: $r" ;;
+esac
 
 # ---- the payload, as built: the stick's write has no check of its own
 if [ "$(sum "$M/payload.tgz")" != "$PAYLOAD_MD5" ]; then
@@ -359,9 +365,8 @@ HMGAPI_SOURCE=usbentry HMGAPI_RECOVERY_ARMED=$ra sh "$P/install.sh" "$P" > "$ILO
 rc=$?
 cat "$ILOG" >> "$LOG" 2>/dev/null
 log "install.sh: exit $rc"
-# this run's arming is used: the mark goes now, not only on the way out, since what follows can
-# wait minutes for a stick (the recovery copy, the log) and a restart then skips the exit trap,
-# leaving a mark that would stop the setup app arming a stick staged again
+# if the setup app couldn't be removed, its mark goes now, before what follows can wait minutes
+# for a stick (the recovery copy, the log): a restart then skips the exit trap
 rm -f "$DONE" 2>/dev/null
 
 if [ $rc = 0 ]; then

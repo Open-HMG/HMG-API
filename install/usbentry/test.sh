@@ -27,6 +27,7 @@ setup() {
     cat > "$T/payload/install.sh" <<'EOF'
 #!/bin/sh
 echo "install.sh ran: source=$HMGAPI_SOURCE payload=$1 recovery=$HMGAPI_RECOVERY_ARMED" >> "$T/install.calls"
+[ -e "$T/root/storage/upgrade/HMGAPI-usbentry.done" ] && echo "mark still there" >> "$T/install.calls"
 cat "$T/log-extra" 2>/dev/null
 exit $(cat "$T/rc")
 EOF
@@ -64,7 +65,7 @@ EOF
 #!/bin/sh
 case "$1" in
     path) [ -f "$T/entry" ] && echo "package:/data/app/$2-1.apk"; exit 0 ;;
-    uninstall) rm -f "$T/entry" ;;
+    uninstall) [ -f "$T/pm-fail" ] && { echo Failure; exit 0; }; rm -f "$T/entry" ;;
 esac
 echo "$@" >> "$T/pm.calls"
 echo Success
@@ -211,6 +212,15 @@ setup 0
 mkdir -p "$R/storage/upgrade"; echo 1 > "$R/storage/upgrade/HMGAPI-usbentry.done"
 run
 check "taken away when the run ends, so a stick staged again arms" no "$([ -e "$R/storage/upgrade/HMGAPI-usbentry.done" ] && echo yes || echo no)"
+hasnt "... already gone while install.sh runs (a restart then skips the exit trap)" "mark still there" "$(cat "$T/install.calls")"
+teardown
+
+setup 0
+mkdir -p "$R/storage/upgrade"; echo 1 > "$R/storage/upgrade/HMGAPI-usbentry.done"
+touch "$T/pm-fail"
+run
+has "the setup app couldn't be removed: the mark stays while install.sh runs (the app could arm again)" "mark still there" "$(cat "$T/install.calls")"
+check "... and is gone at the end" no "$([ -e "$R/storage/upgrade/HMGAPI-usbentry.done" ] && echo yes || echo no)"
 teardown
 
 setup 1
