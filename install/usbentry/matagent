@@ -359,6 +359,10 @@ HMGAPI_SOURCE=usbentry HMGAPI_RECOVERY_ARMED=$ra sh "$P/install.sh" "$P" > "$ILO
 rc=$?
 cat "$ILOG" >> "$LOG" 2>/dev/null
 log "install.sh: exit $rc"
+# this run's arming is used: the mark goes now, not only on the way out, since what follows can
+# wait minutes for a stick (the recovery copy, the log) and a restart then skips the exit trap,
+# leaving a mark that would stop the setup app arming a stick staged again
+rm -f "$DONE" 2>/dev/null
 
 if [ $rc = 0 ]; then
     rs=$(rescue_src)   # before cleanup, which takes the payload's stock.txt with it

@@ -358,10 +358,13 @@ echo "the progress screen is up: it asks for the stick, the agent still copies"
 setup 0
 stockunit
 echo "shown=1" > "$R/data/hmgapi/public/progress"
-# what the screen reads while the agent copies: kept by a cp stand-in at the moment of the copy
-printf '#!/bin/sh\ncase "$2" in *app_process.new) cp_real=1 ;; esac\n[ -n "$cp_real" ] && /bin/cp "%s" "%s"\nexec /bin/cp "$@"\n' \
-    "$R/data/hmgapi/public/progress" "$T/progress-at-copy" > "$T/bin/cp"; chmod +x "$T/bin/cp"
+mkdir -p "$R/storage/upgrade"; echo 1 > "$R/storage/upgrade/HMGAPI-usbentry.done"
+# what the screen reads while the agent copies, and whether the setup app's mark is still there:
+# kept by a cp stand-in at the moment of the copy
+printf '#!/bin/sh\ncase "$2" in *app_process.new) cp_real=1 ;; esac\n[ -n "$cp_real" ] && /bin/cp "%s" "%s"\n[ -n "$cp_real" ] && { [ -e "%s" ] && echo yes || echo no; } > "%s"\nexec /bin/cp "$@"\n' \
+    "$R/data/hmgapi/public/progress" "$T/progress-at-copy" "$R/storage/upgrade/HMGAPI-usbentry.done" "$T/mark-at-copy" > "$T/bin/cp"; chmod +x "$T/bin/cp"
 run
+check "the setup app's mark is gone before the wait for the stick (a restart then skips the exit trap)" no "$(cat "$T/mark-at-copy" 2>/dev/null)"
 rm -f "$T/bin/cp"
 hasnt "no toast over the screen asking for it" "put the USB stick back in" "$(cat "$T/am.calls")"
 check "... while it waits, the screen is told so (rescue=1)" "shown=1|rescue=1" "$(tr '\n' '|' < "$T/progress-at-copy" 2>/dev/null | sed 's/|$//')"
