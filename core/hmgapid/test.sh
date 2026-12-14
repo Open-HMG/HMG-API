@@ -226,10 +226,14 @@ pid=$(run root services svc | awk '$2 == "loop" { print $4 }')
 check "restart asked" "restart svc/loop: asked" "$(run root service-restart svc loop)"
 waitfor '[ "$(grep -c run "$S/run/svc/loop/runs")" -ge 2 ]' || true
 check "restarted: runs again with a new pid" yes "$(n=$(run root services svc | awk '$2 == "loop" { print $4 }'); [ "$n" != "$pid" ] && [ "$(st loop)" = running ] && echo yes || echo no)"
+now=$(run root services svc | awk '$2 == "loop" { print $4 }')
 run root service-stop svc loop >/dev/null
 waitfor '[ "$(st loop)" = stopped ]' || true
 check "stopped" stopped "$(st loop)"
+# stopped is set before the process exits (TERM, then KILL after 5 s): wait for both to end
+waitfor '! kill -0 "$pid" 2>/dev/null && ! kill -0 "$now" 2>/dev/null' || true
 check "old process gone" no "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
+check "... and the one the stop was for" no "$([ -z "$now" ] && echo "no pid" || { kill -0 "$now" 2>/dev/null && echo yes || echo no; })"
 # a service's own folder is its user's: a link put where its dalvik-cache goes must not get
 # the daemon (root on the unit) to chmod or chown what it points at
 echo private > "$T/private"; chmod 644 "$T/private"
