@@ -208,7 +208,8 @@ P (`ISystemService.getGearPStatus`, 36), HEV status flags (`IHEVService.getHEVSt
   an owner setting off, as `guide_lines off` does), and a mod's `off` is refused while
   conditioning runs (a mod's `conditioning` run, or the car's own: indicator on), since
   it would end it, and when the indicator can't be read; this refusal comes before the
-  owner's question. The owner (adb, HMG-API's app) can still turn it off.
+  owner's question. A setting already as asked is `ok already on|off`, with no question
+  and no refusal. The owner (adb, HMG-API's app) can still turn it off.
 - **Maps:** the point is in `maps/base` and every framework name set: the method is in
   each stock framework the maintainers have (US, Canada, Korea, India), found by its code
   signature. The two maps with no stock tree to check against (EV6 India 260430, EV6

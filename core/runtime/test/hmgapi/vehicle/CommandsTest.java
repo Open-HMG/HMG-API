@@ -527,6 +527,16 @@ public final class CommandsTest {
                 askc.handle("cond", "conditioning_setting", new String[] { "off" }));
         check("... nothing asked or sent", "", calls(qcs));
         check("... the owner may still", "ok conditioning setting off", askc.handle("-", "conditioning_setting", new String[] { "off" }));
+        // already off: nothing to write, so neither the running guard nor the owner's question
+        FakeCar acs = new FakeCar();
+        Commands alc = new Commands(acs);
+        acs.setting = 1;   // SETTING_OFF
+        acs.askFirst = true;
+        acs.indicator = -1;
+        check("a mod's off when it's already off, no indicator reading: ok", "ok already off", alc.handle("cond", "conditioning_setting", new String[] { "off" }));
+        acs.indicator = 1;
+        check("... and while the car's own conditioning runs: ok", "ok already off", alc.handle("cond", "conditioning_setting", new String[] { "off" }));
+        check("... nothing asked or sent", "", calls(acs));
         qcs.now += 20000;
         qcs.setting = 1;
         check("... and a mod's on is still asked as before", true, askc.handle("cond", "conditioning_setting", new String[] { "on" }).startsWith("refused: waiting for the owner"));

@@ -232,6 +232,12 @@ final class Commands {
      * without its point) is refused too: off can't be shown to be safe. The owner (adb, HMG-API's
      * app) may still turn it off.
      */
+    /** the car's Battery Conditioning setting already reads as a0 (on|off) */
+    private boolean settingAlready(String a0) {
+        if (!car.conditioningSettable() || !("on".equals(a0) || "off".equals(a0))) return false;
+        return car.conditioningSetting() == ("on".equals(a0) ? SETTING_ON : SETTING_OFF);
+    }
+
     private String settingRunning(String mod, String a0) {
         if (!"off".equals(a0) || "-".equals(mod) || "hmgapi".equals(mod)) return null;
         if (conditioningBy != null) return "refused: battery conditioning is running (" + conditioningBy + ")";
@@ -246,8 +252,10 @@ final class Commands {
         String r;
         try {
             // a refusal that no answer changes comes before the owner's question (else Allow is shown, then refused)
-            r = "conditioning_setting".equals(cmd) ? settingRunning(mod, a0) : null;
-            if (r == null) r = owner(mod, cmd, a0);
+            // already as asked: nothing to write, so no guard and no question (run() answers "ok already")
+            boolean already = "conditioning_setting".equals(cmd) && settingAlready(a0);
+            r = "conditioning_setting".equals(cmd) && !already ? settingRunning(mod, a0) : null;
+            if (r == null && !already) r = owner(mod, cmd, a0);
             if (r == null) r = "conditioning".equals(cmd) ? conditioning(mod, args) : run(mod, cmd, a0, a1);
         } catch (RuntimeException e) {
             r = "refused: the car's service failed (" + e + ")";
