@@ -12,13 +12,11 @@
 # not looked at at all.
 #
 # Putting a stick into a unit that is already running is the case to avoid, and it is the
-# first thing anyone would try. On the UNECE (.enc) builds it does nothing: the update
-# program does start and report in, but DMClient stays in its UNECE branch
-# (bUnece[true], mUneceUSBReadyComplete[false]) and never asks for the check, so the tar
-# is never read. Measured on a clean ECOHMCSE.USA 260903: three inserts into a running
-# unit over 11 minutes, nothing; the same stick in before the start, read at ~3 minutes.
-# Earlier notes in this project said the opposite and the README was corrected to match
-# them; a clean UNECE unit settled it the other way.
+# first thing anyone would try. On the UNECE builds it does nothing: the update program
+# starts, but the tar is never read. Seen on an emulated head unit with a UNECE build, not
+# yet on a car: three inserts into a running unit over 11 minutes, nothing; the same stick
+# in before the start, read at ~3 minutes. Earlier notes in this project said the opposite
+# and the README was corrected to match them; the emulated unit settled it the other way.
 #
 # One flow covers both build families because of that. The stick-in-before-start path is
 # the one the UNECE builds allow, and it works on the others too (the tar-family units

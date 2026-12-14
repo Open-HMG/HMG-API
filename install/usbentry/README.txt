@@ -46,10 +46,11 @@ Then, with the car in P:
          screen to go dark - the head unit stays on for a while after the car is
          switched off. Then switch the car on again.
 
-     On the head units checked so far, nothing shows on the screen while the
-     head unit reads the stick: no message and no update screen. Give it about
-     three minutes. Nothing on the
-     head unit has been changed yet.
+     While the head unit reads the stick, it may say that it is reading the
+     USB stick, and then that no update files were found. That is expected:
+     HMG-API isn't a car software update, so the head unit's own update has
+     nothing to do. Give it about three minutes. Nothing on the head unit has
+     been changed yet.
 
      The head unit also writes HMGAPI-usbentry-ready.txt onto the stick. If that
      file isn't there, the head unit didn't read the stick. Leave the stick in

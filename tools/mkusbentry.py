@@ -103,10 +103,10 @@ def scaffold_ours():
     """The scaffold, written here: the release-note directories and nothing else.
 
     What the extractor needs is `./usb_news`, because that is the directory our members
-    escape from -- `./usb_news/../../..` only resolves if the path exists. Measured on a
-    UNECE Ioniq 6 (ECOHMCSE.USA 260903): with no `./update_info` at all the updater notes
-    it missing (`Untar,Path[/storage/upgrade/update_info],ret[610]`), carries on, and
-    extracts `./usb_news/` with the escaping members anyway (`ret[0]`), failing only
+    escape from -- `./usb_news/../../..` only resolves if the path exists. Seen on an
+    emulated head unit with a UNECE build, not yet on a car: with no `./update_info` at
+    all the updater notes it missing, carries on, and extracts `./usb_news/` with the
+    escaping members anyway, failing only
     afterwards. The release notes a stock package puts in there are not read either.
 
     `ca` and `us` are kept because that is the shape the tested tar had; only `./usb_news`
@@ -284,7 +284,7 @@ def main():
                             (f"HMG-API {version}: the head unit read this stick.\n"
                              f"package {name}\n\n"
                              "Take the stick out and restart the head unit once.\n"
-                             "An update error on the screen before that is expected.\n"
+                             "A message that no update files were found is expected.\n"
                              ).encode("ascii"), 0o666))
         path = os.path.join(a.out, f"new_system_package_{name}.{VERSION}.tar")
         total += write_tar(path, members, scaffold_members, f"{name}.{VERSION}")

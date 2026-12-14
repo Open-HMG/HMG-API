@@ -465,8 +465,8 @@ check "the template clone keeps only update.info, update_info and usb_news" \
     "$(grep -h 'SCAFFOLD_KEEP = ' tools/mkusbentry.py)"
 
 # A release stick carries no manufacturer bytes: --template is for comparing against a real
-# package in testing, and the default writes the scaffold here. Measured on a UNECE Ioniq 6
-# (ECOHMCSE.USA 260903): with no ./update_info the updater notes it missing and extracts
+# package in testing, and the default writes the scaffold here. Seen on an emulated head
+# unit with a UNECE build: with no ./update_info the updater notes it missing and extracts
 # ./usb_news/ with the escaping members anyway.
 echo "the stick a release builds has nothing from a manufacturer package in it"
 check "--template is optional" "" "$(grep -n '"--template", required=True' tools/mkusbentry.py)"

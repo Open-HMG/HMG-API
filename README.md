@@ -29,7 +29,8 @@ From a **USB stick**: unzip `hmgapi-<version>-usbentry.zip` from
 [Releases](https://github.com/Open-HMG/HMG-API/releases) onto an empty stick, put it in
 the head unit and restart the unit with it in. No computer, no ADB, no Engineering Mode,
 and nothing has to be on the head unit first. HMG-API isn't installed alongside
-NEMESIS: on a unit with NEMESIS, uninstall it first with NEMESIS Manager (Wipe NEMESIS).
+NEMESIS: on a unit with NEMESIS, uninstall it first with NEMESIS Manager (Wipe NEMESIS)
+and restart the head unit once, then install.
 Step by step:
 [Installing HMG-API](https://github.com/Open-HMG/HMG-API/wiki/Installing-HMG-API).
 
