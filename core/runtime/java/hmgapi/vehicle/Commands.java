@@ -226,18 +226,27 @@ final class Commands {
     }
 
     /**
-     * conditioning_setting off from a mod while conditioning may run: refused. Off would end a run,
-     * one a mod started (it would then time out, and block that mod's automatic starts) or the
-     * car's own (e.g. navigating to a fast charger). An indicator that can't be read (-1: a map
-     * without its point) is refused too: off can't be shown to be safe. The owner (adb, HMG-API's
-     * app) may still turn it off.
+     * conditioning_setting's answers that the owner's OK can't change, before their question
+     * (else Allow is shown, then refused, or asked about a change that sends nothing): a wrong
+     * argument, a map without the method, a setting that can't be read, "ok already" when it
+     * matches, and a mod's off while conditioning may run. Null: a real change, ask as usual.
      */
-    /** the car's Battery Conditioning setting already reads as a0 (on|off) */
-    private boolean settingAlready(String a0) {
-        if (!car.conditioningSettable() || !("on".equals(a0) || "off".equals(a0))) return false;
-        return car.conditioningSetting() == ("on".equals(a0) ? SETTING_ON : SETTING_OFF);
+    private String settingBefore(String mod, String a0) {
+        if (!"on".equals(a0) && !"off".equals(a0)) return "refused: conditioning_setting on|off";
+        if (!car.conditioningSettable()) return "refused: this car's map doesn't have setBatteryConditioning yet";
+        int now = car.conditioningSetting();
+        if (now != SETTING_ON && now != SETTING_OFF) return "refused: the car's Battery Conditioning setting can't be read";
+        if (now == ("on".equals(a0) ? SETTING_ON : SETTING_OFF)) return "ok already " + a0;
+        return settingRunning(mod, a0);
     }
 
+    /**
+     * A mod's off while conditioning may run: refused. Off would end a run, one a mod started (it
+     * would then time out, and block that mod's automatic starts) or the car's own (e.g.
+     * navigating to a fast charger). An indicator that can't be read (-1: a map without its
+     * point) is refused too: off can't be shown to be safe. The owner (adb, HMG-API's app) may
+     * still turn it off.
+     */
     private String settingRunning(String mod, String a0) {
         if (!"off".equals(a0) || "-".equals(mod) || "hmgapi".equals(mod)) return null;
         if (conditioningBy != null) return "refused: battery conditioning is running (" + conditioningBy + ")";
@@ -251,11 +260,9 @@ final class Commands {
         String a0 = args.length > 0 ? args[0] : "", a1 = args.length > 1 ? args[1] : "", a2 = args.length > 2 ? args[2] : "";
         String r;
         try {
-            // a refusal that no answer changes comes before the owner's question (else Allow is shown, then refused)
-            // already as asked: nothing to write, so no guard and no question (run() answers "ok already")
-            boolean already = "conditioning_setting".equals(cmd) && settingAlready(a0);
-            r = "conditioning_setting".equals(cmd) && !already ? settingRunning(mod, a0) : null;
-            if (r == null && !already) r = owner(mod, cmd, a0);
+            // what no answer changes comes before the owner's question (settingBefore)
+            r = "conditioning_setting".equals(cmd) ? settingBefore(mod, a0) : null;
+            if (r == null) r = owner(mod, cmd, a0);
             if (r == null) r = "conditioning".equals(cmd) ? conditioning(mod, args) : run(mod, cmd, a0, a1);
         } catch (RuntimeException e) {
             r = "refused: the car's service failed (" + e + ")";

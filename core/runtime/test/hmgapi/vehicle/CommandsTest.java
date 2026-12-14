@@ -537,6 +537,18 @@ public final class CommandsTest {
         acs.indicator = 1;
         check("... and while the car's own conditioning runs: ok", "ok already off", alc.handle("cond", "conditioning_setting", new String[] { "off" }));
         check("... nothing asked or sent", "", calls(acs));
+        // refusals an Allow can't change come before the question too
+        FakeCar bcs = new FakeCar();
+        Commands bfc = new Commands(bcs);
+        bcs.askFirst = true;
+        check("a mod's odd word: refused without asking", "refused: conditioning_setting on|off", bfc.handle("cond", "conditioning_setting", new String[] { "toggle" }));
+        bcs.setting = 0;
+        check("a setting that can't be read: refused without asking", "refused: the car's Battery Conditioning setting can't be read",
+                bfc.handle("cond", "conditioning_setting", new String[] { "on" }));
+        bcs.settable = false;
+        check("a map without the method: refused without asking", "refused: this car's map doesn't have setBatteryConditioning yet",
+                bfc.handle("cond", "conditioning_setting", new String[] { "on" }));
+        check("... nothing asked or sent", "", calls(bcs));
         qcs.now += 20000;
         qcs.setting = 1;
         check("... and a mod's on is still asked as before", true, askc.handle("cond", "conditioning_setting", new String[] { "on" }).startsWith("refused: waiting for the owner"));
