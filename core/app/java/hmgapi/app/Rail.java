@@ -132,7 +132,9 @@ final class Rail extends LinearLayout {
             if (s == status) return;   // polled every 500 ms by the progress screen: no redraw, no second chain
             status = s;
             removeCallbacks(tick);
-            if (s == UPDATING) postDelayed(tick, 350);
+            // only once attached: before that, Android 4.4 keeps a post in a queue that removeCallbacks
+            // on the attached view no longer reaches, and onAttachedToWindow starts the chain anyway
+            if (s == UPDATING && getWindowToken() != null) postDelayed(tick, 350);
             invalidate();
         }
 

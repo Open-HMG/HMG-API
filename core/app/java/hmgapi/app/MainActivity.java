@@ -125,6 +125,12 @@ public class MainActivity extends Activity {
         if (form != null) form.flush(null);   // leaving with a text field open: keep what was typed
     }
 
+    @Override
+    protected void onDestroy() {
+        if (rail != null) rail.removeCallbacks(remark);   // the 5 s look while an install runs: not for a closed screen
+        super.onDestroy();
+    }
+
     /** Saves mod settings still being edited, then runs next; doesn't if they can't be saved (the form says why). */
     void saveThen(Runnable next) {
         saveThen(next, true);
