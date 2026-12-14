@@ -101,8 +101,8 @@ final class ModFacts {
      * A point's name for people, from its id: the last part in words; a generic last word (state,
      * show…) gives the part before it; a single other word gets the part before it too, the same
      * word once ("framework.HevService.batteryConditioningSetting": "Battery conditioning setting",
-     * "framework.Gear.state": "Gear", "gpm.receiver.destroy": "Receiver destroy",
-     * "gpm.navigation_status.status": "Navigation status").
+     * "framework.Gear.state": "Gear", "androidauto.Receiver.destroy": "Receiver destroy",
+     * "androidauto.NavigationStatus.status": "Navigation status").
      */
     static String friendly(String point) {
         String[] parts = point.split("[.]");
