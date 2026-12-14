@@ -229,6 +229,21 @@ run
 check "... after a failed install too" no "$([ -e "$R/storage/upgrade/HMGAPI-usbentry.done" ] && echo yes || echo no)"
 teardown
 
+# The setup app's side of the mark (Boot.java, through Mark): a mark an earlier boot left, with no
+# trigger set, is a run the unit restarted out of before the agent removed the app. Plain JVM.
+echo "the setup app re-arms a run cut off before the agent removed it (Mark)"
+MT=$(mktemp -d)
+if javac --release 8 -Xlint:-options -nowarn -d "$MT" install/usbentry/entry/java/hmgapi/entry/Mark.java \
+        install/usbentry/entry/test/hmgapi/entry/MarkTest.java > "$MT/javac.log" 2>&1; then
+    java -cp "$MT" hmgapi.entry.MarkTest | grep -v '^MarkTest:' > "$MT/out"
+    cat "$MT/out"
+    grep -q '^FAIL' "$MT/out" && fail=1
+    grep -q '^ok' "$MT/out" || { echo "FAIL  MarkTest printed no checks"; fail=1; }
+else
+    echo "FAIL  MarkTest doesn't compile: $(cat "$MT/javac.log")"; fail=1
+fi
+rm -rf "$MT"
+
 echo "another install or uninstall has the lock (install.sh exit 77)"
 setup 77
 run

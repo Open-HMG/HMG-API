@@ -47,6 +47,9 @@ public class Boot extends BroadcastReceiver {
     static final String DONE = "/storage/upgrade/HMGAPI-usbentry.done";
     static final String LOG = "/storage/upgrade/HMGAPI-usbentry.setup.log";
 
+    /** the kernel's id for this boot (world-readable): tells the mark's boot from this one */
+    static final String BOOT_ID = "/proc/sys/kernel/random/boot_id";
+
     @Override
     public void onReceive(Context c, Intent i) {
         // the broadcast is ordered and slow; do the work off the main thread.
@@ -74,10 +77,19 @@ public class Boot extends BroadcastReceiver {
 
     static void arm() throws Exception {
         // armed once for this staging: the agent takes DONE away when its run ends, so a stick
-        // staged again (a retry, the next version) arms again
-        if (new File(DONE).exists()) {
-            note("already armed once, nothing to do");
-            return;
+        // staged again (a retry, the next version) arms again. A mark from an earlier boot with
+        // no trigger set is a run cut off before the agent removed this app (Mark): armed again.
+        String mark = new File(DONE).exists() ? line(DONE) : null;
+        if (mark == null && new File(DONE).exists()) mark = "";   // there but unreadable or empty
+        String bootId = line(BOOT_ID);
+        if (mark != null) {
+            String why = Mark.refuse(mark, bootId, sh("/system/bin/getprop", "persist.sys.swverify").contains("mat"));
+            if (why != null) {
+                note(why);
+                return;
+            }
+            note("armed on an earlier boot, but the unit restarted before the agent removed this app: arming again ("
+                    + (Mark.arms(mark) + 1) + " of at most " + Mark.MAX_ARMS + ")");
         }
         // Without the agent staged, arming would still run the stock set_adb_ip and
         // leave eth0 on 192.168.0.123 -- which breaks wireless CarPlay and Android
@@ -127,7 +139,7 @@ public class Boot extends BroadcastReceiver {
         note("persist.sys.swverify = " + now);
         if (now.contains("mat")) {
             try {
-                new FileWriter(DONE, false).append("1\n").close();
+                new FileWriter(DONE, false).append(Mark.next(mark, bootId) + "\n").close();
             } catch (Throwable ignored) {
             }
             // init's property triggers are live, not only read at boot: the agent
@@ -160,11 +172,17 @@ public class Boot extends BroadcastReceiver {
 
     /** the md5 the stick builder wrote beside the agent, or null */
     static String firstLine(String path) {
+        String l = line(path);
+        return l == null || l.length() == 0 ? null : l.split("\\s+")[0];
+    }
+
+    /** a file's first line, trimmed, or null */
+    static String line(String path) {
         try {
             BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(path)));
             try {
                 String l = r.readLine();
-                return l == null ? null : l.trim().split("\\s+")[0];
+                return l == null ? null : l.trim();
             } finally {
                 r.close();
             }
