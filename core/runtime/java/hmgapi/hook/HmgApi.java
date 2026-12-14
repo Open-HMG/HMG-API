@@ -467,31 +467,24 @@ final class HmgApi {
     /**
      * Something waits for the owner: safe mode on (public/state.json "safe") or updates found
      * (public/updates.json "count"). Both are world-readable, written whole by the engine. On the
-     * launcher's thread at every ask for the tile, so the answer is kept until either file's
-     * modification time or size changes: the picture still follows them from its next redraw.
+     * launcher's thread at every ask for the tile, so each file's answer is kept (Seen: its own
+     * size and time, re-read when it may have changed): the picture follows them from its next redraw.
      */
-    private static long attentionKey = Long.MIN_VALUE;
-    private static boolean attentionWas;
+    private static final Seen SAFE = new Seen("/data/hmgapi/public/state.json") {
+        @Override
+        boolean read(java.io.File f) throws Exception {
+            return new org.json.JSONObject(readSmall(f)).optBoolean("safe");
+        }
+    };
+    private static final Seen UPDATES = new Seen("/data/hmgapi/public/updates.json") {
+        @Override
+        boolean read(java.io.File f) throws Exception {
+            return new org.json.JSONObject(readSmall(f)).optInt("count") > 0;
+        }
+    };
 
     static synchronized boolean attention() {
-        java.io.File st = new java.io.File("/data/hmgapi/public/state.json"), up = new java.io.File("/data/hmgapi/public/updates.json");
-        long key = st.lastModified() * 31 + st.length() + (up.lastModified() * 31 + up.length()) * 1000003L;
-        if (key == attentionKey) return attentionWas;
-        attentionKey = key;
-        return attentionWas = readAttention(st, up);
-    }
-
-    private static boolean readAttention(java.io.File st, java.io.File up) {
-        try {
-            if (new org.json.JSONObject(readSmall(st)).optBoolean("safe")) return true;
-        } catch (Exception ignored) {
-            // none yet: not safe mode
-        }
-        try {
-            return new org.json.JSONObject(readSmall(up)).optInt("count") > 0;
-        } catch (Exception ignored) {
-            return false;
-        }
+        return SAFE.value() || UPDATES.value();
     }
 
     private static String readSmall(java.io.File f) throws java.io.IOException {
