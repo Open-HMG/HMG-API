@@ -379,6 +379,19 @@ RUN="$RUN HMGAPI_USB_DIRS=$E"; run
 check "the copy is on it" "$SMD5" "$(md5sum < "$E/HMGAPI-RESCUE/app_process" 2>/dev/null | cut -c1-32)"
 teardown
 
+echo "a failed install's log goes onto a blank stick too, once /proc/mounts lists it"
+setup 1
+E=$T/blank-stick; mkdir -p "$E" "$R/proc"; echo "/dev/block/vold/8:1 $E vfat rw 0 0" > "$R/proc/mounts"
+RUN="$RUN HMGAPI_USB_DIRS=$E"; run
+check "the log is on the blank stick" yes "$([ -s "$E/HMGAPI-usbentry.log" ] && echo yes || echo no)"
+teardown
+
+setup 1
+E=$T/mount-point; mkdir -p "$E" "$R/proc"; : > "$R/proc/mounts"
+RUN="$RUN HMGAPI_USB_DIRS=$E"; run
+check "... but not into an empty mount point with no stick in it" no "$([ -e "$E/HMGAPI-usbentry.log" ] && echo yes || echo no)"
+teardown
+
 echo "the progress screen is up: it asks for the stick, the agent still copies"
 setup 0
 stockunit

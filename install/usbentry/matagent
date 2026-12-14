@@ -169,8 +169,8 @@ log_to_stick() {
     local i=0 d
     while [ $i -lt $1 ]; do
         for d in ${HMGAPI_USB_DIRS:-/storage/usb0 /storage/usb1 /storage/usb2}; do
-            [ -d "$d" ] || continue
-            [ -n "$(ls "$d" 2>/dev/null)" ] || continue   # not mounted (an empty mount point)
+            # mounted, a blank stick included (on_stick); an empty mount point isn't
+            [ -d "$d" ] && on_stick "$d" || continue
             cp "$LOG" "$d/HMGAPI-usbentry.log" 2>/dev/null && { toast "HMG-API: the log is on the USB stick (HMGAPI-usbentry.log)."; return 0; }
         done
         i=$((i + 5)); sleep 5
