@@ -247,7 +247,7 @@ gear_gate() {
 # whole at each step (written beside it, then renamed), readable by the app:
 #   op install|update|uninstall, version, step N of steps, text (the step), state
 #   running|done|failed, result (one line), restart no|owner|auto (the USB stick restarts by
-#   itself), source (HMGAPI_SOURCE: usb, app, adb), pid (this script: the screen tells a run
+#   itself), source (HMGAPI_SOURCE: usb, usbentry, app, adb), pid (this script: the screen tells a run
 #   that stopped halfway), shown 1 once the screen was started.
 # The screen is started only with Android up, the app installed and the car in P by an explicit
 # reading (the stock gear reading, else HMG-API's): never over the reverse camera. Without it,
@@ -274,7 +274,9 @@ progress_end() {   # done|failed <result> [no|owner|auto]
 progress_write() {
     { echo "op=$P_OP"; echo "version=$VERSION"; echo "step=$P_N"; echo "steps=$P_M"; echo "text=$P_TEXT"
       echo "state=$P_STATE"; echo "result=$P_RESULT"; echo "restart=$P_RESTART"; echo "source=${HMGAPI_SOURCE:-}"
-      echo "pid=$$"; echo "shown=$P_SHOWN"; } > "$PROGRESS.new" 2>/dev/null \
+      echo "pid=$$"; echo "shown=$P_SHOWN"
+      # the USB-entry agent found a recovery boot someone else set (install/usbentry/matagent)
+      if [ "$HMGAPI_RECOVERY_ARMED" = 1 ]; then echo "recovery=armed"; fi; } > "$PROGRESS.new" 2>/dev/null \
         && chmod 644 "$PROGRESS.new" && mv "$PROGRESS.new" "$PROGRESS" 2>/dev/null
 }
 # start the screen once it can be shown: again after the app was installed (an update replaces

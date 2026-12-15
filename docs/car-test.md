@@ -179,6 +179,11 @@ Run each as the owner (`adb shell hmgapid vehicle-do ...`). Each answers `ok ...
    how long each took, and the temperature.
    Then `vehicle-do conditioning auto-start`: **expect** refused (a manual stop
    blocks automatic starts).
+   Battery Conditioning setting: untick Battery Conditioning in the EV settings
+   (`vehicle hv.conditioning` reads 1), then `vehicle-do conditioning_setting on`.
+   **Expect:** `ok conditioning setting on`, the checkbox ticked when the EV settings
+   are opened again, `hv.conditioning` 2. Then `vehicle-do conditioning_setting on`
+   again: `ok already on`. **Note** whether the Bluelink app shows the change.
 5. Ambient light: select *Custom colour* in the car's light settings (a theme such as
    Peaceful Forest overrides it) and note your colour. `vehicle-do ambient_light color
    ff0000` (answers `ok color ff321d`, the car's nearest red), then `brightness 3`, then `release`. **Note:** does your colour come back
