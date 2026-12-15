@@ -34,7 +34,7 @@ have this check.
 4. **Take the update over the air.** It downloads in the background and asks before it
    installs. A download that keeps failing (poor signal) stops after a while without a
    message; restarting the head unit (not just the car) starts it again.
-5. **Install HMG-API again** (and NEMESIS if you use it), then make a
+5. **Install HMG-API again**, then make a
    [Car Report](Car-Report): new software needs its own hook map.
 
 If the Navigation Updater already has the new version, use it instead of steps 3 and 4:
