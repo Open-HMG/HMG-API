@@ -2,10 +2,11 @@
 
 ## NEMESIS
 
-HMG-API builds on [NEMESIS](https://github.com/xwtk/hmg_nemesis) by xwtk (AGPL-3.0), which opened these head units to the community: HMG-API 1.x installed as a NEMESIS package and ran alongside it; from 2.0 it installs on its own. Parts derived from NEMESIS keep its copyright:
+HMG-API builds on [NEMESIS](https://github.com/xwtk/hmg_nemesis) by xwtk (AGPL-3.0), which opened these head units to the community and is what made this project possible. HMG-API 1.x installed as a NEMESIS package and ran alongside it; from 2.0 it installs on its own and is not installed alongside NEMESIS. The parts below are still derived from NEMESIS and keep its copyright:
 
 - `core/hmgapid/hmgapid.c`: the root daemon design (socket service, the `/system` remount that keeps the mount's flags) comes from NEMESIS's `native/su.c` and `native/util.c`.
 - The DSP OTA install path (`install/usb`) uses the same entry point NEMESIS documented.
+- The USB-entry install route (`install/usbentry`) builds on the stock-extractor entry NEMESIS documented and ships as its Option 2, contributed by **sin**, and on its trigger shape: staging an app in `/data/app` for the package manager to pick up at the next boot, and reaching the car's own `MiscService.setSystem()` through a `service call` whose argument length selects the mode. HMG-API uses a different init slot (`mat`), its own package descriptor and its own agent.
 
 ## Xposed
 
