@@ -300,7 +300,9 @@ echo owner > "$L/SAFE"
 waitfor '[ -z "$(lst spam spam)" ]' || true
 check "safe mode: a mod's service stops" "" "$(lst spam spam)$(lst spam burst)"
 check "... all of them" "" "$(lst spam quiet)"
-check "... its processes end" no "$(kill -0 "$spid" 2>/dev/null && echo yes || echo no)"
+# gone is set before the process exits (TERM, then KILL after 5 s): wait for it to end
+waitfor '! kill -0 "$spid" 2>/dev/null' || true
+check "... its processes end" no "$([ -z "$spid" ] && echo "no pid" || { kill -0 "$spid" 2>/dev/null && echo yes || echo no; })"
 check "... HMG-API's own keep running" running "$(lst hmgapi net)"
 has "... logged" "safe mode on" "$(cat "$L/hmgapid.log")"
 waitfor 'grep -q publish-state "$T/logs/engine.log"' || true
