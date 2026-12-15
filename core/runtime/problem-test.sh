@@ -193,8 +193,8 @@ hasnt "dumps off: no dump" "CarPlayAudio  >>>" "$f"
 
 # public/reports keeps the newest 3 problem logs (each up to 16 MB); Car Reports aren't counted
 P=$D/public/reports
-for i in 1 2 3; do echo old > $P/problem-zzev-usa-260507-2026010$i-1200.txt; touch -d "2026-01-0$i 12:00" $P/problem-zzev-usa-260507-2026010$i-1200.txt; done
-echo car > $P/car-report-zzev-usa-260507-20260101-1200.json; touch -d "2026-01-01" $P/car-report-zzev-usa-260507-20260101-1200.json
+for i in 1 2 3; do echo old > $P/problem-zzev-usa-260507-2026010$i-1200.txt; touch -t 2026010${i}1200 $P/problem-zzev-usa-260507-2026010$i-1200.txt; done
+echo car > $P/car-report-zzev-usa-260507-20260101-1200.json; touch -t 202601010000 $P/car-report-zzev-usa-260507-20260101-1200.json
 out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 java -cp "$CP" hmgapi.engine.Engine problem record --no-log 2>&1)
 check "the newest 3 problem logs kept" 3 "$(ls $P/problem-*.txt | wc -l | tr -d ' ')"
 check "... the oldest two went" "no no yes" "$([ -e $P/problem-zzev-usa-260507-20260101-1200.txt ] && echo yes || echo no) $([ -e $P/problem-zzev-usa-260507-20260102-1200.txt ] && echo yes || echo no) $([ -e $P/problem-zzev-usa-260507-20260103-1200.txt ] && echo yes || echo no)"
