@@ -478,7 +478,8 @@ final class HomeWifi {
         "        seen_now=$(now)",
         "        [ -f $W/seen ] && [ $((seen_now - seen_t)) -lt 60 ] && [ $((seen_now - seen_t)) -ge 0 ] && return",
         "        sn=$(wpa SCAN_RESULTS | while IFS=$tab read -r b f sig fl name; do",
-        "            case $f in [0-9]*) [ -n \"$name\" ] && echo \"$f$tab$sig$tab$fl$tab$name\" ;; esac",
+        // "([0-9]*)": a bare "[0-9]*)" inside $( ) ends the command substitution in bash 3.2 (macOS's sh)
+        "            case $f in ([0-9]*) [ -n \"$name\" ] && echo \"$f$tab$sig$tab$fl$tab$name\" ;; esac",
         "        done)",
         "        [ -n \"$sn\" ] && echo \"$sn\" > $W/seen.tmp && mv $W/seen.tmp $W/seen && seen_t=$seen_now",
         "        return",
