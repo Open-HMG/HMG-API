@@ -97,9 +97,9 @@ echo "1765000000 bind failed, stock restored" > $R/data/hmgapi/hmgapid.log.1
 echo "1765000100 hmgapid 2.0 started, pid 400" > $R/data/hmgapi/hmgapid.log
 P=$R/data/hmgapi/public/reports
 for i in 1 2 3 4 5 6; do
-    for x in json md; do echo old > $P/car-report-zzev-usa-260507-2026010$i-1200.$x; touch -d "2026-01-0$i 12:00" $P/car-report-zzev-usa-260507-2026010$i-1200.$x; done
+    for x in json md; do echo old > $P/car-report-zzev-usa-260507-2026010$i-1200.$x; touch -t 2026010${i}1200 $P/car-report-zzev-usa-260507-2026010$i-1200.$x; done
 done
-echo mine > $P/problem-zzev-usa-260507-20260101-1200.txt; touch -d "2026-01-01" $P/problem-zzev-usa-260507-20260101-1200.txt
+echo mine > $P/problem-zzev-usa-260507-20260101-1200.txt; touch -t 202601010000 $P/problem-zzev-usa-260507-20260101-1200.txt
 eng report; check "report again" 0 $rc
 has "report: hmgapid's errors from its .1 too" "bind failed, stock restored" "$(cat $P/*.json)"
 check "report: the newest 5 Car Reports kept" 5 "$(ls $P/car-report-*.json | wc -l | tr -d ' ')"
@@ -136,4 +136,10 @@ javac --release 8 -Xlint:-options -nowarn -cp "$CP" -d "$T/sms" \
     core/runtime/java/hmgapi/hook/SavedMenuSync.java \
     core/runtime/test/hmgapi/hook/SavedMenuSyncTest.java
 java -cp "$CP:$T/sms" hmgapi.hook.SavedMenuSyncTest "$T/sms" || fail=1
+
+# onStart-deferred Launcher recreation state diff, stopped-activity safety, and coalescing
+javac --release 8 -Xlint:-options -nowarn -cp "$CP" -d "$CP" \
+    core/runtime/java/hmgapi/hook/LauncherReloadState.java \
+    core/runtime/test/hmgapi/hook/LauncherReloadTest.java
+java -cp "$CP" hmgapi.hook.LauncherReloadTest || fail=1
 exit $fail
