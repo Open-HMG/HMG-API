@@ -685,6 +685,14 @@
     "ret": "void",
     "static": false
   },
+  "framework.HevService.batteryConditioningSetting": {
+    "method": "setBatteryConditioning",
+    "params": [
+      "int"
+    ],
+    "ret": "void",
+    "static": false
+  },
   "framework.HevService.batteryConditioningRouteDistance": {
     "method": "setBattCondRouteDis",
     "params": [
