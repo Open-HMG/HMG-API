@@ -79,15 +79,16 @@ public class Boot extends BroadcastReceiver {
         // armed once for this staging: the agent takes DONE away when its run ends, so a stick
         // staged again (a retry, the next version) arms again. A mark from an earlier boot with
         // no trigger set is a run cut off before the agent removed this app (Mark): armed again.
+        // The trigger already set, mark or not, means the agent runs this boot: not armed on top.
         String mark = new File(DONE).exists() ? line(DONE) : null;
         if (mark == null && new File(DONE).exists()) mark = "";   // there but unreadable or empty
         String bootId = line(BOOT_ID);
+        String why = Mark.refuse(mark, bootId, sh("/system/bin/getprop", "persist.sys.swverify").contains("mat"));
+        if (why != null) {
+            note(why);
+            return;
+        }
         if (mark != null) {
-            String why = Mark.refuse(mark, bootId, sh("/system/bin/getprop", "persist.sys.swverify").contains("mat"));
-            if (why != null) {
-                note(why);
-                return;
-            }
             note("armed on an earlier boot, but the unit restarted before the agent removed this app: arming again ("
                     + (Mark.arms(mark) + 1) + " of at most " + Mark.MAX_ARMS + ")");
         }

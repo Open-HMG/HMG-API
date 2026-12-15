@@ -9,6 +9,9 @@ final class MarkTest {
 
         check("no mark: arm", null, Mark.refuse(null, b1, false));
         check("... and the mark counts one arm on this boot", b1 + " 1", Mark.next(null, b1));
+        has("no mark with the trigger set (a restart before the agent took it away, or its own re-arm): nothing to do",
+                "trigger is already set", Mark.refuse(null, b1, true));
+        has("... this boot's id unreadable too", "trigger is already set", Mark.refuse(null, null, true));
 
         has("a mark from this boot: already armed", "on this boot", Mark.refuse(b1 + " 1", b1, false));
         check("a mark from an earlier boot, no trigger (a run cut off before the agent removed the app): arm again",

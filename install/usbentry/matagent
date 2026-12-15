@@ -302,8 +302,10 @@ fi
 
 # ---- the setup app did its one job. Once it's gone it can't arm this staging again (only a
 # stick staged again brings it back), so its mark goes too: a restart from here on, install.sh
-# included, skips the exit trap, and a mark left behind would stop that next staging arming.
-# After the uninstall, not before: the app writes the mark a moment after arming.
+# included, skips the exit trap, and a mark left behind would count against that next staging's
+# arms (Mark.MAX_ARMS). After the uninstall, not before: the app writes the mark a moment after
+# arming. If the uninstall fails, the mark stops the app arming again on this boot only: after a
+# restart the app decides from the mark's boot and count, and the trigger (Mark.refuse).
 r=$(pm uninstall "$ENTRY" 2>&1)
 case "$r" in
     *Success*) log "removed the setup app ($ENTRY)"; rm -f "$DONE" 2>/dev/null ;;
@@ -364,7 +366,8 @@ rc=$?
 cat "$ILOG" >> "$LOG" 2>/dev/null
 log "install.sh: exit $rc"
 # if the setup app couldn't be removed, its mark goes now, before what follows can wait minutes
-# for a stick (the recovery copy, the log): a restart then skips the exit trap
+# for a stick (the recovery copy, the log): a restart then skips the exit trap. With no mark the
+# app still won't arm while the trigger is set (rearm below), so the agent's own re-arm stands.
 rm -f "$DONE" 2>/dev/null
 
 if [ $rc = 0 ]; then

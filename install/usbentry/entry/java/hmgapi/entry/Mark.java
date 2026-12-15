@@ -17,14 +17,16 @@ final class Mark {
     }
 
     /**
-     * Why not to arm, or null to arm (then write {@link #next}).
+     * Why not to arm, or null to arm (then write {@link #next}). Asked with or without a mark.
      *
      * @param mark       the mark's first line, or null when there is none
      * @param bootId     this boot's id (/proc/sys/kernel/random/boot_id), or null if unreadable
      * @param triggerSet the agent's trigger (persist.sys.swverify=mat) is already set this boot
      */
     static String refuse(String mark, String bootId, boolean triggerSet) {
-        if (mark == null) return null;
+        // the trigger set means the agent runs this boot (a restart just before it took the trigger
+        // away, or its own re-arm): arming again would only set it for the next boot too, mark or not
+        if (mark == null) return triggerSet ? "the agent's trigger is already set for this boot: nothing to do" : null;
         String[] f = mark.trim().split("\\s+");
         if (bootId == null) return "already armed once, nothing to do (can't read this boot's id)";
         if (f[0].equals(bootId)) return "already armed once on this boot, nothing to do";
