@@ -216,9 +216,9 @@ P (`ISystemService.getGearPStatus`, 36), HEV status flags (`IHEVService.getHEVSt
   (unlike `guide_lines`, whose change is the mod's own).
 - **Maps:** the point is in `maps/base` and every framework name set: the method is in
   each stock framework the maintainers have (US, Canada, Korea, India), found by its code
-  signature. The two maps with no stock tree to check against (EV6 India 260430, EV6
-  Korea 260902) list it as missing; the unit maps it itself there (`map-car --local` at
-  boot) and checks it on that car. Where a map doesn't have it, the command is refused
+  signature. The three maps with no stock tree to check against (EV6 India 260430, EV6
+  Korea 260902, Creta Electric India 260902) list it as missing; the unit maps it itself
+  there (`map-car --local` at boot) and checks it on that car. Where a map doesn't have it, the command is refused
   ("this car's map doesn't have setBatteryConditioning yet").
 - **Not yet checked:** sent from HMG-API on a car; whether the telematics unit (and
   so Bluelink) learns of a change that didn't come from the EV settings screen.

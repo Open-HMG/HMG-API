@@ -362,15 +362,10 @@ final class Commands {
             return "ok guide lines " + a0;
         }
         if ("conditioning_setting".equals(cmd)) {
-            // the owner's Battery Conditioning checkbox (EV settings), sent the way the EV settings screen sends it
-            if (!"on".equals(a0) && !"off".equals(a0)) return "refused: conditioning_setting on|off";
-            if (!car.conditioningSettable()) return "refused: this car's map doesn't have setBatteryConditioning yet";
+            // the owner's Battery Conditioning checkbox (EV settings), sent the way the EV settings screen sends it.
+            // handle() ran settingBefore in this same call (owner() never waits): the argument, the map,
+            // a readable setting that differs, and the running guard are all checked already
             int want = "on".equals(a0) ? SETTING_ON : SETTING_OFF;
-            int now = car.conditioningSetting();
-            if (now != SETTING_ON && now != SETTING_OFF) return "refused: the car's Battery Conditioning setting can't be read";
-            if (now == want) return "ok already " + a0;
-            String running = settingRunning(mod, a0);
-            if (running != null) return running;
             if (car.now() - settingAt < SETTING_GAP_MS) return "refused: changed less than 10 s ago";
             settingAt = car.now();
             car.setConditioningSetting(want);
