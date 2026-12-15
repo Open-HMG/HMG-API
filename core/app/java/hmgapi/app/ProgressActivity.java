@@ -45,7 +45,18 @@ public class ProgressActivity extends Activity {
 
     /** open the screen for a run that's about to start (the app's own update) */
     static void openFor(Activity a) {
-        a.startActivity(new Intent(a, ProgressActivity.class).putExtra(SINCE, System.currentTimeMillis() - 2000));
+        openFor(a, System.currentTimeMillis() - 2000);
+    }
+
+    /** since: only a progress file written at or after this time (ms) is this run's */
+    static void openFor(Activity a, long since) {
+        a.startActivity(new Intent(a, ProgressActivity.class).putExtra(SINCE, since));
+    }
+
+    /** whether an installer started its progress file at or after since (else it stopped before its first step) */
+    static boolean startedSince(long since) {
+        File f = new File(FILE);
+        return f.isFile() && f.lastModified() >= since;
     }
 
     @Override

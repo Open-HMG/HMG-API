@@ -2,6 +2,7 @@ package hmgapi.app;
 
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.Intent;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.Switch;
@@ -17,11 +18,11 @@ import java.io.FileInputStream;
  * HMG-API's own settings, by category: Vehicle (the owner's switches for mods'
  * commands), Wi-Fi (the car's Wi-Fi and home Wi-Fi), Phone projection (what mods set), Hook map (this car's map,
  * checks, mapping it from its own files), Safe mode (every mod off: engine safe), Recovery stick
- * (engine rescue-stick), About. Updates (the catalogue's, USB, the car's own over-the-air ones) are
+ * (engine rescue-stick), Uninstall (engine uninstall-hmgapi), About. Updates (the catalogue's, USB, the car's own over-the-air ones) are
  * the Updates tab's. The switches are kept by hmgapid (allow <name>).
  */
 final class SettingsTab {
-    static final String[] CATS = { "Vehicle", "Wi-Fi", "Phone projection", "Hook map", "Safe mode", "Recovery stick", "About" };
+    static final String[] CATS = { "Vehicle", "Wi-Fi", "Phone projection", "Hook map", "Safe mode", "Recovery stick", "Uninstall", "About" };
     final MainActivity a;
     LinearLayout cats, page;
     static int current;   // the category shown last, kept while the app runs
@@ -70,6 +71,7 @@ final class SettingsTab {
         else if ("Hook map".equals(c)) hookMap();
         else if ("Safe mode".equals(c)) safeMode();
         else if ("Recovery stick".equals(c)) recovery();
+        else if ("Uninstall".equals(c)) uninstall();
         else about();
     }
 
@@ -104,6 +106,111 @@ final class SettingsTab {
                 }.start(a);
             }
         });
+    }
+
+    /**
+     * engine uninstall-hmgapi: the installed uninstaller (/data/hmgapi/uninstall.sh), as the USB
+     * stick and adb run it. Its steps show on the progress screen; at the last one this app goes.
+     */
+    void uninstall() {
+        Ui.text(page, "Takes HMG-API off this head unit. Every file and setting HMG-API or a mod changed goes back to "
+                + "the stock bytes, HMG-API's own system files go, the mods' apps are turned off and this app is "
+                + "removed. Then restart the head unit. It takes a few minutes; keep the car switched on.", 16, false, Ui.GREY);
+        Ui.text(page, "Your mods, their settings and HMG-API's stock backups stay in HMG-API's folder unless you choose "
+                + "to delete them too, so installing HMG-API again brings your mods back.", 16, false, Ui.GREY);
+        Ui.text(page, "Something wrong with a mod? Safe mode turns every mod off without removing anything.", 16, false, Ui.GREY);
+        final Switch purge = Ui.switchRow(page, "Also delete my mods and settings");
+        Ui.button(page, "Uninstall HMG-API…", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final boolean all = purge.isChecked();
+                new AlertDialog.Builder(a).setTitle("Uninstall HMG-API?")
+                        .setMessage(all
+                                ? "Everything goes back to stock, this app is removed, and your mods and settings are deleted. "
+                                        + "This can't be undone."
+                                : "Everything goes back to stock and this app is removed. Your mods and settings stay on the "
+                                        + "head unit for a later install.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton(all ? "Uninstall and delete" : "Uninstall", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int which) {
+                                uninstallInPark(all);
+                            }
+                        }).show();
+            }
+        });
+        Ui.line(page);
+        Ui.text(page, "Without the screen: a USB stick with an empty file named UNINSTALL in its HMGAPI folder "
+                + "(Engineering Mode, DSP, Update OTA), or over adb: hmgapi-adb.sh uninstall.", 16, false, Ui.GREY);
+    }
+
+    /**
+     * Only in P, checked here and again by the engine (75, 76). The stick and adb only warn out of
+     * P, but this is one tap on the screen, maybe while driving. No gear reading on this car: no
+     * override here; the owner uses adb or the stick, in P.
+     */
+    void uninstallInPark(final boolean purge) {
+        new Ui.Job<Integer>() {
+            @Override
+            Integer work() throws Exception {
+                Hmgapid.Result r = Hmgapid.call("vehicle", "gear.park");
+                return r.code == 0 ? Park.parse(r.output) : -1;
+            }
+
+            @Override
+            void done(Integer g, Exception e) {
+                int v = e != null || g == null ? -1 : g;
+                if (v == 1) runUninstall(purge);
+                else if (v == 0) Park.notParked(a, "Uninstalling HMG-API");
+                else gearUnknown();
+            }
+        }.start(a);
+    }
+
+    void gearUnknown() {
+        a.message("Can't check that the car is in P",
+                "HMG-API can't read the gear on this car, and it only uninstalls from the screen in P. Two other ways, "
+                        + "with the car in P:\n\n- over adb: hmgapid engine uninstall-hmgapi --gear-unknown-ok (add --purge to delete "
+                        + "your mods and settings too)\n- a USB stick with an empty file named UNINSTALL in its HMGAPI folder "
+                        + "(Engineering Mode, DSP, Update OTA)\n\nNothing was changed.");
+    }
+
+    void runUninstall(final boolean purge) {
+        final long since = System.currentTimeMillis() - 2000;
+        ProgressActivity.openFor(a, since);
+        new Ui.Job<Hmgapid.Result>() {
+            @Override
+            Hmgapid.Result work() throws Exception {
+                return purge ? Hmgapid.call(900000, "engine", "uninstall-hmgapi", "--purge")
+                        : Hmgapid.call(900000, "engine", "uninstall-hmgapi");
+            }
+
+            @Override
+            void done(Hmgapid.Result r, Exception e) {
+                // at its last step the uninstaller removes this app: usually nothing is left to answer
+                if (e != null) {
+                    a.message("Lost contact while uninstalling", e.getMessage() + ". The uninstaller finishes on its own; "
+                            + "restart the head unit once it's done.");
+                    return;
+                }
+                if (!ProgressActivity.startedSince(since)) {
+                    // it stopped before its first step, whatever the code (not in P, another run, no
+                    // uninstaller, the root check): the screen would wait on "Starting…" over this answer,
+                    // so back here. A failure partway stays on the progress screen, which names the step
+                    a.startActivity(new Intent(a, MainActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                    if (r.code == Park.NOT_PARKED) Park.notParked(a, "Uninstalling HMG-API");
+                    else if (r.code == Park.UNKNOWN) gearUnknown();
+                    else if (r.code == UpdatesActivity.LOCK_HELD || r.code == 4)
+                        a.message("Not uninstalled", "Something else HMG-API runs (an apply, an install, an update) hasn't "
+                                + "finished. Nothing was changed: try again once it has.");
+                    else a.message("Not uninstalled", r.output.trim());
+                    return;
+                }
+                a.message(r.code == 0 ? "HMG-API uninstalled" : "Not uninstalled", r.output.trim());
+                if (r.code == 0) a.needRestart();
+            }
+        }.start(a);
     }
 
     void owner(String title, String about, String label, String name, boolean inverted, Runnable changed) {
