@@ -1357,53 +1357,131 @@
  },
  "kia/kmc/can/260206": {
   "car_region": [],
-  "ckpe23_us": [],
-  "ckpe_ca": [],
-  "ckpe_us": [],
+  "ckpe23_us": [
+   "ev"
+  ],
+  "ckpe_ca": [
+   "ev"
+  ],
+  "ckpe_us": [
+   "ev"
+  ],
   "de20ev_ca": [],
   "de20ev_us": [],
   "de22ev_ca": [],
   "de22ev_us": [],
-  "de22hev_ca": [],
-  "de22hev_us": [],
-  "de22phev_ca": [],
-  "de22phev_us": [],
-  "depehev_ca": [],
-  "depehev_us": [],
-  "depephev_ca": [],
-  "depephev_us": [],
-  "dl322_ca": [],
-  "dl322_us": [],
-  "dl3_ca": [],
-  "dl3_us": [],
-  "mq422_ca": [],
-  "mq422_us": [],
-  "mq422hev_ca": [],
-  "mq422hev_us": [],
-  "mq4_ca": [],
-  "mq4_us": [],
-  "mq4hev_ca": [],
-  "mq4hev_us": [],
-  "mq4phev_ca": [],
-  "mq4phev_us": [],
-  "on22_ca": [],
-  "on22_us": [],
-  "on_ca": [],
-  "on_us": [],
-  "sk322_ca": [],
-  "sk322_us": [],
-  "sk3_ca": [],
-  "sk3_us": [],
+  "de22hev_ca": [
+   "ev"
+  ],
+  "de22hev_us": [
+   "ev"
+  ],
+  "de22phev_ca": [
+   "ev"
+  ],
+  "de22phev_us": [
+   "ev"
+  ],
+  "depehev_ca": [
+   "ev"
+  ],
+  "depehev_us": [
+   "ev"
+  ],
+  "depephev_ca": [
+   "ev"
+  ],
+  "depephev_us": [
+   "ev"
+  ],
+  "dl322_ca": [
+   "ev"
+  ],
+  "dl322_us": [
+   "ev"
+  ],
+  "dl3_ca": [
+   "ev"
+  ],
+  "dl3_us": [
+   "ev"
+  ],
+  "mq422_ca": [
+   "ev"
+  ],
+  "mq422_us": [
+   "ev"
+  ],
+  "mq422hev_ca": [
+   "ev"
+  ],
+  "mq422hev_us": [
+   "ev"
+  ],
+  "mq4_ca": [
+   "ev"
+  ],
+  "mq4_us": [
+   "ev"
+  ],
+  "mq4hev_ca": [
+   "ev"
+  ],
+  "mq4hev_us": [
+   "ev"
+  ],
+  "mq4phev_ca": [
+   "ev"
+  ],
+  "mq4phev_us": [
+   "ev"
+  ],
+  "on22_ca": [
+   "ev"
+  ],
+  "on22_us": [
+   "ev"
+  ],
+  "on_ca": [
+   "ev"
+  ],
+  "on_us": [
+   "ev"
+  ],
+  "sk322_ca": [
+   "ev"
+  ],
+  "sk322_us": [
+   "ev"
+  ],
+  "sk3_ca": [
+   "ev",
+   "vehiclesettings"
+  ],
+  "sk3_us": [
+   "ev",
+   "vehiclesettings"
+  ],
   "sk3ev22_ca": [],
   "sk3ev22_us": [],
   "sk3ev_ca": [],
   "sk3ev_us": [],
-  "sp222_ca": [],
-  "sp222_us": [],
-  "sp2_ca": [],
-  "sp2_us": [],
+  "sp222_ca": [
+   "ev"
+  ],
+  "sp222_us": [
+   "ev"
+  ],
+  "sp2_ca": [
+   "ev"
+  ],
+  "sp2_us": [
+   "ev"
+  ],
   "ygpe_ca": [],
-  "ygpe_us": []
+  "ygpe_us": [
+   "ev"
+  ]
  },
  "kia/kmc/kor/260902": {
   "car_region": [],
