@@ -26,15 +26,26 @@ has "NEMESIS, a forced 1.0.2, rc.9's update: dead (wrapper and script run each o
 out=$($Z --stock known --order "install@v1.0.2 nemesis uninstall" 2>&1)
 has "1.0.2, NEMESIS, 1.0.2's uninstall: dead (the wrapper's stock copy is gone)" "app_process.hmgapi-stock (none): can't run" "$out"
 # ... and this tree's scripts on the same units
+# (2.0: this tree's install refuses any unit with NEMESIS on it, an update of an older HMG-API too)
 out=$($Z --stock known --order "nemesis force-install@v1.0.2 restart install restart uninstall restart" 2>&1)
-has "NEMESIS, a forced 1.0.2, this install, this uninstall: starts" "starts  a build stock.txt knows: nemesis > force-install@v1.0.2 > restart > install > restart > uninstall > restart" "$out"
+has "NEMESIS, a forced 1.0.2, this install (refused: NEMESIS), 1.0.2's uninstall (refused): starts" "starts  a build stock.txt knows: nemesis > force-install@v1.0.2 > restart > install [refused: FAIL: NEMESIS is installed on this unit" "$out"
+out=$(HMGAPI_WITH_NEMESIS=1 $Z --stock known --order "nemesis force-install@v1.0.2 restart install restart uninstall restart" 2>&1)
+has "... the same with the maintainers' way past the gate: this install and uninstall, starts" "starts  a build stock.txt knows: nemesis > force-install@v1.0.2 > restart > install > restart > uninstall > restart" "$out"
 out=$($Z --stock known --order "nemesis force-install@v1.0.2 restart nemesis-uninstall install uninstall" 2>&1)
 has "... with NEMESIS uninstalled in between: starts, nothing refused" "starts  a build stock.txt knows: nemesis > force-install@v1.0.2 > restart > nemesis-uninstall > install > uninstall" "$out"
-out=$($Z --stock known --order "install@v1.0.2 nemesis uninstall install restart" 2>&1)
-has "1.0.2's uninstall under NEMESIS, then this install before the restart: starts" "starts  a build stock.txt knows: install@v1.0.2 > nemesis > uninstall > install > restart" "$out"
+# 1.0.2's uninstall under NEMESIS leaves a unit that won't start (above): this install refuses it
+# (NEMESIS is on it) and changes nothing; 1.1.0's install, which the refusal points to, repairs it
+out=$($Z --stock known --releases v1.0.2,v1.1.0 --order "install@v1.0.2 nemesis uninstall install install@v1.1.0 restart" 2>&1)
+has "1.0.2's uninstall under NEMESIS, this install refused, then 1.1.0's before the restart: starts" "starts  a build stock.txt knows: install@v1.0.2 > nemesis > uninstall > install [refused: FAIL: NEMESIS is installed on this unit" "$out"
+out=$(HMGAPI_WITH_NEMESIS=1 $Z --stock known --order "install@v1.0.2 nemesis uninstall install restart" 2>&1)
+has "... with the maintainers' way past the gate, this install repairs it as before: starts" "starts  a build stock.txt knows: install@v1.0.2 > nemesis > uninstall > install > restart" "$out"
 
 out=$($Z --pass orders --depth "$D" 2>&1); rc=$?
 check "no order of $D events ends dead by this tree's install or uninstall" 0 $rc
+[ $rc = 0 ] || echo "$out"
+# ... nor with the maintainers' way past the NEMESIS gate, where this tree's install runs under NEMESIS
+out=$(HMGAPI_WITH_NEMESIS=1 $Z --pass orders --depth "$D" 2>&1); rc=$?
+check "... the same with HMGAPI_WITH_NEMESIS=1 (installs under NEMESIS)" 0 $rc
 [ $rc = 0 ] || echo "$out"
 if [ -n "$ORDERS_FULL" ]; then out=$($Z --pass cut-off 2>&1); rc=$?; else out=$($Z --pass cut-off --cut kill --quick 2>&1); rc=$?; fi
 check "an install with a copy cut off, the install again, each uninstall: none ends dead" 0 $rc

@@ -107,13 +107,18 @@ if [ -f "$D/installed.txt" ]; then progress_begin update 6; else progress_begin 
 gear_gate "the install"   # only in P, before anything changes (lib.sh); a refusal shows on the progress screen
 progress 1 "Checking the download and this head unit"
 
-# NEMESIS installed: a new install stops before anything changes (lib.sh, nemesis_installed). Every
-# route (USB, adb, the app, NEMESIS's own package) ends here. HMG-API already on the unit: updated
-# or repaired as before (hmgapi_on_unit)
-if [ "$HMGAPI_WITH_NEMESIS" != 1 ] && nemesis_installed; then
-    hmgapi_on_unit || fail "$(nemesis_stop)"
-    log "NEMESIS is installed too: updating the HMG-API that's already here (a new install wouldn't go ahead)"
+# NEMESIS installed, or what an unfinished removal of it left: every install stops before anything
+# changes, an update of an HMG-API already on the unit too (lib.sh, nemesis_installed and
+# nemesis_leftover). Every route (USB, adb, the app, the catalogue) ends here
+if [ "$HMGAPI_WITH_NEMESIS" != 1 ] && { nemesis_installed || nemesis_leftover > /dev/null; }; then
+    fail "$(nemesis_stop)"
 fi
+# ... and what's worth knowing but doesn't stop it (log's "warning:" lines: install.log, the stick's
+# copy, the app's Logs)
+w=$(hmgapi_half_install) && log "warning: HMG-API's files are on /system ($w, maybe more), but its install record isn't (an install that stopped part-way, or /data wiped since): this install writes them again"
+for f in /system/etc/install-recovery.sh /system/etc/qb_runtime.sh; do
+    w=$(boot_script_foreign "$f") && log "warning: $w. HMG-API goes on; if the head unit misbehaves at start, send a Car Report."
+done
 
 # the payload is whole
 while read m f; do

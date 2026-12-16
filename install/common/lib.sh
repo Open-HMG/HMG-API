@@ -129,26 +129,130 @@ stock_gear_park() {
 # core files (app_process, install-recovery.sh), and keeping both has been behind the worst failures
 # (#397). Any of NEMESIS's own files on /system says it's installed: its binary, its app, or its
 # LivePatch script at app_process. Not the factory `nemesis` service slot (init.daudio.rc), which is
-# stock. Only a new install stops: a unit with HMG-API already on it (hmgapi_on_unit) is updated or
-# repaired as before. HMGAPI_WITH_NEMESIS=1: install anyway, for maintainers and the off-car tests only (no stick
-# file sets it, no message names it), as HMGAPI_FORCE is.
-# what the stop says: NEMESIS itself, or only its LivePatch script left at app_process by an earlier
-# removal (that script would run whatever is in .real, so it stops too). Both keep the words
-# "HMG-API isn't installed alongside NEMESIS": the USB stick's toast looks for them.
+# stock. Every install stops there, an update of an HMG-API that's already on the unit too: the
+# owner removes NEMESIS (Wipe NEMESIS, which uninstalls HMG-API 1.x with it), restarts, and
+# installs HMG-API on a unit with nothing of NEMESIS's left. HMGAPI_WITH_NEMESIS=1: install anyway,
+# for maintainers and the off-car tests only (no stick file sets it, no message names it), as
+# HMGAPI_FORCE is.
+# What a finished Wipe NEMESIS leaves (its cmd_wipe): app_process.real moved back to app_process,
+# no /data/nemesis, no LivePatch farm. So any of those still there is a removal that didn't finish
+# (nemesis_leftover), and the install stops on it too.
+# what the stop says: NEMESIS itself, its LivePatch script left at app_process (that script would
+# run whatever is in .real), or another leftover. Each keeps the words "HMG-API isn't installed
+# alongside NEMESIS": the USB stick's toast looks for them.
 nemesis_stop() {
+    local w
     if [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; then
-        echo "NEMESIS is installed on this unit, and HMG-API isn't installed alongside NEMESIS, so nothing was changed. To move to HMG-API, uninstall NEMESIS first with NEMESIS Manager (Wipe NEMESIS), restart the head unit, then install HMG-API."
-    else
+        w="NEMESIS is installed on this unit, and HMG-API isn't installed alongside NEMESIS, so nothing was changed. To move to HMG-API, uninstall NEMESIS first with NEMESIS Manager (Wipe NEMESIS), restart the head unit, then install HMG-API."
+        # the wipe runs each package's uninstall, HMG-API 1.x's too: before 1.1.0 that uninstall
+        # could leave a unit that doesn't start under NEMESIS 1.17 (#397), and 1.1.0's install
+        # repairs one an older uninstall already left so (its wrapper with no stock copy)
+        hmgapi_on_unit && w="$w HMG-API from an earlier release is on this unit too, and the wipe uninstalls it: if it's older than 1.1.0, update it to 1.1.0 first (https://github.com/Open-HMG/HMG-API/issues/397)."
+        echo "$w"
+    elif nemesis_livepatch; then
         echo "NEMESIS's LivePatch script is still at /system/bin/app_process (left from an earlier NEMESIS removal), and HMG-API isn't installed alongside NEMESIS, so nothing was changed. Ask for help: https://github.com/Open-HMG/HMG-API/issues/new/choose"
+    else
+        echo "$(nemesis_leftover), and HMG-API isn't installed alongside NEMESIS or what its removal leaves, so nothing was changed. Ask for help, with this line: https://github.com/Open-HMG/HMG-API/issues/new/choose"
     fi
 }
 nemesis_installed() {
     [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ] || nemesis_livepatch
 }
+# nemesis_leftover: what an unfinished NEMESIS removal left that changes how the unit starts, as
+# one line (the first found), or 1 when there's none. Wipe NEMESIS moves app_process.real back to
+# app_process (when its LivePatch script is at app_process; otherwise .real stays, and so does
+# whatever it holds), deletes /data/nemesis, and takes LivePatch's farms down: links in /system
+# into /data/nemesis/livepatch, which go dangling without it. Stock /system has links too
+# (toolbox's, mksh, libGLESv2.so), but none into /data
+nemesis_leftover() {
+    local l
+    if [ -e "$ROOT/system/bin/app_process.real" ]; then
+        echo "/system/bin/app_process.real is still there (NEMESIS LivePatch's; a finished Wipe NEMESIS moves it back to app_process)"
+    elif [ -e "$ROOT/data/nemesis" ]; then
+        echo "/data/nemesis, NEMESIS's own folder, is still there (a finished Wipe NEMESIS deletes it)"
+    elif l=$(system_links_into_data) && [ -n "$l" ]; then
+        echo "${l%% *} files in /system are links into /data, as NEMESIS LivePatch makes them (the first: ${l#* })"
+    else
+        return 1
+    fi
+}
+# "<count> <first path>" of the links in /system that point into /data; nothing when there are none.
+# One ls -lR (toolbox's, on the unit: no find): its "<dir>:" lines say where the next names are
+system_links_into_data() {
+    ls -lR "$ROOT/system" 2>/dev/null | {
+        _d=/system _n=0 _first=
+        while IFS= read -r _l; do
+            case "$_l" in
+                *" -> /data/"*)
+                    _n=$((_n + 1))
+                    if [ -z "$_first" ]; then _l=${_l%%" -> /data/"*}; _first=$_d/${_l##* }; fi ;;
+                "$ROOT/system"*:) _d=${_l%:}; _d=${_d#$ROOT} ;;
+            esac
+        done
+        [ $_n = 0 ] || echo "$_n $_first"
+    }
+}
+# hmgapi_half_install: HMG-API's files on /system with no install record (an install that stopped
+# part-way, or /data wiped since): the first one found, or 1. Only a warning: the install writes
+# each of them again (put), and an HMG-API wrapper with no record is updated or repaired as ever
+hmgapi_half_install() {
+    local f
+    [ -f "$ROOT/data/hmgapi/installed.txt" ] && return 1
+    for f in /system/bin/hmgapid /system/bin/lpatch /system/lib/libhmgapi_hook.so /system/framework/hmgapi-hook.jar /system/bin/app_process.hmgapi-stock; do
+        [ -e "$ROOT$f" ] && { echo "$f"; return 0; }
+    done
+    return 1
+}
+# The boot scripts: what's in them besides the stock lines and HMG-API's block, as one line, or 1.
+# Only a warning: another tool's boot steps still run at every start, next to HMG-API's.
+# install-recovery.sh: no stock build has one (NEMESIS made it, HMG-API makes it when it's
+# missing, and a finished Wipe NEMESIS deletes it), so any line HMG-API didn't write is another's.
+# qb_runtime.sh: every build has one; QB_STOCK holds the md5s of the stock versions (two, the same
+# in every 2026 build checked). With HMG-API's block out it must be one of them, or (an update
+# from a release that wrote the lines back with echo, which can change their bytes) the same as
+# the copy HMG-API kept at its first install, when that copy is a stock version.
+QB_STOCK="228bd1f75d659d33d1929c999e8d6cba 31f72c62ab53a1994c29a85788656c52"
+boot_script_foreign() {   # <path>
+    local f=$ROOT$1 n=0 l s b m in=0 t
+    [ -f "$f" ] || return 1
+    case "$1" in
+        */install-recovery.sh)
+            while IFS= read -r l || [ -n "$l" ]; do
+                case "$l" in
+                    "$HOOK_BEGIN"*) in=1; continue ;;
+                    "$HOOK_END"*) in=0; continue ;;
+                esac
+                [ $in = 1 ] && continue
+                case "$l" in ''|'#!/system/bin/sh'|'# HMGAPI_CREATED'|'exit 0') ;; *) n=$((n + 1)) ;; esac
+            done < "$f"
+            [ $n = 0 ] && return 1
+            grep -q -i -e 'nemesis watchdog' -e 'xbin/nemesis' "$f" && t=" (NEMESIS's start, which does nothing without it)"
+            echo "$1 has $n lines that aren't HMG-API's, and stock firmware has no such file: another tool's boot steps$t"
+            ;;
+        */qb_runtime.sh)
+            t=$ROOT/data/hmgapi/.qb-check.$$
+            mkdir -p "${t%/*}" 2>/dev/null
+            hook_settle "$f" "$t" || { rm -f "$t"; return 1; }
+            s=$(sum "$t")
+            for m in $QB_STOCK; do [ "$m" = "$s" ] && { rm -f "$t"; return 1; }; done
+            b=$ROOT/data/hmgapi/stock$1
+            if [ -s "$b" ] && [ ! -f "$b.absent" ]; then
+                s=$(sum "$b")
+                for m in $QB_STOCK; do
+                    [ "$m" = "$s" ] && hook_settle "$b" "$t.then" && [ "$(sum "$t")" = "$(sum "$t.then")" ] \
+                        && { rm -f "$t" "$t.then"; return 1; }
+                done
+            fi
+            rm -f "$t" "$t.then"
+            grep -q NEMESIS_QB_HOOK "$f" && t=" (NEMESIS's boot hook is in it, which does nothing without NEMESIS)" || t=
+            echo "$1 isn't a stock version HMG-API knows with HMG-API's block taken out: other lines in it run at every start$t"
+            ;;
+        *) return 1 ;;
+    esac
+}
 # HMG-API already on the unit: its wrapper anywhere in the zygote chain, its stock copy, or its
-# install record. Such a unit (both installed by an older release, or left by an older uninstall
-# under NEMESIS 1.17) still gets updates and repairs, or the #397 rescue (install again before the
-# next restart) couldn't run and the unit wouldn't start.
+# install record. Not a way past the gate any more (2.0): it tells the stop to say that the wipe
+# takes HMG-API 1.x with it, and which release to be on first.
 hmgapi_on_unit() {
     local f
     [ -e "$ROOT/system/bin/app_process.hmgapi-stock" ] || [ -f "$ROOT/data/hmgapi/installed.txt" ] && return 0
