@@ -235,7 +235,12 @@ final class SettingsTab {
                 + "off, so \"All doors closed\" is already true while you sit in the car. Switching the car on lets mods bring things back.");
         final LinearLayout holder = Ui.column(a);
         k.addView(holder);
-        drawParkRule(holder, null);
+        readParkRule(holder);
+    }
+
+    /** read it (the choices greyed out meanwhile); not read: a line saying so, and Try again */
+    void readParkRule(final LinearLayout holder) {
+        drawParkRule(holder, null, null);
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
@@ -244,12 +249,14 @@ final class SettingsTab {
 
             @Override
             void done(Hmgapid.Result r, Exception e) {
-                drawParkRule(holder, e == null && r.code == 0 ? r.output.trim() : null);
+                if (e == null && r.code == 0) drawParkRule(holder, r.output.trim(), null);
+                else drawParkRule(holder, null, e != null ? Hmgapid.unreachable(e) : r.output.trim());
             }
         }.start(a);
     }
 
-    void drawParkRule(final LinearLayout holder, String now) {
+    /** now: the rule, or null while it's read or when it couldn't be (failed: why) */
+    void drawParkRule(final LinearLayout holder, String now, String failed) {
         holder.removeAllViews();
         final RadioGroup g = Ui.segmented(a, PARK_LABELS, PARK_VALUES, now, false);
         for (int i = 0; i < g.getChildCount(); i++) g.getChildAt(i).setEnabled(now != null);   // not read yet: nothing to change
@@ -270,14 +277,29 @@ final class SettingsTab {
 
                     @Override
                     void done(Hmgapid.Result r, Exception e) {
-                        if (e != null || r.code != 0) android.widget.Toast.makeText(a, "Couldn't save it", android.widget.Toast.LENGTH_SHORT).show();
-                        drawParkRule(holder, e == null && r.code == 0 ? r.output.trim() : null);
+                        if (e == null && r.code == 0) {
+                            drawParkRule(holder, r.output.trim(), null);
+                            return;
+                        }
+                        // not saved: say so, and show the rule as it is now
+                        android.widget.Toast.makeText(a, "Couldn't save it", android.widget.Toast.LENGTH_SHORT).show();
+                        readParkRule(holder);
                     }
                 }.start(a);
             }
         });
         if (now != null && java.util.Arrays.asList(PARK_VALUES).indexOf(now) < 0) {
             note(holder, "Now: all doors closed for " + now + " s (set with hmgapid park-rule)");
+        }
+        if (failed != null) {
+            TextView t = Ui.text(holder, "Couldn't read the parked rule" + (failed.isEmpty() ? "." : ": " + failed), 18, false, Ui.ERROR);
+            t.setPadding(0, Ui.dp(a, 8), 0, 0);
+            Ui.button(holder, "Try again", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    readParkRule(holder);
+                }
+            });
         }
     }
 

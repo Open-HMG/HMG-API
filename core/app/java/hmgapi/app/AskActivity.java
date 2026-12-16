@@ -64,7 +64,9 @@ public class AskActivity extends Activity {
                 if (e == null) q.setText("Allow " + name + " to " + fwhat + "?");
             }
         }.start(this);
-        LinearLayout buttons = Ui.row(this);
+        error = Ui.text(list, "", 19, false, Ui.ERROR);
+        error.setVisibility(View.GONE);
+        buttons = Ui.row(this);
         buttons.setGravity(android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
         buttons.setPadding(0, Ui.dp(this, 14), 0, 0);
         Ui.button(buttons, "Don't allow", new View.OnClickListener() {
@@ -82,18 +84,39 @@ public class AskActivity extends Activity {
         list.addView(buttons, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
+    private LinearLayout buttons;
+    private android.widget.TextView error;
+
+    /**
+     * Stored with two allow calls (the other answer off, this one on). Either failing: the panel
+     * stays, says so, and can be answered again; only a stored answer closes it.
+     */
     void answer(final String mod, final String cmd, final boolean yes) {
+        setButtons(false);
+        error.setVisibility(View.GONE);
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
-                Hmgapid.call("allow", (yes ? "nocmd." : "cmd.") + mod + "." + cmd, "off");
+                Hmgapid.Result r = Hmgapid.call("allow", (yes ? "nocmd." : "cmd.") + mod + "." + cmd, "off");
+                if (r.code != 0) return r;
                 return Hmgapid.call("allow", (yes ? "cmd." : "nocmd.") + mod + "." + cmd, "on");
             }
 
             @Override
             void done(Hmgapid.Result r, Exception e) {
-                finish();
+                if (e == null && r.code == 0) {
+                    finish();
+                    return;
+                }
+                String why = e != null ? Hmgapid.unreachable(e) : r.output.trim();
+                error.setText("Your answer wasn't saved" + (why.isEmpty() ? "." : ": " + why) + " Try again.");
+                error.setVisibility(View.VISIBLE);
+                setButtons(true);
             }
         }.start(this);
+    }
+
+    private void setButtons(boolean on) {
+        for (int i = 0; i < buttons.getChildCount(); i++) buttons.getChildAt(i).setEnabled(on);
     }
 }

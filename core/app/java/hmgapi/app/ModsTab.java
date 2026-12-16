@@ -252,7 +252,7 @@ final class ModsTab {
             tl.leftMargin = Ui.dp(a, 16);
             row.addView(t, tl);
             Switch on = Ui.style(new Switch(a));
-            on.setChecked(m.enabled);
+            on.setChecked(shown(m));   // what the owner last asked for while a switch is on its way
             on.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                 @Override
                 public void onCheckedChanged(CompoundButton b, boolean checked) {
@@ -281,21 +281,51 @@ final class ModsTab {
     }
 
     /** the mod on or off (hmgapid enable/disable): takes effect with Apply, or at the restart for code */
+    /** per mod: the on/off the owner last asked for while a switch is on its way; and which mods have one on its way */
+    private final java.util.Map<String, Boolean> want = new java.util.HashMap<String, Boolean>();
+    private final java.util.Set<String> sending = new java.util.HashSet<String>();
+
+    /**
+     * A tap compares with what the owner last asked for, not m.enabled (that only changes once
+     * load() comes back), so off then on again quickly isn't lost. One job per mod at a time:
+     * a tap while one runs only updates what's wanted, and the job sends that when it's done.
+     */
     void toggle(final Mod m, final boolean checked) {
-        if (checked == m.enabled) return;
+        Boolean was = want.get(m.id);
+        if (checked == (was != null ? was : m.enabled)) return;
+        want.put(m.id, checked);
+        if (!sending.contains(m.id)) send(m, checked);
+    }
+
+    /** the switch's state: what the owner last asked for while it's on its way, else the mod's */
+    private boolean shown(Mod m) {
+        Boolean w = want.get(m.id);
+        return w != null ? w : m.enabled;
+    }
+
+    private void send(final Mod m, final boolean on) {
+        sending.add(m.id);
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
-                return Hmgapid.call(checked ? "enable" : "disable", m.id);
+                return Hmgapid.call(on ? "enable" : "disable", m.id);
             }
 
             @Override
             void done(Hmgapid.Result r, Exception e) {
+                sending.remove(m.id);
                 if (e != null || r.code != 0) {
+                    want.remove(m.id);
                     a.message("Couldn't switch " + m.name, e != null ? e.getMessage() : r.output.trim());
                     load();
                     return;
                 }
+                Boolean w = want.get(m.id);
+                if (w != null && w != on) {   // tapped again while this one ran: send the newest
+                    send(m, w);
+                    return;
+                }
+                want.remove(m.id);
                 if (m.hasCode) a.needRestart();
                 else a.refreshStatus();
                 load();
@@ -333,7 +363,7 @@ final class ModsTab {
         Ui.text(names, join(m.version, m.authors.isEmpty() ? null : "by " + m.authors, m.license), 19, false, Ui.GREY).setPadding(0, 0, 0, 0);
         head.addView(names, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         Switch on = Ui.style(new Switch(a));
-        on.setChecked(m.enabled);
+        on.setChecked(shown(m));
         on.setContentDescription(m.name + " on");
         on.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override

@@ -16,9 +16,40 @@ import java.util.regex.Pattern;
 final class ModFacts {
     private ModFacts() {}
 
-    /** the line is for mod id: the id as a whole word among the line's mods (not inside a path) */
+    /**
+     * the line is for mod id: the id as a whole word among the line's mods (not inside a path):
+     * before it the start, a space, "," "[" or "("; after it the end, a space, "," "]" or ")". A
+     * plain scan: it runs for every plan line, for every mod, on each plan's arrival
+     */
     static boolean mine(String line, String id) {
-        return Pattern.compile("(^|[\\s,\\[(])" + Pattern.quote(id) + "([\\s,\\])]|$)").matcher(line).find();
+        if (id.isEmpty()) return false;
+        for (int i = line.indexOf(id); i >= 0; i = line.indexOf(id, i + 1)) {
+            int e = i + id.length();
+            boolean before = i == 0 || " \t\r,[(".indexOf(line.charAt(i - 1)) >= 0;
+            boolean after = e == line.length() || " \t\r,])".indexOf(line.charAt(e)) >= 0;
+            if (before && after) return true;
+        }
+        return false;
+    }
+
+    private static final Pattern HOOKS = Pattern.compile("^hooks +"), SUFFIX = Pattern.compile("Service$|Manager$"),
+            CAMEL = Pattern.compile("([a-z0-9])([A-Z])");
+    private static String splitOf;
+    private static String[] split = new String[0];
+
+    /**
+     * The plan's lines, split once per plan (a new plan is a new String; every mod's rows() and
+     * lines() share the split), with "hooks" lines' spacing made one space.
+     */
+    static synchronized String[] split(String plan) {
+        if (plan == null) return new String[0];
+        if (plan != splitOf) {
+            String[] ls = plan.split("\n");
+            for (int i = 0; i < ls.length; i++) if (ls[i].startsWith("hooks ")) ls[i] = HOOKS.matcher(ls[i]).replaceFirst("hooks ");
+            split = ls;
+            splitOf = plan;
+        }
+        return split;
     }
 
     /**
@@ -53,7 +84,7 @@ final class ModFacts {
     static List<String> lines(String plan, String id) {
         List<String> out = new ArrayList<String>();
         if (plan == null) return out;
-        for (String l : plan.split("\n")) if (mine(l, id)) out.add(l);
+        for (String l : split(plan)) if (mine(l, id)) out.add(l);
         return out;
     }
 
@@ -116,8 +147,8 @@ final class ModFacts {
 
     /** "batteryConditioningSetting", "navigation_status", "HevService": lower-case words ("hev") */
     private static String words(String w) {
-        w = w.replaceAll("Service$|Manager$", "").replace('_', ' ');
-        return w.replaceAll("([a-z0-9])([A-Z])", "$1 $2").toLowerCase(Locale.ROOT).trim();
+        w = SUFFIX.matcher(w).replaceAll("").replace('_', ' ');
+        return CAMEL.matcher(w).replaceAll("$1 $2").toLowerCase(Locale.ROOT).trim();
     }
 
     static String kind(String mode) {
@@ -140,8 +171,7 @@ final class ModFacts {
         String refused = null;
         Map<String, String> why = new LinkedHashMap<String, String>();
         List<String> shared = new ArrayList<String>();
-        for (String raw : plan == null ? new String[0] : plan.split("\n")) {
-            String l = raw.replaceAll("^hooks +", "hooks ");
+        for (String l : split(plan)) {
             if (l.startsWith("hooks " + id + " won't load: ")) refused = l.substring(("hooks " + id + " won't load: ").length());
             else if (l.startsWith("hooks " + id + ": hook point ") || l.startsWith("hooks " + id + ": optional hook point ")) {
                 boolean opt = l.startsWith("hooks " + id + ": optional ");
@@ -226,6 +256,14 @@ final class ModFacts {
 
     /** test: plan on stdin; args: id, then point=mode... and command:<name>... */
     public static void main(String[] a) throws Exception {
+        if (a.length > 0 && a[0].equals("--mine")) {   // test: "<id>|<line>" per line in, "yes" or "no" per line out
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, "UTF-8"));
+            for (String l; (l = r.readLine()) != null; ) {
+                int bar = l.indexOf('|');
+                System.out.println(mine(l.substring(bar + 1), l.substring(0, bar)) ? "yes" : "no");
+            }
+            return;
+        }
         StringBuilder b = new StringBuilder();
         java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, "UTF-8"));
         for (String l; (l = in.readLine()) != null; ) b.append(l).append('\n');

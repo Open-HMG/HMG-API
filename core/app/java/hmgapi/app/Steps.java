@@ -37,10 +37,6 @@ final class Steps {
         return s;
     }
 
-    static String[] of(String op, int steps) {
-        return of(op, steps, 0, null);
-    }
-
     /** for the test: one script's names, one per line */
     public static void main(String[] a) {
         for (String s : "uninstall".equals(a[0]) ? UNINSTALL : INSTALL) System.out.println(s);

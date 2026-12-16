@@ -239,7 +239,7 @@ final class CatalogTab {
         });
     }
 
-    /** the card's button: Install, Update, Turn on; Details when it can't be installed or is already in */
+    /** the card's button: Install (Install anyway… when not listed for this car), Update, Turn on; Details when it can't be installed or is already in */
     private void action(LinearLayout foot, final JSONObject m, String st, boolean hmgapiUnfit) {
         boolean done = "older".equals(st) || ("same".equals(st) && m.optBoolean("enabled", true));
         if (hmgapiUnfit || done) {
@@ -253,7 +253,11 @@ final class CatalogTab {
             return;
         }
         final boolean update = "update".equals(st);
-        Button b = Ui.button(foot, update ? "Update" : "same".equals(st) ? "Turn on" : "Install", !"same".equals(st), new View.OnClickListener() {
+        // not listed for this car: the flow warns first and offers Install anyway, so the card says
+        // so too, as a plain button (Install next to "Not listed for this car" reads as a contradiction)
+        boolean carUnfit = m.has("unfit") && !m.optBoolean("any_car") && !update && !"same".equals(st);
+        Button b = Ui.button(foot, update ? "Update" : "same".equals(st) ? "Turn on" : carUnfit ? "Install anyway…" : "Install",
+                !"same".equals(st) && !carUnfit, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 install(m, update);

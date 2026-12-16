@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
     SettingsForm form;
     private int statusRun;
     /** the last engine plan's output (the Mods screen shows a mod's hook point limits from it), or null */
-    static String lastPlan;
+    static String lastPlan;   // the newest plan; written on the UI thread only (status() and plan(), in done())
 
     @Override
     protected void onCreate(Bundle state) {
@@ -187,13 +187,13 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** "1.0.0 · Kia EV6 (usa 260507)" from the hook runtime's status */
     /** "(usa 260903)" -> "(USA 260903)" */
     static String upRegion(String car) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\(([a-z]{2,4}) ").matcher(car);
         return m.find() ? car.substring(0, m.start(1)) + m.group(1).toUpperCase(java.util.Locale.ROOT) + car.substring(m.end(1)) : car;
     }
 
+    /** "1.0.0 · Kia EV6 (USA 260507)" from the hook runtime's status */
     static String subtitle() {
         try {
             JSONObject s = new JSONObject(HmgApiStatus.json);
@@ -223,18 +223,18 @@ public class MainActivity extends Activity {
         banner(safe);
         mark();
         if (planning) return;   // back from Updates: plan() asks already (two at once only wait on each other)
-        new Ui.Job<Boolean>() {
+        new Ui.Job<Hmgapid.Result>() {
             @Override
-            Boolean work() throws Exception {
-                Hmgapid.Result r = Hmgapid.call(600000, "engine", "plan");
-                if (r.code == 0 || r.code == PLAN_PROBLEM) lastPlan = r.output;   // a problem's plan still has the hook lines
-                return r.code == 0 && changes(r.output);
+            Hmgapid.Result work() throws Exception {
+                return Hmgapid.call(600000, "engine", "plan");
             }
 
             @Override
-            void done(Boolean changed, Exception e) {
-                if (run != statusRun) return;
-                pendingChanges = e == null && Boolean.TRUE.equals(changed);
+            void done(Hmgapid.Result r, Exception e) {
+                if (run != statusRun) return;   // an older check that finished late: a newer plan stands
+                // here, after that check and on the UI thread: lastPlan is only ever the newest plan
+                if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) lastPlan = r.output;   // a problem's plan still has the hook lines
+                pendingChanges = e == null && r.code == 0 && changes(r.output);
                 changesPill();
                 mark();
                 if (modsTab != null) modsTab.planArrived();
@@ -296,14 +296,58 @@ public class MainActivity extends Activity {
     }
 
     /** the rail's status light, from what the header shows */
+    /**
+     * The status light and the updates badge. What they need from files (state.json,
+     * updates.json, the progress file and /proc, restart-needed) is read by a background job and
+     * kept here: mark() draws from what's kept at once and asks for a fresh read, so the UI
+     * thread never waits on the unit's flash. One read at a time; asks during one get one more.
+     */
     private void mark() {
-        boolean installing = ProgressActivity.running();
-        rail.status(hooksDown ? Rail.PROBLEM : safeMode() ? Rail.SAFE : installing ? Rail.UPDATING
-                : pendingChanges || hooksOff || restartNeeded() ? Rail.APPLY : Rail.OK);
-        rail.badge(GET, updatesCount());
+        if (haveMarks) showMark();
+        readMarks();
+    }
+
+    private boolean haveMarks, markSafe, markInstalling, markRestart, reading, readAgain;
+    private int markUpdates;
+
+    private void showMark() {
+        rail.status(hooksDown ? Rail.PROBLEM : markSafe ? Rail.SAFE : markInstalling ? Rail.UPDATING
+                : pendingChanges || hooksOff || markRestart ? Rail.APPLY : Rail.OK);
+        rail.badge(GET, markUpdates);
         // while an install runs, look again every 5 s: the light stops cycling when it ends
         rail.removeCallbacks(remark);
-        if (installing) rail.postDelayed(remark, 5000);
+        if (markInstalling) rail.postDelayed(remark, 5000);
+    }
+
+    private void readMarks() {
+        if (reading) {
+            readAgain = true;
+            return;
+        }
+        reading = true;
+        new Ui.Job<int[]>() {
+            @Override
+            int[] work() throws Exception {
+                return new int[] { safeMode() ? 1 : 0, ProgressActivity.running() ? 1 : 0, restartNeeded() ? 1 : 0, updatesCount() };
+            }
+
+            @Override
+            void done(int[] m, Exception e) {
+                reading = false;
+                if (m != null) {
+                    markSafe = m[0] == 1;
+                    markInstalling = m[1] == 1;
+                    markRestart = m[2] == 1;
+                    markUpdates = m[3];
+                    haveMarks = true;
+                    if (rail != null && !isFinishing()) showMark();
+                }
+                if (readAgain) {
+                    readAgain = false;
+                    readMarks();
+                }
+            }
+        }.start(this);
     }
 
     private final Runnable remark = new Runnable() {

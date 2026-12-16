@@ -100,6 +100,36 @@ else
     exit 1
 fi
 
+# a line is a mod's only with its id as a whole word among the mods, never inside a path or another id
+got=$(java -cp "$CP" hmgapi.app.ModFacts --mine <<'P'
+dmm|change   /system/app/GPM.apk dmm -> 1a2b
+dmm|update   /system/framework/framework2.jar hello,dmm -> 9f
+dmm|setting  persist.dmm.mode = 1 [dmm]
+dmm|setting  persist.x = 1 [hello, dmm]
+dmm|hooks    dmm: hook point framework.Gear.state never runs here
+dmm|change   /system/app/dmm.apk hello -> 1a2b
+dmm|change   /system/app/X.apk dmm2,hello -> 1a2b
+dmm|change   /system/app/X.apk mydmm -> 1a2b
+dmm|setting  persist.dmm.mode = 1 [hello]
+P
+)
+want="yes
+yes
+yes
+yes
+no
+no
+no
+no
+no"
+if [ "$got" = "$want" ]; then
+    echo "ok    a plan line is a mod's only with its id as a whole word among the mods (4 that are; 5 that aren't: a path, a longer id, a setting's name, a hooks line, which rows() reads by its prefix)"
+else
+    echo "FAIL  ModFacts.mine"
+    printf 'want:\n%s\ngot:\n%s\n' "$want" "$got"
+    exit 1
+fi
+
 # before the first plan: nothing claims Loaded
 got=$(echo none | java -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -cp "$CP" hmgapi.app.ModFacts dmm framework.Gear.state=change)
 want="hooks: Checking…
