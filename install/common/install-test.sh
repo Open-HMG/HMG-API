@@ -78,23 +78,21 @@ run $P/install.sh $P
 has "NEMESIS's app alone: still NEMESIS, refused" "HMG-API isn't installed alongside NEMESIS" "$out"
 rm $R/system/app/NEMESIS.apk; rmdir $R/system/app 2>/dev/null || true
 # NEMESIS gone, but what a finished Wipe NEMESIS doesn't leave is still here (lib.sh,
-# nemesis_leftover): refused too, each named, nothing changed
+# nemesis_leftover): refused too, each named, nothing changed. /data/nemesis is still here (the
+# fake NEMESIS's packages): the stops come first, and the folder alone is only a warning (below)
 NB4=$(tree)
-run $P/install.sh $P
-check "NEMESIS gone, /data/nemesis left: refused" 1 $rc
-has "... naming it" "/data/nemesis, NEMESIS's own folder, is still there (a finished Wipe NEMESIS deletes it), and HMG-API isn't installed alongside NEMESIS or what its removal leaves, so nothing was changed." "$out"
-check "... nothing changed" "$NB4" "$(tree)"
-mv $R/data/nemesis $T/nemesis.data.off
 cp $R/system/bin/app_process $R/system/bin/app_process.real
 run $P/install.sh $P
-has "... app_process.real left: refused" "/system/bin/app_process.real is still there (NEMESIS LivePatch's" "$out"
+check "NEMESIS gone, app_process.real left: refused" 1 $rc
+has "... naming it" "/system/bin/app_process.real is still there (NEMESIS LivePatch's" "$out"
+check "... not the folder (only a warning, and the last check)" "" "$(echo "$out" | grep '/data/nemesis' || true)"
 rm $R/system/bin/app_process.real
 ln -s toolbox $R/system/bin/ls; ln -s /data/nemesis/livepatch/stock/system/lib/libc.so $R/system/lib/libm.so
 run $P/install.sh $P
 has "... a link from /system into /data (LivePatch's farm) left: refused, the stock-style link not counted" "1 files in /system are links into /data, as NEMESIS LivePatch makes them (the first: /system/lib/libm.so)" "$out"
 check "... nothing changed" "$NB4" "$(tree)"
 rm $R/system/lib/libm.so $R/system/bin/ls
-mv $T/nemesis.data.off $R/data/nemesis; mv $T/nemesis.off $R/system/xbin/nemesis
+mv $T/nemesis.off $R/system/xbin/nemesis
 BEFORE=$(tree)
 # from here on, the maintainers' variable: the tests below check HMG-API's work under NEMESIS
 # (the "keep NEMESIS, remove HMG-API" path and units that have both from older releases need it)
@@ -139,6 +137,8 @@ has "install finishes" "installed. Restart the head unit" "$out"
 has "... warns of install-recovery.sh's other lines (no stock build has the file)" "warning: /system/etc/install-recovery.sh has 2 lines that aren't HMG-API's, and stock firmware has no such file: another tool's boot steps (NEMESIS's start" "$out"
 has "... and of qb_runtime.sh not being a stock version" "warning: /system/etc/qb_runtime.sh isn't a stock version HMG-API knows with HMG-API's block taken out: other lines in it run at every start (NEMESIS's boot hook is in it" "$out"
 check "... both, once each" 2 "$(echo "$out" | grep -c '^warning: /system/etc/')"
+# ... and /data/nemesis (here the fake NEMESIS's): a warning, the last one
+check "... NEMESIS's folder: the last warning" "warning: /data/nemesis, NEMESIS's own folder, is still there (a finished Wipe NEMESIS deletes it). Nothing runs it without NEMESIS, so HMG-API goes on." "$(echo "$out" | grep '^warning:' | tail -1)"
 has "... in install.log too" "warning: /system/etc/qb_runtime.sh" "$(cat $R/data/hmgapi/install.log)"
 check "... no half install to warn of (a first install)" 0 "$(echo "$out" | grep -c "install record isn't" || true)"
 # every file now goes in through a sync of its own (copied beside, synced, renamed), so the first

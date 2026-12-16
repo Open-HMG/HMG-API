@@ -135,8 +135,9 @@ stock_gear_park() {
 # for maintainers and the off-car tests only (no stick file sets it, no message names it), as
 # HMGAPI_FORCE is.
 # What a finished Wipe NEMESIS leaves (its cmd_wipe): app_process.real moved back to app_process,
-# no /data/nemesis, no LivePatch farm. So any of those still there is a removal that didn't finish
-# (nemesis_leftover), and the install stops on it too.
+# no LivePatch farm, no /data/nemesis. .real or the farm still there is a removal that didn't
+# finish (nemesis_leftover), and the install stops on it too; /data/nemesis alone is only a warning
+# (nemesis_folder_left, install.sh's last check).
 # what the stop says: NEMESIS itself, its LivePatch script left at app_process (that script would
 # run whatever is in .real), or another leftover. Each keeps the words "HMG-API isn't installed
 # alongside NEMESIS": the USB stick's toast looks for them.
@@ -161,20 +162,28 @@ nemesis_installed() {
 # nemesis_leftover: what an unfinished NEMESIS removal left that changes how the unit starts, as
 # one line (the first found), or 1 when there's none. Wipe NEMESIS moves app_process.real back to
 # app_process (when its LivePatch script is at app_process; otherwise .real stays, and so does
-# whatever it holds), deletes /data/nemesis, and takes LivePatch's farms down: links in /system
-# into /data/nemesis/livepatch, which go dangling without it. Stock /system has links too
-# (toolbox's, mksh, libGLESv2.so), but none into /data
+# whatever it holds) and takes LivePatch's farms down before it deletes /data/nemesis: the farms
+# are links in /system into /data/nemesis/livepatch, mounted, not on the disk, so a restart takes
+# them down too (one still there: NEMESIS went without a restart since). Stock /system has links
+# too (toolbox's, mksh, libGLESv2.so), but none into /data
 nemesis_leftover() {
     local l
     if [ -e "$ROOT/system/bin/app_process.real" ]; then
         echo "/system/bin/app_process.real is still there (NEMESIS LivePatch's; a finished Wipe NEMESIS moves it back to app_process)"
-    elif [ -e "$ROOT/data/nemesis" ]; then
-        echo "/data/nemesis, NEMESIS's own folder, is still there (a finished Wipe NEMESIS deletes it)"
     elif l=$(system_links_into_data) && [ -n "$l" ]; then
         echo "${l%% *} files in /system are links into /data, as NEMESIS LivePatch makes them (the first: ${l#* })"
     else
         return 1
     fi
+}
+# nemesis_folder_left: /data/nemesis, NEMESIS's own folder, still there with nothing else of
+# NEMESIS's left: one line, or 1. Only a warning: without its binary nothing runs or reads it
+# (its boot lines and LivePatch's farms check for the binary first), and the stops above (the
+# binary, LivePatch's script, .real, links into /data) come before it. A finished Wipe NEMESIS
+# deletes it; a wipe cut off while deleting it leaves it part-way
+nemesis_folder_left() {
+    [ -e "$ROOT/data/nemesis" ] || return 1
+    echo "/data/nemesis, NEMESIS's own folder, is still there (a finished Wipe NEMESIS deletes it). Nothing runs it without NEMESIS, so HMG-API goes on."
 }
 # "<count> <first path>" of the links in /system that point into /data; nothing when there are none.
 # One ls -lR (toolbox's, on the unit: no find): its "<dir>:" lines say where the next names are

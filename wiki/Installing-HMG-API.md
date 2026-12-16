@@ -127,11 +127,12 @@ check **HMG-API → Mods** and get any mod that's missing again from **Get mods*
 > head unit that doesn't start Android
 > ([#397](https://github.com/Open-HMG/HMG-API/issues/397)).
 
-**The stick also stops when NEMESIS's removal didn't finish:** `app_process.real`,
-`/data/nemesis` or LivePatch's links into `/data` still on the head unit. A finished
-Wipe NEMESIS leaves none of these. `HMGAPI/install.log` on the stick names which one is
-there; open an issue at [Issues](https://github.com/Open-HMG/HMG-API/issues) with that
-line.
+**The stick also stops when NEMESIS's removal didn't finish:** `app_process.real` or
+LivePatch's links into `/data` still on the head unit. A finished Wipe NEMESIS leaves
+neither. `HMGAPI/install.log` on the stick names which one is there; open an issue at
+[Issues](https://github.com/Open-HMG/HMG-API/issues) with that line. NEMESIS's own folder,
+`/data/nemesis`, left on its own doesn't stop it: nothing runs it without NEMESIS, so
+`install.log` only notes it.
 
 **A mod you only have as a NEMESIS package download:** see
 [Installing and removing mods](Installing-and-removing-mods#a-mod-you-have-as-a-nemesis-package).

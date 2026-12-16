@@ -119,6 +119,8 @@ w=$(hmgapi_half_install) && log "warning: HMG-API's files are on /system ($w, ma
 for f in /system/etc/install-recovery.sh /system/etc/qb_runtime.sh; do
     w=$(boot_script_foreign "$f") && log "warning: $w. HMG-API goes on; if the head unit misbehaves at start, send a Car Report."
 done
+# last: NEMESIS's folder, once nothing of NEMESIS's that runs is left (the stops above)
+w=$(nemesis_folder_left) && log "warning: $w"
 
 # the payload is whole
 while read m f; do
