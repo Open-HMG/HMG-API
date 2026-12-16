@@ -8,6 +8,7 @@
     "IKFL.KOR."
   ],
   "status": "probed",
+  "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "d8905fa58017472706b69c88abc46917",
     "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",

@@ -14,6 +14,7 @@
     "SU2IFL.IND."
   ],
   "status": "probed",
+  "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "97252c2c839bcd2088eaf6120565c231",
     "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",
