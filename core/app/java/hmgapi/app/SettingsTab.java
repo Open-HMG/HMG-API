@@ -40,7 +40,7 @@ final class SettingsTab {
         LinearLayout side = Ui.panel(Ui.column(a), 16);
         cats = Ui.scrolling(side, 1, LinearLayout.LayoutParams.MATCH_PARENT);
         ((View) cats.getParent()).setVerticalScrollBarEnabled(false);   // a short list: no scrollbar flashing on it
-        root.addView(side, new LinearLayout.LayoutParams(Ui.dp(a, 360), LinearLayout.LayoutParams.MATCH_PARENT));
+        root.addView(side, new LinearLayout.LayoutParams(Ui.wide(a, 360, 0.25f), LinearLayout.LayoutParams.MATCH_PARENT));
         // the page: its cards straight on the glow, as in the design
         LinearLayout right = Ui.column(a);
         page = Ui.scrolling(right, 1, LinearLayout.LayoutParams.MATCH_PARENT);
@@ -647,7 +647,7 @@ final class SettingsTab {
         TextView about = note(logo, "Mods for Gen5W head units. Installs from a USB stick (updates also over adb and from the app), "
                 + "and every change it makes to the head unit can be put back to stock.");
         about.setGravity(android.view.Gravity.CENTER);
-        row.addView(logo, new LinearLayout.LayoutParams(Ui.dp(a, 420), LinearLayout.LayoutParams.MATCH_PARENT));
+        row.addView(logo, new LinearLayout.LayoutParams(Ui.wide(a, 420, 0.22f), LinearLayout.LayoutParams.MATCH_PARENT));
         LinearLayout facts = Ui.column(a);
         facts.setBackground(Ui.panelBack(a));
         facts.setPadding(Ui.dp(a, 26), Ui.dp(a, 12), Ui.dp(a, 26), Ui.dp(a, 12));

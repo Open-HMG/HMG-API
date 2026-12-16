@@ -166,7 +166,7 @@ public class MainActivity extends Activity {
             LinearLayout two = Ui.row(this);
             two.setGravity(0);
             two.addView(Ui.panel(new CatalogTab(this).view(), 0), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
-            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(Ui.dp(this, 500), LinearLayout.LayoutParams.MATCH_PARENT);
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(Ui.wide(this, 500, 0.3f), LinearLayout.LayoutParams.MATCH_PARENT);
             rl.leftMargin = Ui.dp(this, 22);
             two.addView(Ui.panel(new UpdatesTab(this).view(), 0), rl);
             v = two;

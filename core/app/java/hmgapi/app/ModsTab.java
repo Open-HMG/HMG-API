@@ -74,7 +74,7 @@ final class ModsTab {
         count = Ui.text(side, "Installed", 20, true, Ui.GREY);
         count.setPadding(Ui.dp(a, 6), 0, 0, Ui.dp(a, 8));
         list = Ui.scrolling(side, 1, LinearLayout.LayoutParams.MATCH_PARENT);
-        root.addView(side, new LinearLayout.LayoutParams(Ui.dp(a, 600), LinearLayout.LayoutParams.MATCH_PARENT));
+        root.addView(side, new LinearLayout.LayoutParams(Ui.wide(a, 600, 0.4f), LinearLayout.LayoutParams.MATCH_PARENT));
         LinearLayout right = Ui.panel(Ui.column(a), 0);
         detail = Ui.scrolling(right, 1, LinearLayout.LayoutParams.MATCH_PARENT);
         detail.setPadding(Ui.dp(a, 32), Ui.dp(a, 26), Ui.dp(a, 32), Ui.dp(a, 26));

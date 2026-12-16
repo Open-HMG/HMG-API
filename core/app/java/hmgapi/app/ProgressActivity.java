@@ -95,7 +95,7 @@ public class ProgressActivity extends Activity {
         panel.addView(mark, ml);
         LinearLayout page = Ui.column(this);
         panel.addView(page, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        outer.addView(panel, new LinearLayout.LayoutParams(Ui.dp(this, 1240), LinearLayout.LayoutParams.WRAP_CONTENT));
+        outer.addView(panel, new LinearLayout.LayoutParams(Ui.wide(this, 1240, 0.9f), LinearLayout.LayoutParams.WRAP_CONTENT));
         // scrolls: six steps, a wrapped result and the buttons are about the screen's height
         scroll = new android.widget.ScrollView(this);
         scroll.setFillViewport(true);

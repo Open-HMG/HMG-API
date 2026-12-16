@@ -434,6 +434,16 @@ final class Ui {
     /** no text smaller than this (in this app's sp): it's read at arm's length, often at a glance */
     static final int SMALLEST = 17;
 
+    /**
+     * A fixed width that a smaller screen can't overflow: dp(v), but no more than share of the
+     * screen's width. The layout is tuned for 1920 px (most Gen5W panels: 243x92 mm); the 8"
+     * 16:9 Creta panels (176x99 mm, likely 1280x720, unconfirmed) are narrower. Same idea as the
+     * dialogs' cap (Ask: min(dp(1100), 80%)).
+     */
+    static int wide(Context c, int v, float share) {
+        return Math.min(dp(c, v), Math.round(c.getResources().getDisplayMetrics().widthPixels * share));
+    }
+
     static int dp(Context c, int v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density * K);
     }

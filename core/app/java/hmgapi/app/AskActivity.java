@@ -47,7 +47,7 @@ public class AskActivity extends Activity {
         ml.rightMargin = Ui.dp(this, 26);
         box.addView(mark, ml);
         LinearLayout list = Ui.column(this);
-        box.addView(list, new LinearLayout.LayoutParams(Ui.dp(this, 820), LinearLayout.LayoutParams.WRAP_CONTENT));
+        box.addView(list, new LinearLayout.LayoutParams(Ui.wide(this, 820, 0.8f), LinearLayout.LayoutParams.WRAP_CONTENT));
         setContentView(box);
         final android.widget.TextView q = Ui.title(list, "Allow " + mod + " to " + what + "?");
         Ui.text(list, "A mod asked for this car command for the first time. Your answer is kept for this mod and command; "
