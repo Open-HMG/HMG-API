@@ -13,6 +13,11 @@
   from the stock files of the official 260903 update. An owner's 2022 EV6 on 260903 has the same
   files (18 of 18) and its own mapper found the same 393 points, identical. Before it, that car
   had no map, so hooks stayed off and the HMG-API tile didn't appear.
+- **The whole hook map for the Creta in India on 260430** (`maps/hyundai/su2ifl/ind/260430`):
+  all 393 hook points, from an owner's car's stock files; the Car Report map had 340. The new
+  points include the Bluetooth settings' projection pages and the CarPlay ones that Wireless
+  CarPlay + Android Auto 2.2.0 needs, so it couldn't load on this car before.
+  `panel.test_gate.on` named another method (`py`, now `pz`). Off-car only.
 
 ## 1.1.0 (2026-11-28)
 

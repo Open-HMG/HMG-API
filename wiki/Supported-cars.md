@@ -43,7 +43,7 @@ the parts that change the car's own apps stay off, and the app says which.
 | Kia K3 | Korea | 260902 | made on an owner's car by HMG-API's own mapper (323 of 351 hook points: the newer ones need a Car Report from a newer HMG-API); waiting for a check on a car |
 | Genesis G70 | Canada | 260903 | made on an owner's car by HMG-API's own mapper (381 of 391 hook points, from rc.3 and rc.5 Car Reports, #231: the 10 newest DiPO and GPM points wait for stock files of the projection apps, which this car's EPP replaces); waiting for a check on a car |
 | Hyundai Ioniq 6 | Singapore | 260907 | made on an owner's car by HMG-API's own mapper (312 of 351 hook points: this build's button settings and iAP2 server differ, #265); waiting for a check on a car |
-| Hyundai Creta | India | 260430 | made on an owner's car by HMG-API's own mapper (339 of 351 hook points); waiting for a check on a car |
+| Hyundai Creta | India | 260430 | 393 of 393 hook points found in an owner's car's stock files; waiting for a check on a car |
 | Hyundai Elantra (`CN7PE`) | USA | 260507 | made on an owner's car by HMG-API's own mapper (391 of 391 hook points, from an rc.5 Car Report, #252); waiting for a check on a car |
 | Hyundai Elantra N 2024 (`CN7NPE`) | USA | 260903 | made on an owner's car by HMG-API's own mapper (351 of 351 hook points, #254); waiting for a check on a car |
 | Hyundai Kona (`OSPE`) | USA | 260903 | made on an owner's car by HMG-API's own mapper (351 of 351 hook points, #257); waiting for a check on a car |

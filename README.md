@@ -63,7 +63,7 @@ and the install starts again from the new firmware's
 | Kia K3 | Korea | 260902 | from a Car Report, waiting for a check on a car |
 | Genesis G70 | Canada | 260903 | from a Car Report (3 apps not in it), waiting for a check on a car |
 | Hyundai Ioniq 6 | Singapore | 260907 | from a Car Report, waiting for a check on a car |
-| Hyundai Creta | India | 260430 | from a Car Report, waiting for a check on a car |
+| Hyundai Creta | India | 260430 | from stock files, waiting for a check on a car |
 
 ## Help and requests
 
