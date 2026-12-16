@@ -1,7 +1,9 @@
 # Contributing
 
-Thanks for helping. Bug reports, Car Reports and ideas go in
+Thanks for helping. Bug reports and ideas go in
 [issues](https://github.com/Open-HMG/HMG-API/issues/new/choose); code and docs in pull requests.
+Car Reports, new car maps and new hook points are paused until HMG-API 2.0's final mapping
+run-through, which remaps every car.
 
 ## Before a pull request
 
@@ -18,7 +20,7 @@ Thanks for helping. Bug reports, Car Reports and ideas go in
 - Say which cars (model, region, software version) a change was tested on, or "off-car only".
   With stock car files ([docs/car-trees.md](docs/car-trees.md)), paste
   `tools/cars.py test --report` in the PR: results only, never the files.
-- New or changed hook points: map them for every car (`tools/map-car.py`); if you have
+- New or changed hook points (paused until 2.0, see above): map them for every car (`tools/map-car.py`); if you have
   stock trees, `tools/cars.py test` must show no FAIL.
 - Mod scripts: only commands the head unit has (`tools/check-scripts.sh <mod>`).
 - The mods HMG-API ships each have their own repo (Wireless CarPlay + Android Auto:
