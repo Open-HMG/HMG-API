@@ -226,10 +226,14 @@ pid=$(run root services svc | awk '$2 == "loop" { print $4 }')
 check "restart asked" "restart svc/loop: asked" "$(run root service-restart svc loop)"
 waitfor '[ "$(grep -c run "$S/run/svc/loop/runs")" -ge 2 ]' || true
 check "restarted: runs again with a new pid" yes "$(n=$(run root services svc | awk '$2 == "loop" { print $4 }'); [ "$n" != "$pid" ] && [ "$(st loop)" = running ] && echo yes || echo no)"
+now=$(run root services svc | awk '$2 == "loop" { print $4 }')
 run root service-stop svc loop >/dev/null
 waitfor '[ "$(st loop)" = stopped ]' || true
 check "stopped" stopped "$(st loop)"
+# stopped is set before the process exits (TERM, then KILL after 5 s): wait for both to end
+waitfor '! kill -0 "$pid" 2>/dev/null && ! kill -0 "$now" 2>/dev/null' || true
 check "old process gone" no "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
+check "... and the one the stop was for" no "$([ -z "$now" ] && echo "no pid" || { kill -0 "$now" 2>/dev/null && echo yes || echo no; })"
 # a service's own folder is its user's: a link put where its dalvik-cache goes must not get
 # the daemon (root on the unit) to chmod or chown what it points at
 echo private > "$T/private"; chmod 644 "$T/private"
@@ -243,6 +247,7 @@ pid=$(run root services svc | awk '$2 == "loop" { print $4 }')
 grep -v '^svc loop ' "$S/state/services.txt" > "$S/state/s.tmp" && mv "$S/state/s.tmp" "$S/state/services.txt"
 waitfor '[ -z "$(st loop)" ]' || true
 check "mod turned off (line gone): service stopped and dropped" "" "$(st loop)"
+waitfor '! kill -0 "$pid" 2>/dev/null' || true   # dropped from the list at once, TERM ends it a moment later
 check "... its process ended" no "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
 check "app may list services" 0 "$(code app services)"
 check "other may not" 13 "$(code other services)"
@@ -295,7 +300,9 @@ echo owner > "$L/SAFE"
 waitfor '[ -z "$(lst spam spam)" ]' || true
 check "safe mode: a mod's service stops" "" "$(lst spam spam)$(lst spam burst)"
 check "... all of them" "" "$(lst spam quiet)"
-check "... its processes end" no "$(kill -0 "$spid" 2>/dev/null && echo yes || echo no)"
+# gone is set before the process exits (TERM, then KILL after 5 s): wait for it to end
+waitfor '! kill -0 "$spid" 2>/dev/null' || true
+check "... its processes end" no "$([ -z "$spid" ] && echo "no pid" || { kill -0 "$spid" 2>/dev/null && echo yes || echo no; })"
 check "... HMG-API's own keep running" running "$(lst hmgapi net)"
 has "... logged" "safe mode on" "$(cat "$L/hmgapid.log")"
 waitfor 'grep -q publish-state "$T/logs/engine.log"' || true
@@ -314,6 +321,20 @@ rm "$L/SAFE"
 waitfor '[ "$(lst spam late)" = running ]' || true
 check "safe mode off: mods' services start again" "running running" "$(lst spam late) $(lst spam quiet)"
 has "... logged" "safe mode off" "$(cat "$L/hmgapid.log")"
+# hmgapid's own log: answered reads aren't in it (keepers poll them), a failed one is; LOG_MAX, then .1
+echo "$(code logs version) $(code logs whoami) $(code logs setting-get hmgapi)" > "$T/reads.rc"
+check "hmgapid.log: reads answered" "0 0 0" "$(cat "$T/reads.rc")"
+check "... and left out of it (keepers poll them)" "" "$(grep -E ' (version|whoami|setting-get) ->' "$L/hmgapid.log" || true)"
+code logs vehicle speed >/dev/null   # no vehicle service: 69
+has "... a failed one logged" "vehicle -> 69" "$(cat "$L/hmgapid.log")"
+rm -f "$L/hmgapid.log.1"; head -c 16384 /dev/zero | tr '\0' x >> "$L/hmgapid.log"
+code logs services >/dev/null
+check "... full: moved to .1" yes "$(grep -q xxxx "$L/hmgapid.log.1" 2>/dev/null && echo yes || echo no)"
+check "... the new line in a fresh one" "yes no" "$(grep -q 'services ->' "$L/hmgapid.log" && echo yes || echo no) $(grep -q xxxx "$L/hmgapid.log" && echo yes || echo no)"
+rm "$L/hmgapid.log.1"; head -c 65536 /dev/zero | tr '\0' x > "$L/hmgapid.log"
+code logs services >/dev/null
+check "... grown far past the cap (older releases): emptied, not kept as .1" "no" "$([ -e "$L/hmgapid.log.1" ] && echo yes || echo no)"
+check "... saying so" "[hmgapid] this log was 64 KB: emptied" "$(head -1 "$L/hmgapid.log")"
 pkill -f "$T/logs/" 2>/dev/null || true
 
 # --- a mod's own app (its uid is an app an enabled mod declared)

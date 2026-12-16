@@ -147,6 +147,7 @@
       "seat_vent",
       "wheel_heat",
       "conditioning",
+      "conditioning_setting",
       "ambient_light",
       "guide_lines",
       "rear_camera"

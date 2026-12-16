@@ -29,7 +29,10 @@ import java.util.Map;
  * Updates opens it too. It only reads that file: leaving the screen never stops the installer.
  *
  * File: key=value lines. op install|update|uninstall, version, step, steps, text, state
- * running|done|failed, result, restart no|owner|auto, source usb|app|adb, pid, shown.
+ * running|done|failed, result, restart no|owner|auto, source usb|usbentry|app|adb, pid, shown;
+ * from the USB-entry agent (install/usbentry/matagent, progress_set): rescue=1 (it waits for the
+ * stick, for the recovery copy), then rescue=done or rescue=none; recovery=armed (a recovery boot
+ * someone else set is waiting: no restart; from the first line when the agent found it first).
  */
 public class ProgressActivity extends Activity {
     static final String FILE = "/data/hmgapi/public/progress";
@@ -49,7 +52,18 @@ public class ProgressActivity extends Activity {
 
     /** open the screen for a run that's about to start (the app's own update) */
     static void openFor(Activity a) {
-        a.startActivity(new Intent(a, ProgressActivity.class).putExtra(SINCE, System.currentTimeMillis() - 2000));
+        openFor(a, System.currentTimeMillis() - 2000);
+    }
+
+    /** since: only a progress file written at or after this time (ms) is this run's */
+    static void openFor(Activity a, long since) {
+        a.startActivity(new Intent(a, ProgressActivity.class).putExtra(SINCE, since));
+    }
+
+    /** whether an installer started its progress file at or after since (else it stopped before its first step) */
+    static boolean startedSince(long since) {
+        File f = new File(FILE);
+        return f.isFile() && f.lastModified() >= since;
     }
 
     /** a run in progress right now (for the app's status light): the file says running and its installer is alive */
@@ -222,6 +236,11 @@ public class ProgressActivity extends Activity {
         return v == null ? "" : v;
     }
 
+    /** both USB routes: the DSP stick ("usb") and the USB entry one ("usbentry"). */
+    private static boolean fromStick(String source) {
+        return "usb".equals(source) || "usbentry".equals(source);
+    }
+
     private void show(Map<String, String> m) {
         if (m == null) {
             mark.status(since > 0 ? Rail.UPDATING : Rail.OK);
@@ -270,7 +289,7 @@ public class ProgressActivity extends Activity {
             result.setText("The head unit may have restarted or lost power while it ran.");
             note.setTextColor(Ui.GREY);
             note.setText("Open HMG-API to see its status, and run the " + noun
-                    + ("usb".equals(source) ? " again from the USB stick." : " again."));
+                    + (fromStick(source) ? " again from the USB stick." : " again."));
             end("stopped", "no");
         } else if ("done".equals(state)) {
             title.setText("uninstall".equals(op) ? "HMG-API uninstalled" : "update".equals(op) ? name + " updated" : name + " installed");
@@ -279,8 +298,26 @@ public class ProgressActivity extends Activity {
             result.setTextColor(Ui.GREEN);
             result.setText(get(m, "result"));
             String restart = get(m, "restart");
+            if ("armed".equals(get(m, "recovery"))) {
+                // the next restart would go into a recovery someone else set and look like HMG-API's
+                // doing: the agent's toast says the same, so no restart button here
+                note.setTextColor(Ui.WARN);
+                note.setText("This head unit has a recovery boot waiting that HMG-API didn't set. Don't restart it yet: ask for help at github.com/Open-HMG/HMG-API.");
+                end("done", "no");
+                return;
+            }
             note.setTextColor(Ui.TEXT);
+            // usbentry: the stick is out while it installs; with rescue=1 its agent waits 10 minutes for
+            // it to come back and puts the recovery copy on it (install/usbentry/matagent, rescue_to_stick),
+            // then says done (on the stick) or none (no stick came, or the copy failed)
+            String rescue = get(m, "rescue");
             note.setText("auto".equals(restart) ? "The head unit restarts by itself in a few seconds. Take the USB stick out once it has."
+                    : "owner".equals(restart) && "1".equals(rescue)
+                        ? "Before restarting, put the USB stick back in for a minute: HMG-API keeps a recovery copy on it and says when it's done. Then take it out, keep it, and restart the head unit to finish."
+                    : "owner".equals(restart) && "done".equals(rescue)
+                        ? "The recovery copy is on the USB stick. Take the stick out and keep it, then restart the head unit to finish."
+                    : "owner".equals(restart) && "none".equals(rescue)
+                        ? "No recovery copy was made: HMG-API's Settings can make a recovery stick later. Restart the head unit to finish."
                     : "owner".equals(restart) ? "Restart the head unit to finish." : "");
             end("done", restart);
         } else {
@@ -291,6 +328,7 @@ public class ProgressActivity extends Activity {
             result.setText(get(m, "result"));
             note.setTextColor(Ui.GREY);
             note.setText("usb".equals(source) ? "The full log is HMGAPI/install.log on the USB stick."
+                    : "usbentry".equals(source) ? "Within 10 minutes, put a USB stick in: HMG-API copies its log there (HMGAPI-usbentry.log). After that, the log is /data/hmgapi/usbentry.log, also in HMG-API's Logs."
                     : "The full log is in HMG-API's Logs (install.log).");
             end("failed", "no");
         }

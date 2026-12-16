@@ -29,8 +29,9 @@ for t in $ALL; do case "$SLOW" in *"
 $t
 "*) ;; *) FAST="$FAST $t" ;; esac; done
 # these write out/ (usb: out/payload and out/dist; sdk: out/mods, out/packages, out/dist) or read
-# what another writes (install-test: out/payload), so they run one after another
-SERIAL="install/common/install-test.sh install/usb/test.sh tools/sdk-test.sh"
+# what another writes (install-test and usbentry: out/payload; usbentry: out/hmgapi-entry.apk,
+# which the usb suite's mkinstallers.sh builds), so they run one after another, in this order
+SERIAL="install/common/install-test.sh install/usb/test.sh install/usbentry/test.sh tools/sdk-test.sh"
 
 [ "$1" = --list ] && { printf '%s\n' $ALL; exit 0; }
 
@@ -88,9 +89,8 @@ mkdir -p "$R/engine" && javac --release 8 -Xlint:-options -nowarn -d "$R/engine"
     && HMGAPI_TEST_ENGINE=$R/engine && export HMGAPI_TEST_ENGINE
 # the serial ones as one item, first (together they take longest), then the rest, J at a time
 lane=""; rest=""
-for t in $TESTS; do
-    case " $SERIAL " in *" $t "*) lane="${lane:+$lane,}$t" ;; *) rest="$rest $t" ;; esac
-done
+for t in $SERIAL; do case " $TESTS " in *" $t "*) lane="${lane:+$lane,}$t" ;; esac; done   # in SERIAL's order
+for t in $TESTS; do case " $SERIAL " in *" $t "*) ;; *) rest="$rest $t" ;; esac; done
 printf '%s\n' $lane $rest | xargs -P "$J" -n 1 sh tools/test-all.sh --run "$R"
 
 rc=0; n_ok=0; n_skip=0; n_fail=0

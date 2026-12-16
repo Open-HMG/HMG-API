@@ -423,6 +423,9 @@ check "... Android up, the app there, in P: the screen started" "am start -n hmg
 check "... each step logged" "[2/6] Saving stock copies" "$(grep '^\[' "$PR/log")"
 PG 'progress_begin install 6; progress 6 "Installing the app"; progress_end done "HMG-API 2.0.0 installed." auto'
 check "progress_end done: the last step, the result and who restarts" "6 done HMG-API 2.0.0 installed. auto" "$(val step) $(val state) $(val result) $(val restart)"
+check "... no recovery line unless the USB-entry agent asks" "" "$(val recovery)"
+PG 'HMGAPI_RECOVERY_ARMED=1; progress_begin install 6; progress_end done "HMG-API 2.0.0 installed." owner'
+check "HMGAPI_RECOVERY_ARMED=1 (the USB-entry agent found a recovery boot): recovery=armed, done" "armed done" "$(val recovery) $(val state)"
 PG 'progress_begin update 6; progress 3 "Putting files"; fail "can'"'"'t remount /system rw"' || true
 check "fail(): the screen says failed, with the reason, at the step it was" "update failed can't remount /system rw 3" "$(val op) $(val state) $(val result) $(val step)"
 : > "$PR/am.log"; echo "Result: Parcel(00000000 00000000   '........')" > "$PR/gear"

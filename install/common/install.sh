@@ -424,9 +424,14 @@ if [ -d "$P/maps" ]; then
     while read m f; do
         [ "$(sum "$D/maps.new/${f#maps/}")" = "$m" ] || fail "hook map file $f is damaged (copy the payload again)"
     done < "$P/MAPS.md5"
+    # on storage before the old maps go: the md5 check above reads the copies back from memory, so
+    # it passes before they're written out, and a unit that lost power in the next half minute
+    # could keep a map file of all zeros (#470: every map-car failed on it until a reinstall)
+    sync
     rm -r "$D/maps" 2>/dev/null
     mv "$D/maps.new" "$D/maps" || fail "put the hook maps in place"
     chmod -R 700 "$D/maps" 2>/dev/null
+    sync   # the swap too
     log "hook maps: $(grep -c car.json "$P/MAPS.md5") car(s)"
 fi
 
@@ -510,7 +515,8 @@ if [ "$HMGAPI_FROM_NEMESIS" != 1 ] && [ -x "$ROOT/system/xbin/nemesis" ]; then
     fi
 fi
 log "HMG-API $VERSION installed. Restart the head unit to turn it on."
-# the USB stick restarts the head unit itself; every other route leaves it to the owner
+# the DSP stick route (usb) restarts the head unit itself; every other route, the USB-entry
+# one (usbentry) included, leaves it to the owner -- its README ends with that restart
 if [ "$HMGAPI_SOURCE" = usb ]; then RESTART_BY=auto; else RESTART_BY=owner; fi
 if [ "$P_OP" = update ]; then progress_end done "HMG-API $VERSION updated. Your mods and settings stay." $RESTART_BY
 else progress_end done "HMG-API $VERSION installed." $RESTART_BY; fi
