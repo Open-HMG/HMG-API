@@ -877,7 +877,10 @@ final class Ui {
                     a.runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            if (!a.isFinishing()) done(fr, fe);
+                            // not on a closed screen: finishing, or destroyed without finishing (a
+                            // configuration change, such as the display's day/night switch, recreates
+                            // it), where a dialog done() shows would throw BadTokenException
+                            if (!a.isFinishing() && !a.isDestroyed()) done(fr, fe);
                         }
                     });
                 }

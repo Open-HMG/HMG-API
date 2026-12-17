@@ -282,6 +282,9 @@ final class HomeWifiPage {
                 for (String l : r.output.split("\n")) {
                     String[] f = l.split("\t", 4);
                     if (f.length < 4 || f[3].isEmpty()) continue;
+                    f[0] = f[0].trim();
+                    f[1] = f[1].trim();
+                    if (!whole(f[0]) || !whole(f[1])) continue;   // a line that doesn't parse: skipped, not a crash
                     String[] was = best.get(f[3]);
                     if (was == null || Integer.parseInt(f[1]) > Integer.parseInt(was[1])) best.put(f[3], f);
                 }
@@ -374,5 +377,15 @@ final class HomeWifiPage {
                 loadSaved();
             }
         }.start(a);
+    }
+
+    /** a whole number, with a sign or not ("2437", "-61"), that fits an int */
+    static boolean whole(String s) {
+        try {
+            Integer.parseInt(s);
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 }
