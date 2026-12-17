@@ -82,6 +82,22 @@ mkdir -p $R/system/xbin; : > $R/system/xbin/nemesis; NB4=$(tree)
 run $TS
 has "NEMESIS installed: the stick's install is refused, saying to uninstall NEMESIS first" "Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS)" "$out"
 check "... nothing changed, HMG-API not in" "yes no" "$([ "$(tree)" = "$NB4" ] && echo yes || echo no) $(installed)"
+# ... with an older HMG-API's install record: the toast says 1.1.0 before the wipe (#397); with
+# 1.1.0's, the plain one
+mkdir -p $R/data/hmgapi; echo "version 1.0.2" > $R/data/hmgapi/installed.txt
+run $TS
+has "NEMESIS and HMG-API 1.0.2: the toast says to update to 1.1.0 before the wipe" "Update HMG-API to 1.1.0 before you wipe NEMESIS (an older HMG-API's uninstall can stop Android starting)" "$out"
+echo "version 1.1.0" > $R/data/hmgapi/installed.txt
+run $TS
+has "NEMESIS and HMG-API 1.1.0: the plain toast" "Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS)" "$out"
+check "... no word of updating first" "" "$(echo "$out" | grep 'before you wipe' || true)"
+# ... with #397's window (an older uninstall ran under NEMESIS: the wrapper, no stock copy): don't restart
+echo "version 1.0.2" > $R/data/hmgapi/installed.txt
+cp $R/system/bin/app_process $T/ap.keep; printf '\177ELFwrapper app_process.hmgapi-stock' > $R/system/bin/app_process; NB4=$(tree)
+run $TS
+has "NEMESIS, an older wrapper with no stock copy: the toast says don't restart, 1.1.0 now" "HMG-API: don't restart the head unit. Android may not start again: install HMG-API 1.1.0 now" "$out"
+check "... nothing changed" "yes" "$([ "$(tree)" = "$NB4" ] && echo yes || echo no)"
+mv $T/ap.keep $R/system/bin/app_process; rm $R/data/hmgapi/installed.txt
 rm $R/system/xbin/nemesis
 # only NEMESIS's LivePatch script left at app_process: refused, its own toast
 mv $R/system/bin/app_process $T/ap.keep; printf '#!/system/bin/sh\n# NEMESIS LivePatch\nexec /system/bin/app_process.real "$@"\n' > $R/system/bin/app_process
@@ -92,12 +108,12 @@ check "... nothing changed" "yes no" "$([ "$(tree)" = "$NB4" ] && echo yes || ec
 rm $R/system/bin/app_process.real; mv $T/ap.keep $R/system/bin/app_process
 # NEMESIS gone, but what its removal changes on /system left (a removal that didn't finish):
 # refused, the leftovers' toast, not "uninstall NEMESIS first"
-cp $R/system/bin/app_process $R/system/bin/app_process.real; NB4=$(tree)
+mkdir -p $R/system/lib; ln -s /data/nemesis/livepatch/stock/system/lib/libc.so $R/system/lib/libm.so; NB4=$(tree)
 run $TS
-has "NEMESIS's app_process.real left: refused, the leftovers' toast" "something NEMESIS's removal leaves is still on this unit" "$out"
+has "LivePatch's links into /data left: refused, the leftovers' toast" "something NEMESIS's removal leaves is still on this unit" "$out"
 check "... not the toast to uninstall NEMESIS" "" "$(echo "$out" | grep 'Uninstall NEMESIS first' || true)"
 check "... nothing changed" "yes no" "$([ "$(tree)" = "$NB4" ] && echo yes || echo no) $(installed)"
-rm $R/system/bin/app_process.real
+rm $R/system/lib/libm.so
 
 run $TS
 has "stick install: done" "HMG-API installed, restarting" "$out"

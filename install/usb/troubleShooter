@@ -28,6 +28,11 @@ STAGE=$ROOT/data/local/tmp/hmgapi-usb
 UNKNOWN_TOAST="HMG-API hasn't checked your car's software build yet, so nothing was changed. Please open an issue at github.com/Open-HMG/HMG-API with HMGAPI/install.log from this stick."
 # NEMESIS is installed (install.sh: nemesis_stop in lib.sh)
 NEMESIS_TOAST="HMG-API isn't installed alongside NEMESIS. Nothing was changed. Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS), restart, then use this stick again."
+# ... with HMG-API older than 1.1.0 on the unit (or a release it can't tell): the wipe runs that
+# release's uninstall, which can leave a unit that doesn't start (#397), so 1.1.0 comes first
+NEMESIS_OLD_TOAST="HMG-API isn't installed alongside NEMESIS. Nothing was changed. Update HMG-API to 1.1.0 before you wipe NEMESIS (an older HMG-API's uninstall can stop Android starting), then Wipe NEMESIS, restart, and use this stick again. See HMGAPI/install.log."
+# ... with that uninstall already run (#397's window): a restart is what loses the unit
+NEMESIS_LOST_TOAST="HMG-API: don't restart the head unit. Android may not start again: install HMG-API 1.1.0 now, before any restart (it repairs this). Nothing was changed: see HMGAPI/install.log on the stick."
 LIVEPATCH_TOAST="HMG-API: NEMESIS's LivePatch script is still on this unit. Nothing was changed: see HMGAPI/install.log on the stick."
 # what an unfinished NEMESIS removal left (lib.sh, nemesis_leftover)
 LEFTOVER_TOAST="HMG-API: something NEMESIS's removal leaves is still on this unit. Nothing was changed: see HMGAPI/install.log on the stick."
@@ -193,6 +198,11 @@ elif grep -q "LivePatch script is still at" "$U/HMGAPI/install.log" 2>/dev/null;
     toast "$LIVEPATCH_TOAST"
 elif grep -q "HMG-API isn't installed alongside NEMESIS or what its removal leaves" "$U/HMGAPI/install.log" 2>/dev/null; then
     toast "$LEFTOVER_TOAST"
+elif grep -q "Don't restart the head unit: HMG-API from an earlier release" "$U/HMGAPI/install.log" 2>/dev/null; then
+    toast "$NEMESIS_LOST_TOAST"
+elif grep -q "Update HMG-API to 1.1.0 before you wipe NEMESIS" "$U/HMGAPI/install.log" 2>/dev/null \
+    || grep -q "update it to 1.1.0 first" "$U/HMGAPI/install.log" 2>/dev/null; then
+    toast "$NEMESIS_OLD_TOAST"
 elif grep -q "HMG-API isn't installed alongside NEMESIS" "$U/HMGAPI/install.log" 2>/dev/null; then
     toast "$NEMESIS_TOAST"
 else

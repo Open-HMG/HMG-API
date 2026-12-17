@@ -81,12 +81,20 @@ rm $R/system/app/NEMESIS.apk; rmdir $R/system/app 2>/dev/null || true
 # nemesis_leftover): refused too, each named, nothing changed. /data/nemesis is still here (the
 # fake NEMESIS's packages): the stops come first, and the folder alone is only a warning (below)
 NB4=$(tree)
+# app_process.real left with NEMESIS gone (a wipe leaves it when LivePatch's script wasn't at
+# app_process): nothing runs it, so a warning, not a stop. The install checks it like app_process,
+# puts the wrapper in both, and the uninstall gives both their stock bytes back. On a copy of the
+# unit, so the refusals below still start from stock
+cp -a $R $T/root.keep
 cp $R/system/bin/app_process $R/system/bin/app_process.real
 run $P/install.sh $P
-check "NEMESIS gone, app_process.real left: refused" 1 $rc
-has "... naming it" "/system/bin/app_process.real is still there (NEMESIS LivePatch's" "$out"
-check "... not the folder (only a warning, and the last check)" "" "$(echo "$out" | grep '/data/nemesis' || true)"
-rm $R/system/bin/app_process.real
+check "NEMESIS gone, app_process.real left: installed" 0 $rc
+has "... with a warning naming it" "warning: /system/bin/app_process.real is still there (NEMESIS LivePatch's; a Wipe NEMESIS leaves it" "$out"
+check "... the wrapper in app_process and in .real" "$(md5sum < $P/app_process)|$(md5sum < $P/app_process)" "$(md5sum < $R/system/bin/app_process)|$(md5sum < $R/system/bin/app_process.real)"
+run $R/data/hmgapi/uninstall.sh
+RL=$(md5sum < $R/system/bin/app_process.real 2>/dev/null || echo none); rm -f $R/system/bin/app_process.real
+check "... the uninstall: .real stock again, and the rest of /system as before the install" "0|$(md5sum < $T/root.keep/system/bin/app_process)|$NB4" "$rc|$RL|$(tree)"
+rm -rf $R; mv $T/root.keep $R
 ln -s toolbox $R/system/bin/ls; ln -s /data/nemesis/livepatch/stock/system/lib/libc.so $R/system/lib/libm.so
 run $P/install.sh $P
 has "... a link from /system into /data (LivePatch's farm) left: refused, the stock-style link not counted" "1 files in /system are links into /data, as NEMESIS LivePatch makes them (the first: /system/lib/libm.so)" "$out"
