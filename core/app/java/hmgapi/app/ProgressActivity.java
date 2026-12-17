@@ -97,7 +97,8 @@ public class ProgressActivity extends Activity {
         // the panel's right side: a scrolling middle (steps, a wrapped result, the note) with the
         // buttons pinned below it. Six steps, a wrapped result and a three-line note are about a
         // 720-pixel screen's height: the middle scrolls and the buttons stay on screen.
-        Ui.FitColumn side = new Ui.FitColumn(this, 2 * Ui.dp(this, 40) + 2 * Ui.dp(this, 16));
+        // the full-screen parent already limits the height (outer, panel): no more taken off here
+        Ui.FitColumn side = new Ui.FitColumn(this, 0);
         panel.addView(side, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         scroll = new android.widget.ScrollView(this);
         scroll.setVerticalFadingEdgeEnabled(false);

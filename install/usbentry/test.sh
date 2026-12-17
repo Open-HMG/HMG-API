@@ -81,6 +81,14 @@ EOF
 for a in "$@"; do case "$a" in -??*) echo "$a: No such file or directory" >&2; exit 1 ;; esac; done
 exec /bin/gzip "$@"
 EOF
+    # dumpsys: the progress screen in the activity stack unless the test says the owner closed it
+    cat > "$T/bin/dumpsys" <<'EOF'
+#!/bin/sh
+[ "$1 $2" = "activity activities" ] || exit 0
+echo "  Running activities (most recent first):"
+[ -e "$T/screen-closed" ] || echo "      Run #0: ActivityRecord{41c2b3e8 u0 hmgapi.app/.ProgressActivity t12}"
+echo "      Run #1: ActivityRecord{41a07c10 u0 com.android.launcher3/.Launcher t1}"
+EOF
     chmod +x "$T/bin"/* "$T/matagent"
     # HMGAPI_MISC: no BCB to read (recovery_armed). Waits and settles cut to nothing.
     RUN="env PATH=$T/bin:$PATH ROOT=$R HMGAPI_MISC=$T/no-misc HMGAPI_SETTLE=0 HMGAPI_WAIT=2 \
@@ -393,9 +401,15 @@ RUN="$RUN HMGAPI_USB_DIRS=$E"; run
 check "... but not into an empty mount point with no stick in it" no "$([ -e "$E/HMGAPI-usbentry.log" ] && echo yes || echo no)"
 teardown
 
+# the lib.sh the install leaves on /data, its in_park a reading from $T/gear (P unless it says other)
+installed_lib() {
+    printf 'in_park() { [ "$(cat "$T/gear" 2>/dev/null || echo P)" = P ]; }\n' > "$R/data/hmgapi/lib.sh"
+}
+
 echo "the progress screen is up: it asks for the stick, the agent still copies"
 setup 0
 stockunit
+installed_lib
 echo "shown=1" > "$R/data/hmgapi/public/progress"
 mkdir -p "$R/storage/upgrade"; echo 1 > "$R/storage/upgrade/HMGAPI-usbentry.done"
 # what the screen reads while the agent copies, and whether the setup app's mark is still there:
@@ -421,12 +435,46 @@ teardown
 echo "the progress screen is up and the stick never comes back: the screen stops asking"
 setup 0
 stockunit
+installed_lib
 echo "shown=1" > "$R/data/hmgapi/public/progress"
 RUN="$RUN HMGAPI_USB_DIRS=$T/no-stick HMGAPI_RESCUE_WAIT=5"; run
 check "rescue=none after the wait" "shown=1|rescue=none" "$(tr '\n' '|' < "$R/data/hmgapi/public/progress" | sed 's/|$//')"
 check "nothing written" none "$(rescued)"
 hasnt "... no popup over the screen" "Restart the head unit once more" "$(cat "$T/am.calls")"
 check "... and the screen opened again" 1 "$(grep -c 'start -n hmgapi.app/.ProgressActivity' "$T/am.calls")"
+teardown
+
+echo "the progress screen is up, but the car left P during the wait: the popup, not the screen"
+setup 0
+stockunit
+installed_lib
+echo D > "$T/gear"
+echo "shown=1" > "$R/data/hmgapi/public/progress"
+run
+check "the copy is on the stick" "$SMD5" "$(rescued)"
+check "... the screen not brought back over a car out of P (lib.sh in_park)" 0 "$(grep -c 'start -n hmgapi.app/.ProgressActivity' "$T/am.calls")"
+has "... the popup says the copy is on the stick" "recovery copy is on the USB stick" "$(cat "$T/am.calls")"
+check "... rescue=done all the same" "rescue=done" "$(grep -o 'rescue=done' "$R/data/hmgapi/public/progress")"
+teardown
+
+echo "the progress screen was up, but the owner closed it (Later): the popup, not the screen again"
+setup 0
+stockunit
+installed_lib
+touch "$T/screen-closed"
+echo "shown=1" > "$R/data/hmgapi/public/progress"
+run
+check "... the screen not opened again" 0 "$(grep -c 'start -n hmgapi.app/.ProgressActivity' "$T/am.calls")"
+has "... the popup says the copy is on the stick" "recovery copy is on the USB stick" "$(cat "$T/am.calls")"
+teardown
+
+echo "the progress screen is up, but no lib.sh on /data to read the gear with: the popup"
+setup 0
+stockunit
+echo "shown=1" > "$R/data/hmgapi/public/progress"
+run
+check "... the screen not opened again" 0 "$(grep -c 'start -n hmgapi.app/.ProgressActivity' "$T/am.calls")"
+has "... the popup says the copy is on the stick" "recovery copy is on the USB stick" "$(cat "$T/am.calls")"
 teardown
 
 echo "the progress screen is up, no build stock.txt lists: the screen isn't told to ask for the stick"
