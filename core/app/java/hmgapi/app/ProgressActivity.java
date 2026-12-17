@@ -132,6 +132,7 @@ public class ProgressActivity extends Activity {
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         bl.topMargin = Ui.dp(this, 8);
         side.addView(buttons, bl);
+        show(read());   // filled in at once, not first at the next poll
     }
 
     /**
@@ -179,17 +180,23 @@ public class ProgressActivity extends Activity {
         setIntent(i);
         since = i.getLongExtra(SINCE, 0);
         shownEnd = "";
+        show(read());
     }
 
+    // polled while it can be seen, not only while it's in front: the car's popups (an agent's
+    // message, the car's own update program reading a stick) pause it while it still shows, and a
+    // screen rebuilt under one (its process restarted) then showed only its frame and HMG-API's
+    // mark, which draws itself: no title, bar, steps or restart buttons (alpha.1, a US Ioniq 5)
     @Override
-    protected void onResume() {
-        super.onResume();
+    protected void onStart() {
+        super.onStart();
+        tick.removeCallbacks(poll);
         tick.post(poll);
     }
 
     @Override
-    protected void onPause() {
-        super.onPause();
+    protected void onStop() {
+        super.onStop();
         tick.removeCallbacks(poll);
     }
 

@@ -326,6 +326,7 @@ has "the owner is asked to put the stick back in" "put the USB stick back in" "$
 check "the stick has the unit's stock app_process" "$SMD5" "$(rescued)"
 check "... with no temp file left" no "$([ -e "$S/HMGAPI-RESCUE/app_process.new" ] && echo yes || echo no)"
 has "... and says to keep the stick, then restart" "recovery copy is on the USB stick" "$(cat "$T/am.calls")"
+hasnt "... with no progress screen up, none is opened" "ProgressActivity" "$(cat "$T/am.calls")"
 check "the next run is told the stick went back in" "$PMD5" "$(cat "$R/data/hmgapi/usbentry.restaged" 2>/dev/null)"
 has "the log names the copy" "is this unit's stock app_process" "$(cat "$R/data/hmgapi/usbentry.log")"
 
@@ -409,6 +410,12 @@ check "... while it waits, the screen is told so (rescue=1)" "shown=1|rescue=1" 
 check "... once the copy is on it, the screen stops asking (rescue=done, one rescue line)" "shown=1|rescue=done" \
     "$(tr '\n' '|' < "$R/data/hmgapi/public/progress" | sed 's/|$//')"
 check "the copy is on the stick" "$SMD5" "$(rescued)"
+# the screen says it: no popup over it (on a US Ioniq 5 the popup paused the screen, which came back
+# as its bare frame), and the screen brought back in front once the copy is on the stick (the stick
+# going back in can wake the car's own update program, whose screen covers it)
+hasnt "... no popup over the screen saying the copy is on the stick" "recovery copy is on the USB stick" "$(cat "$T/am.calls")"
+check "... and the screen opened again after the copy, once" 1 "$(grep -c 'start -n hmgapi.app/.ProgressActivity' "$T/am.calls")"
+check "... after rescue=done was written" "rescue=done" "$(grep -o 'rescue=done' "$R/data/hmgapi/public/progress")"
 teardown
 
 echo "the progress screen is up and the stick never comes back: the screen stops asking"
@@ -418,6 +425,8 @@ echo "shown=1" > "$R/data/hmgapi/public/progress"
 RUN="$RUN HMGAPI_USB_DIRS=$T/no-stick HMGAPI_RESCUE_WAIT=5"; run
 check "rescue=none after the wait" "shown=1|rescue=none" "$(tr '\n' '|' < "$R/data/hmgapi/public/progress" | sed 's/|$//')"
 check "nothing written" none "$(rescued)"
+hasnt "... no popup over the screen" "Restart the head unit once more" "$(cat "$T/am.calls")"
+check "... and the screen opened again" 1 "$(grep -c 'start -n hmgapi.app/.ProgressActivity' "$T/am.calls")"
 teardown
 
 echo "the progress screen is up, no build stock.txt lists: the screen isn't told to ask for the stick"
