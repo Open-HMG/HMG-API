@@ -601,11 +601,15 @@ final class Ui {
             ScrollView sv = new ScrollView(c) {
                 @Override
                 protected void onMeasure(int w, int h) {
-                    super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(max, View.MeasureSpec.AT_MOST));
+                    // The weighted pass can give us less space after measuring the buttons.
+                    int limit = View.MeasureSpec.getMode(h) == View.MeasureSpec.UNSPECIFIED
+                            ? max : Math.min(max, View.MeasureSpec.getSize(h));
+                    super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST));
                 }
             };
             LinearLayout body = column(c);
-            sv.addView(body);
+            sv.addView(body, new android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             if (message != null) {
                 TextView m = text(body, "", 19, false, GREY);
                 m.setText(message);
@@ -628,12 +632,10 @@ final class Ui {
                 if (view.getParent() != null) ((ViewGroup) view.getParent()).removeView(view);
                 body.addView(view);
             }
-            box.addView(sv);
             boolean any = labels[POS] != null || labels[NEG] != null || labels[NEU] != null;
             if (!any) {
                 // "please wait": HMG-API's mark with its cells going round (as the rail while an install runs)
                 // left of the words, in place of Android's blue bar
-                box.removeView(sv);
                 LinearLayout wait = row(c);
                 Rail.Mark mark = new Rail.Mark(c);
                 mark.status(Rail.UPDATING);
@@ -643,6 +645,9 @@ final class Ui {
                 wait.addView(sv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
                 box.addView(wait);
             } else {
+                // Let only the body shrink on short screens. Keep the title and actions fixed.
+                box.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 1));
                 LinearLayout buttons = row(c);
                 buttons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
                 buttons.setPadding(0, dp(c, 16), 0, 0);
