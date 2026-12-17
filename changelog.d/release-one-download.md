@@ -9,5 +9,13 @@
   checked against every catalogue mod first. `tools/release-mods.txt` is gone.
 - **The Engineering Mode (`-usb.zip`) and adb (`-adb.zip`) downloads are no longer in a
   release.** They still build (`tools/mkinstallers.sh`) for maintainers and testers. Uninstall
-  is the app's Settings → Uninstall, or over adb:
-  `adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"`.
+  is the app's Settings → Uninstall, over adb
+  (`adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"`), or the new uninstall stick.
+- **An uninstall stick: `hmgapi-<version>-uninstall.zip`.** For an owner whose app won't open
+  and who has no adb: the same route as the install stick (stick in, restart, stick out,
+  restart), with HMG-API's uninstaller in place of the install. It uses the head unit's own
+  uninstaller, or its own when that's missing or from an older release, keeps HMG-API's data,
+  and never says to restart a head unit that wouldn't start again. The app's messages that
+  named the Engineering Mode stick's `UNINSTALL` file now name this one. The stick's
+  `HMGAPI/updates/` update is now `hmgapi-<version>-update.zip`, the name the release gives
+  it, so it isn't mixed up with the stick itself. Off-car tested only.

@@ -45,9 +45,13 @@ for n in (l.rstrip("\n") for l in sys.stdin):
 }
 check "no NEMESIS downloads any more" "" "$(ls out/dist/ | grep -i nemesis || true)"
 EZ=$PWD/out/dist/hmgapi-$V.zip   # the USB-entry stick: the one install download a release has
-for z in "$EZ" "$UZ" "$PWD/out/dist/hmgapi-$V-adb.zip"; do
+XZ=$PWD/out/dist/hmgapi-$V-uninstall.zip   # the uninstall stick, in a release too
+for z in "$EZ" "$XZ" "$UZ" "$PWD/out/dist/hmgapi-$V-adb.zip"; do
     check "${z##*/}: every name fits a FAT stick, any case" "" "$(names "$z")"
 done
+check "${XZ##*/}: no HMGAPI/updates (it isn't for updating)" "" "$(unzip -Z1 "$XZ" | grep '^HMGAPI/' || true)"
+check "${XZ##*/}: its README is the uninstall one" yes "$(unzip -p "$XZ" README.txt | grep -q 'uninstalling with a USB stick' && echo yes || echo no)"
+check "... and the install stick's isn't" no "$(unzip -p "$EZ" README.txt | grep -q 'uninstalling with a USB stick' && echo yes || echo no)"
 # no stick carries mods (2.0); HMGAPI/updates holds HMG-API's signed release and nothing else (none
 # when the release key isn't here), the same file on both, so the app finds the update on either
 for z in "$EZ" "$UZ"; do

@@ -133,8 +133,9 @@ wiki and the release notes.
 A release has that stick, `hmgapi-<v>.zip` (installation and update: plugged into a unit with
 an older HMG-API it updates it, and its `HMGAPI/updates` holds the signed update for the app's
 Check the USB stick, under the same name), plus `hmgapi-<v>-update.zip`, that signed update on its own (the
-app's home Wi-Fi update downloads it by that name), the mod SDK and `SHA256SUMS`. No release
-carries mods: owners get them from Get mods, or a mod's own release.
+app's home Wi-Fi update downloads it by that name), `hmgapi-<v>-uninstall.zip` (the same
+route built to uninstall, for an owner with no working app and no adb), the mod SDK and
+`SHA256SUMS`. No release carries mods: owners get them from Get mods, or a mod's own release.
 
 The rest still build locally (`tools/mkinstallers.sh`) and are still tested, but no release
 has them. They are **for maintainers and testers, not advertised to owners**, and the docs

@@ -4,6 +4,8 @@
 #                           the head unit first (tools/mkusbentry.py, 260 packages). The one
 #                           install download a release has (.github/workflows/release.yml),
 #                           beside the signed update (hmgapi-<v>-update.zip) and the mod SDK
+#   hmgapi-<v>-uninstall.zip the same route built to uninstall (tools/mkusbentry.py --uninstall),
+#                           for an owner with no working app and no adb. In a release too
 #   hmgapi-<v>-usb.zip      for maintainers and testers, never in a release: the DSP OTA stick
 #                           (install, update, uninstall) and the app's HMGAPI/updates. No
 #                           NEMESIS.data: NEMESIS offering the same package from the stick
@@ -22,7 +24,7 @@ cd "$(dirname "$0")/.."
 V=$(cat out/payload/VERSION)
 D=$PWD/out/dist
 mkdir -p "$D"
-rm -f "$D/hmgapi-$V.zip" "$D/hmgapi-$V-usb.zip" "$D/hmgapi-$V-adb.zip"
+rm -f "$D/hmgapi-$V.zip" "$D/hmgapi-$V-uninstall.zip" "$D/hmgapi-$V-usb.zip" "$D/hmgapi-$V-adb.zip"
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 
 # zipdir <dir> <zip>: fixed order and times, so the same input gives the same zip on any machine
@@ -72,4 +74,10 @@ python3 tools/mkusbentry.py --out "$W/usbentry" >/dev/null
 if [ -n "$REL" ]; then mkdir -p "$W/usbentry/HMGAPI/updates" && cp "$REL" "$W/usbentry/HMGAPI/updates/hmgapi-$V-update.zip"; fi
 zipdir "$W/usbentry" "$D/hmgapi-$V.zip"
 
-for z in "$D/hmgapi-$V.zip" "$D/hmgapi-$V-usb.zip" "$D/hmgapi-$V-adb.zip"; do echo "$z $(du -k "$z" | cut -f1) KB"; done
+# the uninstall stick, hmgapi-<v>-uninstall.zip: the same route, its agent running HMG-API's
+# uninstaller. Nothing in HMGAPI/updates: it isn't for updating.
+rm -rf "$W/uninstall"
+python3 tools/mkusbentry.py --uninstall --out "$W/uninstall" >/dev/null
+zipdir "$W/uninstall" "$D/hmgapi-$V-uninstall.zip"
+
+for z in "$D/hmgapi-$V.zip" "$D/hmgapi-$V-uninstall.zip" "$D/hmgapi-$V-usb.zip" "$D/hmgapi-$V-adb.zip"; do echo "$z $(du -k "$z" | cut -f1) KB"; done

@@ -771,4 +771,24 @@ rm "$T/on-unit-uninstall.sh"
 got=no
 if L payload_uninstaller_ok "$T/payload" "$T/installed.txt" "$T/on-unit-uninstall.sh"; then got=yes; fi
 check "missing on-unit uninstaller: allow recovery without version comparison" yes "$got"
+
+# uninstall.sh's remount on a unit: the unit's hmgapid, or (a firmware update took it) the one
+# beside the script, as the USB-entry uninstall stick runs the payload's; toolbox's remount is
+# refused there even as root. Run on its own (the off-car runs skip it: ROOT is set).
+RM=$T/remount; mkdir -p "$RM/h" "$RM/bin"
+for b in "$RM/h/hmgapid" "$RM/sys-hmgapid"; do
+    printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n[ "$1" = ping ] && exit 1\nexit 0\n' "${b##*/}@${b%/*}" "$RM" > "$b"; chmod +x "$b"
+done
+printf '#!/bin/sh\necho "mount $*" >> "%s/calls"\nexit 1\n' "$RM" > "$RM/bin/mount"; chmod +x "$RM/bin/mount"
+remount_of() {   # remount_of <unit hmgapid or ""> : the calls remount rw makes
+    rm -f "$RM/calls"
+    (
+        sed -n '/^remount() {/,/^}/p' uninstall.sh | sed "s#\$ROOT/system/bin/hmgapid#${1:-$RM/no-such-hmgapid}#; s#\$ROOT/system/xbin/nemesis#$RM/no-nemesis#"
+        echo 'log() { :; }; ROOT=; H=$1; DAEMON_TRIED=; remount rw'
+    ) > "$RM/run.sh"
+    PATH="$RM/bin:$PATH" sh "$RM/run.sh" "$RM/h"
+    cat "$RM/calls" 2>/dev/null | tr '\n' '|'
+}
+check "uninstall.sh remount: the unit's hmgapid when it's there" "sys-hmgapid@$RM ping|sys-hmgapid@$RM daemon|sys-hmgapid@$RM remount rw|" "$(remount_of "$RM/sys-hmgapid")"
+check "... else the one beside the script (a payload's)" "hmgapid@$RM/h ping|hmgapid@$RM/h daemon|hmgapid@$RM/h remount rw|" "$(remount_of "")"
 exit $fail

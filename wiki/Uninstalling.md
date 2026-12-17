@@ -8,6 +8,12 @@ stock bytes, and removes the mods' apps.
   on the progress screen; at the last one the app removes itself. It only starts with the
   car in P. On a car where HMG-API can't read the gear, use adb (`adb shell hmgapid engine
   uninstall-hmgapi --gear-unknown-ok`, with the car in P).
+- **The uninstall stick**, when the app won't open and adb isn't on:
+  `hmgapi-<version>-uninstall.zip` from the [Releases](https://github.com/Open-HMG/HMG-API/releases)
+  page. Unzip it onto an empty stick and follow its `README.txt`: the same steps as
+  [installing](Installing-HMG-API) (stick in, restart, stick out, restart), and HMG-API says when
+  it's uninstalled. HMG-API's data (mods, settings, backups) stays. It does nothing on a head
+  unit with NEMESIS.
 - **NEMESIS** (HMG-API 1.x installed through it): uninstall "HMG-API" in NEMESIS
   Manager.
 - **adb:** `adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"` (add `--purge` after
@@ -15,8 +21,8 @@ stock bytes, and removes the mods' apps.
 
 Restart the head unit afterwards.
 
-**No screen** (stuck on the boot animation, no home screen): the app and NEMESIS need the
-car's screen, adb doesn't. With adb on (turn it on while things work: the
+**No screen** (stuck on the boot animation, no home screen): the app, the uninstall stick and
+NEMESIS need Android to start, adb doesn't. With adb on (turn it on while things work: the
 [adb mod](Community-mods)), run HMG-API's uninstaller over adb, which works with Android
 down:
 

@@ -96,9 +96,9 @@ A maintainer merges it and pushes the tag on that branch; the release workflow b
 **draft** once its `release` environment is approved. A
 maintainer checks the draft off-car: every file in `SHA256SUMS`, the version in the
 update package, and the same signed update in the stick's `HMGAPI/updates`. A release's files:
-`hmgapi-<version>.zip` (the USB stick: installation and update), `hmgapi-<version>-update.zip`
-(the signed update; the app's home Wi-Fi update downloads it by that name), the mod SDK and
-`SHA256SUMS`. No mods (2.0): owners get them from Get mods or the mods' own releases. Then **every
+`hmgapi-<version>.zip` (the USB stick: installation and update), `hmgapi-<version>-uninstall.zip`
+(the uninstall stick), `hmgapi-<version>-update.zip` (the signed update; the app's home Wi-Fi
+update downloads it by that name), the mod SDK and `SHA256SUMS`. No mods (2.0): owners get them from Get mods or the mods' own releases. Then **every
 release, alphas, betas and rcs included, is checked on a car before it's published**
 (Discussion #444: an RC is only offered as an update after an on-car check), and the
 release notes name the cars it was checked on. An alpha, beta or rc is published as a
