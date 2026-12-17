@@ -10,32 +10,44 @@ log() { echo "$1"; echo "$1" >> "$LOG" 2>/dev/null; }
 sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 # md5_check <dir> <list> [<prefix>]: each "<md5> <name>" line of <list> (MANIFEST, MAPS.md5) against
 # <dir>/<name>, <prefix> taken off the name first. Nothing and 0 when every file matches; else the
-# first name that doesn't (damaged or missing) and 1. 64 files per md5 call (Android 4.4's toolbox
-# md5 takes many and writes "<md5> <path>" for each, one space): one call per file was most of an
-# install's time, about 2,500 for the hook maps. A batch whose output isn't exactly that is
-# checked again a file at a time, which finds the one to name (and passes if only md5's output
-# differed: another md5's two spaces, say)
+# first name that doesn't (damaged or missing) and 1. 64 files per md5 call: Android 4.4's toolbox
+# md5 takes many and writes "<md5>  <path>" for each, two spaces (toolbox/md5.c: "  %s\n"), as
+# md5sum does. One call per file was most of an install's time, about 2,500 for the hook maps. A
+# batch whose output isn't exactly that is checked again a file at a time, which finds the one to
+# name, and passes if only md5's output differed: then the install log says so, once per list,
+# since it's the old speed. Runs in $(...): nothing but the name goes to stdout, the log line
+# straight to $LOG.
 md5_check() {
-    local d=$1 list=$2 pre=${3:-} m f n=0 want= exp= bad=
+    local d=$1 list=$2 pre=${3:-} m f n=0 want= exp= bad= rc slow=
     set --
     while read -r m f; do
         [ -n "$f" ] || continue
         set -- "$@" "$d/${f#"$pre"}"
         want="$want$m $f
 "
-        exp="$exp$m $d/${f#"$pre"}
+        exp="$exp$m  $d/${f#"$pre"}
 "
         n=$((n + 1))
         if [ $n -ge 64 ]; then
-            bad=$(md5_batch "$d" "$pre" "$want" "$exp" "$@") || { echo "$bad"; return 1; }
+            bad=$(md5_batch "$d" "$pre" "$want" "$exp" "$@"); rc=$?
+            [ $rc = 1 ] && { echo "$bad"; return 1; }
+            [ $rc = 2 ] && [ -z "$slow" ] && { slow=1; md5_slow "$list"; }
             set --; want=; exp=; n=0
         fi
     done < "$list"
     [ $n = 0 ] && return 0
-    bad=$(md5_batch "$d" "$pre" "$want" "$exp" "$@") || { echo "$bad"; return 1; }
+    bad=$(md5_batch "$d" "$pre" "$want" "$exp" "$@"); rc=$?
+    [ $rc = 1 ] && { echo "$bad"; return 1; }
+    [ $rc = 2 ] && [ -z "$slow" ] && md5_slow "$list"
+    return 0
 }
-# md5_batch <dir> <prefix> <list lines> <expected md5 output> <file>...: md5_check's one call (no
-# here-documents: mksh writes those to a temporary file)
+# the install log's one line when md5's output didn't match its expected form and every file was
+# checked a file at a time (all good): the old speed, worth knowing on a unit
+md5_slow() { [ -n "$LOG" ] && echo "md5: its output isn't \"<md5>  <path>\" per file; ${1##*/} checked a file at a time" >> "$LOG" 2>/dev/null; return 0; }
+# md5_batch <dir> <prefix> <list lines> <expected md5 output> <file>...: md5_check's one call: 0 the
+# output is as expected, 1 and the name of the first file that doesn't match, 2 every file matched
+# when checked a file at a time (md5's output differed). No here-documents: mksh writes those to a
+# temporary file.
 md5_batch() {
     local d=$1 pre=$2 want=$3 exp=$4 got bad
     shift 4
@@ -46,7 +58,7 @@ md5_batch() {
         [ -n "$f" ] || continue
         [ "$(sum "$d/${f#"$pre"}")" = "$m" ] || { echo "$f"; break; }
     done)
-    [ -z "$bad" ] && return 0
+    [ -z "$bad" ] && return 2
     echo "$bad"
     return 1
 }

@@ -10,10 +10,9 @@ check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted 
 mkdir -p "$T/system/etc" "$T/bin" "$T/bak"
 cat > "$T/bin/md5" <<'MD5'
 #!/bin/sh
-# the unit's toolbox md5: any number of files, "<md5> <path>" (one space) each, nothing for one it can't read
-out=$(md5sum "$@" 2>/dev/null); r=$?
-[ -z "$out" ] || printf '%s\n' "$out" | sed 's/^\([0-9a-f]\{32\}\)  /\1 /'
-exit $r
+# the unit's toolbox md5: any number of files, "<md5>  <path>" each (two spaces, toolbox/md5.c, as
+# md5sum), an error on stderr and no line for one it can't read
+exec md5sum "$@"
 MD5
 chmod +x "$T/bin/md5"
 L() { env PATH="$T/bin:$PATH" ROOT="$T" $SH -c ". $PWD/lib.sh; $*"; }
@@ -765,8 +764,9 @@ echo spaced > "$K/maps/b c/x y.json"
 check "md5_check: 151 files, all good" "|0" "$(L "md5_check '$K' '$K/list'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
 calls() { grep -c . "$T/md5calls" 2>/dev/null || echo 0; }
 mv "$T/bin/md5" "$T/bin/md5.real"; printf '#!/bin/sh\necho x >> "%s/md5calls"\nexec "%s/bin/md5.real" "$@"\n' "$T" "$T" > "$T/bin/md5"; chmod +x "$T/bin/md5"
-rm -f "$T/md5calls"; L "md5_check '$K' '$K/list'" > /dev/null
-check "... in 3 md5 calls, not 151" 3 "$(calls)"
+rm -f "$T/md5calls" "$T/md5.log"; L "LOG='$T/md5.log'; md5_check '$K' '$K/list'" > /dev/null
+check "... in 3 md5 calls, not 151 (the unit's md5: \"<md5>  <path>\", two spaces)" 3 "$(calls)"
+check "... and nothing in the install log" "" "$(cat "$T/md5.log" 2>/dev/null)"
 cp -r "$K/maps" "$K/copy"
 check "... a copy, the list's maps/ taken off its names" "|0" "$(L "md5_check '$K/copy' '$K/list' maps/; echo \"|\$?\"" 2>&1 | tr -d '\n')"
 echo damaged > "$K/maps/a/f77.json"
@@ -776,11 +776,13 @@ check "... a missing one in the last batch: named, 1" "maps/a/f140.json|1" "$(L 
 echo "file 140" > "$K/maps/a/f140.json"; echo other > "$K/maps/b c/x y.json"
 check "... a name with spaces: named" "maps/b c/x y.json|1" "$(L "md5_check '$K' '$K/list'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
 echo spaced > "$K/maps/b c/x y.json"
-# md5sum's own two spaces: not toolbox's lines, so a file at a time, and passes
-printf '#!/bin/sh\necho x >> "%s/md5calls"\nmd5sum "$@"\n' "$T" > "$T/bin/md5"
-rm -f "$T/md5calls"
-check "... an md5 with two spaces: passes" "|0" "$(L "md5_check '$K' '$K/list'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+# an md5 that writes one space: not toolbox's lines, so a file at a time; passes, and the install
+# log says so once (the old speed, worth knowing on a unit)
+printf '#!/bin/sh\necho x >> "%s/md5calls"\nfor f; do [ -f "$f" ] && h=$(md5sum < "$f") && echo "${h%%%% *} $f"; done\n' "$T" > "$T/bin/md5"
+rm -f "$T/md5calls" "$T/md5.log"
+check "... an md5 with one space: passes" "|0" "$(L "LOG='$T/md5.log'; md5_check '$K' '$K/list'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
 check "... (a file at a time: 3 + 151 calls)" 154 "$(calls)"
+check "... and the install log says so, once" "1 list" "$(grep -c 'checked a file at a time' "$T/md5.log") $(grep -o 'list checked' "$T/md5.log" | cut -d' ' -f1)"
 # an md5 that takes one file: every batch is checked again a file at a time, and passes
 printf '#!/bin/sh\necho x >> "%s/md5calls"\n[ -f "$1" ] || exit 1\nh=$(md5sum < "$1"); echo "${h%%%% *} $1"\n' "$T" > "$T/bin/md5"
 rm -f "$T/md5calls"

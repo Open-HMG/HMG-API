@@ -72,10 +72,9 @@ echo Success
 EOF
     cat > "$T/bin/md5" <<'MD5'
 #!/bin/sh
-# the unit's toolbox md5: any number of files, "<md5> <path>" (one space) each, nothing for one it can't read
-out=$(md5sum "$@" 2>/dev/null); r=$?
-[ -z "$out" ] || printf '%s\n' "$out" | sed 's/^\([0-9a-f]\{32\}\)  /\1 /'
-exit $r
+# the unit's toolbox md5: any number of files, "<md5>  <path>" each (two spaces, toolbox/md5.c, as
+# md5sum), an error on stderr and no line for one it can't read
+exec md5sum "$@"
 MD5
     printf '#!/bin/sh\necho "uid=0(root) gid=0(root)"\n' > "$T/bin/id"
     printf '#!/bin/sh\nexit 0\n' > "$T/bin/chown"

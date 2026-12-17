@@ -166,8 +166,8 @@ def setup(work, scripts_dir, releases, known):
     for tag in releases:
         payloads[tag] = payload(work, tag, release_scripts(tag), WRAP_OLD if tag.startswith('v1.0.') else WRAP, known)
     B = os.path.join(work, 'bin')
-    # the unit's toolbox md5: any number of files, "<md5> <path>" (one space) each
-    wr(os.path.join(B, 'md5'), b'#!/bin/sh\nout=$(md5sum "$@" 2>/dev/null); r=$?\n[ -z "$out" ] || printf \'%s\\n\' "$out" | sed \'s/^\\([0-9a-f]\\{32\\}\\)  /\\1 /\'\nexit $r\n')
+    # the unit's toolbox md5: any number of files, "<md5>  <path>" each (two spaces, as md5sum)
+    wr(os.path.join(B, 'md5'), b'#!/bin/sh\nexec md5sum "$@"\n')
     for t in ('chown', 'pm', 'am', 'setprop', 'settings', 'service', 'sync'):
         wr(os.path.join(B, t), b'#!/bin/sh\nexit 0\n')
     wr(os.path.join(B, 'getprop'), b'#!/bin/sh\necho 0\n')
