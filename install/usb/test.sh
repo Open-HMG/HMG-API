@@ -51,10 +51,14 @@ done
 # no stick carries mods (2.0); HMGAPI/updates holds HMG-API's signed release and nothing else (none
 # when the release key isn't here), the same file on both, so the app finds the update on either
 for z in "$EZ" "$UZ"; do
-    check "${z##*/}: HMGAPI/updates has no mods, only HMG-API's release" "" "$(unzip -Z1 "$z" | grep '^HMGAPI/updates/.' | grep -vx "HMGAPI/updates/hmgapi-$V.zip" || true)"
+    check "${z##*/}: HMGAPI/updates has no mods, only HMG-API's release" "" "$(unzip -Z1 "$z" | grep '^HMGAPI/updates/.' | grep -vx "HMGAPI/updates/hmgapi-$V-update.zip" || true)"
 done
-rel() { unzip -p "$1" "HMGAPI/updates/hmgapi-$V.zip" 2>/dev/null | md5sum | cut -c1-32; }
+# named as the release attaches it (hmgapi-<v>-update.zip), never the stick's own hmgapi-<v>.zip
+rel() { unzip -p "$1" "HMGAPI/updates/hmgapi-$V-update.zip" 2>/dev/null | md5sum | cut -c1-32; }
 check "... the same signed release on both sticks" "$(rel "$UZ")" "$(rel "$EZ")"
+if [ -f "out/releases/hmgapi-$V.zip" ] && unzip -Z1 "$EZ" | grep -qx "HMGAPI/updates/hmgapi-$V-update.zip"; then
+    check "... byte for byte the release's -update.zip" "$(md5sum < "out/releases/hmgapi-$V.zip" | cut -c1-32)" "$(rel "$EZ")"
+fi
 
 mkdir -p $T/bin
 printf '#!/bin/sh\n[ -f "$1" ] || exit 1\nset -- $(md5sum "$1"); echo "$1 $2"\n' > $T/bin/md5

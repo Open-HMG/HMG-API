@@ -30,8 +30,9 @@ W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 zipdir() { (cd "$1" && export TZ=UTC LC_ALL=C && find . -type f | xargs touch -d 2026-01-01T00:00:00 && find . -type f | sed 's#^\./##' | sort | zip -q -X -D "$2" -@); }
 readme() { sed "s/@VERSION@/$V/" "$1" > "$2"; }
 
-# the signed release, for both sticks' HMGAPI/updates (the release attaches it as
-# hmgapi-<v>-update.zip too: the app's home Wi-Fi update downloads it by that name)
+# the signed release, for both sticks' HMGAPI/updates as hmgapi-<v>-update.zip: the name the
+# release attaches it by (the app's home Wi-Fi update downloads it by that name), so it isn't
+# mixed up with the stick's own hmgapi-<v>.zip. The app finds it by what's in it, not its name.
 RK=${HMGAPI_RELEASE_KEY:-$HOME/hmg-private/keys/leafia-release.key}
 REL=
 if [ -f "$RK" ]; then REL=$(tools/mkrelease.sh "$RK" | tail -1); else echo "no release key here: HMGAPI/updates has no HMG-API release"; fi
@@ -56,7 +57,7 @@ with tarfile.open(sys.argv[2], "w", format=tarfile.GNU_FORMAT) as t:
     t.addfile(i, io.BytesIO(data))
 PY
 cp -r out/payload "$U/HMGAPI/install/payload"
-if [ -n "$REL" ]; then cp "$REL" "$U/HMGAPI/updates/"; fi
+if [ -n "$REL" ]; then cp "$REL" "$U/HMGAPI/updates/hmgapi-$V-update.zip"; fi
 readme install/usb/README.txt "$U/README.txt"
 zipdir "$U" "$D/hmgapi-$V-usb.zip"
 
@@ -68,7 +69,7 @@ zipdir "$U" "$D/hmgapi-$V-usb.zip"
 ./build.sh usbentry >/dev/null
 rm -rf "$W/usbentry"
 python3 tools/mkusbentry.py --out "$W/usbentry" >/dev/null
-if [ -n "$REL" ]; then mkdir -p "$W/usbentry/HMGAPI/updates" && cp "$REL" "$W/usbentry/HMGAPI/updates/"; fi
+if [ -n "$REL" ]; then mkdir -p "$W/usbentry/HMGAPI/updates" && cp "$REL" "$W/usbentry/HMGAPI/updates/hmgapi-$V-update.zip"; fi
 zipdir "$W/usbentry" "$D/hmgapi-$V.zip"
 
 for z in "$D/hmgapi-$V.zip" "$D/hmgapi-$V-usb.zip" "$D/hmgapi-$V-adb.zip"; do echo "$z $(du -k "$z" | cut -f1) KB"; done

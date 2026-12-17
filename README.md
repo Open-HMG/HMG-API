@@ -132,7 +132,7 @@ wiki and the release notes.
 
 A release has that stick, `hmgapi-<v>.zip` (installation and update: plugged into a unit with
 an older HMG-API it updates it, and its `HMGAPI/updates` holds the signed update for the app's
-Check the USB stick), plus `hmgapi-<v>-update.zip`, the same signed update on its own (the
+Check the USB stick, under the same name), plus `hmgapi-<v>-update.zip`, that signed update on its own (the
 app's home Wi-Fi update downloads it by that name), the mod SDK and `SHA256SUMS`. No release
 carries mods: owners get them from Get mods, or a mod's own release.
 
