@@ -70,7 +70,13 @@ esac
 echo "$@" >> "$T/pm.calls"
 echo Success
 EOF
-    printf '#!/bin/sh\n[ -f "$1" ] || exit 1\nset -- $(md5sum "$1"); echo "$1 $2"\n' > "$T/bin/md5"
+    cat > "$T/bin/md5" <<'MD5'
+#!/bin/sh
+# the unit's toolbox md5: any number of files, "<md5> <path>" (one space) each, nothing for one it can't read
+out=$(md5sum "$@" 2>/dev/null); r=$?
+[ -z "$out" ] || printf '%s\n' "$out" | sed 's/^\([0-9a-f]\{32\}\)  /\1 /'
+exit $r
+MD5
     printf '#!/bin/sh\necho "uid=0(root) gid=0(root)"\n' > "$T/bin/id"
     printf '#!/bin/sh\nexit 0\n' > "$T/bin/chown"
     printf '#!/bin/sh\necho stub-date\n' > "$T/bin/date"

@@ -15,7 +15,13 @@ check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted 
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
 # stubs for the unit's tools
 mkdir -p $T/bin
-printf '#!/bin/sh\n[ -f "$1" ] || exit 1\nset -- $(md5sum "$1"); echo "$1 $2"\n' > $T/bin/md5
+cat > $T/bin/md5 <<'MD5'
+#!/bin/sh
+# the unit's toolbox md5: any number of files, "<md5> <path>" (one space) each, nothing for one it can't read
+out=$(md5sum "$@" 2>/dev/null); r=$?
+[ -z "$out" ] || printf '%s\n' "$out" | sed 's/^\([0-9a-f]\{32\}\)  /\1 /'
+exit $r
+MD5
 printf '#!/bin/sh\nexit 0\n' > $T/bin/chown
 # Android's tools, for the app's install and open.sh: what they're asked goes to calls.log
 printf '#!/bin/sh\necho "${FAKE_BOOT:-0}"\n' > $T/bin/getprop
