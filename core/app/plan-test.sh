@@ -90,7 +90,7 @@ row: Receiver destroy | androidauto.Receiver.destroy | Watch | Loaded
 row: Navigation status | androidauto.NavigationStatus.status | Watch | Loaded
 row: Open wireless page | bluetoothsettings.ProjectionHelper.openWirelessPage | Watch | Never runs here
 row: Device connections available | bluetoothsettings.ProjectionHelper.deviceConnectionsAvailable | Watch | Never runs here (optional)
-row: Seat heat | command seat_heat | Command | Asks once
+row: Seat heat | command seat_heat | Command | Not allowed yet
 row: Hazard | command hazard | Command | Allowed"
 if [ "$got" = "$want" ]; then
     echo "ok    a mod's facts from the plan: its own lines only, 4 of 8 hook points (old ids renamed, #566's optional ones), files and settings, a row per point and command with its answer"
@@ -175,5 +175,19 @@ if [ "$got" = "$want" ]; then
 else
     echo "FAIL  MapLine"
     printf 'want:\n%s\ngot:\n%s\n' "$want" "$got"
+    exit 1
+fi
+
+# a mod's car commands: the owner's OK is asked in the app only (at "Apply these changes?" and in
+# Mods), never by the vehicle service opening a screen, which could come up while the car is
+# driven or over the reverse view
+if ! grep -q 'am", "start' core/runtime/java/hmgapi/vehicle/Hub.java \
+    && ! grep -q 'AskActivity' core/app/AndroidManifest.xml \
+    && grep -q 'CommandOk.pending()' core/app/java/hmgapi/app/MainActivity.java \
+    && grep -q 'CommandOk.section(MainActivity.this' core/app/java/hmgapi/app/MainActivity.java \
+    && grep -q 'commandSwitch(row' core/app/java/hmgapi/app/ModsTab.java; then
+    echo "ok    car commands are allowed at apply and in Mods; the vehicle service opens no screen"
+else
+    echo "FAIL  the vehicle service must not open a screen for a command's OK: ask at apply (CommandOk) and in Mods"
     exit 1
 fi

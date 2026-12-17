@@ -16,6 +16,9 @@ import android.widget.TextView;
 
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * HMG-API's app: an icon rail on the left (HMG-API's mark, its centre the status light: all
  * good, changes to apply, a problem, safe mode, an install running; then one icon per screen),
@@ -613,10 +616,19 @@ public class MainActivity extends Activity {
     void plan() {
         final android.app.Dialog wait = new Ui.Ask(this).setMessage("Checking what would change…").show();
         planning = true;
+        // the turned-on mods' car commands with no answer yet (a new mod, an update that lists a new
+        // one): asked here, with the changes (CommandOk), never by the vehicle service on screen
+        final List<CommandOk.Pending> ask = new ArrayList<CommandOk.Pending>();
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
-                return Hmgapid.call(600000, "engine", "plan");
+                Hmgapid.Result r = Hmgapid.call(600000, "engine", "plan");
+                try {
+                    ask.addAll(CommandOk.pending());
+                } catch (Exception e) {
+                    // not readable now: the Mods tab still has them
+                }
+                return r;
             }
 
             @Override
@@ -639,29 +651,48 @@ public class MainActivity extends Activity {
                             .setPositiveButton("OK", null).show();
                     return;
                 }
+                if (!changes(r.output) && !ask.isEmpty()) {
+                    commandsOnly(ask);   // nothing to apply, but commands wait for an answer (a reset, an adb install)
+                    return;
+                }
                 if (!changes(r.output)) {
                     message("Nothing to change", restartNeeded() ? "Everything is applied. Mods with code start or stop at the next restart."
                             : "Everything is applied.");
                     return;
                 }
                 final boolean files = filesChange(r.output);
+                LinearLayout view = Ui.column(MainActivity.this);
+                view.addView(PlanView.view(MainActivity.this, r.output));
+                final List<android.widget.Switch> allow = ask.isEmpty() ? null : CommandOk.section(MainActivity.this, view, ask);
                 new Ui.Ask(MainActivity.this).setTitle("Apply these changes?")
                         .setMessage(files ? "This changes system files, so it only starts with the car in P. " + Park.STAY : null)
-                        .setView(PlanView.view(MainActivity.this, r.output))
+                        .setView(view)
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Apply", new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface d, int which) {
-                                if (!files) {
-                                    apply(false);
+                                if (allow == null) {
+                                    applyChecked(files);
                                     return;
                                 }
-                                Park.then(MainActivity.this, APPLYING, new Park.Go() {
+                                // the answers first: kept whether or not the apply then starts (out of P, say)
+                                final boolean[] yes = new boolean[allow.size()];
+                                for (int i = 0; i < yes.length; i++) yes[i] = allow.get(i).isChecked();
+                                new Ui.Job<String>() {
                                     @Override
-                                    public void go(boolean unknownOk) {
-                                        apply(unknownOk);
+                                    String work() {
+                                        return CommandOk.keep(ask, yes);
                                     }
-                                });
+
+                                    @Override
+                                    void done(String why, Exception e) {
+                                        if (why != null) {
+                                            message("Your answers weren't saved", why + ". Nothing was applied: try again.");
+                                            return;
+                                        }
+                                        applyChecked(files);
+                                    }
+                                }.start(MainActivity.this);
                             }
                         }).show();
             }
@@ -669,6 +700,48 @@ public class MainActivity extends Activity {
     }
 
     static final String APPLYING = "Applying changes to system files";
+
+    /** nothing to apply, but the turned-on mods' commands without an answer: asked on their own */
+    private void commandsOnly(final List<CommandOk.Pending> ask) {
+        LinearLayout view = Ui.column(this);
+        final List<android.widget.Switch> allow = CommandOk.section(this, view, ask);
+        new Ui.Ask(this).setTitle("Nothing to apply").setMessage("Everything is applied. These car commands have no answer yet.")
+                .setView(view)
+                .setNegativeButton("Later", null)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        final boolean[] yes = new boolean[allow.size()];
+                        for (int i = 0; i < yes.length; i++) yes[i] = allow.get(i).isChecked();
+                        new Ui.Job<String>() {
+                            @Override
+                            String work() {
+                                return CommandOk.keep(ask, yes);
+                            }
+
+                            @Override
+                            void done(String why, Exception e) {
+                                if (why != null) message("Your answers weren't saved", why + ". Try again.");
+                                if (modsTab != null) modsTab.load();
+                            }
+                        }.start(MainActivity.this);
+                    }
+                }).show();
+    }
+
+    /** apply, with the car in P first when system files change */
+    private void applyChecked(boolean files) {
+        if (!files) {
+            apply(false);
+            return;
+        }
+        Park.then(this, APPLYING, new Park.Go() {
+            @Override
+            public void go(boolean unknownOk) {
+                apply(unknownOk);
+            }
+        });
+    }
 
     private void apply(final boolean unknownOk) {
         final android.app.Dialog wait = new Ui.Ask(this)

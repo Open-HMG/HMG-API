@@ -70,9 +70,10 @@ in `HMGAPI/updates/` on a USB stick). Installs start only with the car in P.
 
 ![Settings](images/settings.png)
 
-- **Vehicle**: HMG-API asks you before a mod's first use of a car command (seat
-  heat, charge door, ambient light…), once per mod and command, and **Forget my answers**.
-  Giving back what a mod took never asks. When the car counts as parked (for mods that tidy
+- **Vehicle**: whether mods need your OK for car commands (seat heat, charge door,
+  ambient light…), which you give when you install or update a mod ("Apply these
+  changes?") or in **Mods**, and **Forget my answers**. Nothing pops up while you drive;
+  giving back what a mod took never needs it. When the car counts as parked (for mods that tidy
   up when you leave), the startup notice and ambient light switches.
 - **Wi-Fi**: home Wi-Fi (the switch, where it is now, **Connect now** with a time limit),
   saved networks and those seen last time, and the car's own Wi-Fi switch.

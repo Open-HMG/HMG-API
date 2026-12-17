@@ -53,11 +53,10 @@ public final class CommandsTest {
         public boolean noticeAllowed() { return allowed; }
         boolean lightBlocked;
         public boolean lightBlocked() { return lightBlocked; }
-        boolean askFirst;
+        boolean needsOk;
         final Map<String, String> answers = new HashMap<String, String>();
-        public boolean askFirst() { return askFirst; }
+        public boolean needsOk() { return needsOk; }
         public String answer(String mod, String cmd) { return answers.get(mod + " " + cmd); }
-        public void ask(String mod, String cmd) { calls.add("ask " + mod + " " + cmd); }
         public long now() { return now; }
         public void pause(long ms) { now += ms; }
         public void log(String line) {}
@@ -382,32 +381,30 @@ public final class CommandsTest {
         check("MICOM watch: numbers kept", "0a1b2c", Scrub.hex(new byte[] { 0x0a, 0x1b, 0x2c }));
         check("MICOM watch: a VIN-like run blanked", "00" + "__________________________________" + "ff", Scrub.hex(("\0" + "KNDC4DLC5N5012345" + "\u00ff").getBytes(java.nio.charset.StandardCharsets.ISO_8859_1)));
         check("MICOM watch: short text kept (codes, units)", "4b4d4800", Scrub.hex("KMH\0".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1)));
-        // the owner's OK before a mod's first command
+        // the owner's OK, given at install (or in the Mods tab, or over adb): none yet, refused with nothing on screen
         FakeCar o = new FakeCar();
-        o.askFirst = true;
+        o.needsOk = true;
         Commands oc = new Commands(o);
-        check("first command: refused, the owner is asked", "refused: waiting for the owner to allow wheel_heat for heat (a question is on the screen)",
+        check("not allowed yet: refused, says where to allow it", "refused: the owner hasn't allowed wheel_heat for heat yet (HMG-API app: Mods, heat)",
                 oc.handle("heat", "wheel_heat", new String[] { "on" }));
-        check("... the question goes on screen once", "ask heat wheel_heat", calls(o));
-        oc.handle("heat", "wheel_heat", new String[] { "on" });
-        check("... not again within 30 s", "", calls(o));
-        check("... undoing never waits", "ok wheel heat off", oc.handle("heat", "wheel_heat", new String[] { "off" }));
+        check("... nothing goes on screen or to the car", "", calls(o));
+        check("... undoing never needs it", "ok wheel heat off", oc.handle("heat", "wheel_heat", new String[] { "off" }));
         calls(o);
         o.answers.put("heat wheel_heat", "yes");
         check("allowed: it runs", "ok wheel heat on", oc.handle("heat", "wheel_heat", new String[] { "on" }));
-        check("... per command: another one asks", true, oc.handle("heat", "seat_heat", new String[] { "driver", "low" }).startsWith("refused: waiting"));
+        check("... per command: another one is refused", true, oc.handle("heat", "seat_heat", new String[] { "driver", "low" }).startsWith("refused: the owner hasn't allowed"));
         o.answers.put("heat seat_heat", "no");
-        check("not allowed: refused, says where to change it", "refused: the owner didn't allow seat_heat for heat (HMG-API app: Settings, Vehicle)",
+        check("not allowed: refused, says where to change it", "refused: the owner didn't allow seat_heat for heat (HMG-API app: Mods, heat)",
                 oc.handle("heat", "seat_heat", new String[] { "driver", "low" }));
         calls(o);
-        check("the owner's own command (\"-\": adb, the app): no question, it runs", "ok wheel heat on", oc.handle("-", "wheel_heat", new String[] { "on" }));
-        check("... nothing asked on screen", false, calls(o).contains("ask "));
-        check("guide_lines off changes the owner's guide lines (not an undo): it waits for the owner like on",
-                "refused: waiting for the owner to allow guide_lines for cam (a question is on the screen)", oc.handle("cam", "guide_lines", new String[] { "off" }));
-        check("... the question goes on screen, nothing sent to the car", "ask cam guide_lines", calls(o));
-        check("... its undo (restore) never waits", "ok nothing to restore", oc.handle("cam", "guide_lines", new String[] { "restore" }));
-        o.askFirst = false;
-        check("asking off (trust_commands): runs", true, oc.handle("other", "wheel_heat", new String[] { "on" }).startsWith("ok"));
+        check("the owner's own command (\"-\": adb, the app): no OK needed, it runs", "ok wheel heat on", oc.handle("-", "wheel_heat", new String[] { "on" }));
+        calls(o);
+        check("guide_lines off changes the owner's guide lines (not an undo): it needs the OK like on",
+                "refused: the owner hasn't allowed guide_lines for cam yet (HMG-API app: Mods, cam)", oc.handle("cam", "guide_lines", new String[] { "off" }));
+        check("... nothing sent to the car", "", calls(o));
+        check("... its undo (restore) never needs it", "ok nothing to restore", oc.handle("cam", "guide_lines", new String[] { "restore" }));
+        o.needsOk = false;
+        check("every mod allowed (trust_commands): runs", true, oc.handle("other", "wheel_heat", new String[] { "on" }).startsWith("ok"));
 
         // QuickBoot STR resume / EV_RDY off resets per-drive guards without requiring process restart
         FakeCar sc = new FakeCar();
@@ -487,9 +484,9 @@ public final class CommandsTest {
         check("... the car got 1", "setting 1", calls(cs));
         cs.now += 10000;
         cs.setting = 2;
-        cs.askFirst = true;
-        check("conditioning_setting off waits for the owner's OK (it changes an owner setting)", true, cset.handle("cond", "conditioning_setting", new String[] { "off" }).startsWith("refused: waiting for the owner"));
-        check("... asked", "ask cond conditioning_setting", calls(cs));
+        cs.needsOk = true;
+        check("conditioning_setting off needs the owner's OK (it changes an owner setting)", true, cset.handle("cond", "conditioning_setting", new String[] { "off" }).startsWith("refused: the owner hasn't allowed"));
+        check("... nothing sent", "", calls(cs));
         cs.answers.put("cond conditioning_setting", "yes");
         check("... allowed: sent", "ok conditioning setting off", cset.handle("cond", "conditioning_setting", new String[] { "off" }));
 
@@ -513,45 +510,45 @@ public final class CommandsTest {
         ocs.indicator = 0;
         check("... off once it's over", "ok conditioning setting off", ownc.handle("cond", "conditioning_setting", new String[] { "off" }));
 
-        // the refusal comes before the owner's question: Allow would change nothing
+        // the refusal comes before the owner's OK: allowing would change nothing
         FakeCar qcs = new FakeCar();
         Commands askc = new Commands(qcs);
         qcs.setting = 2;
         qcs.indicator = 1;
-        qcs.askFirst = true;
-        check("a mod's off while conditioning runs: refused without asking", "refused: battery conditioning is running", askc.handle("cond", "conditioning_setting", new String[] { "off" }));
-        check("... no question on the screen, nothing sent", "", calls(qcs));
+        qcs.needsOk = true;
+        check("a mod's off while conditioning runs: that refusal, not the missing OK", "refused: battery conditioning is running", askc.handle("cond", "conditioning_setting", new String[] { "off" }));
+        check("... nothing sent", "", calls(qcs));
         // an indicator the car doesn't give (a map without its point): a mod's off fails closed
         qcs.indicator = -1;
         check("a mod's off with no indicator reading: refused", "refused: can't tell whether battery conditioning is running (the car gives no reading)",
                 askc.handle("cond", "conditioning_setting", new String[] { "off" }));
-        check("... nothing asked or sent", "", calls(qcs));
+        check("... nothing sent", "", calls(qcs));
         check("... the owner may still", "ok conditioning setting off", askc.handle("-", "conditioning_setting", new String[] { "off" }));
         // already off: nothing to write, so neither the running guard nor the owner's question
         FakeCar acs = new FakeCar();
         Commands alc = new Commands(acs);
         acs.setting = 1;   // SETTING_OFF
-        acs.askFirst = true;
+        acs.needsOk = true;
         acs.indicator = -1;
         check("a mod's off when it's already off, no indicator reading: ok", "ok already off", alc.handle("cond", "conditioning_setting", new String[] { "off" }));
         acs.indicator = 1;
         check("... and while the car's own conditioning runs: ok", "ok already off", alc.handle("cond", "conditioning_setting", new String[] { "off" }));
-        check("... nothing asked or sent", "", calls(acs));
+        check("... nothing sent", "", calls(acs));
         // refusals an Allow can't change come before the question too
         FakeCar bcs = new FakeCar();
         Commands bfc = new Commands(bcs);
-        bcs.askFirst = true;
-        check("a mod's odd word: refused without asking", "refused: conditioning_setting on|off", bfc.handle("cond", "conditioning_setting", new String[] { "toggle" }));
+        bcs.needsOk = true;
+        check("a mod's odd word: that refusal first", "refused: conditioning_setting on|off", bfc.handle("cond", "conditioning_setting", new String[] { "toggle" }));
         bcs.setting = 0;
-        check("a setting that can't be read: refused without asking", "refused: the car's Battery Conditioning setting can't be read",
+        check("a setting that can't be read: that refusal first", "refused: the car's Battery Conditioning setting can't be read",
                 bfc.handle("cond", "conditioning_setting", new String[] { "on" }));
         bcs.settable = false;
-        check("a map without the method: refused without asking", "refused: this car's map doesn't have setBatteryConditioning yet",
+        check("a map without the method: that refusal first", "refused: this car's map doesn't have setBatteryConditioning yet",
                 bfc.handle("cond", "conditioning_setting", new String[] { "on" }));
-        check("... nothing asked or sent", "", calls(bcs));
+        check("... nothing sent", "", calls(bcs));
         qcs.now += 20000;
         qcs.setting = 1;
-        check("... and a mod's on is still asked as before", true, askc.handle("cond", "conditioning_setting", new String[] { "on" }).startsWith("refused: waiting for the owner"));
+        check("... and a mod's on still needs the OK", true, askc.handle("cond", "conditioning_setting", new String[] { "on" }).startsWith("refused: the owner hasn't allowed"));
 
         System.exit(fail);
     }

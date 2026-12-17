@@ -39,8 +39,10 @@ final class ModsTab {
         /** its mod.json: hook points (id -> observe|change|replace), car commands, the hotspot, network rules */
         java.util.Map<String, String> points = new java.util.LinkedHashMap<String, String>();
         List<String> commands = new ArrayList<String>();
-        /** the owner's answers: command -> allowed | not allowed (none: asks once) */
+        /** the owner's answers: command -> allowed | not allowed (none: not answered yet, so refused) */
         java.util.Map<String, String> answers = new java.util.HashMap<String, String>();
+        /** Settings > Vehicle: every mod's commands allowed (no answers asked) */
+        boolean trusted;
         boolean hotspot, network;
         /** optional "requires" entries: {id, what it adds (or "")} */
         List<String[]> optional = new ArrayList<String[]>();
@@ -140,9 +142,10 @@ final class ModsTab {
                         JSONArray cm = veh == null ? null : veh.optJSONArray("commands");
                         for (int i = 0; cm != null && i < cm.length(); i++) m.commands.add(cm.optString(i));
                         for (String c : m.commands) {
-                            if (trusted == null) trusted = "on".equals(Hmgapid.call("allow", "trust_commands").output.trim());
-                            if (trusted || "on".equals(Hmgapid.call("allow", "cmd." + m.id + "." + c).output.trim())) m.answers.put(c, "allowed");
-                            else if ("on".equals(Hmgapid.call("allow", "nocmd." + m.id + "." + c).output.trim())) m.answers.put(c, "not allowed");
+                            if (trusted == null) trusted = CommandOk.trusted();
+                            m.trusted = trusted;
+                            String ans = trusted ? "allowed" : CommandOk.answer(m.id, c);
+                            if (ans != null) m.answers.put(c, ans);
                         }
                         JSONObject wifi = j.optJSONObject("wifi");
                         m.hotspot = wifi != null && wifi.optBoolean("hotspot");
@@ -445,7 +448,7 @@ final class ModsTab {
         if (!rows.isEmpty()) {
             Ui.line(detail);
             Ui.heading(detail, "Hook points and car commands");
-            pointRows(rows, false);
+            pointRows(m, rows, false);
         }
 
         Ui.line(detail);
@@ -493,14 +496,14 @@ final class ModsTab {
      * as asked (limited, never runs here, off) and the car commands, then a line saying the rest
      * load, with Show all.
      */
-    void pointRows(final List<ModFacts.Row> rows, boolean all) {
+    void pointRows(final Mod m, final List<ModFacts.Row> rows, boolean all) {
         final LinearLayout box = Ui.column(a);
         detail.addView(box, detail.getChildCount());
         int loaded = 0;
         boolean checking = false;
         for (ModFacts.Row r : rows) {
             boolean point = !"Command".equals(r.kind);
-            if (all || rows.size() <= FEW || !point || r.level > 0 && r.level != 4) pointRow(box, r);
+            if (all || rows.size() <= FEW || !point || r.level > 0 && r.level != 4) pointRow(box, r, m);
             else loaded++;
             if (r.level == 4) checking = true;
         }
@@ -518,7 +521,7 @@ final class ModsTab {
                 detail.removeView(box);
                 LinearLayout full = Ui.column(a);
                 detail.addView(full, at);
-                for (ModFacts.Row r : rows) pointRow(full, r);
+                for (ModFacts.Row r : rows) pointRow(full, r, m);
             }
         });
         box.addView(more);
@@ -532,8 +535,11 @@ final class ModsTab {
         for (Mod m : mods) if (m.id.equals(chosen)) show(m);
     }
 
-    /** a hook point or car command: its name and kind, its id, a tag, its state here */
-    void pointRow(LinearLayout detail, ModFacts.Row r) {
+    /**
+     * a hook point or car command: its name and kind, its id, a tag, its state here; a car command of
+     * a turned-on mod also has the owner's switch (allowed or not), unless every mod's are allowed
+     */
+    void pointRow(LinearLayout detail, final ModFacts.Row r, final Mod m) {
         LinearLayout row = Ui.row(a);
         row.setMinimumHeight(Ui.dp(a, 64));
         row.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
@@ -554,10 +560,39 @@ final class ModsTab {
         int c = r.level == 0 ? Ui.ACCENT : r.level == 1 ? Ui.WARN : r.level == 5 ? Ui.TEXT : Ui.GREY;
         TextView st = Ui.text(row, r.state, 19, r.level == 1, c);
         st.setPadding(0, 0, 0, 0);
+        if ("Command".equals(r.kind) && m != null && m.enabled && !m.trusted) commandSwitch(row, r.id.substring("command ".length()), m);
         detail.addView(row);
         View rule = new View(a);
         rule.setBackgroundColor(Ui.LINE);
         detail.addView(rule, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(a, 2))));
+    }
+
+    /** the owner's answer for one of m's commands, changed here at any time (CommandOk) */
+    void commandSwitch(LinearLayout row, final String cmd, final Mod m) {
+        final Switch sw = Ui.style(new Switch(a));
+        sw.setChecked("allowed".equals(m.answers.get(cmd)));
+        sw.setContentDescription("Allow " + m.name + " to " + CommandOk.what(cmd));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = Ui.dp(a, 16);
+        row.addView(sw, lp);
+        sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton b, final boolean on) {
+                sw.setEnabled(false);
+                new Ui.Job<String>() {
+                    @Override
+                    String work() {
+                        return CommandOk.set(m.id, cmd, on);
+                    }
+
+                    @Override
+                    void done(String why, Exception e) {
+                        if (why != null) a.message("Your answer wasn't saved", (why.isEmpty() ? "" : why + ". ") + "Try again.");
+                        load();   // the row shows what's kept now
+                    }
+                }.start(a);
+            }
+        });
     }
 
     /** the mod's log: HMG-API's lines for it, then its services' last lines */

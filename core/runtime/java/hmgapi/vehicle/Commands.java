@@ -88,14 +88,11 @@ final class Commands {
         /** the owner's switch that keeps every mod off the ambient light (HMG-API app, or hmgapid allow block_ambient_light on) */
         boolean lightBlocked();
 
-        /** ask the owner before a mod's first use of a command (default; hmgapid allow trust_commands on: don't) */
-        boolean askFirst();
+        /** a mod's command needs the owner's OK (default; hmgapid allow trust_commands on: every mod's is allowed) */
+        boolean needsOk();
 
-        /** the owner's answer for a mod and command: "yes", "no", or null (not asked yet) */
+        /** the owner's answer for a mod and command: "yes", "no", or null (not answered yet) */
         String answer(String mod, String cmd);
-
-        /** puts the question on the screen (the HMG-API app's dialog) */
-        void ask(String mod, String cmd);
 
         long now();
 
@@ -197,39 +194,31 @@ final class Commands {
         timedOut = false;
     }
 
-    /** when each (mod, command) question last went on screen: asked again after ASK_MS */
-    final Map<String, Long> asked = new java.util.HashMap<String, Long>();
-    static final long ASK_MS = 30000;
-
     /**
-     * The owner's OK for a mod's commands: the first time a mod uses one, it's refused
-     * and the owner is asked (Allow / Don't allow, kept per mod and command). Undoing
-     * (release, stop, restore, off) never waits: a mod can always give back what it took.
-     * Not guide_lines off or conditioning_setting off: those turn an owner's setting off,
-     * a change like "on" (guide_lines' undo is restore).
+     * The owner's OK for a mod's commands, given when the mod is installed or updated (the HMG-API
+     * app's "Apply these changes?"), in the app's Mods tab, or over adb (hmgapid allow
+     * cmd.<mod>.<command> on; hmgapi-mod install --adb --allow-commands). A command without one
+     * is refused, and nothing goes on screen: no question can come up while the car is driven or
+     * over the reverse view. Undoing (release, stop, restore, off) never needs it: a mod can always
+     * give back what it took. Not guide_lines off or conditioning_setting off: those turn an
+     * owner's setting off, a change like "on" (guide_lines' undo is restore).
      */
     String owner(String mod, String cmd, String a0) {
         // "-" is the owner (root over adb, HMG-API's app): their own request needs no OK from themselves
-        if (!car.askFirst() || mod == null || mod.isEmpty() || "hmgapi".equals(mod) || "-".equals(mod)) return null;
+        if (!car.needsOk() || mod == null || mod.isEmpty() || "hmgapi".equals(mod) || "-".equals(mod)) return null;
         if ("release".equals(a0) || "stop".equals(a0) || "restore".equals(a0)) return null;
         if ("off".equals(a0) && !"guide_lines".equals(cmd) && !"conditioning_setting".equals(cmd)) return null;
         String a = car.answer(mod, cmd);
         if ("yes".equals(a)) return null;
-        if ("no".equals(a)) return "refused: the owner didn't allow " + cmd + " for " + mod + " (HMG-API app: Settings, Vehicle)";
-        String key = mod + " " + cmd;
-        Long at = asked.get(key);
-        if (at == null || car.now() - at >= ASK_MS) {
-            asked.put(key, car.now());
-            car.ask(mod, cmd);
-        }
-        return "refused: waiting for the owner to allow " + cmd + " for " + mod + " (a question is on the screen)";
+        if ("no".equals(a)) return "refused: the owner didn't allow " + cmd + " for " + mod + " (HMG-API app: Mods, " + mod + ")";
+        return "refused: the owner hasn't allowed " + cmd + " for " + mod + " yet (HMG-API app: Mods, " + mod + ")";
     }
 
     /**
-     * conditioning_setting's answers that the owner's OK can't change, before their question
-     * (else Allow is shown, then refused, or asked about a change that sends nothing): a wrong
-     * argument, a map without the method, a setting that can't be read, "ok already" when it
-     * matches, and a mod's off while conditioning may run. Null: a real change, ask as usual.
+     * conditioning_setting's answers that the owner's OK can't change, before the OK is checked
+     * (else a mod without one is told to get it for a change that is then refused, or sends
+     * nothing): a wrong argument, a map without the method, a setting that can't be read, "ok
+     * already" when it matches, and a mod's off while conditioning may run. Null: a real change.
      */
     private String settingBefore(String mod, String a0) {
         if (!"on".equals(a0) && !"off".equals(a0)) return "refused: conditioning_setting on|off";
@@ -260,7 +249,7 @@ final class Commands {
         String a0 = args.length > 0 ? args[0] : "", a1 = args.length > 1 ? args[1] : "", a2 = args.length > 2 ? args[2] : "";
         String r;
         try {
-            // what no answer changes comes before the owner's question (settingBefore)
+            // what no answer changes comes before the owner's OK (settingBefore)
             r = "conditioning_setting".equals(cmd) ? settingBefore(mod, a0) : null;
             if (r == null) r = owner(mod, cmd, a0);
             if (r == null) r = "conditioning".equals(cmd) ? conditioning(mod, args) : run(mod, cmd, a0, a1);
