@@ -294,13 +294,43 @@ hmgapi_on_unit() {
 # hmgapi_stock_lost: HMG-API's wrapper in the zygote chain with no stock binary behind it
 # (app_process.hmgapi-stock): what an uninstall before 1.1.0 left under NEMESIS 1.17's script
 # (#397). The zygote running now started before that, so it goes on; the next start runs the
-# wrapper, which has nothing to run (1.x's wrapper has no fallback)
+# wrapper, which has nothing to run (1.x's wrapper has no fallback). zygote_lost's rule, so this
+# and whatever decides on a restart (the USB sticks) never disagree
 hmgapi_stock_lost() {
-    local f
-    is_binary "$ROOT/system/bin/app_process.hmgapi-stock" && return 1
-    for f in $(zygote_files); do is_wrapper "$ROOT$f" && return 0; done
+    local w
+    w=$(zygote_lost) || return 1
+    case "$w" in *"HMG-API's wrapper"*) return 0 ;; esac
     return 1
 }
+# zygote_lost: the next start runs no zygote, so Android doesn't come up: one line why, or 1
+# when it does. Init runs app_process; NEMESIS LivePatch's script there runs app_process.real,
+# and with NEMESIS installed its watchdog can put that script back over app_process at the next
+# start (#396), so .real counts then too. A binary that isn't HMG-API's wrapper runs as it is. A
+# wrapper runs app_process.hmgapi-stock, which has to be a binary and not a wrapper itself. Only
+# 2.0's wrapper (the only one that names the /data backup; 1.0.x's and 1.1.0's don't) falls back
+# to that backup when the copy can't run: 1.x's have no fallback, and their stock copy gone is
+# #397. Whatever restarts the unit for an install or uninstall asks this first. The DSP stick's
+# troubleShooter has its own copy (it goes alone into the DSP tar, and must answer with no payload
+# on the stick): install/usb/test.sh runs both on the same trees.
+zygote_lost() {
+    local a=$ROOT/system/bin/app_process r=$ROOT/system/bin/app_process.real z f
+    if is_livepatch_script "$a"; then z=$r
+    elif { [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; } && [ -e "$r" ]; then z="$a $r"
+    else z=$a
+    fi
+    for f in $z; do
+        if ! is_binary "$f"; then echo "${f#$ROOT} isn't a binary, so nothing would start Android"; return 0; fi
+        grep -q app_process.hmgapi-stock "$f" 2>/dev/null || continue
+        zygote_stock "$ROOT/system/bin/app_process.hmgapi-stock" && continue
+        grep -q /data/hmgapi/stock/system/bin/app_process "$f" 2>/dev/null \
+            && zygote_stock "$ROOT/data/hmgapi/stock/system/bin/app_process" && continue
+        echo "${f#$ROOT} is HMG-API's wrapper with no stock app_process it can run (https://github.com/Open-HMG/HMG-API/issues/397)"
+        return 0
+    done
+    return 1
+}
+# zygote_stock FILE: a binary that isn't HMG-API's wrapper (what a wrapper can run)
+zygote_stock() { is_binary "$1" && ! grep -q app_process.hmgapi-stock "$1" 2>/dev/null; }
 # hmgapi_version_on_unit: the release HMG-API's install record names (every release writes
 # "version <v>" into installed.txt), or nothing
 hmgapi_version_on_unit() {

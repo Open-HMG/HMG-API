@@ -139,9 +139,13 @@ was), and NEMESIS's own folder, `/data/nemesis`.
 > [!CAUTION]
 > **If the stick says "don't restart the head unit"**, an older HMG-API's uninstall has
 > already run under NEMESIS and the head unit may not start again after a restart
-> ([#397](https://github.com/Open-HMG/HMG-API/issues/397)). Don't restart it. Install
+> ([#397](https://github.com/Open-HMG/HMG-API/issues/397)). The stick doesn't restart it, and
+> you shouldn't either. Install
 > [HMG-API 1.1.0](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0) first, which
-> repairs it, then Wipe NEMESIS, restart, and use this stick.
+> repairs it, then Wipe NEMESIS, restart, and use this stick. If the toast doesn't mention
+> 1.1.0 (no NEMESIS on the unit, or another cause), open an issue at
+> [Issues](https://github.com/Open-HMG/HMG-API/issues) with the stick's log
+> (`HMGAPI/install.log`, or `HMGAPI-usbentry.log`) before any restart.
 
 **A mod you only have as a NEMESIS package download:** see
 [Installing and removing mods](Installing-and-removing-mods#a-mod-you-have-as-a-nemesis-package).
