@@ -240,7 +240,7 @@ final class Ui {
         text(k, label, 17, false, GREY).setPadding(0, 0, 0, 0);
         TextView v = text(k, value, 22, true, color);
         v.setPadding(0, dp(c, 2), 0, 0);
-        v.setSingleLine(true);
+        v.setMaxLines(2);   // a narrow screen wraps the value before cutting it short ("No system…" at 1280)
         v.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
         lp.setMargins(0, 0, dp(c, 12), 0);
@@ -291,6 +291,56 @@ final class Ui {
     }
 
     /** a status pill: a square dot and a short text, on a tint of the same colour */
+    /**
+     * A row that shows only children that fit whole: one that doesn't fit is hidden, and later
+     * (shorter) ones are still tried, so nothing is cut off mid-word ("Hooks on (map" at 1280).
+     * Put the one that matters most first. Children it hid come back when there's room again.
+     */
+    static final class FitRow extends LinearLayout {
+        private final java.util.Set<View> hidden = new java.util.HashSet<View>();
+
+        FitRow(Context c) {
+            super(c);
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+        }
+
+        @Override
+        protected void onMeasure(int ws, int hs) {
+            if (MeasureSpec.getMode(ws) != MeasureSpec.UNSPECIFIED) {
+                int room = MeasureSpec.getSize(ws) - getPaddingLeft() - getPaddingRight(), used = 0;
+                int free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+                for (int i = 0; i < getChildCount(); i++) {
+                    View v = getChildAt(i);
+                    if (v.getVisibility() == GONE && !hidden.contains(v)) continue;   // gone for its own reasons
+                    v.measure(free, free);
+                    LayoutParams lp = (LayoutParams) v.getLayoutParams();
+                    int w = v.getMeasuredWidth() + lp.leftMargin + lp.rightMargin;
+                    boolean fits = used + w <= room;
+                    if (fits) used += w;
+                    if (fits && hidden.remove(v)) v.setVisibility(VISIBLE);
+                    else if (!fits && v.getVisibility() != GONE) {
+                        hidden.add(v);
+                        v.setVisibility(GONE);
+                    }
+                }
+            }
+            super.onMeasure(ws, hs);
+        }
+
+        @Override
+        public void removeAllViews() {
+            hidden.clear();
+            super.removeAllViews();
+        }
+
+        @Override
+        public void removeView(View v) {
+            hidden.remove(v);
+            super.removeView(v);
+        }
+    }
+
     static TextView pill(LinearLayout list, String s, int color) {
         Context c = list.getContext();
         TextView t = new TextView(c);
@@ -362,9 +412,7 @@ final class Ui {
         int sz = dp(c, 34);
         GradientDrawable off = box(c, Color.argb(10, 255, 255, 255), Color.rgb(74, 92, 82), 8);
         off.setSize(sz, sz);
-        GradientDrawable onBack = box(c, ACCENT, 0, 8);
-        onBack.setSize(sz, sz);
-        android.graphics.drawable.LayerDrawable on = new android.graphics.drawable.LayerDrawable(new Drawable[] { onBack, tick(ON_ACCENT) });
+        Drawable on = tickBox(c, ACCENT, ON_ACCENT, 8, sz);   // one drawable, not a LayerDrawable (see TickBox)
         GradientDrawable dis = box(c, Color.argb(6, 255, 255, 255), Color.rgb(48, 58, 52), 8);
         dis.setSize(sz, sz);
         StateListDrawable st = new StateListDrawable();
@@ -719,37 +767,92 @@ final class Ui {
     }
 
     /** a tick, drawn (no font on 4.4 is sure to have one) */
-    static Drawable tick(final int color) {
-        return new Drawable() {
-            private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** a tick on its own (color), over nothing */
+    static Drawable tick(int color) {
+        return new TickBox(0, color, 0, -1);
+    }
 
-            @Override
-            public void draw(Canvas cv) {
-                Rect b = getBounds();
-                float w = b.width(), h = b.height();
-                p.setColor(color);
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(Math.max(2f, w * 0.12f));
-                p.setStrokeCap(Paint.Cap.ROUND);
-                p.setStrokeJoin(Paint.Join.ROUND);
-                android.graphics.Path path = new android.graphics.Path();
-                path.moveTo(b.left + w * 0.26f, b.top + h * 0.52f);
-                path.lineTo(b.left + w * 0.44f, b.top + h * 0.70f);
-                path.lineTo(b.left + w * 0.76f, b.top + h * 0.34f);
-                cv.drawPath(path, p);
+    /** a filled rounded square (fill, radius dp) with a tick in it: a ticked box or a done step */
+    static Drawable tickBox(Context c, int fill, int tickColor, int radiusDp, int sizePx) {
+        return new TickBox(fill, tickColor, dp(c, radiusDp), sizePx);
+    }
+
+    /**
+     * The tick, drawn on a rounded square (fill 0: none). One Drawable, with a ConstantState:
+     * Android 4.4 copies drawables through getConstantState().newDrawable() when a state list
+     * or a LayerDrawable is mutated (a CheckBox being ticked does that), and an anonymous
+     * Drawable has none (NullPointerException in LayerDrawable$LayerState, Settings > Wi-Fi).
+     */
+    static final class TickBox extends Drawable {
+        private final int fill, color, radius, size;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
+        private final android.graphics.RectF r = new android.graphics.RectF();
+
+        TickBox(int fill, int color, int radius, int size) {
+            this.fill = fill;
+            this.color = color;
+            this.radius = radius;
+            this.size = size;
+        }
+
+        @Override
+        public void draw(Canvas cv) {
+            Rect b = getBounds();
+            float w = b.width(), h = b.height();
+            if (fill != 0) {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(fill);
+                r.set(b);
+                cv.drawRoundRect(r, radius, radius, p);
             }
+            p.setColor(color);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(2f, w * 0.12f));
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            path.reset();
+            path.moveTo(b.left + w * 0.26f, b.top + h * 0.52f);
+            path.lineTo(b.left + w * 0.44f, b.top + h * 0.70f);
+            path.lineTo(b.left + w * 0.76f, b.top + h * 0.34f);
+            cv.drawPath(path, p);
+        }
 
-            @Override
-            public void setAlpha(int alpha) {}
+        @Override
+        public int getIntrinsicWidth() {
+            return size;
+        }
 
-            @Override
-            public void setColorFilter(ColorFilter cf) {}
+        @Override
+        public int getIntrinsicHeight() {
+            return size;
+        }
 
-            @Override
-            public int getOpacity() {
-                return PixelFormat.TRANSLUCENT;
-            }
-        };
+        @Override
+        public void setAlpha(int alpha) {}
+
+        @Override
+        public void setColorFilter(ColorFilter cf) {}
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
+
+        @Override
+        public ConstantState getConstantState() {
+            return new ConstantState() {
+                @Override
+                public Drawable newDrawable() {
+                    return new TickBox(fill, color, radius, size);
+                }
+
+                @Override
+                public int getChangingConfigurations() {
+                    return 0;
+                }
+            };
+        }
     }
 
     /** Run off the UI thread, then show the result on it. */

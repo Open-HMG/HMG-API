@@ -65,7 +65,14 @@ public class MainActivity extends Activity {
                 });
             }
         });
-        root.addView(rail, new LinearLayout.LayoutParams(Ui.dp(this, 104), LinearLayout.LayoutParams.MATCH_PARENT));
+        // the rail scrolls when the screen is too short for it (Logs, the last, below the edge at 600 px)
+        android.widget.ScrollView railScroll = new android.widget.ScrollView(this);
+        railScroll.setFillViewport(true);
+        railScroll.setVerticalFadingEdgeEnabled(false);
+        railScroll.setVerticalScrollBarEnabled(false);
+        railScroll.addView(rail, new android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT));
+        root.addView(railScroll, new LinearLayout.LayoutParams(Ui.dp(this, 104), LinearLayout.LayoutParams.MATCH_PARENT));
         View edge = new View(this);
         edge.setBackgroundColor(Ui.EDGE);
         root.addView(edge, new LinearLayout.LayoutParams(Math.max(1, Ui.dp(this, 2)), LinearLayout.LayoutParams.MATCH_PARENT));
@@ -78,7 +85,7 @@ public class MainActivity extends Activity {
         heading = Ui.title(title, "");
         Ui.text(title, subtitle(), 18, false, Ui.GREY).setPadding(0, 0, 0, 0);
         top.addView(title);
-        pills = Ui.row(this);
+        pills = new Ui.FitRow(this);   // only pills that fit whole: the first ("changes not applied") is kept
         pills.setPadding(Ui.dp(this, 28), 0, Ui.dp(this, 12), 0);
         top.addView(pills, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         LinearLayout actions = Ui.row(this);

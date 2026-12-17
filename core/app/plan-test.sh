@@ -130,6 +130,19 @@ else
     exit 1
 fi
 
+# no anonymous Drawable where Android 4.4 may copy it: a state list or LayerDrawable being mutated
+# (a CheckBox ticked) calls getConstantState().newDrawable() on each one, and an anonymous Drawable
+# has none (NullPointerException, Settings > Wi-Fi). Only glow(), a plain background, may be one.
+anon=$(grep -n 'new Drawable() {' core/app/java/hmgapi/app/*.java | grep -v 'Ui.java:.*' || true)
+glow=$(grep -c 'new Drawable() {' core/app/java/hmgapi/app/Ui.java || true)
+if [ -z "$anon" ] && [ "$glow" = 1 ] && grep -q 'static Drawable glow() {' core/app/java/hmgapi/app/Ui.java; then
+    echo "ok    no anonymous Drawable but glow() (a background): drawables in state lists and layers have a ConstantState"
+else
+    echo "FAIL  an anonymous Drawable besides glow(): give it a ConstantState (see Ui.TickBox)"
+    printf '%s\n' "$anon"
+    exit 1
+fi
+
 # before the first plan: nothing claims Loaded
 got=$(echo none | java -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -cp "$CP" hmgapi.app.ModFacts dmm framework.Gear.state=change)
 want="hooks: Checking…

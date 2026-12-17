@@ -39,7 +39,9 @@ final class SettingsTab {
         root.setGravity(0);
         LinearLayout side = Ui.panel(Ui.column(a), 16);
         cats = Ui.scrolling(side, 1, LinearLayout.LayoutParams.MATCH_PARENT);
-        ((View) cats.getParent()).setVerticalScrollBarEnabled(false);   // a short list: no scrollbar flashing on it
+        // nine categories: they fit at 720 px tall, and a shorter screen scrolls, with its scrollbar
+        // kept (it only shows when the list doesn't fit) so it's clear there's more
+        ((View) cats.getParent()).setScrollbarFadingEnabled(false);
         root.addView(side, new LinearLayout.LayoutParams(Ui.wide(a, 360, 0.25f), LinearLayout.LayoutParams.MATCH_PARENT));
         // the page: its cards straight on the glow, as in the design
         LinearLayout right = Ui.column(a);
@@ -58,10 +60,10 @@ final class SettingsTab {
         for (int i = 0; i < CATS.length; i++) {
             final int k = i;
             TextView t = Ui.text(cats, CATS[i], 21, i == n, i == n ? Ui.GREEN : Ui.TEXT);
-            t.setPadding(Ui.dp(a, 22), Ui.dp(a, 16), Ui.dp(a, 12), Ui.dp(a, 16));
+            t.setPadding(Ui.dp(a, 22), Ui.dp(a, 11), Ui.dp(a, 12), Ui.dp(a, 11));   // 9 rows of ~52 px: they fit under the header at 720
             t.setBackground(i == n ? Ui.cardBack(a, true) : null);
             LinearLayout.LayoutParams tl = (LinearLayout.LayoutParams) t.getLayoutParams();
-            tl.bottomMargin = Ui.dp(a, 4);
+            tl.bottomMargin = Ui.dp(a, 2);
             t.setLayoutParams(tl);
             t.setOnClickListener(new View.OnClickListener() {
                 @Override

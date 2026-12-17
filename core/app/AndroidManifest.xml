@@ -22,7 +22,9 @@
              HMG-API's hooks add the tile and the star key choice -->
         <activity
             android:name=".MainActivity"
-            android:label="@string/app_name">
+            android:label="@string/app_name"
+            android:windowSoftInputMode="stateAlwaysHidden">
+            <!-- no keyboard when it opens (Get mods' search box has focus at start); a tap on a field still shows it -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
             </intent-filter>
