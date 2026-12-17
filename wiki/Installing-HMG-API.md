@@ -115,10 +115,24 @@ installed, and isn't mixed up with the install:
 2. **Restart the head unit** once, and let it start fully.
 3. **Install HMG-API with the stick**, from step 1 above.
 
-The same goes for a head unit with **HMG-API 1.x and NEMESIS** together: wipe NEMESIS
-and restart first. The wipe may remove HMG-API 1.x too; either way, the stick then
-installs HMG-API 2.0. Afterwards, check
-**HMG-API → Mods** and get any mod that's missing again from **Get mods**.
+The same goes for a head unit with **HMG-API 1.x and NEMESIS** together: HMG-API 2.0
+doesn't update it while NEMESIS is there. Wipe NEMESIS and restart first. The wipe
+uninstalls HMG-API 1.x too, and the stick then installs HMG-API 2.0 fresh. Afterwards,
+check **HMG-API → Mods** and get any mod that's missing again from **Get mods**.
+
+> [!WARNING]
+> **HMG-API older than 1.1.0 with NEMESIS 1.17?** Update HMG-API to
+> [1.1.0](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0) *before* the wipe.
+> The wipe runs HMG-API's own uninstall, and before 1.1.0 that uninstall can leave a
+> head unit that doesn't start Android
+> ([#397](https://github.com/Open-HMG/HMG-API/issues/397)).
+
+**The stick also stops when NEMESIS's removal didn't finish:** `app_process.real` or
+LivePatch's links into `/data` still on the head unit. A finished Wipe NEMESIS leaves
+neither. `HMGAPI/install.log` on the stick names which one is there; open an issue at
+[Issues](https://github.com/Open-HMG/HMG-API/issues) with that line. NEMESIS's own folder,
+`/data/nemesis`, left on its own doesn't stop it: nothing runs it without NEMESIS, so
+`install.log` only notes it.
 
 **A mod you only have as a NEMESIS package download:** see
 [Installing and removing mods](Installing-and-removing-mods#a-mod-you-have-as-a-nemesis-package).

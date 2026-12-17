@@ -327,6 +327,63 @@ check "gate: HMG-API's install record: on the unit" "yes" "$(NI hmgapi_on_unit)"
 mkdir -p "$T/ni/data/local/tmp/nemesis"; : > "$T/ni/data/local/tmp/nemesis/nemesis"
 rm -f "$T/ni/system/bin/app_process" "$T/ni/data/hmgapi/installed.txt"; mv "$T/ni/system/bin/app_process.real" "$T/ni/system/bin/app_process"
 check "gate: only the factory slot's file (/data/local/tmp/nemesis): not NEMESIS" "no" "$(NI nemesis_installed)"
+check "... nor a leftover" "no" "$(NI nemesis_leftover)"
+# the stop for NEMESIS with HMG-API 1.x on the unit: the wipe uninstalls it, and before 1.1.0 that
+# uninstall could leave a unit that doesn't start (#397)
+: > "$T/ni/system/xbin/nemesis"
+check "... NEMESIS with no HMG-API: no word of 1.1.0" "no" "$(NI nemesis_stop | grep -q 'update it to 1.1.0 first' && echo yes || echo no)"
+: > "$T/ni/data/hmgapi/installed.txt"
+check "... NEMESIS with HMG-API on the unit: update to 1.1.0 before the wipe" "yes" "$(NI nemesis_stop | grep -q 'the wipe uninstalls it: if it.s older than 1.1.0, update it to 1.1.0 first' && echo yes)"
+rm "$T/ni/system/xbin/nemesis" "$T/ni/data/hmgapi/installed.txt"
+# nemesis_leftover: what a finished Wipe NEMESIS doesn't leave
+check "leftover: a stock unit: none" "no" "$(NI nemesis_leftover)"
+cp "$T/ni/system/bin/app_process" "$T/ni/system/bin/app_process.real"
+check "leftover: app_process.real" "yes" "$(NI 'nemesis_leftover | grep -q app_process.real')"
+check "... the stop: NEMESIS's removal, not NEMESIS, with the toast's words" "yes no" "$(NI 'nemesis_stop | grep -q "HMG-API isn.t installed alongside NEMESIS or what its removal leaves"') $(NI 'nemesis_stop | grep -q "NEMESIS is installed"')"
+rm "$T/ni/system/bin/app_process.real"
+check "folder: a stock unit: none" "no" "$(NI nemesis_folder_left)"
+mkdir -p "$T/ni/data/nemesis/backup"
+check "folder: /data/nemesis, with files in it: not a leftover that stops" "no" "$(NI nemesis_leftover)"
+check "... but named (a warning)" "yes" "$(NI 'nemesis_folder_left | grep -q "/data/nemesis, NEMESIS.s own folder, is still there"')"
+rm -r "$T/ni/data/nemesis"
+mkdir -p "$T/ni/system/lib/hw" "$T/ni/system/etc/permissions"
+ln -s toolbox "$T/ni/system/bin/cat"; ln -s ../libGLESv2.so "$T/ni/system/lib/hw/gl.so"
+check "leftover: stock-style links (relative): none" "no" "$(NI nemesis_leftover)"
+ln -s /data/nemesis/livepatch/stock/system/etc/permissions/a.xml "$T/ni/system/etc/permissions/a.xml"
+ln -s /data/nemesis/livepatch/out/system/lib/hw/b.so "$T/ni/system/lib/hw/b.so"
+check "leftover: links into /data: counted, the first named with its folder" "2 files in /system are links into /data, as NEMESIS LivePatch makes them (the first: /system/etc/permissions/a.xml)" "$(env ROOT="$T/ni" $SH -c ". $PWD/lib.sh; nemesis_leftover")"
+rm -rf "$T/ni/system/etc/permissions" "$T/ni/system/lib/hw" "$T/ni/system/bin/cat"
+# hmgapi_half_install: HMG-API's files with no install record (a warning)
+check "half install: a stock unit: no" "no" "$(NI hmgapi_half_install)"
+: > "$T/ni/system/bin/hmgapid"
+check "half install: hmgapid, no record: named" "/system/bin/hmgapid" "$(env ROOT="$T/ni" $SH -c ". $PWD/lib.sh; hmgapi_half_install")"
+: > "$T/ni/data/hmgapi/installed.txt"
+check "... with the record: no" "no" "$(NI hmgapi_half_install)"
+rm "$T/ni/system/bin/hmgapid" "$T/ni/data/hmgapi/installed.txt"
+# boot_script_foreign: lines in the boot scripts that are neither stock nor HMG-API's (a warning)
+BF() { env PATH="$T/bin:$PATH" ROOT="$T/ni" $SH -c ". $PWD/lib.sh; QB_STOCK=\"$QBS\"; boot_script_foreign $1 && echo || echo none"; }
+E=$T/ni/system/etc; mkdir -p "$E"
+check "boot scripts: no install-recovery.sh (stock): none" "none" "$(BF /system/etc/install-recovery.sh)"
+{ echo '#!/system/bin/sh'; echo '# HMGAPI_CREATED'; L hook_block; echo 'exit 0'; } > "$E/install-recovery.sh"
+check "... HMG-API's own file: none" "none" "$(BF /system/etc/install-recovery.sh)"
+{ echo '#!/system/bin/sh'; L hook_block; echo 'if [ -x /system/xbin/nemesis ]; then'; echo '    /system/xbin/nemesis watchdog'; echo 'fi'; echo 'exit 0'; } > "$E/install-recovery.sh"
+check "... NEMESIS's file with HMG-API's block: its 3 lines, NEMESIS named" "/system/etc/install-recovery.sh has 3 lines that aren't HMG-API's, and stock firmware has no such file: another tool's boot steps (NEMESIS's start, which does nothing without it)" "$(BF /system/etc/install-recovery.sh)"
+printf 'RED="\\x1b[1;31m"\necho qb stock\n' > "$E/qb_runtime.sh"; QBS=$(md5sum < "$E/qb_runtime.sh" | cut -c1-32)
+check "... qb_runtime.sh as stock: none" "none" "$(BF /system/etc/qb_runtime.sh)"
+{ cat "$E/qb_runtime.sh"; L hook_block; } > "$E/qb.new" && mv "$E/qb.new" "$E/qb_runtime.sh"
+check "... stock with HMG-API's block: none" "none" "$(BF /system/etc/qb_runtime.sh)"
+printf '# NEMESIS_QB_HOOK\nnemesis watchdog\n' >> "$E/qb_runtime.sh"
+check "... with NEMESIS's boot hook too: said, NEMESIS named" "/system/etc/qb_runtime.sh isn't a stock version HMG-API knows with HMG-API's block taken out: other lines in it run at every start (NEMESIS's boot hook is in it, which does nothing without NEMESIS)" "$(BF /system/etc/qb_runtime.sh)"
+# an update from a release that wrote the lines back with echo: the bytes differ from stock (here
+# a last line with no newline, which a rewrite ends with one), the same as HMG-API's first copy
+printf 'echo qb stock\necho no newline' > "$T/qb.stock"; QBS=$(md5sum < "$T/qb.stock" | cut -c1-32)
+mkdir -p "$T/ni/data/hmgapi/stock/system/etc"; cp "$T/qb.stock" "$T/ni/data/hmgapi/stock/system/etc/qb_runtime.sh"
+{ cat "$T/qb.stock"; echo; L hook_block; } > "$E/qb_runtime.sh"
+check "... rewritten by an older release, the same as HMG-API's stock copy: none" "none" "$(BF /system/etc/qb_runtime.sh)"
+QBS=00000000000000000000000000000000
+check "... the same, but the copy isn't a stock version either: said" "yes" "$(BF /system/etc/qb_runtime.sh | grep -q "isn't a stock version" && echo yes)"
+check "... and the check leaves no file behind" "" "$(ls -A "$T/ni/data/hmgapi" | grep qb-check || true)"
+rm -rf "$E" "$T/ni/data/hmgapi/stock"
 
 # after-nemesis.sh: HMG-API's own state, checked once after NEMESIS was removed
 AN=$T/an; AD=$AN/data/hmgapi

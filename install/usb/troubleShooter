@@ -29,6 +29,8 @@ UNKNOWN_TOAST="HMG-API hasn't checked your car's software build yet, so nothing 
 # NEMESIS is installed (install.sh: nemesis_stop in lib.sh)
 NEMESIS_TOAST="HMG-API isn't installed alongside NEMESIS. Nothing was changed. Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS), restart, then use this stick again."
 LIVEPATCH_TOAST="HMG-API: NEMESIS's LivePatch script is still on this unit. Nothing was changed: see HMGAPI/install.log on the stick."
+# what an unfinished NEMESIS removal left (lib.sh, nemesis_leftover)
+LEFTOVER_TOAST="HMG-API: something NEMESIS's removal leaves is still on this unit. Nothing was changed: see HMGAPI/install.log on the stick."
 toast() {
     echo "$1"
     [ -n "$ROOT" ] && return
@@ -189,6 +191,8 @@ elif grep -q "isn't a known stock build" "$U/HMGAPI/install.log" 2>/dev/null; th
     toast "$UNKNOWN_TOAST"
 elif grep -q "LivePatch script is still at" "$U/HMGAPI/install.log" 2>/dev/null; then
     toast "$LIVEPATCH_TOAST"
+elif grep -q "HMG-API isn't installed alongside NEMESIS or what its removal leaves" "$U/HMGAPI/install.log" 2>/dev/null; then
+    toast "$LEFTOVER_TOAST"
 elif grep -q "HMG-API isn't installed alongside NEMESIS" "$U/HMGAPI/install.log" 2>/dev/null; then
     toast "$NEMESIS_TOAST"
 else

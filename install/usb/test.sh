@@ -90,6 +90,14 @@ run $TS
 has "only the LivePatch script left: refused, naming it" "NEMESIS's LivePatch script is still on this unit" "$out"
 check "... nothing changed" "yes no" "$([ "$(tree)" = "$NB4" ] && echo yes || echo no) $(installed)"
 rm $R/system/bin/app_process.real; mv $T/ap.keep $R/system/bin/app_process
+# NEMESIS gone, but what its removal changes on /system left (a removal that didn't finish):
+# refused, the leftovers' toast, not "uninstall NEMESIS first"
+cp $R/system/bin/app_process $R/system/bin/app_process.real; NB4=$(tree)
+run $TS
+has "NEMESIS's app_process.real left: refused, the leftovers' toast" "something NEMESIS's removal leaves is still on this unit" "$out"
+check "... not the toast to uninstall NEMESIS" "" "$(echo "$out" | grep 'Uninstall NEMESIS first' || true)"
+check "... nothing changed" "yes no" "$([ "$(tree)" = "$NB4" ] && echo yes || echo no) $(installed)"
+rm $R/system/bin/app_process.real
 
 run $TS
 has "stick install: done" "HMG-API installed, restarting" "$out"
