@@ -40,6 +40,9 @@ public final class FakeDaemon {
         if ("setting-get".equals(op)) {
             if (root ? args.size() == 2 : args.size() == 1) out = "{\"quality\":\"high\"}";
             else code = 2;
+        } else if ("profile".equals(op)) {
+            out = args.size() == 1 ? "2\n" : "";   // Profile 2, as hmgapid prints state/profile
+            if (args.size() != 1) code = 2;
         } else if ("setting-set".equals(op)) {
             if (!(root ? args.size() == 3 : args.size() == 2)) code = 2;
         } else {

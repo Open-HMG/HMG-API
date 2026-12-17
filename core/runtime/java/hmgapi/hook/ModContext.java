@@ -190,6 +190,34 @@ public final class ModContext {
         CarEvents.add(this, app, listener);
     }
 
+    /**
+     * The car's driver profiles (its own numbers), UNKNOWN before the car has said, and
+     * NO_PROFILES for a car that hasn't said one since it started (no driver profiles): then
+     * per-profile settings are one value for everyone.
+     */
+    public static final int NO_PROFILES = -2, UNKNOWN = -1, GUEST = 0, PROFILE_1 = 1, PROFILE_2 = 2;
+
+    /** the profile as this process last heard it (Live, from public/state.json; the zygote's at first) */
+    static volatile int profile = UNKNOWN;
+
+    /** The car's driver profile now: GUEST, PROFILE_1, PROFILE_2, UNKNOWN before the car has said, or NO_PROFILES. */
+    public int profile() {
+        return profile;
+    }
+
+    /**
+     * Most mods don't need this: settings with "scope": "profile" follow the profile on their
+     * own, and onProfileChanged tells you after a switch. Use it only when your code must finish
+     * something for the old profile before the car's apps move on (save a file, close a session).
+     *
+     * In this app's process, the listener hears each switch as the car starts it, and the car
+     * waits for done.done() -- at most 3 seconds, for every app it waits on together; after that
+     * it moves on anyway. Call done.done() as soon as you can, from any thread. Call it in appLoaded.
+     */
+    public void onProfileSwitch(LoadedApp app, ProfileSwitch.Listener listener) {
+        ProfileSwitch.add(this, app, listener);
+    }
+
     /** Is the mod on right now? (Its hooks don't run while it's off.) */
     public boolean enabled() {
         return enabled;

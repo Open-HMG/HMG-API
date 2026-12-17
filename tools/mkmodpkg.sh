@@ -33,7 +33,7 @@ W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/$ID"
 APPSRC=no; [ -f "$M/app/AndroidManifest.xml" ] && APPSRC=yes   # app/ is the mod's APK source: the package gets the built APK
 for f in "$M"/*; do
-    case "${f##*/}" in build.sh|test.sh|src|tools|native) ;; app) [ $APPSRC = yes ] || cp -r "$f" "$W/$ID/" ;; *) cp -r "$f" "$W/$ID/" ;; esac
+    case "${f##*/}" in build.sh|test.sh|src|tools|native|settings.json.v1) ;; app) [ $APPSRC = yes ] || cp -r "$f" "$W/$ID/" ;; *) cp -r "$f" "$W/$ID/" ;; esac
 done
 if [ -d "$M/src" ] || [ $APPSRC = yes ] || [ -x "$M/build.sh" ]; then
     if [ $SDK = no ]; then ./build.sh mods >/dev/null || exit 1; B=out/mods/$ID
@@ -48,6 +48,11 @@ fi
 if [ $APPSRC = yes ]; then
     APK=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["apps"][0]["apk"])' "$M/mod.json")
     [ -f "$W/$ID/$APK" ] || { echo "no built $APK"; exit 1; }
+fi
+# settings.json (docs/settings.md): a package the install would refuse isn't made; schema 1 gets a note
+if [ -f "$W/$ID/settings.json" ]; then
+    java -cp "$CP" hmgapi.engine.Engine settings-check "$W/$ID" | sed 's/^/mkmodpkg.sh: /' >&2 || true
+    java -cp "$CP" hmgapi.engine.Engine settings-check "$W/$ID" >/dev/null 2>&1 || { echo "mkmodpkg.sh: not packaging $ID: fix settings.json first"; exit 1; }
 fi
 # Everything in the mod's folder goes into the package, which is public: a signing key
 # left there (the author key itself, an app's keystore) would go out with it, signed.

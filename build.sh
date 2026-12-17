@@ -187,7 +187,7 @@ sdk() {
     cp "$OUT/lpatch-host" "$S/bin/"
     cp tools/lpatch/lpatch.c tools/lpatch/build.sh "$S/src/lpatch/"
     cp tools/build-mod.sh tools/env.sh tools/mkmodpkg.sh \
-        tools/check-scripts.sh tools/check-points.py tools/mkrecipe.py tools/mkdelta.py tools/mkmemrecipe.py tools/sitefind.py tools/mkicon.sh tools/mod-draft.py "$S/bin/"
+        tools/check-scripts.sh tools/check-points.py tools/upgrade-settings.sh tools/mkrecipe.py tools/mkdelta.py tools/mkmemrecipe.py tools/sitefind.py tools/mkicon.sh tools/mod-draft.py "$S/bin/"
     cp tools/requirements.txt core/runtime/unit-commands.txt "$S/"
     cp tools/sdk/hmgapi-mod tools/sdk/mod-deps.py "$S/bin/"   # the mod's loop, wrapping the tools above
     cp tools/sdk/lib.sh "$S/test/lib.sh"
