@@ -1,7 +1,6 @@
 package hmgapi.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.DialogInterface;
 
 import org.json.JSONArray;
@@ -78,7 +77,7 @@ final class CatalogFlow {
     }
 
     private static void plan(final Activity a, final List<String> ids, final boolean update, final boolean all, final Choice ch, final Done done) {
-        final AlertDialog wait = new AlertDialog.Builder(a).setMessage("Checking what it needs…").show();
+        final android.app.Dialog wait = new Ui.Ask(a).setMessage("Checking what it needs…").show();
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
@@ -146,7 +145,7 @@ final class CatalogFlow {
         if (probs != null && probs.length() > 0) {
             StringBuilder b = new StringBuilder();
             for (int i = 0; i < probs.length(); i++) b.append("•  ").append(probs.optString(i)).append('\n');
-            AlertDialog.Builder d = new AlertDialog.Builder(a).setTitle(update ? "Can't update it" : "Can't install it").setMessage(b.toString().trim());
+            Ui.Ask d = new Ui.Ask(a).setTitle(update ? "Can't update it" : "Can't install it").setMessage(b.toString().trim());
             d.setPositiveButton("OK", null);
             if (!ov.isEmpty()) anyway(a, d, ov, ids, update, all, ch, done);
             d.show();
@@ -162,7 +161,7 @@ final class CatalogFlow {
         if (n == 0) {
             String t = msg.length() > 0 ? msg.toString().trim()
                     : notes != null && notes.length() > 0 ? notes.optString(0) : "Nothing to install: it's installed already.";
-            AlertDialog.Builder d = new AlertDialog.Builder(a).setMessage(t).setPositiveButton("OK", null);
+            Ui.Ask d = new Ui.Ask(a).setMessage(t).setPositiveButton("OK", null);
             if (!ov.isEmpty()) anyway(a, d, ov, ids, update, all, ch, done);
             d.show();
             return;
@@ -179,7 +178,7 @@ final class CatalogFlow {
         JSONArray w = p.optJSONArray("wanted");
         for (int i = 0; w != null && i < w.length(); i++) go.add(w.optString(i));
         if (go.isEmpty()) go.addAll(ids);
-        AlertDialog.Builder d = new AlertDialog.Builder(a)
+        Ui.Ask d = new Ui.Ask(a)
                 .setTitle(n == 1 ? (update ? "Update this mod?" : "Install this mod?") : "These " + n + " steps?")
                 .setMessage(msg.toString().trim())
                 .setNegativeButton("Cancel", null)
@@ -197,7 +196,7 @@ final class CatalogFlow {
      * "Install anyway…": the owner picks, mod by mod, what to say yes to (each with its reason), after
      * a warning that says what each kind of yes means. Then the plan again with those.
      */
-    private static void anyway(final Activity a, AlertDialog.Builder d, final List<JSONObject> ov, final List<String> ids, final boolean update,
+    private static void anyway(final Activity a, Ui.Ask d, final List<JSONObject> ov, final List<String> ids, final boolean update,
                                final boolean all, final Choice ch, final Done done) {
         d.setNeutralButton(update ? "Update anyway…" : "Install anyway…", new DialogInterface.OnClickListener() {
             @Override
@@ -217,7 +216,7 @@ final class CatalogFlow {
                         + "a backup of every file it changes, and removing the mod puts them back. ");
                 if (author) warn.append("An author who isn't on the trusted list: the catalogue isn't signed, so HMG-API can't tell this key "
                         + "is really the author's. A mod's code runs inside the head unit's apps: say yes only if you know and trust its author. ");
-                new AlertDialog.Builder(a).setTitle("Which ones, at your own risk?")
+                new Ui.Ask(a).setTitle("Which ones, at your own risk?")
                         .setMultiChoiceItems(items, picked, new DialogInterface.OnMultiChoiceClickListener() {
                             @Override
                             public void onClick(DialogInterface y, int i, boolean on) {
@@ -242,14 +241,14 @@ final class CatalogFlow {
                                 if (any) plan(a, ids, update, all, next, done);
                             }
                         }).show();
-                new AlertDialog.Builder(a).setTitle("At your own risk").setMessage(warn.toString().trim())
+                new Ui.Ask(a).setTitle("At your own risk").setMessage(warn.toString().trim())
                         .setPositiveButton("I understand", null).show();
             }
         });
     }
 
     private static void run(final Activity a, final List<String> ids, final boolean update, final Choice ch, final Done done) {
-        final AlertDialog wait = new AlertDialog.Builder(a)
+        final android.app.Dialog wait = new Ui.Ask(a)
                 .setMessage("Downloading and installing… (leave the head unit on)").setCancelable(false).show();
         new Ui.Job<Hmgapid.Result>() {
             @Override
@@ -317,7 +316,7 @@ final class CatalogFlow {
             @Override
             void done(Hmgapid.Result r, Exception e) {
                 if (e != null || r.code != 0) {
-                    new AlertDialog.Builder(a).setTitle("Not connected").setMessage(e != null ? e.getMessage() : r.output.trim())
+                    new Ui.Ask(a).setTitle("Not connected").setMessage(e != null ? e.getMessage() : r.output.trim())
                             .setPositiveButton("OK", null).show();
                     return;
                 }
@@ -328,7 +327,7 @@ final class CatalogFlow {
 
     /** an install or update done (staged, not applied): what it did, and applying it now (the main screen's plan, then its OK) */
     static void applyNow(final MainActivity a, String title, String text) {
-        new AlertDialog.Builder(a).setTitle(title)
+        new Ui.Ask(a).setTitle(title)
                 .setMessage(text + "\n\nNothing on the head unit changes until the changes are applied.")
                 .setNegativeButton("Later", null)
                 .setPositiveButton("Apply now", new DialogInterface.OnClickListener() {
