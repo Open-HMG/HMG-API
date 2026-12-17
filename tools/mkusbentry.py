@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """Build the USB-entry install stick: HMG-API installs with the stick plugged in.
 
-    tools/mkusbentry.py [--out out/dist]
+    tools/mkusbentry.py [--out out/dist] [--uninstall]
+
+--uninstall builds the uninstall stick instead: the same files, with the agent stamped to run
+HMG-API's uninstaller rather than install.sh (install/usbentry/matagent, MODE), and its own
+README (install/usbentry/README-uninstall.txt). It's for an owner with no working app and no
+adb: the stick is out of the port when the agent runs, so no file put on an install stick
+could ask for an uninstall.
 
 The head unit's own update extractor stages three files under /data, and the unit's own
 factory init slot runs the agent as root at the next restart. install/usbentry/README.txt
@@ -174,10 +180,12 @@ def check_members(names):
             sys.exit(f"refusing to build: member {name!r} looks like firmware")
 
 
-def agent_text(version: str, payload_md5: str) -> bytes:
+def agent_text(version: str, payload_md5: str, mode: str = "install") -> bytes:
     """install/usbentry/matagent with its build-time values filled in."""
+    if mode not in ("install", "uninstall"):
+        sys.exit(f"mode {mode!r}: install or uninstall")
     text = open(os.path.join(HERE, "install", "usbentry", "matagent")).read()
-    for ph, value in (("@VERSION@", version), ("@PAYLOAD_MD5@", payload_md5)):
+    for ph, value in (("@VERSION@", version), ("@PAYLOAD_MD5@", payload_md5), ("@MODE@", mode)):
         if ph not in text:
             sys.exit(f"install/usbentry/matagent: no {ph} to fill in")
         text = text.replace(ph, value)
@@ -245,7 +253,10 @@ def main():
     ap.add_argument("--out", default=os.path.join(HERE, "out", "dist", "usbentry"))
     ap.add_argument("--only", metavar="BRAND.REGION.VARIANT",
                     help="one package name instead of all 260, when the car's is known")
+    ap.add_argument("--uninstall", action="store_true",
+                    help="the uninstall stick: the agent runs HMG-API's uninstaller instead of installing")
     a = ap.parse_args()
+    mode = "uninstall" if a.uninstall else "install"
 
     if not os.path.isfile(os.path.join(a.payload, "MANIFEST")):
         sys.exit(f"{a.payload}: no MANIFEST. Run ./build.sh payload first.")
@@ -254,7 +265,7 @@ def main():
     version = open(os.path.join(a.payload, "VERSION")).read().strip()
 
     blob = payload_tgz(a.payload)
-    agent = agent_text(version, md5(blob))
+    agent = agent_text(version, md5(blob), mode)
     apk = open(a.apk, "rb").read()
     scaffold_members = scaffold(a.template) if a.template else scaffold_ours()
 
@@ -281,7 +292,7 @@ def main():
         ]
         for m in USB_MOUNTS:
             members.append((m + "/" + MARKER_NAME,
-                            (f"HMG-API {version}: the head unit read this stick.\n"
+                            (f"HMG-API {version}{' uninstall stick' if a.uninstall else ''}: the head unit read this stick.\n"
                              f"package {name}\n\n"
                              "Take the stick out and restart the head unit once.\n"
                              "A message that no update files were found is expected.\n"
@@ -289,10 +300,11 @@ def main():
         path = os.path.join(a.out, f"new_system_package_{name}.{VERSION}.tar")
         total += write_tar(path, members, scaffold_members, f"{name}.{VERSION}")
 
-    readme = open(os.path.join(HERE, "install", "usbentry", "README.txt")).read()
+    readme = open(os.path.join(HERE, "install", "usbentry",
+                               "README-uninstall.txt" if a.uninstall else "README.txt")).read()
     with open(os.path.join(a.out, "README.txt"), "w") as f:
         f.write(readme.replace("@VERSION@", version))
-    print(f"HMG-API {version}: {len(combos)} package(s) in {a.out}, {total // 1024} KiB")
+    print(f"HMG-API {version}{' uninstall stick' if a.uninstall else ''}: {len(combos)} package(s) in {a.out}, {total // 1024} KiB")
     print(f"  payload  {a.payload} ({len(blob) // 1024} KiB gzipped, md5 {md5(blob)})")
     print(f"  agent    md5 {md5(agent)}")
     print(f"  setup    {a.apk} ({len(apk) // 1024} KiB)")

@@ -333,14 +333,34 @@ check "... nor a leftover" "no" "$(NI nemesis_leftover)"
 : > "$T/ni/system/xbin/nemesis"
 check "... NEMESIS with no HMG-API: no word of 1.1.0" "no" "$(NI nemesis_stop | grep -q 'update it to 1.1.0 first' && echo yes || echo no)"
 : > "$T/ni/data/hmgapi/installed.txt"
-check "... NEMESIS with HMG-API on the unit: update to 1.1.0 before the wipe" "yes" "$(NI nemesis_stop | grep -q 'the wipe uninstalls it: if it.s older than 1.1.0, update it to 1.1.0 first' && echo yes)"
-rm "$T/ni/system/xbin/nemesis" "$T/ni/data/hmgapi/installed.txt"
+check "... NEMESIS with HMG-API on the unit, its release unknown: update to 1.1.0 if older, before the wipe" "yes" "$(NI nemesis_stop | grep -q 'the wipe uninstalls it: if it.s older than 1.1.0, update it to 1.1.0 first' && echo yes)"
+# the release on the unit, from its install record (every release writes "version <v>")
+printf 'version 1.0.2\nfile 0123 /system/bin/hmgapid\n' > "$T/ni/data/hmgapi/installed.txt"
+check "... HMG-API 1.0.2 on it: the stop leads with updating to 1.1.0 before the wipe, keeping the toast's words" "yes yes" "$(NI 'nemesis_stop | grep -q "^Update HMG-API to 1.1.0 before you wipe NEMESIS: HMG-API 1.0.2 is on this unit"') $(NI 'nemesis_stop | grep -q "HMG-API isn.t installed alongside NEMESIS"')"
+printf 'version 1.1.0-rc.10\n' > "$T/ni/data/hmgapi/installed.txt"
+check "... 1.1.0-rc.10: still to 1.1.0 first" "yes" "$(NI 'nemesis_stop | grep -q "^Update HMG-API to 1.1.0 before you wipe NEMESIS: HMG-API 1.1.0-rc.10"')"
+printf 'version 1.1.0\n' > "$T/ni/data/hmgapi/installed.txt"
+check "... 1.1.0: no update first, the wipe and Get mods afterwards" "no yes" "$(NI 'nemesis_stop | grep -q "1.1.0 first\|before you wipe"') $(NI 'nemesis_stop | grep -q "HMG-API 1.1.0 is on this unit too, and the wipe uninstalls it: afterwards, get any mod"')"
+# #397's window: an uninstall before 1.1.0 ran under NEMESIS 1.17's script, the wrapper in .real
+# with no stock copy: a restart loses the unit, so the stop leads with not restarting
+printf 'version 1.0.2\n' > "$T/ni/data/hmgapi/installed.txt"
+printf '\177ELFwrapper app_process.hmgapi-stock' > "$T/ni/system/bin/app_process.real"
+check "... the wrapper with its stock copy gone (#397's window): don't restart, 1.1.0 now" "yes yes yes" "$(NI 'nemesis_stop | grep -q "^Don.t restart the head unit: HMG-API from an earlier release"') $(NI 'nemesis_stop | grep -q "Install HMG-API 1.1.0 now, before any restart"') $(NI 'nemesis_stop | grep -q "HMG-API isn.t installed alongside NEMESIS"')"
+printf '\177ELFstock' > "$T/ni/system/bin/app_process.hmgapi-stock"
+check "... the same with the stock copy there: not the #397 window" "no" "$(NI hmgapi_stock_lost)"
+rm "$T/ni/system/xbin/nemesis" "$T/ni/data/hmgapi/installed.txt" "$T/ni/system/bin/app_process.real" "$T/ni/system/bin/app_process.hmgapi-stock"
+# before_110: which releases update to 1.1.0 before a wipe
+check "before_110: older, 1.1.0's pre-releases: 0; 1.1.0 and newer: 1; unreadable: 2" "0 0 0 1 1 1 1 2 2 2 2" "$(env ROOT="$T/ni" $SH -c ". $PWD/lib.sh; for v in 1.0.2 0.9.9 1.1.0-rc.10 1.1.0 1.1.1 1.2.0 2.0.0-alpha.1 '' 1.1 x.y.z 1.1.0.1; do before_110 \"\$v\"; printf '%s ' \$?; done" | sed 's/ $//')"
 # nemesis_leftover: what a finished Wipe NEMESIS doesn't leave
 check "leftover: a stock unit: none" "no" "$(NI nemesis_leftover)"
+# app_process.real with NEMESIS gone: a wipe leaves it when LivePatch's script wasn't at
+# app_process, and nothing runs it, so only a warning (as after-nemesis.sh notes it)
 cp "$T/ni/system/bin/app_process" "$T/ni/system/bin/app_process.real"
-check "leftover: app_process.real" "yes" "$(NI 'nemesis_leftover | grep -q app_process.real')"
-check "... the stop: NEMESIS's removal, not NEMESIS, with the toast's words" "yes no" "$(NI 'nemesis_stop | grep -q "HMG-API isn.t installed alongside NEMESIS or what its removal leaves"') $(NI 'nemesis_stop | grep -q "NEMESIS is installed"')"
-rm "$T/ni/system/bin/app_process.real"
+check "app_process.real, NEMESIS gone: not a leftover that stops" "no" "$(NI nemesis_leftover)"
+check "... but named (a warning)" "yes" "$(NI 'nemesis_real_left | grep -q "/system/bin/app_process.real is still there (NEMESIS LivePatch.s; a Wipe NEMESIS leaves it"')"
+: > "$T/ni/system/xbin/nemesis"
+check "... with NEMESIS still installed: not this warning (NEMESIS's stop comes first)" "no" "$(NI nemesis_real_left)"
+rm "$T/ni/system/xbin/nemesis" "$T/ni/system/bin/app_process.real"
 check "folder: a stock unit: none" "no" "$(NI nemesis_folder_left)"
 mkdir -p "$T/ni/data/nemesis/backup"
 check "folder: /data/nemesis, with files in it: not a leftover that stops" "no" "$(NI nemesis_leftover)"
@@ -352,6 +372,8 @@ check "leftover: stock-style links (relative): none" "no" "$(NI nemesis_leftover
 ln -s /data/nemesis/livepatch/stock/system/etc/permissions/a.xml "$T/ni/system/etc/permissions/a.xml"
 ln -s /data/nemesis/livepatch/out/system/lib/hw/b.so "$T/ni/system/lib/hw/b.so"
 check "leftover: links into /data: counted, the first named with its folder" "2 files in /system are links into /data, as NEMESIS LivePatch makes them (the first: /system/etc/permissions/a.xml)" "$(env ROOT="$T/ni" $SH -c ". $PWD/lib.sh; nemesis_leftover")"
+check "... the stop: NEMESIS's removal, not NEMESIS, with the toast's words" "yes no" "$(NI 'nemesis_stop | grep -q "HMG-API isn.t installed alongside NEMESIS or what its removal leaves"') $(NI 'nemesis_stop | grep -q "NEMESIS is installed"')"
+check "... given the leftover line, the stop says it without reading /system again" "yes" "$(NI 'nemesis_stop "3 files in /system are links into /data, as given" | grep -q "^3 files in /system are links into /data, as given, and HMG-API"')"
 rm -rf "$T/ni/system/etc/permissions" "$T/ni/system/lib/hw" "$T/ni/system/bin/cat"
 # hmgapi_half_install: HMG-API's files with no install record (a warning)
 check "half install: a stock unit: no" "no" "$(NI hmgapi_half_install)"
@@ -749,4 +771,24 @@ rm "$T/on-unit-uninstall.sh"
 got=no
 if L payload_uninstaller_ok "$T/payload" "$T/installed.txt" "$T/on-unit-uninstall.sh"; then got=yes; fi
 check "missing on-unit uninstaller: allow recovery without version comparison" yes "$got"
+
+# uninstall.sh's remount on a unit: the unit's hmgapid, or (a firmware update took it) the one
+# beside the script, as the USB-entry uninstall stick runs the payload's; toolbox's remount is
+# refused there even as root. Run on its own (the off-car runs skip it: ROOT is set).
+RM=$T/remount; mkdir -p "$RM/h" "$RM/bin"
+for b in "$RM/h/hmgapid" "$RM/sys-hmgapid"; do
+    printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n[ "$1" = ping ] && exit 1\nexit 0\n' "${b##*/}@${b%/*}" "$RM" > "$b"; chmod +x "$b"
+done
+printf '#!/bin/sh\necho "mount $*" >> "%s/calls"\nexit 1\n' "$RM" > "$RM/bin/mount"; chmod +x "$RM/bin/mount"
+remount_of() {   # remount_of <unit hmgapid or ""> : the calls remount rw makes
+    rm -f "$RM/calls"
+    (
+        sed -n '/^remount() {/,/^}/p' uninstall.sh | sed "s#\$ROOT/system/bin/hmgapid#${1:-$RM/no-such-hmgapid}#; s#\$ROOT/system/xbin/nemesis#$RM/no-nemesis#"
+        echo 'log() { :; }; ROOT=; H=$1; DAEMON_TRIED=; remount rw'
+    ) > "$RM/run.sh"
+    PATH="$RM/bin:$PATH" sh "$RM/run.sh" "$RM/h"
+    cat "$RM/calls" 2>/dev/null | tr '\n' '|'
+}
+check "uninstall.sh remount: the unit's hmgapid when it's there" "sys-hmgapid@$RM ping|sys-hmgapid@$RM daemon|sys-hmgapid@$RM remount rw|" "$(remount_of "$RM/sys-hmgapid")"
+check "... else the one beside the script (a payload's)" "hmgapid@$RM/h ping|hmgapid@$RM/h daemon|hmgapid@$RM/h remount rw|" "$(remount_of "")"
 exit $fail

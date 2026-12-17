@@ -44,9 +44,25 @@ for n in (l.rstrip("\n") for l in sys.stdin):
 ' | sort -u
 }
 check "no NEMESIS downloads any more" "" "$(ls out/dist/ | grep -i nemesis || true)"
-for z in "$UZ" "$PWD/out/dist/hmgapi-$V-adb.zip"; do
+EZ=$PWD/out/dist/hmgapi-$V.zip   # the USB-entry stick: the one install download a release has
+XZ=$PWD/out/dist/hmgapi-$V-uninstall.zip   # the uninstall stick, in a release too
+for z in "$EZ" "$XZ" "$UZ" "$PWD/out/dist/hmgapi-$V-adb.zip"; do
     check "${z##*/}: every name fits a FAT stick, any case" "" "$(names "$z")"
 done
+check "${XZ##*/}: no HMGAPI/updates (it isn't for updating)" "" "$(unzip -Z1 "$XZ" | grep '^HMGAPI/' || true)"
+check "${XZ##*/}: its README is the uninstall one" yes "$(unzip -p "$XZ" README.txt | grep -q 'uninstalling with a USB stick' && echo yes || echo no)"
+check "... and the install stick's isn't" no "$(unzip -p "$EZ" README.txt | grep -q 'uninstalling with a USB stick' && echo yes || echo no)"
+# no stick carries mods (2.0); HMGAPI/updates holds HMG-API's signed release and nothing else (none
+# when the release key isn't here), the same file on both, so the app finds the update on either
+for z in "$EZ" "$UZ"; do
+    check "${z##*/}: HMGAPI/updates has no mods, only HMG-API's release" "" "$(unzip -Z1 "$z" | grep '^HMGAPI/updates/.' | grep -vx "HMGAPI/updates/hmgapi-$V-update.zip" || true)"
+done
+# named as the release attaches it (hmgapi-<v>-update.zip), never the stick's own hmgapi-<v>.zip
+rel() { unzip -p "$1" "HMGAPI/updates/hmgapi-$V-update.zip" 2>/dev/null | md5sum | cut -c1-32; }
+check "... the same signed release on both sticks" "$(rel "$UZ")" "$(rel "$EZ")"
+if [ -f "out/releases/hmgapi-$V.zip" ] && unzip -Z1 "$EZ" | grep -qx "HMGAPI/updates/hmgapi-$V-update.zip"; then
+    check "... byte for byte the release's -update.zip" "$(md5sum < "out/releases/hmgapi-$V.zip" | cut -c1-32)" "$(rel "$EZ")"
+fi
 
 mkdir -p $T/bin
 printf '#!/bin/sh\n[ -f "$1" ] || exit 1\nset -- $(md5sum "$1"); echo "$1 $2"\n' > $T/bin/md5
@@ -82,7 +98,48 @@ mkdir -p $R/system/xbin; : > $R/system/xbin/nemesis; NB4=$(tree)
 run $TS
 has "NEMESIS installed: the stick's install is refused, saying to uninstall NEMESIS first" "Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS)" "$out"
 check "... nothing changed, HMG-API not in" "yes no" "$([ "$(tree)" = "$NB4" ] && echo yes || echo no) $(installed)"
+# ... with an older HMG-API's install record: the toast says 1.1.0 before the wipe (#397); with
+# 1.1.0's, the plain one
+mkdir -p $R/data/hmgapi; echo "version 1.0.2" > $R/data/hmgapi/installed.txt
+run $TS
+has "NEMESIS and HMG-API 1.0.2: the toast says to update to 1.1.0 before the wipe" "Update HMG-API to 1.1.0 before you wipe NEMESIS (an older HMG-API's uninstall can stop Android starting)" "$out"
+echo "version 1.1.0" > $R/data/hmgapi/installed.txt
+run $TS
+has "NEMESIS and HMG-API 1.1.0: the plain toast" "Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS)" "$out"
+check "... no word of updating first" "" "$(echo "$out" | grep 'before you wipe' || true)"
+# ... with #397's window (an older uninstall ran under NEMESIS: the wrapper, no stock copy): don't restart
+echo "version 1.0.2" > $R/data/hmgapi/installed.txt
+cp $R/system/bin/app_process $T/ap.keep; printf '\177ELFwrapper app_process.hmgapi-stock' > $R/system/bin/app_process; NB4=$(tree)
+run $TS
+has "NEMESIS, an older wrapper with no stock copy: the toast says don't restart, 1.1.0 now" "HMG-API: don't restart the head unit. Android may not start again: install HMG-API 1.1.0 now" "$out"
+check "... nothing changed" "yes" "$([ "$(tree)" = "$NB4" ] && echo yes || echo no)"
+restarted() { case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac; }
+check "... and the stick doesn't restart it (that restart is #397)" "1 no" "$rc $(restarted)"
+check "... no word of wiping NEMESIS or restarting first" "" "$(echo "$out" | grep -e 'Wipe NEMESIS, restart' -e 'Uninstall NEMESIS first' || true)"
+has "... the stick's log says why" "not restarting: /system/bin/app_process is HMG-API's wrapper with no stock app_process it can run" "$(cat $S/HMGAPI/install.log)"
+# ... out of P: install.sh stops at the gear before it gets to NEMESIS, and "not in P" restarted
+# the unit as soon as the car was in P
+printf '#!/bin/sh\necho gear.park 0\n' > $T/bin/gear0; chmod +x $T/bin/gear0
+export HMGAPI_HMGAPID=$T/bin/gear0; run $TS; unset HMGAPI_HMGAPID
+check "... out of P: refused (75), no restart" "75 no" "$rc $(restarted)"
+has "... says don't restart, 1.1.0 now" "don't restart the head unit. Android may not start again: install HMG-API 1.1.0 now" "$out"
+check "... not \"shift to P and start again\"" "" "$(echo "$out" | grep 'start the install again' || true)"
+# ... the stick's early ways out (no payload on it) restart too: not this unit
+mv $P $T/payload.keep; run $TS; mv $T/payload.keep $P
+check "... no payload on the stick: says so, no restart" "1 no" "$rc $(restarted)"
+has "... and says don't restart" "don't restart the head unit" "$out"
+# ... the UNINSTALL stick on it: nothing of 1.x's to run (its uninstall already ran), no restart
+: > $S/HMGAPI/UNINSTALL; run $TS; rm $S/HMGAPI/UNINSTALL
+check "... UNINSTALL with nothing to uninstall: no restart" "no" "$(restarted)"
+has "... and says don't restart" "don't restart the head unit" "$out"
 rm $R/system/xbin/nemesis
+# the same wrapper with NEMESIS gone (a Wipe NEMESIS after the older uninstall moved .real back)
+# and no stock backup to repair from: install.sh refuses, and the stick mustn't restart either
+NB4=$(tree); run $TS
+check "no NEMESIS, the wrapper with no stock copy and no backup: refused, no restart" "1 no" "$rc $(restarted)"
+has "... the generic don't-restart toast (no 1.1.0 or NEMESIS advice)" "HMG-API: don't restart the head unit. Android may not start again as /system is now" "$out"
+check "... nothing changed" "yes" "$([ "$(tree)" = "$NB4" ] && echo yes || echo no)"
+mv $T/ap.keep $R/system/bin/app_process; rm $R/data/hmgapi/installed.txt
 # only NEMESIS's LivePatch script left at app_process: refused, its own toast
 mv $R/system/bin/app_process $T/ap.keep; printf '#!/system/bin/sh\n# NEMESIS LivePatch\nexec /system/bin/app_process.real "$@"\n' > $R/system/bin/app_process
 cp $T/ap.keep $R/system/bin/app_process.real; NB4=$(tree)
@@ -92,12 +149,12 @@ check "... nothing changed" "yes no" "$([ "$(tree)" = "$NB4" ] && echo yes || ec
 rm $R/system/bin/app_process.real; mv $T/ap.keep $R/system/bin/app_process
 # NEMESIS gone, but what its removal changes on /system left (a removal that didn't finish):
 # refused, the leftovers' toast, not "uninstall NEMESIS first"
-cp $R/system/bin/app_process $R/system/bin/app_process.real; NB4=$(tree)
+mkdir -p $R/system/lib; ln -s /data/nemesis/livepatch/stock/system/lib/libc.so $R/system/lib/libm.so; NB4=$(tree)
 run $TS
-has "NEMESIS's app_process.real left: refused, the leftovers' toast" "something NEMESIS's removal leaves is still on this unit" "$out"
+has "LivePatch's links into /data left: refused, the leftovers' toast" "something NEMESIS's removal leaves is still on this unit" "$out"
 check "... not the toast to uninstall NEMESIS" "" "$(echo "$out" | grep 'Uninstall NEMESIS first' || true)"
 check "... nothing changed" "yes no" "$([ "$(tree)" = "$NB4" ] && echo yes || echo no) $(installed)"
-rm $R/system/bin/app_process.real
+rm $R/system/lib/libm.so
 
 run $TS
 has "stick install: done" "HMG-API installed, restarting" "$out"
@@ -274,4 +331,36 @@ rm $R/data/hmgapi/uninstall.sh
 run $TS
 check "USB with missing on-unit script: payload recovery selected" payload-uninstaller "$(cat $S/HMGAPI/install.log)"
 mv $T/uninstall.real $P/uninstall.sh; mv $T/version.real $P/VERSION
+
+# zygote_lost: lib.sh's rule and troubleShooter's own copy (it goes alone into the DSP tar), on the
+# same trees: whether the next start runs a zygote, which decides every restart the sticks make.
+# 1.x's wrapper names the stock copy only; 2.0's also names the /data backup it falls back to.
+Z=$T/zl; ZB=$Z/system/bin; ZK=$Z/data/hmgapi/stock/system/bin
+sed -n '/^ts_elf() /,/^}$/p' "$TS" > $T/ts-zygote.sh
+zl() {   # zl <name> <want: lost|ok>: both answers on the tree as it is now, then it's emptied
+    a=$(env ROOT=$Z $SH -c ". $PWD/install/common/lib.sh; zygote_lost >/dev/null && echo lost || echo ok")
+    b=$(env ROOT=$Z $SH -c ". $T/ts-zygote.sh; zygote_lost >/dev/null && echo lost || echo ok")
+    check "zygote_lost: $1" "$2 $2" "$a $b"
+    rm -rf $Z; mkdir -p $ZB $ZK $Z/system/xbin
+}
+ELF() { printf '\177ELFstock' > "$1"; }
+W1() { printf '\177ELFwrapper app_process.hmgapi-stock' > "$1"; }
+W2() { printf '\177ELFwrapper app_process.hmgapi-stock /data/hmgapi/stock/system/bin/app_process' > "$1"; }
+LP() { printf '#!/system/bin/sh\n# NEMESIS LivePatch\nexec /system/bin/app_process.real "$@"\n' > "$1"; }
+rm -rf $Z; mkdir -p $ZB $ZK $Z/system/xbin
+ELF $ZB/app_process;                                              zl "stock app_process" ok
+                                                                  zl "no app_process" lost
+: > $ZB/app_process;                                              zl "an empty app_process" lost
+W1 $ZB/app_process; ELF $ZB/app_process.hmgapi-stock;             zl "1.x wrapper, its stock copy there" ok
+W1 $ZB/app_process;                                               zl "1.x wrapper, no stock copy (#397)" lost
+W1 $ZB/app_process; ELF $ZK/app_process;                          zl "1.x wrapper, no stock copy, a /data backup (1.x doesn't fall back)" lost
+W1 $ZB/app_process; W1 $ZB/app_process.hmgapi-stock;              zl "1.x wrapper, its stock copy a wrapper (#400)" lost
+W1 $ZB/app_process; LP $ZB/app_process.hmgapi-stock;             zl "1.x wrapper, its stock copy LivePatch's script (FORCE, #397)" lost
+W2 $ZB/app_process; ELF $ZK/app_process;                          zl "2.0 wrapper, no stock copy, the /data backup (its fallback)" ok
+W2 $ZB/app_process;                                               zl "2.0 wrapper, no stock copy, no backup" lost
+LP $ZB/app_process; ELF $ZB/app_process.real;                     zl "LivePatch's script, stock .real" ok
+LP $ZB/app_process;                                               zl "LivePatch's script, no .real" lost
+LP $ZB/app_process; W1 $ZB/app_process.real;                      zl "LivePatch's script, .real a 1.x wrapper with no stock copy (#397)" lost
+: > $Z/system/xbin/nemesis; ELF $ZB/app_process; W1 $ZB/app_process.real; zl "NEMESIS, stock app_process, .real a 1.x wrapper with no stock copy (#396)" lost
+ELF $ZB/app_process; W1 $ZB/app_process.real;                    zl "no NEMESIS, stock app_process, .real left (nothing runs it)" ok
 exit $fail

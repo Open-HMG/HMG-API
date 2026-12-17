@@ -1,29 +1,43 @@
 #!/bin/sh
 # Make HMG-API's install downloads in out/dist/:
-#   hmgapi-<v>-usbentry.zip the USB-entry stick, the route owners are given: nothing has to
-#                           be on the head unit first (tools/mkusbentry.py, 260 packages)
-#   hmgapi-<v>-usb.zip      a USB stick: DSP OTA (install, update, uninstall) and the app
-#                           (HMGAPI/updates). No NEMESIS.data: NEMESIS offering the same
-#                           package from the stick could start a second install at once
-#   hmgapi-<v>-adb.zip      hmgapi-adb.sh and the payload
+#   hmgapi-<v>.zip          the USB-entry stick, installation and update: nothing has to be on
+#                           the head unit first (tools/mkusbentry.py, 260 packages). The one
+#                           install download a release has (.github/workflows/release.yml),
+#                           beside the signed update (hmgapi-<v>-update.zip) and the mod SDK
+#   hmgapi-<v>-uninstall.zip the same route built to uninstall (tools/mkusbentry.py --uninstall),
+#                           for an owner with no working app and no adb. In a release too
+#   hmgapi-<v>-usb.zip      for maintainers and testers, never in a release: the DSP OTA stick
+#                           (install, update, uninstall) and the app's HMGAPI/updates. No
+#                           NEMESIS.data: NEMESIS offering the same package from the stick
+#                           could start a second install at once
+#   hmgapi-<v>-adb.zip      for maintainers and testers, never in a release: hmgapi-adb.sh and
+#                           the payload
 # No NEMESIS downloads: HMG-API 2.0 doesn't install through NEMESIS (install/nemesis/README.md).
 # Every one carries the same payload (out/payload) and ends in install/common/install.sh.
-# HMGAPI/updates gets the signed release (tools/mkrelease.sh, if the release key is
-# here) and every signed mod package in out/packages (the release fills it with
-# tools/catalog.py fetch; tools/mkmodpkg.sh for a local build).
+# No stick carries mods (2.0): owners get them from Get mods, or a mod's own release zip in
+# HMGAPI/updates. Both sticks' HMGAPI/updates have the signed release (tools/mkrelease.sh, if
+# the release key is here) and nothing else, so the app's Check the USB stick finds the update
+# on the one download owners are given (a 1.1.0 unit's Check USB updates too).
 set -e
 cd "$(dirname "$0")/.."
 ./build.sh payload >/dev/null
 V=$(cat out/payload/VERSION)
 D=$PWD/out/dist
 mkdir -p "$D"
-rm -f "$D/hmgapi-$V-usbentry.zip" "$D/hmgapi-$V-usb.zip" "$D/hmgapi-$V-adb.zip"
+rm -f "$D/hmgapi-$V.zip" "$D/hmgapi-$V-uninstall.zip" "$D/hmgapi-$V-usb.zip" "$D/hmgapi-$V-adb.zip"
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 
 # zipdir <dir> <zip>: fixed order and times, so the same input gives the same zip on any machine
 # (UTC and the C locale for all of it: zip writes local times, sort follows the locale).
 zipdir() { (cd "$1" && export TZ=UTC LC_ALL=C && find . -type f | xargs touch -d 2026-01-01T00:00:00 && find . -type f | sed 's#^\./##' | sort | zip -q -X -D "$2" -@); }
 readme() { sed "s/@VERSION@/$V/" "$1" > "$2"; }
+
+# the signed release, for both sticks' HMGAPI/updates as hmgapi-<v>-update.zip: the name the
+# release attaches it by (the app's home Wi-Fi update downloads it by that name), so it isn't
+# mixed up with the stick's own hmgapi-<v>.zip. The app finds it by what's in it, not its name.
+RK=${HMGAPI_RELEASE_KEY:-$HOME/hmg-private/keys/leafia-release.key}
+REL=
+if [ -f "$RK" ]; then REL=$(tools/mkrelease.sh "$RK" | tail -1); else echo "no release key here: HMGAPI/updates has no HMG-API release"; fi
 
 # adb
 A=$W/adb/hmgapi-$V-adb
@@ -45,17 +59,11 @@ with tarfile.open(sys.argv[2], "w", format=tarfile.GNU_FORMAT) as t:
     t.addfile(i, io.BytesIO(data))
 PY
 cp -r out/payload "$U/HMGAPI/install/payload"
-RK=${HMGAPI_RELEASE_KEY:-$HOME/hmg-private/keys/leafia-release.key}
-if [ -f "$RK" ]; then
-    cp "$(tools/mkrelease.sh "$RK" | tail -1)" "$U/HMGAPI/updates/"
-else
-    echo "no release key here: HMGAPI/updates has no HMG-API release"
-fi
-for z in out/packages/*.zip; do [ -f "$z" ] && cp "$z" "$U/HMGAPI/updates/"; done
+if [ -n "$REL" ]; then cp "$REL" "$U/HMGAPI/updates/hmgapi-$V-update.zip"; fi
 readme install/usb/README.txt "$U/README.txt"
 zipdir "$U" "$D/hmgapi-$V-usb.zip"
 
-# USB-entry stick: the one route owners are given. The head unit's own update extractor
+# USB-entry stick, hmgapi-<v>.zip: the one route owners are given, for installs and updates. The head unit's own update extractor
 # stages the agent and the payload, and the unit's factory init slot installs at the next
 # restart, so it needs nothing on the unit first. All 260 package names, because the
 # extractor picks by filename and only the car knows which is its own. No --template: every
@@ -63,6 +71,13 @@ zipdir "$U" "$D/hmgapi-$V-usb.zip"
 ./build.sh usbentry >/dev/null
 rm -rf "$W/usbentry"
 python3 tools/mkusbentry.py --out "$W/usbentry" >/dev/null
-zipdir "$W/usbentry" "$D/hmgapi-$V-usbentry.zip"
+if [ -n "$REL" ]; then mkdir -p "$W/usbentry/HMGAPI/updates" && cp "$REL" "$W/usbentry/HMGAPI/updates/hmgapi-$V-update.zip"; fi
+zipdir "$W/usbentry" "$D/hmgapi-$V.zip"
 
-for z in usbentry usb adb; do echo "$D/hmgapi-$V-$z.zip $(du -k "$D/hmgapi-$V-$z.zip" | cut -f1) KB"; done
+# the uninstall stick, hmgapi-<v>-uninstall.zip: the same route, its agent running HMG-API's
+# uninstaller. Nothing in HMGAPI/updates: it isn't for updating.
+rm -rf "$W/uninstall"
+python3 tools/mkusbentry.py --uninstall --out "$W/uninstall" >/dev/null
+zipdir "$W/uninstall" "$D/hmgapi-$V-uninstall.zip"
+
+for z in "$D/hmgapi-$V.zip" "$D/hmgapi-$V-uninstall.zip" "$D/hmgapi-$V-usb.zip" "$D/hmgapi-$V-adb.zip"; do echo "$z $(du -k "$z" | cut -f1) KB"; done

@@ -28,6 +28,13 @@ STAGE=$ROOT/data/local/tmp/hmgapi-usb
 UNKNOWN_TOAST="HMG-API hasn't checked your car's software build yet, so nothing was changed. Please open an issue at github.com/Open-HMG/HMG-API with HMGAPI/install.log from this stick."
 # NEMESIS is installed (install.sh: nemesis_stop in lib.sh)
 NEMESIS_TOAST="HMG-API isn't installed alongside NEMESIS. Nothing was changed. Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS), restart, then use this stick again."
+# ... with HMG-API older than 1.1.0 on the unit (or a release it can't tell): the wipe runs that
+# release's uninstall, which can leave a unit that doesn't start (#397), so 1.1.0 comes first
+NEMESIS_OLD_TOAST="HMG-API isn't installed alongside NEMESIS. Nothing was changed. Update HMG-API to 1.1.0 before you wipe NEMESIS (an older HMG-API's uninstall can stop Android starting), then Wipe NEMESIS, restart, and use this stick again. See HMGAPI/install.log."
+# ... with that uninstall already run (#397's window): a restart is what loses the unit
+NEMESIS_LOST_TOAST="HMG-API: don't restart the head unit. Android may not start again: install HMG-API 1.1.0 now, before any restart (it repairs this). Nothing was changed: see HMGAPI/install.log on the stick."
+# the next start wouldn't run a zygote for some other reason (zygote_lost, below): no restart
+ZYGOTE_LOST_TOAST="HMG-API: don't restart the head unit. Android may not start again as /system is now, so this stick didn't restart it. See HMGAPI/install.log on the stick, and ask for help at github.com/Open-HMG/HMG-API before any restart."
 LIVEPATCH_TOAST="HMG-API: NEMESIS's LivePatch script is still on this unit. Nothing was changed: see HMGAPI/install.log on the stick."
 # what an unfinished NEMESIS removal left (lib.sh, nemesis_leftover)
 LEFTOVER_TOAST="HMG-API: something NEMESIS's removal leaves is still on this unit. Nothing was changed: see HMGAPI/install.log on the stick."
@@ -38,13 +45,57 @@ toast() {
         --ez com.hkmc.intent.extra.TOAST_POPUPSHOWING true >/dev/null 2>&1
 }
 
+# zygote_lost: the next start runs no zygote, so Android doesn't come up: one line why, or 1
+# when it does. lib.sh's zygote_lost (the reasons are there), copied: this file goes alone into
+# the DSP tar, and every way out has to ask it, those with no payload on the stick too.
+# install/usb/test.sh runs both on the same trees. Toolbox and mksh only.
+ts_elf() { [ -s "$1" ] && case "$(dd if="$1" bs=4 count=1 2>/dev/null)" in ?ELF) true ;; *) false ;; esac; }
+ts_stock() { ts_elf "$1" && ! grep -q app_process.hmgapi-stock "$1" 2>/dev/null; }
+zygote_lost() {
+    local a=$ROOT/system/bin/app_process r=$ROOT/system/bin/app_process.real z f l1= l2=
+    { read -r l1; read -r l2; } 2>/dev/null < "$a"
+    if [ "$l1" = "#!/system/bin/sh" ] && case "$l2" in "# NEMESIS LivePatch"*) true ;; *) false ;; esac; then z=$r
+    elif { [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; } && [ -e "$r" ]; then z="$a $r"
+    else z=$a
+    fi
+    for f in $z; do
+        if ! ts_elf "$f"; then echo "${f#$ROOT} isn't a binary, so nothing would start Android"; return 0; fi
+        grep -q app_process.hmgapi-stock "$f" 2>/dev/null || continue
+        ts_stock "$ROOT/system/bin/app_process.hmgapi-stock" && continue
+        grep -q /data/hmgapi/stock/system/bin/app_process "$f" 2>/dev/null \
+            && ts_stock "$ROOT/data/hmgapi/stock/system/bin/app_process" && continue
+        echo "${f#$ROOT} is HMG-API's wrapper with no stock app_process it can run (https://github.com/Open-HMG/HMG-API/issues/397)"
+        return 0
+    done
+    return 1
+}
+# no_restart_toast <why>: the toast for a unit that wouldn't start again. NEMESIS there and
+# HMG-API's wrapper the cause is #397's window, which 1.1.0's install repairs (lib.sh nemesis_stop)
+no_restart_toast() {
+    case "$1" in
+        *"HMG-API's wrapper"*) if [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; then
+                                   toast "$NEMESIS_LOST_TOAST"; return; fi ;;
+    esac
+    toast "$ZYGOTE_LOST_TOAST"
+}
+
 # restart once the DSP agent has the result; the rest runs from /data (deleting
 # /storage/upgrade cuts off this script, which lives there). Not out of P: a restart takes the
 # reverse camera's picture away for about a minute, so while HMG-API's vehicle reading says
 # the car isn't in P, it waits (no reading, as on a first install: restarts as before). That
 # wait has no time limit, on purpose: the restart happens the next time the car is in P.
-# finish <rc> norestart: the clean-up only (an uninstall out of P: the owner restarts).
+# Never when the next start would run no zygote (zygote_lost: #397's window, or what an
+# install or uninstall that stopped left): that restart is what loses the unit, whatever the
+# result was, so it's checked here, on every way out, and the owner is told not to restart.
+# finish <rc> norestart: the clean-up only (an uninstall out of P: the owner restarts; a toast
+# that already said not to).
 finish() {
+    local why
+    if [ "${2:-}" != norestart ] && why=$(zygote_lost); then
+        no_restart_toast "$why"
+        [ -n "$U" ] && echo "not restarting: $why" >> "$U/HMGAPI/install.log" 2>/dev/null
+        set -- "$1" norestart
+    fi
     [ -n "$ROOT" ] && { [ "${2:-}" = norestart ] || echo "(restart)"; exit "$1"; }   # off-car: what the tests see of the restart
     sync
     if [ "${2:-}" = norestart ]; then : > /data/local/tmp/hmgapi-ota-norestart; else rm -f /data/local/tmp/hmgapi-ota-norestart; fi
@@ -183,6 +234,14 @@ fi
 cp "$STAGE.log" "$U/HMGAPI/install.log" 2>/dev/null
 [ $rc = $LOCK_HELD ] && busy
 rm -r "$STAGE" "$STAGE.log" 2>/dev/null
+# a refusal on a unit that wouldn't start again (install.sh checks the gear and the lock before
+# NEMESIS, so a #397 unit out of P says only "not in P"): that one toast, not "restart" or "Wipe
+# NEMESIS" (the wipe puts the wrapper back at app_process, and the restart after it loses the unit)
+if [ $rc != 0 ] && why=$(zygote_lost); then
+    echo "not restarting: $why" >> "$U/HMGAPI/install.log" 2>/dev/null
+    no_restart_toast "$why"
+    finish $rc norestart
+fi
 if [ $rc = 0 ]; then
     shown || toast "HMG-API installed, restarting."
 elif [ $rc = 75 ]; then
@@ -193,6 +252,12 @@ elif grep -q "LivePatch script is still at" "$U/HMGAPI/install.log" 2>/dev/null;
     toast "$LIVEPATCH_TOAST"
 elif grep -q "HMG-API isn't installed alongside NEMESIS or what its removal leaves" "$U/HMGAPI/install.log" 2>/dev/null; then
     toast "$LEFTOVER_TOAST"
+elif grep -q "Don't restart the head unit: HMG-API from an earlier release" "$U/HMGAPI/install.log" 2>/dev/null; then
+    toast "$NEMESIS_LOST_TOAST"
+    finish $rc norestart   # its toast says it: a restart here is #397
+elif grep -q "Update HMG-API to 1.1.0 before you wipe NEMESIS" "$U/HMGAPI/install.log" 2>/dev/null \
+    || grep -q "update it to 1.1.0 first" "$U/HMGAPI/install.log" 2>/dev/null; then
+    toast "$NEMESIS_OLD_TOAST"
 elif grep -q "HMG-API isn't installed alongside NEMESIS" "$U/HMGAPI/install.log" 2>/dev/null; then
     toast "$NEMESIS_TOAST"
 else

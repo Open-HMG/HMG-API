@@ -95,15 +95,16 @@ The release PR for each (branch `release/v<version>`, into the line's release br
 A maintainer merges it and pushes the tag on that branch; the release workflow builds a
 **draft** once its `release` environment is approved. A
 maintainer checks the draft off-car: every file in `SHA256SUMS`, the version in the
-update package, and the bundled mods as `tools/release-mods.txt` pins them. Then **every
+update package, and the same signed update in the stick's `HMGAPI/updates`. A release's files:
+`hmgapi-<version>.zip` (the USB stick: installation and update), `hmgapi-<version>-uninstall.zip`
+(the uninstall stick), `hmgapi-<version>-update.zip` (the signed update; the app's home Wi-Fi
+update downloads it by that name), the mod SDK and `SHA256SUMS`. No mods (2.0): owners get them from Get mods or the mods' own releases. Then **every
 release, alphas, betas and rcs included, is checked on a car before it's published**
 (Discussion #444: an RC is only offered as an update after an on-car check), and the
 release notes name the cars it was checked on. An alpha, beta or rc is published as a
 pre-release; a final as Latest. A maintainers-only alpha (2.0's alpha.1) carries the car
 checks its PRs left for it; its list is the release's maintainers issue.
 
-A core pre-release that bundles a mod's pre-release needs that mod's release published
-first: `tools/release-mods.txt` pins its download, which a draft doesn't serve.
 
 ## Mods
 
@@ -134,13 +135,16 @@ alongside core 1.1.0-rc.1).
 
 ## Where each kind is published
 
-| Kind | GitHub release | Catalogue (`catalog/`, the wiki's Community mods page) | Bundled in core |
-|---|---|---|---|
-| core final | published, **Latest** (unless it's a patch for an older line) | — | — |
-| core alpha, beta, rc | published as a **pre-release**, never Latest | — | — |
-| mod final | published in the mod's repo | **yes**: the first listing is a catalogue PR (`tools/catalog.py add`, printed by the release run); each later final is opened within the hour by the Catalogue updates workflow (`tools/catalog.py updates`) and auto-merged as a bump | by the next core release, through its catalogue entry |
-| mod alpha, beta, rc | published as a pre-release in the mod's repo | **no**: `catalog.py` refuses pre-releases | only by a core pre-release, pinned in `tools/release-mods.txt` |
-| core test build | published as a **pre-release** `test-<name>`, never Latest (below) | — | — |
+| Kind | GitHub release | Catalogue (`catalog/`, the wiki's Community mods page) |
+|---|---|---|
+| core final | published, **Latest** (unless it's a patch for an older line) | — |
+| core alpha, beta, rc | published as a **pre-release**, never Latest | — |
+| mod final | published in the mod's repo | **yes**: the first listing is a catalogue PR (`tools/catalog.py add`, printed by the release run); each later final is opened within the hour by the Catalogue updates workflow (`tools/catalog.py updates`) and auto-merged as a bump |
+| mod alpha, beta, rc | published as a pre-release in the mod's repo | **no**: `catalog.py` refuses pre-releases |
+| core test build | published as a **pre-release** `test-<name>`, never Latest (below) | — |
+
+Core releases bundle no mods (from 2.0): Get mods installs a mod from its catalogue entry, and
+an owner without home Wi-Fi in reach puts the mod's own release zip in `HMGAPI/updates/`.
 
 The HMG-API app offers what's on the USB stick (the downloads from a release); owners
 choose a pre-release by downloading it. Pre-releases' notes say how to go back to the
@@ -154,7 +158,7 @@ tag `test-<name>`, built, tested and signed by the release workflow like a relea
 published as a GitHub pre-release titled "Test build" (GitHub has no third kind), never
 Latest. It keeps the version it's built on (1.1.0-rc.5), so the app offers it as
 **Reinstall HMG-API** and the next release updates over it. Its files carry the name
-(`hmgapi-1.1.0-rc.5-report-oom-1-usb.zip`), and a Car Report from it says which build
+(`hmgapi-2.0.0-alpha.1-report-oom-1.zip`, `hmgapi-2.0.0-alpha.1-report-oom-1-update.zip`), and a Car Report from it says which build
 it is (`HMG-API 1.1.0-rc.5 (build b7fcb86 …)`).
 
 ```

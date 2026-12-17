@@ -110,8 +110,10 @@ progress 1 "Checking the download and this head unit"
 # NEMESIS installed, or what an unfinished removal of it left: every install stops before anything
 # changes, an update of an HMG-API already on the unit too (lib.sh, nemesis_installed and
 # nemesis_leftover). Every route (USB, adb, the app, the catalogue) ends here
-if [ "$HMGAPI_WITH_NEMESIS" != 1 ] && { nemesis_installed || nemesis_leftover > /dev/null; }; then
-    fail "$(nemesis_stop)"
+if [ "$HMGAPI_WITH_NEMESIS" != 1 ]; then
+    if nemesis_installed; then fail "$(nemesis_stop)"
+    elif l=$(nemesis_leftover); then fail "$(nemesis_stop "$l")"   # read /system once
+    fi
 fi
 # ... and what's worth knowing but doesn't stop it (log's "warning:" lines: install.log, the stick's
 # copy, the app's Logs)
@@ -119,7 +121,9 @@ w=$(hmgapi_half_install) && log "warning: HMG-API's files are on /system ($w, ma
 for f in /system/etc/install-recovery.sh /system/etc/qb_runtime.sh; do
     w=$(boot_script_foreign "$f") && log "warning: $w. HMG-API goes on; if the head unit misbehaves at start, send a Car Report."
 done
-# last: NEMESIS's folder, once nothing of NEMESIS's that runs is left (the stops above)
+# last: NEMESIS LivePatch's app_process.real and NEMESIS's folder, once nothing of NEMESIS's that
+# runs is left (the stops above)
+w=$(nemesis_real_left) && log "warning: $w"
 w=$(nemesis_folder_left) && log "warning: $w"
 
 # the payload is whole
