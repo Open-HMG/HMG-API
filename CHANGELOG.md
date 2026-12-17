@@ -323,14 +323,13 @@
   refuse with "another HMG-API install or uninstall is running" while it's held; a USB stick
   refused so stops there, with no restart, so the run holding the lock isn't cut off. The stick no
   longer has a `NEMESIS.data` or the NEMESIS package (HMG-API isn't installed alongside NEMESIS).
-- **"Wipe NEMESIS" keeps HMG-API and its mods.** A wipe runs every NEMESIS package's
-  uninstall hook, and HMG-API's ran HMG-API's uninstall and each mod's removed the mod. The
-  hooks now only drop the NEMESIS listing during a wipe (NEMESIS 1.17 marks its hooks with
-  `NEMESIS_JOB=wipe`; the wipe's command line says so too). HMG-API's NEMESIS sync now puts
-  its current hooks in every listed package, so packages listed by an older HMG-API get them.
-  A wipe also deletes `install-recovery.sh`, where HMG-API's boot steps start: the zygote
-  wrapper now runs `hmgapid boot` (the daemon, and the boot steps once per boot) instead of
-  `hmgapid daemon`, so they still run, and they put HMG-API's line back.
+- **HMG-API's boot steps run without `install-recovery.sh`.** NEMESIS's wipe deletes that file,
+  where HMG-API's boot steps start: the zygote wrapper now runs `hmgapid boot` (the daemon, and
+  the boot steps once per boot) instead of `hmgapid daemon`, so they still run, and they put
+  HMG-API's line back. HMG-API's NEMESIS hooks also only drop the NEMESIS listing during a wipe
+  (NEMESIS 1.17 marks its hooks with `NEMESIS_JOB=wipe`), but 2.0 is never on a unit with
+  NEMESIS: the wipe that owners run before installing 2.0 uses HMG-API 1.x's hooks, which
+  uninstall HMG-API and its mods.
 - **A progress screen for installs, updates and uninstalls.** The HMG-API app shows the step
   (6 for an install or update, 4 for an uninstall), a bar, "keep the car in P", and the result:
   who restarts the head unit (the USB stick does it by itself; otherwise a Restart now button),
