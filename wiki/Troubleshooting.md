@@ -78,8 +78,8 @@ Car Reports and problem logs are in `/data/hmgapi/public/reports/` (the newest 5
 kept); `adb pull` them first if you still need them. `hmgapid.log` grew without a limit
 before 2.0; 2.0 keeps it at 256 KB (and a `.1`), and empties one that grew past that.
 
-**Back to stock.** Uninstall over adb, no screen needed: `./hmgapi-adb.sh uninstall` from
-the adb zip, or what it runs: `adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"`.
+**Back to stock.** Uninstall over adb, no screen needed:
+`adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"`.
 Every file HMG-API or its mods changed goes back to the stock bytes. A few steps need
 Android up (the HMG-API app and the mods' apps out, the ★ keys back); with Android down
 those are skipped. See [Uninstalling](Uninstalling).

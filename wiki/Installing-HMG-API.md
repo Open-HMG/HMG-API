@@ -7,8 +7,10 @@ Takes about 15 minutes, most of it waiting. Park the car, keep it in P, and leav
 switched on until the end. [Uninstalling](Uninstalling) puts every file back exactly
 as it was.
 
-**Download** `hmgapi-<version>-usbentry.zip` from the
-[Releases](https://github.com/Open-HMG/HMG-API/releases) page.
+**Download** `hmgapi-<version>.zip` from the
+[Releases](https://github.com/Open-HMG/HMG-API/releases) page. It's the one file you need,
+for installing and for updating. (`hmgapi-<version>-update.zip` beside it is what the app
+downloads by itself; you don't need it.)
 
 **Put the car in P first, and keep it there until the install is done and the head unit
 has restarted.** Shifting into reverse while an install runs can cut it off half done.
@@ -165,6 +167,12 @@ connecting, so keep it out once you're done.
 
 ## Updating later
 
-Updates come through the app: **HMG-API → Updates**. They keep your mods and
-settings, and show the same progress screen. You only need a stick for the first
-install, or to repair a head unit whose system files a firmware update removed.
+Updates come through the app: **HMG-API → Mods → Updates**, over home Wi-Fi. They keep
+your mods and settings, and show the same progress screen. Without home Wi-Fi in reach of
+the car, use the new release's `hmgapi-<version>.zip` on a stick: put it on the stick as for
+an install, plug it in, and tap **Check the USB stick** in Updates (or follow the install
+steps above, which update an installed HMG-API the same way). The stick also repairs a
+head unit whose system files a firmware update removed.
+
+Mods aren't on the stick: get them from **Get mods**, or put a mod's own release zip in
+`HMGAPI/updates/` on the stick ([Installing and removing mods](Installing-and-removing-mods)).

@@ -44,9 +44,17 @@ for n in (l.rstrip("\n") for l in sys.stdin):
 ' | sort -u
 }
 check "no NEMESIS downloads any more" "" "$(ls out/dist/ | grep -i nemesis || true)"
-for z in "$UZ" "$PWD/out/dist/hmgapi-$V-adb.zip"; do
+EZ=$PWD/out/dist/hmgapi-$V.zip   # the USB-entry stick: the one install download a release has
+for z in "$EZ" "$UZ" "$PWD/out/dist/hmgapi-$V-adb.zip"; do
     check "${z##*/}: every name fits a FAT stick, any case" "" "$(names "$z")"
 done
+# no stick carries mods (2.0); HMGAPI/updates holds HMG-API's signed release and nothing else (none
+# when the release key isn't here), the same file on both, so the app finds the update on either
+for z in "$EZ" "$UZ"; do
+    check "${z##*/}: HMGAPI/updates has no mods, only HMG-API's release" "" "$(unzip -Z1 "$z" | grep '^HMGAPI/updates/.' | grep -vx "HMGAPI/updates/hmgapi-$V.zip" || true)"
+done
+rel() { unzip -p "$1" "HMGAPI/updates/hmgapi-$V.zip" 2>/dev/null | md5sum | cut -c1-32; }
+check "... the same signed release on both sticks" "$(rel "$UZ")" "$(rel "$EZ")"
 
 mkdir -p $T/bin
 printf '#!/bin/sh\n[ -f "$1" ] || exit 1\nset -- $(md5sum "$1"); echo "$1 $2"\n' > $T/bin/md5

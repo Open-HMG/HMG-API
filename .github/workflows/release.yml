@@ -8,8 +8,11 @@
 #
 # Secrets (in the "release" environment, which only v* and test-* tags can use, each run approved by a maintainer): HMGAPI_APP_P12 (base64) and HMGAPI_APP_PASS, the app's signing key;
 # HMGAPI_RELEASE_KEY and HMGAPI_RELEASE_KEY_PUB (base64), the release key the app
-# checks updates against. The bundled mods come signed from their own repos' releases
-# (tools/release-mods.txt, pinned by their catalogue entries); core signs no mod.
+# checks updates against. A release attaches no mods (2.0): owners get them from Get mods
+# or the mods' own releases; core signs no mod. Its files: the USB stick (hmgapi-<v>.zip,
+# installation and update), the signed update the app installs (hmgapi-<v>-update.zip),
+# the mod SDK and SHA256SUMS. The DSP and adb downloads (tools/mkinstallers.sh) are for
+# maintainers' own builds and are never attached.
 name: Release
 
 on:
@@ -84,22 +87,19 @@ jobs:
           ./build.sh sdk   # the mod SDK, for mod repos (docs/mod-repos.md section 3)
           tools/test-all.sh
 
-      - name: Mods, release and downloads
+      - name: Release and downloads
         run: |
-          rm -rf out/packages
-          # the bundled mods: each catalogue entry's download (or a pre-release's pin), SHA-256 and signature checked
-          tools/catalog.py fetch out/packages --list tools/release-mods.txt
           tools/mkinstallers.sh
           mkdir -p out/assets
-          cp out/dist/hmgapi-"$VERSION"-*.zip out/assets/
+          cp out/dist/hmgapi-"$VERSION".zip out/assets/   # the USB stick: installation and update
+          cp out/releases/hmgapi-"$VERSION".zip out/assets/hmgapi-"$VERSION"-update.zip   # the signed update
           cp out/dist/hmgapi-mod-sdk-"$VERSION".zip out/assets/
-          cp out/releases/hmgapi-"$VERSION".zip out/assets/hmgapi-"$VERSION"-update.zip
-          cp out/packages/*.zip out/assets/
           if [ -n "$TESTNAME" ]; then   # a test build: its name in every file
             rm -f out/assets/hmgapi-mod-sdk-*.zip   # mod repos pin a release's SDK, never a test build's
             for f in out/assets/hmgapi-"$VERSION"-*.zip; do
               mv "$f" "out/assets/hmgapi-$VERSION-$TESTNAME-${f#out/assets/hmgapi-$VERSION-}"
             done
+            mv out/assets/hmgapi-"$VERSION".zip out/assets/hmgapi-"$VERSION-$TESTNAME".zip
             # the build stamp must name the tagged commit: no uncommitted changes
             case "$(cat out/payload/BUILD)" in *+*) echo "the build says $(cat out/payload/BUILD)"; exit 1 ;; esac
           fi
