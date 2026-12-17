@@ -196,9 +196,12 @@ public final class Settings {
         if (!v1 && !s.key.matches("[a-z][a-z0-9_]{0,47}")) bad.add(at + "a key is a-z, 0-9 and _, starting with a letter (48 at most)");
         s.type = str(m.get("type"));
         if (s.type == null && v1) s.type = "text";   // as the HMG-API app drew it
-        if ("int".equals(s.type) && v1) {
-            s.type = "number";
-            out.filled.add(s.key + ": type number (it said \"int\")");
+        if (v1 && !in(s.type, TYPES)) {
+            // schema 1 checked no types: names from other languages, and anything else as the app drew it (text)
+            String was = s.type;
+            s.type = in(was, new String[] { "boolean", "bool" }) ? "toggle"
+                    : in(was, new String[] { "int", "integer" }) ? "number" : "text";
+            out.filled.add(s.key + ": type " + s.type + " (it said \"" + was + "\")");
         }
         if (s.type == null || !in(s.type, TYPES)) {
             bad.add(at + "\"type\" is " + (s.type == null ? "missing" : "\"" + s.type + "\"") + " (toggle, choice, number, text, list, object, json)");

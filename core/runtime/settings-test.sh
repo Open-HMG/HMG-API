@@ -64,7 +64,9 @@ cat > "$T/old/settings.json" <<'EOF'
   {"key": "every", "type": "int", "default": 60, "title": "Every"},
   {"key": "pick", "type": "choice", "title": "Pick", "default": "a", "apply": "live", "options": [{"value": "a"}, {"value": "b"}]},
   {"key": "token", "type": "text", "private": true},
-  {"key": "seat", "type": "text", "default": "low", "scope": "profile"}
+  {"key": "seat", "type": "text", "default": "low", "scope": "profile"},
+  {"key": "taken", "type": "boolean", "default": false, "private": true},
+  {"key": "shade", "type": "colour", "default": "red", "title": "Shade"}
 ]}
 EOF
 eng settings-check "$T/old"
@@ -75,6 +77,8 @@ check "upgrade without --write: shows, writes nothing" 1 $rc
 has "... the old apply word: rebuild is apply" "tbt: applies apply (from \"apply\": \"rebuild\")" "$out"
 has "... restart stays" "menu: applies restart (from \"apply\": \"restart\")" "$out"
 has "... int is number" 'every: type number (it said "int")' "$out"
+has "... boolean is toggle" 'taken: type toggle (it said "boolean")' "$out"
+has "... a type it doesn't know: text, as the app drew it" 'shade: type text (it said "colour")' "$out"
 has "... live, but a when uses it: apply" 'pick: applies apply (it said "apply": "live", but mod.json: "when": "settings.pick=b" uses it)' "$out"
 has "... none and no when: live, as a guess" "every: applies live (guessed" "$out"
 has "... private: command only" "token: ui false (it's private)" "$out"

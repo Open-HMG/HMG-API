@@ -160,7 +160,7 @@ mod uses the old format:
 | `applies` | from the old `"apply"` field (`live`, `restart`; `rebuild` becomes `apply`), else `apply` if a `"when"` uses it, else `live` |
 | `ui` | `false` if `private`, else `true` |
 | `title` | the key, if there's none |
-| `type` | `int` becomes `number`; no type is `text` |
+| `type` | `int` and `integer` become `number`, `boolean` and `bool` become `toggle`; no type, or any other, is `text` (as the app drew it) |
 | `default` | as given. With none, the value stays missing, as before (your code had its own fallback). |
 
 To move a mod over:
