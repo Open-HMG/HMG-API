@@ -21,6 +21,7 @@ public class AskActivity extends Activity {
         { "wheel_heat", "turn the steering wheel heat on" },
         { "conditioning", "start battery conditioning" },
         { "conditioning_setting", "turn the Battery Conditioning setting on or off" },
+        { "climate", "change Sync, Driver Only or the driver's temperature" },
         { "ambient_light", "change the ambient light" },
         { "guide_lines", "turn the parking guide lines on or off" },
         { "rear_camera", "show the rear camera" },
