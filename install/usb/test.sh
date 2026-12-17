@@ -49,7 +49,12 @@ for z in "$UZ" "$PWD/out/dist/hmgapi-$V-adb.zip"; do
 done
 
 mkdir -p $T/bin
-printf '#!/bin/sh\n[ -f "$1" ] || exit 1\nset -- $(md5sum "$1"); echo "$1 $2"\n' > $T/bin/md5
+cat > $T/bin/md5 <<'MD5'
+#!/bin/sh
+# the unit's toolbox md5: any number of files, "<md5>  <path>" each (two spaces, toolbox/md5.c, as
+# md5sum), an error on stderr and no line for one it can't read
+exec md5sum "$@"
+MD5
 printf '#!/bin/sh\nexit 0\n' > $T/bin/chown
 chmod +x $T/bin/*
 run() { set +e; out=$(cd ${CWD:-$T} && env PATH="$T/bin:$PATH" ROOT=$R CAPCHECK=0 HMGAPI_USB_DIRS="$T/none $S" $SH "$@" 2>&1); rc=$?; set -e; }

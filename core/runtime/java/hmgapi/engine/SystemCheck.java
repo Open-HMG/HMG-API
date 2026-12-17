@@ -240,9 +240,14 @@ public final class SystemCheck {
          * isn't there (desktop tests). car: hmgapi.json's "car" object or null.
          */
         public Facts(String root, Map<String, Object> car) {
+            this(root, car, null);
+        }
+
+        /** product: this one instead of HMGAPI_PRODUCT or ro.build.product (null: those) */
+        Facts(String root, Map<String, Object> car, String product) {
             this.root = root;
             fileProps = readProps(new File(root + "/props.txt"));
-            String product = env("HMGAPI_PRODUCT", prop("ro.build.product"));
+            if (product == null) product = env("HMGAPI_PRODUCT", prop("ro.build.product"));
             f.put("product", product);
             if (product != null) {
                 String[] p = product.split("\\.");
@@ -568,6 +573,19 @@ public final class SystemCheck {
             System.out.println(facts.describe());
             System.out.println("features: " + facts.features().size() + (facts.features().contains("hmgapi.wifi") ? ", Wi-Fi chip found"
                     : facts.features().contains("hmgapi.wifi.unpowered") ? ", Wi-Fi chip not seen: the hotspot feature is off, so the unit never powers it" : ", no Wi-Fi chip"));
+            return;
+        }
+        if (a.length == 2 && "--products".equals(a[0])) {
+            // the SDK's plan test (plan.py cars): every product on stdin, one JVM for all of them;
+            // "ok <product>" or "no <product>: <why>" each, as one run per product would answer
+            Map<String, Object> mod = Json.object(Engine.read(new File(a[1], "mod.json")));
+            java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, "UTF-8"));
+            for (String p; (p = in.readLine()) != null; ) {
+                p = p.trim();
+                if (p.isEmpty()) continue;
+                String r = check(mod.get("system"), new Facts(root, (Map<String, Object>) hmgapi.get("car"), p), asksHotspot(mod));
+                System.out.println(r == null ? "ok " + p : "no " + p + ": " + r);
+            }
             return;
         }
         Map<String, Object> mod = Json.object(Engine.read(new File(a[0], "mod.json")));

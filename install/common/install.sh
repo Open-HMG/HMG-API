@@ -123,16 +123,11 @@ done
 w=$(nemesis_folder_left) && log "warning: $w"
 
 # the payload is whole
-while read m f; do
-    [ -n "$f" ] || continue
-    [ "$(sum "$P/$f")" = "$m" ] || fail "payload file $f is damaged or missing (copy it again)"
-done < "$P/MANIFEST"
+f=$(md5_check "$P" "$P/MANIFEST") || fail "payload file $f is damaged or missing (copy it again)"
 # ... the hook maps too (MAPS.md5, in the MANIFEST, lists them), before anything changes
 if [ -s "$P/MAPS.md5" ]; then
     [ -d "$P/maps" ] || fail "the hook maps folder (payload/maps) is missing: unzip the download again, onto the stick itself (see the README). Nothing was changed."
-    while read m f; do
-        [ "$(sum "$P/$f")" = "$m" ] || fail "hook map file $f is damaged or missing (copy the payload again). Nothing was changed."
-    done < "$P/MAPS.md5"
+    f=$(md5_check "$P" "$P/MAPS.md5") || fail "hook map file $f is damaged or missing (copy the payload again). Nothing was changed."
 fi
 
 # a dev build from before the rename (Leafia) has its own wrapper in place: it uninstalls itself first
@@ -430,9 +425,7 @@ progress 5 "Copying the hook maps"
 if [ -d "$P/maps" ]; then
     rm -r "$D/maps.new" 2>/dev/null
     cp -r "$P/maps" "$D/maps.new" || fail "copy the hook maps"
-    while read m f; do
-        [ "$(sum "$D/maps.new/${f#maps/}")" = "$m" ] || fail "hook map file $f is damaged (copy the payload again)"
-    done < "$P/MAPS.md5"
+    f=$(md5_check "$D/maps.new" "$P/MAPS.md5" maps/) || fail "hook map file $f is damaged (copy the payload again)"
     # on storage before the old maps go: the md5 check above reads the copies back from memory, so
     # it passes before they're written out, and a unit that lost power in the next half minute
     # could keep a map file of all zeros (#470: every map-car failed on it until a reinstall)

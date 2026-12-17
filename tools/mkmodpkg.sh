@@ -19,9 +19,10 @@ if [ -f "$HERE/../lib/hmgapi-engine.jar" ]; then   # the mod SDK
     SDK=yes CP=$HERE/../lib/hmgapi-engine.jar PKGS=${OUT:-$PWD/out}/packages
     case $KEY in /*) ;; *) KEY=$PWD/$KEY ;; esac
 else
-    SDK=no CP=out/engine-host
     cd "$HERE/.."
-    PKGS=$PWD/out/packages
+    O=${OUT:-$PWD/out}   # OUT: build.sh's (absolute), for the mod build and the package
+    SDK=no CP=$O/engine-host
+    PKGS=$O/packages
     mkdir -p "$CP" && javac --release 8 -Xlint:-options -nowarn -d "$CP" core/runtime/java/hmgapi/engine/*.java 2>/dev/null
 fi
 # mod.json's top-level "id" and "version" (not one nested in "requires" or "apps")
@@ -36,7 +37,7 @@ for f in "$M"/*; do
     case "${f##*/}" in build.sh|test.sh|src|tools|native) ;; app) [ $APPSRC = yes ] || cp -r "$f" "$W/$ID/" ;; *) cp -r "$f" "$W/$ID/" ;; esac
 done
 if [ -d "$M/src" ] || [ $APPSRC = yes ] || [ -x "$M/build.sh" ]; then
-    if [ $SDK = no ]; then ./build.sh mods >/dev/null || exit 1; B=out/mods/$ID
+    if [ $SDK = no ]; then OUT=$O ./build.sh mods >/dev/null || exit 1; B=$O/mods/$ID
     elif [ -n "$HMGAPI_MOD_BUILD" ]; then B=$HMGAPI_MOD_BUILD
     else B=$W/build; sh "$HERE/build-mod.sh" "$M" "$B" "$W/work" >/dev/null || exit 1
     fi
