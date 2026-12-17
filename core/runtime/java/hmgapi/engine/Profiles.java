@@ -232,7 +232,15 @@ public final class Profiles {
             }
             event = "guest_cleared";
         } else if ("guest-to-1".equals(what)) {
-            // the car copied Guest's settings to Profile 1: the mods' too (Profile 1's are replaced)
+            // the car copied Guest's settings to Profile 1: the mods' too (Profile 1's are replaced).
+            // A mod with no Guest values has Guest on its defaults, so Profile 1 goes back to them.
+            File[] ones = new File(e.data, "settings/profile/" + PROFILE_1).listFiles();
+            for (int i = 0; ones != null && i < ones.length; i++) {
+                String n = ones[i].getName();
+                if (!n.endsWith(".json") || new File(e.data, "settings/profile/" + GUEST + "/" + n).isFile()) continue;
+                if (ones[i].delete()) log(e, "Guest copied to Profile 1 (the car's own copy): " + n.substring(0, n.length() - 5)
+                        + " had no Guest settings, so its Profile 1 settings are back to defaults");
+            }
             File[] fs = new File(e.data, "settings/profile/" + GUEST).listFiles();
             for (int i = 0; fs != null && i < fs.length; i++) {
                 String n = fs[i].getName();

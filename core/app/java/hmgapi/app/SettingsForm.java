@@ -91,7 +91,7 @@ final class SettingsForm {
                     return;
                 }
                 list.removeView(message);
-                draw(settings, r[1]);
+                draw(settings, r[1], !r[0].has("schema"));
             }
         }.start(a);
     }
@@ -115,6 +115,18 @@ final class SettingsForm {
         return s != null && (s.has("ui") ? s.optBoolean("ui") : !s.optBoolean("private"));
     }
 
+    /**
+     * A setting's type as the engine reads it (hmgapi.engine.Settings): schema 1 checked no
+     * types, so its other names for a toggle and a number are those. Any other type is a text field.
+     */
+    static String typeOf(JSONObject s, boolean v1) {
+        String t = s.optString("type", "text");
+        if (!v1) return t;
+        if ("boolean".equals(t) || "bool".equals(t)) return "toggle";
+        if ("int".equals(t) || "integer".equals(t)) return "number";
+        return t;
+    }
+
     static String applies(String a) {
         if ("live".equals(a)) return "Takes effect at once.";
         if ("apply".equals(a)) return "Takes effect when you apply changes.";
@@ -122,7 +134,7 @@ final class SettingsForm {
         return null;   // schema 1: not said
     }
 
-    private void draw(JSONArray settings, JSONObject values) {
+    private void draw(JSONArray settings, JSONObject values, boolean v1) {
         for (int i = 0; i < settings.length(); i++) {
             JSONObject s = settings.optJSONObject(i);
             if (shown(s) && "profile".equals(s.optString("scope"))) perProfile = true;
@@ -140,7 +152,7 @@ final class SettingsForm {
         for (int i = 0; i < settings.length(); i++) {
             JSONObject s = settings.optJSONObject(i);
             if (!shown(s)) continue;
-            String key = s.optString("key"), type = s.optString("type", "text");
+            String key = s.optString("key"), type = typeOf(s, v1);
             boolean mine = "profile".equals(s.optString("scope"));
             boolean locked = mine && profile == -1;   // no profile known yet (-2: none, one for everyone)
             if ("restart".equals(s.optString("applies"))) restart.add(key);

@@ -444,8 +444,8 @@ static int who(u32 uid, int pid)
     int a;
     g_mod[0] = 0;
     if (uid == 0 || uid == SHELL_UID) { mod_of_pid(pid); return WHO_ROOT; }   /* a root service: g_mod for whoami */
-    if (uid == SYSTEM_UID) return WHO_SYSTEM;
-    if (mod_of_pid(pid)) return WHO_MOD;
+    if (mod_of_pid(pid)) return WHO_MOD;   /* before uid 1000: a mod's "user": "system" service is the mod */
+    if (uid == SYSTEM_UID) return WHO_SYSTEM;   /* system_server's profile watcher (and other system apps) */
     a = app_uid();
     if (a >= 0 && (u32)a == uid) return WHO_APP;
     return mod_of_uid(uid) ? WHO_MOD : WHO_OTHER;
@@ -828,6 +828,7 @@ static int op_setting(int fd, int argc, char **argv, const char *mod)
 static int op_profile(int fd)
 {
     char b[8];
+    b[0] = 0;   /* read_small leaves it as it was when the file can't be opened */
     if (read_small(ROOTDIR "/state/profile", b, sizeof b) > 0 && (b[0] == '0' || b[0] == '1' || b[0] == '2')) {
         b[1] = '\n'; b[2] = 0;
         say(fd, b);

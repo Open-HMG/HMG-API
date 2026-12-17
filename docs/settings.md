@@ -80,9 +80,10 @@ The mod's author chooses; the owner can't change it. How per-profile values beha
   per-profile settings are one value for everyone and can be changed as usual, and HMG-API logs
   it. If the car says a profile later, that value becomes Profile 1's and Profile 2's, as below.
 - **Guest follows the car.** When the car logs Guest off, the Guest values go back to the
-  defaults. When the car copies Guest to Profile 1, Profile 1 gets Guest's values. Both are logged,
-  and your hooks hear them (`onGuestCleared`, `onGuestCopiedToProfile1`). No stock Gen5W build
-  we know of does either on its own, but plan for them anyway.
+  defaults. When the car copies Guest to Profile 1, Profile 1 gets Guest's values (the
+  defaults, for a mod with no Guest values). Both are logged, and your hooks hear them
+  (`onGuestCleared`, `onGuestCopiedToProfile1`). No stock Gen5W build we know of does either
+  on its own, but plan for them anyway.
 - **A setting that changes from global to per profile** in an update of your mod keeps the
   owner's value: it becomes Profile 1's and Profile 2's, and Guest starts at the default. HMG-API
   logs it once:

@@ -92,6 +92,14 @@ check "... Guest's file is gone" no "$([ -e "$D/settings/profile/0/prof.json" ] 
 check "... Guest back to the defaults" "low False" "$(q "d['mods']['prof']['settings']['seat']+' '+str(d['mods']['prof']['settings']['music'])")"
 check "... apps hear the event" guest_cleared "$(q "d['profile_event']['what']")"
 check "... Profile 1 keeps its copy" '{"music": true, "seat": "guest"}' "$(js "$D/settings/profile/1/prof.json")"
+# the car's copy with Guest on its defaults: Profile 1 goes back to the defaults too
+eng profile guest-to-1; check "guest-to-1, no Guest values" 0 $rc
+has "... logged" "profile: Guest copied to Profile 1 (the car's own copy): prof had no Guest settings, so its Profile 1 settings are back to defaults" "$out"
+check "... Profile 1's file is gone" no "$([ -e "$D/settings/profile/1/prof.json" ] && echo yes || echo no)"
+check "... Profile 2 keeps its own" yes "$([ -e "$D/settings/profile/2/prof.json" ] && echo yes || echo no)"
+eng profile 1
+check "... Profile 1 on the defaults" "low False 3" "$(q "d['mods']['prof']['settings']['seat']+' '+str(d['mods']['prof']['settings']['music'])+' '+str(d['mods']['prof']['settings']['volume'])")"
+eng profile 0
 eng profile 7; check "only the car's events" 2 $rc
 eng profile; check "profile needs an event" 2 $rc
 
@@ -103,7 +111,7 @@ check "plain mod: no resolved copy" no "$([ -e "$D/state/settings/plain.json" ] 
 rm -rf "$D/mods/prof"; eng publish-state
 check "a removed mod: its resolved copy goes" no "$([ -e "$D/state/settings/prof.json" ] && echo yes || echo no)"
 check "... and it's off the list" "" "$(cat "$D/state/profile-mods.txt")"
-check "... its settings stay (as for any removed mod)" yes "$([ -e "$D/settings/profile/1/prof.json" ] && echo yes || echo no)"
+check "... its settings stay (as for any removed mod)" yes "$([ -e "$D/settings/profile/2/prof.json" ] && echo yes || echo no)"
 
 # --- the settings lock: not the engine's (a long apply doesn't hold up a save)
 mkdir -p "$D/mods/prof2"; printf '{"id": "prof2", "version": "1.0.0"}\n' > "$D/mods/prof2/mod.json"

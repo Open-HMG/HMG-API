@@ -4,7 +4,8 @@
   command does. The app says under each setting when a change takes effect, and asks for a
   restart where one is needed. A new command reads and changes any of them by key:
   `hmgapid setting list|get|set|reset` (for example `hmgapid setting set hmgapi park_rule 300`).
-  Mods in the older settings format keep working: HMG-API reads them as far as it can, and
+  Mods in the older settings format keep working: HMG-API reads them as far as it can (the app
+  now shows their `boolean` and `int` settings as switches and number fields), and
   `tools/upgrade-settings.sh` (in the SDK, `bin/upgrade-settings.sh`) moves a mod to the new
   one. The guide is `docs/settings.md`. Off-car only.
 - **Mod settings can follow the driver profile.** A mod's author can make a setting

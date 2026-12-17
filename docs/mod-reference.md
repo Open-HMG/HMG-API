@@ -209,13 +209,15 @@ The whole schema is in [settings.md](settings.md):
 
 **Guest follows the car.** When the car logs Guest off, it puts Guest's own settings back
 to their defaults, and HMG-API does the same with your Guest values. When the car copies
-Guest's settings to Profile 1, HMG-API copies yours. No stock Gen5W build we know of does either
+Guest's settings to Profile 1, HMG-API copies yours (with no Guest values of your own, Guest is
+on your defaults, so Profile 1 goes back to them). No stock Gen5W build we know of does either
 on its own (the car has both, but nothing on it starts them), so these are rare. Both show in
 HMG-API's log (and in a Car Report):
 
 ```
 profile: Guest logged off (the car's own reset): <mod>'s Guest settings back to defaults
 profile: Guest copied to Profile 1 (the car's own copy): <mod>'s Guest settings are Profile 1's now
+profile: Guest copied to Profile 1 (the car's own copy): <mod> had no Guest settings, so its Profile 1 settings are back to defaults
 ```
 
 Your hooks hear `onGuestCleared(mod)` and `onGuestCopiedToProfile1(mod)` after the values have

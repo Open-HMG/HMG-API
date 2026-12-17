@@ -173,6 +173,17 @@ check "system: ... setting-get" "13" "$(code sys setting-get demo)"
 check "system: ... sh" "13" "$(code sys sh 'echo no')"
 check "system: ... engine" "13" "$(code sys engine status)"
 has "system: logged as system" "(system) profile-event" "$(cat "$T/sys/root/hmgapid.log")"
+# a mod's service running as uid 1000 ("user": "system", hello-service) is its mod, not
+# system_server: known by its session before its uid
+Y=$T/sys/root
+mkdir -p "$Y/mods/sysvc/bin"
+printf '"$1" whoami > "$HMGAPI_DATA/who"; "$1" services > /dev/null 2>&1; echo $? > "$HMGAPI_DATA/services.rc"; "$1" profile-event 1 > /dev/null 2>&1; echo $? > "$HMGAPI_DATA/event.rc"\n' > "$Y/mods/sysvc/bin/ask.sh"
+printf 'sysvc ask root boot no script bin/ask.sh - %s\n' "$T/sys/hmgapid" > "$Y/state/services.txt"
+i=0; while [ $i -lt 40 ] && [ ! -f "$Y/run/sysvc/ask/event.rc" ]; do sleep 0.25; i=$((i+1)); done
+check "system uid: a mod's service is its mod (whoami)" sysvc "$(cat "$Y/run/sysvc/ask/who" 2>/dev/null)"
+check "... and gets its mod's ops (services)" 0 "$(cat "$Y/run/sysvc/ask/services.rc" 2>/dev/null)"
+check "... but not system_server's profile-event" 13 "$(cat "$Y/run/sysvc/ask/event.rc" 2>/dev/null)"
+: > "$Y/state/services.txt"
 # --- setting: one setting by key, through the engine (hmgapi.engine.SettingCommand)
 has "root: setting list runs the engine" "hmgapi.engine.Engine setting list CLASSPATH=/system/framework/hmgapi-hook.jar" "$(run root setting list)"
 has "root: setting set, value passed as one word" "hmgapi.engine.Engine setting set hmgapi park_rule 300" "$(run root setting set hmgapi park_rule 300)"
