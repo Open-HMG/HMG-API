@@ -396,6 +396,30 @@ if [ $rc = 0 ]; then
     exit 0
 fi
 
+# NEMESIS's own words below: installed (and with it, an older HMG-API's uninstall can stop
+# Android starting: #397), its LivePatch script left, or other leftovers (lib.sh, nemesis_stop)
+NEMESIS_LOST="HMG-API: don't restart the head unit. Android may not start again: install HMG-API 1.1.0 now, before any restart (it repairs this). Nothing was changed."
+ZYGOTE_LOST="HMG-API: don't restart the head unit. Android may not start again as /system is now. Ask for help at github.com/Open-HMG/HMG-API before any restart."
+nemesis_here() { [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; }
+
+# The next start would run no zygote (lib.sh zygote_lost, from this payload): every way out below
+# says to restart (75 and 77 also set the trigger again), or to Wipe NEMESIS and restart, and
+# that restart is what loses the unit. Android came up for this run, so only a change to the
+# zygote chain during this boot gets here (an older HMG-API's uninstall under NEMESIS: #397), but
+# nothing else on this route would stop that restart. No answer (no lib.sh): as before.
+lost=
+[ -f "$P/lib.sh" ] && lost=$(ROOT=$ROOT sh -c '. "$1/lib.sh"; zygote_lost' sh "$P" 2>/dev/null)
+if [ -n "$lost" ]; then
+    log "not asking for a restart: $lost"
+    t=$ZYGOTE_LOST
+    case "$lost" in *"HMG-API's wrapper"*) nemesis_here && t=$NEMESIS_LOST ;; esac
+    cleanup keep-runs
+    keep_log
+    toast "$t To get the log, put a USB stick in within 10 minutes."
+    log_to_stick ${HMGAPI_LOG_WAIT:-600} || log "no USB stick for the log"
+    keep_log
+    exit 0
+fi
 
 if [ $rc = 75 ]; then   # install.sh: the car isn't in P (nothing changed)
     rearm
@@ -413,12 +437,22 @@ if [ $rc = 77 ]; then   # install.sh: another install or uninstall has the lock 
     exit 0
 fi
 
+# the plain NEMESIS line last: every NEMESIS case's line has its words (lib.sh nemesis_stop), so
+# checked first it took them all (the LivePatch and leftover toasts never showed, and an older
+# HMG-API's owner was told to Wipe NEMESIS straight away: #397)
 if grep -q "isn't a known stock build" "$ILOG" 2>/dev/null; then
     t="HMG-API hasn't checked your car's software build yet, so nothing was changed."
-elif grep -q "isn't installed alongside NEMESIS" "$ILOG" 2>/dev/null; then
-    t="HMG-API isn't installed alongside NEMESIS. Nothing was changed. Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS), restart, then use the stick again."
 elif grep -q "LivePatch script is still at" "$ILOG" 2>/dev/null; then
     t="HMG-API: NEMESIS's LivePatch script is still on this unit. Nothing was changed."
+elif grep -q "HMG-API isn't installed alongside NEMESIS or what its removal leaves" "$ILOG" 2>/dev/null; then
+    t="HMG-API: something NEMESIS's removal leaves is still on this unit. Nothing was changed."
+elif grep -q "Don't restart the head unit: HMG-API from an earlier release" "$ILOG" 2>/dev/null; then
+    t=$NEMESIS_LOST
+elif grep -q "Update HMG-API to 1.1.0 before you wipe NEMESIS" "$ILOG" 2>/dev/null \
+    || grep -q "update it to 1.1.0 first" "$ILOG" 2>/dev/null; then
+    t="HMG-API isn't installed alongside NEMESIS. Nothing was changed. Update HMG-API to 1.1.0 before you wipe NEMESIS (an older HMG-API's uninstall can stop Android starting), then Wipe NEMESIS, restart, and use the stick again."
+elif grep -q "isn't installed alongside NEMESIS" "$ILOG" 2>/dev/null; then
+    t="HMG-API isn't installed alongside NEMESIS. Nothing was changed. Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS), restart, then use the stick again."
 else
     t="HMG-API: the install didn't finish."
 fi
