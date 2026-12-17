@@ -20,6 +20,9 @@ import java.util.Map;
  * and broadcasts hmgapi.intent.action.STATE_CHANGED; each app re-reads the file:
  * a mod that's off has its hooks pass through, new public settings replace the old
  * (ModEntry.onSettingsChanged), and a "live" mod turned on is loaded here and now.
+ * The car's driver profile comes the same way ("profile", "profile_event"): mods hear
+ * onProfileChanged, onGuestCleared and onGuestCopiedToProfile1 after their settings changed,
+ * never for what was already so when this process started.
  * The broadcast carries nothing: anyone may send it, it only makes apps re-read
  * the file only root writes.
  */
@@ -32,6 +35,9 @@ final class Live {
     static LoadedApp app;
     /** the last public state's "mods" read in this app (null before the first), for ModContext.modOn */
     static volatile Map<String, Object> stateMods;
+    /** the car's last Guest change this process has passed on (state.json profile_event "at"); -1: none heard yet */
+    static long profileEventAt = -1;
+    static boolean synced;
 
     static void start(LoadedApp a) {
         app = a;
@@ -98,6 +104,42 @@ final class Live {
         if (app != null && app.context != null) {
             for (String id : mods.keySet()) Mods.lateLoad(id, app, state, new HashSet<String>());
         }
+        profile(state);
+    }
+
+    /** The profile from state.json, and what changed since the last sync (none at this process's first). */
+    @SuppressWarnings("unchecked")
+    static void profile(Map<String, Object> state) {
+        Object pr = state.get("profile");
+        int now = pr instanceof Number ? ((Number) pr).intValue() : ModContext.UNKNOWN;
+        int was = ModContext.profile;
+        ModContext.profile = now;
+        String what = null;
+        long at = -1;
+        if (state.get("profile_event") instanceof Map) {
+            Map<String, Object> ev = (Map<String, Object>) state.get("profile_event");
+            what = String.valueOf(ev.get("what"));
+            at = ev.get("at") instanceof Number ? ((Number) ev.get("at")).longValue() : -1;
+        }
+        boolean first = !synced;
+        synced = true;
+        boolean newEvent = at != profileEventAt;
+        profileEventAt = at;
+        if (first) return;
+        boolean switched = now != was && now != ModContext.UNKNOWN;
+        if (!switched && !(newEvent && what != null)) return;
+        for (Mods.Loaded m : new java.util.ArrayList<Mods.Loaded>(Mods.withHooks)) {
+            ModContext ctx = m.context;
+            if (!ctx.enabled) continue;
+            try {
+                if (switched) m.entry.onProfileChanged(ctx, now);
+                if (newEvent && "guest_cleared".equals(what)) m.entry.onGuestCleared(ctx);
+                if (newEvent && "guest_copied_to_profile_1".equals(what)) m.entry.onGuestCopiedToProfile1(ctx);
+            } catch (Throwable t) {
+                ctx.error("profile change", t);
+            }
+        }
+        if (switched) HmgApi.i("live: profile " + hmgapi.engine.Profiles.name(now) + " in " + (app == null ? "?" : app.processName));
     }
 
     static boolean same(JSONObject a, JSONObject b) {

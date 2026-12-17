@@ -1,12 +1,15 @@
 {
-  "version": 1,
+  "schema": 2,
   "settings": [
     {
       "key": "voice",
       "type": "choice",
-      "default": "off",
       "title": "Steering wheel voice button",
       "description": "Which press Car Check takes. The other one stays the car's: a long press is the phone's assistant while Android Auto or CarPlay is on.",
+      "default": "off",
+      "scope": "global",
+      "applies": "apply",
+      "ui": true,
       "options": [
         {
           "value": "phone",

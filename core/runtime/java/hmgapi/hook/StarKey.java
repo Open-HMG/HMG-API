@@ -35,6 +35,13 @@ import java.util.List;
  * ordered broadcast; HMG-API's receiver in the launcher process (always
  * running) runs the mod's action. At launcher start, a key whose saved action
  * belongs to a removed mod is set back to the stock "None".
+ *
+ * Each driver profile has its own ★ choices: the mode service saves them per profile
+ * (/oem_data/mode/<profile>_persist.sys.key.custom and .swrccustom) and puts the profile's
+ * back on every switch (seen on an emulated head unit). So the clean-up goes through the mode
+ * service (setCustomKey, setKey), which saves it for the profile, and runs again after each
+ * switch (ProfileWatch, in system_server): another profile's saved choice of a removed mod
+ * is set back to None when that profile comes up.
  */
 final class StarKey {
     private StarKey() {}
@@ -81,7 +88,9 @@ final class StarKey {
         try {
             String wheel = prop("persist.sys.key.swrccustom", "");
             if (wheel.startsWith(PREFIX) && forAction(wheel) == null) {
-                setProp("persist.sys.key.swrccustom", WHEEL_NONE);
+                // the mode service's setKey, as ButtonSettings does: it saves the key for the current
+                // profile too (a bare setprop came back at that profile's next switch)
+                api().getMethod("setKey", int.class, String.class).invoke(service(), WHEEL_KEY, WHEEL_NONE);
                 HmgApi.i("star key (wheel): " + wheel + " belongs to a removed mod, set to None");
             }
             String head = (String) mode("getCustomKeyAction");
@@ -241,15 +250,24 @@ final class StarKey {
 
     // ---- system properties and the mode service ----
 
-    static Object mode(String method, String... args) throws Exception {
+    /** ButtonSettings' key type for the steering wheel ★ (Wrapper.ModeManager.setKey: setKey(5, action)) */
+    static final int WHEEL_KEY = 5;
+
+    static Object service() throws Exception {
         IBinder b = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class)
                 .invoke(null, "com.hkmc.micom.mode");
         if (b == null) throw new IllegalStateException("no com.hkmc.micom.mode service");
-        Object svc = Class.forName("com.hkmc.mode.IModeManager$Stub").getMethod("asInterface", IBinder.class)
-                .invoke(null, b);
-        Class<?> api = Class.forName("com.hkmc.mode.IModeManager");   // the proxy class itself is private
-        if (args.length == 0) return api.getMethod(method).invoke(svc);
-        return api.getMethod(method, String.class).invoke(svc, args[0]);
+        return Class.forName("com.hkmc.mode.IModeManager$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
+    }
+
+    static Class<?> api() throws Exception {
+        return Class.forName("com.hkmc.mode.IModeManager");   // the proxy class itself is private
+    }
+
+    static Object mode(String method, String... args) throws Exception {
+        Object svc = service();
+        if (args.length == 0) return api().getMethod(method).invoke(svc);
+        return api().getMethod(method, String.class).invoke(svc, args[0]);
     }
 
     static String prop(String key, String def) throws Exception {
@@ -261,4 +279,5 @@ final class StarKey {
         Method m = Class.forName("android.os.SystemProperties").getMethod("set", String.class, String.class);
         m.invoke(null, key, value);
     }
+
 }

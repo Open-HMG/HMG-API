@@ -38,6 +38,7 @@ setting). It never edits your code.
 | Android Auto settings and events | `"projection"` (see Phone projection) |
 | firewall rules, routes, network settings | `"network"` (see Network): HMG-API keeps them in place, the stock firewall can't take them away |
 | your app closed while driving | `"not_while_driving": ["<your app's package>"]`: the car's own driving restriction and popup |
+| settings the owner can change | `settings.json` beside `mod.json`: each setting says its type, default, whether it's per driver profile, when a change takes effect, and whether the app shows it ([settings.md](settings.md)) |
 | feature flags, the Wi-Fi client, codecs, keyboard lists | see Files and settings that several mods share |
 | your own audio effect (an EQ, say) on Android's sound | patches.json `"effects"` (see Audio effects): runs inside Android's audio server, so the install screen warns the owner |
 | another mod, never to run next to one, or to take over from one | `"requires"`, `"conflicts"`, `"replaces"` (see Other mods) |
@@ -162,10 +163,91 @@ if (api.available() && api.mod() != null) {
 HmgApi.toast(context, "Saved");             // the car's own notice
 ```
 
-From a script: `hmgapid whoami`, `hmgapid setting-get`, `hmgapid usb`. `hmgapid`
-knows your app by its uid and your service by its session, and only answers for
-your own mod. Your settings page comes from `settings.json`; the owner changes it in
-the HMG-API app, and hooks see new values at once.
+From a script: `hmgapid whoami`, `hmgapid setting get <your id> <key>` (or `setting-get` for
+all of them), `hmgapid profile`, `hmgapid usb`. `hmgapid` knows your app by its uid and your
+service by its session, and only answers for your own mod. Your settings page comes from
+`settings.json` ([settings.md](settings.md)): the owner changes a setting in the HMG-API app or
+with `hmgapid setting set`, and a `"live"` one reaches your hooks at once.
+
+## Settings per driver profile
+
+The car has three driver profiles: Guest, Profile 1 and Profile 2. Each setting in
+`settings.json` says whether it's the same for all of them (`"scope": "global"`) or kept per
+profile (`"scope": "profile"`). Only the mod's author decides this; the owner can't change it.
+The whole schema is in [settings.md](settings.md):
+
+```json
+{"schema": 2, "settings": [
+  {"key": "volume", "type": "number", "default": 10, "title": "Volume",
+   "scope": "profile", "applies": "live", "ui": true},
+  {"key": "server", "type": "text", "default": "", "title": "Server",
+   "scope": "global", "applies": "restart", "ui": true}
+]}
+```
+
+- **Where you read it.** `mod.setting()`, `api.settings()` and `hmgapid setting-get` give
+  the current profile's value. When the driver switches, hooks get `onSettingsChanged` and
+  then `onProfileChanged(mod, profile)`, and apps get `ACTION_STATE_CHANGED`. Read the
+  profile with `mod.profile()` or `api.profile()` (`GUEST` 0, `PROFILE_1` 1, `PROFILE_2` 2,
+  `UNKNOWN` -1, `NO_PROFILES` -2), or from a script with `hmgapid profile`.
+- **Where it's saved.** `api.saveSettings()`, `hmgapid setting set` and the HMG-API app save a
+  per-profile setting for the current profile. The app marks these settings "this profile".
+- **Every profile starts at the default**, and Guest always uses the defaults until it
+  saves its own. A profile that hasn't saved a value has the default.
+- **Before the car has said which profile it's on** (a new install, until the head unit has
+  started with HMG-API), per-profile settings have their defaults and can't be changed.
+- **A car with no driver profiles**: one that hasn't said a profile 3 minutes after it started.
+  `profile()` is `NO_PROFILES` (-2), per-profile settings are one value for everyone, and your
+  hooks get `onProfileChanged(mod, NO_PROFILES)`. If the car says a profile later, those values
+  become Profile 1's and Profile 2's.
+- **Only for your own code.** A per-profile setting is `"applies": "live"`, can't be
+  `"private"`, and no `"when"` (parts, patches, bindings, network rules) may use it, because a
+  `"when"` changes files at Apply, not at a switch. The install refuses a package that does
+  any of these.
+- **Made per profile in an update.** If a setting was global in an earlier version, the
+  owner's value becomes Profile 1's and Profile 2's, Guest uses the default, and HMG-API logs it once.
+
+**Guest follows the car.** When the car logs Guest off, it puts Guest's own settings back
+to their defaults, and HMG-API does the same with your Guest values. When the car copies
+Guest's settings to Profile 1, HMG-API copies yours (with no Guest values of your own, Guest is
+on your defaults, so Profile 1 goes back to them). No stock Gen5W build we know of does either
+on its own (the car has both, but nothing on it starts them), so these are rare. Both show in
+HMG-API's log (and in a Car Report):
+
+```
+profile: Guest logged off (the car's own reset): <mod>'s Guest settings back to defaults
+profile: Guest copied to Profile 1 (the car's own copy): <mod>'s Guest settings are Profile 1's now
+profile: Guest copied to Profile 1 (the car's own copy): <mod> had no Guest settings, so its Profile 1 settings are back to defaults
+```
+
+Your hooks hear `onGuestCleared(mod)` and `onGuestCopiedToProfile1(mod)` after the values have
+changed. If you keep anything of your own per profile (files, caches), clear or copy Guest's
+there too.
+
+**The switch handshake (an option most mods don't need).** The car tells some of its apps
+about a switch first and waits until each says it's ready, 3 seconds at most for all of
+them together. Per-profile settings and `onProfileChanged` don't need this. Use it only if
+your code must finish something for the old profile before the car moves on (save a file,
+close a session):
+
+```java
+public void appLoaded(ModContext mod, LoadedApp app) {
+    mod.onProfileSwitch(app, new ProfileSwitch.Listener() {
+        public void switching(int profile, ProfileSwitch.Done done) {
+            saveOldProfilesState();
+            done.done();   // from any thread, as soon as you can
+        }
+    });
+}
+```
+
+The listener runs on a thread of its own, not the app's main thread. After 3 seconds the
+car moves on whether you're done or not, and HMG-API logs a mod that took longer. Your own
+apps can use the car's `com.hkmc.userprofile.UserProfileManager` directly
+(`registerAppUserSwitchingResponder`), as the car's apps do.
+
+**★ keys follow the profile on their own.** Each profile keeps its own ★ choices; that's
+the car's, and a mod's ★ action works in every profile the owner picks it in.
 
 ## Other mods
 
