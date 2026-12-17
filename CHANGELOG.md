@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.0.0-alpha.1 (2026-12-16)
+
 - **A base state for every car (#528).** On every head unit with Wi-Fi, HMG-API now turns on
   the Wi-Fi hotspot feature (without it the unit never powers its Wi-Fi chip: Korean builds and
   the older generic Kia and Hyundai builds) and the Wi-Fi client feature itself, at install,
@@ -18,7 +20,6 @@
   car. The 13 newer ones come out the same from the stock files but haven't been checked on
   the car yet, so the map is `mapped` (the car checks it before hooking) until a new Car
   Report.
-
 - **The stock copy is on storage before the wrapper goes in.** The installer makes
   `app_process.hmgapi-stock` under a new name, and the kernel can keep a new file's data in
   memory for up to ~30 s; the wrapper then goes over `app_process` (or `.real`), which reaches
@@ -189,7 +190,6 @@
   - `drive_mode`, pushed by body control and never asked for (asking can show the drive mode pop-up).
 
   Nine new framework hook points, mapped on the US Ioniq 5 260507. On other cars they're listed missing until mapped, and their readings answer `-`. Range and `hv.battery_temp_min` now share one cluster battery info request every 2 s at most. (docs/mod-reference.md, "Vehicle readings")
-
 - **Hook points for EV mods** (#46):
   - `gpm.sensor_source.shutdown`, Android Auto's sensor service ending (before its native object is freed);
   - `gpm.sensor_source.report_diagnostics`, the native send a library recipe can repoint for raw sensor data;
@@ -237,6 +237,583 @@
   wait for adb after adbd's restart, restart the unit), `logs` (HMG-API's log file, not
   logcat's few seconds) and `settings get|set` (pushed as a file, so the JSON keeps its
   quotes); each with `--dry-run`.
+- **The boot guard now catches late crashes and hangs, and fails closed.** Its watcher used
+  to reset both counts once the zygote had been up 120 s, so a mod crashing Android later
+  (a phone connecting, CarPlay starting) restarted it again and again with hooks on every
+  time, and a hang (a mod's `zygoteInit`, a home screen that crash-loops) was never counted.
+  Now a start counts as good only once Android booted: a `system_server` and a launcher
+  (`com.android.launcher3`) forked by that zygote, the launcher up 30 s, and
+  `sys.boot_completed` 1 (or, on a car whose home app is another one, no launcher child at
+  all with `system_server` up 5 minutes and the boot completed). Only then does `hook/starts`
+  go back to 0; `hook/boot` (every start
+  in one kernel boot) goes back to 0 only once that start has stayed up an hour after booting
+  (QuickBoot keeps one kernel boot for weeks, and crashes days apart mustn't add up; a crash
+  loop never stays up that long). A zygote with no `system_server` after
+  120 s (a normal one forks it within 3 s) is stopped, so that restart counts. When a limit
+  is reached the wrapper writes `hook/tripped`, and hooks stay off through restarts until the
+  owner resets the guard. The counters fail closed: a read or write error, or a count that
+  isn't a number, means no hooks for that start (it used to mean hooks on, start 1), and each
+  count is written to a `.tmp` file, fsynced and renamed over the old one.
+- **The app says why its hooks are off.** "Hooks not running" becomes "Hooks off: boot
+  guard" when the guard tripped; tapping it says which limit was reached and offers **Reset
+  and restart** (before, only a reinstall or adb reset it). New engine command
+  `boot-guard [reset]`, also in the problem log. The Settings text, Troubleshooting page and
+  problem log now give the real limits (three restarts in one boot, at any time, or six
+  starts in a row that don't reach the home screen), not "three failed starts in a row".
+  Tested off-car only.
+- **The boot hook keeps the boot scripts' other lines as they are.** Putting HMG-API's block
+  into NEMESIS's `install-recovery.sh` and the stock `qb_runtime.sh` (every install, and
+  `hook-check.sh` at boot) wrote each line again with `echo`, which expands backslashes in the
+  unit's mksh as in dash: `\\` became `\`, and a `\c` ended the output there, so a line like
+  `V="x\cY"; echo ok` lost its closing quote and joined the next one, and the script stopped
+  running. Lines are now written with mksh's `print -r` (in a shell without it, as the
+  off-car tests' dash, with `echo` and every backslash doubled), checked on a test line when
+  the script starts, and the new file is checked before it goes in: without the block it must
+  be the file as it was, or the file is left alone. Tested off-car only (dash and macOS `sh`;
+  CI also runs the checks in mksh), not yet on a car.
+- **An update checks the stock copy by md5.** A new install checks `app_process` against
+  `stock.txt`, but an update only checked that `app_process.hmgapi-stock` started like a
+  binary, so a copy cut short, zero-filled or otherwise damaged passed, and the next start had
+  no zygote. The catalogue's `engine update hmgapi` runs the same installer. Now a stock copy
+  that isn't a known build comes back from the stock backup when that is one, and with no
+  stock backup the update is refused with nothing changed, as a new install is
+  (`HMGAPI_FORCE=1` stays for maintainers). Tested off-car only.
+- **Hooks stay off on a Dalvik other than the EV6's.** The hook runtime's struct offsets come
+  from the EV6's libdvm. Before the first hook it now reads them back from Bridge's own
+  methods (class, name, shorty, flags, argument count, native function), the primitive types
+  and an array's length; on a mismatch it logs which one and leaves hooks off, so the unit runs
+  stock instead of crashing each app as it starts. Not yet tested on a car.
+- **Android still starts when the zygote wrapper's stock copy is missing or wrong.** The
+  wrapper used to stop when `app_process.hmgapi-stock` was gone, empty or itself a wrapper
+  (#397, #400): no zygote, Android never came up, and only adb (if it was already on) or the
+  dealer could fix it. It now falls back to the stock backup the install keeps in
+  `/data/hmgapi/stock/system/bin/app_process`, so Android starts and the unit can be
+  repaired from there. It never runs a file that is an HMG-API wrapper or NEMESIS
+  LivePatch's script, either as the stock copy or as the backup, so it can't loop; the
+  kernel log says which one ran (`hmgapi-hook: falling back to ...`). (The fallback started
+  in #436, which ran an ELF backup; this one also refuses a wrapper or LivePatch's script
+  there.) Each copy's md5 is checked as it's read: a known stock build runs first, so a
+  copy whose start is whole but whose later blocks never reached storage gives way to a
+  known backup, and a copy stock.txt doesn't know runs only if it's an ELF binary (a forced
+  install's build). A start that runs nothing isn't counted by the boot guard, so a unit
+  waiting for its rescue stick comes back with hooks on. Every `app_process` caller then runs the backup, the shell user's `am` and `pm`
+  too, so it is runnable by anyone (its folders can be passed through but not listed, the
+  file is 0755 as on `/system`; only root can change either). If the backup is gone too, a
+  USB stick (FAT32, exFAT or NTFS) with `HMGAPI-RESCUE/app_process` is used when its md5 is
+  a known stock build (the list in `install/common/stock.txt`, built into the wrapper: a
+  stick can't add to it). It becomes the backup and Android starts. Nothing else on the unit
+  is needed, hmgapid included: the zygote is started again every few seconds, so a stick
+  plugged in at any time is found, and the first try in a boot also sets `sys.boot.vbus=on`
+  (otherwise set by Android) so the port has power. Nothing is written to `/system`. The USB
+  stick installer now leaves that file on its own stick: after an install or update it
+  copies the unit's stock `app_process` (only a known stock build) to
+  `HMGAPI-RESCUE/app_process`, so the install stick is the unit's rescue stick (the stick's
+  README says to keep it). Any time after an install, Settings > Recovery stick in the
+  HMG-API app makes one on every stick plugged in (`hmgapid engine rescue-stick`).
+  Tested on a Gen5W head unit emulator, not a car (stock copy deleted with hmgapid gone,
+  stock copy replaced by a wrapper, and stock copy, backup and hmgapid all gone, with the
+  stick in at power-on and plugged in later, on FAT32, exFAT and NTFS sticks; Android
+  finished starting each time). Not yet on a car: the emulator can't show whether a real
+  unit powers the USB port this early. The known-build order and the boot guard's give-back
+  are tested off-car only.
+- **One install or uninstall at a time.** The USB stick carried both the Engineering Mode
+  install and a `NEMESIS.data`, so on a unit with NEMESIS both could start the same install at
+  once, each swapping `app_process`. `install.sh` and `uninstall.sh` now take a lock first
+  (`/dev/.hmgapi-install`, gone at every restart, taken over when its holder has ended) and
+  refuse with "another HMG-API install or uninstall is running" while it's held; a USB stick
+  refused so stops there, with no restart, so the run holding the lock isn't cut off. The stick no
+  longer has a `NEMESIS.data` or the NEMESIS package (HMG-API isn't installed alongside NEMESIS).
+- **"Wipe NEMESIS" keeps HMG-API and its mods.** A wipe runs every NEMESIS package's
+  uninstall hook, and HMG-API's ran HMG-API's uninstall and each mod's removed the mod. The
+  hooks now only drop the NEMESIS listing during a wipe (NEMESIS 1.17 marks its hooks with
+  `NEMESIS_JOB=wipe`; the wipe's command line says so too). HMG-API's NEMESIS sync now puts
+  its current hooks in every listed package, so packages listed by an older HMG-API get them.
+  A wipe also deletes `install-recovery.sh`, where HMG-API's boot steps start: the zygote
+  wrapper now runs `hmgapid boot` (the daemon, and the boot steps once per boot) instead of
+  `hmgapid daemon`, so they still run, and they put HMG-API's line back.
+- **A progress screen for installs, updates and uninstalls.** The HMG-API app shows the step
+  (6 for an install or update, 4 for an uninstall), a bar, "keep the car in P", and the result:
+  who restarts the head unit (the USB stick does it by itself; otherwise a Restart now button),
+  or why it failed and where the full log is. A run that stopped halfway (a power cut) says so.
+  `install.sh` and `uninstall.sh` write `/data/hmgapi/public/progress` on every route (USB stick,
+  the app's Updates, adb) and open the screen only with Android up, the app installed and the
+  car in P by a reading (the stock gear reading, else HMG-API's), never over the reverse camera.
+  An update reinstalls the app under the screen, so the screen opens again from the new app.
+  With the screen up, the USB stick shows no success toast on top of it; before the app is
+  installed (a first install), its toasts are all there is, as before. Off-car tested only.
+- **HMG-API turns on without NEMESIS or adb on cars whose map isn't verified yet** (a 2024
+  Ioniq 5, US 260903, installed from a USB stick: no tile after restarts). Hooks ran with an
+  unverified (`mapped` or `probed`) map only after `engine verify-map` passed on the car, and
+  only the HMG-API app could run it, whose tile needs the hooks; NEMESIS owners got in through
+  NEMESIS Manager's Launch. Now a map whose stock files match the car runs unchecked, and only a
+  failed `verify-map` on that car turns it off, with no override. **That means hooks now run on
+  cars whose map nobody has checked on a car (35 of the 39 maps today)**; the boot guard turns
+  them off if Android stops starting. The installer checks the map itself before the restart
+  (`engine install-check`), and when the map
+  isn't verified or there's none it leaves a Car Report, on the USB stick too for a stick
+  install (`HMG-API reports`).
+- **The HMG-API app opens by itself once after an install or update**, so owners see its
+  status (hooks on or off and why, the map, the Car Report) without the tile, NEMESIS or adb.
+  It waits for Android and for the app's own install, gives the launcher and projection apps
+  20 s, then opens only on an explicit "in P" checked right before opening (HMG-API's vehicle
+  service, else the car's own system service, so cars with no map too); no reading is never
+  taken for P. If opening fails, or nothing says P within the hour, it tries again at the next
+  start.
+- **HMG-API no longer installs through NEMESIS.** No NEMESIS downloads in a release
+  (`hmgapi-<v>-nemesis.zip`, `-nemesis-package.zip`, mods' NEMESIS packages), no NEMESIS package
+  of HMG-API or of a mod, and the engine never lists HMG-API or its mods in NEMESIS. The mod SDK
+  drops `mknemesismod.sh`, `nemesis-meta.py` and `nemesis-version.py`, and the mod workflow no
+  longer builds NEMESIS packages. Install from the USB stick; over adb, `hmgapi-adb.sh` needs
+  HMG-API running already (it no longer borrows NEMESIS's root). On a unit that already has both
+  from HMG-API 1.x, the listings 1.x made keep working until the owner moves off NEMESIS:
+  `engine nemesis-sync` keeps their uninstall hooks current and unlists mods removed in HMG-API,
+  and uninstalling a listing in NEMESIS Manager still removes the mod, or HMG-API. A mod's own
+  NEMESIS package (made for 1.x) no longer installs it: the engine refuses and says the mod's zip
+  is inside it (`mod/package.zip`), for `HMGAPI/updates` on a USB stick.
+- **The guides say how to move from NEMESIS.** The install page's NEMESIS route is now
+  "Moving from NEMESIS": uninstall NEMESIS with NEMESIS Manager (Wipe NEMESIS), restart the
+  head unit once, then the USB stick. A unit with HMG-API 1.x and NEMESIS does the same: the
+  wipe and a restart first, then the stick installs HMG-API 2.0, so nothing NEMESIS's removal
+  leaves behind is mixed up with the install. A mod someone has only as a NEMESIS package installs from the zip inside it
+  (`mod/package.zip`). NEMESIS in the app menu (`nemesis-shortcut`) is out of the catalogue and
+  the release. `"nemesis_conflicts"` in `mod.json` is ignored. NEMESIS's credit in `NOTICE.md`
+  stays.
+- **After NEMESIS is removed, HMG-API checks itself.** On a unit that had both, the first start
+  after NEMESIS is gone (the owner's Wipe NEMESIS in NEMESIS Manager) runs `after-nemesis.sh`, after
+  `hook-check.sh` has put the boot line back. It checks `app_process` (HMG-API's wrapper with a
+  known stock binary behind it), the boot line in both boot scripts, HMG-API's `/system` files
+  against its install record, and that the hooks are on (not turned off by the boot guard or by an
+  uninstall that didn't finish). It names what NEMESIS left: a LivePatch script still at
+  `app_process` is a leftover, NEMESIS's to remove; `/data/nemesis`, NEMESIS's boot lines (which do
+  nothing without it) and SELinux now Enforcing are notes. HMG-API never removes or changes any of
+  NEMESIS's files. The app shows a pill with the result. An all-clear, or only what NEMESIS left,
+  can be hidden; HMG-API's own problems can't. Anything off is checked again at the next start, so
+  the notice clears once it's fixed. Off-car tested only.
+- **Hook points can limit what a mod does with them, and carry safety tags** (#529). A point's
+  `"allow"` in the catalogue is the highest mode a mod may declare for it (`observe` or
+  `change`). A mod that declares more doesn't hook that point. The plan, the Car Report and
+  the mod's log say why, and the mod's other hooks load as usual. HMG-API's own hooks and
+  calls through `Points` aren't limited. `"safety"` tags what a point touches that the car
+  relies on (`camera`, `call_audio`, `driving`, `power`, `telematics`). Both are checked by
+  `tools/check-maps.py` and shown in `docs/hook-points.md`.
+  - Observe-only from now on:
+    - the gear, parking brake, speed, steering, pedal and brake readings;
+    - the driving restriction's status and its popup;
+    - the rear camera guide lines' hook points (state and request). Mods still turn guide
+      lines on and off with the `guide_lines` command, which keeps the owner's setting and
+      puts it back.
+    - the power state;
+    - whether an Android Auto or CarPlay call is on;
+    - the camera's reverse, rear view and front view states;
+    - the points that hand out those services (their `asInterface` and `getInstance`), so a
+      mod can't swap in a service of its own that answers differently.
+  - The limit covers the hooks a mod declares: it stops a mistake, it isn't a sandbox.
+  - If the unit's list of limits is missing, they're read from the catalogue that ships with
+    the maps; with neither, the plan says no point is limited.
+  - No mod in the catalogue declared more than that on any of them. Tested off-car only.
+- **37 hook points now work on the Japanese Inster, the Singapore Ioniq 6 and the Indonesian
+  Stargazer** (#549). Their apps are obfuscated there, so points that found Button Settings,
+  iAP2 and the split screen setting by name missed them. They're now found by the code around
+  them, and mods using those points get their hooks on these cars. Nothing changes on cars
+  where they were already found (same members). On a build no map covers yet, HMG-API's own
+  mapper now leaves a few of these points missing rather than risk taking the wrong member.
+  Tested off-car only.
+- **EV routing for Android Auto is in the catalogue, and its author key is trusted.** The
+  catalogue lists `egmp-aa-ev` and its standalone build (0.8.4) from Open-HMG/projection-ev-routing,
+  and this release adds their key (`839375d3-…`, Open-HMG) to the trusted authors, so installing
+  them no longer warns about an unknown author. Off-car only.
+- **Relocatable recipes: a patch that writes a table branch is refused.** The Thumb-2 decoder
+  in the engine's site finder (and `tools/sitefind.py`) read `tbb [pc, rX]` and `tbh [pc, rX]`
+  as an `ldrd` literal load, so a plain patch writing one inside its site was accepted as if it
+  moved with the site; a jump table is read where it sits, so on another build it would read the
+  wrong table. `ldrd` literal is now told apart by its encoding (P:W not 00) and table branches
+  are refused, as they were meant to be. Off-car only.
+- **A USB stick that installs HMG-API on a head unit with nothing on it first.** Until now an
+  install needed a way in that most owners don't have: adb, Engineering Mode's DSP update, or
+  NEMESIS. Unzip `hmgapi-<version>-usbentry.zip` onto an empty stick formatted as exFAT with a Master
+  Boot Record partition table (the README says how), then, in P: put
+  the stick in; restart the head unit with it in (the dash reset pinhole is the quickest way)
+  and wait about three minutes; take the stick out and leave it out; restart again; wait about
+  two minutes while HMG-API installs and shows its progress; put the stick back in for a
+  minute for a recovery copy (optional, below); then restart once more. No computer, no adb,
+  no Engineering Mode. With the stick still in at the second restart the install doesn't
+  start (the head unit holds the new files open), and the next restart with it out tries
+  again. The stick
+  must be in **before** the head unit starts: the car's own update program looks at a stick
+  once per start, so one pushed into a running unit is never read - leave it in and restart
+  again. The install ends in the same place every other route does, so it installs the same
+  thing and uninstalling still puts back the stock bytes. This is now the only route the
+  install guide gives owners; the adb and DSP sticks stay for maintainers and testers.
+  Use an empty stick: a car software update left on it is read instead, and HMG-API's files
+  are never looked at. Off-car tested, and on an emulated head unit.
+  Once it's installed, HMG-API asks for the stick back for a minute and puts a recovery copy
+  on it (`HMGAPI-RESCUE/app_process`, the unit's stock file, only a build HMG-API knows), so
+  the install stick is also the stick that starts a head unit whose `app_process` was lost.
+  Skipping it is fine: Settings makes a recovery stick later.
+- **Where this route comes from, and what is different about it.** The way in - the car's own
+  update program reading a stick as the unit starts, and the property that makes the unit run
+  a factory service - was documented by NEMESIS and ships there as its Option 2, contributed
+  by **sin**. HMG-API's route is built on that, and `NOTICE.md` records which parts. What is
+  different here: no car software update is needed to make a stick, every byte on it is
+  HMG-API's own; it carries a package name for every Gen5W brand, region and variant (260 of
+  them), so every supported car finds the one meant for it, including Singapore and the
+  General builds import cars run; the stick builder refuses to place a flashable image or a
+  signed package descriptor on a stick, so a stick can never offer the head unit firmware;
+  the agent runs from its own factory slot with its own package descriptor and its own
+  install steps; on a unit with NEMESIS the install doesn't start and nothing is changed
+  (nothing shows on the screen either: remove NEMESIS first, NEMESIS Manager's Wipe NEMESIS,
+  as the install guide says); and it ends in HMG-API's usual installer, so the stock checksum
+  gate, the one-time backup and the uninstall that restores the stock bytes all apply.
+- **207 more hook points (630 in all), checked when a mod is installed, and mods' audio
+  effects** (#551).
+  - New apps mods can hook: climate, USB music, SystemUI, EV, vehicle settings, MediaGate,
+    Bluetooth audio, the general, sound and display settings, voice, navigation and phone
+    projection; and more of the framework, the right screen, CarPlay, Android Auto and iAP2.
+    Each maps on every build that has its code. Call and driving points are observe-only.
+  - The install screen and `engine install` say what a mod's hooks meet on this car: hooks
+    that won't load here and why, safety functions, points this car leaves out, missing
+    requirements, native recipes that don't fit. Notes only; nothing is refused for them.
+  - A point on an app this car doesn't install no longer stops a mod from loading: that hook
+    just never runs there, and the plan, the mod's log and the Car Report say so.
+  - New vehicle readings: the car's volume (`volume`, `volume.stream`, `volume.muted`) and
+    what it was built with (`option.trim`, `option.doors`, `option.rear_camera`,
+    `option.right_hand_drive`, raw for now). The Car Report lists the options.
+  - A mod can add its own audio effects (`"effects"` in patches.json). HMG-API test-loads each
+    library first, outside the audio server, and leaves out one that crashes or hangs, since
+    an audio server crash during start-up can restart the head unit at every start. From the
+    unit's start, a guard turns a mod's effects off if the audio server crashes in its
+    library, and every mod's effects off after repeated crashes; `engine audio-effects on`
+    turns them back on. The changes take effect at the next start; reverse stays stock.
+  - Off-car and on an emulated head unit only; the car checks go with the 2.0 alpha build.
+- **A mod can declare a hook point optional** (#566). Until now, a mod that declared a point a car's
+  map lacks didn't load any of its hooks on that car. A point written as
+  `{"mode": "observe", "optional": true}` in `hooks.points` is now hooked where the car's map
+  has it and skipped where it doesn't: not mapped on that car yet, not in the HMG-API the
+  owner runs, or mapped on the car itself for a change or replace hook. The mod's other hooks
+  load as usual, and `ctx.hook(...)` returns null for the skipped point so the mod can do
+  without it. The install screen, `engine plan`, the mod's log and the Car Report
+  (`hooks_skipped`) say which points were skipped and why. Safety points, unknown modes and
+  a second `"replace"` on a point still keep a mod from loading, optional or not. The object
+  form needs `"hmgapi": ">=2.0.0"`; the SDK's `check-points.py` fails a mod that uses it with
+  an older floor, and warns (instead of failing) about an optional point that the floor
+  release doesn't have but the SDK does. Tested off-car only.
+- **Car Reports are paused until 2.0.** 2.0 changes how car maps are made and every car is
+  being remapped, so new car maps aren't being taken for now. A Car Report sent now (the form,
+  or the app's QR code, which still fills it in) is answered and closed automatically. Setting
+  the repository variable `CAR_REPORTS_OPEN` to `true` opens them again, with no other change.
+  New hook points are paused too: the hook request form is gone until 2.0's mapping
+  run-through is done.
+- **Uninstall from the app.** Settings → Uninstall runs the same uninstaller as the USB stick
+  and adb (`/data/hmgapi/uninstall.sh`), after a confirmation, with an option to delete the
+  mods and settings too (`--purge`). Its steps show on the progress screen, and the app removes
+  itself at the last one; restart the head unit afterwards. It only starts with the car in
+  P: the USB stick and adb warn out of P and go on, but this is one tap on the screen. On a car
+  that gives no gear reading, the app says to use adb (`hmgapid engine uninstall-hmgapi
+  --gear-unknown-ok`, in P) or the stick. Over hmgapid it's `engine uninstall-hmgapi [--purge]
+  [--gear-unknown-ok]`, which lets go of the engine lock first, since the uninstaller runs
+  engine commands of its own; with an apply or install running it says so at once. Off-car
+  tested only.
+- **A new look for the HMG-API app.** An icon rail on the left (Mods, Get mods, Settings,
+  Car Report, Logs) under HMG-API's mark, whose centre light shows the state at a glance:
+  green all good, yellow changes to apply or a restart, red a problem (hooks not running,
+  the boot guard), hollow safe mode, the cells going round while an install runs. Screens
+  are rounded panels on a dark green glow, text is never smaller than 17 (the app's scale),
+  and status dots are squares like the logo's cells. The header shows the gear (In P, Not in
+  P) and how many changes wait. Mods: a card per mod with its switch; the chosen one's
+  status, how many of its hook points load here ("12 of 14"), what it changes, a row per
+  hook point and car command (loaded, limited to watch, never runs here, shared), View log,
+  What it changes and Remove. Get mods: the catalogue as cards with search and filters,
+  updates beside it (Check the USB stick is there now). A mod's choice settings are a
+  segmented control. Settings: every page in cards; Updates is its own page (the automatic
+  check, the car's own updates, USB); Safe mode is now Safety, with the boot guard's state
+  and its reset, and the car functions no mod may touch. Shift to P shows the gear as P R N
+  D. Safe mode and a tripped boot guard show a banner on every screen with the way out.
+  Apply shows what changes grouped (warnings, mod updates, system files, settings, hook
+  limits, network, notes) instead of raw engine lines. The progress screen lists every step
+  with its square (done, now, to come). Every dialog, and the car command prompt, has the
+  same look. The app is drawn in software: the units' GPU path swapped red and blue. Seen on
+  an emulated head unit, not yet on a car.
+- **HMG-API's tile has a new icon, and tells you when something waits.** The H as seven
+  cells, its centre round; with safe mode on or updates found, the centre is hollow (the
+  launcher shows it from its next redraw).
+- **A damaged hook point catalogue file says which one, and the Car Report says map-car didn't
+  run** (#470). On a 2022 Ioniq 5 (NEEV.USA, 260903) one of `maps/catalogue/*.json` was all zero
+  bytes after the install had checked it, so every `map-car` stopped with "JSON: unexpected
+  character '\u0000' at offset 0", naming no file, and the report summed it up as "null hook
+  point(s) found". The error now names the file and says to install HMG-API again; the report,
+  its Markdown and the issue link say "didn't run, <why>". By htunnicliff (#476). Tested off-car
+  (`core/runtime/local-map-test.sh`, a new case that fails before this change).
+- **The hook maps are on storage before they replace the old ones.** The install checks each
+  copied map file's md5, but that check reads the copy back from memory, so it passed before the
+  file was written out; a head unit that lost power soon after could keep a map file of all
+  zeros, and every on-car mapping failed on it until a reinstall (#470). The install now syncs
+  the new maps to storage before swapping them in, and again after. Tested off-car.
+- **HMG-API no longer slowly fills `/data` or rewrites the same files every few seconds.**
+  `hmgapid.log` used to grow forever: every request but `ping` added a line, and with home
+  Wi-Fi on, the keeper's readings added one every few seconds (up to about 2 MB a day). Now it
+  moves to `hmgapid.log.1` at 256 KB, and successful plain reads (`vehicle`, `version`,
+  `whoami`, `setting-get`, `log`, `service-log`, `micom-log`) aren't logged at all; refusals
+  and failures still are. A log that grew past 512 KB under an older release is emptied (a line
+  says how big it was) instead of being kept as `.1`. The Car Report now reads both files.
+- **Old reports are cleaned up.** `public/reports` keeps the newest 5 Car Reports and the
+  newest 3 problem logs (each can be up to 16 MB), and says when it removes older ones.
+  Copies on USB sticks are left alone.
+- **Removing a mod removes its logs and service data** (`logs/<mod>`, `run/<mod>`). Before,
+  they stayed on `/data` for good. Its settings still stay.
+- **The home Wi-Fi keeper writes less.** `wifi.json` is written when it changes, or every 20 s
+  at most to show the keeper is still running (it used to be every 2 to 10 s), and the list of
+  networks it sees is refreshed at most once a minute. Tested off-car only.
+- **Hook maps made again for 2.0, from each build's stock files.** 52 system builds (every
+  US and Canadian car on 260903 or 261020, plus Korea, India, Brazil, Indonesia, Singapore,
+  Japan and the Middle East where we have the files) now map all 631 hook points their apps
+  have, in 24 apps, where many had only the 11 apps of earlier releases. A car whose map
+  changed shows "not checked on this car yet" until its owner checks it again (the Ioniq 6
+  Canada 260206 map was checked on a car before; its 148 new points weren't). Two maps no
+  longer claim a USB point their software doesn't have (Ioniq 6 Canada 260206, Palisade USA
+  260507). Off-car only.
+- **No HMG-API install or update on a unit with NEMESIS, or with what an unfinished removal of
+  it left.** The install already stopped on a new install with NEMESIS's binary, its app or its
+  LivePatch script at `app_process`; it now stops on an update of an HMG-API that's already there
+  too, so the two are never on a unit together. The owner wipes NEMESIS (which uninstalls HMG-API
+  1.x with it), restarts, and installs HMG-API fresh. When HMG-API 1.x is on the unit, the message
+  says to update it to 1.1.0 before the wipe: the wipe runs HMG-API's own uninstall, and before
+  1.1.0 that could leave a unit that doesn't start (#397). It also stops, nothing changed, when a
+  finished Wipe NEMESIS wouldn't have left something still there: `app_process.real`, or links
+  from `/system` into `/data` (LivePatch's); the message names which, and the USB stick has its
+  own toast for it. Not a stop, but a `warning:` line in `install.log`:
+  HMG-API's files on `/system` with no install record (an install that stopped part-way; this
+  install writes them again), `install-recovery.sh` lines that aren't HMG-API's (no stock build
+  has the file), a `qb_runtime.sh` that isn't a stock version with HMG-API's block taken out
+  (NEMESIS's boot hook named when it's that), and, checked last, `/data/nemesis` still there
+  (nothing runs it without NEMESIS). Off-car tested only.
+- **Get mods: HMG-API's catalogue on the head unit.** Mods tab → Get mods lists `catalog/`
+  (each mod's own GitHub release, pinned by SHA-256 and author key) with what installing it
+  would do here; Install downloads it over home Wi-Fi and installs it. No server of our own:
+  the catalogue comes from `catalog/index.json` when there is one (`tools/catalog.py index`),
+  else from GitHub's listing of the folder. Engine: `catalog`, `catalog-plan`, `catalog-install`.
+- **Updates.** Mods tab → Updates (with how many) lists installed mods with a newer catalogue
+  version, and a newer HMG-API release (on a pre-release, only that version's next ones), with
+  its release notes, Update and Update all (each mod that can go; the ones that can't are listed
+  with why). "Install anyway" is per mod and says for what: not listed for this head unit, or an
+  author who isn't on the trusted list. A mod's row in the list says "update x.y.z". A new mod
+  that takes over from an installed one (its `"replaces"`) shows as "Replaces <name> <version>
+  → <version>" with a Replace button, and the confirmation lists the old mod's removal. HMG-API checks by itself each time
+  home Wi-Fi comes up, at most every 6 hours (owner switch `no_update_check` turns that off), and
+  can also download and stage the mods' plain updates then (`auto_stage_updates`, off by
+  default): they wait aside until the owner applies.
+  HMG-API itself only updates on the owner's tap: its update zip is checked against its
+  release's `SHA256SUMS`, then against the release key as from a USB stick. Engine: `updates`,
+  `update <id>... | --all | hmgapi`, `update-check`; `logs/hmgapi/updates.log`.
+- **A mod can take over from another under a new id** (`"replaces"` in mod.json and its
+  catalogue entry, as `requires`), when the old mod's author agrees: both signed with the same
+  key, or the old key signs a step for the old id into the new mod's `key-handover.json`
+  (`Signing handover <folder> <old key> <new key> <old id>`; `catalog.py add` records it in
+  `"replaces_keys"`, and the install checks it, and that the package's own signed `mod.json`
+  names the old mod and its installed version). The Updates list offers it to owners of the
+  mod it replaces ("Replaces <name> <version>"), and once the old mod is out of the catalogue
+  `update <old id>` installs it instead, off if the mod it replaces was off. Installing it removes the replaced mod in the same
+  plan, after the new one is in, carrying over each setting the owner changed where the new
+  mod has the same key and kind of value (a choice only if it's one of the new options); the
+  next apply puts both into effect together. If the removal fails, the new mod stays off. A
+  mod requiring the replaced one stops the plan, and the automatic check never stages a
+  replacement. `catalog.py` checks the fields and copies them from the zip; a version bump
+  adding them isn't auto-merged.
+- **A mod can move to a new author key** without owners removing it: the old key signs
+  `key-handover.json` (`Signing handover`), and an update by the new key goes in only when
+  those steps lead from the installed key to it. The catalogue takes the new key the same way
+  (`"key_from"`), always through a maintainer. So each mod can have its own key.
+- **Dependencies are installed with a mod.** A mod's `requires` (copied into its catalogue
+  entry by `catalog.py add`, and read again from the downloaded zip's `mod.json`) are met
+  by what's installed, or by the catalogue's version, installed first; a required mod that's
+  turned off is turned on. Loops, conflicts, a requirement newer than the catalogue's or not
+  in it, an unreadable range, and a mod for a newer HMG-API are refused before anything is
+  downloaded or installed. The result is checked as a whole: every mod that will be on keeps
+  what it requires (an update that breaks another mod's range is refused), and conflicts count
+  whichever side lists them. Every mod zip is downloaded and checked (SHA-256, signature,
+  author key, HMG-API, car) before the first install. When a mod zip requires more than the
+  plan said, nothing is installed and the new plan is shown for a second OK. Removing a mod
+  others require says which won't load.
+- **A first install from the catalogue needs a known author.** The catalogue isn't signed, so
+  a new mod's author key from it must already be on the head unit's trusted author list (which
+  only HMG-API's releases bring), or the owner says yes for that mod.
+- **Staged updates wait for apply.** The automatic check stages only plain updates (nothing new
+  installed or turned on, signed with the installed key) into `/data/hmgapi/pending/`, which
+  nothing loads; `engine apply` puts them in place first and keeps the previous version in
+  `/data/hmgapi/previous/`.
+- **HMG-API's own HTTPS** (`/data/hmgapi/lib/libhmgapi_fetch.so`, `core/fetch`): Android 4.4's
+  Java TLS can't reach GitHub, so the engine uses the unit's own `libssl.so` (TLS 1.2), on a
+  socket marked for home Wi-Fi only, with its own DNS lookup on home Wi-Fi's server. Tested
+  first as a mod on an Ioniq 5 US 260507 (HMG-API rc.10): the catalogue and three mods
+  over home Wi-Fi, each with its SHA-256. Each socket has home Wi-Fi's mark and is bound to
+  `wlan0`, or the call fails (never an unmarked socket on the main table's mobile data, even
+  before the fwmark rule is in), with 20 s send and receive timeouts (connect, the handshake,
+  each read). The DNS server comes from home Wi-Fi's lease (there only while its route is up,
+  not a leftover `dhcp.wlan0.dns1`), asked on the same kind of socket. An answer the server
+  didn't end with a TLS close counts only when its Content-Length or last chunk says it is
+  whole; chunk sizes are hex digits only (a negative one passed the cap), and a broken body
+  leaves no `.part`. Each call has its own answer file, opened `O_EXCL` and `O_NOFOLLOW`.
+- **New vehicle command `conditioning_setting on|off`** and hook point
+  `framework.HevService.batteryConditioningSetting` (`IHEVService.setBatteryConditioning(int)`,
+  2 on, 1 off): turns the owner's Battery Conditioning setting (EV settings) on or off the way
+  the EV settings screen does. Changing the preconditioning preference in the Bluelink app can
+  leave it off, and `conditioning` refuses to start then. Read first, nothing sent when it
+  matches, once per 10 s, read back; `off` asks the owner first, and a mod's is refused while
+  conditioning runs or can't be read. Found from a US Ioniq 5 log (260507). The point is in `maps/base` and
+  every framework name set (the method is in each stock framework the maintainers have: US,
+  Canada, Korea, India); the EV6 India 260430, EV6 Korea 260902 and Creta Electric India
+  260902 maps, with no stock tree to check, list it missing and the unit maps it itself. Tested off-car only
+  (`docs/vehicle-commands.md` 9).
+- **New hook point `androidauto.BtcmManager.connectivityStatus`** (with its class, `androidauto.BtcmManager`): GPM's
+  `HfDeviceBTCMManager.IbtcmSetupConnectivityConnectionStatus(int, boolean, int)`, a
+  synchronous call into the car's Bluetooth manager that GPM makes on the wireless Android
+  Auto session's reader thread when the phone's pairing request comes in. When the manager is
+  busy it can take several seconds, the phone's ping goes unanswered and the session ends
+  (hmgapi-wireless-cp-aa#132); a mod can move the call off that thread. GPM's file list
+  in every map now includes `com.broadcom.bt.jar`, the library the class comes from (DiPO's
+  already did). So a unit whose `com.broadcom.bt.jar` was changed now runs without GPM's hook
+  points as well as DiPO's; no known mod or package changes that file. `tools/check-maps.py`
+  now fails a map whose `app_files` list for an app isn't the catalogue's `files`, since the
+  car builds the map check's loader from that list.
+- **Creta Electric India 260902:** with `androidauto.BtcmManager` and its method the map has 382 of 410 hook
+  points. They come out the same from the stock files; with the 13 EV and sensor points, 15
+  wait for a check on the car, so the map stays `mapped`.
+- **An undone trial or a cut-off apply puts settings, live props and binds back too.** The
+  journal kept only files and the state, so a trial's `persist.*` prop (or one set by an apply
+  cut off after its settings) stayed set after "trial undone", the next apply took it for stock,
+  and `engine restore` left it set. `binds.txt` wasn't rolled back either. The journal now keeps
+  each one's value before, and `engine recover` writes them back.
+- **Stock backups are checked before every use.** They're taken as the installer takes its
+  own: copied beside, checked against the stock md5, then renamed, so a cut-off copy never sits
+  under the backup's name. An app's odex backup has its md5 recorded now. A restore, uninstall or
+  rebuild never writes a backup that isn't the recorded md5 (a short odex under a stock apk with
+  no `classes.dex` crashed that app at every launch): a NEMESIS copy with that md5 stands in.
+  Without one, only that file waits: it's left as it is, and the apply, restore or uninstall
+  warns, naming the backup and the md5 it should have; the rest goes on. `engine status` shows
+  it as CHANGED, with why and what to do (copy the stock file there and apply, or open an
+  issue), until it's fixed. A damaged backup is never written back, and nothing overrides that. `engine restore` then ends with code 4, so
+  an uninstall stops before removing HMG-API and leaves that file's record and backups in place.
+- **Room is checked before an apply** writes anything, on `/system` and `/data`. If `/system`
+  filled up anyway, `engine recover` removes the cut-off copy first and, when there's still no
+  room, the file before its saved copy goes back, instead of failing at every start.
+- **A damaged journal, or a saved copy that's gone, no longer blocks everything.** `engine
+  recover` sets the journal aside (`state/journal.bad.json`) and says so; `engine status` and
+  `engine keep` say what's wrong instead of failing.
+- **More is refused unless `hmgapi.json overrides.allow_critical` lists it** (with a warning):
+  `dalvik.*` and `persist.sys.dalvik.*` keys in `build.prop` and as live props
+  (`"prop:<key>"`, e.g. the runtime switch `persist.sys.dalvik.vm.lib`), `framework-res.apk`,
+  `libz`, `libcrypto`, `libssl`, the ICU libraries and data file, `libgui`, `libui`, `libEGL`,
+  `libGLESv2`, `libhardware`, `libsqlite`, `libexpat`, everything in `/system/lib/hw/` and
+  `/system/lib/egl/`, and `netd`, `mediaserver`, `logwrapper` and `e2fsck`.
+- **HMG-API doesn't update itself while an apply is unfinished or a trial is in place**
+  (`engine update-hmgapi`, `--force` included): `engine keep` or `engine recover` first.
+- **A rebuilt app's Dalvik cache entry is the only one touched.** The clean-up also deleted
+  other apps' entries whose names ended the same way, and the entry filled after a restore was
+  always named `system@app@`, wrong for an app in `/system/priv-app`. Tested off-car only.
+- **Launcher tiles keep their place and respect your layout.** Turning a mod off and on
+  leaves its tile where you placed it — or places it in an empty slot again if you edited
+  and saved the home menu while the mod was off — and removes it from the menu only when
+  the mod is uninstalled. A new mod's tile is placed once, tiles you remove by hand stay
+  removed, and if a profile's HomeSetting data is reset you can add tiles back from Edit
+  Home (#303).
+- **Home screen tiles update when a mod is turned on or off.** The home screen redraws once
+  the next time you return to it, instead of after a restart. Mods' hooks in the launcher
+  can ask for the same with `ModContext.reloadLauncher()`. New hook point
+  `launcher.MenuList.new` (#304). Tested on a US Hyundai Ioniq 5 (260507).
+- **Maps for every 2026 build we have stock files for, and hook point ids in one style.** 14
+  new maps from stock files (Kia US/Canada 260903 among them), and every build mapped again:
+  870 hook points that were missing on builds whose stock files have them are now mapped, so
+  mods that need them (the EV readings and EV routing points, for example) load there. Hook
+  point ids now read like the code they hook (`framework.BcmService.driverSeatHeatState`,
+  `androidauto.SensorSource.shutdown`; `docs/hook-naming.md`). Old ids keep working everywhere,
+  with a warning naming the new one, until a later release removes them, announced ahead. The on-car mapper reuses the
+  names of a build with the same app (its name set), checked against the car's own classes
+  and code (a reused class or field only while no other one fits as well), and the Car Report carries the car's name sets. The Ioniq 5 US 260903 map is
+  marked checked on a car. Off-car only; the mapper and Car Report run on a car with the 2.0
+  alpha build.
+- **New hook points for active foreground mode, MICOM audio mode, and camera views:**
+  `framework.ModeManager` (`.new`, `.currentMode`), `framework.ModeService` (`.currentMode`) and
+  `framework.ModeServiceStub` (`.asInterface`), `framework.MicomAudioManager` (`.new`, `.audioMode`), and
+  `framework.PgsService` `.isReverseStatus`, `.isDrivingRearViewOn` and `.isFrontViewOn`
+  in `automotive.odex` (#293).
+- **No mod reaches the car's safety functions** (the review of 2026-11-26). The rear
+  camera, the 360 view (AVM/SVM), the parking guide lines (PGS) and the emergency calls
+  (SOS, eCall) are built in as off limits (`hmgapi.engine.Protected`), with no owner
+  override. No mod loads in their app processes (`com.hkmc.system.app.rearcamera`,
+  `com.hkmc.telematics.ECall`, `com.hkmc.telematics.service`, and names that look like
+  a camera or eCall app), at boot or live. The hooks mods put on in the zygote pass
+  through there, and HMG-API adds nothing of its own. No mod may hook the camera and
+  telematics classes that run in `system_server` (`com.hkmc.pgs.*`, `PgsService`,
+  `TMUService`, `com.hkmc.tmu.*`, their MICOM protocols), declared or not. A mod that
+  declares `framework.pgs_service*`, `framework.CarServices.pgs` or `framework.tmu*` isn't
+  loaded. Names are from the US Ioniq 5 260507's stock files and logs.
+- **Direct hooks are reported.** A mod's `Bridge.hookMethod`/`Hooks.findAndHookMethod`
+  call outside its declared points still works outside the protected processes and
+  classes (egmp-aa-ev 0.8.4 uses one as a fallback). It's logged once per process
+  (`undeclared hook:`), and the Car Report has a `protection` section listing these, the
+  refused hooks and the protected processes it saw start.
+- **Guide lines a mod changed go back after a restart or the mod's removal.** The
+  `guide_lines` command keeps their stock state in `state/guide-lines.stock` before the
+  first change. The vehicle service puts it back at its start (retrying until the
+  camera service answers) and keeps running while the file is there, and the uninstall
+  puts it back too. Before, the state lived only in memory, so a restart while a mod
+  held the lines off left them off.
+- **Restarts, applies and installs only start with the car in P.** A restart takes the reverse
+  camera's picture away for about a minute (Android shows it on these units), and on 2026-11-27 a
+  NEMESIS install (no HMG-API) cut off by a shift into reverse left a unit that didn't start.
+  `hmgapid reboot` (every restart: the app's buttons, the boot steps), `engine apply` when it
+  changes files on `/system` (and so may stop system apps for the swap), `engine update-hmgapi`,
+  and `install.sh` (every install route) read `gear.park` first. Not in P: refused (exit 75),
+  nothing changed, no override. The way back to stock is never refused: `uninstall.sh` and
+  `engine restore` warn and go on, so a car whose map reads P wrong can always uninstall; the
+  USB uninstall then doesn't restart, and says to restart once in P. No reading (the
+  vehicle service isn't up yet, or the car doesn't answer): `hmgapid reboot` and the
+  engine refuse (exit 76) unless told `--gear-unknown-ok`, which the app passes once the owner
+  says the car is in P; the USB, NEMESIS and adb routes, with no one to ask, warn and go on. The
+  app tells the owner to stay in P until it's done, as does the USB installer's toast.
+- **HMG-API's vehicle service always runs** (`hmgapi.vehicle.Hub` in `ps`), not only while a
+  mod reads the car, so the checks above get the gear wherever the car gives it: one more
+  process on every unit, with no mod needed. Before HMG-API's own service is up (a first
+  install from the USB stick), the installers read the car's system service straight
+  (#489's `stock_gear_park`).
+- **The restart after a boot-time rollback waits for the car to be parked**, in the background
+  (the boot never waits): HMG-API's parked state, or in P with the car off (in P for two minutes
+  when the power status can't be read). Until then the app shows Restart needed; with no gear
+  reading for 10 minutes there's no restart, and the app's Restart asks the owner.
+- **A cut-off install leaves less behind.** `install.sh`, `uninstall.sh` and the USB installer
+  ignore a closed output pipe and hang-ups (a screen that closed under them, an adb that
+  dropped), and sync each file before renaming it into place, so a reset right after never
+  leaves an empty `app_process`. The USB installer's restart waits while the car isn't in P.
+  Tested off-car only: what shifting into reverse does to a running install on a car is still
+  to be checked (`docs/car-test.md`).
+- **Safe mode: every mod off at once, nothing removed** (review of 2026-11-26). While
+  `/data/hmgapi/SAFE` is there, the runtime loads no mod's hooks, hmgapid runs no mod's
+  service (boot-start ones included, even before the engine has run), the mods' apps are
+  turned off and their network rules come out, except a rule to adbd's port, so adb over the
+  hotspot stays reachable. HMG-API, its own hooks and its app stay on. The mods' file changes
+  stay. On and off: `hmgapid engine safe on|off` (root, adb, the app), Settings → Safe mode,
+  or the file by hand; the top bar says "Safe mode: mods off". Before, the only switch was
+  `hook/disable`, which turns off hooks only (HMG-API's own too) and was documented only in
+  `core/README.md`; mods' services, apps and network rules kept running.
+- **The boot guard turns safe mode on.** Its first trip (3 failed starts in one boot, or 6
+  in a row) writes `SAFE` and starts the count again, so HMG-API's own hooks (its tile, its ★
+  choice, the update block) get one more try without any mod; a trip in safe mode turns the
+  hooks off as before. `engine safe off` resets the counters.
+- **Service logs stay capped while the service runs.** hmgapid read a service's log size only
+  when it started it, so a service that kept running wrote forever (a looping `echo` under the
+  real hmgapid: 885 MB in 8 s). Output now comes through a pipe hmgapid reads: 256 KB, then
+  `.1`, and at most 256 KB kept a minute (a line says how much was left out). HMG-API's own log
+  (LogKeeper) is capped the same way, and keeps each mod's lines to 300 a minute so a mod
+  logging on a hot path can't push HMG-API's own lines out.
+- **Mods' services run at a lower priority**: nice 10 and the lowest best-effort I/O class,
+  unless the service asks for `"priority": "normal"` in `mod.json`. HMG-API's own services
+  are unchanged. A service gets only fds 0-2.
+- **Recovery without the screen** in the wiki: Troubleshooting's "Stuck on the boot animation,
+  no home screen, or an app keeps crashing" (adb first, safe mode, `hook/disable`, `/data`
+  full, back to stock) and Uninstalling's no-screen route over adb. A USB stick can't trigger
+  any of it: Android mounts it, after the point where such a unit is stuck.
+  Tested off-car only, not on a car: the engine's safe mode, network and priority checks
+  (`core/runtime/safe-test.sh`) and `tools/test-all.sh --fast`; hmgapid's and the zygote
+  wrapper's new checks run under qemu-arm (`core/hmgapid/test.sh`, `core/zygote/test.sh`).
 
 ## 1.1.0 (2026-11-28)
 
