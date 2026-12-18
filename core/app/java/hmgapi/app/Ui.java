@@ -255,9 +255,10 @@ final class Ui {
     }
 
     /**
-     * The glow, drawn once into a picture at its size and then copied. The app is drawn in
-     * software (the manifest), where the radial gradient worked out every pixel of the screen
-     * again on each frame of a scroll: most of a frame's time. Glows of one size share a picture
+     * The glow, drawn once into a picture at its size and then copied. In software drawing (the
+     * app's from 3319c353 until the GPU came back) the radial gradient worked out every pixel of
+     * the screen again on each frame of a scroll: most of a frame's time; with the GPU the picture
+     * is one texture. Glows of one size share a picture
      * while one shows it; each holds its own, so two sizes on screen don't redraw each other's.
      */
     static final class Glow extends Drawable {
@@ -334,7 +335,8 @@ final class Ui {
 
     /**
      * A drawable drawn once into a picture at its size, then copied: for the panels' gradient
-     * backgrounds, which in software drawing were worked out again on every frame of a scroll.
+     * backgrounds, which in software drawing were worked out again on every frame of a scroll
+     * (and stay cheap if the app is ever drawn in software again).
      * Drawn again only when its size changes.
      */
     static final class Snapshot extends Drawable {
