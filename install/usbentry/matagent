@@ -205,7 +205,9 @@ rescue_src() {
 # in: now, before the restart that first runs the wrapper, which is the earliest it can matter.
 # On the tar-family builds a stick put into a running unit is read again, so the route's files
 # are staged once more; RESTAGED tells the next run (already installed) to clean them up quietly.
-# rescue_to_stick <md5> <file> <seconds to wait>
+# rescue_to_stick <md5> <file> <seconds to wait>: 0 the copy is on a stick, 1 a stick came but the
+# copy couldn't be written there, 2 no stick came. Says nothing: the caller tells the owner, after
+# the progress file says how it went (rescue_told).
 rescue_to_stick() {
     local i=0 d r
     log "recovery copy: waiting up to $3 s for the USB stick"
@@ -218,21 +220,46 @@ rescue_to_stick() {
                 && [ "$(sum "$r/app_process.new")" = "$1" ] && mv "$r/app_process.new" "$r/app_process" 2>/dev/null; then
                 sync
                 log "recovery copy: $r/app_process is this unit's stock app_process ($1)"
-                toast "HMG-API: the recovery copy is on the USB stick. Take the stick out and keep it, then restart the head unit to turn HMG-API on."
                 return 0
             fi
             # an earlier copy already there (another unit's, or an older one) goes too: the owner is
             # about to be told this stick has no recovery copy, so it mustn't keep one we didn't check
             rm -f "$r/app_process.new" "$r/app_process" 2>/dev/null
             log "recovery copy: couldn't write it to $d (HMG-API is installed); no recovery copy left on the stick"
-            toast "HMG-API couldn't put the recovery copy on the USB stick, so the stick has none. Restart the head unit to turn HMG-API on; its Settings can make a recovery stick later."
             return 1
         done
         i=$((i + 5)); sleep 5
     done
     log "recovery copy: no USB stick came; HMG-API's Settings can make one later"
-    toast "HMG-API $VERSION is installed. Restart the head unit once more to turn it on."
-    return 1
+    return 2
+}
+
+# screen_back: the progress screen back in front after the recovery copy, the way lib.sh opens it
+# (progress_show): only with the car in P by a reading (lib.sh's in_park, from the copy the install
+# left on /data: the wait for the stick can be 10 minutes, and the car may have left P since), and
+# only while the owner hasn't closed it ("Later", "Close": no longer in the activity stack). It goes
+# back in front because the stick going back in can wake the car's own update program, whose screen
+# covers it. 1: not reopened, and the caller's popup says it instead.
+# in_park: replaced in screen_back's subshell by lib.sh's (in P by a reading); this one answers
+# only when there's no lib.sh to load: no reading, so not in P
+in_park() { return 1; }
+screen_back() {
+    dumpsys activity activities 2>/dev/null | grep -q 'hmgapi.app/.ProgressActivity' || return 1
+    ( . "$ROOT/data/hmgapi/lib.sh" >/dev/null 2>&1 && in_park ) || return 1
+    am start -n hmgapi.app/.ProgressActivity >/dev/null 2>&1
+}
+
+# rescue_told <rescue_to_stick's result> <screen: 1 when the progress screen is up>: the owner told
+# how the copy went. On the progress screen (rescue=done/none says it), brought back in front, with
+# no popup over it: on a US Ioniq 5 a popup here covered the screen, which came back as its bare
+# frame, no restart buttons (alpha.1's car check). Else, or when it can't come back, the popup.
+rescue_told() {
+    [ -n "$2" ] && screen_back && return 0
+    case $1 in
+        0) toast "HMG-API: the recovery copy is on the USB stick. Take the stick out and keep it, then restart the head unit to turn HMG-API on." ;;
+        1) toast "HMG-API couldn't put the recovery copy on the USB stick, so the stick has none. Restart the head unit to turn HMG-API on; its Settings can make a recovery stick later." ;;
+        *) toast "HMG-API $VERSION is installed. Restart the head unit once more to turn it on." ;;
+    esac
 }
 
 # ---- one run per boot: init loads persistent properties twice on these builds, so it starts
@@ -371,6 +398,7 @@ log "install.sh: exit $rc"
 rm -f "$DONE" 2>/dev/null
 
 if [ $rc = 0 ]; then
+    screen=   # set below when the progress screen is up
     rs=$(rescue_src)   # before cleanup, which takes the payload's stock.txt with it
     [ -n "$rs" ] || log "recovery copy: no stock app_process of a known build here, so none is offered"
     cleanup
@@ -380,7 +408,7 @@ if [ $rc = 0 ]; then
         rs=   # that warning is the one thing to say; Settings makes a recovery stick later
         progress_set recovery armed   # the screen says the same, with no restart button (already there if armed before)
     elif grep -q '^shown=1$' "$ROOT/data/hmgapi/public/progress" 2>/dev/null; then
-        :   # the progress screen says it, with a restart button (and asks for the stick back on rescue=1)
+        screen=1   # the progress screen says it, with a restart button (and asks for the stick back on rescue=1)
     elif [ -n "$rs" ]; then
         toast "HMG-API $VERSION is installed. Before restarting, put the USB stick back in for a minute: HMG-API keeps a recovery copy on it."
     else
@@ -390,7 +418,9 @@ if [ $rc = 0 ]; then
     keep_log
     if [ -n "$rs" ]; then
         # then the screen stops asking for it: done (the copy is on it) or none (no stick, or the copy failed)
-        if rescue_to_stick $rs ${HMGAPI_RESCUE_WAIT:-600}; then progress_set rescue done; else progress_set rescue none; fi
+        rescue_to_stick $rs ${HMGAPI_RESCUE_WAIT:-600}; copied=$?
+        if [ $copied = 0 ]; then progress_set rescue done; else progress_set rescue none; fi
+        rescue_told $copied "$screen"
         keep_log
     fi
     exit 0
