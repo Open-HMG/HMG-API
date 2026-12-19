@@ -466,9 +466,19 @@ progress() {   # <step> <text>
     log "[$1/$P_M] $2"
     progress_write
 }
+# A restart is never offered when the next start would run no zygote (zygote_lost: #397's
+# window, or anything else that left the chain without a stock app_process): the screen says not
+# to restart instead, with no restart button, and P_LOST says why for the caller's last line.
 progress_end() {   # done|failed <result> [no|owner|auto]
+    P_LOST=
+    if [ "${3:-no}" != no ] && P_LOST=$(zygote_lost); then
+        log "don't restart the head unit: $P_LOST"
+    else
+        P_LOST=
+    fi
     [ -n "$PROGRESS" ] || return 0
     P_STATE=$1 P_RESULT=$2 P_RESTART=${3:-no}
+    [ -n "$P_LOST" ] && P_RESTART=no
     [ "$1" = done ] && P_N=$P_M
     progress_write
 }
@@ -477,7 +487,9 @@ progress_write() {
       echo "state=$P_STATE"; echo "result=$P_RESULT"; echo "restart=$P_RESTART"; echo "source=${HMGAPI_SOURCE:-}"
       echo "pid=$$"; echo "shown=$P_SHOWN"
       # the USB-entry agent found a recovery boot someone else set (install/usbentry/matagent)
-      if [ "$HMGAPI_RECOVERY_ARMED" = 1 ]; then echo "recovery=armed"; fi; } > "$PROGRESS.new" 2>/dev/null \
+      if [ "$HMGAPI_RECOVERY_ARMED" = 1 ]; then echo "recovery=armed"; fi
+      # the next start would run no zygote (progress_end): the screen says don't restart
+      if [ -n "${P_LOST:-}" ]; then echo "lost=$P_LOST"; fi; } > "$PROGRESS.new" 2>/dev/null \
         && chmod 644 "$PROGRESS.new" && mv "$PROGRESS.new" "$PROGRESS" 2>/dev/null
 }
 # start the screen once it can be shown: again after the app was installed (an update replaces

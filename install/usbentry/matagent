@@ -397,12 +397,24 @@ log "install.sh: exit $rc"
 # app still won't arm while the trigger is set (rearm below), so the agent's own re-arm stands.
 rm -f "$DONE" 2>/dev/null
 
+NEMESIS_LOST="HMG-API: don't restart the head unit. Android may not start again: install HMG-API 1.1.0 now, before any restart (it repairs this). Nothing was changed."
+ZYGOTE_LOST="HMG-API: don't restart the head unit. Android may not start again as /system is now. Ask for help at github.com/Open-HMG/HMG-API before any restart."
+nemesis_here() { [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; }
+
 if [ $rc = 0 ]; then
     screen=   # set below when the progress screen is up
     rs=$(rescue_src)   # before cleanup, which takes the payload's stock.txt with it
     [ -n "$rs" ] || log "recovery copy: no stock app_process of a known build here, so none is offered"
+    # installed, but the next start would run no zygote (lib.sh zygote_lost, as install.sh's
+    # progress_end found it: the screen already says don't restart): no popup may say restart
+    lost=
+    [ -f "$P/lib.sh" ] && lost=$(ROOT=$ROOT sh -c '. "$1/lib.sh"; zygote_lost' sh "$P" 2>/dev/null)
     cleanup
-    if [ -n "$ra" ] || recovery_armed; then
+    if [ -n "$lost" ]; then
+        log "installed, but not asking for a restart: $lost"
+        toast "$ZYGOTE_LOST"
+        rs=   # the stick isn't asked for: the screen and the popup say only not to restart
+    elif [ -n "$ra" ] || recovery_armed; then
         log "WARNING: a recovery boot is already armed on this unit (not by HMG-API)"
         toast "HMG-API is installed, but this head unit has a recovery boot waiting that HMG-API didn't set. Before restarting, ask for help at github.com/Open-HMG/HMG-API."
         rs=   # that warning is the one thing to say; Settings makes a recovery stick later
@@ -428,9 +440,6 @@ fi
 
 # NEMESIS's own words below: installed (and with it, an older HMG-API's uninstall can stop
 # Android starting: #397), its LivePatch script left, or other leftovers (lib.sh, nemesis_stop)
-NEMESIS_LOST="HMG-API: don't restart the head unit. Android may not start again: install HMG-API 1.1.0 now, before any restart (it repairs this). Nothing was changed."
-ZYGOTE_LOST="HMG-API: don't restart the head unit. Android may not start again as /system is now. Ask for help at github.com/Open-HMG/HMG-API before any restart."
-nemesis_here() { [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; }
 
 # The next start would run no zygote (lib.sh zygote_lost, from this payload): every way out below
 # says to restart (75 and 77 also set the trigger again), or to Wipe NEMESIS and restart, and

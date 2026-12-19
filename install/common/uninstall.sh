@@ -280,4 +280,5 @@ if [ "$1" = --purge ]; then
 else
     log "kept /data/hmgapi (mods, settings and stock backups); uninstall with --purge to remove it"
 fi
-echo "HMG-API uninstalled. Restart the head unit."
+if [ -n "$P_LOST" ]; then echo "HMG-API uninstalled, but don't restart the head unit: Android may not start again. Ask for help at github.com/Open-HMG/HMG-API."
+else echo "HMG-API uninstalled. Restart the head unit."; fi

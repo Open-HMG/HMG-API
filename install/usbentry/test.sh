@@ -414,6 +414,28 @@ newboot; run
 has "the same stick used again later still says it's already installed" "already installed" "$(cat "$T/am.calls")"
 teardown
 
+echo "installed, but the next start would run no zygote (#397's window): no popup says restart"
+setup 0
+printf '\177ELFwrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
+run
+check "install.sh ran" 1 "$(calls)"
+has "... says don't restart" "don't restart the head unit. Android may not start again as /system is now" "$(cat "$T/am.calls")"
+hasnt "... and never to restart" "Restart the head unit" "$(cat "$T/am.calls")"
+has "... logged" "installed, but not asking for a restart: /system/bin/app_process is HMG-API's wrapper" "$(cat "$R/data/local/tmp/hmgapi-usbentry-agent.log")"
+teardown
+
+echo "installed and lost, with a recovery copy to offer and the progress screen up: the stick isn't asked for"
+setup 0
+stockunit
+printf '\177ELFwrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
+echo "shown=1" > "$R/data/hmgapi/public/progress"
+RUN="$RUN HMGAPI_RESCUE_WAIT=5"; run
+has "... says don't restart" "don't restart the head unit" "$(cat "$T/am.calls")"
+hasnt "... not to put the stick back in" "put the USB stick back in" "$(cat "$T/am.calls")"
+check "... no recovery copy asked for or made" "none|" "$(rescued)|$(grep -o 'rescue=[a-z0-9]*' "$R/data/hmgapi/public/progress")"
+check "... and the screen isn't brought back" 0 "$(grep -c 'start -n hmgapi.app/.ProgressActivity' "$T/am.calls")"
+teardown
+
 echo "the recovery copy from the /data backup when the stock copy isn't a known build"
 setup 0
 stockunit backup

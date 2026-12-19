@@ -527,9 +527,10 @@ if [ "$HMGAPI_FROM_NEMESIS" != 1 ] && [ -x "$ROOT/system/xbin/nemesis" ]; then
         log "$r"
     fi
 fi
-log "HMG-API $VERSION installed. Restart the head unit to turn it on."
 # the DSP stick route (usb) restarts the head unit itself; every other route, the USB-entry
 # one (usbentry) included, leaves it to the owner -- its README ends with that restart
 if [ "$HMGAPI_SOURCE" = usb ]; then RESTART_BY=auto; else RESTART_BY=owner; fi
 if [ "$P_OP" = update ]; then progress_end done "HMG-API $VERSION updated. Your mods and settings stay." $RESTART_BY
 else progress_end done "HMG-API $VERSION installed." $RESTART_BY; fi
+if [ -n "$P_LOST" ]; then log "HMG-API $VERSION installed, but don't restart the head unit: Android may not start again. Ask for help at github.com/Open-HMG/HMG-API."
+else log "HMG-API $VERSION installed. Restart the head unit to turn it on."; fi
