@@ -311,6 +311,14 @@ public class ProgressActivity extends Activity {
             result.setTextColor(Ui.GREEN);
             result.setText(get(m, "result"));
             String restart = get(m, "restart");
+            if (!get(m, "lost").isEmpty()) {
+                // the next start would run no zygote (lib.sh progress_end, zygote_lost: #397's window):
+                // a restart is what would lose the unit, so no restart button here
+                note.setTextColor(Ui.WARN);
+                note.setText("Don't restart the head unit: Android may not start again as it is now. Ask for help at github.com/Open-HMG/HMG-API before any restart.");
+                end("done", "no");
+                return;
+            }
             if ("armed".equals(get(m, "recovery"))) {
                 // the next restart would go into a recovery someone else set and look like HMG-API's
                 // doing: the agent's toast says the same, so no restart button here
