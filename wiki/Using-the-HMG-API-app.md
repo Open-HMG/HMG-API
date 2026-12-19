@@ -58,6 +58,10 @@ app isn't on your car), **Shared** with another mod. Then its settings, and **Vi
 (HMG-API's lines for it and its services' output), **What it changes** and **Remove**. A mod that does more alongside another one lists it there ("Works with …"), with what
 it adds and whether that one is on.
 
+When a car command has no answer yet (a mod installed over adb, or after **Forget my answers**),
+a line at the top of the list says so ("1 car command is waiting for your OK"); **Answer** asks
+for it there.
+
 ## Get mods
 
 The catalogue on the left (mods the HMG-API project lists, downloaded over home Wi-Fi), as

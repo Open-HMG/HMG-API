@@ -652,7 +652,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 if (!changes(r.output) && !ask.isEmpty()) {
-                    commandsOnly(ask);   // nothing to apply, but commands wait for an answer (a reset, an adb install)
+                    commandsOnly(ask, true);   // nothing to apply, but commands wait for an answer (a reset, an adb install)
                     return;
                 }
                 if (!changes(r.output)) {
@@ -701,11 +701,15 @@ public class MainActivity extends Activity {
 
     static final String APPLYING = "Applying changes to system files";
 
-    /** nothing to apply, but the turned-on mods' commands without an answer: asked on their own */
-    private void commandsOnly(final List<CommandOk.Pending> ask) {
+    /**
+     * The turned-on mods' commands without an answer, asked on their own: from "Apply" with nothing
+     * to apply (applied), or from the line in Mods (not applied: nothing said about the changes)
+     */
+    void commandsOnly(final List<CommandOk.Pending> ask, boolean applied) {
         LinearLayout view = Ui.column(this);
         final List<android.widget.Switch> allow = CommandOk.section(this, view, ask);
-        new Ui.Ask(this).setTitle("Nothing to apply").setMessage("Everything is applied. These car commands have no answer yet.")
+        new Ui.Ask(this).setTitle(applied ? "Nothing to apply" : ask.size() == 1 ? "A car command waits" : "Car commands wait")
+                .setMessage(applied ? "Everything is applied. These car commands have no answer yet." : "These car commands have no answer yet.")
                 .setView(view)
                 .setNegativeButton("Later", null)
                 .setPositiveButton("Save", new DialogInterface.OnClickListener() {

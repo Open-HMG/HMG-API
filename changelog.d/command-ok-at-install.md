@@ -5,5 +5,6 @@
   refused, and the vehicle service no longer opens a question on screen: before, a mod's first
   command put one up wherever the car was, moving or in R over the reverse camera. A mod
   installed over adb gets no apply screen: allow its commands in Mods, or, on your own unit,
-  `hmgapi-mod install --adb --allow-commands`. Answers you already gave are kept; Settings →
+  `hmgapi-mod install --adb --allow-commands`. While a command waits for an answer (after an adb
+  install, or "Forget my answers"), a line at the top of Mods says so and asks. Answers you already gave are kept; Settings →
   Vehicle's switch to allow every mod's commands stays. Off-car only.

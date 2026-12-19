@@ -185,8 +185,10 @@ if ! grep -q 'am", "start' core/runtime/java/hmgapi/vehicle/Hub.java \
     && ! grep -q 'AskActivity' core/app/AndroidManifest.xml \
     && grep -q 'CommandOk.pending()' core/app/java/hmgapi/app/MainActivity.java \
     && grep -q 'CommandOk.section(MainActivity.this' core/app/java/hmgapi/app/MainActivity.java \
-    && grep -q 'commandSwitch(row' core/app/java/hmgapi/app/ModsTab.java; then
-    echo "ok    car commands are allowed at apply and in Mods; the vehicle service opens no screen"
+    && grep -q 'commandSwitch(row' core/app/java/hmgapi/app/ModsTab.java \
+    && grep -q 'waiting for your OK' core/app/java/hmgapi/app/ModsTab.java \
+    && grep -q 'a.commandsOnly(ask, false)' core/app/java/hmgapi/app/ModsTab.java; then
+    echo "ok    car commands are allowed at apply and in Mods (a line there while one waits); the vehicle service opens no screen"
 else
     echo "FAIL  the vehicle service must not open a screen for a command's OK: ask at apply (CommandOk) and in Mods"
     exit 1

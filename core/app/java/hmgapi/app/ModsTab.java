@@ -224,6 +224,7 @@ final class ModsTab {
 
     void drawList() {
         list.removeAllViews();
+        waiting();
         for (final Mod m : mods) {
             LinearLayout row = Ui.row(a);
             boolean sel = m.id.equals(chosen);
@@ -565,6 +566,37 @@ final class ModsTab {
         View rule = new View(a);
         rule.setBackgroundColor(Ui.LINE);
         detail.addView(rule, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(a, 2))));
+    }
+
+    /**
+     * The turned-on mods' car commands with no answer yet, as CommandOk.pending() finds them (none
+     * while Settings, Vehicle allows every mod's): an adb install without --allow-commands, or after
+     * "Forget my answers". With nothing to apply, "Apply" is the only other place that shows them.
+     */
+    List<CommandOk.Pending> unanswered() {
+        List<CommandOk.Pending> out = new ArrayList<CommandOk.Pending>();
+        for (Mod m : mods) {
+            if (!m.enabled || m.trusted) continue;
+            for (String c : m.commands) {
+                if (c.matches("[a-z0-9_]+") && !m.answers.containsKey(c)) out.add(new CommandOk.Pending(m.id, m.name, c));
+            }
+        }
+        return out;
+    }
+
+    /** a line above the list when commands wait for the owner's OK, opening the dialog that asks */
+    private void waiting() {
+        final List<CommandOk.Pending> ask = unanswered();
+        if (ask.isEmpty()) return;
+        LinearLayout k = Ui.card(list);
+        Ui.text(k, ask.size() == 1 ? "1 car command is waiting for your OK" : ask.size() + " car commands are waiting for your OK",
+                19, true, Ui.WARN).setPadding(0, 0, 0, 0);
+        Ui.button(k, "Answer", true, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.commandsOnly(ask, false);
+            }
+        });
     }
 
     /** the owner's answer for one of m's commands, changed here at any time (CommandOk) */
