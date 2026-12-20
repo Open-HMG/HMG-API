@@ -64,7 +64,9 @@ The catalogue on the left (mods the HMG-API project lists, downloaded over home 
 cards with a search box and filters (works on this car, all, updates, installed, not
 installed); tap a card for everything about it. Updates on the right: newer versions of your
 mods and of HMG-API, **Update all**, and **Check the USB stick** (HMG-API releases and mod zips
-in `HMGAPI/updates/` on a USB stick). Installs start only with the car in P.
+in `HMGAPI/updates/` on a USB stick). The catalogue shows up to three cards per row and
+the USB list up to two. You can install a single ZIP on its own. Installs start only
+with the car in P.
 
 ## Settings
 

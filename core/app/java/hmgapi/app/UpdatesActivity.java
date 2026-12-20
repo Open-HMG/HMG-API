@@ -101,7 +101,11 @@ public class UpdatesActivity extends Activity {
                         }
                         row(line, p.getJSONObject(i), i % 2);
                     }
-                    if (p != null && p.length() % 2 == 1) line.addView(new View(UpdatesActivity.this), new LinearLayout.LayoutParams(0, 1, 1));
+                    // Both columns must match height or LinearLayout sizes the row to the spacer.
+                    if (p != null && p.length() % 2 == 1) {
+                        line.addView(new View(UpdatesActivity.this),
+                                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
+                    }
                 } catch (Exception x) {
                     message.setText("Couldn't read the scan: " + x.getMessage());
                 }
