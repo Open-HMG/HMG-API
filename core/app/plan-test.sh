@@ -132,14 +132,22 @@ fi
 
 # no anonymous Drawable where Android 4.4 may copy it: a state list or LayerDrawable being mutated
 # (a CheckBox ticked) calls getConstantState().newDrawable() on each one, and an anonymous Drawable
-# has none (NullPointerException, Settings > Wi-Fi). Only glow(), a plain background, may be one.
-anon=$(grep -n 'new Drawable() {' core/app/java/hmgapi/app/*.java | grep -v 'Ui.java:.*' || true)
-glow=$(grep -c 'new Drawable() {' core/app/java/hmgapi/app/Ui.java || true)
-if [ -z "$anon" ] && [ "$glow" = 1 ] && grep -q 'static Drawable glow() {' core/app/java/hmgapi/app/Ui.java; then
-    echo "ok    no anonymous Drawable but glow() (a background): drawables in state lists and layers have a ConstantState"
+# has none (NullPointerException, Settings > Wi-Fi). Every drawable of the app's own is a named class
+# with a ConstantState (Ui.TickBox, Ui.Glow, Ui.Snapshot).
+anon=$(grep -n 'new Drawable() {' core/app/java/hmgapi/app/*.java || true)
+if [ -z "$anon" ]; then
+    echo "ok    no anonymous Drawable: drawables in state lists and layers have a ConstantState"
 else
-    echo "FAIL  an anonymous Drawable besides glow(): give it a ConstantState (see Ui.TickBox)"
+    echo "FAIL  an anonymous Drawable: give it a ConstantState (see Ui.TickBox)"
     printf '%s\n' "$anon"
+    exit 1
+fi
+# the glow and the panels are drawn once per size and copied after (software drawing: the
+# radial gradient worked every pixel out again on each frame of a scroll)
+if grep -q 'return new Glow();' core/app/java/hmgapi/app/Ui.java && grep -q 'return new Snapshot(d);' core/app/java/hmgapi/app/Ui.java; then
+    echo "ok    the glow and the panels' backgrounds are pictures drawn once per size, not gradients each frame"
+else
+    echo "FAIL  Ui.glow() and Ui.panelBack() should return a Glow and a Snapshot (drawn once per size)"
     exit 1
 fi
 
