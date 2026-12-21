@@ -195,3 +195,18 @@ else
     echo "FAIL  a full-screen panel's buttons must sit below a Ui.FitColumn scroll (see ProgressActivity), so a tall panel can't clip them"
     exit 1
 fi
+
+# hmgapid reboot refuses when the next start would run no zygote (#397): the app's code for it is
+# hmgapid's, every restart path says "don't restart" for it, and none says "restart it yourself"
+J=core/app/java/hmgapi/app
+if grep -q 'return 78;' core/hmgapid/hmgapid.c \
+    && grep -q 'static final int LOST = 78;' $J/Park.java \
+    && grep -q 'r.code == LOST' $J/Park.java \
+    && grep -q 'r.code == Park.LOST' $J/ProgressActivity.java \
+    && grep -q 'Park.restartNow(a, false)' $J/UpdatesTab.java \
+    && ! grep -q 'Hmgapid.call("reboot")' $J/UpdatesTab.java; then
+    echo "ok    a restart hmgapid refuses for #397's window (78) says don't restart, on every restart path"
+else
+    echo "FAIL  hmgapid's 78 (no zygote next start) must be Park.LOST, and Park, ProgressActivity and UpdatesTab must handle it"
+    exit 1
+fi
