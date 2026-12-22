@@ -47,6 +47,9 @@ final class SettingsForm {
     private final Map<String, String> types = new LinkedHashMap<String, String>();
     /** keys whose change takes a restart ("applies": "restart") */
     private final java.util.Set<String> restart = new java.util.HashSet<String>();
+    /** those keys' values as last saved (or drawn), key by key: a field the form can't read
+        (stored "" below) leaves the others, so saving one setting isn't a restart change */
+    private final JSONObject restartWas = new JSONObject();
     private TextView message;
     /** the values as last saved (or loaded); null until drawn */
     private String stored;
@@ -243,6 +246,14 @@ final class SettingsForm {
         } catch (Exception e) {
             stored = "";   // a stored value the form can't show: the first change saves them all
         }
+        for (String k : restart) {
+            try {
+                Object v = valueOf(k);
+                if (v != null) restartWas.put(k, v);
+            } catch (Exception e) {
+                // that one's unreadable: a value saved for it later is a change
+            }
+        }
     }
 
     /** Are there edits not saved yet (a text field still open)? */
@@ -273,27 +284,32 @@ final class SettingsForm {
 
     private JSONObject values() throws Exception {
         JSONObject out = new JSONObject();
-        for (Map.Entry<String, View> e : inputs.entrySet()) {
-            String type = types.get(e.getKey());
-            View v = e.getValue();
-            if ("toggle".equals(type)) {
-                out.put(e.getKey(), ((Switch) v).isChecked());
-            } else if ("choice".equals(type)) {
-                RadioGroup g = (RadioGroup) v;
-                View sel = g.findViewById(g.getCheckedRadioButtonId());
-                if (sel != null) out.put(e.getKey(), sel.getTag());
-            } else if ("number".equals(type)) {
-                String t = ((EditText) v).getText().toString().trim();
-                try {
-                    if (!t.isEmpty()) out.put(e.getKey(), Long.parseLong(t));
-                } catch (NumberFormatException x) {
-                    throw new Exception("\"" + t + "\" isn't a whole number");
-                }
-            } else {
-                out.put(e.getKey(), ((EditText) v).getText().toString());
-            }
+        for (String k : inputs.keySet()) {
+            Object v = valueOf(k);
+            if (v != null) out.put(k, v);
         }
         return out;
+    }
+
+    /** one input's value as saved (null: none, a choice with nothing picked or an empty number) */
+    private Object valueOf(String key) throws Exception {
+        String type = types.get(key);
+        View v = inputs.get(key);
+        if ("toggle".equals(type)) return ((Switch) v).isChecked();
+        if ("choice".equals(type)) {
+            RadioGroup g = (RadioGroup) v;
+            View sel = g.findViewById(g.getCheckedRadioButtonId());
+            return sel != null ? sel.getTag() : null;
+        }
+        if ("number".equals(type)) {
+            String t = ((EditText) v).getText().toString().trim();
+            try {
+                return t.isEmpty() ? null : (Object) Long.parseLong(t);
+            } catch (NumberFormatException x) {
+                throw new Exception("\"" + t + "\" isn't a whole number");
+            }
+        }
+        return ((EditText) v).getText().toString();
     }
 
     /** One setting-set at a time, each with all the current values; a change while one runs saves again after it. */
@@ -337,11 +353,16 @@ final class SettingsForm {
                     return;
                 }
                 boolean reboot = false;
-                try {
-                    JSONObject was = new JSONObject(stored);
-                    for (String k : restart) if (!String.valueOf(was.opt(k)).equals(String.valueOf(out.opt(k)))) reboot = true;
-                } catch (Exception x) {
-                    reboot = !restart.isEmpty();
+                for (String k : restart) {
+                    if (!String.valueOf(restartWas.opt(k)).equals(String.valueOf(out.opt(k)))) reboot = true;
+                    restartWas.remove(k);
+                    if (out.opt(k) != null) {
+                        try {
+                            restartWas.put(k, out.opt(k));
+                        } catch (Exception x) {
+                            // a JSON value: put doesn't refuse it
+                        }
+                    }
                 }
                 if (reboot && a instanceof MainActivity) ((MainActivity) a).needRestart();
                 stored = out.toString();
