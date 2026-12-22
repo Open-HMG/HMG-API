@@ -6,8 +6,9 @@ other `mods/examples` stay in core as API examples and test fixtures. Hook point
 stay in core. Sections 2 to 11 are the plan the split followed.
 
 **From 2.0, nothing is made for NEMESIS:** no NEMESIS package of HMG-API or of a mod, and
-`nemesis-shortcut` (NEMESIS Manager in the app menu) is out of the catalogue and the
-release. The NEMESIS parts of the plan below (`mknemesismod.sh`, `conflicts.txt`,
+`nemesis-shortcut` (NEMESIS Manager in the app menu) is out of the release, and its
+catalogue entry is for 1.x only (`"hmgapi": ">=0.1.0 <1.2.0"`): every release reads `main`'s
+catalogue, and 2.x doesn't list an entry only for older releases. The NEMESIS parts of the plan below (`mknemesismod.sh`, `conflicts.txt`,
 `"nemesis_conflicts"`) describe 1.x.
 
 **The release this page calls 1.0.3 came out as 1.1.0** (it adds features: `docs/releasing.md`).
