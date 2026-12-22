@@ -760,7 +760,7 @@ check "missing on-unit uninstaller: allow recovery without version comparison" y
 K=$T/md5c; mkdir -p "$K/maps/a" "$K/maps/b c"
 i=0; while [ $i -lt 150 ]; do echo "file $i" > "$K/maps/a/f$i.json"; i=$((i + 1)); done
 echo spaced > "$K/maps/b c/x y.json"
-(cd "$K" && find maps -type f | LC_ALL=C sort | xargs -d '\n' md5sum > list)
+(cd "$K" && find maps -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > list)   # -0: macOS's xargs has no -d
 check "md5_check: 151 files, all good" "|0" "$(L "md5_check '$K' '$K/list'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
 calls() { grep -c . "$T/md5calls" 2>/dev/null || echo 0; }
 mv "$T/bin/md5" "$T/bin/md5.real"; printf '#!/bin/sh\necho x >> "%s/md5calls"\nexec "%s/bin/md5.real" "$@"\n' "$T" "$T" > "$T/bin/md5"; chmod +x "$T/bin/md5"

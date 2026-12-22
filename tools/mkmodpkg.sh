@@ -16,11 +16,14 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 M=${1:?usage: mkmodpkg.sh <mod dir> <key>}; KEY=${2:?usage: mkmodpkg.sh <mod dir> <key>}
 M=${M%/}
 if [ -f "$HERE/../lib/hmgapi-engine.jar" ]; then   # the mod SDK
-    SDK=yes CP=$HERE/../lib/hmgapi-engine.jar PKGS=${OUT:-$PWD/out}/packages
+    O=${OUT:-$PWD/out}
+    case $O in /*) ;; *) O=$PWD/$O ;; esac   # the zip is written from inside the package's folder
+    SDK=yes CP=$HERE/../lib/hmgapi-engine.jar PKGS=$O/packages
     case $KEY in /*) ;; *) KEY=$PWD/$KEY ;; esac
 else
     cd "$HERE/.."
-    O=${OUT:-$PWD/out}   # OUT: build.sh's (absolute), for the mod build and the package
+    O=${OUT:-$PWD/out}   # OUT: build.sh's, for the mod build and the package
+    case $O in /*) ;; *) O=$PWD/$O ;; esac   # a relative one is the repo's, as <mod dir> is; both need it absolute
     SDK=no CP=$O/engine-host
     PKGS=$O/packages
     mkdir -p "$CP" && javac --release 8 -Xlint:-options -nowarn -d "$CP" core/runtime/java/hmgapi/engine/*.java 2>/dev/null

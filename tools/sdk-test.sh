@@ -80,6 +80,11 @@ o=$(sh $S/mkmodpkg.sh hello $T/author.key 2>&1) || echo "$o"
 check "... building it itself (no HMGAPI_MOD_BUILD) gives the same files" "$(pkg $T/prebuilt.zip)" "$(pkg $M/out/packages/hello-1.0.0.zip)"
 (cd $REPO && OUT=$O tools/mkmodpkg.sh mods/examples/hello $T/author.key > /dev/null)
 check "... and the same files as HMG-API's tools/mkmodpkg.sh" "$(pkg $O/packages/hello-1.0.0.zip)" "$(pkg $M/out/packages/hello-1.0.0.zip)"
+# a relative OUT: from where the SDK's is run, from the repo for tools/mkmodpkg.sh
+o=$(OUT=rel-out HMGAPI_MOD_BUILD=$T/b/hello sh $S/mkmodpkg.sh hello $T/author.key 2>&1) || echo "$o"
+check "... a relative OUT: the package goes there" yes "$([ -f $M/rel-out/packages/hello-1.0.0.zip ] && echo yes)"
+o=$(cd $REPO && OUT=$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1]))' $T/rel-out) tools/mkmodpkg.sh mods/examples/hello-service $T/author.key 2>&1) || echo "$o"
+check "... tools/mkmodpkg.sh too" yes "$(ls $T/rel-out/packages/hello-service-*.zip > /dev/null 2>&1 && echo yes)"
 # a signing key left in the mod's folder never goes into the (public) package
 cp -r hello leaky; cp $T/author.key leaky/notes.txt; mkdir leaky/app2; echo x > leaky/app2/release.p12
 before=$(md5sum < $M/out/packages/hello-1.0.0.zip)
