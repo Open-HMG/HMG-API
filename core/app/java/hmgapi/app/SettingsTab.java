@@ -197,10 +197,12 @@ final class SettingsTab {
 
     void vehicle() {
         LinearLayout k = card(page);
-        toggle(k, "Ask before a mod's first car command", "The first time a mod uses a car command (seat heat, charge door, ambient "
-                + "light…) HMG-API asks you on screen, once per mod and command. Giving back what a mod took (release, stop, off) never asks.",
+        toggle(k, "Mods need your OK for car commands", "You allow a mod's car commands (seat heat, charge door, ambient light…) "
+                + "when you install or update it, at \"Apply these changes?\", or in Mods at any time. One you haven't allowed is "
+                + "refused; nothing pops up while you drive. Turn off to allow every mod's. Giving back what a mod took (release, stop, off) "
+                + "never needs it.",
                 "trust_commands", true, null);
-        Ui.button(k, "Forget my answers (ask again)", new View.OnClickListener() {
+        Ui.button(k, "Forget my answers", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 new Ui.Job<Hmgapid.Result>() {
@@ -211,7 +213,8 @@ final class SettingsTab {
 
                     @Override
                     void done(Hmgapid.Result r, Exception e) {
-                        a.message("Answers", e == null && r.code == 0 ? "Forgotten: mods ask again." : "Couldn't forget them.");
+                        a.message("Answers", e == null && r.code == 0 ? "Forgotten: mods' car commands are refused until you allow them "
+                                + "again (the next \"Apply these changes?\", or Mods)." : "Couldn't forget them.");
                     }
                 }.start(a);
             }

@@ -1976,7 +1976,7 @@ static int answer_name(const char *n)
     return valid_id(n) && slen(n) < 100;
 }
 
-/* allow commands_reset on: forget every answer (the owner is asked again) */
+/* allow commands_reset on: forget every answer (mods' commands are refused until the owner allows them again) */
 static int forget_answers(int fd)
 {
     static char buf[4096];
