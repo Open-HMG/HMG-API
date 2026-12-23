@@ -356,6 +356,32 @@ run
 check "install.sh ran" 1 "$(calls)"
 teardown
 
+echo "a newer version is installed (the app updated it; an older stick left in): refused (AwsomeFox on #593)"
+setup 0
+printf 'version 1.1.0\n' > "$R/data/hmgapi/installed.txt"   # 1.1.0 > the stick's 1.1.0-test (a pre-release)
+run
+check "install.sh didn't run" 0 "$(calls)"
+has "... says the unit's is newer, and the way back" "HMG-API 1.1.0 is newer than this stick (1.1.0-test). Nothing was changed. To go back to 1.1.0-test, uninstall HMG-API first" "$(cat "$T/am.calls")"
+has "... logged" "not installing an older release" "$(cat "$R/data/hmgapi/usbentry.log")"
+check "... the staged files are cleaned up" no "$(staged)"
+check "... and the trigger isn't set again" "" "$(cat "$R/data/property/persist.sys.swverify" 2>/dev/null)"
+teardown
+setup 0
+printf 'version 1.1.0-test.2\n' > "$R/data/hmgapi/installed.txt"
+run
+check "a later pre-release of the same version installed: refused too" 0 "$(calls)"
+teardown
+setup 0
+printf 'version 1.1.0-test+build.7\n' > "$R/data/hmgapi/installed.txt"
+run
+check "the same version with a build suffix: not newer, installs" 1 "$(calls)"
+teardown
+setup 0
+printf 'version not-a-version\n' > "$R/data/hmgapi/installed.txt"
+run
+check "an installed version that can't be read: installs, as before" 1 "$(calls)"
+teardown
+
 echo "a recovery boot someone else armed"
 setup 0
 mkdir -p "$R/cache/recovery"; : > "$R/cache/recovery/command"

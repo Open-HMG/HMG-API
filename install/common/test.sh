@@ -349,6 +349,9 @@ check "... the wrapper with its stock copy gone (#397's window): don't restart, 
 printf '\177ELFstock' > "$T/ni/system/bin/app_process.hmgapi-stock"
 check "... the same with the stock copy there: not the #397 window" "no" "$(NI hmgapi_stock_lost)"
 rm "$T/ni/system/xbin/nemesis" "$T/ni/data/hmgapi/installed.txt" "$T/ni/system/bin/app_process.real" "$T/ni/system/bin/app_process.hmgapi-stock"
+# version_cmp: the engine's order (Version.java), checked against it on 729 pairs when written
+vc() { $SH -c ". $PWD/lib.sh; for p in $*; do a=\${p%%,*}; b=\${p#*,}; printf '%s' \"\$(version_cmp \"\$a\" \"\$b\" || echo x)\"; done"; }
+check "version_cmp: numbers, pre-releases, build suffixes, words, unreadable" "<<>=<<<<<>=<<>xx" "$(vc 1.0.2,1.1.0 1.1.0-rc.9,1.1.0-rc.10 1.1.0,1.1.0-rc.10 v1.1,1.1.0 2.0.0-alpha.2,2.0.0-alpha.10 2.0.0-alpha,2.0.0-alpha.1 2.0.0-alpha.1,2.0.0-alpha.a 2.0.0-alpha.1,2.0.0-beta.1 2.9.0,2.10.0 10.0.0,9.9.9 2.0.0-rc.1+test.5,2.0.0-rc.1 2.0.0-Alpha.1,2.0.0-alpha.1 1.1.0-test,1.1.0 1.1.0-test.2,1.1.0-test x.y.z,1.0.0 1.0.0,)"
 # before_110: which releases update to 1.1.0 before a wipe
 check "before_110: older, 1.1.0's pre-releases: 0; 1.1.0 and newer: 1; unreadable: 2" "0 0 0 1 1 1 1 2 2 2 2" "$(env ROOT="$T/ni" $SH -c ". $PWD/lib.sh; for v in 1.0.2 0.9.9 1.1.0-rc.10 1.1.0 1.1.1 1.2.0 2.0.0-alpha.1 '' 1.1 x.y.z 1.1.0.1; do before_110 \"\$v\"; printf '%s ' \$?; done" | sed 's/ $//')"
 # nemesis_leftover: what a finished Wipe NEMESIS doesn't leave
@@ -799,15 +802,19 @@ for b in "$RM/h/hmgapid" "$RM/sys-hmgapid"; do
     printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n[ "$1" = ping ] && exit 1\nexit 0\n' "${b##*/}@${b%/*}" "$RM" > "$b"; chmod +x "$b"
 done
 printf '#!/bin/sh\necho "mount $*" >> "%s/calls"\nexit 1\n' "$RM" > "$RM/bin/mount"; chmod +x "$RM/bin/mount"
-remount_of() {   # remount_of <unit hmgapid or ""> : the calls remount rw makes
+remount_of() {   # remount_of <unit hmgapid or ""> [stick's hmgapid] [script's dir]: the calls remount rw makes
     rm -f "$RM/calls"
     (
         sed -n '/^remount() {/,/^}/p' uninstall.sh | sed "s#\$ROOT/system/bin/hmgapid#${1:-$RM/no-such-hmgapid}#; s#\$ROOT/system/xbin/nemesis#$RM/no-nemesis#"
         echo 'log() { :; }; ROOT=; H=$1; DAEMON_TRIED=; remount rw'
     ) > "$RM/run.sh"
-    PATH="$RM/bin:$PATH" sh "$RM/run.sh" "$RM/h"
+    PATH="$RM/bin:$PATH" HMGAPI_STICK_HMGAPID="${2:-}" sh "$RM/run.sh" "${3:-$RM/h}"
     cat "$RM/calls" 2>/dev/null | tr '\n' '|'
 }
 check "uninstall.sh remount: the unit's hmgapid when it's there" "sys-hmgapid@$RM ping|sys-hmgapid@$RM daemon|sys-hmgapid@$RM remount rw|" "$(remount_of "$RM/sys-hmgapid")"
 check "... else the one beside the script (a payload's)" "hmgapid@$RM/h ping|hmgapid@$RM/h daemon|hmgapid@$RM/h remount rw|" "$(remount_of "")"
+mkdir -p "$RM/stick" "$RM/data"; cp "$RM/h/hmgapid" "$RM/stick/hmgapid"
+sed -i "s#hmgapid@$RM/h#hmgapid@$RM/stick#" "$RM/stick/hmgapid"
+check "... the stick's when the unit's own uninstall.sh runs from /data (none beside it; AwsomeFox on #593)" "hmgapid@$RM/stick ping|hmgapid@$RM/stick daemon|hmgapid@$RM/stick remount rw|" "$(remount_of "" "$RM/stick/hmgapid" "$RM/data")"
+check "... the unit's still first when it's there" "sys-hmgapid@$RM ping|sys-hmgapid@$RM daemon|sys-hmgapid@$RM remount rw|" "$(remount_of "$RM/sys-hmgapid" "$RM/stick/hmgapid" "$RM/data")"
 exit $fail

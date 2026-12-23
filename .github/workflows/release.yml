@@ -12,8 +12,10 @@
 # or the mods' own releases; core signs no mod. Its files: the USB stick (hmgapi-<v>.zip,
 # installation and update), the uninstall stick (hmgapi-<v>-uninstall.zip, the same route
 # built to uninstall), the signed update the app installs (hmgapi-<v>-update.zip),
-# the mod SDK and SHA256SUMS. The DSP and adb downloads (tools/mkinstallers.sh) are for
-# maintainers' own builds and are never attached.
+# the mod SDK and SHA256SUMS. Also the Engineering Mode DSP stick (hmgapi-<v>-usb.zip), unlisted:
+# only the install page's "no ready file" fallback names it, for a car that doesn't read the USB
+# stick (#468), until that route is confirmed on every car family. The adb download
+# (tools/mkinstallers.sh) is for maintainers' own builds and is never attached.
 name: Release
 
 on:
@@ -94,6 +96,7 @@ jobs:
           mkdir -p out/assets
           cp out/dist/hmgapi-"$VERSION".zip out/assets/   # the USB stick: installation and update
           cp out/dist/hmgapi-"$VERSION"-uninstall.zip out/assets/   # the uninstall stick: no app or adb needed
+          cp out/dist/hmgapi-"$VERSION"-usb.zip out/assets/   # the DSP stick, unlisted: the fallback for a car that doesn't read the stick (#468)
           cp out/releases/hmgapi-"$VERSION".zip out/assets/hmgapi-"$VERSION"-update.zip   # the signed update
           cp out/dist/hmgapi-mod-sdk-"$VERSION".zip out/assets/
           if [ -n "$TESTNAME" ]; then   # a test build: its name in every file

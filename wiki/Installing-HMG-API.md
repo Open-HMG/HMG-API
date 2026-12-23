@@ -72,6 +72,12 @@ With the car in P:
    once more, the same way. Taking it out and putting it back into a running unit
    will not work. Nothing has been changed, so a retry costs nothing but the restart.
 
+   Still no file after a few restarts? Your car may not read this stick yet: it isn't
+   confirmed on every car
+   ([#468](https://github.com/Open-HMG/HMG-API/issues/468)). Use the
+   [Engineering Mode stick](Installing-with-Engineering-Mode) instead, and tell us your
+   car in #468.
+
 3. **Take the stick out.** Leave it out — with it still in, the head unit reads it
    again and holds the new files open, and the install waits for another restart.
 
@@ -183,10 +189,20 @@ connecting, so keep it out once you're done.
 
 Updates come through the app: **HMG-API → Mods → Updates**, over home Wi-Fi. They keep
 your mods and settings, and show the same progress screen. Without home Wi-Fi in reach of
-the car, use the new release's `hmgapi-<version>.zip` on a stick: put it on the stick as for
-an install, plug it in, and tap **Check the USB stick** in Updates (or follow the install
-steps above, which update an installed HMG-API the same way). The stick also repairs a
-head unit whose system files a firmware update removed.
+the car, use a stick:
+
+- **With the app:** put the new release's `hmgapi-<version>.zip` on the stick as for an
+  install, plug it in, and tap **Check the USB stick** in Updates. For this, the stick only
+  needs the small `hmgapi-<version>-update.zip` (about 2 MB, also on the release page) on its
+  own in an `HMGAPI/updates/` folder, against about 340 MB for the whole stick.
+- **Without the app:** follow the install steps above with the new release's stick: they
+  update an installed HMG-API the same way.
+
+**Take the stick out before the restart that finishes the update.** Left in, the head unit
+reads the whole stick again as it starts, and that start only says HMG-API is already
+installed.
+
+The full stick also repairs a head unit whose system files a firmware update removed.
 
 Mods aren't on the stick: get them from **Get mods**, or put a mod's own release zip in
 `HMGAPI/updates/` on the stick ([Installing and removing mods](Installing-and-removing-mods)).

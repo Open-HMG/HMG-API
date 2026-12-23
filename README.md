@@ -137,9 +137,11 @@ app's home Wi-Fi update downloads it by that name), `hmgapi-<v>-uninstall.zip` (
 route built to uninstall, for an owner with no working app and no adb), the mod SDK and
 `SHA256SUMS`. No release carries mods: owners get them from Get mods, or a mod's own release.
 
-The rest still build locally (`tools/mkinstallers.sh`) and are still tested, but no release
-has them. They are **for maintainers and testers, not advertised to owners**, and the docs
-deliberately don't mention them:
+The rest still build locally (`tools/mkinstallers.sh`) and are still tested. They are **for
+maintainers and testers, not advertised to owners**. A release also attaches the DSP stick, but
+only the install page's fallback for a car that doesn't read the USB stick names it
+([#468](https://github.com/Open-HMG/HMG-API/issues/468)); it goes once that route is confirmed
+on every car family:
 
 | Local build | For |
 |---|---|

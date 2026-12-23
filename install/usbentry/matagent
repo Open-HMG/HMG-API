@@ -434,7 +434,9 @@ if [ "$MODE" = uninstall ]; then
         exit 0
     fi
     toast "HMG-API: uninstalling. Keep the car in P for about a minute."
-    HMGAPI_SOURCE=usbentry sh "$UN" > "$ILOG" 2>&1
+    # the payload's hmgapid for the remount, should the unit's be gone (a firmware update) and the
+    # unit's own uninstall.sh run: /data/hmgapi has none beside it
+    HMGAPI_SOURCE=usbentry HMGAPI_STICK_HMGAPID=$P/hmgapid sh "$UN" > "$ILOG" 2>&1
     rc=$?
     cat "$ILOG" >> "$LOG" 2>/dev/null
     log "uninstall.sh: exit $rc"
@@ -491,6 +493,18 @@ fi
 if ! unpack; then
     log "FAIL: couldn't unpack the payload"
     toast "HMG-API: couldn't unpack the files from the USB stick, so nothing was changed."
+    cleanup
+    keep_log
+    exit 0
+fi
+
+# ---- an older release than the one installed: refused, as the app refuses it without --force
+# (UsbUpdates). A stick left in at one start and out at the next would otherwise put a release
+# the app updated over Wi-Fi back. The way back to an older one: the uninstall stick, then this.
+iv=$(ROOT=$ROOT sh -c '. "$1/lib.sh"; hmgapi_version_on_unit' sh "$P" 2>/dev/null)
+if [ -n "$iv" ] && [ "$(sh -c '. "$1/lib.sh"; version_cmp "$2" "$3"' sh "$P" "$iv" "$VERSION" 2>/dev/null)" = ">" ]; then
+    log "HMG-API $iv is installed, newer than this stick's $VERSION: not installing an older release"
+    toast "HMG-API $iv is newer than this stick ($VERSION). Nothing was changed. To go back to $VERSION, uninstall HMG-API first (the uninstall stick), then use this stick."
     cleanup
     keep_log
     exit 0

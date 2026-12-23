@@ -35,10 +35,13 @@ remount() {
         "$ROOT/system/xbin/nemesis" remount "$1" >/dev/null 2>&1 && return 0
     fi
     [ -n "$ROOT" ] && return 1
-    # the unit's hmgapid, or (a firmware update took it) the one beside this script: a payload's,
-    # as the USB-entry uninstall stick runs it, where toolbox's remount is refused even as root
+    # the unit's hmgapid, or (a firmware update took it) the stick's: HMGAPI_STICK_HMGAPID, which the
+    # USB-entry uninstall stick passes when it runs the unit's own (newer) uninstall.sh from /data,
+    # where there's none beside it; else the one beside this script (a payload's, as that stick runs
+    # its own). Toolbox's remount is refused there even as root.
     HM=$ROOT/system/bin/hmgapid
-    [ -x "$HM" ] || HM=$H/hmgapid
+    [ -x "$HM" ] || HM=${HMGAPI_STICK_HMGAPID:-}
+    [ -n "$HM" ] && [ -x "$HM" ] || HM=$H/hmgapid
     if [ -z "$DAEMON_TRIED" ] && ! "$HM" ping >/dev/null 2>&1; then
         DAEMON_TRIED=1
         "$HM" daemon >/dev/null 2>&1 && log "started hmgapid (nothing was listening)"

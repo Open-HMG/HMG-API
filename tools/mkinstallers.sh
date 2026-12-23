@@ -6,7 +6,8 @@
 #                           beside the signed update (hmgapi-<v>-update.zip) and the mod SDK
 #   hmgapi-<v>-uninstall.zip the same route built to uninstall (tools/mkusbentry.py --uninstall),
 #                           for an owner with no working app and no adb. In a release too
-#   hmgapi-<v>-usb.zip      for maintainers and testers, never in a release: the DSP OTA stick
+#   hmgapi-<v>-usb.zip      in a release unlisted (the fallback for a car that doesn't read the
+#                           USB stick, #468), and for maintainers and testers: the DSP OTA stick
 #                           (install, update, uninstall) and the app's HMGAPI/updates. No
 #                           NEMESIS.data: NEMESIS offering the same package from the stick
 #                           could start a second install at once

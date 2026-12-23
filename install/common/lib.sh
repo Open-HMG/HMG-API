@@ -340,6 +340,68 @@ hmgapi_version_on_unit() {
         [ "$k" = version ] && { echo "$v"; return 0; }
     done < "$ROOT/data/hmgapi/installed.txt"
 }
+# version_cmp A B: prints <, = or > (A against B) in the engine's order (Version.java: semver, up
+# to three numbers with missing ones 0, a "-tag" below its release and compared one dot-separated
+# identifier at a time, numbers below words, fewer identifiers first; "+build" and a leading "v"
+# ignored). Nothing, and 1, when either isn't a version. Shell only (no awk, sed, cut or expr on
+# the unit), and no arithmetic on the numbers (mksh's is 32-bit): they compare as digit strings.
+version_cmp() {
+    local a=${1#v} b=${2#v} ta= tb= x y i c
+    a=${a%%+*}; b=${b%%+*}
+    case "$a" in *-*) ta=${a#*-}; a=${a%%-*} ;; esac
+    case "$b" in *-*) tb=${b#*-}; b=${b%%-*} ;; esac
+    [ -n "$a" ] && [ -n "$b" ] || return 1
+    case "$a$b" in ''|*[!0-9.]*) return 1 ;; esac
+    for i in 1 2 3; do
+        x=${a%%.*}; y=${b%%.*}
+        case "$a" in *.*) a=${a#*.} ;; *) a= ;; esac
+        case "$b" in *.*) b=${b#*.} ;; *) b= ;; esac
+        c=$(_vc_num "${x:-0}" "${y:-0}")
+        [ "$c" = = ] || { echo "$c"; return 0; }
+    done
+    if [ "$ta" = "$tb" ]; then echo =; return 0; fi
+    [ -z "$ta" ] && { echo ">"; return 0; }   # 2.0.0 > 2.0.0-beta
+    [ -z "$tb" ] && { echo "<"; return 0; }
+    while :; do
+        x=${ta%%.*}; y=${tb%%.*}
+        if _vc_isnum "$x" && _vc_isnum "$y"; then c=$(_vc_num "$x" "$y")
+        elif _vc_isnum "$x"; then c="<"   # rc.1 < rc.a
+        elif _vc_isnum "$y"; then c=">"
+        else c=$(_vc_str "$x" "$y")
+        fi
+        [ "$c" = = ] || { echo "$c"; return 0; }
+        case "$ta" in *.*) ta=${ta#*.} ;; *) ta= ;; esac
+        case "$tb" in *.*) tb=${tb#*.} ;; *) tb= ;; esac
+        if [ -z "$ta" ] && [ -z "$tb" ]; then echo =; return 0; fi
+        [ -z "$ta" ] && { echo "<"; return 0; }   # rc < rc.1
+        [ -z "$tb" ] && { echo ">"; return 0; }
+    done
+}
+# a semver numeric identifier: digits only, no leading zero
+_vc_isnum() { case "$1" in ''|*[!0-9]*|0?*) return 1 ;; esac; return 0; }
+# two digit strings as numbers: leading zeros off, then the longer is bigger, then digit by digit
+_vc_num() {
+    local x=$1 y=$2
+    while case "$x" in 0?*) true ;; *) false ;; esac; do x=${x#0}; done
+    while case "$y" in 0?*) true ;; *) false ;; esac; do y=${y#0}; done
+    if [ ${#x} -ne ${#y} ]; then [ ${#x} -lt ${#y} ] && echo "<" || echo ">"; return 0; fi
+    _vc_str "$x" "$y"
+}
+# two strings in ASCII order, for what versions hold ([-.0-9A-Za-z]; anything else sorts last)
+_VC_ASCII='-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz'
+_vc_str() {
+    local a=$1 b=$2 x y
+    while [ -n "$a" ] && [ -n "$b" ]; do
+        x=${a%"${a#?}"}; y=${b%"${b#?}"}
+        if [ "$x" != "$y" ]; then
+            x=${_VC_ASCII%%"$x"*}; y=${_VC_ASCII%%"$y"*}
+            [ ${#x} -lt ${#y} ] && echo "<" || echo ">"
+            return 0
+        fi
+        a=${a#?}; b=${b#?}
+    done
+    if [ -z "$a" ] && [ -z "$b" ]; then echo =; elif [ -z "$a" ]; then echo "<"; else echo ">"; fi
+}
 # before_110 <version>: 0 when it's older than 1.1.0 (1.1.0's pre-releases too: rc.10 is 1.1.0's
 # code, and updating it to 1.1.0 costs nothing), 1 when it's 1.1.0 or newer, 2 when it can't be read
 # (none, or not x.y.z). Shell only: no awk, sed or cut on the unit

@@ -19,8 +19,9 @@ B. NEMESIS is installed: this stick doesn't install HMG-API alongside NEMESIS.
    Uninstall NEMESIS first with NEMESIS Manager (Wipe NEMESIS), restart the head
    unit, then follow A.
 
-C. HMG-API is installed: the HMG-API app offers the update from HMGAPI/updates.
-   That folder also holds the mods (install them from the app).
+C. HMG-API is installed: the HMG-API app offers the update from HMGAPI/updates
+   (HMG-API > Updates > Check the USB stick). Mods aren't on this stick: get them
+   from Get mods in the app.
 
 Uninstall with the stick (route A): add an empty file named UNINSTALL to the
 HMGAPI folder (UNINSTALL-PURGE also deletes HMG-API's data: mods, settings,
