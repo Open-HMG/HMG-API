@@ -201,6 +201,24 @@ run $TS
 check "install.sh refused by the lock (77): no restart, nothing changed" "77 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
 has "... the stick says so" "another install or uninstall is running on this unit" "$out"
 mv $T/install.real $P/install.sh
+# a success that leaves a unit which wouldn't start again: the don't-restart toast alone, never
+# "installed, restarting" before it (AwsomeFox on #590)
+cp $P/install.sh $T/install.real; cp $R/system/bin/app_process $T/ap.keep
+printf ': > "$ROOT/system/bin/app_process"\necho "HMG-API installed"\nexit 0\n' > $P/install.sh
+run $TS
+check "install done, but the next start runs no zygote: exit 0, no restart" "0 no" "$rc $(restarted)"
+has "... the don't-restart toast" "HMG-API: don't restart the head unit. Android may not start again as /system is now" "$out"
+hasnt "... and no success toast before it" "HMG-API installed, restarting" "$out"
+has "... the stick's log says why" "not restarting: /system/bin/app_process isn't a binary" "$(cat $S/HMGAPI/install.log)"
+mv $T/install.real $P/install.sh; cp $T/ap.keep $R/system/bin/app_process
+cp $P/uninstall.sh $T/uninstall.real   # the stick's own copy: the same release's, so the one it runs
+printf ': > "$ROOT/system/bin/app_process"\necho "HMG-API uninstalled"\nexit 0\n' > $P/uninstall.sh
+: > $S/HMGAPI/UNINSTALL
+run $TS
+check "uninstall done, but the next start runs no zygote: exit 0, no restart" "0 no" "$rc $(restarted)"
+has "... the don't-restart toast" "HMG-API: don't restart the head unit. Android may not start again as /system is now" "$out"
+hasnt "... and no success toast before it" "HMG-API uninstalled, restarting" "$out"
+rm $S/HMGAPI/UNINSTALL; mv $T/uninstall.real $P/uninstall.sh; mv $T/ap.keep $R/system/bin/app_process
 
 : > $S/HMGAPI/UNINSTALL
 run $TS

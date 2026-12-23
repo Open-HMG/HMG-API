@@ -17,8 +17,9 @@
   leftover toasts, which the plain NEMESIS toast used to hide. The same check runs when an
   install or uninstall finishes, on every route: if the next start wouldn't run Android, the
   progress screen says "don't restart the head unit" with no **Restart now** button, the
-  install's last line and the USB-entry stick's toast say the same, and the stick doesn't ask
-  for itself back for the recovery copy. Off-car tested only.
+  install's last line and the USB-entry stick's toast say the same, the DSP stick shows only
+  its "don't restart" toast (not "installed, restarting" before it), and the USB-entry stick
+  doesn't ask for itself back for the recovery copy. Off-car tested only.
 - **A leftover `app_process.real` with NEMESIS gone no longer stops the install.** A Wipe NEMESIS
   leaves it when LivePatch's script wasn't at `app_process`, and nothing runs it without NEMESIS,
   so `install.log` notes it (`warning:`), as for `/data/nemesis`. The install checks it like
