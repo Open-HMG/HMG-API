@@ -559,7 +559,9 @@ cat > "$T/system/bin/hmgapid" <<EOF
 echo "\$*" >> "$T/hmgapid.calls"
 case "\$1" in
     vehicle) cat "$T/vehicle.out" 2>/dev/null || echo "the vehicle service isn't running (yet)"; exit 0 ;;
-    reboot) exit \$(cat "$T/reboot.rc" 2>/dev/null || echo 0) ;;
+    reboot) r=\$(cat "$T/reboot.rc" 2>/dev/null || echo 0)
+            [ "\$r" = 78 ] && echo "not restarting: Android may not start again as the head unit is now (test)"
+            exit \$r ;;
 esac
 [ "\$1 \$2" = "engine recover" ] || exit 0
 cat "$T/recover.out"
@@ -618,6 +620,21 @@ echo 0 > "$T/reboot.rc"
 i=0; while [ $i -lt 20 ] && [ "$(grep -c '^reboot' "$T/hmgapid.calls")" -lt 2 ]; do sleep 0.5; i=$((i + 1)); done
 check "boot: hmgapid's reboot refused: tried again" "2" "$(grep -c '^reboot' "$T/hmgapid.calls")"
 sleep 1
+
+# hmgapid refuses because the next start would run no zygote (78, #397's window): no retry, and
+# the app's notice says not to restart instead of "Restart needed"
+car 1 logic_on 1
+echo 78 > "$T/reboot.rc"
+BOOT "unfinished apply rolled back" 0
+settled; sleep 3
+echo 0 > "$T/reboot.rc"
+check "boot: hmgapid refuses with 78: one try, no retry" "1" "$(grep -c '^reboot' "$T/hmgapid.calls")"
+check "... the Restart needed notice gone" "no" "$([ -f "$D/public/restart-needed" ] && echo yes || echo no)"
+check "... the don't-restart notice, with hmgapid's reason" yes "$(grep -q 'Android may not start again as the head unit is now' "$D/public/restart-lost" 2>/dev/null && echo yes || echo no)"
+check "... and boot.log says it" yes "$(grep -q 'not restarting: Android may not start again' "$T/boot.out" && echo yes || echo no)"
+rm -f "$D/state/journal.json"
+env ROOT="$T" $SH "$PWD/boot.sh" > /dev/null 2>&1
+check "... gone at the next start" "no" "$([ -f "$D/public/restart-lost" ] && echo yes || echo no)"
 
 # no power status: in P for HMGAPI_PARK_HOLD seconds in a row
 car 1 - 0

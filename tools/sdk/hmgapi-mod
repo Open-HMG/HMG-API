@@ -281,6 +281,8 @@ install)
             0|255) echo "the head unit restarts; installed $base" ;;   # 255: adb went with the restart
             75) echo "installed and applied $base, not restarted: the car isn't in P. Shift to P, then restart (hmgapid reboot)" ;;
             76) echo "installed and applied $base, not restarted: HMG-API can't read the gear. With the car in P: hmgapid reboot --gear-unknown-ok" ;;
+            # the next start would run no zygote (#397): a failure, not "restart it yourself"
+            78) die "installed and applied $base, not restarted: Android may not start again as the head unit is now. Don't restart the head unit: ask for help at github.com/Open-HMG/HMG-API first" ;;
             *) echo "installed and applied $base; the restart failed (exit $r): restart the head unit for hooks and file changes" ;;
         esac
     else

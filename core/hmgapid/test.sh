@@ -408,7 +408,7 @@ check "... with --gear-unknown-ok too" 78 "$(code app reboot --gear-unknown-ok)"
 o=$(run app reboot || true)
 has "... says why" "/system/bin/app_process is HMG-API's wrapper with no stock app_process it can run" "$o"
 has "... and not to restart" "Don't restart the head unit: ask for help at github.com/Open-HMG/HMG-API first." "$o"
-check "... before the gear: refused out of P as 77 too" 78 "$(echo 0 > "$T/gear"; code app reboot; echo 1 > "$T/gear")"
+check "... before the gear: refused out of P as 78 too" 78 "$(echo 0 > "$T/gear"; code app reboot; echo 1 > "$T/gear")"
 zy "$W1" "" "" '\177ELFstock'
 check "reboot: 1.x wrapper (no /data fallback) with only /data's copy refused" 78 "$(code app reboot)"
 zy "$W2" "" "" '\177ELFstock'
@@ -530,4 +530,41 @@ printf 'echo ran >> "%s/ran"\n' "$B" > "$B/root/boot.sh"
 "$B/hmgapid" boot >/dev/null 2>&1
 waitfor '[ "$(run boot2 ping)" = ok ] && [ -f "$B/ran" ]' || true
 check "boot with no daemon: starts it and runs boot.sh" "ok ran" "$(run boot2 ping) $(cat "$B/ran" 2>/dev/null)"
+
+# lib.sh's zygote_lost (the installers', the sticks') on the same trees as hmgapid's: the same
+# answer and the same reason (AwsomeFox and zpoon on #602). Here, at the end: hmgapid's answer
+# for a unit that would start is the gear's (75/76), nothing a check above counts.
+LIB=$PWD/../../install/common/lib.sh
+PR=$T/parity
+par() {   # par <name>: both answers on the tree zy (and what followed it) left
+    rm -rf "$PR"; mkdir -p "$PR/data/hmgapi"; cp -R "$Z" "$PR/system"
+    [ -d "$T/app/root/stock" ] && cp -R "$T/app/root/stock" "$PR/data/hmgapi/"
+    a=$(env ROOT="$PR" sh -c ". \"$LIB\"; zygote_lost" 2>/dev/null) || a=ok
+    b=$(run app reboot || true)
+    case "$b" in
+        "not restarting: Android may not start again as the head unit is now ("*)
+            b=${b#*is now (}; b=${b%"). Don't restart the head unit"*} ;;
+        *) b=ok ;;
+    esac
+    check "lib.sh's zygote_lost agrees: $1" "$a" "$b"
+}
+zy '\177ELFstock';                                                          par "stock app_process"
+zy "$W1"; printf '\177ELFstock' > "$Z/bin/app_process.hmgapi-stock";        par "our wrapper with its stock copy"
+zy "$W1";                                                                   par "our wrapper with no stock copy (#397)"
+zy "$W1" "" "" '\177ELFstock';                                              par "1.x wrapper with only /data's copy"
+zy "$W2" "" "" '\177ELFstock';                                              par "2.0 wrapper with /data's stock copy"
+zy "$W2" "" "" "$W1";                                                       par "2.0 wrapper whose /data copy is a wrapper"
+zy "$W1"; printf "$W1" > "$Z/bin/app_process.hmgapi-stock";                 par "a wrapper whose stock copy is a wrapper (#400)"
+zy "$W1"; printf "$LP" > "$Z/bin/app_process.hmgapi-stock";                 par "a wrapper whose stock copy is LivePatch's script"
+zy '';                                                                      par "empty app_process"
+zy ''; rm -f "$Z/bin/app_process";                                          par "no app_process"
+zy "$LP" '\177ELFstock';                                                    par "LivePatch's script over a stock .real"
+zy "$LP" "$W1";                                                             par "LivePatch's script over our wrapper with no stock copy"
+zy "$LP";                                                                   par "LivePatch's script with no .real"
+zy '\177ELFstock' "$W1" nemesis;                                            par "NEMESIS, stock app_process, .real our wrapper with no stock copy"
+zy "$W1" "$W1" nemesis; printf '\177ELFstock' > "$Z/bin/app_process.hmgapi-stock"; par "NEMESIS, both our wrapper, a stock copy"
+zy '\177ELFstock' "$W1";                                                    par "NEMESIS gone, a leftover .real"
+zy '\177ELFstock' "$W1"; mkdir -p "$Z/app"; : > "$Z/app/NEMESIS.apk";        par "NEMESIS's app only, .real our wrapper with no stock copy"
+zy "\\177ELF$(printf '%4090s' '')app_process.hmgapi-stock";                par "the wrapper's name across two reads"
+zy '\177ELFstock'
 exit $fail
