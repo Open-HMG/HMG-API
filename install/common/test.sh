@@ -797,8 +797,8 @@ check "missing on-unit uninstaller: allow recovery without version comparison" y
 # uninstall.sh's remount on a unit: the unit's hmgapid, or (a firmware update took it) the one
 # beside the script, as the USB-entry uninstall stick runs the payload's; toolbox's remount is
 # refused there even as root. Run on its own (the off-car runs skip it: ROOT is set).
-RM=$T/remount; mkdir -p "$RM/h" "$RM/bin"
-for b in "$RM/h/hmgapid" "$RM/sys-hmgapid"; do
+RM=$T/remount; mkdir -p "$RM/h" "$RM/bin" "$RM/stick" "$RM/data"
+for b in "$RM/h/hmgapid" "$RM/sys-hmgapid" "$RM/stick/hmgapid"; do
     printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n[ "$1" = ping ] && exit 1\nexit 0\n' "${b##*/}@${b%/*}" "$RM" > "$b"; chmod +x "$b"
 done
 printf '#!/bin/sh\necho "mount $*" >> "%s/calls"\nexit 1\n' "$RM" > "$RM/bin/mount"; chmod +x "$RM/bin/mount"
@@ -813,8 +813,6 @@ remount_of() {   # remount_of <unit hmgapid or ""> [stick's hmgapid] [script's d
 }
 check "uninstall.sh remount: the unit's hmgapid when it's there" "sys-hmgapid@$RM ping|sys-hmgapid@$RM daemon|sys-hmgapid@$RM remount rw|" "$(remount_of "$RM/sys-hmgapid")"
 check "... else the one beside the script (a payload's)" "hmgapid@$RM/h ping|hmgapid@$RM/h daemon|hmgapid@$RM/h remount rw|" "$(remount_of "")"
-mkdir -p "$RM/stick" "$RM/data"; cp "$RM/h/hmgapid" "$RM/stick/hmgapid"
-sed -i "s#hmgapid@$RM/h#hmgapid@$RM/stick#" "$RM/stick/hmgapid"
 check "... the stick's when the unit's own uninstall.sh runs from /data (none beside it; AwsomeFox on #593)" "hmgapid@$RM/stick ping|hmgapid@$RM/stick daemon|hmgapid@$RM/stick remount rw|" "$(remount_of "" "$RM/stick/hmgapid" "$RM/data")"
 check "... the unit's still first when it's there" "sys-hmgapid@$RM ping|sys-hmgapid@$RM daemon|sys-hmgapid@$RM remount rw|" "$(remount_of "$RM/sys-hmgapid" "$RM/stick/hmgapid" "$RM/data")"
 exit $fail
