@@ -490,6 +490,8 @@ mkstub md5 '[ -f "$1" ] || exit 1; set -- $(md5sum "$1"); echo "$1 $2"'
 # a framework whose gear transaction is checked (lib.sh GEAR_BUILDS): the stock reading is asked
 mkdir -p "$PR/root/system/framework"; echo "a checked build's framework" > "$PR/root/system/framework/automotive.odex"
 PRGEAR=$(md5sum < "$PR/root/system/framework/automotive.odex" | cut -c1-32)
+# a stock app_process: the next start runs a zygote (progress_end offers the restart)
+mkdir -p "$PR/root/system/bin"; printf '\177ELFstock' > "$PR/root/system/bin/app_process"
 PG() { env ROOT="$PR/root" LOG="$PR/log" HMGAPI_TEST_SHOW=1 HMGAPI_SOURCE=usb VERSION=2.0.0 GEAR_BUILDS="$PRGEAR" PATH="$PR/bin:$PATH" D="$PR/root/data/hmgapi" \
        $SH -c ". $PWD/lib.sh; D=$PR/root/data/hmgapi; $*" > /dev/null 2>&1; }
 val() { while IFS='=' read -r k v; do [ "$k" = "$1" ] && { echo "$v"; return; }; done < "$PF"; }
@@ -503,6 +505,23 @@ check "... each step logged" "[2/6] Saving stock copies" "$(grep '^\[' "$PR/log"
 PG 'progress_begin install 6; progress 6 "Installing the app"; progress_end done "HMG-API 2.0.0 installed." auto'
 check "progress_end done: the last step, the result and who restarts" "6 done HMG-API 2.0.0 installed. auto" "$(val step) $(val state) $(val result) $(val restart)"
 check "... no recovery line unless the USB-entry agent asks" "" "$(val recovery)"
+check "... and no lost line with a zygote to start" "" "$(val lost)"
+# the next start would run no zygote (#397's window): progress_end offers no restart, says why
+mv "$PR/root/system/bin/app_process" "$PR/stock-app_process"
+printf '\177ELFwrapper app_process.hmgapi-stock' > "$PR/root/system/bin/app_process"
+PG 'progress_begin uninstall 6; progress_end done "HMG-API uninstalled." owner'
+check "progress_end, HMG-API's wrapper with no stock copy: no restart, lost says why" "done no /system/bin/app_process is HMG-API's wrapper with no stock app_process it can run (https://github.com/Open-HMG/HMG-API/issues/397)" "$(val state) $(val restart) $(val lost)"
+check "... and the log says don't restart" yes "$(grep -q "don't restart the head unit: /system/bin/app_process is HMG-API's wrapper" "$PR/log" && echo yes)"
+PG 'progress_begin install 6; progress_end done "HMG-API 2.0.0 installed." auto'
+check "... the DSP stick's auto restart too" "no" "$(val restart)"
+rm "$PR/root/system/bin/app_process"
+PG 'progress_begin install 6; progress_end done "HMG-API 2.0.0 installed." owner'
+check "... no app_process at all: no restart" "no yes" "$(val restart) $([ -n "$(val lost)" ] && echo yes)"
+PG 'progress_begin install 6; progress 3 "Putting files"; progress_end failed "stopped" no'
+check "... a failed end (no restart asked) isn't checked" "" "$(val lost)"
+mv "$PR/stock-app_process" "$PR/root/system/bin/app_process"
+PG 'progress_begin install 6; progress_end done "HMG-API 2.0.0 installed." owner'
+check "... the stock one back: the restart is offered again, no lost line" "owner|" "$(val restart)|$(val lost)"
 PG 'HMGAPI_RECOVERY_ARMED=1; progress_begin install 6; progress_end done "HMG-API 2.0.0 installed." owner'
 check "HMGAPI_RECOVERY_ARMED=1 (the USB-entry agent found a recovery boot): recovery=armed, done" "armed done" "$(val recovery) $(val state)"
 PG 'progress_begin update 6; progress 3 "Putting files"; fail "can'"'"'t remount /system rw"' || true
