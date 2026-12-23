@@ -191,6 +191,12 @@ if [ -f "$U/HMGAPI/UNINSTALL" ] || [ -f "$U/HMGAPI/UNINSTALL-PURGE" ]; then
     cp "$STAGE.log" "$U/HMGAPI/install.log" 2>/dev/null
     [ $rc = $LOCK_HELD ] && busy
     rm -rf "$STAGE"; rm -f "$STAGE.log"
+    # a unit that wouldn't start again: that toast alone, never "uninstalled, restarting" before it
+    if why=$(zygote_lost); then
+        echo "not restarting: $why" >> "$U/HMGAPI/install.log" 2>/dev/null
+        no_restart_toast "$why"
+        finish $rc norestart
+    fi
     if [ $rc = 0 ] && [ "$G" = 0 ]; then
         toast "HMG-API uninstalled. The car doesn't read as in P, so the head unit isn't restarting: with the car in P, restart it to finish."
         finish 0 norestart
@@ -234,12 +240,13 @@ fi
 cp "$STAGE.log" "$U/HMGAPI/install.log" 2>/dev/null
 [ $rc = $LOCK_HELD ] && busy
 rm -r "$STAGE" "$STAGE.log" 2>/dev/null
-# a refusal on a unit that wouldn't start again (install.sh checks the gear and the lock before
-# NEMESIS, so a #397 unit out of P says only "not in P"): that one toast, not "restart" or "Wipe
-# NEMESIS" (the wipe puts the wrapper back at app_process, and the restart after it loses the unit)
-if [ $rc != 0 ] && why=$(zygote_lost); then
+# a unit that wouldn't start again, whatever the result (install.sh checks the gear and the lock
+# before NEMESIS, so a #397 unit out of P says only "not in P"): that one toast, not "installed,
+# restarting", "restart" or "Wipe NEMESIS" (the wipe puts the wrapper back at app_process, and the
+# restart after it loses the unit). After a success with the progress screen up, the screen says it.
+if why=$(zygote_lost); then
     echo "not restarting: $why" >> "$U/HMGAPI/install.log" 2>/dev/null
-    no_restart_toast "$why"
+    { [ $rc = 0 ] && shown; } || no_restart_toast "$why"
     finish $rc norestart
 fi
 if [ $rc = 0 ]; then
