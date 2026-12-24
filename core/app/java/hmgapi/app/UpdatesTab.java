@@ -311,15 +311,7 @@ final class UpdatesTab {
                     d.setNegativeButton("Later", null).setPositiveButton("Restart now", new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface x, int w) {
-                            new Ui.Job<Hmgapid.Result>() {
-                                @Override
-                                Hmgapid.Result work() throws Exception {
-                                    return Hmgapid.call("reboot");
-                                }
-
-                                @Override
-                                void done(Hmgapid.Result rr, Exception ee) {}
-                            }.start(a);
+                            Park.restartNow(a, false);   // what hmgapid refuses (the gear, #397's window) is said
                         }
                     });
                 } else if (!force && r.output.contains("engine update hmgapi --force")) {   // mods that wouldn't load with it: the owner decides

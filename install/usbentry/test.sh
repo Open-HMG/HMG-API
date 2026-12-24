@@ -1,4 +1,7 @@
 #!/bin/sh
+# EH: a printf format for the smallest ARM ELF32 binary in one piece (lib.sh is_runnable): the
+# 52-byte header and one 84-byte loaded segment. The stand-ins' own text follows it.
+EH='\177ELF\001\001\001\000\000\000\000\000\000\000\000\000\002\000\050\000\001\000\000\000\000\000\000\000\064\000\000\000\000\000\000\000\000\000\000\000\064\000\040\000\001\000\000\000\000\000\000\000\001\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\124\000\000\000\124\000\000\000\005\000\000\000\000\020\000\000'
 # Off-car test of the USB-entry agent (install/usbentry/matagent), on a fake head unit with
 # stand-ins for the unit's own commands. These are the guards that decide whether a bad
 # stick, a damaged payload or a car out of P is survivable, so they are worth checking
@@ -38,7 +41,7 @@ EOF
     # the real lib.sh (the agent asks its zygote_lost before saying "restart"), and a unit whose
     # next start runs a zygote: a stock app_process
     cp "$OLDPWD_LIB" "$T/payload/lib.sh"
-    mkdir -p "$R/system/bin"; printf '\177ELFstock' > "$R/system/bin/app_process"
+    mkdir -p "$R/system/bin"; printf "$EH"'stock' > "$R/system/bin/app_process"
     (cd "$T/payload" && tar -cf - . | gzip -9 > "$M/payload.tgz")
     PMD5=$(md5sum < "$M/payload.tgz" | cut -c1-32)
     # the agent as tools/mkusbentry.py stamps it
@@ -200,7 +203,7 @@ teardown
 echo "NEMESIS and #397's window (an older wrapper with no stock copy): never told to restart"
 setup 1
 mkdir -p "$R/system/xbin"; : > "$R/system/xbin/nemesis"
-printf '\177ELFwrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
+printf "$EH"'wrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
 echo "Don't restart the head unit: HMG-API from an earlier release is on it ... HMG-API isn't installed alongside NEMESIS ..." > "$T/log-extra"
 run
 has "says don't restart, 1.1.0 now" "don't restart the head unit. Android may not start again: install HMG-API 1.1.0 now" "$(cat "$T/am.calls")"
@@ -210,7 +213,7 @@ has "... logged" "not asking for a restart: /system/bin/app_process is HMG-API's
 teardown
 setup 75
 mkdir -p "$R/system/xbin"; : > "$R/system/xbin/nemesis"
-printf '\177ELFwrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
+printf "$EH"'wrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
 run
 check "... out of P (75): the trigger isn't set again for a restart" no "$([ -e "$R/data/property/persist.sys.swverify" ] && echo yes || echo no)"
 has "... says don't restart" "don't restart the head unit" "$(cat "$T/am.calls")"
@@ -416,7 +419,7 @@ teardown
 
 echo "installed, but the next start would run no zygote (#397's window): no popup says restart"
 setup 0
-printf '\177ELFwrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
+printf "$EH"'wrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
 run
 check "install.sh ran" 1 "$(calls)"
 has "... says don't restart" "don't restart the head unit. Android may not start again as /system is now" "$(cat "$T/am.calls")"
@@ -427,7 +430,7 @@ teardown
 echo "installed and lost, with a recovery copy to offer and the progress screen up: the stick isn't asked for"
 setup 0
 stockunit
-printf '\177ELFwrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
+printf "$EH"'wrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
 echo "shown=1" > "$R/data/hmgapi/public/progress"
 RUN="$RUN HMGAPI_RESCUE_WAIT=5"; run
 has "... says don't restart" "don't restart the head unit" "$(cat "$T/am.calls")"

@@ -49,7 +49,60 @@ toast() {
 # when it does. lib.sh's zygote_lost (the reasons are there), copied: this file goes alone into
 # the DSP tar, and every way out has to ask it, those with no payload on the stick too.
 # install/usb/test.sh runs both on the same trees. Toolbox and mksh only.
-ts_elf() { [ -s "$1" ] && case "$(dd if="$1" bs=4 count=1 2>/dev/null)" in ?ELF) true ;; *) false ;; esac; }
+# ts_elf FILE: an ARM ELF32 binary in one piece (lib.sh is_runnable: header, program headers and
+# loaded segments inside the file; "?ELF" first isn't enough)
+ts_elf() {
+    local f=$1 n o e
+    set -- $(ts_bytes "$f" 0 52)
+    [ $# = 52 ] && [ "$1$2$3$4$5$6$7" = 7f454c46010101 ] || return 1
+    case "${17}${18}" in 0200|0300) ;; *) return 1 ;; esac      # e_type: executable or shared
+    [ "${19}${20}" = 2800 ] && [ "${43}${44}" = 2000 ] || return 1  # e_machine ARM, e_phentsize 32
+    [ "${32}" = 00 ] && [ "${46}" = 00 ] || return 1
+    o=$(ts_hex "${31}${30}${29}") && n=$(ts_hex "${45}") || return 1   # e_phoff, e_phnum
+    [ "$n" -ge 1 ] && [ "$n" -le 64 ] || return 1
+    set -- $(ts_bytes "$f" "$o" $((n * 32)))
+    [ $# = $((n * 32)) ] || return 1
+    e=1
+    while [ $# -ge 32 ]; do
+        if [ "$1$2$3$4" = 01000000 ]; then                          # PT_LOAD
+            e=0
+            [ "$8" = 00 ] && [ "${20}" = 00 ] || return 1
+            o=$(ts_hex "$7$6$5") && n=$(ts_hex "${19}${18}${17}") || return 1   # p_offset, p_filesz
+            [ "$n" = 0 ] || [ -n "$(ts_bytes "$f" $((o + n - 1)) 1)" ] || return 1
+        fi
+        shift 32
+    done
+    return $e
+}
+# ts_bytes FILE OFFSET COUNT: those bytes as hex words: od, else toolbox hd (lib.sh elf_bytes)
+ts_bytes() {
+    local l w
+    if [ "${HMGAPI_TEST_HD:-}" != 1 ] && command -v od > /dev/null 2>&1; then
+        command od -An -tx1 -v -j "$2" -N "$3" "$1" 2> /dev/null   # only where there is one
+        return 0
+    fi
+    hd -b "$2" -c "$3" "$1" 2> /dev/null | while read -r l; do
+        set -- $l
+        case "$1" in *:) shift ;; *) continue ;; esac
+        for w in "$@"; do
+            case "$w" in [0-9a-f][0-9a-f]) echo "$w" ;; *) break ;; esac
+        done
+    done
+}
+# ts_hex HEX: its value (lib.sh hex_value)
+ts_hex() {
+    local r=$1 v=0 d
+    [ -n "$r" ] || return 1
+    while [ -n "$r" ]; do
+        d=${r%"${r#?}"}; r=${r#?}
+        case "$d" in
+            [0-9]) ;; a) d=10 ;; b) d=11 ;; c) d=12 ;; d) d=13 ;; e) d=14 ;; f) d=15 ;;
+            *) return 1 ;;
+        esac
+        v=$((v * 16 + d))
+    done
+    echo "$v"
+}
 ts_stock() { ts_elf "$1" && ! grep -q app_process.hmgapi-stock "$1" 2>/dev/null; }
 zygote_lost() {
     local a=$ROOT/system/bin/app_process r=$ROOT/system/bin/app_process.real z f l1= l2=

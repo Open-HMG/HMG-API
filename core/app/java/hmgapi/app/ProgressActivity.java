@@ -315,7 +315,7 @@ public class ProgressActivity extends Activity {
                 // the next start would run no zygote (lib.sh progress_end, zygote_lost: #397's window):
                 // a restart is what would lose the unit, so no restart button here
                 note.setTextColor(Ui.WARN);
-                note.setText("Don't restart the head unit: Android may not start again as it is now. Ask for help at github.com/Open-HMG/HMG-API before any restart.");
+                note.setText(Park.LOST_TEXT);
                 end("done", "no");
                 return;
             }
@@ -415,7 +415,10 @@ public class ProgressActivity extends Activity {
 
             @Override
             void done(Hmgapid.Result r, Exception e) {
-                if (e != null || r.code != 0) {
+                if (e == null && r.code == Park.LOST) {   // hmgapid's own check (#397): never "restart it yourself"
+                    note.setTextColor(Ui.WARN);
+                    note.setText(Park.LOST_TEXT);
+                } else if (e != null || r.code != 0) {
                     note.setText("Couldn't restart: " + (e != null ? e.getMessage() : r.output.trim())
                             + ". Restart the head unit yourself.");
                 }

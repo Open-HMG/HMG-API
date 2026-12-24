@@ -229,7 +229,8 @@ public class MainActivity extends Activity {
         afterNemesisPill();
         boolean safe = safeMode();
         if (safe) Ui.pill(pills, "Safe mode: mods off", Ui.WARN);
-        if (restartNeeded()) Ui.pill(pills, "Restart needed", Ui.WARN);
+        if (restartLost()) Ui.pill(pills, "Don't restart: ask for help first", Ui.ERROR);
+        else if (restartNeeded()) Ui.pill(pills, "Restart needed", Ui.WARN);
         banner(safe);
         mark();
         if (planning) return;   // back from Updates: plan() asks already (two at once only wait on each other)
@@ -588,7 +589,13 @@ public class MainActivity extends Activity {
         return (System.currentTimeMillis() - SystemClock.elapsedRealtime()) / 10000;
     }
 
+    /** boot.sh's restart was refused by hmgapid (78): the next start would run no zygote (#397) */
+    static boolean restartLost() {
+        return new java.io.File("/data/hmgapi/public/restart-lost").isFile();
+    }
+
     boolean restartNeeded() {
+        if (restartLost()) return false;   // never asked for then, whatever else wants one
         // boot.sh rolled a cut-off apply back and waits for the car to be parked to restart, or left it to the owner
         if (new java.io.File("/data/hmgapi/public/restart-needed").isFile()) return true;
         return getSharedPreferences("hmgapi", MODE_PRIVATE).getLong("restart_boot", -1) == boot();
