@@ -18,12 +18,12 @@ carries the list. The wiki's Community mods page is made from the entries.
         whether head is only a version bump of one existing entry (same author key, newer
         version, a release of the entry's repo, signed; nothing else changed): the
         Catalogue auto-merge workflow merges such a pull request
-  tools/catalog.py fetch <dir> <id>... | --list tools/release-mods.txt
+  tools/catalog.py fetch <dir> <id>... | --list <file>
         each entry's download into <dir>/<id>-<version>.zip, after the same checks as
-        check --download (the release bundles the mods tools/release-mods.txt names so).
-        A list line "<id> <version> <url> <sha256>" pins a pre-release of a catalogue
-        mod instead, for a HMG-API pre-release only: from the entry's repo's releases,
-        newer than the entry, signed with the entry's author key
+        check --download (a test unit's mods: docs/car-test.md; releases attach no mods).
+        A list file's lines are ids, or "<id> <version> <url> <sha256>" to pin a
+        pre-release of a catalogue mod instead, for a HMG-API pre-release only: from the
+        entry's repo's releases, newer than the entry, signed with the entry's author key
   tools/catalog.py updates [--apply <id>]
         each entry whose repo has a newer final release: "<id> <old> <new> <download>"
         lines (the zip named as the entry's download, or <id>-<version>.zip /
@@ -592,7 +592,7 @@ def hmgapi_version():
 
 
 def release_list(path):
-    """[(id, None | {version, download, sha256})] from tools/release-mods.txt"""
+    """[(id, None | {version, download, sha256})] from a fetch --list file"""
     out = []
     for i, line in enumerate(open(path).read().split('\n'), 1):
         w = line.split('#', 1)[0].split()
@@ -605,12 +605,12 @@ def release_list(path):
     return out
 
 
-def check_pin(n, e, pin, core):
-    """why a release-mods.txt pin of a pre-release isn't allowed, or []"""
+def check_pin(n, e, pin, core, src):
+    """why a list file's pin (src) of a pre-release isn't allowed, or []"""
     v, url, base = pin['version'], pin['download'], e.get('repo', '').rstrip('/') + '/releases/download/'
-    say = lambda m: [f'tools/release-mods.txt: {n} {v}: {m}']
+    say = lambda m: [f'{src}: {n} {v}: {m}']
     if '-' not in core:
-        return say(f'HMG-API {core} is a final release, which bundles catalogue entries only (list {n} {v} in the catalogue)')
+        return say(f'HMG-API {core} is a final release, which takes catalogue entries only (list {n} {v} in the catalogue)')
     if not VERSION.match(v) or '-' not in v:
         return say('a pin outside the catalogue is for a pre-release (x.y.z-tag); a final goes in the catalogue')
     if vkey(v) <= vkey(str(e.get('version', ''))):
@@ -633,7 +633,7 @@ def cmd_fetch(a):
         if n in es:
             p += check_entry(n, es[n], authors)
             if pin:
-                p += check_pin(n, es[n], pin, core)
+                p += check_pin(n, es[n], pin, core, a.list)
     if not p:
         os.makedirs(a.dir, exist_ok=True)
         work = tempfile.mkdtemp(prefix='catalog-fetch-')
@@ -642,10 +642,10 @@ def cmd_fetch(a):
                 e = dict(es[n], **pin) if pin else es[n]   # a pin: the entry's id and author key, its own file
                 z, why = download(n, e, work)
                 if why:
-                    p.append(why.replace(f'catalog/{n}.json', f'tools/release-mods.txt: {n}') if pin else why)
+                    p.append(why.replace(f'catalog/{n}.json', f'{a.list}: {n}') if pin else why)
                 else:
                     if pin:
-                        print(f'ok    {n} {e["version"]}: pinned by tools/release-mods.txt, not the catalogue ({es[n]["version"]})')
+                        print(f'ok    {n} {e["version"]}: pinned by {a.list}, not the catalogue ({es[n]["version"]})')
                     shutil.copyfile(z, os.path.join(a.dir, f'{n}-{e["version"]}.zip'))
         finally:
             shutil.rmtree(work, ignore_errors=True)
@@ -845,7 +845,7 @@ def main():
     s = sub.add_parser('fetch')
     s.add_argument('dir')
     s.add_argument('ids', nargs='*')
-    s.add_argument('--list', help='the ids (and pre-release pins) from this file, e.g. tools/release-mods.txt')
+    s.add_argument('--list', help='the ids (and pre-release pins) from this file')
     s = sub.add_parser('updates')
     s.add_argument('--apply', metavar='ID', help='write this entry from its newer release (as add does)')
     s = sub.add_parser('wiki')

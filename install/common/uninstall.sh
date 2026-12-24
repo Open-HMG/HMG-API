@@ -35,11 +35,18 @@ remount() {
         "$ROOT/system/xbin/nemesis" remount "$1" >/dev/null 2>&1 && return 0
     fi
     [ -n "$ROOT" ] && return 1
-    if [ -z "$DAEMON_TRIED" ] && ! $ROOT/system/bin/hmgapid ping >/dev/null 2>&1; then
+    # the unit's hmgapid, or (a firmware update took it) the stick's: HMGAPI_STICK_HMGAPID, which the
+    # USB-entry uninstall stick passes when it runs the unit's own (newer) uninstall.sh from /data,
+    # where there's none beside it; else the one beside this script (a payload's, as that stick runs
+    # its own). Toolbox's remount is refused there even as root.
+    HM=$ROOT/system/bin/hmgapid
+    [ -x "$HM" ] || HM=${HMGAPI_STICK_HMGAPID:-}
+    [ -n "$HM" ] && [ -x "$HM" ] || HM=$H/hmgapid
+    if [ -z "$DAEMON_TRIED" ] && ! "$HM" ping >/dev/null 2>&1; then
         DAEMON_TRIED=1
-        $ROOT/system/bin/hmgapid daemon >/dev/null 2>&1 && log "started hmgapid (nothing was listening)"
+        "$HM" daemon >/dev/null 2>&1 && log "started hmgapid (nothing was listening)"
     fi
-    $ROOT/system/bin/hmgapid remount "$1" >/dev/null 2>&1 && return 0
+    "$HM" remount "$1" >/dev/null 2>&1 && return 0
     mount -o remount,"$1" /system >/dev/null 2>&1   # works in the DSP OTA's process (USB uninstall)
 }
 capcheck() {

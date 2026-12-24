@@ -319,7 +319,7 @@ zygote_lost() {
     else z=$a
     fi
     for f in $z; do
-        if ! is_binary "$f"; then echo "${f#$ROOT} isn't a binary, so nothing would start Android"; return 0; fi
+        if ! is_runnable "$f"; then echo "${f#$ROOT} isn't a binary, so nothing would start Android"; return 0; fi
         grep -q app_process.hmgapi-stock "$f" 2>/dev/null || continue
         zygote_stock "$ROOT/system/bin/app_process.hmgapi-stock" && continue
         grep -q /data/hmgapi/stock/system/bin/app_process "$f" 2>/dev/null \
@@ -330,7 +330,68 @@ zygote_lost() {
     return 1
 }
 # zygote_stock FILE: a binary that isn't HMG-API's wrapper (what a wrapper can run)
-zygote_stock() { is_binary "$1" && ! grep -q app_process.hmgapi-stock "$1" 2>/dev/null; }
+zygote_stock() { is_runnable "$1" && ! grep -q app_process.hmgapi-stock "$1" 2>/dev/null; }
+# is_runnable FILE: an ARM ELF32 binary in one piece, what zygote_lost counts as one that runs:
+# its header (32-bit, little-endian, ARM, executable or shared), its program headers inside the
+# file, at least one loaded segment, and every loaded segment's bytes inside the file. "?ELF" first
+# isn't enough: a write cut off part-way leaves that (Isaac on #602). hmgapid's is_runnable is the
+# same rule (core/hmgapid/test.sh runs both). Nothing 16 MiB or larger counts (no app_process is),
+# which keeps the shell's arithmetic small (mksh's is 32-bit).
+is_runnable() {
+    local f=$1 n o e
+    set -- $(elf_bytes "$f" 0 52)
+    [ $# = 52 ] && [ "$1$2$3$4$5$6$7" = 7f454c46010101 ] || return 1
+    case "${17}${18}" in 0200|0300) ;; *) return 1 ;; esac      # e_type: executable or shared
+    [ "${19}${20}" = 2800 ] && [ "${43}${44}" = 2000 ] || return 1  # e_machine ARM, e_phentsize 32
+    [ "${32}" = 00 ] && [ "${46}" = 00 ] || return 1
+    o=$(hex_value "${31}${30}${29}") && n=$(hex_value "${45}") || return 1   # e_phoff, e_phnum
+    [ "$n" -ge 1 ] && [ "$n" -le 64 ] || return 1
+    set -- $(elf_bytes "$f" "$o" $((n * 32)))
+    [ $# = $((n * 32)) ] || return 1
+    e=1
+    while [ $# -ge 32 ]; do
+        if [ "$1$2$3$4" = 01000000 ]; then                          # PT_LOAD
+            e=0
+            [ "$8" = 00 ] && [ "${20}" = 00 ] || return 1
+            o=$(hex_value "$7$6$5") && n=$(hex_value "${19}${18}${17}") || return 1   # p_offset, p_filesz
+            [ "$n" = 0 ] || [ -n "$(elf_bytes "$f" $((o + n - 1)) 1)" ] || return 1
+        fi
+        shift 32
+    done
+    return $e
+}
+# elf_bytes FILE OFFSET COUNT: those bytes as two-digit hex words (fewer at the end of the file):
+# od where there is one (the test hosts), else toolbox hd (the units have no od). hd prints
+# "<offset>: " then up to 16 "%02x " and " s <sum>", and "sum <sum>" at the end.
+# HMGAPI_TEST_HD=1: hd even with od there (the tests' stand-in for the unit's).
+elf_bytes() {
+    local l w
+    if [ "${HMGAPI_TEST_HD:-}" != 1 ] && command -v od > /dev/null 2>&1; then
+        command od -An -tx1 -v -j "$2" -N "$3" "$1" 2> /dev/null   # only where there is one
+        return 0
+    fi
+    hd -b "$2" -c "$3" "$1" 2> /dev/null | while read -r l; do
+        set -- $l
+        case "$1" in *:) shift ;; *) continue ;; esac
+        for w in "$@"; do
+            case "$w" in [0-9a-f][0-9a-f]) echo "$w" ;; *) break ;; esac
+        done
+    done
+}
+# hex_value HEX: its value (no 16# in dash, nor 0x everywhere): fails on anything but hex digits
+hex_value() {
+    local r=$1 v=0 d
+    [ -n "$r" ] || return 1
+    while [ -n "$r" ]; do
+        d=${r%"${r#?}"}; r=${r#?}
+        case "$d" in
+            [0-9]) ;; a) d=10 ;; b) d=11 ;; c) d=12 ;; d) d=13 ;; e) d=14 ;; f) d=15 ;;
+            *) return 1 ;;
+        esac
+        v=$((v * 16 + d))
+    done
+    echo "$v"
+}
 # hmgapi_version_on_unit: the release HMG-API's install record names (every release writes
 # "version <v>" into installed.txt), or nothing
 hmgapi_version_on_unit() {
@@ -339,6 +400,68 @@ hmgapi_version_on_unit() {
     while read -r k v r; do
         [ "$k" = version ] && { echo "$v"; return 0; }
     done < "$ROOT/data/hmgapi/installed.txt"
+}
+# version_cmp A B: prints <, = or > (A against B) in the engine's order (Version.java: semver, up
+# to three numbers with missing ones 0, a "-tag" below its release and compared one dot-separated
+# identifier at a time, numbers below words, fewer identifiers first; "+build" and a leading "v"
+# ignored). Nothing, and 1, when either isn't a version. Shell only (no awk, sed, cut or expr on
+# the unit), and no arithmetic on the numbers (mksh's is 32-bit): they compare as digit strings.
+version_cmp() {
+    local a=${1#v} b=${2#v} ta= tb= x y i c
+    a=${a%%+*}; b=${b%%+*}
+    case "$a" in *-*) ta=${a#*-}; a=${a%%-*} ;; esac
+    case "$b" in *-*) tb=${b#*-}; b=${b%%-*} ;; esac
+    [ -n "$a" ] && [ -n "$b" ] || return 1
+    case "$a$b" in ''|*[!0-9.]*) return 1 ;; esac
+    for i in 1 2 3; do
+        x=${a%%.*}; y=${b%%.*}
+        case "$a" in *.*) a=${a#*.} ;; *) a= ;; esac
+        case "$b" in *.*) b=${b#*.} ;; *) b= ;; esac
+        c=$(_vc_num "${x:-0}" "${y:-0}")
+        [ "$c" = = ] || { echo "$c"; return 0; }
+    done
+    if [ "$ta" = "$tb" ]; then echo =; return 0; fi
+    [ -z "$ta" ] && { echo ">"; return 0; }   # 2.0.0 > 2.0.0-beta
+    [ -z "$tb" ] && { echo "<"; return 0; }
+    while :; do
+        x=${ta%%.*}; y=${tb%%.*}
+        if _vc_isnum "$x" && _vc_isnum "$y"; then c=$(_vc_num "$x" "$y")
+        elif _vc_isnum "$x"; then c="<"   # rc.1 < rc.a
+        elif _vc_isnum "$y"; then c=">"
+        else c=$(_vc_str "$x" "$y")
+        fi
+        [ "$c" = = ] || { echo "$c"; return 0; }
+        case "$ta" in *.*) ta=${ta#*.} ;; *) ta= ;; esac
+        case "$tb" in *.*) tb=${tb#*.} ;; *) tb= ;; esac
+        if [ -z "$ta" ] && [ -z "$tb" ]; then echo =; return 0; fi
+        [ -z "$ta" ] && { echo "<"; return 0; }   # rc < rc.1
+        [ -z "$tb" ] && { echo ">"; return 0; }
+    done
+}
+# a semver numeric identifier: digits only, no leading zero
+_vc_isnum() { case "$1" in ''|*[!0-9]*|0?*) return 1 ;; esac; return 0; }
+# two digit strings as numbers: leading zeros off, then the longer is bigger, then digit by digit
+_vc_num() {
+    local x=$1 y=$2
+    while case "$x" in 0?*) true ;; *) false ;; esac; do x=${x#0}; done
+    while case "$y" in 0?*) true ;; *) false ;; esac; do y=${y#0}; done
+    if [ ${#x} -ne ${#y} ]; then [ ${#x} -lt ${#y} ] && echo "<" || echo ">"; return 0; fi
+    _vc_str "$x" "$y"
+}
+# two strings in ASCII order, for what versions hold ([-.0-9A-Za-z]; anything else sorts last)
+_VC_ASCII='-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz'
+_vc_str() {
+    local a=$1 b=$2 x y
+    while [ -n "$a" ] && [ -n "$b" ]; do
+        x=${a%"${a#?}"}; y=${b%"${b#?}"}
+        if [ "$x" != "$y" ]; then
+            x=${_VC_ASCII%%"$x"*}; y=${_VC_ASCII%%"$y"*}
+            [ ${#x} -lt ${#y} ] && echo "<" || echo ">"
+            return 0
+        fi
+        a=${a#?}; b=${b#?}
+    done
+    if [ -z "$a" ] && [ -z "$b" ]; then echo =; elif [ -z "$a" ]; then echo "<"; else echo ">"; fi
 }
 # before_110 <version>: 0 when it's older than 1.1.0 (1.1.0's pre-releases too: rc.10 is 1.1.0's
 # code, and updating it to 1.1.0 costs nothing), 1 when it's 1.1.0 or newer, 2 when it can't be read
@@ -469,12 +592,23 @@ progress() {   # <step> <text>
 # A restart is never offered when the next start would run no zygote (zygote_lost: #397's
 # window, or anything else that left the chain without a stock app_process): the screen says not
 # to restart instead, with no restart button, and P_LOST says why for the caller's last line.
+# With a zygote to start again (a repair), the app's don't-restart notice (public/restart-lost,
+# boot.sh) goes, and its "Restart needed" (public/restart-needed) is back.
 progress_end() {   # done|failed <result> [no|owner|auto]
     P_LOST=
     if [ "${3:-no}" != no ] && P_LOST=$(zygote_lost); then
         log "don't restart the head unit: $P_LOST"
     else
         P_LOST=
+        # boot.sh's don't-restart notice (hmgapid refused the restart, 78) is out of date once
+        # this run left a zygote to start: the app would keep saying not to restart
+        # boot.sh took "Restart needed" away when it wrote the notice, and that restart is still
+        # owed (the owner may pick Later): it comes back, until the next start clears both
+        if [ -f "$ROOT/data/hmgapi/public/restart-lost" ] && ! zygote_lost > /dev/null; then
+            rm -f "$ROOT/data/hmgapi/public/restart-lost"
+            : > "$ROOT/data/hmgapi/public/restart-needed" && chmod 644 "$ROOT/data/hmgapi/public/restart-needed"
+            log "the next start runs a zygote again: the don't-restart notice is gone, Restart needed is back"
+        fi
     fi
     [ -n "$PROGRESS" ] || return 0
     P_STATE=$1 P_RESULT=$2 P_RESTART=${3:-no}

@@ -29,8 +29,8 @@ final class Hmgapid {
     static String unreachable(Exception e) {
         if (!new java.io.File("/system/bin/hmgapid").exists()) {
             return "HMG-API's system files are gone, most likely removed by a firmware update. Install HMG-API again"
-                    + " with the USB stick: it starts again from the new firmware's files. To remove it instead, uninstall"
-                    + " with the stick (an empty file named UNINSTALL in its HMGAPI folder).";
+                    + " with the USB stick: it starts again from the new firmware's files. To remove it instead, use the"
+                    + " uninstall stick (hmgapi-<version>-uninstall.zip on HMG-API's Releases page).";
         }
         return "Can't reach hmgapid: " + e.getMessage();
     }

@@ -377,6 +377,12 @@ o=$($HM install --adb 2>&1) && r=0 || r=$?
 check "restart refused, not in P: installed and applied all the same" 0 $r
 hasnt "... doesn't say the unit restarts" "the head unit restarts" "$o"
 has "... says to restart in P" "not restarted: the car isn't in P" "$o"
+# hmgapid refuses because the next start would run no zygote (78, #397): a failure, never "restart"
+echo 78 > $FK/reboot.rc
+set +e; o=$($HM install --adb 2>&1); r=$?; set -e
+check "restart refused, the next start would run no zygote (78): fails" 2 $r
+has "... says not to restart" "Don't restart the head unit: ask for help at github.com/Open-HMG/HMG-API first" "$o"
+hasnt "... never says to restart it" "restart the head unit for hooks" "$o"
 rm $FK/reboot.rc
 # car commands: refused until the owner allows them in the app; --allow-commands allows them now
 python3 -c 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1], "w"); z.writestr("mod.json", "{\"id\": \"cmd-mod\", \"version\": \"0.1.0\", \"vehicle\": {\"commands\": [\"seat_heat\", \"charge_door\"]}}"); z.close()' $T/cmd-mod-0.1.0.zip

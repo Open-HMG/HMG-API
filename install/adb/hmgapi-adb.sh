@@ -21,7 +21,7 @@ if adb shell "/system/bin/hmgapid ping >/dev/null 2>&1 && echo yes" | grep -q ye
     root() { adb shell "/system/bin/hmgapid sh '$1'"; }
     how=hmgapid
 else
-    echo "HMG-API isn't running on this unit, so there's no root over adb: install it with the USB stick (hmgapi-<version>-usb.zip) first, then adb works for updates and the rest"
+    echo "HMG-API isn't running on this unit, so there's no root over adb: install it with the USB stick (hmgapi-<version>.zip) first, then adb works for updates and the rest"
     exit 1
 fi
 F=${HMGAPI_FORCE:+HMGAPI_FORCE=1 }

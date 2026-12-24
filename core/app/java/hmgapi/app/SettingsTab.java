@@ -556,8 +556,8 @@ final class SettingsTab {
             }
         });
         footnote("Something wrong with a mod? Safety > Safe mode turns every mod off without removing anything.", Ui.ACCENT);
-        footnote("Without the screen: a USB stick with an empty file named UNINSTALL in its HMGAPI folder (Engineering Mode, "
-                + "DSP, Update OTA), or over adb: hmgapi-adb.sh uninstall.", Ui.GREY);
+        footnote("Without this app: the uninstall stick (hmgapi-<version>-uninstall.zip on HMG-API's Releases page), or over adb: "
+                + "adb shell \"hmgapid sh 'sh /data/hmgapi/uninstall.sh'\".", Ui.GREY);
     }
 
     /**
@@ -587,8 +587,8 @@ final class SettingsTab {
         a.message("Can't check that the car is in P",
                 "HMG-API can't read the gear on this car, and it only uninstalls from the screen in P. Two other ways, "
                         + "with the car in P:\n\n- over adb: hmgapid engine uninstall-hmgapi --gear-unknown-ok (add --purge to delete "
-                        + "your mods and settings too)\n- a USB stick with an empty file named UNINSTALL in its HMGAPI folder "
-                        + "(Engineering Mode, DSP, Update OTA)\n\nNothing was changed.");
+                        + "your mods and settings too)\n- the uninstall stick (hmgapi-<version>-uninstall.zip on HMG-API's "
+                        + "Releases page)\n\nNothing was changed.");
     }
 
     void runUninstall(final boolean purge) {
