@@ -361,7 +361,7 @@ setup 0
 printf 'version 1.1.0\n' > "$R/data/hmgapi/installed.txt"   # 1.1.0 > the stick's 1.1.0-test (a pre-release)
 run
 check "install.sh didn't run" 0 "$(calls)"
-has "... says the unit's is newer, and the way back" "HMG-API 1.1.0 is newer than this stick (1.1.0-test). Nothing was changed. To go back to 1.1.0-test, uninstall HMG-API first" "$(cat "$T/am.calls")"
+has "... says the unit's is newer, the way to repair it, and the way back" "HMG-API 1.1.0 is newer than this stick (1.1.0-test). Nothing was changed. To repair it, use the HMG-API 1.1.0 stick. To go back to 1.1.0-test, uninstall HMG-API first" "$(cat "$T/am.calls")"
 has "... logged" "not installing an older release" "$(cat "$R/data/hmgapi/usbentry.log")"
 check "... the staged files are cleaned up" no "$(staged)"
 check "... and the trigger isn't set again" "" "$(cat "$R/data/property/persist.sys.swverify" 2>/dev/null)"
@@ -677,6 +677,28 @@ rm -f "$R/data/hmgapi/uninstall.sh" "$R/data/hmgapi/installed.txt"
 : > "$R/system/bin/hmgapid"
 run
 has "the stick's uninstall.sh ran" "stick uninstall.sh ran" "$(ucalls)"
+teardown
+
+echo "the uninstall stick: NEMESIS installed since it was armed (#397)"
+setup 0
+unstick
+printf 'version 1.1.0\n' > "$R/data/hmgapi/installed.txt"
+mkdir -p "$R/system/xbin"; : > "$R/system/xbin/nemesis"
+run
+check "no uninstaller ran" "" "$(ucalls)"
+check "... nor install.sh" 0 "$(calls)"
+has "says to remove NEMESIS first, nothing changed" "HMG-API isn't installed alongside NEMESIS. Nothing was changed. Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS)" "$(cat "$T/am.calls")"
+hasnt "... never that it's uninstalled" "is uninstalled" "$(cat "$T/am.calls")"
+check "... the trigger isn't set again" no "$([ -e "$R/data/property/persist.sys.swverify" ] && echo yes || echo no)"
+has "... logged with lib.sh's reason" "not uninstalling: NEMESIS is installed on this unit" "$(cat "$R/data/hmgapi/usbentry.log")"
+teardown
+setup 0
+unstick
+mkdir -p "$R/system/xbin"; : > "$R/system/xbin/nemesis"
+run
+check "NEMESIS with HMG-API 1.0.0 on the unit: no uninstaller ran" "" "$(ucalls)"
+has "... says to update to 1.1.0 before the wipe" "Update HMG-API to 1.1.0 before you wipe NEMESIS" "$(cat "$T/am.calls")"
+hasnt "... not to uninstall NEMESIS first" "Uninstall NEMESIS first" "$(cat "$T/am.calls")"
 teardown
 
 echo "the uninstall stick: HMG-API isn't installed"
