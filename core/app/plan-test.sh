@@ -90,7 +90,7 @@ row: Receiver destroy | androidauto.Receiver.destroy | Watch | Loaded
 row: Navigation status | androidauto.NavigationStatus.status | Watch | Loaded
 row: Open wireless page | bluetoothsettings.ProjectionHelper.openWirelessPage | Watch | Never runs here
 row: Device connections available | bluetoothsettings.ProjectionHelper.deviceConnectionsAvailable | Watch | Never runs here (optional)
-row: Seat heat | command seat_heat | Command | Asks once
+row: Seat heat | command seat_heat | Command | Not allowed yet
 row: Hazard | command hazard | Command | Allowed"
 if [ "$got" = "$want" ]; then
     echo "ok    a mod's facts from the plan: its own lines only, 4 of 8 hook points (old ids renamed, #566's optional ones), files and settings, a row per point and command with its answer"
@@ -132,14 +132,22 @@ fi
 
 # no anonymous Drawable where Android 4.4 may copy it: a state list or LayerDrawable being mutated
 # (a CheckBox ticked) calls getConstantState().newDrawable() on each one, and an anonymous Drawable
-# has none (NullPointerException, Settings > Wi-Fi). Only glow(), a plain background, may be one.
-anon=$(grep -n 'new Drawable() {' core/app/java/hmgapi/app/*.java | grep -v 'Ui.java:.*' || true)
-glow=$(grep -c 'new Drawable() {' core/app/java/hmgapi/app/Ui.java || true)
-if [ -z "$anon" ] && [ "$glow" = 1 ] && grep -q 'static Drawable glow() {' core/app/java/hmgapi/app/Ui.java; then
-    echo "ok    no anonymous Drawable but glow() (a background): drawables in state lists and layers have a ConstantState"
+# has none (NullPointerException, Settings > Wi-Fi). Every drawable of the app's own is a named class
+# with a ConstantState (Ui.TickBox, Ui.Glow, Ui.Snapshot).
+anon=$(grep -n 'new Drawable() {' core/app/java/hmgapi/app/*.java || true)
+if [ -z "$anon" ]; then
+    echo "ok    no anonymous Drawable: drawables in state lists and layers have a ConstantState"
 else
-    echo "FAIL  an anonymous Drawable besides glow(): give it a ConstantState (see Ui.TickBox)"
+    echo "FAIL  an anonymous Drawable: give it a ConstantState (see Ui.TickBox)"
     printf '%s\n' "$anon"
+    exit 1
+fi
+# the glow and the panels are drawn once per size and copied after (software drawing: the
+# radial gradient worked every pixel out again on each frame of a scroll)
+if grep -q 'return new Glow();' core/app/java/hmgapi/app/Ui.java && grep -q 'return new Snapshot(d);' core/app/java/hmgapi/app/Ui.java; then
+    echo "ok    the glow and the panels' backgrounds are pictures drawn once per size, not gradients each frame"
+else
+    echo "FAIL  Ui.glow() and Ui.panelBack() should return a Glow and a Snapshot (drawn once per size)"
     exit 1
 fi
 
@@ -178,17 +186,31 @@ else
     exit 1
 fi
 
-# a full-screen panel with action buttons (ProgressActivity, AskActivity) and a dialog (Ui.Ask)
+# a mod's car commands: the owner's OK is asked in the app only (at "Apply these changes?" and in
+# Mods), never by the vehicle service opening a screen, which could come up while the car is
+# driven or over the reverse view
+if ! grep -q 'am", "start' core/runtime/java/hmgapi/vehicle/Hub.java \
+    && ! grep -q 'AskActivity' core/app/AndroidManifest.xml \
+    && grep -q 'CommandOk.pending()' core/app/java/hmgapi/app/MainActivity.java \
+    && grep -q 'CommandOk.section(MainActivity.this' core/app/java/hmgapi/app/MainActivity.java \
+    && grep -q 'commandSwitch(row' core/app/java/hmgapi/app/ModsTab.java \
+    && grep -q 'waiting for your OK' core/app/java/hmgapi/app/ModsTab.java \
+    && grep -q 'a.commandsOnly(ask, false)' core/app/java/hmgapi/app/ModsTab.java; then
+    echo "ok    car commands are allowed at apply and in Mods (a line there while one waits); the vehicle service opens no screen"
+else
+    echo "FAIL  the vehicle service must not open a screen for a command's OK: ask at apply (CommandOk) and in Mods"
+    exit 1
+fi
+
+# a full-screen panel with action buttons (ProgressActivity) and a dialog (Ui.Ask)
 # keep the buttons out of the scrolling middle, so a panel taller than the screen can't push the
-# restart/allow buttons off it.
+# restart buttons off it.
 # Ui.FitColumn caps the column at the screen height and its weighted child (the scroll) gives up
 # the room; the buttons are added to the FitColumn after it, not into the ScrollView's page.
 fit=$(grep -c 'class FitColumn' core/app/java/hmgapi/app/Ui.java || true)
 if [ "$fit" = 1 ] \
     && grep -q 'new Ui.FitColumn' core/app/java/hmgapi/app/ProgressActivity.java \
     && grep -q 'side.addView(buttons' core/app/java/hmgapi/app/ProgressActivity.java \
-    && grep -q 'new Ui.FitColumn' core/app/java/hmgapi/app/AskActivity.java \
-    && grep -q 'side.addView(buttons' core/app/java/hmgapi/app/AskActivity.java \
     && grep -q 'new FitColumn' core/app/java/hmgapi/app/Ui.java; then
     echo "ok    the panel/dialog buttons are pinned below a FitColumn scroll, not inside it"
 else

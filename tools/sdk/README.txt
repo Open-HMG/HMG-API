@@ -44,8 +44,11 @@ folder there with a mod.json):
   hmgapi-mod test [<mod>]       build, deps, then its test.sh (HMGAPI_MOD_BUILD, HMGAPI_MOD_DEPS
                                 set), or the plan test if it has none
   hmgapi-mod package [<mod>] --key <file>    bin/mkmodpkg.sh: the signed package
-  hmgapi-mod install --adb [<zip>|<mod>] [--no-reboot]   push, hmgapid engine install, engine
-                                apply, wait for adb (the apply may restart adbd), hmgapid reboot
+  hmgapi-mod install --adb [<zip>|<mod>] [--no-reboot] [--allow-commands]   push, hmgapid
+                                engine install, engine apply, wait for adb (the apply may restart
+                                adbd), hmgapid reboot. The mod's car commands are refused until the
+                                owner allows them in the HMG-API app (Mods); --allow-commands
+                                allows them as the owner (hmgapid allow cmd.<id>.<command> on)
   hmgapi-mod logs <id> [<service>]           its lines in HMG-API's log (logcat only holds
                                 seconds on these units), or one of its services' log
   hmgapi-mod settings get <id> | set <id> <file>   its settings; set pushes the file (JSON
