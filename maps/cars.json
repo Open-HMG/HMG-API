@@ -978,6 +978,53 @@
    "ev"
   ]
  },
+ "hyundai/nx4/kor/261103": {
+  "ax1_kr": [
+   "ev",
+   "rightscreen"
+  ],
+  "ax1pe_kr": [
+   "ev"
+  ],
+  "car_region": [],
+  "cn7n_kr": [
+   "ev"
+  ],
+  "hrev22_kr": [],
+  "hrev24_kr": [],
+  "lx2pe_kr": [
+   "ev"
+  ],
+  "neev_kr": [],
+  "nx4_kr": [
+   "ev"
+  ],
+  "nx4hev_kr": [
+   "ev"
+  ],
+  "osnpe_kr": [
+   "ev"
+  ],
+  "qx23_kr": [
+   "climate",
+   "ev",
+   "rightscreen"
+  ],
+  "qx27_kr": [
+   "climate",
+   "ev",
+   "rightscreen"
+  ],
+  "us424_kr": [
+   "ev"
+  ],
+  "us4_kr": [
+   "ev"
+  ],
+  "us4hev_kr": [
+   "ev"
+  ]
+ },
  "hyundai/ospe/usa/260903": {
   "aepeev_ca": [],
   "aepeev_us": [],
@@ -1299,6 +1346,9 @@
   "car_region": [],
   "cvev_ca": [],
   "cvev_us": []
+ },
+ "kia/ev6/ind/260430": {
+  "cvev_in": []
  },
  "kia/ev6/usa/260507": {
   "car_region": [],
