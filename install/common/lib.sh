@@ -469,12 +469,20 @@ progress() {   # <step> <text>
 # A restart is never offered when the next start would run no zygote (zygote_lost: #397's
 # window, or anything else that left the chain without a stock app_process): the screen says not
 # to restart instead, with no restart button, and P_LOST says why for the caller's last line.
+# With a zygote to start again (a repair), the app's don't-restart notice (public/restart-lost,
+# boot.sh) goes.
 progress_end() {   # done|failed <result> [no|owner|auto]
     P_LOST=
     if [ "${3:-no}" != no ] && P_LOST=$(zygote_lost); then
         log "don't restart the head unit: $P_LOST"
     else
         P_LOST=
+        # boot.sh's don't-restart notice (hmgapid refused the restart, 78) is out of date once
+        # this run left a zygote to start: the app would keep saying not to restart
+        if [ -f "$ROOT/data/hmgapi/public/restart-lost" ] && ! zygote_lost > /dev/null; then
+            rm -f "$ROOT/data/hmgapi/public/restart-lost"
+            log "the next start runs a zygote again: the don't-restart notice is gone"
+        fi
     fi
     [ -n "$PROGRESS" ] || return 0
     P_STATE=$1 P_RESULT=$2 P_RESTART=${3:-no}

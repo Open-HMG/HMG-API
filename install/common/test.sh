@@ -522,6 +522,19 @@ check "... a failed end (no restart asked) isn't checked" "" "$(val lost)"
 mv "$PR/stock-app_process" "$PR/root/system/bin/app_process"
 PG 'progress_begin install 6; progress_end done "HMG-API 2.0.0 installed." owner'
 check "... the stock one back: the restart is offered again, no lost line" "owner|" "$(val restart)|$(val lost)"
+# boot.sh's don't-restart notice from before a repair: gone once the next start runs a zygote
+RL=$PR/root/data/hmgapi/public/restart-lost
+mv "$PR/root/system/bin/app_process" "$PR/stock-app_process"
+printf '\177ELFwrapper app_process.hmgapi-stock' > "$PR/root/system/bin/app_process"
+echo "not restarting: Android may not start again" > "$RL"
+PG 'progress_begin install 6; progress 3 "Putting files"; progress_end failed "stopped" no'
+check "the don't-restart notice: kept while the next start would still run no zygote" yes "$([ -f "$RL" ] && echo yes)"
+mv "$PR/stock-app_process" "$PR/root/system/bin/app_process"
+PG 'progress_begin install 6; progress_end done "HMG-API 2.0.0 installed." owner'
+check "... gone after a repair, the restart offered" "no owner" "$([ -f "$RL" ] && echo yes || echo no) $(val restart)"
+echo "not restarting: Android may not start again" > "$RL"
+PG 'progress_begin install 6; progress_end done "HMG-API 2.0.0 installed." no'
+check "... gone with a zygote to start even when no restart is asked" no "$([ -f "$RL" ] && echo yes || echo no)"
 PG 'HMGAPI_RECOVERY_ARMED=1; progress_begin install 6; progress_end done "HMG-API 2.0.0 installed." owner'
 check "HMGAPI_RECOVERY_ARMED=1 (the USB-entry agent found a recovery boot): recovery=armed, done" "armed done" "$(val recovery) $(val state)"
 PG 'progress_begin update 6; progress 3 "Putting files"; fail "can'"'"'t remount /system rw"' || true
