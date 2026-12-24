@@ -144,6 +144,7 @@ static sl sys6(sl n, sl a, sl b, sl c, sl d, sl e, sl f)
 #define x_write(fd, b, n) S3(4, fd, b, n)
 #define x_open(p, f, m) S3(5, p, f, m)
 #define x_close(fd) S1(6, fd)
+#define x_lseek(fd, o, w) S3(19, fd, o, w)   /* EABI 19, as OABI */
 #define x_unlink(p) S1(10, p)
 #define x_execve(p, a, e) S3(11, p, a, e)
 /* time(2) (13) is OABI only: an EABI kernel (the head units) answers -ENOSYS. clock_gettime (263) is there. */
@@ -1870,15 +1871,47 @@ static int gear_park(void)
     return -1;
 }
 
-/* lib.sh's is_binary: not empty, and "?ELF" first */
+/* read n bytes at off: how many there were */
+static sl read_at(sl fd, ul off, unsigned char *b, ul n)
+{
+    sl got = 0, r;
+    if (x_lseek(fd, (sl)off, 0) != (sl)off) return 0;
+    while ((ul)got < n && (r = x_read(fd, b + got, n - (ul)got)) > 0) got += r;
+    return got;
+}
+static ul le(const unsigned char *b, int n) { ul v = 0; while (n--) v = v << 8 | b[n]; return v; }
+
+/* lib.sh's is_runnable: an ARM ELF32 binary in one piece. Its header (32-bit, little-endian, ARM,
+   executable or shared), its program headers inside the file, at least one loaded segment, and
+   every loaded segment's bytes inside the file. "?ELF" first isn't enough: a write cut off
+   part-way leaves that. Nothing 16 MiB or larger counts (no app_process is), as in lib.sh. */
 static int is_elf(const char *p)
 {
-    char b[4];
-    sl fd = x_open(p, O_RDONLY | O_CLOEXEC, 0), n;
+    unsigned char h[52], ph[32], c;
+    ul phoff, phnum, i, off, sz;
+    int ok = 0, load = 0;
+    sl fd = x_open(p, O_RDONLY | O_CLOEXEC, 0);
     if (fd < 0) return 0;
-    n = x_read(fd, b, 4);
+    if (read_at(fd, 0, h, 52) != 52) goto out;
+    if (h[0] != 0x7f || h[1] != 'E' || h[2] != 'L' || h[3] != 'F' || h[4] != 1 || h[5] != 1 || h[6] != 1) goto out;
+    if ((h[16] != 2 && h[16] != 3) || h[17] || le(h + 18, 2) != 40 || le(h + 42, 2) != 32) goto out;
+    if (h[31] || h[45]) goto out;
+    phoff = le(h + 28, 4); phnum = h[44];
+    if (phnum < 1 || phnum > 64) goto out;
+    for (i = 0; i < phnum; i++)
+        if (read_at(fd, phoff + i * 32, ph, 32) != 32) goto out;   /* all of them inside the file */
+    for (i = 0; i < phnum; i++) {
+        read_at(fd, phoff + i * 32, ph, 32);
+        if (le(ph, 4) != 1) continue;   /* PT_LOAD */
+        load = 1;
+        if (ph[7] || ph[19]) goto out;
+        off = le(ph + 4, 4); sz = le(ph + 16, 4);
+        if (sz && read_at(fd, off + sz - 1, &c, 1) != 1) goto out;
+    }
+    ok = load;
+out:
     x_close(fd);
-    return n == 4 && b[1] == 'E' && b[2] == 'L' && b[3] == 'F';
+    return ok;
 }
 
 /* grep -q: the file holds the bytes of s (at most 64 of them) somewhere */

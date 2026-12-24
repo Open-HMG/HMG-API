@@ -8,5 +8,8 @@
   update's Restart now said nothing at all when one was refused; it now says why, as Restart
   unit does. The restart HMG-API waits to do after rolling back a cut-off apply stops at 78
   instead of trying again while parked, and the app's "Restart needed" becomes "Don't restart:
-  ask for help first". The mod SDK's `hmgapi-mod install` fails with the same advice. Off-car
+  ask for help first". The mod SDK's `hmgapi-mod install` fails with the same advice. A
+  truncated or wrong-architecture `app_process` (one a write cut off part-way, say) no longer
+  counts as one Android can start: the check, in `hmgapid` and in the installers and USB sticks,
+  now reads the binary's header and makes sure its loaded parts are all in the file. Off-car
   tested only.

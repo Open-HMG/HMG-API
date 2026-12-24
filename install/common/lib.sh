@@ -319,7 +319,7 @@ zygote_lost() {
     else z=$a
     fi
     for f in $z; do
-        if ! is_binary "$f"; then echo "${f#$ROOT} isn't a binary, so nothing would start Android"; return 0; fi
+        if ! is_runnable "$f"; then echo "${f#$ROOT} isn't a binary, so nothing would start Android"; return 0; fi
         grep -q app_process.hmgapi-stock "$f" 2>/dev/null || continue
         zygote_stock "$ROOT/system/bin/app_process.hmgapi-stock" && continue
         grep -q /data/hmgapi/stock/system/bin/app_process "$f" 2>/dev/null \
@@ -330,7 +330,68 @@ zygote_lost() {
     return 1
 }
 # zygote_stock FILE: a binary that isn't HMG-API's wrapper (what a wrapper can run)
-zygote_stock() { is_binary "$1" && ! grep -q app_process.hmgapi-stock "$1" 2>/dev/null; }
+zygote_stock() { is_runnable "$1" && ! grep -q app_process.hmgapi-stock "$1" 2>/dev/null; }
+# is_runnable FILE: an ARM ELF32 binary in one piece, what zygote_lost counts as one that runs:
+# its header (32-bit, little-endian, ARM, executable or shared), its program headers inside the
+# file, at least one loaded segment, and every loaded segment's bytes inside the file. "?ELF" first
+# isn't enough: a write cut off part-way leaves that (Isaac on #602). hmgapid's is_runnable is the
+# same rule (core/hmgapid/test.sh runs both). Nothing 16 MiB or larger counts (no app_process is),
+# which keeps the shell's arithmetic small (mksh's is 32-bit).
+is_runnable() {
+    local f=$1 n o e
+    set -- $(elf_bytes "$f" 0 52)
+    [ $# = 52 ] && [ "$1$2$3$4$5$6$7" = 7f454c46010101 ] || return 1
+    case "${17}${18}" in 0200|0300) ;; *) return 1 ;; esac      # e_type: executable or shared
+    [ "${19}${20}" = 2800 ] && [ "${43}${44}" = 2000 ] || return 1  # e_machine ARM, e_phentsize 32
+    [ "${32}" = 00 ] && [ "${46}" = 00 ] || return 1
+    o=$(hex_value "${31}${30}${29}") && n=$(hex_value "${45}") || return 1   # e_phoff, e_phnum
+    [ "$n" -ge 1 ] && [ "$n" -le 64 ] || return 1
+    set -- $(elf_bytes "$f" "$o" $((n * 32)))
+    [ $# = $((n * 32)) ] || return 1
+    e=1
+    while [ $# -ge 32 ]; do
+        if [ "$1$2$3$4" = 01000000 ]; then                          # PT_LOAD
+            e=0
+            [ "$8" = 00 ] && [ "${20}" = 00 ] || return 1
+            o=$(hex_value "$7$6$5") && n=$(hex_value "${19}${18}${17}") || return 1   # p_offset, p_filesz
+            [ "$n" = 0 ] || [ -n "$(elf_bytes "$f" $((o + n - 1)) 1)" ] || return 1
+        fi
+        shift 32
+    done
+    return $e
+}
+# elf_bytes FILE OFFSET COUNT: those bytes as two-digit hex words (fewer at the end of the file):
+# od where there is one (the test hosts), else toolbox hd (the units have no od). hd prints
+# "<offset>: " then up to 16 "%02x " and " s <sum>", and "sum <sum>" at the end.
+# HMGAPI_TEST_HD=1: hd even with od there (the tests' stand-in for the unit's).
+elf_bytes() {
+    local l w
+    if [ "${HMGAPI_TEST_HD:-}" != 1 ] && command -v od > /dev/null 2>&1; then
+        command od -An -tx1 -v -j "$2" -N "$3" "$1" 2> /dev/null   # only where there is one
+        return 0
+    fi
+    hd -b "$2" -c "$3" "$1" 2> /dev/null | while read -r l; do
+        set -- $l
+        case "$1" in *:) shift ;; *) continue ;; esac
+        for w in "$@"; do
+            case "$w" in [0-9a-f][0-9a-f]) echo "$w" ;; *) break ;; esac
+        done
+    done
+}
+# hex_value HEX: its value (no 16# in dash, nor 0x everywhere): fails on anything but hex digits
+hex_value() {
+    local r=$1 v=0 d
+    [ -n "$r" ] || return 1
+    while [ -n "$r" ]; do
+        d=${r%"${r#?}"}; r=${r#?}
+        case "$d" in
+            [0-9]) ;; a) d=10 ;; b) d=11 ;; c) d=12 ;; d) d=13 ;; e) d=14 ;; f) d=15 ;;
+            *) return 1 ;;
+        esac
+        v=$((v * 16 + d))
+    done
+    echo "$v"
+}
 # hmgapi_version_on_unit: the release HMG-API's install record names (every release writes
 # "version <v>" into installed.txt), or nothing
 hmgapi_version_on_unit() {

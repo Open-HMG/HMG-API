@@ -1,4 +1,7 @@
 #!/bin/sh
+# EH: a printf format for the smallest ARM ELF32 binary in one piece (lib.sh is_runnable): the
+# 52-byte header and one 84-byte loaded segment. The stand-ins' own text follows it.
+EH='\177ELF\001\001\001\000\000\000\000\000\000\000\000\000\002\000\050\000\001\000\000\000\000\000\000\000\064\000\000\000\000\000\000\000\000\000\000\000\064\000\040\000\001\000\000\000\000\000\000\000\001\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\124\000\000\000\124\000\000\000\005\000\000\000\000\020\000\000'
 # Off-car test of hmgapid under qemu-arm (binfmt): the real daemon and client,
 # pointed at a temp root, the host's sh, and a fake packages.list. Three builds
 # test the three kinds of caller: shell/root, the hmgapi.app uid, anyone else.
@@ -26,7 +29,7 @@ build() {
     printf '#!/bin/sh\necho "$*" >> "%s/engine.log"\ncase "$*" in *--trial*) '"$SLEEP"' 2; : > "%s/engine.done" ;; esac\necho "app_process $* CLASSPATH=$CLASSPATH ROOT=$ANDROID_ROOT KEEP=$KEEPME PRELOAD=${LD_PRELOAD:-none}"\n' "$T/$1" "$T/$1" > "$T/$1/app_process"
     printf '#!/bin/sh\n'"$CAT"' "%s/bootprop" 2>/dev/null\n' "$T/$1" > "$T/$1/getprop"
     chmod +x "$T/$1/logcat" "$T/$1/app_process" "$T/$1/getprop"
-    mkdir -p "$T/$1/system/bin"; printf '\177ELFstock' > "$T/$1/system/bin/app_process"   # what the next start runs (zygote_lost)
+    mkdir -p "$T/$1/system/bin"; printf "$EH"'stock' > "$T/$1/system/bin/app_process"   # what the next start runs (zygote_lost)
     OUT="$T/$1" sh build.sh -DNOCAPCHECK -DROOTDIR="\"$T/$1/root\"" -DSH="\"/bin/sh\"" -DLOGCAT="\"$T/$1/logcat\"" \
         -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DSYSTEMDIR="\"$T/$1/system\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
         -DSHELL_UID="$2" $4 >/dev/null
@@ -397,10 +400,10 @@ zy() {   # zy <app_process> [.real] [nemesis] [/data stock]: a fresh /system/bin
     [ -n "$4" ] && { mkdir -p "$T/app/root/stock/system/bin"; printf "$4" > "$T/app/root/stock/system/bin/app_process"; }
     return 0
 }
-W1='\177ELF wrapper runs app_process.hmgapi-stock'
-W2='\177ELF wrapper runs app_process.hmgapi-stock, else /data/hmgapi/stock/system/bin/app_process'
+W1="$EH"' wrapper runs app_process.hmgapi-stock'
+W2="$EH"' wrapper runs app_process.hmgapi-stock, else /data/hmgapi/stock/system/bin/app_process'
 LP='#!/system/bin/sh\n# NEMESIS LivePatch v1\nexec app_process.real "$@"\n'
-zy "$W1"; printf '\177ELFstock' > "$Z/bin/app_process.hmgapi-stock"
+zy "$W1"; printf "$EH"'stock' > "$Z/bin/app_process.hmgapi-stock"
 check "reboot: our wrapper with its stock copy restarts" "0 restarting" "$(set +e; o=$(run app reboot); echo "$? $o")"
 zy "$W1"
 check "reboot: our wrapper with no stock copy refused (#397)" 78 "$(code app reboot)"
@@ -409,9 +412,9 @@ o=$(run app reboot || true)
 has "... says why" "/system/bin/app_process is HMG-API's wrapper with no stock app_process it can run" "$o"
 has "... and not to restart" "Don't restart the head unit: ask for help at github.com/Open-HMG/HMG-API first." "$o"
 check "... before the gear: refused out of P as 78 too" 78 "$(echo 0 > "$T/gear"; code app reboot; echo 1 > "$T/gear")"
-zy "$W1" "" "" '\177ELFstock'
+zy "$W1" "" "" "$EH"'stock'
 check "reboot: 1.x wrapper (no /data fallback) with only /data's copy refused" 78 "$(code app reboot)"
-zy "$W2" "" "" '\177ELFstock'
+zy "$W2" "" "" "$EH"'stock'
 check "reboot: 2.0 wrapper with /data's stock copy restarts" 0 "$(code app reboot)"
 zy "$W2" "" "" "$W1"
 check "reboot: 2.0 wrapper whose /data copy is a wrapper refused" 78 "$(code app reboot)"
@@ -420,20 +423,36 @@ check "reboot: empty app_process refused" 78 "$(code app reboot)"
 has "... says it isn't a binary" "/system/bin/app_process isn't a binary" "$(run app reboot)"
 rm -f "$Z/bin/app_process"
 check "reboot: no app_process refused" 78 "$(code app reboot)"
-zy "$LP" '\177ELFstock'
+zy "$LP" "$EH"'stock'
 check "reboot: LivePatch's script over a stock .real restarts" 0 "$(code app reboot)"
 zy "$LP" "$W1"
 check "reboot: LivePatch's script over our wrapper with no stock copy refused" 78 "$(code app reboot)"
 has "... names .real" "/system/bin/app_process.real is HMG-API's wrapper" "$(run app reboot)"
 zy "$LP"
 check "reboot: LivePatch's script with no .real refused" 78 "$(code app reboot)"
-zy '\177ELFstock' "$W1" nemesis
+zy "$EH"'stock' "$W1" nemesis
 check "reboot: NEMESIS there, stock app_process, .real our wrapper with no stock copy refused" 78 "$(code app reboot)"
-zy '\177ELFstock' "$W1"
+zy "$EH"'stock' "$W1"
 check "reboot: NEMESIS gone, a leftover .real isn't run: restarts" 0 "$(code app reboot)"
-zy "\\177ELF$(printf '%4090s' '')app_process.hmgapi-stock"
+zy "$EH$(printf '%4010s' '')app_process.hmgapi-stock"
 check "reboot: the wrapper's name found across two reads" 78 "$(code app reboot)"
+# a binary counts only in one piece (Isaac on #602): an ARM ELF32 header, its program headers and
+# loaded segments inside the file. patch <file> <printf bytes> <offset>: those bytes over the file's
+patch() { printf "$2" | dd of="$1" bs=1 seek="$3" conv=notrunc 2>/dev/null; }
 zy '\177ELFstock'
+check "reboot: an app_process cut off after its first bytes refused" 78 "$(code app reboot)"
+has "... says it isn't a binary" "/system/bin/app_process isn't a binary" "$(run app reboot)"
+zy "$W1"; printf '\177ELF' > "$Z/bin/app_process.hmgapi-stock"
+check "reboot: our wrapper whose stock copy was cut off refused" 78 "$(code app reboot)"
+zy "$W1"; printf "$EH" | dd bs=52 count=1 2>/dev/null > "$Z/bin/app_process.hmgapi-stock"
+check "reboot: ... a stock copy whose program headers are past its end refused" 78 "$(code app reboot)"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\000\004' 68
+check "reboot: a loaded segment past the file's end refused" 78 "$(code app reboot)"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\003' 18
+check "reboot: not an ARM binary refused" 78 "$(code app reboot)"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\003' 16
+check "reboot: a shared object (ET_DYN) restarts" 0 "$(code app reboot)"
+zy "$EH"'stock'
 printf 'demo charge_door\n' > "$T/mod/root/state/commands.txt"
 check "vehicle-do: a declared command passed on with the mod" "ok do demo charge_door open" "$(run mod vehicle-do charge_door open)"
 check "vehicle-do: undeclared refused" 13 "$(code mod vehicle-do wheel_heat on)"
@@ -472,7 +491,7 @@ check "park-rule: a mod's app can't" 13 "$(code mod park-rule closed)"
 check "park-rule: the HMG-API app can" closed "$(run app park-rule closed)"
 check "park-rule: back to door" door "$(run root park-rule door)"
 kill $VP 2>/dev/null || true; wait $VP 2>/dev/null || true
-check "vehicle: nothing reached the service for refused asks (5, and the 7 restarts' gear: none for a restart refused as 78)" 12 "$(wc -l < "$T/vehicle.req" | tr -d ' ')"
+check "vehicle: nothing reached the service for refused asks (5, and the 8 restarts' gear: none for a restart refused as 78)" 13 "$(wc -l < "$T/vehicle.req" | tr -d ' ')"
 
 : > "$T/mod/root/state/apps.txt"
 check "mod turned off: its app is anyone again" 13 "$(code mod whoami)"
@@ -548,23 +567,39 @@ par() {   # par <name>: both answers on the tree zy (and what followed it) left
     esac
     check "lib.sh's zygote_lost agrees: $1" "$a" "$b"
 }
-zy '\177ELFstock';                                                          par "stock app_process"
-zy "$W1"; printf '\177ELFstock' > "$Z/bin/app_process.hmgapi-stock";        par "our wrapper with its stock copy"
+zy "$EH"'stock';                                                          par "stock app_process"
+zy "$W1"; printf "$EH"'stock' > "$Z/bin/app_process.hmgapi-stock";        par "our wrapper with its stock copy"
 zy "$W1";                                                                   par "our wrapper with no stock copy (#397)"
-zy "$W1" "" "" '\177ELFstock';                                              par "1.x wrapper with only /data's copy"
-zy "$W2" "" "" '\177ELFstock';                                              par "2.0 wrapper with /data's stock copy"
+zy "$W1" "" "" "$EH"'stock';                                              par "1.x wrapper with only /data's copy"
+zy "$W2" "" "" "$EH"'stock';                                              par "2.0 wrapper with /data's stock copy"
 zy "$W2" "" "" "$W1";                                                       par "2.0 wrapper whose /data copy is a wrapper"
 zy "$W1"; printf "$W1" > "$Z/bin/app_process.hmgapi-stock";                 par "a wrapper whose stock copy is a wrapper (#400)"
 zy "$W1"; printf "$LP" > "$Z/bin/app_process.hmgapi-stock";                 par "a wrapper whose stock copy is LivePatch's script"
 zy '';                                                                      par "empty app_process"
 zy ''; rm -f "$Z/bin/app_process";                                          par "no app_process"
-zy "$LP" '\177ELFstock';                                                    par "LivePatch's script over a stock .real"
+zy "$LP" "$EH"'stock';                                                    par "LivePatch's script over a stock .real"
 zy "$LP" "$W1";                                                             par "LivePatch's script over our wrapper with no stock copy"
 zy "$LP";                                                                   par "LivePatch's script with no .real"
-zy '\177ELFstock' "$W1" nemesis;                                            par "NEMESIS, stock app_process, .real our wrapper with no stock copy"
-zy "$W1" "$W1" nemesis; printf '\177ELFstock' > "$Z/bin/app_process.hmgapi-stock"; par "NEMESIS, both our wrapper, a stock copy"
-zy '\177ELFstock' "$W1";                                                    par "NEMESIS gone, a leftover .real"
-zy '\177ELFstock' "$W1"; mkdir -p "$Z/app"; : > "$Z/app/NEMESIS.apk";        par "NEMESIS's app only, .real our wrapper with no stock copy"
-zy "\\177ELF$(printf '%4090s' '')app_process.hmgapi-stock";                par "the wrapper's name across two reads"
-zy '\177ELFstock'
+zy "$EH"'stock' "$W1" nemesis;                                            par "NEMESIS, stock app_process, .real our wrapper with no stock copy"
+zy "$W1" "$W1" nemesis; printf "$EH"'stock' > "$Z/bin/app_process.hmgapi-stock"; par "NEMESIS, both our wrapper, a stock copy"
+zy "$EH"'stock' "$W1";                                                    par "NEMESIS gone, a leftover .real"
+zy "$EH"'stock' "$W1"; mkdir -p "$Z/app"; : > "$Z/app/NEMESIS.apk";        par "NEMESIS's app only, .real our wrapper with no stock copy"
+zy "$EH$(printf '%4010s' '')app_process.hmgapi-stock";                par "the wrapper's name across two reads"
+zy '\177ELFstock';                                                          par "only the first bytes of a binary (a write cut off)"
+zy "$W1"; printf '\177ELF' > "$Z/bin/app_process.hmgapi-stock";            par "our wrapper whose stock copy was cut off"
+zy "$W1"; printf "$EH" | dd bs=52 count=1 2>/dev/null > "$Z/bin/app_process.hmgapi-stock"; par "a stock copy whose program headers are past its end"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\000\004' 68;               par "a loaded segment past the file's end"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\003' 18;                    par "not ARM (e_machine 3)"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\002' 4;                     par "64-bit (ELFCLASS64)"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\002' 5;                     par "big-endian"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\001' 16;                    par "a relocatable object (ET_REL)"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\003' 16;                    par "a shared object (ET_DYN)"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\006' 52;                    par "no loaded segment"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\002' 44;                    par "a second program header past the end"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\000' 44;                    par "no program headers"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\001' 31;                    par "program headers 16 MiB in"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\000\000' 68;               par "a loaded segment with no bytes in the file"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\131' 68;                    par "a loaded segment ending on the file's last byte"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\132' 68;                    par "... one past it"
+zy "$EH"'stock'
 exit $fail
