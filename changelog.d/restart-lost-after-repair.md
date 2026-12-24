@@ -2,4 +2,5 @@
   restart because Android wouldn't start again, the app kept its "Don't restart: ask for help
   first" notice until the next start, even after a reinstall or an uninstall put back a stock
   `app_process` and asked for a restart. Any install or uninstall that leaves a zygote to start
-  now clears the notice. Off-car tested only.
+  now clears the notice, and "Restart needed" comes back until the head unit restarts. Off-car
+  tested only.
