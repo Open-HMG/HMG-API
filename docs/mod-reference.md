@@ -904,6 +904,17 @@ review gave it (park only, one holder of the ambient light, conditioning stopped
 when its mod is turned off ...): the list, arguments and guards are in
 `vehicle-commands.md`.
 
+The owner allows each command, per mod, in the HMG-API app: at "Apply these changes?"
+after installing or updating the mod (each command it lists that has no answer yet, on to
+start with), or in Mods at any time. Until then a command is refused with `refused: the
+owner hasn't allowed <command> for <mod> yet (HMG-API app: Mods, <mod>)`; after "Don't
+allow", `refused: the owner didn't allow ...`. Nothing opens on screen when a mod sends
+one, so a mod should say in its own UI or log what to allow, rather than retry. Giving
+back what a mod took (`release`, `stop`, `restore`, most `off`s) never needs it. Over adb:
+`hmgapid allow cmd.<mod>.<command> on` (or `nocmd.` for no), or
+`hmgapi-mod install --adb --allow-commands`. The owner's "Mods need your OK for car
+commands" switch (Settings, Vehicle; `hmgapid allow trust_commands on`) allows every mod's.
+
 `guide_lines on|off` keeps the lines' stock state on disk (`state/guide-lines.stock`)
 before the first change. So they go back to stock on `restore`, when the mod is turned
 off, and also after a restart of the vehicle service or the head unit while the mod
@@ -1134,6 +1145,10 @@ the folders to your `test.sh` in `HMGAPI_MOD_DEPS`, for `plan_test` (below).
 `install --adb` pushes `out/packages/<id>-<version>.zip`, runs `hmgapid engine install` and
 `engine apply`, waits for adb to come back (an apply can restart adbd: then it asks
 `engine status` how the apply went), and restarts the head unit (`--no-reboot` to skip).
+A mod installed this way gets no "Apply these changes?" screen, so its car commands are
+refused until the owner allows them in the HMG-API app (Mods); on your own unit,
+`--allow-commands` allows each command in its `mod.json` right after the install, as the
+owner (`hmgapid allow cmd.<id>.<command> on`).
 `logs` reads HMG-API's log file, as logcat holds only seconds on these units. `settings set`
 pushes the file and reads it on the unit: JSON written through a shell command line loses
 its quotes. Each takes `--dry-run`, which prints the adb commands and runs none.

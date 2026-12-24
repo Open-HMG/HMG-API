@@ -333,14 +333,34 @@ check "... nor a leftover" "no" "$(NI nemesis_leftover)"
 : > "$T/ni/system/xbin/nemesis"
 check "... NEMESIS with no HMG-API: no word of 1.1.0" "no" "$(NI nemesis_stop | grep -q 'update it to 1.1.0 first' && echo yes || echo no)"
 : > "$T/ni/data/hmgapi/installed.txt"
-check "... NEMESIS with HMG-API on the unit: update to 1.1.0 before the wipe" "yes" "$(NI nemesis_stop | grep -q 'the wipe uninstalls it: if it.s older than 1.1.0, update it to 1.1.0 first' && echo yes)"
-rm "$T/ni/system/xbin/nemesis" "$T/ni/data/hmgapi/installed.txt"
+check "... NEMESIS with HMG-API on the unit, its release unknown: update to 1.1.0 if older, before the wipe" "yes" "$(NI nemesis_stop | grep -q 'the wipe uninstalls it: if it.s older than 1.1.0, update it to 1.1.0 first' && echo yes)"
+# the release on the unit, from its install record (every release writes "version <v>")
+printf 'version 1.0.2\nfile 0123 /system/bin/hmgapid\n' > "$T/ni/data/hmgapi/installed.txt"
+check "... HMG-API 1.0.2 on it: the stop leads with updating to 1.1.0 before the wipe, keeping the toast's words" "yes yes" "$(NI 'nemesis_stop | grep -q "^Update HMG-API to 1.1.0 before you wipe NEMESIS: HMG-API 1.0.2 is on this unit"') $(NI 'nemesis_stop | grep -q "HMG-API isn.t installed alongside NEMESIS"')"
+printf 'version 1.1.0-rc.10\n' > "$T/ni/data/hmgapi/installed.txt"
+check "... 1.1.0-rc.10: still to 1.1.0 first" "yes" "$(NI 'nemesis_stop | grep -q "^Update HMG-API to 1.1.0 before you wipe NEMESIS: HMG-API 1.1.0-rc.10"')"
+printf 'version 1.1.0\n' > "$T/ni/data/hmgapi/installed.txt"
+check "... 1.1.0: no update first, the wipe and Get mods afterwards" "no yes" "$(NI 'nemesis_stop | grep -q "1.1.0 first\|before you wipe"') $(NI 'nemesis_stop | grep -q "HMG-API 1.1.0 is on this unit too, and the wipe uninstalls it: afterwards, get any mod"')"
+# #397's window: an uninstall before 1.1.0 ran under NEMESIS 1.17's script, the wrapper in .real
+# with no stock copy: a restart loses the unit, so the stop leads with not restarting
+printf 'version 1.0.2\n' > "$T/ni/data/hmgapi/installed.txt"
+printf '\177ELFwrapper app_process.hmgapi-stock' > "$T/ni/system/bin/app_process.real"
+check "... the wrapper with its stock copy gone (#397's window): don't restart, 1.1.0 now" "yes yes yes" "$(NI 'nemesis_stop | grep -q "^Don.t restart the head unit: HMG-API from an earlier release"') $(NI 'nemesis_stop | grep -q "Install HMG-API 1.1.0 now, before any restart"') $(NI 'nemesis_stop | grep -q "HMG-API isn.t installed alongside NEMESIS"')"
+printf '\177ELFstock' > "$T/ni/system/bin/app_process.hmgapi-stock"
+check "... the same with the stock copy there: not the #397 window" "no" "$(NI hmgapi_stock_lost)"
+rm "$T/ni/system/xbin/nemesis" "$T/ni/data/hmgapi/installed.txt" "$T/ni/system/bin/app_process.real" "$T/ni/system/bin/app_process.hmgapi-stock"
+# before_110: which releases update to 1.1.0 before a wipe
+check "before_110: older, 1.1.0's pre-releases: 0; 1.1.0 and newer: 1; unreadable: 2" "0 0 0 1 1 1 1 2 2 2 2" "$(env ROOT="$T/ni" $SH -c ". $PWD/lib.sh; for v in 1.0.2 0.9.9 1.1.0-rc.10 1.1.0 1.1.1 1.2.0 2.0.0-alpha.1 '' 1.1 x.y.z 1.1.0.1; do before_110 \"\$v\"; printf '%s ' \$?; done" | sed 's/ $//')"
 # nemesis_leftover: what a finished Wipe NEMESIS doesn't leave
 check "leftover: a stock unit: none" "no" "$(NI nemesis_leftover)"
+# app_process.real with NEMESIS gone: a wipe leaves it when LivePatch's script wasn't at
+# app_process, and nothing runs it, so only a warning (as after-nemesis.sh notes it)
 cp "$T/ni/system/bin/app_process" "$T/ni/system/bin/app_process.real"
-check "leftover: app_process.real" "yes" "$(NI 'nemesis_leftover | grep -q app_process.real')"
-check "... the stop: NEMESIS's removal, not NEMESIS, with the toast's words" "yes no" "$(NI 'nemesis_stop | grep -q "HMG-API isn.t installed alongside NEMESIS or what its removal leaves"') $(NI 'nemesis_stop | grep -q "NEMESIS is installed"')"
-rm "$T/ni/system/bin/app_process.real"
+check "app_process.real, NEMESIS gone: not a leftover that stops" "no" "$(NI nemesis_leftover)"
+check "... but named (a warning)" "yes" "$(NI 'nemesis_real_left | grep -q "/system/bin/app_process.real is still there (NEMESIS LivePatch.s; a Wipe NEMESIS leaves it"')"
+: > "$T/ni/system/xbin/nemesis"
+check "... with NEMESIS still installed: not this warning (NEMESIS's stop comes first)" "no" "$(NI nemesis_real_left)"
+rm "$T/ni/system/xbin/nemesis" "$T/ni/system/bin/app_process.real"
 check "folder: a stock unit: none" "no" "$(NI nemesis_folder_left)"
 mkdir -p "$T/ni/data/nemesis/backup"
 check "folder: /data/nemesis, with files in it: not a leftover that stops" "no" "$(NI nemesis_leftover)"
@@ -352,6 +372,8 @@ check "leftover: stock-style links (relative): none" "no" "$(NI nemesis_leftover
 ln -s /data/nemesis/livepatch/stock/system/etc/permissions/a.xml "$T/ni/system/etc/permissions/a.xml"
 ln -s /data/nemesis/livepatch/out/system/lib/hw/b.so "$T/ni/system/lib/hw/b.so"
 check "leftover: links into /data: counted, the first named with its folder" "2 files in /system are links into /data, as NEMESIS LivePatch makes them (the first: /system/etc/permissions/a.xml)" "$(env ROOT="$T/ni" $SH -c ". $PWD/lib.sh; nemesis_leftover")"
+check "... the stop: NEMESIS's removal, not NEMESIS, with the toast's words" "yes no" "$(NI 'nemesis_stop | grep -q "HMG-API isn.t installed alongside NEMESIS or what its removal leaves"') $(NI 'nemesis_stop | grep -q "NEMESIS is installed"')"
+check "... given the leftover line, the stop says it without reading /system again" "yes" "$(NI 'nemesis_stop "3 files in /system are links into /data, as given" | grep -q "^3 files in /system are links into /data, as given, and HMG-API"')"
 rm -rf "$T/ni/system/etc/permissions" "$T/ni/system/lib/hw" "$T/ni/system/bin/cat"
 # hmgapi_half_install: HMG-API's files with no install record (a warning)
 check "half install: a stock unit: no" "no" "$(NI hmgapi_half_install)"
@@ -468,6 +490,8 @@ mkstub md5 '[ -f "$1" ] || exit 1; set -- $(md5sum "$1"); echo "$1 $2"'
 # a framework whose gear transaction is checked (lib.sh GEAR_BUILDS): the stock reading is asked
 mkdir -p "$PR/root/system/framework"; echo "a checked build's framework" > "$PR/root/system/framework/automotive.odex"
 PRGEAR=$(md5sum < "$PR/root/system/framework/automotive.odex" | cut -c1-32)
+# a stock app_process: the next start runs a zygote (progress_end offers the restart)
+mkdir -p "$PR/root/system/bin"; printf '\177ELFstock' > "$PR/root/system/bin/app_process"
 PG() { env ROOT="$PR/root" LOG="$PR/log" HMGAPI_TEST_SHOW=1 HMGAPI_SOURCE=usb VERSION=2.0.0 GEAR_BUILDS="$PRGEAR" PATH="$PR/bin:$PATH" D="$PR/root/data/hmgapi" \
        $SH -c ". $PWD/lib.sh; D=$PR/root/data/hmgapi; $*" > /dev/null 2>&1; }
 val() { while IFS='=' read -r k v; do [ "$k" = "$1" ] && { echo "$v"; return; }; done < "$PF"; }
@@ -481,6 +505,23 @@ check "... each step logged" "[2/6] Saving stock copies" "$(grep '^\[' "$PR/log"
 PG 'progress_begin install 6; progress 6 "Installing the app"; progress_end done "HMG-API 2.0.0 installed." auto'
 check "progress_end done: the last step, the result and who restarts" "6 done HMG-API 2.0.0 installed. auto" "$(val step) $(val state) $(val result) $(val restart)"
 check "... no recovery line unless the USB-entry agent asks" "" "$(val recovery)"
+check "... and no lost line with a zygote to start" "" "$(val lost)"
+# the next start would run no zygote (#397's window): progress_end offers no restart, says why
+mv "$PR/root/system/bin/app_process" "$PR/stock-app_process"
+printf '\177ELFwrapper app_process.hmgapi-stock' > "$PR/root/system/bin/app_process"
+PG 'progress_begin uninstall 6; progress_end done "HMG-API uninstalled." owner'
+check "progress_end, HMG-API's wrapper with no stock copy: no restart, lost says why" "done no /system/bin/app_process is HMG-API's wrapper with no stock app_process it can run (https://github.com/Open-HMG/HMG-API/issues/397)" "$(val state) $(val restart) $(val lost)"
+check "... and the log says don't restart" yes "$(grep -q "don't restart the head unit: /system/bin/app_process is HMG-API's wrapper" "$PR/log" && echo yes)"
+PG 'progress_begin install 6; progress_end done "HMG-API 2.0.0 installed." auto'
+check "... the DSP stick's auto restart too" "no" "$(val restart)"
+rm "$PR/root/system/bin/app_process"
+PG 'progress_begin install 6; progress_end done "HMG-API 2.0.0 installed." owner'
+check "... no app_process at all: no restart" "no yes" "$(val restart) $([ -n "$(val lost)" ] && echo yes)"
+PG 'progress_begin install 6; progress 3 "Putting files"; progress_end failed "stopped" no'
+check "... a failed end (no restart asked) isn't checked" "" "$(val lost)"
+mv "$PR/stock-app_process" "$PR/root/system/bin/app_process"
+PG 'progress_begin install 6; progress_end done "HMG-API 2.0.0 installed." owner'
+check "... the stock one back: the restart is offered again, no lost line" "owner|" "$(val restart)|$(val lost)"
 PG 'HMGAPI_RECOVERY_ARMED=1; progress_begin install 6; progress_end done "HMG-API 2.0.0 installed." owner'
 check "HMGAPI_RECOVERY_ARMED=1 (the USB-entry agent found a recovery boot): recovery=armed, done" "armed done" "$(val recovery) $(val state)"
 PG 'progress_begin update 6; progress 3 "Putting files"; fail "can'"'"'t remount /system rw"' || true
