@@ -215,8 +215,20 @@ public final class Settings {
         if (m.get("options") instanceof List) {
             s.options = new ArrayList<Map<String, Object>>();
             for (Object o : (List<Object>) m.get("options")) {
-                if (o instanceof Map && ((Map<String, Object>) o).get("value") != null) s.options.add((Map<String, Object>) o);
-                else bad.add(at + "each option needs a \"value\"");
+                if (o instanceof Map && ((Map<String, Object>) o).get("value") != null) {
+                    s.options.add((Map<String, Object>) o);
+                } else if (v1 && o instanceof String) {
+                    // schema 1 took a plain list of values
+                    Map<String, Object> opt = new LinkedHashMap<String, Object>();
+                    opt.put("value", o);
+                    opt.put("title", o);
+                    s.options.add(opt);
+                    out.filled.add(s.key + ": option " + Json.write(o) + " as {\"value\": " + Json.write(o) + "}");
+                } else if (v1) {
+                    out.filled.add(s.key + ": an option with no \"value\" left out (" + Json.write(o) + ")");
+                } else {
+                    bad.add(at + "each option needs a \"value\"");
+                }
             }
         }
         if (m.get("min") instanceof Long) s.min = (Long) m.get("min");
@@ -229,6 +241,9 @@ public final class Settings {
         if (s.scope == null && v1) {
             s.scope = "global";
             out.filled.add(s.key + ": scope global (one value for every driver profile)");
+        } else if (v1 && !in(s.scope, SCOPES)) {
+            out.filled.add(s.key + ": scope global (it said \"" + s.scope + "\", which schema 1 didn't read)");
+            s.scope = "global";
         }
         Object ui = m.get("ui");
         if (ui == null && v1) {
@@ -270,7 +285,13 @@ public final class Settings {
         if (s.scope != null && !in(s.scope, SCOPES)) bad.add(at + "\"scope\" is \"" + s.scope + "\" (global or profile)");
         if (s.applies != null && !in(s.applies, APPLIES)) bad.add(at + "\"applies\" is \"" + s.applies + "\" (live, apply or restart)");
         if (s.ui && (s.type.equals("list") || s.type.equals("object") || s.type.equals("json"))) {
-            bad.add(at + "a " + s.type + " can't be shown in the app (\"ui\": false)");
+            if (v1) {
+                // the 1.x app drew it as text, and a save turned the value into a string: the command only
+                s.ui = false;
+                out.filled.add(s.key + ": ui false (a " + s.type + " can't be shown in the app; set it with hmgapid setting)");
+            } else {
+                bad.add(at + "a " + s.type + " can't be shown in the app (\"ui\": false)");
+            }
         }
         if ("choice".equals(s.type) && (s.options == null || s.options.isEmpty())) {
             if (v1) {

@@ -53,9 +53,10 @@ public final class CoreSettings {
 
     static {
         // Settings > Vehicle
-        add("trust_commands", "toggle", false, "live", true, "allow:trust_commands", "Run mods' car commands without asking",
-                "Off: the first time a mod uses a car command, HMG-API asks on screen, once per mod and command. "
-                + "The app shows it the other way round, as \"Ask before a mod's first command\".");
+        add("trust_commands", "toggle", false, "live", true, "allow:trust_commands", "Allow every mod's car commands",
+                "Off: a mod's car commands run only once you've allowed them, when you install or update it, at "
+                + "\"Apply these changes?\", or in Mods; one you haven't allowed is refused, and nothing pops up while you drive. "
+                + "The app shows it the other way round, as \"Mods need your OK for car commands\".");
         add("startup_notice", "toggle", false, "live", true, "allow:startup_notice", "Allow mods to dismiss the startup notice",
                 "Lets a mod dismiss the notice the car shows at start (only in P, once per start).");
         add("block_ambient_light", "toggle", false, "live", true, "allow:block_ambient_light", "Block mod light control",

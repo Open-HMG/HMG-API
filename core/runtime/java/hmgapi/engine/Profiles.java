@@ -138,16 +138,31 @@ public final class Profiles {
     // ---- engine commands (hmgapid runs them; quick: their own lock, not the engine's) ----
 
     /**
-     * engine settings-store <id>: hmgapid wrote the values a setting-set sent to
-     * settings/.<id>.json.in; split them into settings/<id>.json and the current profile's file.
-     * Like setting-set before, each file is replaced, not merged.
+     * engine settings-store <id> [<file>]: hmgapid wrote the values a setting-set sent to
+     * settings/.<id>.<pid>.json.in, one file per call (before, settings/.<id>.json.in, which two
+     * saves at once shared); split them into settings/<id>.json and the current profile's file.
+     * Like setting-set before, each file is replaced, not merged. While the car hasn't said its
+     * profile, the values of "profile" settings already in settings/<id>.json stay there, for
+     * migrate() to move once it does.
      */
-    static int store(Engine e, String id) throws Exception {
+    static int store(Engine e, String id, String name) throws Exception {
         if (!id.matches("[a-z0-9][a-z0-9-]{0,63}")) {
             e.out.add("bad mod id");
             return 2;
         }
-        File in = new File(e.data, "settings/." + id + ".json.in");
+        File in;
+        if (name == null) {
+            in = new File(e.data, "settings/." + id + ".json.in");
+        } else {
+            // only the file hmgapid names: in settings/, for this mod, nothing else
+            String base = new File(name).getName();
+            in = new File(e.data, "settings/" + base);
+            if (!base.matches("\\." + java.util.regex.Pattern.quote(id) + "\\.[0-9]{1,10}\\.json\\.in")
+                    || !in.getCanonicalPath().equals(new File(name).getCanonicalPath())) {
+                e.out.add("bad settings file: " + name);
+                return 2;
+            }
+        }
         if (!in.isFile()) {
             e.out.add("nothing to store for " + id);
             return 1;
@@ -184,6 +199,17 @@ public final class Profiles {
             }
         }
         File own = new File(e.data, "settings/" + id + ".json");
+        if (p == UNKNOWN && !keys.isEmpty() && own.isFile()) {
+            // saved while the setting was global (1.x, or before the mod's update): kept as it is,
+            // not dropped, until there's a profile to move it to (AwsomeFox, #591)
+            try {
+                for (Map.Entry<String, Object> v : Json.object(Engine.read(own)).entrySet()) {
+                    if (keys.contains(v.getKey())) global.put(v.getKey(), v.getValue());
+                }
+            } catch (Exception x) {
+                // unreadable: replaced, as before
+            }
+        }
         Engine.write(own, Json.write(global));
         if (real(p) && !keys.isEmpty()) Engine.write(file(e.data, p, id), Json.write(mine));
         in.delete();

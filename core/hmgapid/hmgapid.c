@@ -592,9 +592,18 @@ static int op_setting_get(int fd, const char *id)
     return 0;
 }
 
+/* settings/.<id>.<pid><end>: each call its own file (every connection is its own worker, so the
+   pid is this call's), so two saves at once don't write into each other's (AwsomeFox, #591) */
+static void setting_tmp(line_t *l, const char *id, const char *end)
+{
+    l->n = 0; l->b[0] = 0;
+    lput(l, ROOTDIR "/settings/."); lput(l, id); lput(l, "."); lnum(l, x_getpid()); lput(l, end);
+}
+
 static int op_setting_set(int fd, const char *id, const char *json)
 {
-    char p[256], t[256];
+    char p[256];
+    line_t t;
     ul n = slen(json);
     sl f;
     if (!valid_id(id) && !seq(id, "hmgapi")) { say(fd, "bad id\n"); return 2; }
@@ -603,21 +612,21 @@ static int op_setting_set(int fd, const char *id, const char *json)
     x_mkdir(ROOTDIR "/settings", 0700);
     if (profile_mod(id)) {   /* the engine splits them: global, and the current driver profile's */
         static char *extra[] = { "CLASSPATH=" ENGINE_JAR, "ANDROID_ROOT=/system", "ANDROID_DATA=/data", 0 };
-        char *a[] = { APP_PROCESS, "/system/bin", "hmgapi.engine.Engine", "settings-store", (char *)id, 0 };
-        path3(t, sizeof t, ROOTDIR "/settings/.", id, ".json.in");
-        f = x_open(t, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+        char *a[] = { APP_PROCESS, "/system/bin", "hmgapi.engine.Engine", "settings-store", (char *)id, t.b, 0 };
+        setting_tmp(&t, id, ".json.in");
+        f = x_open(t.b, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
         if (f < 0) { say(fd, "can't write settings\n"); return 1; }
-        if (wall((int)f, json, n) || x_fsync(f) < 0) { x_close(f); x_unlink(t); say(fd, "can't write settings\n"); return 1; }
+        if (wall((int)f, json, n) || x_fsync(f) < 0) { x_close(f); x_unlink(t.b); say(fd, "can't write settings\n"); return 1; }
         x_close(f);
         return run_env(fd, a, extra, 1);
     }
     path3(p, sizeof p, ROOTDIR "/settings/", id, ".json");
-    path3(t, sizeof t, ROOTDIR "/settings/.", id, ".json.tmp");
-    f = x_open(t, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    setting_tmp(&t, id, ".json.tmp");
+    f = x_open(t.b, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
     if (f < 0) { say(fd, "can't write settings\n"); return 1; }
-    if (wall((int)f, json, n) || x_fsync(f) < 0) { x_close(f); x_unlink(t); say(fd, "can't write settings\n"); return 1; }
+    if (wall((int)f, json, n) || x_fsync(f) < 0) { x_close(f); x_unlink(t.b); say(fd, "can't write settings\n"); return 1; }
     x_close(f);
-    if (x_rename(t, p) < 0) { x_unlink(t); say(fd, "can't save settings\n"); return 1; }
+    if (x_rename(t.b, p) < 0) { x_unlink(t.b); say(fd, "can't save settings\n"); return 1; }
     publish_state();
     say(fd, "saved (live settings change now; apply for file changes)\n");
     return 0;

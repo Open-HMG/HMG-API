@@ -88,6 +88,10 @@ The mod's author chooses; the owner can't change it. How per-profile values beha
   owner's value: it becomes Profile 1's and Profile 2's, and Guest starts at the default. HMG-API
   logs it once:
   `profile: <mod>: <key> per profile now: your value is Profile 1's and Profile 2's, Guest uses the default`.
+  Saving other settings before the car has said its profile doesn't lose it: it waits in the
+  global file until then.
+- **Going back to HMG-API 1.x.** 1.x keeps no values per profile: it shows the default for each
+  setting whose value moved to the profiles, and the profiles' values come back with 2.0.
 
 A per-profile setting must be `"applies": "live"`, can't be `private`, and no `"when"` may
 use it. A profile switch changes no files and restarts nothing, so the mod's own code has to
@@ -195,7 +199,7 @@ or `settings/hmgapi.json`), so `hmgapid allow` and editing `hmgapi.json` still w
 <!-- settings-doc: begin (tools/settings-doc.py writes this table from CoreSettings) -->
 | Setting | Type | Default | Applies | Shown | What it is |
 |---|---|---|---|---|---|
-| `trust_commands` | toggle | `off` | live | app | Run mods' car commands without asking. Off: the first time a mod uses a car command, HMG-API asks on screen, once per mod and command. The app shows it the other way round, as "Ask before a mod's first command". |
+| `trust_commands` | toggle | `off` | live | app | Allow every mod's car commands. Off: a mod's car commands run only once you've allowed them, when you install or update it, at "Apply these changes?", or in Mods; one you haven't allowed is refused, and nothing pops up while you drive. The app shows it the other way round, as "Mods need your OK for car commands". |
 | `startup_notice` | toggle | `off` | live | app | Allow mods to dismiss the startup notice. Lets a mod dismiss the notice the car shows at start (only in P, once per start). |
 | `block_ambient_light` | toggle | `off` | live | app | Block mod light control. Keeps every mod off the ambient light. |
 | `safe` | toggle | `off` | restart | app | Safe mode. Every mod off at once, without removing anything: their services, apps and network rules within seconds, their hooks from the next restart. HMG-API turns it on by itself when Android keeps failing to start. |
@@ -222,7 +226,7 @@ or `settings/hmgapi.json`), so `hmgapid allow` and editing `hmgapi.json` still w
 <!-- settings-doc: end -->
 
 `trust_commands`, `no_update_check`, `no_base_state` and `no_local_points` show the other way round
-in the app ("Ask before a mod's first command", "Check for updates when home Wi-Fi connects", "Turn
+in the app ("Mods need your OK for car commands", "Check for updates when home Wi-Fi connects", "Turn
 on the car's Wi-Fi", "Use points mapped on this car"). `ota_updates`, `home_wifi` and `testing_maps`
 are also on when `hmgapi.json` says `"updates"`, `"home_wifi"` or `"testing_maps"` is `true`, and
 `no_base_state` when it says `"base": false`; turning one off with the command clears that too.
@@ -235,7 +239,8 @@ name, or HMG-API keeps them for its own use:
 
 - **Whether a mod is on** (`hmgapid enable|disable <id>`): the mod list.
 - **Answers to mods' car commands** (`hmgapid allow cmd.<mod>.<command> on`,
-  `nocmd.<mod>.<command>`, `commands_reset`): one per mod and command, given when HMG-API asks.
+  `nocmd.<mod>.<command>`, `commands_reset`): one per mod and command, given when you install or
+  update the mod, at "Apply these changes?", or in Mods.
 - **★ key choices**: the car's own, per profile. HMG-API only adds mods' actions to the car's lists.
 - **Saved home Wi-Fi networks** (`hmgapid wifi ...`), and the Connect now form's last minutes
   (`hmgapid wifi now <minutes>` takes them each time; the app remembers what was last typed).

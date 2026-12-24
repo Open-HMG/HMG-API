@@ -147,6 +147,43 @@ eng profile none; check "none after a real profile: kept" 1 "$(cat "$D/state/pro
 has "... says so" "still Profile 1, as it last said" "$out"
 R=$R0; D=$R/data/hmgapi
 
+# --- AwsomeFox's cases on #591
+R0=$R; R=$T/root3; D=$R/data/hmgapi
+mkdir -p "$D/mods/vol" "$D/settings"
+printf '{"id": "vol", "version": "1.0.0"}\n' > "$D/mods/vol/mod.json"
+printf '%s\n' '{"schema": 2, "settings": [{"key": "volume", "type": "number", "title": "Volume", "default": 10, "scope": "profile", "applies": "live", "ui": true},
+  {"key": "g", "type": "text", "title": "G", "default": "x", "scope": "global", "applies": "live", "ui": true},
+  {"key": "server", "type": "text", "default": "", "scope": "global", "applies": "live", "ui": false}]}' > "$D/mods/vol/settings.json"
+printf '{"volume": 20}' > "$D/settings/vol.json"   # saved by 1.x, while volume was global
+eng publish-state
+# a save before the car says its profile: the app's (setting-get's values, the form's over them;
+# volume locked, so not the form's) and an older app's (volume at its default)
+set_ vol "$(python3 -c "import json; d=json.load(open('$D/state/settings/vol.json')); d['g']='y'; print(json.dumps(d))")"
+check "profile unknown, another setting saved: done" 0 $rc
+check "... the 1.x value kept in the global file" '{"g": "y", "volume": 20}' "$(js "$D/settings/vol.json")"
+set_ vol '{"g": "z", "volume": 10}'
+check "... an older app sending the default: kept too" '{"g": "z", "volume": 20}' "$(js "$D/settings/vol.json")"
+eng profile 1
+check "... then Profile 1: the 1.x value, not the default" '{"volume": 20}' "$(js "$D/settings/profile/1/vol.json")"
+check "... apps see it" 20 "$(q "d['mods']['vol']['settings']['volume']")"
+# a command-only setting, then an app save: setting-get's values carry it
+eng setting set vol server https://x
+set_ vol "$(python3 -c "import json; d=json.load(open('$D/state/settings/vol.json')); d['volume']=30; print(json.dumps(d))")"
+check "command-only value survives an app save" '{"g": "z", "server": "https://x"}' "$(js "$D/settings/vol.json")"
+check "... and the form's change is Profile 1's" '{"volume": 30}' "$(js "$D/settings/profile/1/vol.json")"
+# each setting-set its own file (hmgapid: settings/.<id>.<pid>.json.in)
+printf '{"g": "w", "server": "https://x", "volume": 30}' > "$D/settings/.vol.4242.json.in"
+printf '{"g": "other"}' > "$D/settings/.vol.json.in"
+eng settings-store vol "$D/settings/.vol.4242.json.in"; check "settings-store with its own file" 0 $rc
+check "... that file's values" '{"g": "w", "server": "https://x"}' "$(js "$D/settings/vol.json")"
+check "... that file gone, another call's left alone" "no yes" "$([ -e "$D/settings/.vol.4242.json.in" ] && echo yes || echo no) $([ -e "$D/settings/.vol.json.in" ] && echo yes || echo no)"
+eng settings-store vol "$D/settings/.vol.json.in"; check "a name not hmgapid's: refused" 2 $rc
+printf '{}' > "$T/.vol.1.json.in"
+eng settings-store vol "$T/.vol.1.json.in"; check "a file outside settings/: refused" 2 $rc
+eng settings-store vol "$D/settings/.prof.7.json.in"; check "another mod's: refused" 2 $rc
+eng settings-store vol; check "the old shared name still works" 0 $rc
+R=$R0; D=$R/data/hmgapi
+
 # --- packages: what a "profile" setting may not be
 pkg() {   # pkg <dir> <settings.json> [mod.json extra] [patches.json]
     rm -rf "$T/$1"; mkdir -p "$T/$1"
@@ -157,9 +194,12 @@ pkg() {   # pkg <dir> <settings.json> [mod.json extra] [patches.json]
 pkg bad-private '{"settings": [{"key": "k", "type": "text", "default": "", "scope": "profile", "private": true}]}'
 eng install "$T/bad-private"
 has "private and per profile: refused" "can't be both private and per profile" "$out"
-pkg bad-scope '{"settings": [{"key": "k", "type": "text", "default": "", "scope": "driver"}]}'
+pkg bad-scope '{"schema": 2, "settings": [{"key": "k", "type": "text", "title": "K", "default": "", "scope": "driver", "applies": "live", "ui": true}]}'
 eng install "$T/bad-scope"
 has "an unknown scope: refused" '"scope" is "driver" (global or profile)' "$out"
+pkg v1-scope '{"settings": [{"key": "k", "type": "text", "default": "", "scope": "driver"}]}'
+eng install "$T/v1-scope"
+hasnt "... in a schema 1 file: read as global, not refused" '"scope" is "driver"' "$out"
 pkg bad-when '{"settings": [{"key": "k", "type": "toggle", "default": false, "scope": "profile"}]}' \
     ', "input": {"bindings": [{"key": "KEYCODE_X", "press": "long", "action": "a", "when": "!settings.k"}]}'
 eng install "$T/bad-when"

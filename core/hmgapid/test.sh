@@ -112,6 +112,7 @@ check "client gone: engine apply still finishes" "yes" "$([ -e "$T/root/engine.d
 check "setting-set" "saved (live settings change now; apply for file changes)" "$(run root setting-set demo '{"a": 1}')"
 check "setting-get" '{"a": 1}' "$(run root setting-get demo)"
 check "setting file mode" "-rw-------" "$(ls -l "$T/root/root/settings/demo.json" | cut -c1-10)"
+check "... no temp file left" "" "$(ls -a "$T/root/root/settings" | grep '\.tmp$' || true)"
 check "settings must be an object" "2" "$(code root setting-set demo 'nope')"
 check "hmgapi settings allowed" "0" "$(code root setting-set hmgapi '{}')"
 check "unset setting is {}" "{}" "$(run root setting-get other)"
@@ -124,8 +125,14 @@ check "profile mod, no resolved values yet: the global file" '{"g": 1}' "$(run r
 printf '{"g": 1, "p": 2}' > "$T/root/root/state/settings/prof.json"
 check "profile mod: the current profile's values" '{"g": 1, "p": 2}' "$(run root setting-get prof)"
 check "profile mod: a mod named like it isn't one (pro)" "{}" "$(run root setting-get pro)"
-has "profile mod: setting-set runs the engine's settings-store" "hmgapi.engine.Engine settings-store prof" "$(run root setting-set prof '{"p": 3}')"
-check "... with the values in settings/.prof.json.in" '{"p": 3}' "$(cat "$T/root/root/settings/.prof.json.in")"
+o=$(run root setting-set prof '{"p": 3}')
+has "profile mod: setting-set runs the engine's settings-store" "hmgapi.engine.Engine settings-store prof $T/root/root/settings/.prof." "$o"
+# each call its own file, settings/.<id>.<pid>.json.in (two saves at once: AwsomeFox, #591)
+in1=${o#*settings-store prof }; in1=${in1%% *}
+check "... with the values in its own file, named for the call" "{\"p\": 3} yes" "$(cat "$in1") $(case ${in1##*/} in .prof.[0-9]*.json.in) echo yes ;; *) echo "no: $in1" ;; esac)"
+o=$(run root setting-set prof '{"p": 4}'); in2=${o#*settings-store prof }; in2=${in2%% *}
+check "... another call, another file" "yes {\"p\": 3}" "$([ "$in1" != "$in2" ] && [ -f "$in2" ] && echo yes) $(cat "$in1")"
+rm -f "$in1" "$in2"
 check "... and the global file as it was (the engine writes it)" '{"g": 1}' "$(cat "$T/root/root/settings/prof.json")"
 check "... not an object: refused before the engine" "2" "$(code root setting-set prof 'nope')"
 check "profile: not known yet" "-1" "$(run root profile)"

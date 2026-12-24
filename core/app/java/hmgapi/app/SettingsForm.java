@@ -36,7 +36,12 @@ import java.util.Map;
  * profile it's on, those show their defaults and can't be changed; on a car with no driver
  * profiles (hmgapid profile -2) they're one value for everyone. If the driver switches
  * profiles while the form is open, it doesn't save the old profile's values into the new one:
- * it says so, and showing the new profile's values takes opening it again.
+ * it says so, and showing the new profile's values takes opening it again; nor, opened before
+ * the car said its profile, the defaults it showed into the profile it then said.
+ *
+ * Each save sends every value the mod has: the form's own over what setting-get says just
+ * before, so a command-only setting ("ui": false, hmgapid setting set), a locked one and one
+ * of another profile's aren't put back to their defaults (setting-set replaces the file).
  */
 final class SettingsForm {
     private final Activity a;
@@ -45,6 +50,8 @@ final class SettingsForm {
     private final Runnable saved;
     private final Map<String, View> inputs = new LinkedHashMap<String, View>();
     private final Map<String, String> types = new LinkedHashMap<String, String>();
+    /** per-profile inputs drawn before the car said its profile: shown, never sent */
+    private final java.util.Set<String> locked = new java.util.HashSet<String>();
     /** keys whose change takes a restart ("applies": "restart") */
     private final java.util.Set<String> restart = new java.util.HashSet<String>();
     /** those keys' values as last saved (or drawn), key by key: a field the form can't read
@@ -113,9 +120,37 @@ final class SettingsForm {
         }
     }
 
-    /** shown on the form: "ui" true, or (schema 1) not private */
-    static boolean shown(JSONObject s) {
-        return s != null && (s.has("ui") ? s.optBoolean("ui") : !s.optBoolean("private"));
+    /**
+     * shown on the form: "ui" true, or (schema 1) not private. A schema 1 list, object or json
+     * is the command's only, as the engine reads it (hmgapi.engine.Settings): drawn as text,
+     * a save turned the value into a string.
+     */
+    static boolean shown(JSONObject s, boolean v1) {
+        if (s == null) return false;
+        if (v1) {
+            String t = s.optString("type", "text");
+            if ("list".equals(t) || "object".equals(t) || "json".equals(t)) return false;
+        }
+        return s.has("ui") ? s.optBoolean("ui") : !s.optBoolean("private");
+    }
+
+    /**
+     * A choice's options as {value, title} pairs. Schema 1 also took plain values, and one with
+     * no "value" is left out (the engine reads them so too).
+     */
+    static java.util.List<String[]> options(JSONObject s) {
+        java.util.List<String[]> out = new java.util.ArrayList<String[]>();
+        JSONArray opts = s.optJSONArray("options");
+        for (int k = 0; opts != null && k < opts.length(); k++) {
+            JSONObject o = opts.optJSONObject(k);
+            if (o != null && o.has("value") && !o.isNull("value")) {
+                String v = o.optString("value");
+                out.add(new String[] { v, o.optString("title", v) });
+            } else if (o == null && opts.opt(k) instanceof String) {
+                out.add(new String[] { opts.optString(k), opts.optString(k) });
+            }
+        }
+        return out;
     }
 
     /**
@@ -140,7 +175,7 @@ final class SettingsForm {
     private void draw(JSONArray settings, JSONObject values, boolean v1) {
         for (int i = 0; i < settings.length(); i++) {
             JSONObject s = settings.optJSONObject(i);
-            if (shown(s) && "profile".equals(s.optString("scope"))) perProfile = true;
+            if (shown(s, v1) && "profile".equals(s.optString("scope"))) perProfile = true;
         }
         if (perProfile && profile == -2) {
             Ui.text(list, "This car hasn't said which driver profile it's on since it started, so HMG-API treats it as having one: "
@@ -154,10 +189,13 @@ final class SettingsForm {
         }
         for (int i = 0; i < settings.length(); i++) {
             JSONObject s = settings.optJSONObject(i);
-            if (!shown(s)) continue;
+            if (!shown(s, v1)) continue;
             String key = s.optString("key"), type = typeOf(s, v1);
+            java.util.List<String[]> opts = options(s);
+            if (v1 && "choice".equals(type) && opts.isEmpty()) type = "text";   // as the engine reads it
             boolean mine = "profile".equals(s.optString("scope"));
             boolean locked = mine && profile == -1;   // no profile known yet (-2: none, one for everyone)
+            if (locked) this.locked.add(key);
             if ("restart".equals(s.optString("applies"))) restart.add(key);
             String title = s.optString("title", key) + (mine ? " \u00b7 this profile" : "");
             Object value = values.has(key) ? values.opt(key) : s.opt("default");
@@ -174,14 +212,12 @@ final class SettingsForm {
                 inputs.put(key, sw);
             } else if ("choice".equals(type)) {
                 // a segmented control: the choices side by side (up to 4 short ones, beside the title), else stacked
-                JSONArray opts = s.optJSONArray("options");
-                int n = opts == null ? 0 : opts.length();
+                int n = opts.size();
                 String[] labels = new String[n], vals = new String[n];
                 int chars = 0;
                 for (int k = 0; k < n; k++) {
-                    JSONObject o = opts.optJSONObject(k);
-                    vals[k] = o.optString("value");
-                    labels[k] = o.optString("title", vals[k]);
+                    vals[k] = opts.get(k)[0];
+                    labels[k] = opts.get(k)[1];
                     chars += labels[k].length();
                 }
                 // beside the title only when they fit there: long labels squeeze the title to nothing
@@ -282,9 +318,11 @@ final class SettingsForm {
         return true;
     }
 
+    /** the form's own values: locked inputs (their defaults, shown only) left out */
     private JSONObject values() throws Exception {
         JSONObject out = new JSONObject();
         for (String k : inputs.keySet()) {
+            if (locked.contains(k)) continue;
             Object v = valueOf(k);
             if (v != null) out.put(k, v);
         }
@@ -337,11 +375,25 @@ final class SettingsForm {
             @Override
             Hmgapid.Result work() throws Exception {
                 int now = profileNow();
-                if (perProfile && now != profile && profileName(now) != null && profile != -1) {   // the driver switched: these are the old profile's values
-                    throw new Exception("the car switched to " + profileName(now) + " while this was open; "
+                if (perProfile && now != profile && profileName(now) != null) {
+                    // the driver switched: these are the old profile's values. Or the car said its profile
+                    // after this opened: the per-profile ones shown are only the defaults
+                    throw new Exception((profileName(profile) != null
+                            ? "the car switched to " + profileName(now) + " while this was open; "
+                            : "the car has said it's on " + profileName(now) + " since this was opened; ")
                             + "open it again to change " + profileName(now) + "'s settings");
                 }
-                return Hmgapid.call("setting-set", id, out.toString());
+                // every value the mod has, the form's over them: setting-set replaces the file
+                Hmgapid.Result got = Hmgapid.call("setting-get", id);
+                if (got.code != 0) throw new Exception("can't read its settings: " + got.output.trim());
+                String g = got.output.trim();
+                JSONObject send = new JSONObject(g.isEmpty() ? "{}" : g);
+                java.util.Iterator<String> ks = out.keys();
+                while (ks.hasNext()) {
+                    String k = ks.next();
+                    send.put(k, out.get(k));
+                }
+                return Hmgapid.call("setting-set", id, send.toString());
             }
 
             @Override

@@ -103,6 +103,28 @@ eng settings-upgrade "$T/soft" --write
 check "... but upgrade won't write a schema 2 that fails" 1 $rc
 has "... says what to fix" 'problem in schema 2: settings.json: "n": the default must be a whole number' "$out"
 check "... file left as it was" no "$([ -f "$T/soft/settings.json.v1" ] && echo yes || echo no)"
+# schema 1 files 1.x took (AwsomeFox, #591): read, with notes; schema 2 still refuses each
+mkdir -p "$T/lenient"; printf '{"id": "lenient", "version": "1.0.0"}\n' > "$T/lenient/mod.json"
+printf '%s\n' '{"settings": [{"key": "ids", "type": "list", "default": []},
+  {"key": "cfg", "type": "object", "default": {}}, {"key": "raw", "type": "json", "default": null},
+  {"key": "mode", "type": "choice", "default": "a", "options": ["a", "b"]},
+  {"key": "pick", "type": "choice", "default": "x", "options": [{"value": "x"}, {"title": "no value"}]},
+  {"key": "who", "type": "text", "default": "", "scope": "driver"}]}' > "$T/lenient/settings.json"
+eng settings-check "$T/lenient"
+check "schema 1, list/object/json shown, plain options, an option with no value, an unknown scope: installs" 0 $rc
+eng settings-upgrade "$T/lenient"
+has "... a list is the command's only" 'ids: ui false (a list can' "$out"
+has "... an object too" 'cfg: ui false (a object can' "$out"
+has "... a plain option is a value" 'mode: option "a" as {"value": "a"}' "$out"
+has "... an option with no value left out" 'pick: an option with no "value" left out' "$out"
+has "... an unknown scope reads as global" 'who: scope global (it said "driver"' "$out"
+eng settings-upgrade "$T/lenient" --write
+check "... and upgrades to a schema 2 that passes" 0 $rc
+check "... with what it read" "False False [{'value': 'a', 'title': 'a'}, {'value': 'b', 'title': 'b'}] [{'value': 'x'}] global" "$(python3 -c "
+import json; d={s['key']: s for s in json.load(open('$T/lenient/settings.json'))['settings']}
+print(d['ids']['ui'], d['raw']['ui'], d['mode']['options'], d['pick']['options'], d['who']['scope'])")"
+bad string-option '{"key": "a", "type": "choice", "title": "A", "default": "x", "scope": "global", "applies": "live", "ui": true, "options": ["x"]}' 'each option needs a "value"'
+bad bad-scope2 '{"key": "a", "type": "toggle", "title": "A", "default": false, "scope": "driver", "applies": "live", "ui": true}' '"scope" is "driver" (global or profile)'
 for m in mods/examples/*/; do
     [ -f "$m/settings.json" ] || continue
     eng settings-check "$m"
