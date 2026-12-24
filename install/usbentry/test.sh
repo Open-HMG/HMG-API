@@ -11,6 +11,7 @@ SH=${UNIT_SH:-sh}
 # bash with xpg_echo on, which prints "-n" instead: run the agent with bash there.
 [ -z "${UNIT_SH:-}" ] && [ "$(uname)" = Darwin ] && SH=bash
 AGENT=$PWD/install/usbentry/matagent
+OLDPWD_LIB=$PWD/install/common/lib.sh
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
@@ -34,6 +35,10 @@ EOF
     echo 1.1.0-test > "$T/payload/VERSION"
     echo "stub" > "$T/payload/MANIFEST"
     echo "stub hmgapid" > "$T/payload/hmgapid"
+    # the real lib.sh (the agent asks its zygote_lost before saying "restart"), and a unit whose
+    # next start runs a zygote: a stock app_process
+    cp "$OLDPWD_LIB" "$T/payload/lib.sh"
+    mkdir -p "$R/system/bin"; printf '\177ELFstock' > "$R/system/bin/app_process"
     (cd "$T/payload" && tar -cf - . | gzip -9 > "$M/payload.tgz")
     PMD5=$(md5sum < "$M/payload.tgz" | cut -c1-32)
     # the agent as tools/mkusbentry.py stamps it
@@ -160,6 +165,62 @@ setup 1
 echo "HMG-API isn't installed alongside NEMESIS" > "$T/log-extra"
 run
 has "says to remove NEMESIS first" "Wipe NEMESIS" "$(cat "$T/am.calls")"
+teardown
+
+# each NEMESIS case's line (lib.sh nemesis_stop) has the plain one's words: its own toast, not that
+echo "NEMESIS with an older HMG-API on it: 1.1.0 before the wipe (#397)"
+setup 1
+echo "Update HMG-API to 1.1.0 before you wipe NEMESIS: HMG-API 1.0.2 is on this unit, ... NEMESIS is installed on this unit, and HMG-API isn't installed alongside NEMESIS, so nothing was changed." > "$T/log-extra"
+run
+has "says to update to 1.1.0 before the wipe" "Update HMG-API to 1.1.0 before you wipe NEMESIS" "$(cat "$T/am.calls")"
+hasnt "... not to uninstall NEMESIS first" "Uninstall NEMESIS first" "$(cat "$T/am.calls")"
+teardown
+setup 1
+echo "... HMG-API from an earlier release is on this unit too, and the wipe uninstalls it: if it's older than 1.1.0, update it to 1.1.0 first (... HMG-API isn't installed alongside NEMESIS ...)" > "$T/log-extra"
+run
+has "an older HMG-API whose release can't be read: 1.1.0 before the wipe too" "Update HMG-API to 1.1.0 before you wipe NEMESIS" "$(cat "$T/am.calls")"
+teardown
+
+echo "NEMESIS's LivePatch script left"
+setup 1
+echo "NEMESIS's LivePatch script is still at /system/bin/app_process (left from an earlier NEMESIS removal), and HMG-API isn't installed alongside NEMESIS, so nothing was changed." > "$T/log-extra"
+run
+has "its own toast" "NEMESIS's LivePatch script is still on this unit" "$(cat "$T/am.calls")"
+hasnt "... not to uninstall NEMESIS first" "Uninstall NEMESIS first" "$(cat "$T/am.calls")"
+teardown
+
+echo "what an unfinished NEMESIS removal left"
+setup 1
+echo "3 files in /system are links into /data, ..., and HMG-API isn't installed alongside NEMESIS or what its removal leaves, so nothing was changed." > "$T/log-extra"
+run
+has "the leftovers' toast" "something NEMESIS's removal leaves is still on this unit" "$(cat "$T/am.calls")"
+hasnt "... not to uninstall NEMESIS first" "Uninstall NEMESIS first" "$(cat "$T/am.calls")"
+teardown
+
+echo "NEMESIS and #397's window (an older wrapper with no stock copy): never told to restart"
+setup 1
+mkdir -p "$R/system/xbin"; : > "$R/system/xbin/nemesis"
+printf '\177ELFwrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
+echo "Don't restart the head unit: HMG-API from an earlier release is on it ... HMG-API isn't installed alongside NEMESIS ..." > "$T/log-extra"
+run
+has "says don't restart, 1.1.0 now" "don't restart the head unit. Android may not start again: install HMG-API 1.1.0 now" "$(cat "$T/am.calls")"
+hasnt "... not to wipe NEMESIS" "Wipe NEMESIS" "$(cat "$T/am.calls")"
+check "... the trigger isn't set again" no "$([ -e "$R/data/property/persist.sys.swverify" ] && echo yes || echo no)"
+has "... logged" "not asking for a restart: /system/bin/app_process is HMG-API's wrapper" "$(cat "$R/data/local/tmp/hmgapi-usbentry-agent.log")"
+teardown
+setup 75
+mkdir -p "$R/system/xbin"; : > "$R/system/xbin/nemesis"
+printf '\177ELFwrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
+run
+check "... out of P (75): the trigger isn't set again for a restart" no "$([ -e "$R/data/property/persist.sys.swverify" ] && echo yes || echo no)"
+has "... says don't restart" "don't restart the head unit" "$(cat "$T/am.calls")"
+hasnt "... not \"shift to P and restart\"" "Shift to P" "$(cat "$T/am.calls")"
+teardown
+setup 77
+printf '' > "$R/system/bin/app_process"
+run
+check "an empty app_process, the lock held (77): the trigger isn't set again" no "$([ -e "$R/data/property/persist.sys.swverify" ] && echo yes || echo no)"
+has "... the generic don't-restart toast" "don't restart the head unit. Android may not start again as /system is now" "$(cat "$T/am.calls")"
 teardown
 
 echo "the eth0 address the factory slot sets"
@@ -351,6 +412,28 @@ check "... and the mark is used up" no "$([ -e "$R/data/hmgapi/usbentry.restaged
 mkdir -p "$M"; cp "$T/payload.tgz.kept" "$M/payload.tgz"
 newboot; run
 has "the same stick used again later still says it's already installed" "already installed" "$(cat "$T/am.calls")"
+teardown
+
+echo "installed, but the next start would run no zygote (#397's window): no popup says restart"
+setup 0
+printf '\177ELFwrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
+run
+check "install.sh ran" 1 "$(calls)"
+has "... says don't restart" "don't restart the head unit. Android may not start again as /system is now" "$(cat "$T/am.calls")"
+hasnt "... and never to restart" "Restart the head unit" "$(cat "$T/am.calls")"
+has "... logged" "installed, but not asking for a restart: /system/bin/app_process is HMG-API's wrapper" "$(cat "$R/data/local/tmp/hmgapi-usbentry-agent.log")"
+teardown
+
+echo "installed and lost, with a recovery copy to offer and the progress screen up: the stick isn't asked for"
+setup 0
+stockunit
+printf '\177ELFwrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
+echo "shown=1" > "$R/data/hmgapi/public/progress"
+RUN="$RUN HMGAPI_RESCUE_WAIT=5"; run
+has "... says don't restart" "don't restart the head unit" "$(cat "$T/am.calls")"
+hasnt "... not to put the stick back in" "put the USB stick back in" "$(cat "$T/am.calls")"
+check "... no recovery copy asked for or made" "none|" "$(rescued)|$(grep -o 'rescue=[a-z0-9]*' "$R/data/hmgapi/public/progress")"
+check "... and the screen isn't brought back" 0 "$(grep -c 'start -n hmgapi.app/.ProgressActivity' "$T/am.calls")"
 teardown
 
 echo "the recovery copy from the /data backup when the stock copy isn't a known build"
