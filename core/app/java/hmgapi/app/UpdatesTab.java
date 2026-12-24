@@ -120,7 +120,7 @@ final class UpdatesTab {
                     return;
                 }
                 final boolean online = d.optBoolean("online");
-                connect.setVisibility(online ? View.GONE : View.VISIBLE);
+                connect.setVisibility("home-wifi".equals(d.optString("transport")) ? View.GONE : View.VISIBLE);
                 when.setText(CatalogFlow.checked(d) + ("bluetooth-pan".equals(d.optString("transport"))
                         ? " · Bluetooth PAN (uses phone data)" : ""));
                 JSONArray mods = d.optJSONArray("mods");

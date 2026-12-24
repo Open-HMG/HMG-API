@@ -36,6 +36,9 @@ final class DnsLookup {
         return null;
     }
 
+    /** Retrying a DNS query cannot restore the operation's original route. */
+    static final class RouteChanged extends IOException {}
+
     /** host's A records (dotted), first answer first; empty if none */
     static List<String> lookup(String server, String host, Asker asker) throws IOException {
         Random rnd = new Random();
@@ -46,6 +49,8 @@ final class DnsLookup {
             try {
                 byte[] r = asker.ask(server, q);
                 return answers(r, r.length, id);
+            } catch (RouteChanged e) {
+                throw e;
             } catch (IOException e) {
                 last = e;
             }

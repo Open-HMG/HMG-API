@@ -29,7 +29,7 @@ final class InternetRoute {
                 String dns = DnsLookup.server(e.root);
                 if (dns != null) return new InternetRoute(0, null, dns, null);
                 why = "home Wi-Fi has no lease";
-            } else if (state == null || "off".equals(state)) why = "Home Wi-Fi is off";
+            } else if (state == null || "off".equals(state)) why = "Home Wi-Fi is off (enable it in Settings)";
             else why = "home Wi-Fi isn't connected (" + state + ")";
         } catch (Exception x) {
             why = "home Wi-Fi's state can't be read";
@@ -37,7 +37,7 @@ final class InternetRoute {
         if (manual) {
             InternetRoute pan = pan(e);
             if (pan != null) return pan;
-            why += ". Bluetooth PAN is unavailable";
+            why += ". Bluetooth PAN is unavailable. Home Wi-Fi joins while the car is off, or tap Connect to home Wi-Fi in P";
         }
         return new InternetRoute(-1, null, null, why);
     }

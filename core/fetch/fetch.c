@@ -377,3 +377,16 @@ JNIEXPORT jint JNICALL Java_hmgapi_engine_NativeFetch_dnsVia(JNIEnv *env, jclass
     if (c) (*env)->ReleaseStringUTFChars(env, c_lib, c);
     return rc;
 }
+
+/* install.sh replaces this library before the engine jar. If the system write
+ * fails, the previous engine still needs both Wi-Fi entry points to retry. */
+JNIEXPORT jint JNICALL Java_hmgapi_engine_NativeFetch_fetch(JNIEnv *env, jclass cls, jstring ssl_lib, jstring c_lib,
+        jstring host, jstring port, jbyteArray request, jstring out_path, jint max_bytes, jint timeout_ms) {
+    return Java_hmgapi_engine_NativeFetch_fetchVia(env, cls, ssl_lib, c_lib, host, port, request, out_path,
+            max_bytes, timeout_ms, 0, 0);
+}
+
+JNIEXPORT jint JNICALL Java_hmgapi_engine_NativeFetch_dns(JNIEnv *env, jclass cls, jstring c_lib, jstring server,
+        jstring port, jbyteArray query, jstring out_path, jint timeout_ms) {
+    return Java_hmgapi_engine_NativeFetch_dnsVia(env, cls, c_lib, server, port, query, out_path, timeout_ms, 0, 0);
+}

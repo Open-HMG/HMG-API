@@ -134,13 +134,13 @@ final class CatalogTab {
                     return;
                 }
                 online = d.optBoolean("online");
-                connect.setVisibility(online ? View.GONE : View.VISIBLE);
+                connect.setVisibility("home-wifi".equals(d.optString("transport")) ? View.GONE : View.VISIBLE);
                 when.setText(CatalogFlow.checked(d) + ("bluetooth-pan".equals(d.optString("transport"))
                         ? " · Bluetooth PAN (uses phone data)" : ""));
                 mods = d.optJSONArray("mods");
                 if (d.has("error")) message.setText("Not checked: " + d.optString("error"));
                 else if (mods == null || mods.length() == 0) message.setText(online ? "Tap Check now to get the catalogue."
-                        : "Not checked yet. " + d.optString("offline", "") + ". Tap Connect to home Wi-Fi, in P, to check now.");
+                        : "Not checked yet. " + d.optString("offline", "") + ".");
                 else message.setText(online ? "" : "Offline (" + d.optString("offline") + "): showing the last check.");
                 message.setVisibility(message.getText().length() > 0 ? View.VISIBLE : View.GONE);
                 draw();

@@ -24,3 +24,25 @@ cc -DHOST -shared -fPIC -Wall -Werror -I"$JH/include" -I"$JH/include/$OS" -o "$C
 keytool -genkeypair -alias t -keyalg EC -groupname secp256r1 -dname CN=localhost -validity 2 -storetype PKCS12 \
     -keystore "$CP/ks.p12" -storepass fetchtest -keypass fetchtest >/dev/null 2>&1
 java -cp "$CP" hmgapi.engine.FetchNativeTest "$CP/libhmgapi_fetch.$EXT" "$SSL" "$CP/ks.p12" fetchtest
+
+# An interrupted install can leave the previous engine calling the new .so.
+# Load the old ABI in its own JVM. Bad addresses fail locally after JNI dispatch.
+mkdir "$CP/old"
+cat > "$CP/old/NativeFetch.java" <<'JAVA'
+package hmgapi.engine;
+class NativeFetch {
+    static native int fetch(String ssl, String libc, String host, String port, byte[] req, String path, int max, int ms);
+    static native int dns(String libc, String server, String port, byte[] query, String path, int ms);
+    public static void main(String[] args) {
+        System.load(args[0]);
+        byte[] data = {1};
+        if (fetch(args[1], "libc", "localhost", "443", data, args[2], 1000, 5000) != -11)
+            throw new AssertionError("legacy fetch");
+        if (dns("libc", "dns.example", "53", data, args[2], 1000) != -3)
+            throw new AssertionError("legacy dns");
+        System.out.println("ok    previous engine can call both Wi-Fi entry points");
+    }
+}
+JAVA
+javac --release 8 -nowarn -d "$CP/old" "$CP/old/NativeFetch.java"
+java -cp "$CP/old" hmgapi.engine.NativeFetch "$CP/libhmgapi_fetch.$EXT" "$SSL" "$CP/old/result"

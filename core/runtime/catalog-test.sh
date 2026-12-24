@@ -79,6 +79,7 @@ check "... nothing asked of GitHub" no "$([ -f $W/requests.log ] && echo yes || 
 mkdir -p "$D/public"; echo '{"state": "searching", "rssi": 0, "freq": 0}' > "$D/public/wifi.json"
 offline catalog --refresh
 has "home Wi-Fi not joined yet: said so" "home Wi-Fi isn't connected (searching)" "$out"
+has "offline advice for a parked owner" "Connect to home Wi-Fi in P" "$out"
 
 # A disconnected phone can leave every DHCP field behind.
 (

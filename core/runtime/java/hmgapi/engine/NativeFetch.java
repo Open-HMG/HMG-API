@@ -51,6 +51,11 @@ final class NativeFetch implements Http.Transport {
     /** each socket's send and receive timeout (connect, the handshake, every read and write) */
     static final int TIMEOUT_MS = 20000;
     static final int CUT = -13;
+    static final int PAN_DROPPED = -16, WIFI_DROPPED = -17;
+
+    private int dropped() {
+        return route.index > 0 ? PAN_DROPPED : WIFI_DROPPED;
+    }
 
     // Both are synchronized (one lock, the class): the unit's OpenSSL 1.0.1 isn't thread-safe without
     // locking callbacks, which fetch.c doesn't install, so no two calls ever run at once.
@@ -89,8 +94,9 @@ final class NativeFetch implements Http.Transport {
                 public byte[] ask(String srv, byte[] query) throws IOException {
                     File f = fresh(dir, "dns");
                     try {
-                        if (!route.current(e)) throw new IOException("route changed");
+                        if (!route.current(e)) throw new DnsLookup.RouteChanged();
                         int n = dnsVia(cLib, srv, "53", query, f.getPath(), DnsLookup.TIMEOUT_MS, route.index, route.source());
+                        if (n < 0 && !route.current(e)) throw new DnsLookup.RouteChanged();
                         if (n < 0) throw new IOException(why(n));
                         return Engine.readAll(new java.io.FileInputStream(f));
                     } finally {
@@ -100,11 +106,15 @@ final class NativeFetch implements Http.Transport {
             });
             if (a.isEmpty()) return -3;
             target = host + "@" + a.get(0);
+        } catch (DnsLookup.RouteChanged x) {
+            return dropped();
         } catch (IOException x) {
             return -3;
         }
-        if (!route.current(e)) return -12;
-        return fetchVia(sslLib, cLib, target, "443", request, rawOut.getPath(), maxBytes, TIMEOUT_MS, route.index, route.source());
+        if (!route.current(e)) return dropped();
+        int result = fetchVia(sslLib, cLib, target, "443", request, rawOut.getPath(), maxBytes, TIMEOUT_MS, route.index, route.source());
+        // Http still needs to check the framing of a CUT response.
+        return result < 0 && result != CUT && !route.current(e) ? dropped() : result;
     }
 
     static String why(int code) {
@@ -123,6 +133,8 @@ final class NativeFetch implements Http.Transport {
             case CUT: return "the answer was cut off (the connection ended before it was whole)";
             case -14: return "the connection couldn't be set up (its timeouts)";
             case -15: return "no DNS server for this link";
+            case PAN_DROPPED: return "the Bluetooth PAN connection dropped. Reconnect and try again";
+            case WIFI_DROPPED: return "the home Wi-Fi connection dropped. Reconnect and try again";
             default: return "error " + code;
         }
     }

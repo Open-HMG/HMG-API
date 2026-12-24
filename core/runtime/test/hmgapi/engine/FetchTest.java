@@ -231,6 +231,18 @@ public final class FetchTest {
             });
         } catch (java.io.IOException x) { refused = true; }
         check("DNS: no answer in " + DnsLookup.TRIES + " tries: an error", refused);
+        final int[] attempts = {0};
+        refused = false;
+        try {
+            DnsLookup.lookup("10.10.10.100", "github.com", new DnsLookup.Asker() {
+                public byte[] ask(String server, byte[] query) throws java.io.IOException {
+                    attempts[0]++;
+                    throw new DnsLookup.RouteChanged();
+                }
+            });
+        } catch (DnsLookup.RouteChanged x) { refused = true; }
+        check("a dropped link reaches the transport without DNS retries", refused && attempts[0] == 1);
+        check("PAN loss names Bluetooth", NativeFetch.why(NativeFetch.PAN_DROPPED).contains("Bluetooth"));
         System.exit(failed == 0 ? 0 : 1);
     }
 }
