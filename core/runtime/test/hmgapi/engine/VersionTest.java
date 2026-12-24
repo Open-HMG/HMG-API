@@ -33,6 +33,10 @@ public final class VersionTest {
         check("HMG-API " + v + (want ? " meets" : " doesn't meet") + " \"hmgapi\": \"" + range + "\"", Version.meetsHmgapi(v, range) == want);
     }
 
+    static void past(String v, String range, boolean want) {
+        check("HMG-API " + v + (want ? " is" : " isn't") + " past \"hmgapi\": \"" + range + "\"", Version.pastHmgapi(v, range) == want);
+    }
+
     public static void main(String[] a) {
         if (a.length > 0 && "order".equals(a[0])) {
             for (String v : ORDER) System.out.println(v);
@@ -105,6 +109,21 @@ public final class VersionTest {
         core("2.0.0", "<1.5.0", false);
         core("2.0.0", "=1.1.0", false);
         core("2.0.0", ">=2.1.0", false);       // a newer HMG-API than this
+
+        // past a range's upper bound: an entry only for older releases (Catalog.forOlderOnly)
+        past("2.0.0", ">=0.1.0 <1.2.0", true);           // the NEMESIS shortcut: 1.x only
+        past("2.0.0-alpha.1", ">=0.1.0 <1.2.0", true);
+        past("2.0.0", "~1.1.0", true);
+        past("2.0.0", "^0.9.0", true);
+        past("2.0.0-rc.1", ">=2.0.0-alpha.1 <2.0.0-beta.1", true);
+        past("2.0.0", "^1.0.0", false);                  // met: 2.x keeps 1.x's mod API
+        past("2.0.0", ">=1.1.0 <2.0.0", false);
+        past("2.0.0", "^2.1.0", false);                  // a newer HMG-API than this
+        past("2.0.0", ">=2.1.0 <3.0.0", false);
+        past("2.0.0-alpha.1", "^2.0.0", false);
+        past("2.0.0-alpha.1", "^2.0.0-rc.1", false);     // an alpha is below the rc, not past it
+        past("2.0.0-alpha.1", "~2.0.0-rc.1", false);
+        past("2.0.0-alpha.1", ">=2.0.0-rc.1 <2.1.0", false);
         core("3.0.0", "^1.0.0", false);        // 3.x makes no such promise
         core("1.1.0", "<2.0.0", true);
         core("1.1.0", ">=2.0.0", false);

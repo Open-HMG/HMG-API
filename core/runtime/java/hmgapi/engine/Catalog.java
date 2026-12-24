@@ -804,7 +804,7 @@ final class Catalog {
 
     /**
      * The entry's "hmgapi" range has an upper bound this HMG-API is past ("<", "<=", or "~"/"^" below
-     * it), mod API included (Version.meetsHmgapi): it's for older releases only, a mod retired with a
+     * it), mod API included (Version.pastHmgapi): it's for older releases only, a mod retired with a
      * major release (the NEMESIS shortcut, ">=0.1.0 <1.2.0": 1.x only). Every release reads the same
      * catalogue (main's), so such an entry stays there for the releases it is for and isn't offered to
      * the newer ones, not even as "can't install" (that card says to update HMG-API, which wouldn't help).
@@ -812,15 +812,7 @@ final class Catalog {
     boolean forOlderOnly(Map<String, Object> en) {
         Object need = en.get("hmgapi");
         if (need == null || Version.rangeError(String.valueOf(need)) != null) return false;
-        String have = installedHmgApi();
-        for (String c : String.valueOf(need).trim().split("\\s+")) {
-            boolean upper = c.startsWith("<") || c.startsWith("~") || c.startsWith("^");
-            if (!upper || Version.meetsHmgapi(have, c)) continue;
-            if (c.startsWith("<")) return true;
-            // ~x / ^x unmet: past them (older-only), or below them (a newer HMG-API is needed)
-            if (new Version(have.replaceFirst("-.*$", "")).compareTo(new Version(c.substring(1))) > 0) return true;
-        }
-        return false;
+        return Version.pastHmgapi(installedHmgApi(), String.valueOf(need));
     }
 
     /**
