@@ -1978,5 +1978,56 @@
     ],
     "ret": "void",
     "static": false
+  },
+  "framework.NaviTbtTrapInfo": {
+    "class": "com.hkmc.cluster.NavigationCluster$NaviTbtTrapInfo"
+  },
+  "framework.NaviTbtTrapInfo.barGraphLevel": {
+    "field": "barGraphLevel",
+    "type": "int",
+    "static": false
+  },
+  "framework.NaviTbtTrapInfo.new": {
+    "ctor": [
+      "android.os.Parcel"
+    ]
+  },
+  "framework.NavigationCluster.updateTbtTrapInfo": {
+    "method": "updateTBTTrapInfo",
+    "params": [
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "ret": "void",
+    "static": false
+  },
+  "framework.NavigationCluster.updateTbtTrapInfoNew": {
+    "method": "updateTBTTrapInfoNew",
+    "params": [
+      "com.hkmc.cluster.NavigationCluster$NaviTbtTrapInfo"
+    ],
+    "ret": "void",
+    "static": false
+  },
+  "framework.UsmManager.getHudArView": {
+    "method": "getHUD_ARView",
+    "params": [],
+    "ret": "int",
+    "static": false
   }
 }
