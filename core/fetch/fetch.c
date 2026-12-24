@@ -1,11 +1,11 @@
 /* libhmgapi_fetch.so: one HTTPS request, or one DNS query, for HMG-API's engine (hmgapi.engine.NativeFetch):
- * the catalogue, mod zips and HMG-API releases, over home Wi-Fi only (Catalog).
+ * the catalogue, mod zips and HMG-API releases, over home Wi-Fi or Bluetooth PAN (Catalog).
  *
  * Android 4.4's Java TLS shares no cipher suite with GitHub, but the unit's own libssl.so
  * (OpenSSL 1.0.1) has TLS 1.2 with ECDHE and AES-GCM. This opens a TCP connection, does the
  * handshake with that library, sends the request bytes Java made and writes every response
  * byte (headers and body) to a file, up to a cap. Java parses the HTTP. The DNS query (Java's
- * bytes, DnsLookup) goes out the same way, over UDP, so it is held to home Wi-Fi too.
+ * bytes, DnsLookup) goes out the same way, over UDP, so it is held to the same interface.
  *
  * The server's certificate is NOT checked here: the unit's 2013 root store doesn't know GitHub's
  * roots and its clock isn't reliable. Nothing fetched is trusted because of where it came from:
@@ -13,7 +13,7 @@
  * (the installed mod's author key; HMG-API's release key for HMG-API itself) and refuses a
  * downgrade. A hostile network can make a check find nothing, not get code installed.
  *
- * Every socket carries home Wi-Fi's mark (SO_MARK 0x2951: table 95, HomeWifi) and is bound to
+ * PAN sockets bind to bt-pan and check its index and IPv4 source. Every Wi-Fi socket carries home Wi-Fi's mark (SO_MARK 0x2951: table 95, HomeWifi) and is bound to
  * wlan0 (SO_BINDTODEVICE), or isn't used at all: a socket that can't have both is an error. The
  * mark makes its route table 95's (home Wi-Fi, or the unreachable default while home Wi-Fi is
  * down); the binding holds it to wlan0 even before the network keeper has added the fwmark rule
@@ -152,8 +152,12 @@ static int libc_load(struct libc *c, const char *c_lib) {
     return 0;
 }
 
-/* a socket for a: timeouts set, and (on the unit) home Wi-Fi's mark and wlan0, or none at all */
-static int home_socket(struct libc *c, const struct addrinfo *a, int timeout_ms) {
+/* a socket for a: timeouts set, and (on the unit) the selected route, or none at all */
+static int route_socket(struct libc *c, const struct addrinfo *a, int timeout_ms, int pan, int source) {
+    if (pan < 0 || (!pan && source)) return E_ROUTE;
+#ifdef HOST
+    if (pan) return E_ROUTE;  /* host networking never simulates a successful binding */
+#endif
     int fd = c->socket(a->ai_family, a->ai_socktype, a->ai_protocol);
     if (fd < 0) return E_SOCKET;
     struct timeval tv;
@@ -166,6 +170,24 @@ static int home_socket(struct libc *c, const struct addrinfo *a, int timeout_ms)
         return E_SOCKET;
     }
 #ifndef HOST
+    if (pan > 0) {
+        // KitKat ARM ifreq and sockaddr_in. Never accept a device name from Java.
+        struct { char name[16]; int index; char pad[20]; } req;
+        memset(&req, 0, sizeof req);
+        for (int i = 0; i < 6; i++) req.name[i] = "bt-pan"[i];
+        struct { unsigned short family, port; int address; char pad[8]; } local = { AF_INET, 0, source, {0} };
+        void *lib = dlopen("/system/lib/libc.so", RTLD_NOW);
+        int (*ctl)(int, unsigned, ...) = lib ? dlsym(lib, "ioctl") : 0;
+        int (*bind_ip)(int, const void *, sock_len) = lib ? dlsym(lib, "bind") : 0;
+        if (!source || !ctl || !bind_ip
+                || c->setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, "bt-pan", sizeof "bt-pan")
+                || ctl(fd, 0x8933, &req) || req.index != pan  /* SIOCGIFINDEX */
+                || bind_ip(fd, &local, sizeof local)) {
+            c->close(fd);
+            return E_ROUTE;
+        }
+        return fd;
+    }
     unsigned int mark = HOME_MARK;
     static const char iface[] = HOME_IFACE;
     if (c->setsockopt(fd, SOL_SOCKET, SO_MARK, &mark, sizeof mark) != 0
@@ -178,17 +200,17 @@ static int home_socket(struct libc *c, const struct addrinfo *a, int timeout_ms)
 }
 
 /* connected to the first of addr:port that answers; or a negative error */
-static int home_connect(struct libc *c, const char *addr, const char *port, int type, int timeout_ms) {
+static int route_connect(struct libc *c, const char *addr, const char *port, int type, int timeout_ms, int pan, int source) {
     struct addrinfo hints, *res = 0, *a;
     memset(&hints, 0, sizeof hints);
-    hints.ai_family = AF_INET;          /* home Wi-Fi is IPv4 only for mods */
+    hints.ai_family = AF_INET;          /* IPv4 only */
     hints.ai_socktype = type;
     hints.ai_flags = AI_NUMERICHOST;    /* an address (DnsLookup's): never the system resolver, which uses mobile data */
     if (c->getaddrinfo(addr, port, &hints, &res) != 0 || !res) return E_RESOLVE;
     int fd = E_CONNECT;
     for (a = res; a; a = a->ai_next) {
-        fd = home_socket(c, a, timeout_ms);
-        if (fd < 0) break;              /* no socket held to home Wi-Fi: no connection */
+        fd = route_socket(c, a, timeout_ms, pan, source);
+        if (fd < 0) break;              /* no socket held to the selected route: no connection */
         if (c->connect(fd, a->ai_addr, a->ai_addrlen) == 0) break;
         c->close(fd);
         fd = E_CONNECT;
@@ -215,7 +237,7 @@ static int write_all(struct libc *c, int fd, const char *p, int n) {
 /* host is "name@address": the name goes in the TLS server name, the connection goes to the
  * address (Java's own lookup, DnsLookup: the unit's resolver would ask the car's carrier DNS) */
 static int fetch(const char *ssl_lib, const char *c_lib, const char *host_arg, const char *port,
-                 const char *request, int request_len, const char *out_path, int max_bytes, int timeout_ms) {
+                 const char *request, int request_len, const char *out_path, int max_bytes, int timeout_ms, int pan, int source) {
     char host[256];
     int hn = 0;
     while (host_arg[hn] && host_arg[hn] != '@' && hn < (int) sizeof host - 1) { host[hn] = host_arg[hn]; hn++; }
@@ -249,7 +271,7 @@ static int fetch(const char *ssl_lib, const char *c_lib, const char *host_arg, c
     if ((!p_init_old && !p_init_new) || !p_method || !p_ctx_new || !p_ctx_free || !p_new || !p_free || !p_ctrl
             || !p_set_fd || !p_ssl_connect || !p_ssl_write || !p_ssl_read || !p_get_error) return E_SYM;
 
-    int fd = home_connect(&c, addr, port, SOCK_STREAM, timeout_ms);
+    int fd = route_connect(&c, addr, port, SOCK_STREAM, timeout_ms, pan, source);
     if (fd < 0) return fd;
     void *ctx = 0, *ssl = 0;
     int out = -1, clean = 0;
@@ -296,13 +318,13 @@ done:
     return rc;
 }
 
-/* one UDP query to server:port (DnsLookup's bytes) on a socket held to home Wi-Fi; the answer to out_path */
+/* one UDP query to server:port (DnsLookup's bytes) on a socket held to the selected route; the answer to out_path */
 static int dns(const char *c_lib, const char *server, const char *port, const char *query, int query_len,
-               const char *out_path, int timeout_ms) {
+               const char *out_path, int timeout_ms, int pan, int source) {
     struct libc c;
     int rc = libc_load(&c, c_lib);
     if (rc) return rc;
-    int fd = home_connect(&c, server, port, SOCK_DGRAM, timeout_ms);
+    int fd = route_connect(&c, server, port, SOCK_DGRAM, timeout_ms, pan, source);
     if (fd < 0) return fd;
     char *buf = c.malloc(1500);
     int out = -1;
@@ -320,8 +342,8 @@ done:
     return rc;
 }
 
-JNIEXPORT jint JNICALL Java_hmgapi_engine_NativeFetch_fetch(JNIEnv *env, jclass cls, jstring ssl_lib, jstring c_lib,
-        jstring host, jstring port, jbyteArray request, jstring out_path, jint max_bytes, jint timeout_ms) {
+JNIEXPORT jint JNICALL Java_hmgapi_engine_NativeFetch_fetchVia(JNIEnv *env, jclass cls, jstring ssl_lib, jstring c_lib,
+        jstring host, jstring port, jbyteArray request, jstring out_path, jint max_bytes, jint timeout_ms, int pan, int source) {
     (void) cls;
     if (!ssl_lib || !c_lib || !host || !port || !request || !out_path || max_bytes <= 0 || timeout_ms <= 0) return E_ARGS;
     const char *s = (*env)->GetStringUTFChars(env, ssl_lib, 0), *c = (*env)->GetStringUTFChars(env, c_lib, 0);
@@ -329,7 +351,7 @@ JNIEXPORT jint JNICALL Java_hmgapi_engine_NativeFetch_fetch(JNIEnv *env, jclass 
     const char *o = (*env)->GetStringUTFChars(env, out_path, 0);
     jsize len = (*env)->GetArrayLength(env, request);
     jbyte *req = (*env)->GetByteArrayElements(env, request, 0);
-    int rc = (s && c && h && p && o && req) ? fetch(s, c, h, p, (const char *) req, (int) len, o, (int) max_bytes, (int) timeout_ms) : E_ARGS;
+    int rc = (s && c && h && p && o && req) ? fetch(s, c, h, p, (const char *) req, (int) len, o, (int) max_bytes, (int) timeout_ms, pan, source) : E_ARGS;
     if (req) (*env)->ReleaseByteArrayElements(env, request, req, JNI_ABORT);
     if (o) (*env)->ReleaseStringUTFChars(env, out_path, o);
     if (p) (*env)->ReleaseStringUTFChars(env, port, p);
@@ -339,15 +361,15 @@ JNIEXPORT jint JNICALL Java_hmgapi_engine_NativeFetch_fetch(JNIEnv *env, jclass 
     return rc;
 }
 
-JNIEXPORT jint JNICALL Java_hmgapi_engine_NativeFetch_dns(JNIEnv *env, jclass cls, jstring c_lib, jstring server,
-        jstring port, jbyteArray query, jstring out_path, jint timeout_ms) {
+JNIEXPORT jint JNICALL Java_hmgapi_engine_NativeFetch_dnsVia(JNIEnv *env, jclass cls, jstring c_lib, jstring server,
+        jstring port, jbyteArray query, jstring out_path, jint timeout_ms, int pan, int source) {
     (void) cls;
     if (!c_lib || !server || !port || !query || !out_path || timeout_ms <= 0) return E_ARGS;
     const char *c = (*env)->GetStringUTFChars(env, c_lib, 0), *sv = (*env)->GetStringUTFChars(env, server, 0);
     const char *p = (*env)->GetStringUTFChars(env, port, 0), *o = (*env)->GetStringUTFChars(env, out_path, 0);
     jsize len = (*env)->GetArrayLength(env, query);
     jbyte *q = (*env)->GetByteArrayElements(env, query, 0);
-    int rc = (c && sv && p && o && q) ? dns(c, sv, p, (const char *) q, (int) len, o, (int) timeout_ms) : E_ARGS;
+    int rc = (c && sv && p && o && q) ? dns(c, sv, p, (const char *) q, (int) len, o, (int) timeout_ms, pan, source) : E_ARGS;
     if (q) (*env)->ReleaseByteArrayElements(env, query, q, JNI_ABORT);
     if (o) (*env)->ReleaseStringUTFChars(env, out_path, o);
     if (p) (*env)->ReleaseStringUTFChars(env, port, p);

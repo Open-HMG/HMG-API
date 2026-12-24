@@ -17,7 +17,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * The mod catalogue and updates over home Wi-Fi: no server of our own, only GitHub. The catalogue is
+ * The mod catalogue and updates over home Wi-Fi or PAN: no server of our own, only GitHub. The catalogue is
  * HMG-API's catalog/ folder (catalog/<id>.json per mod, tools/catalog.py; catalog/index.json when the
  * repo has one, else GitHub's folder listing); HMG-API itself comes from its GitHub releases.
  *
@@ -36,8 +36,7 @@ import java.util.zip.ZipFile;
  *   --any-author=<id>,... (a first install by an author key that isn't on this unit's trusted list);
  *   --any-car alone: every mod in the batch
  *
- * Network: home Wi-Fi only (NativeFetch: its socket is marked for table 95), never the car's
- * mobile data; a refresh refuses to start unless home Wi-Fi is up.
+ * Manual operations can use PAN. Automatic checks and staging stay on home Wi-Fi.
  *
  * Trust: the catalogue isn't signed, so an entry only says where to look and what to expect. Its
  * download must have its SHA-256, and Packages checks its signature: an update needs the installed
@@ -105,6 +104,7 @@ final class Catalog {
     static int run(Engine e, String[] args) throws Exception {
         Catalog c = new Catalog(e);
         String cmd = args[0];
+        c.manual = !"update-check".equals(cmd);
         List<String> ids = new ArrayList<String>();
         boolean refresh = false, all = false, update = "update".equals(cmd), force = false;
         Overrides ov = new Overrides();
@@ -133,7 +133,7 @@ final class Catalog {
         }
         if ("update-check".equals(cmd)) return c.updateCheck();
         if ("update-source".equals(cmd)) return c.setSource(args);
-        // planning and installing: the catalogue as it is now, when home Wi-Fi is up
+        // planning and installing: the catalogue as it is now, when connected
         String stale = null;
         if (c.cache == null || (c.offline() == null && c.stale())) {
             String err = c.refresh();
@@ -245,18 +245,16 @@ final class Catalog {
         return UsbUpdates.installedVersion(e);
     }
 
-    /** null when home Wi-Fi is up (or the tests' web is there), else why not */
+    private boolean manual;
+    private InternetRoute selected;
+
+    private InternetRoute route() {
+        if (selected == null) selected = InternetRoute.select(e, manual);
+        return selected;
+    }
+
     String offline() {
-        if (e.host && Engine.env("HMGAPI_TEST_WEB", null) != null) return null;
-        File f = new File(e.data, "public/wifi.json");
-        try {
-            Object st = f.isFile() ? Json.object(Engine.read(f)).get("state") : null;
-            if ("up".equals(st)) return null;
-            if (st == null || "off".equals(st)) return "Home Wi-Fi is off (HMG-API settings): HMG-API only goes online through it";
-            return "home Wi-Fi isn't connected (" + st + "): it joins while the car is off, or with Connect now in P";
-        } catch (Exception x) {
-            return "home Wi-Fi's state can't be read";
-        }
+        return route().reason;
     }
 
     /** a name for a file written whole and renamed into place: its own per run (a refresh may run next to another) */
@@ -281,7 +279,7 @@ final class Catalog {
         String off = offline();
         if (off != null) return off;
         List<String> why = new ArrayList<String>();
-        Http.Transport t = NativeFetch.forEngine(e, why);
+        Http.Transport t = NativeFetch.forEngine(e, route(), why);
         if (t == null) return why.get(0);
         File tmp = new File(dir, "tmp-" + System.nanoTime());   // a refresh may run next to another (the app's, wifi.sh's)
         tmp.mkdirs();
@@ -840,6 +838,7 @@ final class Catalog {
         Map<String, Object> rep = new LinkedHashMap<String, Object>();
         rep.put("hmgapi", installedHmgApi());
         rep.put("online", offline() == null);
+        rep.put("transport", route().name());
         if (offline() != null) rep.put("offline", offline());
         if (cache == null) {
             rep.put("mods", new ArrayList<Object>());
@@ -894,6 +893,7 @@ final class Catalog {
     Map<String, Object> updates() {
         Map<String, Object> rep = new LinkedHashMap<String, Object>();
         rep.put("online", offline() == null);
+        rep.put("transport", route().name());
         List<Object> list = new ArrayList<Object>();
         if (cache != null) {
             rep.put("checked", cache.get("checked"));
@@ -1512,7 +1512,7 @@ final class Catalog {
 
     Http http(File dl) {
         List<String> why = new ArrayList<String>();
-        Http.Transport t = NativeFetch.forEngine(e, why);
+        Http.Transport t = NativeFetch.forEngine(e, route(), why);
         if (t == null) {
             e.out.add("can't download: " + why.get(0));
             return null;

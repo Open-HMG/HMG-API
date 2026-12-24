@@ -80,6 +80,46 @@ mkdir -p "$D/public"; echo '{"state": "searching", "rssi": 0, "freq": 0}' > "$D/
 offline catalog --refresh
 has "home Wi-Fi not joined yet: said so" "home Wi-Fi isn't connected (searching)" "$out"
 
+# A disconnected phone can leave every DHCP field behind.
+(
+    export HMGAPI_PROPS="dhcp.bt-pan.ipaddress=172.20.10.2 dhcp.bt-pan.dns1=172.20.10.1 dhcp.bt-pan.result=ok"
+    echo '9: bt-pan inet 172.20.10.2/28 scope global bt-pan' > "$R/pan-addr"
+    echo 'default via 172.20.10.1' > "$R/pan-route"
+    offline catalog
+    check "manual PAN" bluetooth-pan "$(j 'd["transport"]')"
+    offline updates
+    check "updates PAN" bluetooth-pan "$(j 'd["transport"]')"
+    offline update-check
+    has "automatic check stays on Wi-Fi" "home Wi-Fi isn't connected" "$out"
+    check "PAN doesn't consume the Wi-Fi check window" no "$([ -f "$D/catalog/last-check" ] && echo yes || echo no)"
+    echo '9: bt-pan inet 172.20.10.3/28 scope global bt-pan' > "$R/pan-addr"
+    offline catalog
+    check "old lease on a different address" none "$(j 'd["transport"]')"
+    echo '9: bt-pan inet 172.20.10.2/28 scope global bt-pan' > "$R/pan-addr"
+    (
+        export HMGAPI_PROPS="dhcp.bt-pan.ipaddress=172.20.10.2 dhcp.bt-pan.dns1=300.1.1.1 dhcp.bt-pan.result=ok"
+        offline catalog
+        check "invalid PAN DNS" none "$(j 'd["transport"]')"
+        exit "$fail"
+    ) || fail=1
+    mkdir -p "$D/wifi"
+    echo '192.168.1.1 192.168.1.1' > "$D/wifi/lease"
+    echo '{"state":"up"}' > "$D/public/wifi.json"
+    offline catalog
+    check "Wi-Fi wins" home-wifi "$(j 'd["transport"]')"
+    rm "$D/wifi/lease"
+    offline catalog
+    check "missing lease" bluetooth-pan "$(j 'd["transport"]')"
+    echo '{"state":"searching"}' > "$D/public/wifi.json"
+    echo '172.20.10.0/28 scope link' > "$R/pan-route"
+    offline catalog
+    check "no default" none "$(j 'd["transport"]')"
+    rm "$R/pan-addr" "$R/pan-route"
+    offline catalog
+    check "stale DHCP" none "$(j 'd["transport"]')"
+    exit "$fail"
+) || fail=1
+
 # ---- the catalogue, from GitHub's listing (no index.json)
 eng catalog --refresh
 check "fetched" 0 $rc

@@ -8,13 +8,8 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * A host's IPv4 addresses, asked of home Wi-Fi's own DNS server, for the engine's downloads
- * (NativeFetch). Not the system resolver: the engine runs as root outside netd's per-app setup,
- * where lookups would go to the car's carrier DNS on mobile data. The server is the one in
- * wifi.sh's lease (/data/hmgapi/wifi/lease, "<gateway> <dns>"), which is there only while home
- * Wi-Fi's route is up (dhcp.wlan0.dns1 can be left from an earlier join), and the query goes
- * through an Asker: on the unit the fetch library's socket, marked for home Wi-Fi and bound to
- * wlan0, so it goes out on home Wi-Fi or not at all.
+ * IPv4 lookups sent to the selected link's DNS server through NativeFetch.
+ * Only home Wi-Fi uses the lease file. PAN supplies its own DHCP DNS.
  */
 final class DnsLookup {
     private DnsLookup() {}
