@@ -14,8 +14,11 @@ stock bytes, and removes the mods' apps.
   [installing](Installing-HMG-API) (stick in, restart, stick out, restart), and HMG-API says when
   it's uninstalled. HMG-API's data (mods, settings, backups) stays. It does nothing on a head
   unit with NEMESIS.
-- **NEMESIS** (HMG-API 1.x installed through it): uninstall "HMG-API" in NEMESIS
-  Manager.
+- **NEMESIS** (HMG-API 1.x installed through it): if it's older than 1.1.0, update it to
+  [1.1.0](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0) first: before 1.1.0,
+  HMG-API's uninstall under NEMESIS can leave a head unit that doesn't start Android
+  ([#397](https://github.com/Open-HMG/HMG-API/issues/397)). Then uninstall "HMG-API" in
+  NEMESIS Manager, or Wipe NEMESIS, which uninstalls it too.
 - **adb:** `adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"` (add `--purge` after
   `uninstall.sh` to also delete HMG-API's data: mods, settings, backups).
 

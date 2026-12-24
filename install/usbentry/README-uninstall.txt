@@ -40,8 +40,10 @@ github.com/Open-HMG/HMG-API first. If the uninstall fails, put a USB stick in
 within ten minutes: HMG-API copies its log onto it as HMGAPI-usbentry.log. Send
 that file with a report at github.com/Open-HMG/HMG-API/issues.
 
-NEMESIS: on a head unit that has NEMESIS this stick does nothing. Uninstall
-HMG-API in NEMESIS Manager instead.
+NEMESIS: on a head unit that has NEMESIS this stick changes nothing. If HMG-API
+is older than 1.1.0, update it to 1.1.0 first: an older one's uninstall can stop
+the head unit from starting (github.com/Open-HMG/HMG-API/issues/397). Then use
+NEMESIS Manager: Wipe NEMESIS, and restart.
 
 What it puts on the head unit at step 2, as the install stick does, and removes
 again when it's done:

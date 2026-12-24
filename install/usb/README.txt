@@ -16,8 +16,10 @@ A. The head unit has nothing installed yet (no NEMESIS):
       The OTA screen then shows error 684. That's expected: nothing is undone.
 
 B. NEMESIS is installed: this stick doesn't install HMG-API alongside NEMESIS.
-   Uninstall NEMESIS first with NEMESIS Manager (Wipe NEMESIS), restart the head
-   unit, then follow A.
+   If HMG-API older than 1.1.0 is on the head unit, update it to 1.1.0 first: the
+   wipe runs its uninstall, and before 1.1.0 that can stop the head unit from
+   starting (github.com/Open-HMG/HMG-API/issues/397). Then uninstall NEMESIS with
+   NEMESIS Manager (Wipe NEMESIS), restart the head unit, and follow A.
 
 C. HMG-API is installed: the HMG-API app offers the update from HMGAPI/updates
    (HMG-API > Updates > Check the USB stick). Mods aren't on this stick: get them
