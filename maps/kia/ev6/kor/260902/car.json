@@ -402,7 +402,8 @@
     "voice.VoiceHandlerService": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API maps it",
     "voice.VoiceHandlerService.onCreate": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API maps it",
     "voice.VoiceHandlerService.onDestroy": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API maps it",
-    "voice.VoiceHandlerService.onStartCommand": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API maps it"
+    "voice.VoiceHandlerService.onStartCommand": "newer than this map: map-car.py on the car's stock tree, or a Car Report from a newer HMG-API maps it",
+    "iap2.Iap2Service.stopRouteUpdateByName": "not mapped yet: no stock files for this build"
   },
   "by_reference": [
     "carplay.Iap2Manager.bluetoothAddress",
