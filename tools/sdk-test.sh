@@ -341,6 +341,7 @@ setting-set) printf '%s' "$3" > $FK/data/hmgapi/settings/$2.json; echo saved ;;
 setting-get) cat $FK/data/hmgapi/settings/$2.json ;;
 service-log) echo "log of $2/$3" ;;
 sh) sh -c "$2" ;;
+allow) echo "$3" ;;
 *) exit 2 ;;
 esac
 EOF
@@ -377,6 +378,20 @@ check "restart refused, not in P: installed and applied all the same" 0 $r
 hasnt "... doesn't say the unit restarts" "the head unit restarts" "$o"
 has "... says to restart in P" "not restarted: the car isn't in P" "$o"
 rm $FK/reboot.rc
+# car commands: refused until the owner allows them in the app; --allow-commands allows them now
+python3 -c 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1], "w"); z.writestr("mod.json", "{\"id\": \"cmd-mod\", \"version\": \"0.1.0\", \"vehicle\": {\"commands\": [\"seat_heat\", \"charge_door\"]}}"); z.close()' $T/cmd-mod-0.1.0.zip
+rm -f $FK/hmgapid.log
+o=$($HM install --adb $T/cmd-mod-0.1.0.zip --no-reboot 2>&1) && r=0 || r=$?
+check "a mod with car commands, no --allow-commands: installed, nothing allowed" "0|no" "$r|$(grep -q 'hmgapid allow' $FK/hmgapid.log && echo yes || echo no)"
+has "... says they're refused until the owner allows them" "cmd-mod's car commands (seat_heat charge_door) are refused until the owner allows them in the HMG-API app (Mods, cmd-mod)" "$o"
+rm -f $FK/hmgapid.log
+o=$($HM install --adb $T/cmd-mod-0.1.0.zip --no-reboot --allow-commands 2>&1) && r=0 || r=$?
+check "--allow-commands: each command allowed after the install, before the apply" \
+    "0|hmgapid version|hmgapid engine install $FK/data/local/tmp/cmd-mod-0.1.0.zip|hmgapid allow nocmd.cmd-mod.seat_heat off|hmgapid allow cmd.cmd-mod.seat_heat on|hmgapid allow nocmd.cmd-mod.charge_door off|hmgapid allow cmd.cmd-mod.charge_door on|hmgapid engine apply|" \
+    "$r|$(tr '\n' '|' < $FK/hmgapid.log)"
+has "... says so" "allowed cmd-mod's car commands: seat_heat charge_door" "$o"
+o=$($HM install --adb --dry-run 2>&1) && r=0 || r=$?
+hasnt "... a mod with none: nothing said about commands" "car commands" "$o"
 J='{"name": "it'"'"'s \"quoted\"", "list": [1, 2], "path": "a b;c $HOME"}'
 printf '%s\n' "$J" > $T/s.json
 o=$($HM settings set my-mod $T/s.json 2>&1) && r=0 || r=$?

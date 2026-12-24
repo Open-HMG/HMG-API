@@ -125,8 +125,9 @@ map doesn't have yet: make a [Car Report](Car-Report).
 
 ## A mod's car command does nothing
 
-The first time a mod uses a car command, HMG-API asks you on screen. If you said
-"Don't allow", change it in Settings → Vehicle → "Forget my answers".
+A mod's car commands need your OK. HMG-API asks when you install or update the mod
+(in "Apply these changes?"); a mod installed over adb hasn't been asked. Open **Mods**,
+pick the mod, and switch its commands on under "Hook points and car commands".
 
 ## The head unit restarted over and over
 

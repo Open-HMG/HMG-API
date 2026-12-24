@@ -135,7 +135,10 @@ def payload(work, name, scripts, wrapper, known):
     for f in ('hmgapid', 'lpatch', 'libhmgapi_hook.so', 'libhmgapi_fetch.so', 'libhmgapi_fxprobe.so', 'hmgapi-hook.jar', 'HmgApi.apk'):
         wr(os.path.join(P, f), blob(name + f, 500))
     wr(os.path.join(P, 'app_process'), wrapper)
-    for f, b in (('VERSION', name.encode()), ('BUILD', b'test'), ('MAPS.md5', b'')):
+    # a release's own VERSION is its version without the tag's v (Engine.HMGAPI_VERSION): the
+    # install record keeps it, and this tree's NEMESIS stop reads it back (lib.sh, before_110)
+    version = name[1:] if name[:1] == 'v' and name[1:2].isdigit() else name
+    for f, b in (('VERSION', version.encode()), ('BUILD', b'test'), ('MAPS.md5', b'')):
         wr(os.path.join(P, f), b)
     lines = ['%s test stock\n' % hashlib.md5(b).hexdigest() for b in (STOCK, STOCK2)] if known else ['0 no build\n']
     wr(os.path.join(P, 'stock.txt'), ''.join(lines).encode())
