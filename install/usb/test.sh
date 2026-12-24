@@ -47,9 +47,25 @@ for n in (l.rstrip("\n") for l in sys.stdin):
 ' | sort -u
 }
 check "no NEMESIS downloads any more" "" "$(ls out/dist/ | grep -i nemesis || true)"
-for z in "$UZ" "$PWD/out/dist/hmgapi-$V-adb.zip"; do
+EZ=$PWD/out/dist/hmgapi-$V.zip   # the USB-entry stick: the one install download a release has
+XZ=$PWD/out/dist/hmgapi-$V-uninstall.zip   # the uninstall stick, in a release too
+for z in "$EZ" "$XZ" "$UZ" "$PWD/out/dist/hmgapi-$V-adb.zip"; do
     check "${z##*/}: every name fits a FAT stick, any case" "" "$(names "$z")"
 done
+check "${XZ##*/}: no HMGAPI/updates (it isn't for updating)" "" "$(unzip -Z1 "$XZ" | grep '^HMGAPI/' || true)"
+check "${XZ##*/}: its README is the uninstall one" yes "$(unzip -p "$XZ" README.txt | grep -q 'uninstalling with a USB stick' && echo yes || echo no)"
+check "... and the install stick's isn't" no "$(unzip -p "$EZ" README.txt | grep -q 'uninstalling with a USB stick' && echo yes || echo no)"
+# no stick carries mods (2.0); HMGAPI/updates holds HMG-API's signed release and nothing else (none
+# when the release key isn't here), the same file on both, so the app finds the update on either
+for z in "$EZ" "$UZ"; do
+    check "${z##*/}: HMGAPI/updates has no mods, only HMG-API's release" "" "$(unzip -Z1 "$z" | grep '^HMGAPI/updates/.' | grep -vx "HMGAPI/updates/hmgapi-$V-update.zip" || true)"
+done
+# named as the release attaches it (hmgapi-<v>-update.zip), never the stick's own hmgapi-<v>.zip
+rel() { unzip -p "$1" "HMGAPI/updates/hmgapi-$V-update.zip" 2>/dev/null | md5sum | cut -c1-32; }
+check "... the same signed release on both sticks" "$(rel "$UZ")" "$(rel "$EZ")"
+if [ -f "out/releases/hmgapi-$V.zip" ] && unzip -Z1 "$EZ" | grep -qx "HMGAPI/updates/hmgapi-$V-update.zip"; then
+    check "... byte for byte the release's -update.zip" "$(md5sum < "out/releases/hmgapi-$V.zip" | cut -c1-32)" "$(rel "$EZ")"
+fi
 
 mkdir -p $T/bin
 printf '#!/bin/sh\n[ -f "$1" ] || exit 1\nset -- $(md5sum "$1"); echo "$1 $2"\n' > $T/bin/md5

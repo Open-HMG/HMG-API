@@ -105,8 +105,11 @@ On a car it doesn't know it stays off and says why; nothing is changed.
 
 NEMESIS: HMG-API is never installed alongside it. On a head unit that has
 NEMESIS this stick changes nothing: the install doesn't start, so nothing shows
-at step 5. Remove NEMESIS first (NEMESIS Manager: Wipe NEMESIS), restart, then
-use the stick.
+at step 5. Remove NEMESIS first: if HMG-API older than 1.1.0 is on the head
+unit, update it to 1.1.0 before anything else, since the wipe runs its uninstall,
+and before 1.1.0 that can stop the head unit from starting
+(github.com/Open-HMG/HMG-API/issues/397). Then NEMESIS Manager: Wipe NEMESIS,
+restart, and use the stick.
 
 What it puts on the head unit at step 2, and nothing else:
 

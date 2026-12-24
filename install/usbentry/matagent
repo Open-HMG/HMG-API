@@ -36,6 +36,12 @@
 # hmgapid, since nothing is listening yet), say how it went (toast, logs), clean up, and
 # after an install ask for the stick back to put a recovery copy on it.
 #
+# The uninstall stick (hmgapi-<v>-uninstall.zip, tools/mkusbentry.py --uninstall) is this same
+# agent built with MODE=uninstall: the same steps up to the payload check, then HMG-API's
+# uninstaller (the unit's, or this payload's when that's missing or older, as the DSP stick's
+# UNINSTALL picks) instead of install.sh. It's for an owner with no working app and no adb: the
+# stick is out of the port when this runs, so no file on it could say "uninstall" instead.
+#
 # Root, before or alongside Android: mksh and toolbox only (no sed, head, printf...).
 # ROOT prefixes every path, and HMGAPI_MISC/HMGAPI_SETTLE/HMGAPI_WAIT stand in, for the
 # off-car tests (install/usbentry/test.sh) only.
@@ -51,6 +57,7 @@ ROOT=${ROOT:-}
 # stamped by tools/mkusbentry.py: the payload this agent was built with
 VERSION=@VERSION@
 PAYLOAD_MD5=@PAYLOAD_MD5@
+MODE=@MODE@                                        # install, or uninstall (the uninstall stick)
 
 M=$ROOT/data/local/tmp/MAT                         # fixed by init.daudio.rc
 PROP=$ROOT/data/property/persist.sys.swverify      # the trigger, as init loads it
@@ -61,7 +68,11 @@ P=$ROOT/data/local/tmp/hmgapi-usbentry             # the unpacked payload, root 
 # removes the unpacked payload, and with the log named "$P.log" it deleted the log too.
 LOG=$ROOT/data/local/tmp/hmgapi-usbentry-agent.log
 ILOG=$ROOT/data/local/tmp/hmgapi-usbentry-install.log
-RUNS=$ROOT/data/local/tmp/hmgapi-usbentry.runs     # "<payload md5> <starts>"
+RUNS=$ROOT/data/local/tmp/hmgapi-usbentry.runs     # "<run key> <starts>"
+# what the start count is kept for: the payload, and for the uninstall stick (the same payload)
+# its own, so starts of one stick never count against the other
+RUNKEY=$PAYLOAD_MD5
+[ "$MODE" = uninstall ] && RUNKEY=uninstall-$PAYLOAD_MD5
 DONE=$ROOT/storage/upgrade/HMGAPI-usbentry.done    # the setup app's "armed once" mark (Boot.java)
 RESTAGED=$ROOT/data/hmgapi/usbentry.restaged       # "<payload md5>": the stick went back in for the recovery copy
 MISC=${HMGAPI_MISC:-/dev/block/platform/bdm/by-name/misc}
@@ -262,6 +273,66 @@ rescue_told() {
     esac
 }
 
+# NEMESIS's own words: installed (and with it, an older HMG-API's uninstall can stop Android
+# starting: #397), its LivePatch script left, or other leftovers (lib.sh, nemesis_stop)
+NEMESIS_LOST="HMG-API: don't restart the head unit. Android may not start again: install HMG-API 1.1.0 now, before any restart (it repairs this). Nothing was changed."
+ZYGOTE_LOST="HMG-API: don't restart the head unit. Android may not start again as /system is now. Ask for help at github.com/Open-HMG/HMG-API before any restart."
+nemesis_here() { [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; }
+
+# why_toast <log> <default>: the toast for the reason install.sh gave in <log> (lib.sh
+# nemesis_stop's NEMESIS lines among them), or <default>. The plain NEMESIS line last: every
+# NEMESIS case's line has its words (lib.sh nemesis_stop), so checked first it took them all (the
+# LivePatch and leftover toasts never showed, and an older HMG-API's owner was told to Wipe
+# NEMESIS straight away: #397)
+why_toast() {
+    if grep -q "isn't a known stock build" "$1" 2>/dev/null; then
+        echo "HMG-API hasn't checked your car's software build yet, so nothing was changed."
+    elif grep -q "LivePatch script is still at" "$1" 2>/dev/null; then
+        echo "HMG-API: NEMESIS's LivePatch script is still on this unit. Nothing was changed."
+    elif grep -q "HMG-API isn't installed alongside NEMESIS or what its removal leaves" "$1" 2>/dev/null; then
+        echo "HMG-API: something NEMESIS's removal leaves is still on this unit. Nothing was changed."
+    elif grep -q "Don't restart the head unit: HMG-API from an earlier release" "$1" 2>/dev/null; then
+        echo "$NEMESIS_LOST"
+    elif grep -q "Update HMG-API to 1.1.0 before you wipe NEMESIS" "$1" 2>/dev/null \
+        || grep -q "update it to 1.1.0 first" "$1" 2>/dev/null; then
+        echo "HMG-API isn't installed alongside NEMESIS. Nothing was changed. Update HMG-API to 1.1.0 before you wipe NEMESIS (an older HMG-API's uninstall can stop Android starting), then Wipe NEMESIS, restart, and use the stick again."
+    elif grep -q "isn't installed alongside NEMESIS" "$1" 2>/dev/null; then
+        echo "HMG-API isn't installed alongside NEMESIS. Nothing was changed. Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS), restart, then use the stick again."
+    else
+        echo "$2"
+    fi
+}
+
+# lost_exit: when the next start would run no zygote (this payload's lib.sh, zygote_lost), say not
+# to restart, offer the log, and end the run with no trigger set again; else return. Asked before
+# every way out that would say to restart.
+lost_exit() {
+    local lost t
+    [ -f "$P/lib.sh" ] || return 0
+    lost=$(ROOT=$ROOT sh -c '. "$1/lib.sh"; zygote_lost' sh "$P" 2>/dev/null)
+    [ -n "$lost" ] || return 0
+    log "not asking for a restart: $lost"
+    t=$ZYGOTE_LOST
+    case "$lost" in *"HMG-API's wrapper"*) nemesis_here && t=$NEMESIS_LOST ;; esac
+    [ "$MODE" = uninstall ] && t=${t%" Nothing was changed."}   # an uninstall may have changed things
+    cleanup keep-runs
+    keep_log
+    toast "$t To get the log, put a USB stick in within 10 minutes."
+    log_to_stick ${HMGAPI_LOG_WAIT:-600} || log "no USB stick for the log"
+    keep_log
+    exit 0
+}
+
+# unpack: the payload into $P (root only). Returns 1, with nothing there, if it won't unpack.
+unpack() {
+    rm -rf "$P" 2>/dev/null
+    # bsdtar reads the gzip itself: the unit's gzip takes no "-dc" (it reads it as a file name, prints
+    # "-dc: No such file or directory" and gives bsdtar nothing, which then unpacks nothing)
+    mkdir -p "$P" && bsdtar -xzf "$M/payload.tgz" -C "$P" 2>>"$LOG"
+    [ -f "$P/MANIFEST" ] && [ -f "$P/install.sh" ] || return 1
+    chmod 700 "$P/hmgapid" 2>/dev/null   # install.sh's (and uninstall.sh's) remount starts it when nothing answers
+}
+
 # ---- one run per boot: init loads persistent properties twice on these builds, so it starts
 # this twice. mkdir is atomic; the second start leaves at once.
 mkdir "$LOCK" 2>/dev/null || exit 0
@@ -271,7 +342,7 @@ mkdir "$LOCK" 2>/dev/null || exit 0
 # starts this at once.
 trap 'rm -f "$DONE" 2>/dev/null' EXIT
 
-log "=== HMG-API USB entry, payload $VERSION, $(id 2>/dev/null)"
+log "=== HMG-API USB entry ($MODE), payload $VERSION, $(id 2>/dev/null)"
 
 # the last run's install asked for the stick back (recovery copy): this run may be the files it
 # staged again. Used by this run only, whatever it finds.
@@ -296,11 +367,11 @@ eth0_undo ${HMGAPI_ETH0_WAIT:-10}
 # the setup app arms) starts it over, so a few tries out of P don't lock that version out.
 n=0 was=
 [ -f "$RUNS" ] && read was n < "$RUNS"
-[ "$was" = "$PAYLOAD_MD5" ] || n=0
+[ "$was" = "$RUNKEY" ] || n=0
 if [ $n -gt 0 ] && fresh_attempt; then log "a new attempt (the setup app armed it): the start count begins again"; n=0; fi
 case "$n" in ''|*[!0-9]*) n=0 ;; esac
 n=$((n + 1))
-echo "$PAYLOAD_MD5 $n" > "$RUNS"
+echo "$RUNKEY $n" > "$RUNS"
 if [ $n -gt $MAX_RUNS ]; then
     log "GIVING UP: started $MAX_RUNS times with this payload and it never finished; nothing was done"
     cleanup keep-runs
@@ -348,6 +419,95 @@ if [ "$(sum "$M/payload.tgz")" != "$PAYLOAD_MD5" ]; then
     exit 0
 fi
 
+# ---- the uninstall stick: HMG-API's uninstaller, as the DSP stick's UNINSTALL runs it, then out.
+# The car out of P doesn't stop it (uninstall.sh warns: a wrong gear reading never keeps a car
+# from stock); this agent never restarts, and the owner restarts in P.
+if [ "$MODE" = uninstall ]; then
+    if ! unpack; then
+        log "FAIL: couldn't unpack the payload"
+        toast "HMG-API: couldn't unpack the files from the USB stick, so nothing was changed."
+        cleanup
+        keep_log
+        exit 0
+    fi
+    # NEMESIS installed since the setup app armed this stick (Boot.java never arms with NEMESIS
+    # there, but an armed stick waits across restarts): HMG-API's uninstall never runs alongside
+    # it (#397), as the install stick's install.sh refuses. Its words: this payload's nemesis_stop
+    if nemesis_here; then
+        why=$(ROOT=$ROOT sh -c '. "$1/lib.sh"; nemesis_stop' sh "$P" 2>/dev/null)
+        [ -n "$why" ] || why="NEMESIS is installed on this unit, and HMG-API isn't installed alongside NEMESIS, so nothing was changed."
+        log "not uninstalling: $why"
+        echo "$why" > "$ILOG"
+        t=$(why_toast "$ILOG" "HMG-API isn't installed alongside NEMESIS. Nothing was changed.")
+        cleanup keep-runs
+        keep_log
+        toast "$t To get the log, put a USB stick in within 10 minutes."
+        log_to_stick ${HMGAPI_LOG_WAIT:-600} || log "no USB stick for the log"
+        keep_log
+        exit 0
+    fi
+    UN=$ROOT/data/hmgapi/uninstall.sh
+    # a failed install (#477) can leave HMG-API's files with no uninstaller on the unit, and an older
+    # release's uninstaller doesn't know this one's files: this payload's then. A newer release
+    # installed keeps its own (its file list and stock checks).
+    if [ -f "$ROOT/data/hmgapi/installed.txt" ] || [ -e "$ROOT/system/bin/hmgapid" ] \
+        || [ -e "$ROOT/system/bin/lpatch" ] || [ -e "$ROOT/system/bin/app_process.hmgapi-stock" ]; then
+        if [ -f "$P/uninstall.sh" ] && [ -f "$P/lib.sh" ] && [ -s "$P/stock.txt" ] \
+            && { [ ! -f "$UN" ] || ROOT=$ROOT sh -c '. "$1/lib.sh"; payload_uninstaller_ok "$@"' sh "$P" "$ROOT/data/hmgapi/installed.txt" "$UN" 2>/dev/null; }; then
+            UN=$P/uninstall.sh
+            log "uninstaller: this stick's ($VERSION)"
+        elif [ -f "$UN" ]; then
+            log "uninstaller: the one on the unit (its release is newer than this stick's, or the two can't be compared)"
+        else
+            log "FAIL: HMG-API's files are here, but no uninstaller on the unit and none usable in the payload"
+            toast "HMG-API: some of its files are on this unit, but this stick can't remove them. Nothing was changed. Ask for help at github.com/Open-HMG/HMG-API."
+            cleanup
+            keep_log
+            exit 0
+        fi
+    fi
+    if [ ! -f "$UN" ]; then
+        log "HMG-API isn't installed; nothing to do"
+        toast "HMG-API isn't installed. Nothing was changed."
+        cleanup
+        keep_log
+        exit 0
+    fi
+    toast "HMG-API: uninstalling. Keep the car in P for about a minute."
+    # the payload's hmgapid for the remount, should the unit's be gone (a firmware update) and the
+    # unit's own uninstall.sh run: /data/hmgapi has none beside it
+    HMGAPI_SOURCE=usbentry HMGAPI_STICK_HMGAPID=$P/hmgapid sh "$UN" > "$ILOG" 2>&1
+    rc=$?
+    cat "$ILOG" >> "$LOG" 2>/dev/null
+    log "uninstall.sh: exit $rc"
+    rm -f "$DONE" 2>/dev/null   # as after an install: what follows can wait minutes for a stick
+    lost_exit                   # never "restart" when the next start would run no zygote
+    if [ $rc = 0 ]; then
+        cleanup
+        toast "HMG-API is uninstalled. With the car in P, restart the head unit to finish."
+        keep_log
+        exit 0
+    fi
+    if [ $rc = 77 ]; then   # another install or uninstall has the lock (nothing changed)
+        rearm
+        toast "HMG-API: another install or uninstall is running on this head unit, so nothing was changed. Restart the head unit once it has finished: the uninstall runs again."
+        rm -rf "$P" "$ILOG" 2>/dev/null
+        keep_log
+        exit 0
+    fi
+    if grep -q "isn't a known stock build" "$ILOG" 2>/dev/null; then
+        t="HMG-API hasn't checked your car's software build yet, so HMG-API is still installed."
+    else
+        t="HMG-API: the uninstall didn't finish."
+    fi
+    cleanup keep-runs
+    keep_log
+    toast "$t To get the log, put a USB stick in within 10 minutes."
+    log_to_stick ${HMGAPI_LOG_WAIT:-600} || log "no USB stick for the log"
+    keep_log
+    exit 0
+fi
+
 # ---- already this version, and its files as the install left them: nothing to do (a stick
 # plugged in again after the install). Not when /system changed since (a firmware update):
 # then install.sh puts HMG-API back.
@@ -370,11 +530,7 @@ if [ -f "$ROOT/data/hmgapi/installed.txt" ]; then
     fi
 fi
 
-rm -rf "$P" 2>/dev/null
-# bsdtar reads the gzip itself: the unit's gzip takes no "-dc" (it reads it as a file name, prints
-# "-dc: No such file or directory" and gives bsdtar nothing, which then unpacks nothing)
-mkdir -p "$P" && bsdtar -xzf "$M/payload.tgz" -C "$P" 2>>"$LOG"
-if [ ! -f "$P/MANIFEST" ] || [ ! -f "$P/install.sh" ]; then
+if ! unpack; then
     log "FAIL: couldn't unpack the payload"
     toast "HMG-API: couldn't unpack the files from the USB stick, so nothing was changed."
     cleanup
@@ -382,7 +538,17 @@ if [ ! -f "$P/MANIFEST" ] || [ ! -f "$P/install.sh" ]; then
     exit 0
 fi
 
-chmod 700 "$P/hmgapid" 2>/dev/null   # install.sh's remount starts it when nothing answers
+# ---- an older release than the one installed: refused, as the app refuses it without --force
+# (UsbUpdates). A stick left in at one start and out at the next would otherwise put a release
+# the app updated over Wi-Fi back. The way back to an older one: the uninstall stick, then this.
+iv=$(ROOT=$ROOT sh -c '. "$1/lib.sh"; hmgapi_version_on_unit' sh "$P" 2>/dev/null)
+if [ -n "$iv" ] && [ "$(sh -c '. "$1/lib.sh"; version_cmp "$2" "$3"' sh "$P" "$iv" "$VERSION" 2>/dev/null)" = ">" ]; then
+    log "HMG-API $iv is installed, newer than this stick's $VERSION: not installing an older release"
+    toast "HMG-API $iv is newer than this stick ($VERSION). Nothing was changed. To repair it, use the HMG-API $iv stick. To go back to $VERSION, uninstall HMG-API first (the uninstall stick), then use this stick."
+    cleanup
+    keep_log
+    exit 0
+fi
 
 toast "HMG-API $VERSION: installing. Keep the car in P for about a minute."
 # a recovery boot someone else set doesn't depend on the install: checked first, so the progress
@@ -396,10 +562,6 @@ log "install.sh: exit $rc"
 # for a stick (the recovery copy, the log): a restart then skips the exit trap. With no mark the
 # app still won't arm while the trigger is set (rearm below), so the agent's own re-arm stands.
 rm -f "$DONE" 2>/dev/null
-
-NEMESIS_LOST="HMG-API: don't restart the head unit. Android may not start again: install HMG-API 1.1.0 now, before any restart (it repairs this). Nothing was changed."
-ZYGOTE_LOST="HMG-API: don't restart the head unit. Android may not start again as /system is now. Ask for help at github.com/Open-HMG/HMG-API before any restart."
-nemesis_here() { [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; }
 
 if [ $rc = 0 ]; then
     screen=   # set below when the progress screen is up
@@ -438,27 +600,12 @@ if [ $rc = 0 ]; then
     exit 0
 fi
 
-# NEMESIS's own words below: installed (and with it, an older HMG-API's uninstall can stop
-# Android starting: #397), its LivePatch script left, or other leftovers (lib.sh, nemesis_stop)
-
 # The next start would run no zygote (lib.sh zygote_lost, from this payload): every way out below
 # says to restart (75 and 77 also set the trigger again), or to Wipe NEMESIS and restart, and
 # that restart is what loses the unit. Android came up for this run, so only a change to the
 # zygote chain during this boot gets here (an older HMG-API's uninstall under NEMESIS: #397), but
 # nothing else on this route would stop that restart. No answer (no lib.sh): as before.
-lost=
-[ -f "$P/lib.sh" ] && lost=$(ROOT=$ROOT sh -c '. "$1/lib.sh"; zygote_lost' sh "$P" 2>/dev/null)
-if [ -n "$lost" ]; then
-    log "not asking for a restart: $lost"
-    t=$ZYGOTE_LOST
-    case "$lost" in *"HMG-API's wrapper"*) nemesis_here && t=$NEMESIS_LOST ;; esac
-    cleanup keep-runs
-    keep_log
-    toast "$t To get the log, put a USB stick in within 10 minutes."
-    log_to_stick ${HMGAPI_LOG_WAIT:-600} || log "no USB stick for the log"
-    keep_log
-    exit 0
-fi
+lost_exit
 
 if [ $rc = 75 ]; then   # install.sh: the car isn't in P (nothing changed)
     rearm
@@ -476,25 +623,7 @@ if [ $rc = 77 ]; then   # install.sh: another install or uninstall has the lock 
     exit 0
 fi
 
-# the plain NEMESIS line last: every NEMESIS case's line has its words (lib.sh nemesis_stop), so
-# checked first it took them all (the LivePatch and leftover toasts never showed, and an older
-# HMG-API's owner was told to Wipe NEMESIS straight away: #397)
-if grep -q "isn't a known stock build" "$ILOG" 2>/dev/null; then
-    t="HMG-API hasn't checked your car's software build yet, so nothing was changed."
-elif grep -q "LivePatch script is still at" "$ILOG" 2>/dev/null; then
-    t="HMG-API: NEMESIS's LivePatch script is still on this unit. Nothing was changed."
-elif grep -q "HMG-API isn't installed alongside NEMESIS or what its removal leaves" "$ILOG" 2>/dev/null; then
-    t="HMG-API: something NEMESIS's removal leaves is still on this unit. Nothing was changed."
-elif grep -q "Don't restart the head unit: HMG-API from an earlier release" "$ILOG" 2>/dev/null; then
-    t=$NEMESIS_LOST
-elif grep -q "Update HMG-API to 1.1.0 before you wipe NEMESIS" "$ILOG" 2>/dev/null \
-    || grep -q "update it to 1.1.0 first" "$ILOG" 2>/dev/null; then
-    t="HMG-API isn't installed alongside NEMESIS. Nothing was changed. Update HMG-API to 1.1.0 before you wipe NEMESIS (an older HMG-API's uninstall can stop Android starting), then Wipe NEMESIS, restart, and use the stick again."
-elif grep -q "isn't installed alongside NEMESIS" "$ILOG" 2>/dev/null; then
-    t="HMG-API isn't installed alongside NEMESIS. Nothing was changed. Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS), restart, then use the stick again."
-else
-    t="HMG-API: the install didn't finish."
-fi
+t=$(why_toast "$ILOG" "HMG-API: the install didn't finish.")
 cleanup keep-runs
 keep_log
 toast "$t To get the log, put a USB stick in within 10 minutes."
