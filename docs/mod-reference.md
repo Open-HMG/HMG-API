@@ -893,6 +893,9 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   "key": "enabled_input_methods", "add": ["org.pocketworkstation.pckeyboard/.LatinIME"]}`
   (separator `:` by default). Every mod's entries on top of the stock list; the stock
   list comes back when none wants any.
+- **Android settings need Android up** (`setting` changes, list ones too): with it down, an
+  apply does the rest and leaves them, with a warning, for the next one. A live property
+  (`prop`) doesn't wait.
 - **What a change restarts** (patches.json): a `setting` or `prop` change can name an init
   service to restart when its value changes (`"restart": "adbd"`, or a list), and a live
   property to set to the same value (`"mirror": "sys.usb.config"`). Neither may restart

@@ -181,6 +181,17 @@ if [ -z "$ROOT" ] && [ "$(getprop sys.boot_completed)" = 1 ]; then
     done
 fi
 
+# Android's settings can't be written with Android down: the ones engine restore had to leave
+if [ -z "$RESET" ] && [ -f "$D/state/files.json" ]; then
+    k= left=
+    while read -r a b; do
+        case "$a" in
+            '"global/'*|'"secure/'*|'"system/'*) k=${a#\"}; k=${k%\":} ;;
+            '"stock":') [ -n "$k" ] && left="$left $k (stock: ${b%,})"; k= ;;
+        esac
+    done < "$D/state/files.json"
+    [ -z "$left" ] || log "warning: Android settings a mod changed, still as the mod set them (Android isn't up?):$left"
+fi
 # mods' services stop (hmgapid keeps running until the restart; an empty list stops them)
 if [ -f "$D/state/services.txt" ]; then
     : > "$D/state/services.txt"

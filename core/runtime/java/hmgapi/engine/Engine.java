@@ -660,6 +660,7 @@ public final class Engine {
         // updates the automatic check staged (pending/): in place right before an apply plans, never earlier
         List<String> staged = "apply".equals(cmd) ? Catalog.stagedIn(this) : new ArrayList<String>();
         stagedNow = staged;
+        if (!planOnly) finishSettings();   // what a cut-off apply left changed goes back first, or it'd be taken for stock
         if (planOnly) Catalog.stagedReport(this);
         Plan p;
         try {
@@ -685,6 +686,7 @@ public final class Engine {
             return 3;
         }
         if ("plan".equals(cmd)) return 0;
+        leaveUnreadable(p);
         int rc = 0;
         if (p.isEmpty()) {
             out.add("nothing to do");
@@ -1379,7 +1381,14 @@ public final class Engine {
                     if (prev != null) entries.addAll(java.util.Arrays.asList(String.valueOf(prev[0]).split(java.util.regex.Pattern.quote(sep))));
                     else {
                         Map<String, Object> was = (Map<String, Object>) st.get(k);
-                        String base = was != null ? (was.get("stock") == null ? "" : String.valueOf(was.get("stock"))) : settingGet(k);
+                        String base;
+                        try {
+                            base = was != null ? (was.get("stock") == null ? "" : String.valueOf(was.get("stock"))) : settingGet(k);
+                        } catch (Unreadable x) {
+                            String l = "WARNING: setting " + k + " isn't changed: " + x.getMessage() + ". Apply again once Android is up";
+                            if (!out.contains(l)) out.add(l);
+                            continue;
+                        }
                         if (base != null && !base.isEmpty() && !"null".equals(base)) entries.addAll(java.util.Arrays.asList(base.split(java.util.regex.Pattern.quote(sep))));
                     }
                     for (Object x : (List<Object>) c.get("add")) if (!entries.contains(String.valueOf(x))) entries.add(String.valueOf(x));
@@ -3056,6 +3065,7 @@ public final class Engine {
     /** Held apps left over (a cut-off apply, or a release that failed): started again once Android is up and no apply is waiting. */
     @SuppressWarnings("unchecked")
     int releaseHeld() throws Exception {
+        if (!journalFile.exists()) finishSettings();
         Set<String> held = readHeld();
         if (held.isEmpty()) {
             out.add("no apps held");
@@ -3341,11 +3351,85 @@ public final class Engine {
             if (!(e.getValue() instanceof Map)) continue;
             Map<String, Object> s = (Map<String, Object>) e.getValue();
             String was = s.get("value") == null ? null : String.valueOf(s.get("value"));
-            String now = settingGet(k);
+            String now;
+            try {
+                now = settingGet(k);
+            } catch (Unreadable x) {
+                Map<String, Object> p = settingsPending();
+                p.put(k, s);
+                write(settingsPendingFile, Json.write(p));
+                out.add("setting " + k + " goes back to " + (was == null ? "(unset)" : was) + " once Android is up: " + x.getMessage());
+                continue;
+            }
             if (eq(was == null || was.isEmpty() ? null : was, now == null || now.isEmpty() ? null : now)) continue;
             settingPut(k, was);
             after(s, was == null ? "" : was);
             out.add("rolled back setting " + k + " = " + (was == null ? "(unset)" : was));
+        }
+    }
+
+    /**
+     * Android settings recover couldn't put back, as at boot (their provider runs in Android, which isn't
+     * up yet then): {key: {value, mirror, restart}}, as in the journal. finishSettings does it: release-held
+     * (boot.sh, once Android is up), or the next apply or restore.
+     */
+    final File settingsPendingFile = new File(stateDir, "settings-pending.json");
+
+    Map<String, Object> settingsPending() {
+        try {
+            if (settingsPendingFile.isFile()) return Json.object(read(settingsPendingFile));
+        } catch (Exception e) {
+            out.add("WARNING: state/settings-pending.json can't be read: " + e.getMessage());
+        }
+        return new LinkedHashMap<String, Object>();
+    }
+
+    @SuppressWarnings("unchecked")
+    void finishSettings() throws Exception {
+        if (!settingsPendingFile.isFile()) return;
+        Map<String, Object> p = settingsPending();
+        for (String k : new ArrayList<String>(p.keySet())) {
+            Map<String, Object> s = (Map<String, Object>) p.get(k);
+            String was = s.get("value") == null ? null : String.valueOf(s.get("value"));
+            try {
+                if (!eq(was, settingGet(k))) {
+                    settingPut(k, was);
+                    after(s, was == null ? "" : was);
+                }
+            } catch (Unreadable x) {
+                continue;
+            }
+            p.remove(k);
+            out.add("setting " + k + " back to " + (was == null ? "(unset)" : was) + ", as before the apply that was cut off or undone");
+        }
+        if (p.isEmpty()) settingsPendingFile.delete();
+        else write(settingsPendingFile, Json.write(p));
+    }
+
+    /**
+     * The Android settings this plan changes that can't be read now stay as they are, said, and the rest
+     * goes on: one written blind would have no stock value to go back to. Their records stay too, so the
+     * next apply or restore with Android up does them.
+     */
+    @SuppressWarnings("unchecked")
+    void leaveUnreadable(Plan p) throws Exception {
+        Map<String, Object> st = (Map<String, Object>) p.state.get("settings"), pending = settingsPending();
+        Set<String> keys = new LinkedHashSet<String>(p.settings.keySet());
+        keys.addAll(p.settingsRestore);
+        for (String k : keys) {
+            Map<String, Object> s = (Map<String, Object>) st.get(k);
+            Object[] want = p.settings.get(k);
+            if (k.startsWith("prop/") || (want != null && s != null && want[0].equals(String.valueOf(s.get("value"))))) continue;
+            try {
+                if (pending.containsKey(k)) throw new Unreadable();
+                settingGet(k);
+            } catch (Unreadable x) {
+                p.settings.remove(k);
+                p.settingsRestore.remove(k);
+                out.add("WARNING: setting " + k + (want != null ? " isn't changed: " + x.getMessage() + ". Apply again once Android is up"
+                        : " stays " + s.get("value") + " for now, not its stock value (" + (s.get("stock") == null ? "unset" : s.get("stock")) + "): "
+                        + x.getMessage() + ". The next apply or restore with Android up puts it back"));
+            }
         }
     }
 
@@ -3418,16 +3502,29 @@ public final class Engine {
     File backup(String path) { return new File(stockDir, path); }
 
 
+    /** Android's settings can't be read: their provider runs in Android, so not before it's up */
+    static final class Unreadable extends IOException {
+        Unreadable() { super("Android's settings can't be read (Android isn't up?)"); }
+    }
+
+    /** the unit's settings and content commands; off the unit null (settings.txt), unless a test gives stand-ins */
+    final String settingsCmd = env("HMGAPI_SETTINGS", host ? null : "/system/bin/settings"),
+            contentCmd = env("HMGAPI_CONTENT", host ? null : "/system/bin/content");
+
+    /** a setting's or live prop's value, null when it's unset */
     String settingGet(String k) throws Exception {
-        if (host) return hostSettings().get(k);
-        if (k.startsWith("prop/")) return getprop(k.substring(5));
+        if (k.startsWith("prop/") && !host) return getprop(k.substring(5));
+        if (k.startsWith("prop/") || settingsCmd == null) return hostSettings().get(k);
         String[] nk = k.split("/", 2);
-        String v = exec("/system/bin/settings", "get", nk[0], nk[1]).text.trim();
+        // its errors go to stderr, with exit code 0; stdout always has the value's line, or "null"
+        String v = exec(host ? "sh" : "/system/bin/sh", "-c", "exec \"$0\" \"$@\" 2>/dev/null", settingsCmd, "get", nk[0], nk[1]).text;
+        if (v.isEmpty()) throw new Unreadable();
+        v = v.trim();
         return "null".equals(v) ? null : v;
     }
 
     void settingPut(String k, String v) throws Exception {
-        if (host) {
+        if (host && (settingsCmd == null || k.startsWith("prop/"))) {
             Map<String, String> m = hostSettings();
             if (v == null || (k.startsWith("prop/") && v.isEmpty())) m.remove(k);
             else m.put(k, v);
@@ -3450,8 +3547,19 @@ public final class Engine {
             return;
         }
         String[] nk = k.split("/", 2);
-        if (v == null) exec("/system/bin/settings", "delete", nk[0], nk[1]);
-        else exec("/system/bin/settings", "put", nk[0], nk[1], v);
+        if (v != null) {
+            exec(settingsCmd, "put", nk[0], nk[1], v);
+            return;
+        }
+        // Android 4.4's settings command has only get and put
+        exec(contentCmd, "delete", "--uri", "content://settings/" + nk[0], "--where", "name='" + nk[1].replace("'", "''") + "'");
+        String now;
+        try {
+            now = settingGet(k);
+        } catch (Unreadable x) {
+            now = "?";
+        }
+        if (now != null) out.add("WARNING: setting " + k + " wasn't set before, and couldn't be unset: it's still " + now);
     }
 
     Map<String, String> hostSettings() throws IOException {

@@ -397,6 +397,17 @@ check "... mark gone" no "$([ -f $R/data/hmgapi/firmware-reset ] && echo yes || 
 run $R/data/hmgapi/uninstall.sh --purge
 check "... uninstall: /system is the new firmware's stock" "$NEWFW" "$(tree)"
 
+# Android settings engine restore had to leave (Android down): the uninstall goes on, and says which
+run $P/install.sh $P
+mkdir -p $R/data/hmgapi/state
+printf '{\n  "files": {},\n  "settings": {\n    "global/a": {\n      "stock": "0 1",\n      "value": "1"\n    },\n    "prop/persist.x": {\n      "stock": null\n    }\n  }\n}\n' > $R/data/hmgapi/state/files.json
+run $R/data/hmgapi/uninstall.sh
+check "settings left with Android down: the uninstall still finishes" "0|$NEWFW" "$rc|$(tree)"
+has "... named, with their stock value" 'still as the mod set them (Android isn'"'"'t up?): global/a (stock: "0 1")' "$out"
+echo '{"files": {}, "settings": {}}' > $R/data/hmgapi/state/files.json
+run $P/install.sh $P; run $R/data/hmgapi/uninstall.sh
+hasnt "... none left: not said" "still as the mod set them" "$out"
+
 # (c) a firmware update after an uninstall (only the backup tells): reinstall takes a new one
 run $P/install.sh $P
 run $R/data/hmgapi/uninstall.sh

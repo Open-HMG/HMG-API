@@ -180,7 +180,9 @@ fi
 # or Android's package manager still busy just after boot) is tried once more a minute later;
 # failing again, the apps stay off until the next start, so HMG-API's log says which (the Car
 # Report lists it) and public/held-failed tells the app; a start that releases them takes it away.
-if [ -s $D/state/held.txt ]; then
+# The same step puts back the Android settings recover couldn't, with Android not up yet above
+# (state/settings-pending.json).
+if [ -s $D/state/held.txt ] || [ -s $D/state/settings-pending.json ]; then
     (n=0; while [ "$(getprop sys.boot_completed)" != 1 ] && [ $n -lt 300 ]; do sleep 2; n=$((n + 1)); done
      $H engine release-held && { rm -f $D/public/held-failed; exit 0; }
      rc=$?; echo "$(date) release-held didn't finish (exit $rc): once more in a minute"
