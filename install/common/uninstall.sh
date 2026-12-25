@@ -170,6 +170,21 @@ held_apps() {   # stock apps an apply stopped (pm disable) and nothing started a
     [ -f "$S/held.txt" ] && while read -r p r || [ -n "$p" ]; do [ -n "$p" ] && l="$l${l:+ }$p"; done < "$S/held.txt"
     echo "$l"
 }
+start_held() {   # those apps, with no engine left to do it
+    left=
+    for a in $(held_apps); do
+        case "$(pm enable "$a" 2>/dev/null)" in *"new state"*) log "$a: started again (an apply had stopped it)" ;; *) left="$left$a
+" ;; esac
+    done
+    if [ -n "$left" ]; then echo "$left" > "$S/held.txt"; else rm -f "$S/held.txt"; fi
+}
+settings_left() { grep -q '^ *"settings": {$' "$S/files.json" 2>/dev/null; }   # none: "settings": {}
+# HMG-API already uninstalled, its data kept: no engine to ask, and nothing of the mods' left for it
+# to put back (an uninstall stops before it removes hmgapid otherwise)
+engine_gone() { [ ! -e "$ROOT/system/bin/hmgapid" ] && ! files_left && ! settings_left && ! apply_left; }
+bad_said() {
+    log "warning: an apply was cut off and its record or saved copies were damaged (state/journal.bad.json), so a /system file it changed may still be changed. $FIRMWARE_BACK"
+}
 # the property alone isn't enough: it stays 1 when Android dies after it was up once (a crash loop)
 android_up() {
     [ "$(getprop sys.boot_completed 2>/dev/null)" = 1 ] || return 1
@@ -220,12 +235,10 @@ if [ -n "$RESET" ]; then
     : > "$D/firmware-reset"
     [ -f "$D/state/files.json" ] && log "mods' file changes went with the firmware update. Settings mods changed stay as they are: to put them back too, install HMG-API again, then uninstall it"
     # apps an apply left stopped: an update keeps them off, and the engine that would start them went with it
-    left=
-    for a in $(held_apps); do
-        case "$(pm enable "$a" 2>/dev/null)" in *"new state"*) log "$a: started again (an apply had stopped it)" ;; *) left="$left$a
-" ;; esac
-    done
-    if [ -n "$left" ]; then echo "$left" > "$S/held.txt"; else rm -f "$S/held.txt"; fi
+    start_held
+elif engine_gone; then
+    start_held
+    bad_journal && bad_said
 elif { [ -z "$ROOT" ] || [ -n "$HMGAPI_TEST_ENGINE" ]; } \
     && { [ -f "$S/files.json" ] || apply_left || bad_journal || [ -n "$(held_apps)" ]; }; then   # a first apply writes files.json last (#630)
     engine() { if [ -n "$ROOT" ]; then $HMGAPI_TEST_ENGINE "$@"; else /system/bin/hmgapid engine "$@"; fi; }
@@ -261,7 +274,7 @@ elif { [ -z "$ROOT" ] || [ -n "$HMGAPI_TEST_ENGINE" ]; } \
     # drops the record once every file in it is stock): nothing more can be done from here
     if bad_journal; then
         case "$r" in *WARNING:*) log_text "$r" ;; esac
-        log "warning: an apply was cut off and its record or saved copies were damaged (state/journal.bad.json), so a /system file it changed may still be changed. $FIRMWARE_BACK"
+        bad_said
     fi
     # Only Android can start them again. Down, the boot steps do it at the next start, so they stay
     left=$(held_apps)

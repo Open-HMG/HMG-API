@@ -38,6 +38,7 @@ PM
 cat > $T/bin/engine <<ENG
 #!/bin/sh
 echo "\$*" >> $T/engine.calls
+[ -e $R/system/bin/hmgapid ] || { echo "hmgapid: not found"; exit 127; }   # it runs through hmgapid
 [ -z "\$NO_ENGINE" ] || exit 1   # app_process can't run it: Dalvik doesn't start
 exec env HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015 HMGAPI_ONEBIN=cvev_us \\
     HMGAPI_PM=$T/bin/pm HMGAPI_PROPS="sys.boot_completed=\$UP" java -cp $CP hmgapi.engine.Engine "\$@"
@@ -181,6 +182,8 @@ has "... why the data stays" "isn't deleted (--purge), because apps are still tu
 hasnt "... no --keep-nothing for that" "keep-nothing" "$out"
 cutoff; PM_REFUSE=com.test.app UP=1 un --purge --keep-nothing
 check "... which doesn't delete the list either" "0 stock yes com.test.app" "$(unit) $(cat $S/held.txt)"
+UP=1 un --purge
+check "... again, HMG-API already gone, pm fine now: the app on, the data gone" "0 stock no |" "$(unit) $(cat $T/pm.off)|"
 # after a firmware update there's no engine: the uninstall starts them itself
 update() { cutoff; rm -f $R/system/bin/hmgapid $R/system/bin/lpatch $R/system/lib/libhmgapi_hook.so $R/system/framework/hmgapi-hook.jar $R/system/bin/app_process.hmgapi-stock $R/system/lib/n.so
     { printf "$EH"; echo "new firmware"; } > $R/system/bin/app_process; echo "new a" > $R/system/lib/a.so; NEW=$(tree); }
@@ -200,6 +203,18 @@ check "files.json still names files after the restore: stopped, nothing removed"
 fresh; UP=1 eng apply; UP=1 un --purge
 check "a finished apply: stock, the data gone" "0 stock no" "$(unit)"
 check "... no recover asked for" "restore --gear-unknown-ok" "$(cat $T/engine.calls)"
+# ... uninstalled with the data kept, then again (the stick, say): no engine is there to ask
+fresh; UP=1 eng apply; UP=1 un
+check "a finished apply, no --purge: stock, the data kept" "0 stock yes" "$(unit)"
+UP=1 un
+check "... uninstalled again: fine, nothing new on /system" "0 stock yes" "$(unit)"
+UP= un --purge
+check "... and with --purge, Android down: the data gone" "0 stock no" "$(unit)"
+check "... the engine not asked" "" "$(cat $T/engine.calls)"
+# ... but hmgapid lost while a mod's setting is still changed: not taken for that, nothing deleted
+fresh; printf '{"changes": [{"type": "prop", "key": "persist.sys.x", "value": "1"}]}\n' > $D/mods/m/patches.json
+UP=1 eng apply; rm $R/system/bin/hmgapid; UP=1 un --purge
+check "hmgapid lost, a setting still changed: stopped, its record kept" "1 yes 1" "$rc $(yn $D) $(grep -c '"prop/persist.sys.x"' $S/files.json)"
 fresh; UP= un
 check "no apply ever, Android down: stock" "0 stock yes" "$(unit)"
 
