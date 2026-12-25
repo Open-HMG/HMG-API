@@ -960,20 +960,23 @@ hook_restore() {
 # app_process the same, so nothing else tells. Without HMG-API's block in it, the file is what the
 # unit has now, and what the next uninstall has to give back: a backup of anything else is stale,
 # whatever build or release it came from. With the block in (an update, an install that was cut off)
-# the backup may be the only exact copy: never stale. Nor when only a last newline differs (an older
-# release's uninstall added one): the backup is the exact one then, unless the file is a stock version.
+# the backup may be the only exact copy: never stale. Nor when the file is the backup plus a last
+# newline, as an uninstall that only took the block out leaves it: the backup is the exact one then,
+# unless the file is a stock version. When the two can't be compared, the backup stays (an uninstall
+# compares again, and never writes another version).
 boot_backup_stale() {
-    local f=$ROOT$1 b=$ROOT/data/hmgapi/stock$1 m a c
+    local f=$ROOT$1 b=$ROOT/data/hmgapi/stock$1 m a r=0
     [ -f "$b" ] || return 1
     if [ ! -f "$f" ]; then [ ! -f "$b.absent" ]; return; fi
     grep -q -e "^$HOOK_BEGIN" -e "^# HMGAPI_CREATED" "$f" && return 1
     [ -f "$b.absent" ] || grep -q "^$HOOK_BEGIN" "$b" && return 0   # hook_restore puts neither back
-    hook_same "$f" "$b" && return 1
     a=$(sum "$f")
+    [ -n "$a" ] && [ -n "$(sum "$b")" ] || return 1
+    hook_same "$f" "$b" && return 1
     for m in $QB_STOCK; do [ "$m" = "$a" ] && return 0; done
-    hook_settle "$f" "$b.now" && hook_settle "$b" "$b.then" && a=$(sum "$b.now") && c=$(sum "$b.then")
-    rm -f "$b.now" "$b.then"
-    [ -z "$c" ] || [ "$a" != "$c" ]
+    if ! hook_strip "$b" > "$b.now" || hook_same "$f" "$b.now"; then r=1; fi
+    rm -f "$b.now"
+    return $r
 }
 
 # hook_remove <file>: take the block out; delete the file if HMG-API created it

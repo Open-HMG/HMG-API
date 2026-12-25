@@ -487,6 +487,20 @@ run $P/install.sh $P
 check "only a last newline differs: the exact backup kept" "0 $NEWB" "$rc $(baks)"
 run $R/data/hmgapi/uninstall.sh
 check "... and put back" "$(m5 "$QBN")" "$(md5sum < $QB | cut -c1-32)"
+# the other way round, the old build's file ends with a newline and this one's doesn't: an uninstall
+# never takes one away, so that's another version, and the old one's newline mustn't come back
+printf "$QBN\n" > $SB/qb_runtime.sh
+run $P/install.sh $P
+check "a last newline less than in the backup: a new backup" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: byte for byte" "$(m5 "$QBN")" "$(md5sum < $QB | cut -c1-32)"
+# a mark that the file wasn't there, left alone by a cut between two deletes: gone once there's a
+# real backup, or the uninstall wouldn't use that one
+rm -f $SB/*; : > $SB/qb_runtime.sh.absent
+run $P/install.sh $P
+check "only the mark of a missing file left, and it is there: a real backup, no mark" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: byte for byte" "$(m5 "$QBN")" "$(md5sum < $QB | cut -c1-32)"
 firmware_update   # the boot scripts the rest of these tests start from
 
 # ---- the base state (#528) and the mods' changes: an engine apply before the restart the install asks for

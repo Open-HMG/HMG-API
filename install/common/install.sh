@@ -89,7 +89,8 @@ backup() {
         # copied beside it, checked, then renamed: a copy that fails or is cut off never leaves a
         # short file under the backup's own name, which the next install would keep ("once") and
         # an uninstall could put back
-        rm -f "$bak.hmgapi-new"
+        # the mark that there was no file goes first: beside a real backup, the uninstall wouldn't use it
+        rm -f "$bak.hmgapi-new" "$bak.absent"
         cp "$src" "$bak.hmgapi-new" || { rm -f "$bak.hmgapi-new"; fail "backup $1"; }
         [ "$(sum "$bak.hmgapi-new")" = "$(sum "$src")" ] || { rm -f "$bak.hmgapi-new"; fail "backup md5 mismatch for $1"; }
         mv "$bak.hmgapi-new" "$bak" || { rm -f "$bak.hmgapi-new"; fail "backup $1"; }
@@ -105,12 +106,13 @@ backup() {
 boot_backup() {
     local b=$D/stock$1 s
     if boot_backup_stale "$1"; then
+        rm -f "$b.absent"   # first: never left beside a new backup, wherever this is cut off
         if [ -s "$b" ]; then
             s=$(sum "$b")
             mv "$b" "$b.old-$s" || fail "set the old backup of $1 aside, so nothing on /system was changed"
             log "$1: the backup from an earlier install is another version (a firmware update since?): taking a new one, the old one stays as ${b#$ROOT}.old-$s"
         fi
-        rm -f "$b" "$b.absent"
+        rm -f "$b"
     fi
     backup "$1"
 }
