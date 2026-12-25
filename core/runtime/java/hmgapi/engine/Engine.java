@@ -2529,6 +2529,7 @@ public final class Engine {
                 bindsChanged = true;
             }
             cut("binds");
+            testFail("state", "files.json");
 
             // state
             for (Target t : changed) {
@@ -2576,9 +2577,17 @@ public final class Engine {
             }
             mirrors.clear();
             restarts.clear();
+            boolean bindsLeft = false;
             if (bindsChanged) {
-                write(bindsFile, bindsBefore);
                 bindsChanged = false;
+                try {
+                    testFail("undo", "binds.txt");
+                    write(bindsFile, bindsBefore);
+                    if (j.get("binds_failed") != null) write(bindsFailed, (String) j.get("binds_failed"));
+                } catch (Exception x) {   // a full /data, say: the files go back all the same
+                    bindsLeft = true;
+                    out.add("WARNING: couldn't put the binds list back: " + x);
+                }
             }
             if (rw) {
                 rw = false;
@@ -2605,6 +2614,8 @@ public final class Engine {
                     // the journal stays (with their own record): recover puts them back, then lets it go
                 } else if (!lost.isEmpty()) {
                     setAside(lost.size() + " file(s) couldn't be put back");
+                } else if (bindsLeft) {
+                    out.add("the binds list goes back at the next start (`engine recover`); other engine commands wait for it");
                 } else {
                     journalFile.delete();
                     rm(prevDir);
@@ -2939,7 +2950,7 @@ public final class Engine {
 
     /**
      * Off the unit only, for the tests: HMGAPI_TEST_FAIL="<step>:<path> ..." makes that step fail
-     * there (swap, put, dexopt, rollback); "halt:<path>" ends the engine at once in swap,
+     * there (swap, put, dexopt, rollback, state:files.json, undo:binds.txt); "halt:<path>" ends the engine at once in swap,
      * as a power cut would (no rollback, no finally).
      */
     void testFail(String step, String path) throws IOException {
