@@ -431,6 +431,68 @@ run $P/install.sh $P
 check "no engine (off-car without one): no apply" "" "$(calls | grep '^engine apply' || true)"
 run $R/data/hmgapi/uninstall.sh
 
+# ---- the apply's gear check (#626): the engine reads the gear only through hmgapid, which has no
+# vehicle service on a first install, so gear_gate's go-ahead goes with the apply; "not in P" still
+# refuses. The engine here answers as ParkGate does. seq1: a reading per call, the last one kept
+cat > $T/seq1 <<'SEQ'
+head -n 1 "$1"
+[ $(wc -l < "$1") -lt 2 ] || { tail -n +2 "$1" > "$1.n"; mv "$1.n" "$1"; }
+SEQ
+printf '#!/bin/sh\n[ "$*" = "vehicle gear.park" ] || exit 2\ng=$(sh %s/seq1 %s/gear.hm)\n[ -n "$g" ] && echo "gear.park $g" || exit 69\n' "$T" "$T" > $T/gear-hmgapid
+printf '#!/bin/sh\ng=$(sh %s/seq1 %s/gear.stock)\n[ -n "$g" ] || exit 1\necho "Result: Parcel(00000000 0000000$g)"\n' "$T" "$T" > $T/bin/service
+cat > $T/gear-engine <<ENG
+#!/bin/sh
+echo "engine \$*" >> $T/calls.log
+[ "\$1" = apply ] || exit 0
+cat $T/plan
+case "\$($T/gear-hmgapid vehicle gear.park)" in
+    "gear.park 1") exit 0 ;;
+    "gear.park 0") echo "refused: the car isn't in P"; exit 75 ;;
+esac
+[ "\$2" = --gear-unknown-ok ] || { echo "refused: the gear can't be read on this car"; exit 76; }
+ENG
+chmod +x $T/gear-hmgapid $T/bin/service $T/gear-engine
+echo "a checked build's framework" > $R/system/framework/automotive.odex   # so the car's own service is asked (GEAR_BUILDS)
+GEAR_BUILDS=$(md5sum < $R/system/framework/automotive.odex | cut -c1-32)
+HMGAPI_TEST_ENGINE=$T/gear-engine; HMGAPI_HMGAPID=$T/gear-hmgapid
+export GEAR_BUILDS HMGAPI_TEST_ENGINE HMGAPI_HMGAPID
+# gear <hmgapid's readings> <the car's own>, one a call ("-": none): a first install with them
+gear() {
+    [ ! -f $R/data/hmgapi/uninstall.sh ] || run $R/data/hmgapi/uninstall.sh --purge
+    for g in $1; do [ $g = - ] && echo || echo $g; done > $T/gear.hm
+    for g in $2; do [ $g = - ] && echo || echo $g; done > $T/gear.stock
+    calls >/dev/null; run $P/install.sh $P
+}
+acalls() { calls | grep -e '^engine apply' -e '^engine publish' | tr '\n' '|'; }
+WAITS="The car's Wi-Fi isn't set up for mods yet: with the car in P, open HMG-API and tap Apply changes."
+echo "change   /system/etc/permissions/x.xml [hmgapi] -> 0123   [restart the head unit]" > $T/plan
+gear "-" "1"
+check "first install, only the car's own reading, in P: the base state applied" "0|engine apply --gear-unknown-ok|" "$rc|$(acalls)"
+check "... nothing said to wait" "HMG-API $(cat $P/VERSION) installed." "$(pv result)"
+gear "-" "-"
+check "first install, no reading at all (warned, the owner's own start): applied" "0|engine apply --gear-unknown-ok|" "$rc|$(acalls)"
+has "... warned" "warning: the gear can't be read" "$out"
+gear "1 0" "1"
+check "in P at the start, not in P at the apply (hmgapid): refused, the state published all the same" "0|engine apply --gear-unknown-ok|engine publish-state|" "$rc|$(acalls)"
+has "... the engine's refusal logged" "refused: the car isn't in P" "$(cat $R/data/hmgapi/install.log)"
+has "... the log says the base state waits" "the base state (the car's Wi-Fi, for mods) isn't in yet: it waits for Apply changes" "$(cat $R/data/hmgapi/install.log)"
+check "... and the progress screen" "done|HMG-API $(cat $P/VERSION) installed. $WAITS" "$(pv state)|$(pv result)"
+gear "-" "1 0"
+check "in P at the start, not in P at the apply (the car's own reading): no go-ahead, refused, published" "0|engine apply|engine publish-state|" "$rc|$(acalls)"
+has "... said" "warning: the car doesn't read as in P any more: shift to P" "$out"
+check "... the progress screen says it waits" "HMG-API $(cat $P/VERSION) installed. $WAITS" "$(pv result)"
+{ echo "same     /system/etc/permissions/x.xml [hmgapi]"; echo "change   /system/etc/hmgapi.txt [amod] -> 0123   [restart the head unit]"; } > $T/plan
+gear "1 0" "1"
+check "the base state in already, only a mod's change refused: published" "engine apply --gear-unknown-ok|engine publish-state|" "$(acalls)"
+check "... and nothing about the base state" "HMG-API $(cat $P/VERSION) installed." "$(pv result)"
+gear "0" "1"
+check "not in P: the install itself refused, no apply" "75|" "$rc|$(acalls)"
+gear "1" "1"
+check "in P all along: applied, the engine reads it itself" "0|engine apply --gear-unknown-ok|" "$rc|$(acalls)"
+unset GEAR_BUILDS HMGAPI_TEST_ENGINE HMGAPI_HMGAPID
+rm -f $T/bin/service $R/system/framework/automotive.odex
+run $R/data/hmgapi/uninstall.sh
+
 # NEMESIS 1.17's LivePatch: on every boot its watchdog writes its own script at app_process, and
 # the first time keeps the binary it finds there as app_process.real (native/livepatch.c,
 # lp_wrapper_install, called from svc.c whether or not a LivePatch package is installed)
