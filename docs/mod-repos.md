@@ -181,14 +181,22 @@ field is in use.
 | `download` | the mod repo's release asset; the current v1.0.2 links stay until each mod's next release |
 | `sha256`, `version` | from `tools/catalog.py add`, as now |
 
-On a mod release (decision C), the mod's release run prints the
+For a mod's first listing (decision C), its release run prints the
 `tools/catalog.py add <zip> --download <url> --repo <url>` command; a maintainer opens the
 HMG-API PR; `catalog.yml` downloads and checks it. The wiki's Community mods page updates
-on merge. A PR that is only a version bump of an existing entry (`tools/catalog.py bump`:
+on merge. For each later final release, `catalog-update.yml` opens that PR (hourly, from
+`main`: `tools/catalog.py updates`), as the catalogue app: it needs the
+`CATALOG_APP_CLIENT_ID` variable and the `CATALOG_APP_PRIVATE_KEY` secret that
+`catalog-automerge.yml` uses, with Contents and Pull requests write. Without them the run
+says so and opens nothing. Closing such a PR and leaving its branch
+(`catalog-update/<id>-<version>`) keeps that version from being opened again. A PR that is only a version bump of an existing entry (`tools/catalog.py bump`:
 same author key, newer final version, a signed release of the entry's repo; only
-`version`, `download`, `sha256` and the package's own `description` change) merges itself
+`version`, `download`, `sha256` and the package's own `description`, `requires`,
+`conflicts` and `wifi` change) merges itself
 once that check passes (`catalog-automerge.yml`); new mods, key changes and anything else
-wait for a maintainer.
+wait for a maintainer. A key change also needs the old key's say-so in the zip
+(`key-handover.json`, made with 2.0's SDK; only 2.0 head units follow it, so that release's
+`"hmgapi"` floor is 2.0's).
 
 ## 8. Core tests that use the moving mods
 
