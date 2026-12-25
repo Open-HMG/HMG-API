@@ -805,10 +805,9 @@ final class Catalog {
     /**
      * The entry's "hmgapi" range has an upper bound this HMG-API is past ("<", "<=", or "~", "^" or an
      * exact version below it), mod API included (Version.pastHmgapi): it's for older releases only, a
-     * mod retired with a major release (the NEMESIS shortcut, ">=0.1.0 <1.2.0": 1.x only). Every
-     * release reads the same catalogue (main's), so such an entry stays there for the releases it is
-     * for and isn't offered to the newer ones, not even as "can't install" (updating HMG-API wouldn't
-     * help).
+     * mod retired with a major release (">=0.1.0 <1.2.0": 1.x only). Every release reads the same
+     * catalogue (main's), so such an entry stays there for the releases it is for and isn't offered to
+     * the newer ones, not even as "can't install" (updating HMG-API wouldn't help).
      */
     boolean forOlderOnly(Map<String, Object> en) {
         Object need = en.get("hmgapi");
