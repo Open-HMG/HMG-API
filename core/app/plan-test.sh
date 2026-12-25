@@ -245,3 +245,14 @@ else
     echo "FAIL  77 (an install or uninstall is running) must be the same in lib.sh, hmgapid, InstallLock and the app, and Park and ProgressActivity must handle it"
     exit 1
 fi
+
+# the progress screen writes its note again at every poll (0.5 s): what Restart now answers goes
+# through say(), which show() keeps, or nobody gets to read it
+if sed -n '/private void restart() {/,/^    }/p' $J/ProgressActivity.java | grep -q 'say(' \
+    && ! sed -n '/private void restart() {/,/^    }/p' $J/ProgressActivity.java | grep -q 'note.setText' \
+    && grep -q 'if (said != null) say(said, saidColor);' $J/ProgressActivity.java; then
+    echo "ok    the progress screen keeps what Restart now answered"
+else
+    echo "FAIL  ProgressActivity's restart must say its answer with say(), and show() must keep it: the next poll writes over the note"
+    exit 1
+fi
