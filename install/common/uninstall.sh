@@ -95,7 +95,15 @@ if [ ! -f "$KEEP" ] && [ -n "$WRAPPED" ] && [ "$LIVE" != "$WRAPPED" ]; then
     RESET=1
     log "a firmware update replaced /system since HMG-API was installed: app_process is the new firmware's ($LIVE) and stays, and the old firmware's backups aren't put back"
 else
-    [ -f "$BAK" ] || [ -f "$KEEP" ] || fail "no stock app_process backup in $D/stock, and no app_process.hmgapi-stock; nothing changed"
+    if [ ! -f "$BAK" ] && [ ! -f "$KEEP" ]; then
+        w="no stock app_process backup in $D/stock, and no app_process.hmgapi-stock, so nothing was changed"
+        # an install or uninstall cut off before the wrapper went in or after it came out, then a
+        # factory reset: app_process is a stock binary, HMG-API's other files are left. An install
+        # takes both copies again. Not said over a wrapper: install.sh refuses that too
+        f=$(hmgapi_half_install) && ! not_stock "$B" \
+            && w="$w. app_process isn't HMG-API's, but other files of it are still on /system ($f, maybe more; they do nothing). To remove them, install HMG-API again, then uninstall it."
+        fail "$w"
+    fi
     # What goes back is a stock binary, whatever HMGAPI_FORCE says: never an HMG-API wrapper,
     # NEMESIS 1.17's LivePatch script (what an older release installed with FORCE over it kept as
     # stock, #397) or something that isn't a binary (lib.sh, not_stock): each of those in
