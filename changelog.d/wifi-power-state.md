@@ -11,3 +11,7 @@
 - **Home Wi-Fi puts the hotspot back as it was.** When the car came back on after home Wi-Fi,
   the keeper started the projection hotspot even if it had been off before; now it stays off
   then, unless a mod asks for the projection hotspot. Off-car only.
+- **A mod asking only for the projection hotspot isn't refused.** A mod with
+  `"wifi": {"projection": true}` that needs Wi-Fi (`hmgapi.wifi`) was refused on a car whose
+  chip hasn't been seen yet when the base state was off, although asking for the projection
+  hotspot turns the hotspot feature on as `"hotspot": true` does. Off-car only.

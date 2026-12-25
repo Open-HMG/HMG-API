@@ -68,6 +68,11 @@ hot() {   # a mod that asks HMG-API for the hotspot
 }
 hot a '{"features": ["hmgapi.wifi"]}'; ok a "unpowered chip, a mod that asks for the hotspot: yes"
 hot a '[{"region": "CAN"}, {"features": ["hmgapi.wifi"]}]'; ok a "... in a list of setups too"
+proj() {   # a mod that asks only for the projection AP (the hotspot feature comes with it: Engine.wifiAsk)
+    mkdir -p $R/data/hmgapi/mods/$1
+    printf '{"id": "%s", "version": "1.0.0", "wifi": {"projection": true}, "system": %s}\n' "$1" "$2" > $R/data/hmgapi/mods/$1/mod.json
+}
+proj a '{"features": ["hmgapi.wifi"]}'; ok a "unpowered chip, a mod that asks only for the projection AP: yes"
 sc; has "the facts say unpowered" "Wi-Fi chip not seen yet: the hotspot feature is off" "$out"
 # HMG-API's own hotspot file says nothing about a chip: only the chip showing on SDIO does
 printf '<permissions>\n    <feature name="com.hkmc.software.wifihotspot" />\n</permissions>\n' > $R/system/etc/permissions/com.hkmc.software.wifihotspot.xml

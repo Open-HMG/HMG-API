@@ -497,6 +497,10 @@ printf '{"base": false}\n' > $R/data/hmgapi/settings/hmgapi.json
 eng plan
 has "base off: warned" "WARNING: base state off" "$out"
 has "... the mod needing Wi-Fi refused" "nw: needs hmgapi.wifi" "$out"
+mkdir -p $R/data/hmgapi/mods/pw; printf '{"id": "pw", "version": "1.0.0", "system": {"features": ["hmgapi.wifi"]}, "wifi": {"projection": true}}\n' > $R/data/hmgapi/mods/pw/mod.json
+eng plan
+hasnt "... a mod asking only for the projection AP: not refused (the hotspot comes with it)" "pw: needs hmgapi.wifi" "$out"
+rm -rf $R/data/hmgapi/mods/pw
 rm -rf $R/data/hmgapi/mods/nw
 eng apply
 check "base off: applies" 0 $rc

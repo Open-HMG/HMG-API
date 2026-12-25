@@ -413,11 +413,17 @@ public final class SystemCheck {
         return check(system, facts, false);
     }
 
-    /** does this mod.json ask HMG-API for the hotspot ("wifi": {"hotspot": true})? */
+    /**
+     * does this mod.json ask HMG-API for the hotspot ("wifi": {"hotspot": true}, or {"projection": true},
+     * which brings the hotspot feature with it: Engine.wifiAsk)? A malformed "wifi" is reported by the
+     * engine against the mod; here it reads as no ask.
+     */
     @SuppressWarnings("unchecked")
     public static boolean asksHotspot(Map<String, Object> mod) {
         Object w = mod == null ? null : mod.get("wifi");
-        return w instanceof Map && Boolean.TRUE.equals(((Map<String, Object>) w).get("hotspot"));
+        if (!(w instanceof Map)) return false;
+        Map<String, Object> m = (Map<String, Object>) w;
+        return Boolean.TRUE.equals(m.get("hotspot")) || Boolean.TRUE.equals(m.get("projection"));
     }
 
     /** powersWifi: the mod asks for the hotspot, so a chip that's only unpowered will do (hmgapi.wifi.unpowered) */
