@@ -3,7 +3,8 @@
 # run with stand-ins for the Android views, org.json, Ui and hmgapid (core/app/form-test/): an
 # emptied number goes back to its default while command-only values survive an app save; a
 # driver profile switch while the form is open saves nothing into the other profile, and the
-# form draws itself again for the new one (Apply waiting on it is told, then can go on);
+# form draws itself again for the new one (Apply waiting on it is told, then can go on), also
+# with a field that keeps the focus while it redraws;
 # "schema": 1 is drawn as schema 1 (#591).
 set -e
 cd "$(dirname "$0")/../.."

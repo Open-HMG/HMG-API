@@ -73,6 +73,22 @@ public class FormTest {
         f.flush(next);
         check("Apply again goes on", ran[0] == 1);
 
+        // 2d: a field still has the focus when the switch redraws the form (Done, Apply or a tap
+        // keep it there); jobs run later, as on the unit. Taking the views away saves again: that
+        // save must not put the old profile's values into the new one
+        reset(); profile = 1; perKeys.add("vol"); Ui.later = true;
+        prof[1].put("vol", 20); prof[2].put("vol", 30);
+        list = new LinearLayout(null); f = new SettingsForm(a, list, "m", null); f.load(); Ui.runJobs();
+        vol = nth(list, EditText.class, 0); vol.focused = true; vol.setText("22");
+        profile = 2;
+        nth(list, Switch.class, 0).setChecked(true); Ui.runJobs();
+        check("focused field: profile 2 keeps 30", prof[2].optInt("vol", 0) == 30);
+        check("focused field: profile 1 keeps 20", prof[1].optInt("vol", 0) == 20);
+        check("focused field: nothing saved", sets.isEmpty());
+        check("focused field: profile 2's value shown", "30".equals(nth(list, EditText.class, 0).getText().toString()));
+        check("focused field: says it: " + last(list), last(list) != null && last(list).startsWith("Not saved: the car switched to Profile 2"));
+        Ui.later = false;
+
         // 3: opened before the car said its profile, then it says one
         reset(); profile = -1; perKeys.add("vol");
         prof[0].put("vol", 7);
