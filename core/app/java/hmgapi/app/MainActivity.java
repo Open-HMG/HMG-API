@@ -633,7 +633,8 @@ public class MainActivity extends Activity {
                 try {
                     ask.addAll(CommandOk.pending());
                 } catch (Exception e) {
-                    // not readable now: the Mods tab still has them
+                    // not readable now: the Mods tab still has them, but this Apply doesn't ask
+                    android.util.Log.w(UsbFolders.TAG, "app: car commands to ask about not read: " + e.getClass().getName());
                 }
                 return r;
             }
