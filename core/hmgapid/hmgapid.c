@@ -946,7 +946,9 @@ static int op_remount(int fd, const char *mode)
  *                               end: on disk before the mount, out after it. A bind that hangs
  *                               or restarts the unit leaves it there, and after BIND_TRIES it
  *                               counts as failed. Not after one: a power cut in those few
- *                               seconds leaves it too */
+ *                               seconds leaves it too
+ * Safe mode (SAFEFILE): none but /sbin/adbd's, the way to mend a unit with no screen; one
+ * that's mounted already stays until the restart. */
 #define BIND_TRIES 2
 
 static void sleep_ms(long ms)
@@ -1195,6 +1197,8 @@ static int op_binds(int fd)
             } else if (has_line(failed, line)) {
                 say(fd, "skip (failed before): "); say(fd, line); say(fd, "\n");
                 apnd(nfail, sizeof nfail, line);
+            } else if (k0 == 3 && exists(SAFEFILE) && !seq(g[1], "/sbin/adbd")) {
+                say(fd, "skip (safe mode): "); say(fd, line); say(fd, "\n");
             } else if (count_line(trying, line) >= BIND_TRIES) {
                 say(fd, "bind: given up, the unit went down during its last tries: "); say(fd, line); say(fd, "\n");
                 logline("bind given up: the unit went down during its last tries", 0, 0, 0);

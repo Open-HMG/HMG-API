@@ -126,7 +126,14 @@ echo "$L" > "$T/root/root/state/binds.trying"
 printf '%s/root/mods/x/files/nope /sbin/adbd adbd\n' "$T/root" > "$T/root/root/state/binds.txt"; rm -f "$T/root/root/state/binds.failed"
 run root binds > /dev/null || true
 check "binds: a try that came to its end leaves no mark" no "$([ -e "$T/root/root/state/binds.trying" ] && echo yes || echo no)"
-rm -f "$T/root/root/state/binds.failed"; rm -r "$T/root/root/mods/x"
+# safe mode: no bind but adbd's
+{ echo "$L"; printf '%s/root/mods/x/files/nope /sbin/adbd adbd\n' "$T/root"; } > "$T/root/root/state/binds.txt"
+rm -f "$T/root/root/state/binds.failed"; : > "$T/root/root/SAFE"
+out=$(run root binds || true)
+has "binds: safe mode skips a mod's" "skip (safe mode): $L" "$out"
+has "... but tries adbd's" "bind: no $T/root/root/mods/x/files/nope" "$out"
+check "... and the skipped one isn't marked failed" "0" "$(grep -cx "$L" "$T/root/root/state/binds.failed")"
+rm -f "$T/root/root/SAFE" "$T/root/root/state/binds.failed"; rm -r "$T/root/root/mods/x"
 check "binds: app may not" "13" "$(code app binds)"
 rm -f "$T/root/root/state/binds.txt" "$T/root/root/state/binds.failed"
 # a client that goes away: sh is stopped, an engine command finishes

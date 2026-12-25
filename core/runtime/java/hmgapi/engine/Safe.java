@@ -21,9 +21,10 @@ import java.util.Set;
  *   network     the mods' rules come out (Network: nothing wanted any more), but one: a rule a
  *               mod already has that lets adb through (adbOnly), so adb over the hotspot, the way
  *               to mend a unit with no screen, stays reachable
+ *   binds       hmgapid leaves them out from the next restart, but one over /sbin/adbd (the same reason)
  *   state       state.json lists every mod as off, with "safe": true
  *
- * The mods' file changes (patches, binds, properties, settings) stay as they are: safe mode
+ * The mods' file changes (patches, properties, settings) stay as they are: safe mode
  * stops what mods run, it doesn't rebuild /system. Turning a mod off and applying, or
  * uninstalling, puts those back.
  *

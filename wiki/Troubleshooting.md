@@ -20,7 +20,8 @@ adb shell "hmgapid engine safe on"
 adb shell "hmgapid reboot"
 ```
 
-Services, apps and network rules stop within seconds; the hooks after the restart. If the
+Services, apps and network rules stop within seconds; the hooks after the restart, and so do
+the programs mods run in place of stock ones (but adb's). If the
 engine can't run at all, the file does the same:
 `adb shell "hmgapid sh ': > /data/hmgapi/SAFE'"`. With the screen: HMG-API → Settings →
 Safe mode. HMG-API also turns safe mode on by itself when Android fails to start several
