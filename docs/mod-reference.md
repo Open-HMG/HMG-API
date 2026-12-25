@@ -882,6 +882,23 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   (lowest priority); comments are never touched; one mod adding what another
   removes is a conflict, with the reason.
 - **Audio effects** (patches.json): see Audio effects below.
+- **Files the unit needs to boot** (patches.json): a plan with a change to one is refused,
+  so no other mod's change applies either: the boot programs in `/system/bin`, the boot
+  class path, `framework-res.apk`, `SettingsProvider`, `etc/permissions/platform.xml`, every
+  file in `/system/lib/hw` and `/system/lib/egl`, and the libraries those programs, the
+  zygote and `system_server` load. The engine has a fixed list, and (HMG-API 2.0 and later)
+  also reads what this unit's own files link. Files in `/system/vendor/lib` count the same,
+  since Android looks there first; a new one there with the name of a `/system/lib` library
+  is refused too, so give your library a name of its own. A `recipe` or `delta` made for the
+  exact stock file (`"stock"` with its md5s, not `"any"`) may change such a library, with a
+  warning in the plan (a `"mode"` must leave it readable for all), but not the core ones
+  (`libc.so`, `libdvm.so`, `libbinder.so`...: `Engine.CRITICAL`). Prefer a hook or a memory
+  recipe: the boot guard can turn those off, but don't count on it to put a changed file
+  back. It can't when the unit stops before Android begins to start, as nothing counts the
+  failed starts then. An owner can allow one file with `overrides.allow_critical`; a mod
+  can't count on that, and the catalogue takes no mod that needs it (`tools/catalog.py` runs
+  the same check). To run it yourself:
+  `java -cp hmgapi-engine.jar hmgapi.engine.BootLibs <mod folder>`.
 - **File modes** (patches.json): a change's `"mode"` (`"644"`, `"755"`; no setuid,
   setgid or sticky bits) is the mode the file is written with. Without one, a file
   keeps the mode, owner and SELinux label it had before HMG-API first wrote it; a

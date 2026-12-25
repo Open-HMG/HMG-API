@@ -112,6 +112,101 @@ rm $R/data/hmgapi/settings/hmgapi.json
 mod a '{"type": "add", "path": "/system/lib/hwx/x.so", "src": "a.xml", "stock": "any"}'
 eng plan; check "a folder that only starts like hw/ isn't critical" 0 $rc
 
+# ---- the libraries the boot programs link or load (BootLibs), the settings provider, platform.xml
+for p in /system/lib/libandroid_servers.so /system/lib/libjavacore.so /system/lib/libsurfaceflinger.so /system/lib/libskia.so \
+         /system/lib/libmedia.so /system/lib/libandroidfw.so /system/lib/libhwui.so /system/lib/libsysutils.so \
+         /system/lib/libext2fs.so /system/lib/libjavacrypto.so /system/lib/libteec.so /system/priv-app/SettingsProvider.apk \
+         /system/priv-app/SettingsProvider.odex /system/etc/permissions/platform.xml; do
+    mod a '{"type": "add", "path": "'$p'", "src": "a.xml", "stock": "any"}'
+    eng plan; has "boot-critical: $p refused" "$p: the unit needs this file to boot" "$out"
+done
+# /system/vendor/lib is looked in first: the same files there, new or stock
+for p in libssl.so libskia.so libteec.so hw/gralloc.default.so egl/libGLES_mali.so; do
+    mod a '{"type": "add", "path": "/system/vendor/lib/'$p'", "src": "a.xml", "stock": "any"}'
+    eng plan; has "boot-critical: /system/vendor/lib/$p refused" "/system/vendor/lib/$p: the unit needs this file to boot" "$out"; check "... refusal exit" 3 $rc
+done
+printf '{"overrides": {"allow_critical": ["/system/vendor/lib/libssl.so"]}}\n' > $R/data/hmgapi/settings/hmgapi.json
+mod a '{"type": "add", "path": "/system/vendor/lib/libssl.so", "src": "a.xml", "stock": "any"}'
+eng plan; check "... allowed by override" 0 $rc; has "... with a warning" "WARNING: /system/vendor/lib/libssl.so is boot-critical" "$out"
+rm $R/data/hmgapi/settings/hmgapi.json
+mod a '{"type": "add", "path": "/system/vendor/lib/libx.so", "src": "a.xml"}'
+eng plan; has "a new vendor library that hides a stock one refused" "Android would use this new file instead of /system/lib/libx.so" "$out"; check "... refusal exit" 3 $rc
+mod a '{"type": "add", "path": "/system/vendor/lib/libown.so", "src": "a.xml"}, {"type": "add", "path": "/system/lib/libown2.so", "src": "a.xml"}'
+eng apply; check "new libraries with their own names: apply" 0 $rc
+eng apply; check "... and again" 0 $rc
+mod a '{"type": "add", "path": "/system/vendor/lib/libown.so", "src": "a.xml"}, {"type": "add", "path": "/system/lib/libown.so", "src": "a.xml"}'
+eng apply; eng apply; check "a mod's own library in both folders hides nothing stock" 0 $rc
+eng restore
+
+# this unit's own links count too (another firmware's libraries): vold -> libfw1 -> libfw2 (only in vendor/lib)
+cat > $T/elf.py <<'PY'
+import struct, sys
+# elf.py <file> <needed>...: a 32-bit ARM shared library with only what DT_NEEDED takes, loaded at 0x10000
+names = sys.argv[2:]
+strs, off = b"\0", []
+for n in names:
+    off.append(len(strs)); strs += n.encode() + b"\0"
+va, so = 0x10000, 52 + 64
+dyn = b"".join(struct.pack("<II", 1, o) for o in off) + struct.pack("<II", 5, va + so) + struct.pack("<II", 0, 0)
+end = so + len(strs) + len(dyn)
+eh = b"\x7fELF\x01\x01\x01" + b"\0" * 9 + struct.pack("<HHIIIIIHHHHHH", 3, 40, 1, 0, 52, 0, 0, 52, 32, 2, 40, 0, 0)
+ph = struct.pack("<8I", 1, 0, va, va, end, end, 5, 4096) + struct.pack("<8I", 2, so + len(strs), va + so + len(strs), 0, len(dyn), len(dyn), 6, 4)
+open(sys.argv[1], "wb").write(eh + ph + strs + dyn)
+PY
+elf() { python3 $T/elf.py "$@"; }
+mkdir -p $R/system/vendor/lib
+elf $R/system/bin/vold libc.so libfw1.so libgone.so; elf $R/system/lib/libfw1.so libfw2.so libfw1.so
+elf $R/system/vendor/lib/libfw2.so libc.so; elf $R/system/lib/libfwapp.so libfw1.so
+for p in /system/lib/libfw1.so /system/vendor/lib/libfw2.so; do
+    mod a '{"type": "add", "path": "'$p'", "src": "a.xml", "stock": "any"}'
+    eng plan; has "a library this unit's vold links refused: $p" "$p: the unit needs this file to boot" "$out"
+done
+mod a '{"type": "add", "path": "/system/lib/libfwapp.so", "src": "a.xml", "stock": "any"}'
+eng plan; check "a library no boot program links: allowed" 0 $rc
+# damaged files: no crash, and what can still be read counts
+python3 - $R/system <<'PY'
+import sys
+R = sys.argv[1]
+b = open(R + "/lib/libfw1.so", "rb").read()
+open(R + "/lib/libfw1.so", "wb").write(b[:60])                                  # cut short
+open(R + "/bin/netd", "wb").write(b[:28] + b"\xff" * 24 + b[52:])               # wild header offsets
+open(R + "/bin/e2fsck", "wb").write(b[:84] + b"\xff" * 32 + b[116:])            # a wild dynamic section
+open(R + "/bin/mediaserver", "wb").close()
+PY
+eng plan; check "damaged files: the plan still runs" 0 $rc
+mod a '{"type": "add", "path": "/system/lib/libfw1.so", "src": "a.xml", "stock": "any"}'
+eng plan; has "... and a damaged library vold links is still critical" "/system/lib/libfw1.so: the unit needs this file to boot" "$out"
+rm -r $R/system/vendor $R/system/bin/vold $R/system/bin/netd $R/system/bin/e2fsck $R/system/bin/mediaserver $R/system/lib/libfw*.so
+
+# a patch made for the exact stock file of such a library: allowed, with a warning (not for the core ones)
+cp $R/system/lib/libx.so $R/system/lib/libmedia.so
+mod a '{"type": "delta", "path": "/system/lib/libmedia.so", "delta": "libx.lpd", "stock": "'$STOCK_LIB'"}'
+eng plan; check "a delta for the stock library: allowed" 0 $rc
+has "... with a warning" "WARNING: /system/lib/libmedia.so is boot-critical; [a] patches the exact stock file" "$out"
+mod a '{"type": "delta", "path": "/system/lib/libmedia.so", "delta": "libx.lpd", "stock": "any"}'
+eng plan; has "... for any file: refused" "/system/lib/libmedia.so: the unit needs this file to boot" "$out"
+mod a '{"type": "delta", "path": "/system/lib/libmedia.so", "delta": "libx.lpd", "stock": "'$STOCK_LIB'", "mode": "600"}'
+eng plan; has "... with a mode the media server can't read: refused" "/system/lib/libmedia.so: the unit needs this file to boot" "$out"
+mod a '{"type": "delta", "path": "/system/lib/libmedia.so", "delta": "libx.lpd", "stock": "'$STOCK_LIB'", "mode": "644"}'
+eng plan; check "... with the usual mode: allowed" 0 $rc
+mod a '{"type": "delta", "path": "/system/lib/libc.so", "delta": "libx.lpd", "stock": "'$(md5 $R/system/lib/libc.so)'"}'
+eng plan; has "... a core library: refused as before" "/system/lib/libc.so: the unit needs this file to boot" "$out"
+
+# already on the unit from an older HMG-API that didn't check: it stays, with a warning, and doesn't block
+# other mods; a new version of it is refused, and it still goes back to stock
+printf '{"overrides": {"allow_critical": ["/system/lib/libmedia.so"]}}\n' > $R/data/hmgapi/settings/hmgapi.json
+mod a '{"type": "add", "path": "/system/lib/libmedia.so", "src": "a.xml", "stock": "any"}'
+eng apply; check "(applied through the override)" 0 $rc
+rm $R/data/hmgapi/settings/hmgapi.json
+mod a '{"type": "add", "path": "/system/lib/libmedia.so", "src": "a.xml", "stock": "any"}, {"type": "add", "path": "/system/etc/permissions/x.xml", "src": "a.xml"}'
+eng apply; check "a critical file applied before the check: other changes still apply" 0 $rc
+has "... with a warning" "WARNING: /system/lib/libmedia.so is boot-critical; [a]'s change is already on this unit" "$out"
+check "... applied" "<permissions/>" "$(cat $R/system/etc/permissions/x.xml)"
+echo '<permissions>2</permissions>' > $R/data/hmgapi/mods/a/a.xml
+eng plan; has "... a new version of it refused" "/system/lib/libmedia.so: the unit needs this file to boot" "$out"; check "... refusal exit" 3 $rc
+eng restore; check "... and stock again on restore" "$STOCK_LIB" "$(md5 $R/system/lib/libmedia.so)"
+rm $R/system/lib/libmedia.so
+
 # ---- /system/bin and /system/xbin: a new file must say its mode; a changed one keeps its stock mode, owner
 # and label unless its mod gives a mode; restore puts them back
 # (off the unit: the file's own mode, owners and labels in $R/meta.txt)

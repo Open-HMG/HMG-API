@@ -46,8 +46,9 @@ import java.util.TreeMap;
  *
  * Safety (the unit must always boot): /system/build.prop only takes "props"
  * changes, never to ro.*, dalvik.* or persist.sys.dalvik.* keys (CRITICAL_PROPS),
- * and every edit must keep every other line; boot-critical files (see critical())
- * are refused unless hmgapi.json overrides.allow_critical lists the path
+ * and every edit must keep every other line; boot-critical files (see critical(), and
+ * BootLibs: only patches made for the exact stock file, with a warning) are refused
+ * unless hmgapi.json overrides.allow_critical lists the path
  * ("/system/build.prop:<key>" for a key, "prop:<key>" for a live property); files
  * HMG-API's installer owns are always refused. Live properties ("prop") are
  * persist.* only (not persist.sys.dalvik.*: the runtime switch): they live in
@@ -1123,6 +1124,7 @@ public final class Engine {
         File odexSrc;            // app: the stock odex its delta was built from (backed up at apply); restore: what's written back
         String odexStock;        // app: that odex's md5 (recorded in files.json "odex"; null in an older engine's records)
         Set<String> mods = new LinkedHashSet<String>();
+        String refused;          // guard()'s refusal, unless the build comes out as the file already on the unit
         boolean restore;         // no mod wants it any more: back to stock
         String held;             // its stock backup is damaged and no NEMESIS copy fits: left as it is, and why
         String fix;              // held: what the owner can do about it
@@ -1235,6 +1237,7 @@ public final class Engine {
         p.state = loadState();
         Map<String, Object> files = (Map<String, Object>) p.state.get("files");
         Map<String, Object> st = (Map<String, Object>) p.state.get("settings");
+        ownedFiles = files;
 
         // files HMG-API owns must still be what it wrote (changed outside: settled below, once the mods' changes are known)
         Map<String, String> outside = new TreeMap<String, String>();
@@ -1599,8 +1602,10 @@ public final class Engine {
         "/system/lib/libz.so", "/system/lib/libcrypto.so", "/system/lib/libssl.so", "/system/lib/libicuuc.so",
         "/system/lib/libicui18n.so", "/system/usr/icu/icudt51l.dat", "/system/lib/libgui.so", "/system/lib/libui.so",
         "/system/lib/libEGL.so", "/system/lib/libGLESv2.so", "/system/lib/libhardware.so", "/system/lib/libsqlite.so",
-        "/system/lib/libexpat.so",
+        "/system/lib/libexpat.so",   // and what these and the programs above link: BootLibs
         "/system/framework/framework-res.apk",
+        // system_server and the package manager: the settings provider, every app's permission groups
+        "/system/priv-app/SettingsProvider.apk", "/system/priv-app/SettingsProvider.odex", "/system/etc/permissions/platform.xml",
         "/system/etc/init.sh", "/system/etc/mkshrc",
     };
     /** Folders whose every file is boot-critical: the hardware modules and the GPU's EGL drivers. */
@@ -1608,8 +1613,14 @@ public final class Engine {
     /** Property prefixes a mod can't set (build.prop keys, live props) without overrides.allow_critical. */
     static final String[] CRITICAL_PROPS = { "ro.", "dalvik.", "persist.sys.dalvik." };
 
-    /** Whether the unit needs this file to boot (CRITICAL, CRITICAL_DIRS, the boot class path). */
+    /** A /system/vendor/lib path as the /system/lib one it stands in for: Android looks in /system/vendor/lib first. */
+    static String asSystemLib(String path) {
+        return path.startsWith("/system/vendor/lib/") ? "/system/lib/" + path.substring("/system/vendor/lib/".length()) : path;
+    }
+
+    /** Whether the unit needs this file to boot (CRITICAL, CRITICAL_DIRS, the boot class path); BootLibs has the rest of the libraries. */
     static boolean critical(String path) {
+        path = asSystemLib(path);
         for (String x : CRITICAL) if (x.equals(path)) return true;
         for (String d : CRITICAL_DIRS) if (path.startsWith(d)) return true;
         for (String j : BOOT_JARS) {
@@ -1651,7 +1662,7 @@ public final class Engine {
                 && !path.contains("/./") && !path.endsWith("/.");
     }
 
-    String guard(Target t) {
+    String guard(Target t, Map<String, Object> owned) throws IOException {
         for (String x : HMGAPI_OWNED) if (x.equals(t.path)) return t.path + ": belongs to HMG-API's own install; mods can't change it";
         for (Ch ch : t.changes) {
             Object mode = ch.c.get("mode");
@@ -1689,13 +1700,58 @@ public final class Engine {
             }
             return null;
         }
-        boolean critical = critical(t.path);
-        if (critical && !allowedCritical(t.path)) {
-            return t.path + ": the unit needs this file to boot, so mods can't change it (hmgapi.json overrides.allow_critical"
-                    + " lists paths allowed anyway, at your own risk)";
+        boolean critical = critical(t.path), linked = !critical && linkedAtBoot(t.path, owned),
+                hides = !critical && !linked && hidesSystemLib(t.path, owned);
+        if (!critical && !linked && !hides) return null;
+        if (allowedCritical(t.path)) {
+            out.add("WARNING: " + t.path + " is boot-critical; changing it because overrides.allow_critical lists it");
+            return null;
         }
-        if (critical) out.add("WARNING: " + t.path + " is boot-critical; changing it because overrides.allow_critical lists it");
-        return null;
+        if (linked && patchesStock(t)) {
+            out.add("WARNING: " + t.path + " is boot-critical; " + t.mods + " patches the exact stock file it was made for, so it may");
+            return null;
+        }
+        String why = t.path + ": " + (hides ? "Android would use this new file instead of " + asSystemLib(t.path) : "the unit needs this file to boot")
+                + ", so mods can't change it (hmgapi.json overrides.allow_critical lists paths allowed anyway, at your own risk)";
+        if (owned != null && md5(sys(t.path)).equals(owned.get("result"))) {
+            t.refused = why;   // already on the unit (from before this check, say), and it starts: only a new version is refused (build)
+            return null;
+        }
+        return why;
+    }
+
+    Set<String> bootLibs;            // BootLibs.linked, read when a mod first changes a stock library
+    Map<String, Object> ownedFiles;  // files.json's files, for hidesSystemLib
+
+    /** Whether the zygote, system_server or a program init starts loads this library (BootLibs); never one HMG-API added. */
+    boolean linkedAtBoot(String path, Map<String, Object> owned) {
+        String lib = asSystemLib(path);
+        if (BootLibs.FIXED.contains(lib)) return true;
+        if (!lib.startsWith("/system/lib/") || lib.indexOf('/', 12) >= 0 || addedHere(path, owned)) return false;
+        if (bootLibs == null) bootLibs = BootLibs.linked(root);
+        return bootLibs.contains(lib);
+    }
+
+    /** Whether this is a new file in /system/vendor/lib with the name of a stock one in /system/lib. */
+    @SuppressWarnings("unchecked")
+    boolean hidesSystemLib(String path, Map<String, Object> owned) {
+        String lib = asSystemLib(path);
+        return !lib.equals(path) && lib.indexOf('/', 12) < 0 && addedHere(path, owned)
+                && !addedHere(lib, ownedFiles == null ? null : (Map<String, Object>) ownedFiles.get(lib));
+    }
+
+    /** not a stock file of this unit: HMG-API added it, or it isn't there */
+    boolean addedHere(String path, Map<String, Object> owned) {
+        return owned != null ? "absent".equals(owned.get("stock")) : !sys(path).isFile();
+    }
+
+    /** Whether every change to this file is a patch made for stock bytes it names, not a whole new file, and all can still read it. */
+    static boolean patchesStock(Target t) {
+        for (Ch ch : t.changes) {
+            if (!("recipe".equals(ch.type) || "delta".equals(ch.type)) || "any".equals(ch.c.get("stock"))) return false;
+        }
+        String mode = modeOf(t);
+        return mode == null || (Integer.parseInt(mode, 8) & 0444) == 0444;
     }
 
     /** the "mode" a target's changes give it (the first that gives one), or null */
@@ -1714,7 +1770,7 @@ public final class Engine {
 
     @SuppressWarnings("unchecked")
     void build(Target t, Map<String, Object> owned) throws Exception {
-        String refused = guard(t);
+        String refused = guard(t, owned);
         if (refused != null) {
             problems.add(refused);
             return;
@@ -2014,6 +2070,12 @@ public final class Engine {
                 t.result = null;
                 return;
             }
+        }
+        if (t.refused != null && !t.result.equals(owned.get("result"))) {
+            problems.add(t.refused);
+            t.result = null;
+        } else if (t.refused != null) {
+            out.add("WARNING: " + t.path + " is boot-critical; " + t.mods + "'s change is already on this unit, so it stays as it is");
         }
     }
 
