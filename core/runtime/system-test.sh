@@ -59,19 +59,19 @@ mod a '{"features": ["hmgapi.wifi"]}'; ok a "driver, firmware and the stock hots
 rm $R/system/wifi/fw_bcmdhd.bin
 mod a '{"features": ["hmgapi.wifi"]}'; no a "driver without its firmware: no" "no Wi-Fi chip or driver found on this unit"
 rm $R/system/etc/permissions/hotspot.xml
-# a chip the unit never powers: driver, firmware and wifi.module, but no stock hotspot (Korean units, some US trims)
+# a chip the car's software doesn't offer: driver, firmware and wifi.module, but no stock hotspot (Korean units, some US trims)
 : > $R/system/wifi/fw_bcmdhd.bin
-mod a '{"features": ["hmgapi.wifi"]}'; no a "unpowered chip, a mod that doesn't power it: no, and says why" "this car's hotspot feature is off, so the unit never powers it"
+mod a '{"features": ["hmgapi.wifi"]}'; no a "unpowered chip, a mod that doesn't power it: no, and says why" "this car's hotspot feature is off, so its software doesn't offer Wi-Fi"
 hot() {   # a mod that asks HMG-API for the hotspot
     mkdir -p $R/data/hmgapi/mods/$1
     printf '{"id": "%s", "version": "1.0.0", "wifi": {"hotspot": true}, "system": %s}\n' "$1" "$2" > $R/data/hmgapi/mods/$1/mod.json
 }
 hot a '{"features": ["hmgapi.wifi"]}'; ok a "unpowered chip, a mod that asks for the hotspot: yes"
 hot a '[{"region": "CAN"}, {"features": ["hmgapi.wifi"]}]'; ok a "... in a list of setups too"
-sc; has "the facts say unpowered" "Wi-Fi chip not seen: the hotspot feature is off" "$out"
+sc; has "the facts say unpowered" "Wi-Fi chip not seen yet: the hotspot feature is off" "$out"
 # HMG-API's own hotspot file says nothing about a chip: only the chip showing on SDIO does
 printf '<permissions>\n    <feature name="com.hkmc.software.wifihotspot" />\n</permissions>\n' > $R/system/etc/permissions/com.hkmc.software.wifihotspot.xml
-mod a '{"features": ["hmgapi.wifi"]}'; no a "HMG-API's hotspot file isn't the stock hotspot" "this car's hotspot feature is off, so the unit never powers it"
+mod a '{"features": ["hmgapi.wifi"]}'; no a "HMG-API's hotspot file isn't the stock hotspot" "this car's hotspot feature is off, so its software doesn't offer Wi-Fi"
 hot a '{"features": ["hmgapi.wifi"]}'; ok a "... still fine for the mod that powers it"
 mkdir -p $R/sys/bus/sdio/devices/mmc1:0001:1
 mod a '{"features": ["hmgapi.wifi"]}'; ok a "the chip shows on SDIO: Wi-Fi chip for every mod"

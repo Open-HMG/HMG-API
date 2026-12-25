@@ -737,7 +737,7 @@ public final class Engine {
         return "<permissions>\n    <feature name=\"" + name + "\" />\n</permissions>\n";
     }
 
-    /** the stock hotspot feature: without it the unit never powers its Wi-Fi chip */
+    /** the stock hotspot feature: without it the stock Wi-Fi stack doesn't offer the hotspot (BaseState) */
     static final String HOTSPOT = "com.hkmc.software.wifihotspot";
 
     /** mod.json "wifi": {"client": true}, {"hotspot": true}, {"projection": true} and/or {"home": true} */
@@ -761,10 +761,11 @@ public final class Engine {
         Object wifi = m.json.get("wifi");
         boolean client = wifiAsk(wifi, "client"), hotspot = wifiAsk(wifi, "hotspot");
         if (hotspot) {
-            // "wifi": {"hotspot": true}: the stock hotspot feature, which is what makes the unit power
-            // its Wi-Fi chip (Korean units and some US trims ship without it, or delete it at boot from
-            // featurexml.cfg). A stock file that's there stays: only its featurexml line is commented
-            // out. Otherwise HMG-API's own file goes in, as for "feature_flags", shared by every mod.
+            // "wifi": {"hotspot": true}: the stock hotspot feature, which makes the stock Wi-Fi stack
+            // offer the hotspot (Korean units and some US trims ship without it, or delete it at boot
+            // from featurexml.cfg); the radio still only comes on when something asks (BaseState). A
+            // stock file that's there stays: only its featurexml line is commented out. Otherwise
+            // HMG-API's own file goes in, as for "feature_flags", shared by every mod.
             File stock = new File(root + "/system/etc/permissions/" + HOTSPOT + ".xml");
             if (stock.isFile() && !read(stock).equals(featureXml(HOTSPOT))) {
                 List<Object> changes = (List<Object>) m.patches.get("changes");

@@ -477,7 +477,7 @@ else
     [ -n "$ROOT" ] || /system/bin/hmgapid sh "sh /data/hmgapi/app-pending.sh </dev/null >/dev/null 2>&1 &" >/dev/null 2>&1
     log "Android isn't up: the HMG-API app installs by itself once it is"
 fi
-# the base state (#528: Wi-Fi powered, the client available) and the installed mods' changes,
+# the base state (#528: the hotspot and the client available) and the installed mods' changes,
 # now, so they're in at the restart the install asks for anyway (new feature files are read at
 # boot). HMG-API's own files are in already, so this never fails the install: a failed apply is
 # rolled back by the engine itself (and a cut-off one by boot.sh's recover), and the owner's next

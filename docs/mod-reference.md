@@ -741,8 +741,14 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   HMG-API writes the same permissions file for every mod that asks and comments out
   its `featurexml.cfg` line; it stays while any mod wants it.
 - **Base state (HMG-API's own, no mod needed):** on every unit with Wi-Fi (the Broadcom
-  driver, its firmware and `hostapd` in `/system`), HMG-API itself turns on the Wi-Fi
-  hotspot feature and the Wi-Fi client feature below, the same changes a mod would ask for.
+  driver, its firmware and `hostapd` in `/system`, and the `com.hkmc.software.wifi.module`
+  feature), HMG-API itself turns on the Wi-Fi hotspot feature and the Wi-Fi client feature
+  below, the same changes a mod would ask for. That makes Wi-Fi available, the same on every
+  car; it doesn't switch the radio on. At boot the stock Wi-Fi service only checks the chip
+  (it loads the driver for about a second, then unloads it), unless a wireless CarPlay or
+  Android Auto feature is on, when it starts the projection AP. So with no wireless mod the
+  client and the AP are off after every start, on every car, until the owner, home Wi-Fi or
+  a mod turns one on.
   So a mod no longer needs `"wifi": {"hotspot": true}` or `{"client": true}` just to have
   Wi-Fi, and `"features": ["hmgapi.wifi"]` in `"system"` is met on a unit where the chip
   hasn't been seen yet. Asking anyway is fine (shared, nothing changes), and keeps the mod
@@ -756,7 +762,8 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   client switch while the hotspot is up); for internet, ask for home Wi-Fi instead (above),
   which switches between them while parked.
 - **Wi-Fi hotspot:** `"wifi": {"hotspot": true}`: the stock hotspot feature
-  (`com.hkmc.software.wifihotspot`), without which the unit never powers its Wi-Fi chip.
+  (`com.hkmc.software.wifihotspot`), without which the car's software doesn't offer the
+  hotspot (its settings page, the AP mode its apps ask about).
   Korean units and some US trims ship without it, or delete it at boot from
   `featurexml.cfg`. Where the stock file is there, HMG-API only comments out its
   `featurexml.cfg` line; where it isn't, HMG-API's own file goes in. Shared by every mod

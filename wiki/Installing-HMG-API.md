@@ -175,12 +175,13 @@ hooks, so a car without a hook map yet doesn't get them. HMG-API opens its own a
 once after an install, so you should see it then; if you need it again later and have
 no tile, a Car Report is the way to get your car's map added.
 
-**Wi-Fi is turned on for mods.** On every head unit with Wi-Fi, HMG-API turns on the car's
-Wi-Fi hotspot feature (some cars ship with it off, so the Wi-Fi chip never powers up) and
-makes the car's own Wi-Fi client available. Nothing connects until you or a mod use it.
-Uninstalling puts both back as they were. To keep Wi-Fi as the car had it, turn off
-**HMG-API → Settings → Wi-Fi → Turn on the car's Wi-Fi** (then apply and restart); mods that
-need Wi-Fi may then not work.
+**Wi-Fi is made available for mods.** On every head unit with Wi-Fi, HMG-API turns on the
+car's Wi-Fi hotspot feature (some cars ship with it off, so they never offer Wi-Fi) and makes
+the car's own Wi-Fi client available. The radio itself stays off after each start, as on a
+stock car, until you, home Wi-Fi or a mod turn it on; a wireless CarPlay and Android Auto mod
+brings its hotspot up at start. Uninstalling puts both back as they were. To keep Wi-Fi as
+the car had it, turn off **HMG-API → Settings → Wi-Fi → Make the car's Wi-Fi available**
+(then apply and restart); mods that need Wi-Fi may then not work.
 
 A USB stick left in the port can start wired Android Auto and keep wireless from
 connecting, so keep it out once you're done.

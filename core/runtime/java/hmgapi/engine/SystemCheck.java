@@ -38,10 +38,10 @@ import java.util.TreeSet;
  * answered on SDIO, or its driver and firmware are in /system/wifi on a car with
  * the stock hotspot; the wifi.module feature file is there even without one), and
  * hmgapi.wifi.unpowered (not seen, but the driver, firmware and wifi.module feature are
- * there and the stock hotspot feature isn't: the unit never powers the chip, so it may
- * be there; Korean units and some US trims). A mod that asks HMG-API for the hotspot
- * ("wifi": {"hotspot": true}) turns it on, and so does HMG-API's base state (BaseState, #528)
- * for every mod; then hmgapi.wifi.unpowered meets
+ * there and the stock hotspot feature isn't: the stock software doesn't offer Wi-Fi there,
+ * so the chip may be there unconfirmed; Korean units and some US trims). A mod that asks HMG-API
+ * for the hotspot ("wifi": {"hotspot": true}) makes it available, and so does HMG-API's base state
+ * (BaseState, #528) for every mod; then hmgapi.wifi.unpowered meets
  * hmgapi.wifi; once the chip has shown on SDIO, it's hmgapi.wifi for every mod.
  *
  * "system" may also be a list of such objects: any one of them is enough, for
@@ -328,7 +328,8 @@ public final class SystemCheck {
 
         /**
          * The chip is only powered once Wi-Fi or the hotspot is turned on (the Wi-Fi HAL loads
-         * its driver then), so a unit that never had Wi-Fi on shows nothing on SDIO. Its
+         * its driver then; at boot the stock Wi-Fi service also loads it for about a second to check
+         * the module, BaseState), so a unit that never had Wi-Fi on shows nothing on SDIO. Its
          * Broadcom driver and firmware in /system/wifi, on a car whose stock software has the
          * hotspot, stand for it.
          */
@@ -337,12 +338,12 @@ public final class SystemCheck {
         }
 
         /**
-         * The engine sets this when HMG-API's base state powers Wi-Fi on this unit (BaseState):
+         * The engine sets this when HMG-API's base state makes Wi-Fi available on this unit (BaseState):
          * then hmgapi.wifi.unpowered meets hmgapi.wifi for every mod, not only one asking for the hotspot.
          */
         public boolean basePowersWifi;
 
-        /** HMG-API powers the chip: its base state does (the file it writes isn't enough: it may be on its way out) */
+        /** HMG-API makes the chip usable: its base state does (the file it writes isn't enough: it may be on its way out) */
         boolean hmgapiPowers() {
             return basePowersWifi;
         }
@@ -522,8 +523,8 @@ public final class SystemCheck {
             if (!not && !has) {
                 if (!"hmgapi.wifi".equals(name)) return "needs " + name;
                 return "needs " + name + (unpowered
-                        ? " (no Wi-Fi chip seen yet: this car's hotspot feature is off, so the unit never powers it; a mod that"
-                                + " asks HMG-API for the hotspot, \"wifi\": {\"hotspot\": true}, turns it on, and so does HMG-API's base state, which is off here)"
+                        ? " (no Wi-Fi chip seen yet, and this car's hotspot feature is off, so its software doesn't offer Wi-Fi; a mod that"
+                                + " asks HMG-API for the hotspot, \"wifi\": {\"hotspot\": true}, makes it available, and so does HMG-API's base state, which is off here)"
                         : " (no Wi-Fi chip or driver found on this unit)");
             }
         }
@@ -572,7 +573,7 @@ public final class SystemCheck {
         if (a.length == 0) {
             System.out.println(facts.describe());
             System.out.println("features: " + facts.features().size() + (facts.features().contains("hmgapi.wifi") ? ", Wi-Fi chip found"
-                    : facts.features().contains("hmgapi.wifi.unpowered") ? ", Wi-Fi chip not seen: the hotspot feature is off, so the unit never powers it" : ", no Wi-Fi chip"));
+                    : facts.features().contains("hmgapi.wifi.unpowered") ? ", Wi-Fi chip not seen yet: the hotspot feature is off, so the car's software doesn't offer Wi-Fi" : ", no Wi-Fi chip"));
             return;
         }
         if (a.length == 2 && "--products".equals(a[0])) {

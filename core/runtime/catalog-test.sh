@@ -548,7 +548,7 @@ ENTRY=', "system": {"features": ["hmgapi.wifi"]}, "wifi": {"hotspot": true}'; pk
 ENTRY=', "system": {"features": ["hmgapi.wifi"]}'; pkg wifionly 1.0.0 ', "system": {"features": ["hmgapi.wifi"]}'
 listing; eng0 catalog --refresh
 check "a hotspot mod, unpowered chip: for this head unit" None "$(j '[m for m in d["mods"] if m["id"]=="hotspot"][0].get("unfit")')"
-has "... a mod that doesn't power it: not" "never powers it" "$(j '[m for m in d["mods"] if m["id"]=="wifionly"][0].get("unfit")')"
+has "... a mod that doesn't power it: not" "doesn't offer Wi-Fi" "$(j '[m for m in d["mods"] if m["id"]=="wifionly"][0].get("unfit")')"
 rm -r "$R/system/wifi" "$R/system/etc/permissions/wifi.xml"
 
 # ---- the automatic check stages only pure updates: nothing new installed, nothing turned on
