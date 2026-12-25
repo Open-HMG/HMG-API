@@ -106,14 +106,16 @@ check "... the uninstall: .real stock again, and the rest of /system as before t
 rm -rf $R; mv $T/root.keep $R
 # a copy onto /system that fails part-way (it's full): the half-written file doesn't stay, using up
 # the room that's left
-cp -a $R $T/root.keep
 CP=$(command -v cp)
-printf '#!/bin/sh\nfor a; do :; done\ncase "$a" in */lpatch.hmgapi-new) echo half > "$a"; exit 1 ;; esac\nexec %s "$@"\n' "$CP" > $T/bin/cp; chmod +x $T/bin/cp
-run $P/install.sh $P
-rm $T/bin/cp
-has "a copy onto /system that fails: the install stops" "FAIL: copy lpatch" "$out"
-check "... no half-written file left" "" "$(cd $R/system && find . -name '*.hmgapi-new')"
-rm -rf $R; mv $T/root.keep $R
+for f in lpatch app_process.hmgapi-stock; do
+    cp -a $R $T/root.keep
+    printf '#!/bin/sh\nfor a; do :; done\ncase "$a" in */%s.hmgapi-new) echo half > "$a"; exit 1 ;; esac\nexec %s "$@"\n' $f "$CP" > $T/bin/cp; chmod +x $T/bin/cp
+    run $P/install.sh $P
+    rm $T/bin/cp
+    has "a copy onto /system that fails ($f): the install stops" "FAIL: copy ${f%.hmgapi-stock}" "$out"
+    check "... no half-written file left" "" "$(cd $R/system && find . -name '*.hmgapi-new')"
+    rm -rf $R; mv $T/root.keep $R
+done
 ln -s toolbox $R/system/bin/ls; ln -s /data/nemesis/livepatch/stock/system/lib/libc.so $R/system/lib/libm.so
 run $P/install.sh $P
 has "... a link from /system into /data (LivePatch's farm) left: refused, the stock-style link not counted" "1 files in /system are links into /data, as NEMESIS LivePatch makes them (the first: /system/lib/libm.so)" "$out"

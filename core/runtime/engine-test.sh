@@ -642,7 +642,7 @@ if [ -r /proc/self/stat ]; then
     ln -s /proc $P; mkdir -p $T/inst
     cat > $T/inst/install.sh <<EOF
 mkdir -p $L; echo \$\$ > $L/pid
-if [ "\$1" = own ]; then r=\$("\$2" 2>&1); echo "\$?"; rm -r $L; else sleep 60; fi
+if [ "\$1" = own ]; then r=\$("\$2" 2>&1); echo "\$?"; rm -r $L; else sleep 60 > /dev/null 2>&1; fi
 EOF
     cat > $T/inst/apply <<EOF
 #!/bin/sh
