@@ -1,0 +1,102 @@
+package hmgapi.app;
+import android.view.View; import android.widget.*; import org.json.*; import java.util.*;
+public class FormTest {
+    static String schema, dialog; static int profile; static Set<String> perKeys = new HashSet<String>();
+    static JSONObject global = new JSONObject(); static JSONObject[] prof = { new JSONObject(), new JSONObject(), new JSONObject() };
+    static List<String> sets = new ArrayList<String>();
+    static int fails;
+    static Hmgapid.Result engine(String... a) {
+        try {
+            if (a[0].equals("mod-file")) return new Hmgapid.Result(0, schema);
+            if (a[0].equals("profile")) return new Hmgapid.Result(0, String.valueOf(profile));
+            if (a[0].equals("setting-get")) { JSONObject o = new JSONObject(global.toString());
+                if (profile >= 0) for (Iterator<String> k = prof[profile].keys(); k.hasNext();) { String x = k.next(); o.put(x, prof[profile].get(x)); }
+                return new Hmgapid.Result(0, o.toString()); }
+            if (a[0].equals("setting-set")) { sets.add(a[2]); JSONObject v = new JSONObject(a[2]), g = new JSONObject(), p = new JSONObject();
+                for (Iterator<String> k = v.keys(); k.hasNext();) { String x = k.next(); (perKeys.contains(x) && profile >= 0 ? p : g).put(x, v.get(x)); }
+                global = g; if (profile >= 0) prof[profile] = p; return new Hmgapid.Result(0, "saved"); }
+        } catch (Exception e) { throw new RuntimeException(e); }
+        return new Hmgapid.Result(2, "unknown");
+    }
+    static void check(String what, boolean ok) { System.out.println((ok ? "ok   " : "FAIL ") + what); if (!ok) fails++; }
+    static List<View> all(LinearLayout l, List<View> out) { for (View v : l.kids) { out.add(v); if (v instanceof LinearLayout) all((LinearLayout) v, out); } return out; }
+    static <T> T nth(LinearLayout l, Class<T> c, int n) { for (View v : all(l, new ArrayList<View>())) if (c == v.getClass() && n-- == 0) return c.cast(v); return null; }
+    static String last(LinearLayout l) { String s = null; for (View v : all(l, new ArrayList<View>())) if (v.getClass() == TextView.class) s = ((TextView) v).getText().toString(); return s; }
+    static void reset() { global = new JSONObject(); prof = new JSONObject[] { new JSONObject(), new JSONObject(), new JSONObject() }; sets.clear(); perKeys.clear(); dialog = null; Ui.Ask.shown = 0; }
+
+    public static void main(String[] x) throws Exception {
+        MainActivity a = new MainActivity();
+        // 1: an emptied number goes back to its default; a command-only setting survives the save
+        reset(); profile = -2;
+        schema = "{\"schema\":2,\"settings\":[{\"key\":\"delay\",\"type\":\"number\",\"default\":10,\"applies\":\"restart\"},"
+               + "{\"key\":\"server\",\"type\":\"text\",\"default\":\"d\",\"ui\":false},{\"key\":\"on\",\"type\":\"toggle\",\"default\":false}]}";
+        global.put("delay", 25); global.put("server", "https://x");
+        LinearLayout list = new LinearLayout(null);
+        SettingsForm f = new SettingsForm(a, list, "m", null); f.load();
+        EditText delay = nth(list, EditText.class, 0);
+        check("number drawn with its value", "25".equals(delay.getText().toString()));
+        delay.setText(""); delay.focus.onFocusChange(delay, false);
+        check("one save", sets.size() == 1);
+        check("emptied number left out (back to its default)", !global.has("delay"));
+        check("command-only value kept", "https://x".equals(global.optString("server")));
+        check("restart asked (25 -> default)", a.restarts == 1);
+        nth(list, Switch.class, 0).setChecked(true);
+        check("next save keeps the number at its default", !global.has("delay") && global.optBoolean("on") && "https://x".equals(global.optString("server")));
+        check("no second restart", a.restarts == 1);
+
+        // 2: the driver switches profile while the form is open
+        reset(); profile = 1; perKeys.add("vol");
+        schema = "{\"schema\":2,\"settings\":[{\"key\":\"vol\",\"type\":\"number\",\"default\":5,\"scope\":\"profile\"},{\"key\":\"theme\",\"type\":\"toggle\",\"default\":false}]}";
+        prof[1].put("vol", 20); prof[2].put("vol", 30);
+        list = new LinearLayout(null); f = new SettingsForm(a, list, "m", null); f.load();
+        check("profile 1's value shown", "20".equals(nth(list, EditText.class, 0).getText().toString()));
+        profile = 2;
+        nth(list, Switch.class, 0).setChecked(true);
+        check("nothing saved across the switch", sets.isEmpty());
+        check("profile 2's value shown now", "30".equals(nth(list, EditText.class, 0).getText().toString()));
+        check("switch back to its saved state", !nth(list, Switch.class, 0).isChecked());
+        check("says it wasn't saved: " + last(list), last(list) != null && last(list).startsWith("Not saved: the car switched to Profile 2"));
+        check("no dialog (nothing waiting)", Ui.Ask.shown == 0);
+        nth(list, Switch.class, 0).setChecked(true);
+        check("a change after it saves", sets.size() == 1 && global.optBoolean("theme") && prof[2].optInt("vol", 0) == 30 && prof[1].optInt("vol", 0) == 20);
+        check("form says Saved", last(list).startsWith("Saved."));
+
+        // 2b: Apply waiting on an open field when the profile moved: told, then Apply can go on
+        EditText vol = nth(list, EditText.class, 0); vol.setText("31"); profile = 1;
+        final int[] ran = { 0 };
+        Runnable next = new Runnable() { public void run() { ran[0]++; } };
+        f.flush(next);
+        check("Apply held, dialog shown", ran[0] == 0 && Ui.Ask.shown == 1 && dialog.startsWith("the car switched to Profile 1"));
+        check("31 not saved into profile 1", prof[1].optInt("vol", 0) == 20 && prof[2].optInt("vol", 0) == 30);
+        check("profile 1's value shown", "20".equals(nth(list, EditText.class, 0).getText().toString()));
+        check("nothing unsaved after the reload", !f.unsaved());
+        f.flush(next);
+        check("Apply again goes on", ran[0] == 1);
+
+        // 3: opened before the car said its profile, then it says one
+        reset(); profile = -1; perKeys.add("vol");
+        prof[0].put("vol", 7);
+        list = new LinearLayout(null); f = new SettingsForm(a, list, "m", null); f.load();
+        check("locked field shows the default", "5".equals(nth(list, EditText.class, 0).getText().toString()) && !nth(list, EditText.class, 0).isEnabled());
+        profile = 0;
+        nth(list, Switch.class, 0).setChecked(true);
+        check("defaults not saved into Guest", sets.isEmpty());
+        check("Guest's value shown, field open", "7".equals(nth(list, EditText.class, 0).getText().toString()) && nth(list, EditText.class, 0).isEnabled());
+        check("says it: " + last(list), last(list).startsWith("Not saved: the car said it's on Guest"));
+
+        // 4: "schema": 1 drawn as schema 1 (boolean is a toggle)
+        reset(); profile = -2;
+        schema = "{\"schema\":1,\"settings\":[{\"key\":\"b\",\"type\":\"boolean\",\"default\":true}]}";
+        list = new LinearLayout(null); f = new SettingsForm(a, list, "m", null); f.load();
+        check("schema 1 boolean is a switch", nth(list, Switch.class, 0) != null && nth(list, Switch.class, 0).isChecked() && nth(list, EditText.class, 0) == null);
+        schema = "{\"settings\":[{\"key\":\"b\",\"type\":\"boolean\",\"default\":true}]}";
+        list = new LinearLayout(null); f = new SettingsForm(a, list, "m", null); f.load();
+        check("no schema: same", nth(list, Switch.class, 0) != null && nth(list, EditText.class, 0) == null);
+        schema = "{\"schema\":2,\"settings\":[{\"key\":\"b\",\"type\":\"boolean\",\"default\":true}]}";
+        list = new LinearLayout(null); f = new SettingsForm(a, list, "m", null); f.load();
+        check("schema 2: boolean isn't a type (text)", nth(list, Switch.class, 0) == null && nth(list, EditText.class, 0) != null);
+
+        System.out.println(fails == 0 ? "all passed" : fails + " failed");
+        System.exit(fails == 0 ? 0 : 1);
+    }
+}

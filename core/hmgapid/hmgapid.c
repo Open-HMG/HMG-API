@@ -611,6 +611,7 @@ static int op_setting_set(int fd, const char *id, const char *json)
     line_t t;
     ul n = slen(json);
     sl f;
+    int rc;
     if (!valid_id(id) && !seq(id, "hmgapi")) { say(fd, "bad id\n"); return 2; }
     while (n && (json[n - 1] == '\n' || json[n - 1] == ' ')) n--;
     if (n < 2 || json[0] != '{' || json[n - 1] != '}') { say(fd, "settings must be a JSON object\n"); return 2; }
@@ -623,7 +624,10 @@ static int op_setting_set(int fd, const char *id, const char *json)
         if (f < 0) { say(fd, "can't write settings\n"); return 1; }
         if (wall((int)f, json, n) || x_fsync(f) < 0) { x_close(f); x_unlink(t.b); say(fd, "can't write settings\n"); return 1; }
         x_close(f);
-        return run_env(fd, a, extra, 1);
+        /* the engine deletes it once read; busy or failed, it's still here: no pile of them */
+        rc = run_env(fd, a, extra, 1);
+        x_unlink(t.b);
+        return rc;
     }
     path3(p, sizeof p, ROOTDIR "/settings/", id, ".json");
     setting_tmp(&t, id, ".json.tmp");

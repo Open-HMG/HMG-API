@@ -28,6 +28,8 @@ build() {
     printf '%s\n' "$3" > "$T/$1/packages.list"
     printf '#!/bin/sh\necho "fake logcat $*"\n' > "$T/$1/logcat"
     printf '#!/bin/sh\necho "$*" >> "%s/engine.log"\ncase "$*" in *--trial*) '"$SLEEP"' 2; : > "%s/engine.done" ;; esac\necho "app_process $* CLASSPATH=$CLASSPATH ROOT=$ANDROID_ROOT KEEP=$KEEPME PRELOAD=${LD_PRELOAD:-none}"\n' "$T/$1" "$T/$1" > "$T/$1/app_process"
+    # settings-store: what's in the file hmgapid wrote (it's deleted once the engine has run)
+    printf 'case "$3" in settings-store) echo "IN=$(%s "$5")" ;; esac\n' "$CAT" >> "$T/$1/app_process"
     printf '#!/bin/sh\n'"$CAT"' "%s/bootprop" 2>/dev/null\n' "$T/$1" > "$T/$1/getprop"
     chmod +x "$T/$1/logcat" "$T/$1/app_process" "$T/$1/getprop"
     mkdir -p "$T/$1/system/bin"; printf "$EH"'stock' > "$T/$1/system/bin/app_process"   # what the next start runs (zygote_lost)
@@ -133,9 +135,11 @@ o=$(run root setting-set prof '{"p": 3}')
 has "profile mod: setting-set runs the engine's settings-store" "hmgapi.engine.Engine settings-store prof $T/root/root/settings/.prof." "$o"
 # each call its own file, settings/.<id>.<pid>.json.in (two saves at once: AwsomeFox, #591)
 in1=${o#*settings-store prof }; in1=${in1%% *}
-check "... with the values in its own file, named for the call" "{\"p\": 3} yes" "$(cat "$in1") $(case ${in1##*/} in .prof.[0-9]*.json.in) echo yes ;; *) echo "no: $in1" ;; esac)"
+check "... with the values in its own file, named for the call" "IN={\"p\": 3} yes" "$(printf '%s\n' "$o" | grep '^IN=') $(case ${in1##*/} in .prof.[0-9]*.json.in) echo yes ;; *) echo "no: $in1" ;; esac)"
+check "... and the file is gone after it (the engine busy or failing leaves none)" "no" "$([ -e "$in1" ] && echo yes || echo no)"
 o=$(run root setting-set prof '{"p": 4}'); in2=${o#*settings-store prof }; in2=${in2%% *}
-check "... another call, another file" "yes {\"p\": 3}" "$([ "$in1" != "$in2" ] && [ -f "$in2" ] && echo yes) $(cat "$in1")"
+check "... another call, another file" "yes IN={\"p\": 4}" "$([ "$in1" != "$in2" ] && echo yes) $(printf '%s\n' "$o" | grep '^IN=')"
+check "... none left in settings/" "" "$(ls -a "$T/root/root/settings" | grep '\.json\.in$' || true)"
 rm -f "$in1" "$in2"
 check "... and the global file as it was (the engine writes it)" '{"g": 1}' "$(cat "$T/root/root/settings/prof.json")"
 check "... not an object: refused before the engine" "2" "$(code root setting-set prof 'nope')"

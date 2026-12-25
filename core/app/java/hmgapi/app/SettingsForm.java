@@ -35,9 +35,10 @@ import java.util.Map;
  * driver profile: it's marked as such, and saved for that profile. Until the car has said which
  * profile it's on, those show their defaults and can't be changed; on a car with no driver
  * profiles (hmgapid profile -2) they're one value for everyone. If the driver switches
- * profiles while the form is open, it doesn't save the old profile's values into the new one:
- * it says so, and showing the new profile's values takes opening it again; nor, opened before
- * the car said its profile, the defaults it showed into the profile it then said.
+ * profiles while the form is open, it doesn't save the old profile's values into the new one;
+ * nor, opened before the car said its profile, the defaults it showed into the profile it then
+ * said. Either way the change isn't saved: the form says so and draws itself again with the
+ * new profile's values, so the owner can make the change there (or leave, Apply, etc.).
  *
  * Each save sends every value the mod has: the form's own over what setting-get says just
  * before, so a command-only setting ("ui": false, hmgapid setting set), a locked one and one
@@ -56,8 +57,10 @@ final class SettingsForm {
     private final java.util.Set<String> restart = new java.util.HashSet<String>();
     /** those keys' values as last saved (or drawn), key by key: a field the form can't read
         (stored "" below) leaves the others, so saving one setting isn't a restart change */
-    private final JSONObject restartWas = new JSONObject();
+    private JSONObject restartWas = new JSONObject();
     private TextView message;
+    /** said under the form once it's drawn again (reload): why the last change isn't saved */
+    private String notice;
     /** the values as last saved (or loaded); null until drawn */
     private String stored;
     /** the driver profile the values were read for (hmgapid profile; -1 not known) */
@@ -101,7 +104,7 @@ final class SettingsForm {
                     return;
                 }
                 list.removeView(message);
-                draw(settings, r[1], !r[0].has("schema"));
+                draw(settings, r[1], r[0].optInt("schema", 1) == 1);   // as the engine: none, or 1
             }
         }.start(a);
     }
@@ -277,6 +280,11 @@ final class SettingsForm {
         }
         message = Ui.text(list, "Changes are saved as you make them. Apply changes (top) puts them on the head unit.",
                 16, false, Ui.GREY);
+        if (notice != null) {
+            message.setText("Not saved: " + notice);
+            message.setTextColor(Ui.ERROR);
+            notice = null;
+        }
         try {
             stored = values().toString();
         } catch (Exception e) {
@@ -378,16 +386,19 @@ final class SettingsForm {
                 if (perProfile && now != profile && profileName(now) != null) {
                     // the driver switched: these are the old profile's values. Or the car said its profile
                     // after this opened: the per-profile ones shown are only the defaults
-                    throw new Exception((profileName(profile) != null
-                            ? "the car switched to " + profileName(now) + " while this was open; "
-                            : "the car has said it's on " + profileName(now) + " since this was opened; ")
-                            + "open it again to change " + profileName(now) + "'s settings");
+                    throw new Moved((profileName(profile) != null
+                            ? "the car switched to " + profileName(now) + " while this was open. "
+                            : "the car said it's on " + profileName(now) + " after this was opened. ")
+                            + profileName(now) + "'s settings are shown now; make the change again if you still want it.");
                 }
                 // every value the mod has, the form's over them: setting-set replaces the file
                 Hmgapid.Result got = Hmgapid.call("setting-get", id);
                 if (got.code != 0) throw new Exception("can't read its settings: " + got.output.trim());
                 String g = got.output.trim();
                 JSONObject send = new JSONObject(g.isEmpty() ? "{}" : g);
+                // the form's own keys go first: one it leaves out (an emptied number, a choice with
+                // nothing picked) goes back to its default, as before, not to the value it had
+                for (String k : inputs.keySet()) if (!locked.contains(k)) send.remove(k);
                 java.util.Iterator<String> ks = out.keys();
                 while (ks.hasNext()) {
                     String k = ks.next();
@@ -402,6 +413,7 @@ final class SettingsForm {
                 if (e != null || r.code != 0) {
                     again = false;
                     fail(e != null ? e.getMessage() : r.output.trim());
+                    if (e instanceof Moved) reload(e.getMessage());   // else every later save is refused the same way
                     return;
                 }
                 boolean reboot = false;
@@ -429,6 +441,32 @@ final class SettingsForm {
                 SettingsForm.this.done();
             }
         }.start(a);
+    }
+
+    /** the profile changed under the form: what it shows isn't that profile's (save) */
+    static final class Moved extends Exception {
+        Moved(String why) {
+            super(why);
+        }
+    }
+
+    /**
+     * Draws the form again from what the engine has now (the current profile's values), saying
+     * why under it. Until it's drawn nothing is unsaved, so Apply or leaving isn't held up.
+     */
+    private void reload(String why) {
+        list.removeAllViews();   // the column is the form's alone (ModsTab)
+        inputs.clear();
+        types.clear();
+        locked.clear();
+        restart.clear();
+        restartWas = new JSONObject();
+        stored = null;
+        profile = -1;
+        perProfile = false;
+        again = false;
+        notice = why;
+        load();
     }
 
     private void done() {
