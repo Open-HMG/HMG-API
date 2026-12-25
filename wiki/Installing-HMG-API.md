@@ -177,9 +177,10 @@ no tile, a Car Report is the way to get your car's map added.
 
 **Wi-Fi is made available for mods.** On every head unit with Wi-Fi, HMG-API turns on the
 car's Wi-Fi hotspot feature (some cars ship with it off, so they never offer Wi-Fi) and makes
-the car's own Wi-Fi client available. The radio itself stays off after each start, as on a
-stock car, until you, home Wi-Fi or a mod turn it on; a wireless CarPlay and Android Auto mod
-brings its hotspot up at start. Uninstalling puts both back as they were. To keep Wi-Fi as
+the car's own Wi-Fi client available. HMG-API doesn't switch the radio on: you, home Wi-Fi or
+a mod do, and a wireless CarPlay and Android Auto mod brings its hotspot up at start. On the
+older Hyundai and Kia software the car turns its Wi-Fi client back on if it was still on
+before a restart. Uninstalling puts both back as they were. To keep Wi-Fi as
 the car had it, turn off **HMG-API → Settings → Wi-Fi → Make the car's Wi-Fi available**
 (then apply and restart); mods that need Wi-Fi may then not work.
 

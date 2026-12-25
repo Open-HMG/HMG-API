@@ -134,9 +134,10 @@ final class HomeWifiPage {
 
         LinearLayout car = tab.card(page);
         tab.toggle(car, "Make the car's Wi-Fi available", "On (the default): every car gets the same Wi-Fi: HMG-API turns on the "
-                + "hotspot feature (some cars ship with it off, so they never offer Wi-Fi) and the car's own Wi-Fi client. The radio "
-                + "stays off until you, home Wi-Fi or a mod turn it on, as on a stock car. Off: Wi-Fi stays as the car had it, and "
-                + "mods that need it may not work. Needs applying and a restart.", "no_base_state", true, new Runnable() {
+                + "hotspot feature (some cars ship with it off, so they never offer Wi-Fi) and the car's own Wi-Fi client. HMG-API "
+                + "doesn't switch the radio on: you, home Wi-Fi or a mod do (on the older Hyundai and Kia software the car turns its "
+                + "Wi-Fi client back on if it was on before a restart). Off: Wi-Fi stays as the car had it, and mods that need it may "
+                + "not work. Needs applying and a restart.", "no_base_state", true, new Runnable() {
                     @Override
                     public void run() {
                         a.needRestart();   // feature files: read at boot

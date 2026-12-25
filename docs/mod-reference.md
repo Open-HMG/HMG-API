@@ -744,11 +744,12 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   driver, its firmware and `hostapd` in `/system`, and the `com.hkmc.software.wifi.module`
   feature), HMG-API itself turns on the Wi-Fi hotspot feature and the Wi-Fi client feature
   below, the same changes a mod would ask for. That makes Wi-Fi available, the same on every
-  car; it doesn't switch the radio on. At boot the stock Wi-Fi service only checks the chip
-  (it loads the driver for about a second, then unloads it), unless a wireless CarPlay or
-  Android Auto feature is on, when it starts the projection AP. So with no wireless mod the
-  client and the AP are off after every start, on every car, until the owner, home Wi-Fi or
-  a mod turns one on.
+  car; HMG-API's base state doesn't switch the radio on. On most builds the car's Wi-Fi
+  service only checks the chip at each start (the driver loads for about a second, then
+  unloads), and the client and hotspot stay off; with a wireless CarPlay or Android Auto
+  feature on, it starts the projection AP instead. The older generic Hyundai and Kia software
+  skips that check, and turns the car's Wi-Fi client back on if it was still on before a
+  restart (Apply and restart or a power cut; a normal shutdown turns it off first).
   So a mod no longer needs `"wifi": {"hotspot": true}` or `{"client": true}` just to have
   Wi-Fi, and `"features": ["hmgapi.wifi"]` in `"system"` is met on a unit where the chip
   hasn't been seen yet. Asking anyway is fine (shared, nothing changes), and keeps the mod

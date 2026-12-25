@@ -6,7 +6,7 @@ import java.util.Map;
 
 /**
  * The base state (#528): what HMG-API brings every car to at install, whether or not a mod asks.
- * Wi-Fi available, the radio off until something asks: the same Wi-Fi state on every car.
+ * Wi-Fi available on every car; HMG-API doesn't switch the radio on.
  *
  *   The hotspot available:  the stock hotspot feature live (the stock file where the build has one,
  *                           else HMG-API's own: Engine.features, "wifi": {"hotspot": true}). It makes
@@ -15,17 +15,25 @@ import java.util.Map;
  *   The client available:   the android.hardware.wifi feature (and persist.wifi.state=3), as
  *                           "wifi": {"client": true} does. Feature only: nothing in the stock
  *                           software reads the property, and the client stays off until the owner
- *                           (or home Wi-Fi) turns it on.
+ *                           (or home Wi-Fi) turns it on, or the older software brings back a client
+ *                           that was on before a restart (below).
  *
- * What the radio does at boot is the stock Wi-Fi service's, the same on every 2026 build: with the
- * com.hkmc.software.wifi.module feature (its "Wi-Fi hardware" flag) it loads the driver for about a
- * second to check the module and read its MAC address, then unloads it ("Load & Unload Driver to
- * check module status"); only a build with a wireless CarPlay or Android Auto feature starts the
- * projection AP instead. Android's own Wi-Fi client is never brought back at boot by that service.
- * So with no wireless mod every car ends its boot the same way: the driver unloaded, the client and
- * the AP off, until the owner, home Wi-Fi or a mod turns one on. HMG-API doesn't power the radio
- * itself: an AP or a client nothing uses costs power and puts a network up for nothing, and the
- * radio can't run the client and the AP together.
+ * What the radio does at boot is the stock Wi-Fi service's, and there are two of them. Both act only
+ * with the com.hkmc.software.wifi.module feature (their "Wi-Fi hardware" flag).
+ *   Most builds: once Android is up it loads the driver for about a second to check the module and
+ *     read its MAC address, then unloads it ("Load & Unload Driver to check module status"), unless a
+ *     wireless CarPlay or Android Auto feature is on: then it starts the projection AP instead. It
+ *     doesn't bring Android's own Wi-Fi client back.
+ *   The older generic Hyundai and Kia software (the HMC and KMC builds: USA, CAN, KOR): no driver
+ *     check outside factory mode. At BOOT_COMPLETED it turns the client back on if it was still on
+ *     before the restart (wifi_on, and the android.hardware.wifi feature, which on these cars only the
+ *     base state or a mod adds; a normal shutdown turns the client off first, Apply and restart or a
+ *     power cut doesn't), and starts the projection AP only if it was on last time and a wireless
+ *     feature is on.
+ * So with no wireless mod the client and the AP are off after a start, except on the older software
+ * when the client was still on before the restart. HMG-API doesn't power the radio itself: an AP or a
+ * client nothing uses costs power and puts a network up for nothing, and the radio can't run the
+ * client and the AP together.
  *
  * Not in it: the wireless CarPlay and Android Auto features. Without the wireless mod's apps they
  * show an option that doesn't work, so they stay with that mod (feature_flags), and with them the

@@ -328,8 +328,8 @@ public final class SystemCheck {
 
         /**
          * The chip is only powered once Wi-Fi or the hotspot is turned on (the Wi-Fi HAL loads
-         * its driver then; at boot the stock Wi-Fi service also loads it for about a second to check
-         * the module, BaseState), so a unit that never had Wi-Fi on shows nothing on SDIO. Its
+         * its driver then; at boot most builds' stock Wi-Fi service also loads it for about a second to
+         * check the module, BaseState), so a unit that never had Wi-Fi on shows nothing on SDIO. Its
          * Broadcom driver and firmware in /system/wifi, on a car whose stock software has the
          * hotspot, stand for it.
          */
