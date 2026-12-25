@@ -767,8 +767,8 @@ sysctl comes back).
 ## Internet: home Wi-Fi, never the car's mobile data
 
 A mod never uses the car's cellular link (`rmnet`), DNS lookups included. Its apps (by
-uid) and its services (hmgapid runs them with HMG-API's group 2950 or 2951 as their
-effective group) are refused there by the network keeper, and their lookups can't reach
+uid) and its services (hmgapid runs them in HMG-API's group 2950 or 2951, by which
+the firewall knows them) are refused there by the network keeper, and their lookups can't reach
 the car's DNS servers: an app's go through `wlan0` in netd (no servers there unless home Wi-Fi is up), a service's run in its own
 process (`ANDROID_DNS_MODE=local`). The owner can let one mod use mobile data anyway, at
 their own risk: `"overrides": {"allow_cellular": ["<mod>"]}` in `hmgapi.json` (the plan
