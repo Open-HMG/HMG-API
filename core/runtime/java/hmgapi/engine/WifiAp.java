@@ -7,7 +7,8 @@ import java.lang.reflect.Method;
 
 /**
  * The projection hotspot, through Android's own Wi-Fi service, as the projection apps start it:
- * app_process /system/bin hmgapi.engine.WifiAp restart | stop | start <mode> | client on|off | ensure-projection (root;
+ * app_process /system/bin hmgapi.engine.WifiAp restart | stop | start <mode> | client on|off | ensure-projection
+ * | projection-config <file> (root;
  * CLASSPATH hmgapi-hook.jar). Home Wi-Fi's keeper turns the hotspot off and the car's own Wi-Fi
  * client on while the car is parked, and back when it's on: the stock path, the one this driver
  * handles well (a second interface next to the hotspot didn't hold up: US EV6, 2026-11-18).
@@ -316,6 +317,106 @@ public final class WifiAp {
         }
     }
 
+    /**
+     * projection-config <file>: the network wireless CarPlay and Android Auto give the phone, from
+     * Android's own hotspot settings (getWifiApConfiguration): the projection name and key HKMC's
+     * builds add to WifiConfiguration (the map's framework.WifiConfiguration.connectivitySsid /
+     * connectivityPsk, by their names on this build), its band and channel, and Apple's element. Builds without them
+     * give the hotspot's own name and key (the projection AP runs with those there). Written to
+     * <file>, owner-only (0600), never printed: a second hotspot on wlan1 runs with it.
+     */
+    static int projectionConfig(Class<?> type, Object wifi, java.io.File out) throws ReflectiveOperationException {
+        Object c = type.getMethod("getWifiApConfiguration").invoke(wifi);
+        if (c == null) {
+            System.out.println("no hotspot settings in Android's Wi-Fi service");
+            return 1;
+        }
+        CarMap m = null;
+        try {
+            m = CarMap.load("", new SystemCheck.Facts("", null), null);
+        } catch (Throwable t) {
+            // no map here: the fields go by their stock names
+        }
+        String ssid = str(c, fieldName(m, "framework.WifiConfiguration.connectivitySsid", "ConnectivitySSID"));
+        String key = str(c, fieldName(m, "framework.WifiConfiguration.connectivityPsk", "ConnectivityPSK"));
+        String source = "connectivity";
+        if (ssid == null || ssid.length() == 0) {
+            ssid = str(c, "SSID");
+            key = str(c, "preSharedKey");
+            source = "hotspot";
+        }
+        boolean b24 = Boolean.TRUE.equals(read(c, fieldName(m, "framework.WifiConfiguration.is24GhzBand", "is24GHzBand")));
+        Object ch = read(c, b24 ? "channel24GHzBand" : "channel");
+        String ie = str(c, "vendorSpecific");   // Apple's element for CarPlay, as hex (hostapd's apple_device_ie)
+        return writeProjectionConfig(out, ssid, key, b24 ? "2.4" : "5", ch instanceof Integer ? (Integer) ch : 0, source, ie);
+    }
+
+    /** the projection network as name=value lines, 0600 from the start; refused when a value can't be one line */
+    static int writeProjectionConfig(java.io.File out, String ssid, String key, String band, int channel, String source, String ie) {
+        if (ssid == null || ssid.length() == 0 || ssid.length() > 32 || oneLine(ssid) || key == null || oneLine(key)) {
+            System.out.println("no usable projection network in Android's hotspot settings (" + source + " fields)");
+            return 1;
+        }
+        java.io.File tmp = new java.io.File(out.getPath() + ".tmp");
+        try {
+            tmp.delete();
+            if (!tmp.createNewFile()) throw new java.io.IOException("can't create " + tmp);
+            tmp.setReadable(false, false); tmp.setWritable(false, false); tmp.setExecutable(false, false);
+            tmp.setReadable(true, true); tmp.setWritable(true, true);
+            java.io.FileOutputStream o = new java.io.FileOutputStream(tmp);
+            try {
+                o.write(("ssid=" + ssid + "\nkey=" + key + "\nband=" + band + "\nchannel=" + channel + "\nsource=" + source + "\n"
+                        + (ie != null && ie.matches("[0-9a-fA-F]{2,510}") ? "ie=" + ie + "\n" : "")).getBytes("UTF-8"));
+            } finally {
+                o.close();
+            }
+            if (!tmp.renameTo(out)) throw new java.io.IOException("can't move it to " + out);
+        } catch (java.io.IOException x) {
+            tmp.delete();
+            System.out.println("projection network not written: " + x.getMessage());
+            return 1;
+        }
+        System.out.println("written: " + out + " (name " + ssid.length() + " characters, key " + key.length() + " characters, band " + band
+                + ", channel " + channel + ", from the " + source + " fields)");
+        return 0;
+    }
+
+    private static boolean oneLine(String v) { return v.indexOf('\n') >= 0 || v.indexOf('\r') >= 0 || v.indexOf('\0') >= 0; }
+
+    /** a point's field name on this build (the map), else the stock name */
+    static String fieldName(CarMap m, String id, String fallback) {
+        try {
+            if (m != null) {
+                java.util.Map<String, Object> e = m.points.get(PointIds.canonical(id));
+                if (e == null) e = m.points.get(id);
+                if (e != null && e.get("field") != null) return String.valueOf(e.get("field"));
+            }
+        } catch (Throwable t) {
+            // a map in an unexpected shape: the stock name
+        }
+        return fallback;
+    }
+
+    private static Object read(Object o, String name) {
+        for (Class<?> k = o.getClass(); k != null; k = k.getSuperclass()) {
+            try {
+                java.lang.reflect.Field f = k.getDeclaredField(name);
+                f.setAccessible(true);
+                return f.get(o);
+            } catch (NoSuchFieldException e) {
+                // try the superclass
+            } catch (IllegalAccessException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static String str(Object o, String name) {
+        Object v = read(o, name);
+        return v instanceof String ? (String) v : null;
+    }
+
     private static boolean clientSavedOn(Class<?> type, Object wifi) throws ReflectiveOperationException {
         try {
             return Boolean.TRUE.equals(type.getMethod("getPersistedWifiEnabled").invoke(wifi));
@@ -394,8 +495,9 @@ public final class WifiAp {
         }
         boolean client = "client".equals(v) && args.length == 2 && ("on".equals(args[1]) || "off".equals(args[1]));
         boolean ensure = "ensure-projection".equals(v) && args.length == 1;
-        if (!(("restart".equals(v) || "stop".equals(v)) && args.length == 1) && !(("start".equals(v) || "retry".equals(v)) && args.length == 2) && !client && !ensure) {
-            System.out.println("usage: WifiAp restart | stop | start <1|2> | retry <1|2> | client on|off | ensure-projection");
+        boolean projection = "projection-config".equals(v) && args.length == 2;
+        if (!(("restart".equals(v) || "stop".equals(v)) && args.length == 1) && !(("start".equals(v) || "retry".equals(v)) && args.length == 2) && !client && !ensure && !projection) {
+            System.out.println("usage: WifiAp restart | stop | start <1|2> | retry <1|2> | client on|off | ensure-projection | projection-config <file>");
             System.exit(2);
         }
         Object b = Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "wifi");
@@ -407,6 +509,7 @@ public final class WifiAp {
         Object wifi = Class.forName("android.net.wifi.IWifiManager$Stub").getMethod("asInterface", Class.forName("android.os.IBinder")).invoke(null, b);
         Class<?> conf = Class.forName("android.net.wifi.WifiConfiguration");
         if (ensure) System.exit(ensureProjection(i, wifi, conf));
+        if (projection) System.exit(projectionConfig(i, wifi, new java.io.File(args[1])));
         if (client) {   // the stock Wi-Fi client (home Wi-Fi while parked); the hotspot must be off first
             boolean on = "on".equals(args[1]);
             i.getMethod("setWifiEnabled", boolean.class).invoke(wifi, on);
