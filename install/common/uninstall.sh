@@ -342,12 +342,20 @@ progress 3 "Putting back the stock /system files"
 # must restore them even when no writable remount ultimately succeeds.
 REMOUNTED=1
 remount rw || fail "can't remount /system rw"
+# half-written copies a cut-off install or uninstall left beside these files, under the names
+# install.sh (put, its write check), lib.sh (hook_add) and this script give them. First, for their room
+for f in bin/hmgapid bin/lpatch lib/libhmgapi_hook.so framework/hmgapi-hook.jar \
+    bin/app_process bin/app_process.real bin/app_process.hmgapi-stock \
+    etc/install-recovery.sh etc/qb_runtime.sh; do rm -f "$ROOT/system/$f.hmgapi-new"; done
+for f in install-recovery.sh qb_runtime.sh; do
+    for x in body nl check; do rm -f "$ROOT/system/etc/$f.hmgapi-new.$x"; done
+done
+for d in bin lib framework etc; do rm -f "$ROOT/system/$d"/.hmgapi-write-test-[0-9]*; done
 if [ -n "$RESET" ]; then
     log "app_process: the new firmware's, left as it is"
 else
     stock_zygote
 fi
-rm -f "$KEEP.hmgapi-new"
 rm -f "$KEEP"
 # the boot scripts: the install's backup byte for byte when nothing else changed the file
 # since (lib.sh, hook_restore); otherwise only HMG-API's block comes out. Never the backup
