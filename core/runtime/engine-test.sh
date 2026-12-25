@@ -289,7 +289,30 @@ export HMGAPI_PROPS="persist.service.adb.tcp.enable=1"; eng plan
 has "the car's ADB TCP switch on with wireless projection: warned" "WARNING: the car's ADB TCP switch is on" "$out"
 export HMGAPI_PROPS="persist.service.adb.tcp.enable=0"; eng plan
 hasnt "... off: no warning" "ADB TCP switch" "$out"
-unset HMGAPI_PROPS
+# the switch off again, its address still on eth0 (#453): what ip prints on the unit
+export HMGAPI_TEST_ETH0="3: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast state UP qlen 1000
+    link/ether 02:00:00:00:00:01 brd ff:ff:ff:ff:ff:ff
+    inet 192.168.0.123/24 brd 192.168.0.255 scope global eth0"
+eng plan
+has "ADB TCP off, its address still on eth0: warned" "WARNING: the internal eth0 has the address 192.168.0.123, in the hotspot's range" "$out"
+has "... with the way to clear it" "ip addr del 192.168.0.123/24 dev eth0" "$out"
+eng status
+has "... engine status says it too" "WARNING: the internal eth0 has the address 192.168.0.123" "$out"
+export HMGAPI_PROPS="persist.service.adb.tcp.enable=1"; eng plan
+check "... the switch on as well: one warning, the switch's" 1 "$(echo "$out" | grep -c "in the hotspot's range")"
+export HMGAPI_PROPS="persist.service.adb.tcp.enable=0"
+mkdir -p $R/data/hmgapi/mods/adb; echo '{"id": "adb", "version": "1.0.0"}' > $R/data/hmgapi/mods/adb/mod.json; eng plan
+has "... the adb mod on: still said, it doesn't clear eth0" "WARNING: the internal eth0" "$out"
+rm -r $R/data/hmgapi/mods/adb
+export HMGAPI_TEST_ETH0="    inet 10.0.5.2/24 brd 10.0.5.255 scope global eth0"; eng plan
+hasnt "eth0 on another network: no warning" "the internal eth0" "$out"
+export HMGAPI_TEST_ETH0="    inet 192.168.0.123/24 brd 192.168.0.255 scope global eth0"
+touch $R/data/hmgapi/mods/fa/.disabled $R/data/hmgapi/mods/fb/.disabled; eng plan
+hasnt "no mod for wireless projection on: no warning" "the internal eth0" "$out"
+mkdir -p $R/data/hmgapi/mods/fc; echo '{"id": "fc", "version": "1.0.0", "wifi": {"projection": true}}' > $R/data/hmgapi/mods/fc/mod.json; eng plan
+has "a mod that only asks for the projection hotspot: warned" "WARNING: the internal eth0" "$out"
+rm -r $R/data/hmgapi/mods/fc $R/data/hmgapi/mods/fa/.disabled $R/data/hmgapi/mods/fb/.disabled
+unset HMGAPI_PROPS HMGAPI_TEST_ETH0
 touch $R/data/hmgapi/mods/fa/.disabled
 eng apply
 check "one mod off: the other still has it" yes "$([ -f $R/system/etc/permissions/com.hkmc.software.connectivity.carplay_wireless.xml ] && echo yes || echo no)"

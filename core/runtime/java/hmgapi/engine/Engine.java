@@ -3117,23 +3117,48 @@ public final class Engine {
      * The car's ADB TCP switch (persist.service.adb.tcp.enable=1: Engineering Mode, or
      * NEMESIS's Enable ADB) also runs `ifconfig eth0 192.168.0.123` (init.daudio.rc),
      * in the hotspot's 192.168.0.0/24: the hotspot's DHCP offers then leave by eth0 and
-     * phones get no address, so wireless CarPlay and Android Auto never start. Said
-     * when a mod on wants wireless projection and the adb mod (which holds the switch
-     * at 0) isn't on.
+     * phones get no address, so wireless CarPlay and Android Auto never start. Turning the
+     * switch off doesn't take the address away, a restart does (#453). Said when a mod on
+     * wants wireless projection: the switch, unless the adb mod (which holds it at 0) is on,
+     * and the address itself, whatever the switch says. Only said: someone may be using adb
+     * over that very address.
      */
     void adbTcpWarning(Map<String, Map<String, Object>> all, Set<String> on) {
-        if (!"1".equals(getprop("persist.service.adb.tcp.enable")) || on.contains("adb")) return;
         for (String id : on) {
             Map<String, Object> m = all.get(id);
             Object f = m == null ? null : m.get("feature_flags");
-            if (f != null && String.valueOf(f).contains("_wireless")) {
+            if (!(f != null && String.valueOf(f).contains("_wireless")) && !HomeWifi.asksProjection(m)) continue;
+            if ("1".equals(getprop("persist.service.adb.tcp.enable")) && !on.contains("adb")) {
                 out.add("WARNING: the car's ADB TCP switch is on (persist.service.adb.tcp.enable=1). It puts the internal eth0 on "
                         + "192.168.0.123, in the hotspot's range, so phones get no address and wireless CarPlay/Android Auto "
                         + "(" + id + ") can't connect. Turn on the adb mod: it holds that switch off and has its own adb over "
                         + "Wi-Fi switch that leaves eth0 alone (a restart clears eth0)");
                 return;
             }
+            String a = eth0InHotspot();
+            if (a != null) {
+                out.add("WARNING: the internal eth0 has the address " + a.replaceFirst("/.*", "") + ", in the hotspot's range, so phones get no "
+                        + "address and wireless CarPlay/Android Auto (" + id + ") can't connect. The car's ADB TCP switch puts it there, "
+                        + "and it stays after that switch is off: restart the head unit to clear it. Without a restart: "
+                        + "hmgapid sh 'ip addr del " + a + " dev eth0' (this ends adb over that address)");
+            }
+            return;
         }
+    }
+
+    /** eth0's address in the hotspot's 192.168.0.0/24 (wlan0 is 192.168.0.1 on stock) with its prefix length, or null */
+    private String eth0InHotspot() {
+        String t;
+        try {   // tests: HMGAPI_TEST_ETH0, what ip prints
+            t = host ? env("HMGAPI_TEST_ETH0", "") : exec("/system/bin/ip", "addr", "show", "dev", "eth0").text;
+        } catch (Exception e) {
+            return null;
+        }
+        for (String l : t.split("\n")) {
+            String[] w = l.trim().split(" +");
+            if (w.length > 1 && "inet".equals(w[0]) && w[1].startsWith("192.168.0.")) return w[1];
+        }
+        return null;
     }
 
     int keep() throws Exception {
