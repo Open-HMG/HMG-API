@@ -106,9 +106,13 @@ restart_when_parked() {
         sleep $poll
     done
 }
+# A step that failed, for the owner to hear of: the line here (boot.log, or the step's own log), and
+# HMG-API's log (logcat tag HMG-API, which HMG-API's log keeper keeps and the Car Report lists).
+# hlog <priority w|e> <text>. toolbox's log; nothing here may stop on it (none off the car).
+hlog() { echo "$(date) $2"; log -p "$1" -t HMG-API "boot: $2" >/dev/null 2>&1 || :; }
 # Already detached (own session, output to boot.log), so the background jobs start from
 # here: through `hmgapid sh` they'd hold its output pipe (mksh's saved fds), and this with it.
-if [ -s $D/state/binds.txt ]; then $H binds > $D/binds.log 2>&1 & fi
+if [ -s $D/state/binds.txt ]; then ($H binds > $D/binds.log 2>&1 || hlog w "mods' binds didn't all go in (exit $?): see $D/binds.log") </dev/null & fi
 if [ -f $D/public/HmgApi.apk ]; then sh $D/app-pending.sh </dev/null >/dev/null 2>&1 & fi
 # then, after NEMESIS was removed, HMG-API checks its own state once (after-nemesis.sh), with the
 # boot line already back
@@ -116,11 +120,11 @@ if [ -f $D/hook-check.sh ]; then (sh $D/hook-check.sh; [ ! -f $D/after-nemesis.s
 if [ -x $ROOT/system/xbin/nemesis ]; then (sleep 120; $H engine nemesis-sync) </dev/null >$D/nemesis-sync.log 2>&1 & fi
 # mods' relocatable native recipes, for this unit's libraries: a library that changed since (a
 # firmware update, another package's build of it) gets its sites found once, kept by its md5
-if grep -qs '"native_sites"' $D/mods/*/mod.json; then (sleep 60; $H engine sites) </dev/null >$D/sites.log 2>&1 & fi
+if grep -qs '"native_sites"' $D/mods/*/mod.json; then (sleep 60; $H engine sites || hlog w "engine sites didn't finish (exit $?): see $D/sites.log") </dev/null >$D/sites.log 2>&1 & fi
 # the points HMG-API's map lacks only because it's older than them, mapped and checked on this
 # car (state/local-map.json): only when the map, the catalogue or the stock files changed since,
 # so after an HMG-API install or update. Used from the next start. The owner's switch skips it.
-if [ -d $D/maps ] && [ ! -f $D/settings/allow/no_local_points ]; then (sleep 90; $H engine map-car --local --if-needed) </dev/null >$D/map-local.log 2>&1 & fi
+if [ -d $D/maps ] && [ ! -f $D/settings/allow/no_local_points ]; then (sleep 90; $H engine map-car --local --if-needed || hlog w "engine map-car --local didn't finish (exit $?): see $D/map-local.log") </dev/null >$D/map-local.log 2>&1 & fi
 # Once after an install or update (install.sh leaves state/open-once): open the HMG-API app
 # so the owner sees its status (hooks on or off and why, the map, the Car Report) with no
 # tile, NEMESIS or adb, since the tile needs the hooks. Waits for Android and for the app's own
@@ -166,15 +170,30 @@ if [ -f $D/state/journal.json ] || [ -f $D/state/staged-swap.json ]; then
             restart_when_parked </dev/null &   # its lines go to boot.log too (this script's output, a file)
         fi
     else
-        echo "$(date) recover didn't finish (see $D/recover.log): not restarting, tried again at the next start"
+        hlog w "recover didn't finish (exit $?, see $D/recover.log): not restarting, tried again at the next start"
     fi
 fi
 # Apps an apply stopped (pm disable) while their files changed and never started again: a power
 # cut or a killed engine in the middle. Android keeps them off across restarts (GPM, DiPO, iAP2,
 # navigation...). pm needs Android up, so once it is, and only with the files put back (the
-# engine keeps them off while an unfinished apply's journal is there).
+# engine keeps them off while an unfinished apply's journal is there). One that fails (pm refused,
+# or Android's package manager still busy just after boot) is tried once more a minute later;
+# failing again, the apps stay off until the next start, so HMG-API's log says which (the Car
+# Report lists it) and public/held-failed tells the app; a start that releases them takes it away.
 if [ -s $D/state/held.txt ]; then
     (n=0; while [ "$(getprop sys.boot_completed)" != 1 ] && [ $n -lt 300 ]; do sleep 2; n=$((n + 1)); done
-     $H engine release-held) </dev/null >$D/held.log 2>&1 &
+     $H engine release-held && { rm -f $D/public/held-failed; exit 0; }
+     echo "$(date) release-held didn't finish (exit $?): once more in a minute"
+     sleep ${HMGAPI_HELD_RETRY:-60}
+     $H engine release-held && { rm -f $D/public/held-failed; exit 0; }
+     rc=$? left=
+     [ -f $D/state/held.txt ] && while read -r p rest; do [ -n "$p" ] && left="$left $p"; done < $D/state/held.txt
+     m="apps HMG-API stopped while their files changed are still off:${left:- (see held.log)}. Starting them again failed twice (exit $rc; $D/held.log says why); the next start tries again"
+     { echo "$m" > $D/public/held-failed.new && chmod 644 $D/public/held-failed.new && mv $D/public/held-failed.new $D/public/held-failed; } 2>/dev/null \
+         || rm -f $D/public/held-failed.new
+     hlog e "$m"
+    ) </dev/null >$D/held.log 2>&1 &
+else
+    rm -f $D/public/held-failed   # nothing held now (an apply or recover started them): nothing still off
 fi
 echo "$(date) boot done"
