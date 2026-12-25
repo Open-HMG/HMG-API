@@ -456,6 +456,7 @@ echo "a checked build's framework" > $R/system/framework/automotive.odex   # so 
 GEAR_BUILDS=$(md5sum < $R/system/framework/automotive.odex | cut -c1-32)
 HMGAPI_TEST_ENGINE=$T/gear-engine; HMGAPI_HMGAPID=$T/gear-hmgapid
 export GEAR_BUILDS HMGAPI_TEST_ENGINE HMGAPI_HMGAPID
+export FAKE_BOOT=1   # Android up
 # gear <hmgapid's readings> <the car's own>, one a call ("-": none): a first install with them
 gear() {
     [ ! -f $R/data/hmgapi/uninstall.sh ] || run $R/data/hmgapi/uninstall.sh --purge
@@ -472,6 +473,11 @@ check "... nothing said to wait" "HMG-API $(cat $P/VERSION) installed." "$(pv re
 gear "-" "-"
 check "first install, no reading at all (warned, the owner's own start): applied" "0|engine apply --gear-unknown-ok|" "$rc|$(acalls)"
 has "... warned" "warning: the gear can't be read" "$out"
+FAKE_BOOT=0
+gear "-" "-"
+check "no reading with Android down: no go-ahead, refused, the state published" "0|engine apply|engine publish-state|" "$rc|$(acalls)"
+check "... the progress screen says it waits" "HMG-API $(cat $P/VERSION) installed. $WAITS" "$(pv result)"
+FAKE_BOOT=1
 gear "1 0" "1"
 check "in P at the start, not in P at the apply (hmgapid): refused, the state published all the same" "0|engine apply --gear-unknown-ok|engine publish-state|" "$rc|$(acalls)"
 has "... the engine's refusal logged" "refused: the car isn't in P" "$(cat $R/data/hmgapi/install.log)"
@@ -489,7 +495,7 @@ gear "0" "1"
 check "not in P: the install itself refused, no apply" "75|" "$rc|$(acalls)"
 gear "1" "1"
 check "in P all along: applied, the engine reads it itself" "0|engine apply --gear-unknown-ok|" "$rc|$(acalls)"
-unset GEAR_BUILDS HMGAPI_TEST_ENGINE HMGAPI_HMGAPID
+unset GEAR_BUILDS HMGAPI_TEST_ENGINE HMGAPI_HMGAPID FAKE_BOOT
 rm -f $T/bin/service $R/system/framework/automotive.odex
 run $R/data/hmgapi/uninstall.sh
 
