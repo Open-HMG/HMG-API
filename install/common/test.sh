@@ -878,7 +878,13 @@ echo damaged > "$K/maps/a/f77.json"
 check "... and still names a damaged one" "maps/a/f77.json|1" "$(L "md5_check '$K' '$K/list'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
 echo "file 77" > "$K/maps/a/f77.json"
 mv "$T/bin/md5.real" "$T/bin/md5"
-check "... an empty list: 0" "|0" "$(: > "$K/empty"; L "md5_check '$K' '$K/empty'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+# a list that's empty, missing or cut off says nothing about the files: named itself, 1 (#624)
+check "... an empty list: the list named, 1" "empty|1" "$(: > "$K/empty"; L "md5_check '$K' '$K/empty'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+check "... one of blank lines: the same" "blank|1" "$(printf '\n\n' > "$K/blank"; L "md5_check '$K' '$K/blank'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+check "... a missing list: the same" "none|1" "$(L "md5_check '$K' '$K/none' 2>/dev/null; echo \"|\$?\"" | tr -d '\n')"
+check "... cut off inside an md5: the same" "cut|1" "$({ sed -n 1,3p "$K/list"; printf 0123abcd; } > "$K/cut"; L "md5_check '$K' '$K/cut'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+check "... a last line with no newline is still checked" "maps/a/none|1" "$({ sed -n 1,3p "$K/list"; printf '%s  maps/a/none' 0123abcd; } > "$K/cut"; L "md5_check '$K' '$K/cut'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+check "... exactly 64 files: all good, 0" "|0" "$(sed -n 1,64p "$K/list" > "$K/l64"; L "md5_check '$K' '$K/l64'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
 
 # uninstall.sh's remount on a unit: the unit's hmgapid, or (a firmware update took it) the one
 # beside the script, as the USB-entry uninstall stick runs the payload's; toolbox's remount is
