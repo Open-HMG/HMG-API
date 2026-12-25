@@ -25,6 +25,24 @@ import java.util.Map;
  * setting-set): a switch or choice at once, a text or number field when it loses
  * focus or Done is pressed, and anything still open when "Apply changes" runs or
  * the screen changes (flush). "Apply changes" then rebuilds what they affect.
+ *
+ * What each setting says about itself (docs/settings.md): "ui": false keeps it off the form
+ * (the command only, hmgapid setting); "applies" says under it when a change takes effect,
+ * and a "restart" change asks for one. A settings.json of schema 1 has neither: its settings
+ * show unless private, with no such line.
+ *
+ * A setting with "scope": "profile" (the mod's author decides) belongs to the car's current
+ * driver profile: it's marked as such, and saved for that profile. Until the car has said which
+ * profile it's on, those show their defaults and can't be changed; on a car with no driver
+ * profiles (hmgapid profile -2) they're one value for everyone. If the driver switches
+ * profiles while the form is open, it doesn't save the old profile's values into the new one;
+ * nor, opened before the car said its profile, the defaults it showed into the profile it then
+ * said. Either way the change isn't saved: the form says so and draws itself again with the
+ * new profile's values, so the owner can make the change there (or leave, Apply, etc.).
+ *
+ * Each save sends every value the mod has: the form's own over what setting-get says just
+ * before, so a command-only setting ("ui": false, hmgapid setting set), a locked one and one
+ * of another profile's aren't put back to their defaults (setting-set replaces the file).
  */
 final class SettingsForm {
     private final Activity a;
@@ -33,9 +51,22 @@ final class SettingsForm {
     private final Runnable saved;
     private final Map<String, View> inputs = new LinkedHashMap<String, View>();
     private final Map<String, String> types = new LinkedHashMap<String, String>();
+    /** per-profile inputs drawn before the car said its profile: shown, never sent */
+    private final java.util.Set<String> locked = new java.util.HashSet<String>();
+    /** keys whose change takes a restart ("applies": "restart") */
+    private final java.util.Set<String> restart = new java.util.HashSet<String>();
+    /** those keys' values as last saved (or drawn), key by key: a field the form can't read
+        (stored "" below) leaves the others, so saving one setting isn't a restart change */
+    private JSONObject restartWas = new JSONObject();
     private TextView message;
+    /** said under the form once it's drawn again (reload): why the last change isn't saved */
+    private String notice;
     /** the values as last saved (or loaded); null until drawn */
     private String stored;
+    /** the driver profile the values were read for (hmgapid profile; -1 not known) */
+    private int profile = -1;
+    /** does the form show a setting with "scope": "profile"? */
+    private boolean perProfile;
     /** a setting-set is running / another is wanted after it */
     private boolean saving, again;
     /** what runs once the current values are saved (flush) */
@@ -55,6 +86,7 @@ final class SettingsForm {
             JSONObject[] work() throws Exception {
                 Hmgapid.Result s = Hmgapid.call("mod-file", id, "settings.json");
                 if (s.code != 0) return null;
+                profile = profileNow();
                 String v = Hmgapid.call("setting-get", id).output.trim();
                 return new JSONObject[] { new JSONObject(s.output), new JSONObject(v.isEmpty() ? "{}" : v) };
             }
@@ -72,19 +104,106 @@ final class SettingsForm {
                     return;
                 }
                 list.removeView(message);
-                draw(settings, r[1]);
+                draw(settings, r[1], r[0].optInt("schema", 1) == 1);   // as the engine: none, or 1
             }
         }.start(a);
     }
 
-    private void draw(JSONArray settings, JSONObject values) {
+    static final String[] PROFILES = { "Guest", "Profile 1", "Profile 2" };
+
+    static String profileName(int p) {
+        return p >= 0 && p < PROFILES.length ? PROFILES[p] : null;
+    }
+
+    static int profileNow() {
+        try {
+            return Integer.parseInt(Hmgapid.call("profile").output.trim());
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /**
+     * shown on the form: "ui" true, or (schema 1) not private. A schema 1 list, object or json
+     * is the command's only, as the engine reads it (hmgapi.engine.Settings): drawn as text,
+     * a save turned the value into a string.
+     */
+    static boolean shown(JSONObject s, boolean v1) {
+        if (s == null) return false;
+        if (v1) {
+            String t = s.optString("type", "text");
+            if ("list".equals(t) || "object".equals(t) || "json".equals(t)) return false;
+        }
+        return s.has("ui") ? s.optBoolean("ui") : !s.optBoolean("private");
+    }
+
+    /**
+     * A choice's options as {value, title} pairs. Schema 1 also took plain values, and one with
+     * no "value" is left out (the engine reads them so too).
+     */
+    static java.util.List<String[]> options(JSONObject s) {
+        java.util.List<String[]> out = new java.util.ArrayList<String[]>();
+        JSONArray opts = s.optJSONArray("options");
+        for (int k = 0; opts != null && k < opts.length(); k++) {
+            JSONObject o = opts.optJSONObject(k);
+            if (o != null && o.has("value") && !o.isNull("value")) {
+                String v = o.optString("value");
+                out.add(new String[] { v, o.optString("title", v) });
+            } else if (o == null && opts.opt(k) instanceof String) {
+                out.add(new String[] { opts.optString(k), opts.optString(k) });
+            }
+        }
+        return out;
+    }
+
+    /**
+     * A setting's type as the engine reads it (hmgapi.engine.Settings): schema 1 checked no
+     * types, so its other names for a toggle and a number are those. Any other type is a text field.
+     */
+    static String typeOf(JSONObject s, boolean v1) {
+        String t = s.optString("type", "text");
+        if (!v1) return t;
+        if ("boolean".equals(t) || "bool".equals(t)) return "toggle";
+        if ("int".equals(t) || "integer".equals(t)) return "number";
+        return t;
+    }
+
+    static String applies(String a) {
+        if ("live".equals(a)) return "Takes effect at once.";
+        if ("apply".equals(a)) return "Takes effect when you apply changes.";
+        if ("restart".equals(a)) return "Takes effect after you apply changes and restart.";
+        return null;   // schema 1: not said
+    }
+
+    private void draw(JSONArray settings, JSONObject values, boolean v1) {
         for (int i = 0; i < settings.length(); i++) {
             JSONObject s = settings.optJSONObject(i);
-            if (s == null || s.optBoolean("private")) continue;
-            String key = s.optString("key"), type = s.optString("type", "text");
+            if (shown(s, v1) && "profile".equals(s.optString("scope"))) perProfile = true;
+        }
+        if (perProfile && profile == -2) {
+            Ui.text(list, "This car hasn't said which driver profile it's on since it started, so HMG-API treats it as having one: "
+                    + "settings marked \u201cthis profile\u201d are the same for everyone.", 17, false, Ui.GREY);
+        } else if (perProfile) {
+            String name = profileName(profile);
+            Ui.text(list, name != null
+                    ? "Settings marked \u201cthis profile\u201d are " + name + "'s, the car's driver profile now; the others are for every profile."
+                    : "Settings marked \u201cthis profile\u201d follow the car's driver profile. The car hasn't said which one yet, "
+                    + "so they show their defaults and can't be changed until it does.", 17, false, Ui.GREY);
+        }
+        for (int i = 0; i < settings.length(); i++) {
+            JSONObject s = settings.optJSONObject(i);
+            if (!shown(s, v1)) continue;
+            String key = s.optString("key"), type = typeOf(s, v1);
+            java.util.List<String[]> opts = options(s);
+            if (v1 && "choice".equals(type) && opts.isEmpty()) type = "text";   // as the engine reads it
+            boolean mine = "profile".equals(s.optString("scope"));
+            boolean locked = mine && profile == -1;   // no profile known yet (-2: none, one for everyone)
+            if (locked) this.locked.add(key);
+            if ("restart".equals(s.optString("applies"))) restart.add(key);
+            String title = s.optString("title", key) + (mine ? " \u00b7 this profile" : "");
             Object value = values.has(key) ? values.opt(key) : s.opt("default");
             if ("toggle".equals(type)) {
-                Switch sw = Ui.switchRow(list, s.optString("title", key));
+                Switch sw = Ui.switchRow(list, title);
                 sw.setChecked(Boolean.TRUE.equals(value) || "true".equals(String.valueOf(value)));
                 sw.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
                     @Override
@@ -92,24 +211,23 @@ final class SettingsForm {
                         save();
                     }
                 });
+                sw.setEnabled(!locked);
                 inputs.put(key, sw);
             } else if ("choice".equals(type)) {
                 // a segmented control: the choices side by side (up to 4 short ones, beside the title), else stacked
-                JSONArray opts = s.optJSONArray("options");
-                int n = opts == null ? 0 : opts.length();
+                int n = opts.size();
                 String[] labels = new String[n], vals = new String[n];
                 int chars = 0;
                 for (int k = 0; k < n; k++) {
-                    JSONObject o = opts.optJSONObject(k);
-                    vals[k] = o.optString("value");
-                    labels[k] = o.optString("title", vals[k]);
+                    vals[k] = opts.get(k)[0];
+                    labels[k] = opts.get(k)[1];
                     chars += labels[k].length();
                 }
                 // beside the title only when they fit there: long labels squeeze the title to nothing
                 boolean side = n <= 4 && chars <= 48;
                 LinearLayout holder = side ? Ui.row(a) : list;
-                TextView title = Ui.text(side ? holder : list, s.optString("title", key), 19, false, Ui.TEXT);
-                if (side) title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+                TextView head = Ui.text(side ? holder : list, title, 19, false, Ui.TEXT);
+                if (side) head.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
                 RadioGroup g = Ui.segmented(a, labels, vals, String.valueOf(value), !side);
                 g.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
                     @Override
@@ -124,9 +242,10 @@ final class SettingsForm {
                 } else {
                     list.addView(g);
                 }
+                for (int k = 0; locked && k < g.getChildCount(); k++) g.getChildAt(k).setEnabled(false);
                 inputs.put(key, g);
             } else {
-                Ui.text(list, s.optString("title", key), 19, false, Ui.TEXT);
+                Ui.text(list, title, 19, false, Ui.TEXT);
                 EditText t = Ui.field(a, "");
                 t.setText(value == null || value == JSONObject.NULL ? "" : String.valueOf(value));
                 t.setImeOptions(EditorInfo.IME_ACTION_DONE);
@@ -144,12 +263,15 @@ final class SettingsForm {
                         return false;   // the keyboard still closes
                     }
                 });
+                t.setEnabled(!locked);
                 list.addView(t);
                 inputs.put(key, t);
             }
             types.put(key, type);
             if (s.optString("description").length() > 0) Ui.text(list, s.optString("description"), 17, false, Ui.GREY);
             if (s.optString("warning").length() > 0) Ui.text(list, s.optString("warning"), 17, false, Ui.WARN);
+            String when = applies(s.optString("applies"));
+            if (when != null) Ui.text(list, when, 16, false, Ui.GREY);
             View rule = new View(a);   // a line under each setting, as in the design
             rule.setBackgroundColor(Ui.LINE);
             LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(a, 2)));
@@ -158,10 +280,23 @@ final class SettingsForm {
         }
         message = Ui.text(list, "Changes are saved as you make them. Apply changes (top) puts them on the head unit.",
                 16, false, Ui.GREY);
+        if (notice != null) {
+            message.setText("Not saved: " + notice);
+            message.setTextColor(Ui.ERROR);
+            notice = null;
+        }
         try {
             stored = values().toString();
         } catch (Exception e) {
             stored = "";   // a stored value the form can't show: the first change saves them all
+        }
+        for (String k : restart) {
+            try {
+                Object v = valueOf(k);
+                if (v != null) restartWas.put(k, v);
+            } catch (Exception e) {
+                // that one's unreadable: a value saved for it later is a change
+            }
         }
     }
 
@@ -191,29 +326,36 @@ final class SettingsForm {
         return true;
     }
 
+    /** the form's own values: locked inputs (their defaults, shown only) left out */
     private JSONObject values() throws Exception {
         JSONObject out = new JSONObject();
-        for (Map.Entry<String, View> e : inputs.entrySet()) {
-            String type = types.get(e.getKey());
-            View v = e.getValue();
-            if ("toggle".equals(type)) {
-                out.put(e.getKey(), ((Switch) v).isChecked());
-            } else if ("choice".equals(type)) {
-                RadioGroup g = (RadioGroup) v;
-                View sel = g.findViewById(g.getCheckedRadioButtonId());
-                if (sel != null) out.put(e.getKey(), sel.getTag());
-            } else if ("number".equals(type)) {
-                String t = ((EditText) v).getText().toString().trim();
-                try {
-                    if (!t.isEmpty()) out.put(e.getKey(), Long.parseLong(t));
-                } catch (NumberFormatException x) {
-                    throw new Exception("\"" + t + "\" isn't a whole number");
-                }
-            } else {
-                out.put(e.getKey(), ((EditText) v).getText().toString());
-            }
+        for (String k : inputs.keySet()) {
+            if (locked.contains(k)) continue;
+            Object v = valueOf(k);
+            if (v != null) out.put(k, v);
         }
         return out;
+    }
+
+    /** one input's value as saved (null: none, a choice with nothing picked or an empty number) */
+    private Object valueOf(String key) throws Exception {
+        String type = types.get(key);
+        View v = inputs.get(key);
+        if ("toggle".equals(type)) return ((Switch) v).isChecked();
+        if ("choice".equals(type)) {
+            RadioGroup g = (RadioGroup) v;
+            View sel = g.findViewById(g.getCheckedRadioButtonId());
+            return sel != null ? sel.getTag() : null;
+        }
+        if ("number".equals(type)) {
+            String t = ((EditText) v).getText().toString().trim();
+            try {
+                return t.isEmpty() ? null : (Object) Long.parseLong(t);
+            } catch (NumberFormatException x) {
+                throw new Exception("\"" + t + "\" isn't a whole number");
+            }
+        }
+        return ((EditText) v).getText().toString();
     }
 
     /** One setting-set at a time, each with all the current values; a change while one runs saves again after it. */
@@ -235,12 +377,39 @@ final class SettingsForm {
             return;
         }
         saving = true;
+        // what this save is for, fixed now: reload() changes these while the job runs
+        final boolean forProfile = perProfile;
+        final int readFor = profile;
+        final java.util.Set<String> mine = new java.util.HashSet<String>(inputs.keySet());
+        mine.removeAll(locked);
         message.setText("Saving…");
         message.setTextColor(Ui.GREY);
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
-                return Hmgapid.call("setting-set", id, out.toString());
+                int now = profileNow();
+                if (forProfile && now != readFor && profileName(now) != null) {
+                    // the driver switched: these are the old profile's values. Or the car said its profile
+                    // after this opened: the per-profile ones shown are only the defaults
+                    throw new Moved((profileName(readFor) != null
+                            ? "the car switched to " + profileName(now) + " while this was open. "
+                            : "the car said it's on " + profileName(now) + " after this was opened. ")
+                            + profileName(now) + "'s settings are shown now; make the change again if you still want it.");
+                }
+                // every value the mod has, the form's over them: setting-set replaces the file
+                Hmgapid.Result got = Hmgapid.call("setting-get", id);
+                if (got.code != 0) throw new Exception("can't read its settings: " + got.output.trim());
+                String g = got.output.trim();
+                JSONObject send = new JSONObject(g.isEmpty() ? "{}" : g);
+                // the form's own keys go first: one it leaves out (an emptied number, a choice with
+                // nothing picked) goes back to its default, as before, not to the value it had
+                for (String k : mine) send.remove(k);
+                java.util.Iterator<String> ks = out.keys();
+                while (ks.hasNext()) {
+                    String k = ks.next();
+                    send.put(k, out.get(k));
+                }
+                return Hmgapid.call("setting-set", id, send.toString());
             }
 
             @Override
@@ -249,8 +418,22 @@ final class SettingsForm {
                 if (e != null || r.code != 0) {
                     again = false;
                     fail(e != null ? e.getMessage() : r.output.trim());
+                    if (e instanceof Moved) reload(e.getMessage());   // else every later save is refused the same way
                     return;
                 }
+                boolean reboot = false;
+                for (String k : restart) {
+                    if (!String.valueOf(restartWas.opt(k)).equals(String.valueOf(out.opt(k)))) reboot = true;
+                    restartWas.remove(k);
+                    if (out.opt(k) != null) {
+                        try {
+                            restartWas.put(k, out.opt(k));
+                        } catch (Exception x) {
+                            // a JSON value: put doesn't refuse it
+                        }
+                    }
+                }
+                if (reboot && a instanceof MainActivity) ((MainActivity) a).needRestart();
                 stored = out.toString();
                 if (again) {
                     again = false;
@@ -263,6 +446,35 @@ final class SettingsForm {
                 SettingsForm.this.done();
             }
         }.start(a);
+    }
+
+    /** the profile changed under the form: what it shows isn't that profile's (save) */
+    static final class Moved extends Exception {
+        Moved(String why) {
+            super(why);
+        }
+    }
+
+    /**
+     * Draws the form again from what the engine has now (the current profile's values), saying
+     * why under it. Until it's drawn nothing is unsaved, so Apply or leaving isn't held up.
+     */
+    private void reload(String why) {
+        inputs.clear();
+        types.clear();
+        locked.clear();
+        restart.clear();
+        restartWas = new JSONObject();
+        stored = null;
+        profile = -1;
+        perProfile = false;
+        again = false;
+        notice = why;
+        // only now: taking the views away takes the focus from a field, and Android calls its
+        // listener then; with stored null that save() returns at once, where before it saved the
+        // old profile's values (perProfile already false, so unchecked) into the new profile
+        list.removeAllViews();   // the column is the form's alone (ModsTab)
+        load();
     }
 
     private void done() {

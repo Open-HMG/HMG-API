@@ -22,17 +22,20 @@ check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted 
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
 
 # build <name> <shell uid> <packages.list line or empty> [more -D flags]
+# (system uid: 99998, no one, as this test may run as uid 1000; the sys build gives -DSYSTEM_UID itself)
 build() {
     mkdir -p "$T/$1/root/mods"
     printf '%s\n' "$3" > "$T/$1/packages.list"
     printf '#!/bin/sh\necho "fake logcat $*"\n' > "$T/$1/logcat"
     printf '#!/bin/sh\necho "$*" >> "%s/engine.log"\ncase "$*" in *--trial*) '"$SLEEP"' 2; : > "%s/engine.done" ;; esac\necho "app_process $* CLASSPATH=$CLASSPATH ROOT=$ANDROID_ROOT KEEP=$KEEPME PRELOAD=${LD_PRELOAD:-none}"\n' "$T/$1" "$T/$1" > "$T/$1/app_process"
+    # settings-store: what's in the file hmgapid wrote (it's deleted once the engine has run)
+    printf 'case "$3" in settings-store) echo "IN=$(%s "$5")" ;; esac\n' "$CAT" >> "$T/$1/app_process"
     printf '#!/bin/sh\n'"$CAT"' "%s/bootprop" 2>/dev/null\n' "$T/$1" > "$T/$1/getprop"
     chmod +x "$T/$1/logcat" "$T/$1/app_process" "$T/$1/getprop"
     mkdir -p "$T/$1/system/bin"; printf "$EH"'stock' > "$T/$1/system/bin/app_process"   # what the next start runs (zygote_lost)
     OUT="$T/$1" sh build.sh -DNOCAPCHECK -DROOTDIR="\"$T/$1/root\"" -DSH="\"/bin/sh\"" -DLOGCAT="\"$T/$1/logcat\"" \
         -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DSYSTEMDIR="\"$T/$1/system\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
-        -DSHELL_UID="$2" $4 >/dev/null
+        -DSHELL_UID="$2" $(case " $4" in *" -DSYSTEM_UID="*) ;; *) echo -DSYSTEM_UID=99998 ;; esac) $4 >/dev/null
 }
 run() { b=$1; shift; "$T/$b/hmgapid" "$@" 2>&1; }
 code() { b=$1; shift; set +e; "$T/$b/hmgapid" "$@" >/dev/null 2>&1; c=$?; set -e; echo $c; }
@@ -42,12 +45,14 @@ build app 99999 "hmgapi.app $ME 0 /data/data/hmgapi.app default 3003"
 build other 99999 "hmgapi.app 12345 0 /data/data/hmgapi.app default 3003"
 build mod 99999 "hmgapi.app 12345 0 /data/data/hmgapi.app default 3003
 com.example.demo $ME 0 /data/data/com.example.demo default 3003,1015"
+# system_server's uid (HMG-API's driver profile watcher): this test's uid, not shell's
+build sys 99999 "hmgapi.app 12345 0 /data/data/hmgapi.app default 3003" "-DSYSTEM_UID=$ME"
 mkdir -p "$T/mod/root/state" "$T/mod/root/mods/demo"
 printf 'com.example.demo demo\n' > "$T/mod/root/state/apps.txt"
 
 check "client without daemon" "hmgapid: not running" "$(run root ping)"
 mkdir -p "$T/root/root/stock"; chmod 700 "$T/root/root/stock"   # as an older hmgapid left it
-for b in root app other mod; do
+for b in root app other mod sys; do
     out=$(KEEPME=yes LD_PRELOAD= "$T/$b/hmgapid" daemon)
     check "$b daemon starts" "hmgapid: started" "$out"
 done
@@ -113,9 +118,36 @@ check "client gone: engine apply still finishes" "yes" "$([ -e "$T/root/engine.d
 check "setting-set" "saved (live settings change now; apply for file changes)" "$(run root setting-set demo '{"a": 1}')"
 check "setting-get" '{"a": 1}' "$(run root setting-get demo)"
 check "setting file mode" "-rw-------" "$(ls -l "$T/root/root/settings/demo.json" | cut -c1-10)"
+check "... no temp file left" "" "$(ls -a "$T/root/root/settings" | grep '\.tmp$' || true)"
 check "settings must be an object" "2" "$(code root setting-set demo 'nope')"
 check "hmgapi settings allowed" "0" "$(code root setting-set hmgapi '{}')"
 check "unset setting is {}" "{}" "$(run root setting-get other)"
+# a mod with per-profile settings (state/profile-mods.txt): the engine's values for the
+# current profile, and a set goes through the engine (settings-store), which splits them
+mkdir -p "$T/root/root/state/settings"
+printf 'other\nprof\n' > "$T/root/root/state/profile-mods.txt"
+printf '{"g": 1}' > "$T/root/root/settings/prof.json"
+check "profile mod, no resolved values yet: the global file" '{"g": 1}' "$(run root setting-get prof)"
+printf '{"g": 1, "p": 2}' > "$T/root/root/state/settings/prof.json"
+check "profile mod: the current profile's values" '{"g": 1, "p": 2}' "$(run root setting-get prof)"
+check "profile mod: a mod named like it isn't one (pro)" "{}" "$(run root setting-get pro)"
+o=$(run root setting-set prof '{"p": 3}')
+has "profile mod: setting-set runs the engine's settings-store" "hmgapi.engine.Engine settings-store prof $T/root/root/settings/.prof." "$o"
+# each call its own file, settings/.<id>.<pid>.json.in (two saves at once: AwsomeFox, #591)
+in1=${o#*settings-store prof }; in1=${in1%% *}
+check "... with the values in its own file, named for the call" "IN={\"p\": 3} yes" "$(printf '%s\n' "$o" | grep '^IN=') $(case ${in1##*/} in .prof.[0-9]*.json.in) echo yes ;; *) echo "no: $in1" ;; esac)"
+check "... and the file is gone after it (the engine busy or failing leaves none)" "no" "$([ -e "$in1" ] && echo yes || echo no)"
+o=$(run root setting-set prof '{"p": 4}'); in2=${o#*settings-store prof }; in2=${in2%% *}
+check "... another call, another file" "yes IN={\"p\": 4}" "$([ "$in1" != "$in2" ] && echo yes) $(printf '%s\n' "$o" | grep '^IN=')"
+check "... none left in settings/" "" "$(ls -a "$T/root/root/settings" | grep '\.json\.in$' || true)"
+rm -f "$in1" "$in2"
+check "... and the global file as it was (the engine writes it)" '{"g": 1}' "$(cat "$T/root/root/settings/prof.json")"
+check "... not an object: refused before the engine" "2" "$(code root setting-set prof 'nope')"
+check "profile: not known yet" "-1" "$(run root profile)"
+printf '2\n' > "$T/root/root/state/profile"
+check "profile: the engine's state/profile" "2" "$(run root profile)"
+has "profile-event: root may (maintainers)" "hmgapi.engine.Engine profile guest-off" "$(run root profile-event guest-off)"
+check "profile-event: only the car's events" "2" "$(code root profile-event 7)"
 has "log runs logcat" "fake logcat -d -v time -s HMG-API:V" "$(run root log)"
 check "unknown op" "2" "$(code root frobnicate)"
 check "engine runs app_process" "app_process /system/bin hmgapi.engine.Engine apply --trial CLASSPATH=/system/framework/hmgapi-hook.jar ROOT=/system KEEP=yes PRELOAD=none" "$(run root engine apply --trial)"
@@ -139,6 +171,42 @@ has "log file" "(root) disable -> 0" "$(cat "$T/root/root/hmgapid.log")"
 check "app: mods" "0" "$(code app mods)"
 check "app: setting-set" "0" "$(code app setting-set x '{}')"
 check "app: sh refused" "13" "$(code app sh 'echo no')"
+check "app: profile" "-1" "$(run app profile)"
+check "app: profile-event refused (only system_server's watcher)" "13" "$(code app profile-event 1)"
+
+# --- system_server (uid 1000): the driver profile watcher, nothing else
+check "system: ping" "ok" "$(run sys ping)"
+check "system: profile" "-1" "$(run sys profile)"
+has "system: profile-event runs the engine" "hmgapi.engine.Engine profile 1 CLASSPATH=/system/framework/hmgapi-hook.jar" "$(run sys profile-event 1)"
+check "system: profile-event guest-to-1" "0" "$(code sys profile-event guest-to-1)"
+check "system: profile-event none (a car with no profiles)" "0" "$(code sys profile-event none)"
+mkdir -p "$T/sys/root/state" && echo none > "$T/sys/root/state/profile"
+check "profile: -2 for a car with no profiles" "-2" "$(run sys profile)"
+rm -f "$T/sys/root/state/profile"
+check "system: anything else refused (mods)" "13" "$(code sys mods)"
+check "system: ... setting-get" "13" "$(code sys setting-get demo)"
+check "system: ... sh" "13" "$(code sys sh 'echo no')"
+check "system: ... engine" "13" "$(code sys engine status)"
+has "system: logged as system" "(system) profile-event" "$(cat "$T/sys/root/hmgapid.log")"
+# a mod's service running as uid 1000 ("user": "system", hello-service) is its mod, not
+# system_server: known by its session before its uid
+Y=$T/sys/root
+mkdir -p "$Y/mods/sysvc/bin"
+printf '"$1" whoami > "$HMGAPI_DATA/who"; "$1" services > /dev/null 2>&1; echo $? > "$HMGAPI_DATA/services.rc"; "$1" profile-event 1 > /dev/null 2>&1; echo $? > "$HMGAPI_DATA/event.rc"\n' > "$Y/mods/sysvc/bin/ask.sh"
+printf 'sysvc ask root boot no script bin/ask.sh - %s\n' "$T/sys/hmgapid" > "$Y/state/services.txt"
+i=0; while [ $i -lt 40 ] && [ ! -f "$Y/run/sysvc/ask/event.rc" ]; do sleep 0.25; i=$((i+1)); done
+check "system uid: a mod's service is its mod (whoami)" sysvc "$(cat "$Y/run/sysvc/ask/who" 2>/dev/null)"
+check "... and gets its mod's ops (services)" 0 "$(cat "$Y/run/sysvc/ask/services.rc" 2>/dev/null)"
+check "... but not system_server's profile-event" 13 "$(cat "$Y/run/sysvc/ask/event.rc" 2>/dev/null)"
+: > "$Y/state/services.txt"
+# --- setting: one setting by key, through the engine (hmgapi.engine.SettingCommand)
+has "root: setting list runs the engine" "hmgapi.engine.Engine setting list CLASSPATH=/system/framework/hmgapi-hook.jar" "$(run root setting list)"
+has "root: setting set, value passed as one word" "hmgapi.engine.Engine setting set hmgapi park_rule 300" "$(run root setting set hmgapi park_rule 300)"
+has "app: setting set any id" "hmgapi.engine.Engine setting set demo k a b c" "$(run app setting set demo k 'a b c')"
+check "setting: bad verb" 2 "$(code root setting frob x)"
+check "setting: set needs a value" 2 "$(code root setting set demo k)"
+check "setting: get needs a key" 2 "$(code root setting get demo)"
+check "system: setting refused" 13 "$(code sys setting list)"
 check "app: remount refused" "13" "$(code app remount rw)"
 # a restart only in P (op_reboot): no vehicle service here, so no gear reading
 check "app: reboot with no gear reading refused" "76" "$(code app reboot)"
@@ -346,6 +414,13 @@ check "mod app: whoami" demo "$(run mod whoami)"
 check "mod app: own settings" 0 "$(code mod setting-set '{"x": 2}')"
 check "mod app: reads them" '{"x": 2}' "$(run mod setting-get)"
 check "mod app: not another mod's" 13 "$(code mod setting-get other)"
+check "mod app: profile" "-1" "$(run mod profile)"
+check "mod app: no profile-event" 13 "$(code mod profile-event 1)"
+has "mod app: setting list means its own" "hmgapi.engine.Engine setting list demo --json" "$(run mod setting list --json)"
+has "mod app: setting set its own" "hmgapi.engine.Engine setting set demo k v" "$(run mod setting set demo k v)"
+check "mod app: not another mod's setting" 13 "$(code mod setting get other k)"
+check "mod app: not HMG-API's own" 13 "$(code mod setting set hmgapi trust_commands on)"
+check "mod app: not every mod's list" 13 "$(code mod setting list other)"
 check "mod app: no sh" 13 "$(code mod sh 'echo no')"
 check "mod app: no engine" 13 "$(code mod engine status)"
 check "mod app: no enable" 13 "$(code mod enable demo)"

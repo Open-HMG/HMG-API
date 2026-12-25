@@ -273,6 +273,7 @@ final class Mods {
         } catch (Exception e) {
             HmgApi.e("mods: hmgapi.json", e);
         }
+        ModContext.profile = hmgapi.engine.Profiles.current(ROOT);   // as the car last said; Live keeps it current
         // HMG-API's own entries come first, so their ids never move
         launcher.add(new LauncherEntry("hmgapi", APP_PACKAGE, APP_CLASS, "HMG-API", 0));
         starActions.add(new StarAction("hmgapi", "HMG-API", "open", "Open HMG-API", APP_PACKAGE, APP_CLASS, null, 0));
@@ -420,7 +421,10 @@ final class Mods {
         return facts;
     }
 
-    /** Defaults from settings.json, overridden by the owner's /data/hmgapi/settings/<id>.json. */
+    /**
+     * Defaults from settings.json, overridden by the owner's values: /data/hmgapi/settings/<id>.json,
+     * then for "scope": "profile" settings the current profile's (hmgapi.engine.Profiles).
+     */
     private static JSONObject settings(String id, File dir) {
         JSONObject out = new JSONObject();
         try {
@@ -432,13 +436,8 @@ final class Mods {
                     if (s.has("key") && s.has("default")) out.put(s.getString("key"), s.get("default"));
                 }
             }
-            File own = new File(SETTINGS, id + ".json");
-            if (own.isFile()) {
-                JSONObject values = new JSONObject(read(own));
-                for (Iterator<?> it = values.keys(); it.hasNext();) {
-                    String k = (String) it.next();
-                    out.put(k, values.get(k));
-                }
+            for (Map.Entry<String, Object> v : hmgapi.engine.Profiles.owner(ROOT, dir, id, ModContext.profile).entrySet()) {
+                out.put(v.getKey(), JSONObject.wrap(v.getValue()));
             }
         } catch (Exception e) {
             HmgApi.e("mods: settings of " + id, e);

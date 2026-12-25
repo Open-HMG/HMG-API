@@ -92,6 +92,12 @@ public final class Engine {
         "apps",
         "sites",
         "audio-effects [on|off]",
+        "settings-store <id> [<file>]",
+        "profile <0|1|2|none|guest-off|guest-to-1>",
+        "setting <list [<id>] [--json], get <id> <key>, set <id> <key> <value>, reset <id> <key>>",
+        "settings-upgrade <mod folder> [--write]",
+        "settings-check <mod folder>",
+        "settings-doc",
     };
 
     static String usage() {
@@ -193,6 +199,9 @@ public final class Engine {
     static volatile boolean locked;
     static java.io.RandomAccessFile lockFile;   // held open (the lock goes with the process)
 
+    /** this run holds state/settings.lock (settings-store, profile, setting): LiveState.publish doesn't take it again */
+    boolean settingsLocked;
+
     boolean lock(String cmd) throws IOException, InterruptedException {
         if ("status".equals(cmd) || "map".equals(cmd) || "problem".equals(cmd) || "boot-guard".equals(cmd) || "1".equals(env(LOCKED_ENV, null))) return true;
         // the catalogue's reads (and refreshes: written whole, each in its own temporary folder) don't wait for an apply
@@ -200,13 +209,21 @@ public final class Engine {
         // the app's Uninstall button waits on its progress screen: with an apply or an install
         // running, it says so at once (busy, exit 4) instead of sitting on "Starting…" for 15 minutes
         if ("uninstall-hmgapi".equals(cmd)) return lock(cmd, Long.parseLong(env("HMGAPI_LOCK_WAIT", "5")));
+        // settings and the driver profile touch only settings and state files: never behind an apply
+        if (quick(cmd)) return lock(cmd, Long.parseLong(env("HMGAPI_LOCK_WAIT", "30")));
         return lock(cmd, Long.parseLong(env("HMGAPI_LOCK_WAIT", "900")));
+    }
+
+    /** settings-store, profile, setting: state/settings.lock, not the engine's */
+    static boolean quick(String cmd) {
+        return "settings-store".equals(cmd) || "profile".equals(cmd) || "setting".equals(cmd);
     }
 
     /** the lock, waiting at most waitSeconds (0: only if it's free now) */
     boolean lock(String cmd, long waitSeconds) throws IOException, InterruptedException {
         if (locked || "1".equals(env(LOCKED_ENV, null))) return true;
-        File f = new File(stateDir, "engine.lock");
+        boolean quick = quick(cmd);
+        File f = new File(stateDir, quick ? "settings.lock" : "engine.lock");
         java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "rw");
         long wait = waitSeconds * 1000000000L, start = System.nanoTime();
         while (true) {
@@ -221,6 +238,7 @@ public final class Engine {
                 raf.write((cmd + " " + pid() + "\n").getBytes("UTF-8"));
                 lockFile = raf;
                 locked = true;
+                settingsLocked = quick;
                 return true;
             }
             if (System.nanoTime() - start >= wait) {
@@ -431,6 +449,9 @@ public final class Engine {
             else if ("--force".equals(args[i])) force = true;
             else if (ParkGate.OVERRIDE.equals(args[i])) gearUnknownOk = true;
         }
+        if ("settings-upgrade".equals(cmd)) return Settings.upgrade(this, args);   // the author's mod folder, not the unit's
+        if ("settings-doc".equals(cmd)) return SettingCommand.doc(this);
+        if ("settings-check".equals(cmd)) return Settings.checkCommand(this, args);
         stateDir.mkdirs();
         boolean safeCmd = "safe".equals(cmd);   // never waits for another run (an apply can take minutes): Safe.run
         if (!safeCmd && !lock(cmd)) return 4;
@@ -459,6 +480,15 @@ public final class Engine {
                 || "update".equals(cmd) || "update-check".equals(cmd) || "update-source".equals(cmd)) return Catalog.run(this, args);
         if ("publish-state".equals(cmd)) return LiveState.publish(this);
         if ("sites".equals(cmd)) return SiteRecipes.run(this);
+        if ("settings-store".equals(cmd)) {   // hmgapid setting-set, for a mod with per-profile settings
+            if (args.length != 2 && args.length != 3) { out.add("usage: settings-store <id> [<file>]"); return 2; }
+            return Profiles.store(this, args[1], args.length == 3 ? args[2] : null);
+        }
+        if ("setting".equals(cmd)) return SettingCommand.run(this, args);   // hmgapid setting: one setting by key (docs/settings.md)
+        if ("profile".equals(cmd)) {   // hmgapid profile-event: what the car just did (hook.ProfileWatch)
+            if (args.length != 2) { out.add("usage: engine profile <0|1|2|none|guest-off|guest-to-1>"); return 2; }
+            return Profiles.event(this, args[1]);
+        }
         if ("apps".equals(cmd)) return ModApps.sync(this);
         if ("probe".equals(cmd)) {   // a mod's install-time probe again (its answer is kept until then)
             if (args.length < 2 || !args[1].matches("[a-z0-9][a-z0-9-]*")) { out.add("usage: probe <mod id>"); return 2; }

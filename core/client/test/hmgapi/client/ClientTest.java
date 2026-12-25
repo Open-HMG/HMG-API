@@ -27,7 +27,10 @@ public final class ClientTest {
         String wantSet = id == null ? "[setting-set, {\"quality\":\"low\"}]" : "[setting-set, " + id + ", {\"quality\":\"low\"}]";
         boolean refused = a.length > 2 && "refused".equals(a[2]);
         if (refused) wantGet = wantSet = "[setting-get] refused: 2";
-        boolean ok = failed == refused && wantGet.equals(get) && wantSet.equals(set);
+        int profile = api.profile();   // any caller may ask; no mod id goes with it
+        String gotProfile = FakeDaemon.last() + " -> " + profile;
+        boolean ok = failed == refused && wantGet.equals(get) && wantSet.equals(set) && "[profile] -> 2".equals(gotProfile);
+        if (!"[profile] -> 2".equals(gotProfile)) what += " (profile: wanted [[profile] -> 2], got [" + gotProfile + "])";
         System.out.println((ok ? "ok    " : "FAIL  ") + what + (ok ? "" : ": wanted [" + wantGet + " | " + wantSet + "], got [" + get + " | " + set + "]"));
         System.exit(ok ? 0 : 1);
     }
