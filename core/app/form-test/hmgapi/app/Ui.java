@@ -7,6 +7,7 @@ final class Ui {
     static TextView text(LinearLayout list, String s, int sp, boolean bold, int color) { TextView t = new TextView(null); t.setText(s); t.setTextColor(color); list.addView(t); return t; }
     static Switch switchRow(LinearLayout list, String label) { Switch s = new Switch(null); s.setText(label); list.addView(s); return s; }
     static int dp(Context c, int v) { return v; }
+    static boolean narrow; static boolean narrow(Context c) { return narrow; }
     static RadioGroup segmented(Context c, String[] labels, String[] values, String chosen, boolean vertical) {
         RadioGroup g = new RadioGroup(c);
         for (int k = 0; k < labels.length; k++) { RadioButton b = new RadioButton(c); b.setId(k + 1); b.setTag(values[k]); g.addView(b); if (values[k].equals(chosen)) g.check(k + 1); }

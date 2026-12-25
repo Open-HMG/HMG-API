@@ -170,6 +170,14 @@ final class SettingsForm {
         return t;
     }
 
+    /**
+     * Do a choice's n options (chars letters in all) go beside its title? Only where they leave the
+     * title room: on a 1280 px screen the form is half as wide as on a 1920 one.
+     */
+    static boolean beside(int n, int chars, boolean narrow) {
+        return narrow ? n <= 3 && chars <= 20 : n <= 4 && chars <= 48;
+    }
+
     static String applies(String a) {
         if ("live".equals(a)) return "Takes effect at once.";
         if ("apply".equals(a)) return "Takes effect when you apply changes.";
@@ -229,7 +237,7 @@ final class SettingsForm {
                     chars += labels[k].length();
                 }
                 // beside the title only when they fit there: long labels squeeze the title to nothing
-                boolean side = n <= 4 && chars <= 48;
+                boolean side = beside(n, chars, Ui.narrow(a));
                 LinearLayout holder = side ? Ui.row(a) : list;
                 TextView head = Ui.text(side ? holder : list, title, 19, false, Ui.TEXT);
                 if (side) head.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));

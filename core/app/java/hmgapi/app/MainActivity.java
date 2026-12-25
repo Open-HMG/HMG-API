@@ -83,14 +83,11 @@ public class MainActivity extends Activity {
         LinearLayout main = Ui.column(this);
         main.setPadding(Ui.dp(this, 32), Ui.dp(this, 22), Ui.dp(this, 32), Ui.dp(this, 24));
         // header: the screen's name over HMG-API's version and car; the status pills; Restart, Apply
-        LinearLayout top = Ui.row(this);
         LinearLayout title = Ui.column(this);
         heading = Ui.title(title, "");
         Ui.text(title, subtitle(), 18, false, Ui.GREY).setPadding(0, 0, 0, 0);
-        top.addView(title);
-        pills = new Ui.FitRow(this);   // only pills that fit whole: the first ("changes not applied") is kept
+        pills = new FitRow(this);   // only pills that fit whole: the first ("changes not applied") is kept
         pills.setPadding(Ui.dp(this, 28), 0, Ui.dp(this, 12), 0);
-        top.addView(pills, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         LinearLayout actions = Ui.row(this);
         Ui.button(actions, "Restart unit", new View.OnClickListener() {
             @Override
@@ -109,8 +106,7 @@ public class MainActivity extends Activity {
                 }, false);
             }
         }).setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        top.addView(actions);
-        main.addView(top);
+        main.addView(new HeaderRow(this, title, pills, actions));   // no text in it takes the screen's room (#495)
         // safe mode or the boot guard: said under the header on every screen, with the way out
         banner = Ui.column(this);
         main.addView(banner);
@@ -197,19 +193,13 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** "(usa 260903)" -> "(USA 260903)" */
-    static String upRegion(String car) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\(([a-z]{2,4}) ").matcher(car);
-        return m.find() ? car.substring(0, m.start(1)) + m.group(1).toUpperCase(java.util.Locale.ROOT) + car.substring(m.end(1)) : car;
-    }
-
     /** "1.0.0 · Kia EV6 (USA 260507)" from the hook runtime's status */
     static String subtitle() {
         try {
             JSONObject s = new JSONObject(HmgApiStatus.json);
             JSONObject map = s.optJSONObject("map");
             // "Kia EV6 (usa 260903)": the region as people write it, USA
-            String car = map != null && map.has("car") ? upRegion(map.optString("car")) : null;
+            String car = map != null && map.has("car") ? MapLine.upRegion(map.optString("car")) : null;
             return s.optString("hmgapi") + (car != null ? "  ·  " + car : "");
         } catch (Exception e) {
             return "hooks not running";

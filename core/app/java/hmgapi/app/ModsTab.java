@@ -702,7 +702,7 @@ final class ModsTab {
                 : "releases".equals(m.source) ? "From " + repo + "'s releases on GitHub" + (m.listed ? ", instead of the catalogue." : ": it isn't in "
                 + "the catalogue.") + " Only a release signed with the same author key as the installed version is offered."
                 : "Off: HMG-API doesn't check for updates of " + m.name + ".", 16, false, Ui.GREY);
-        LinearLayout row = Ui.row(a);
+        LinearLayout row = Ui.narrow(a) ? Ui.column(a) : Ui.row(a);   // up to three: too wide for a 1280 screen
         if (m.listed && !"catalogue".equals(m.source)) source(row, m, "From the catalogue", "catalogue");
         if (repo != null && !"releases".equals(m.source)) source(row, m, "From its releases", "releases");
         if (!"off".equals(m.source)) source(row, m, "Don't check", "off");
