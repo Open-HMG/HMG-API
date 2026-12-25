@@ -3,13 +3,12 @@
   "authors": {
     "7251ce71-a146-8a1e-958b-dbffc6af7359": {
       "name": "VysseCodes",
-      "projects": "HMG-API, its example mods, wireless CarPlay + Android Auto, ADB, adbd, NEMESIS in the app menu",
+      "projects": "HMG-API, its example mods, wireless CarPlay + Android Auto, ADB, adbd",
       "repos": [
         "https://github.com/Open-HMG/HMG-API",
         "https://github.com/Open-HMG/hmgapi-wireless-cp-aa",
         "https://github.com/Open-HMG/hmgapi-adb",
-        "https://github.com/Open-HMG/hmgapi-adbd",
-        "https://github.com/Open-HMG/hmgapi-nemesis-shortcut"
+        "https://github.com/Open-HMG/hmgapi-adbd"
       ]
     },
     "f1154a64-b4d2-81b9-b45c-e791b3200a46": {
@@ -17,7 +16,8 @@
       "repos": [
         "https://github.com/DeFlight/hmgapi-gen5w-button-mapper",
         "https://github.com/DeFlight/hmgapi-gen5w-split-screen-blocker",
-        "https://github.com/DeFlight/gen5w-basic-seats-comfort"
+        "https://github.com/DeFlight/gen5w-basic-seats-comfort",
+        "https://github.com/DeFlight/gen5w-button-mapper"
       ]
     },
     "28ad71e0-07c0-8e61-8bf3-380cc71f9280": {
