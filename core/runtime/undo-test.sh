@@ -116,7 +116,7 @@ A='{"type": "add", "path": "/system/lib/libtest.so", "src": "files/lib", "stock"
 mod_a() { mod a "$A"; cp "$T/m/lib.${1:-a}" "$D/mods/a/files/lib"; echo "tool a" > "$D/mods/a/files/tool"; }
 mod_b() { mod b '{"type": "add", "path": "/system/etc/zz.xml", "src": "files/zz", "stock": "any"}'; echo "xml b" > "$D/mods/b/files/zz"; }
 guard() { echo "boot guard" > "$D/SAFE"; }
-BOOT() { : > "$T/hmgapid.calls"; env PATH="$T/bin:$PATH" ROOT="$R" HMGAPI_PARK_POLL=1 HMGAPI_PARK_TRIES=3 HMGAPI_TEST_SETTLE=0 HMGAPI_UNDO_POLL=1 HMGAPI_UNDO_GOOD=3 HMGAPI_UNDO_IDLE=1 HMGAPI_TEST_STEP=1 HMGAPI_TEST_WATCH=1 $SH "$D/boot.sh" > "$T/boot.out" 2>&1; }
+BOOT() { : > "$T/hmgapid.calls"; env PATH="$T/bin:$PATH" ROOT="$R" HMGAPI_PARK_POLL=1 HMGAPI_PARK_TRIES=3 HMGAPI_TEST_SETTLE=${SETTLE:-0} HMGAPI_UNDO_POLL=1 HMGAPI_UNDO_GOOD=3 HMGAPI_UNDO_IDLE=1 HMGAPI_TEST_STEP=1 HMGAPI_TEST_WATCH=1 $SH "$D/boot.sh" > "$T/boot.out" 2>&1; }
 U() { set +e; out=$(env PATH="$T/bin:$PATH" ROOT="$R" $SH "$D/boot.sh" undo "$@" 2>&1); rc=$?; set -e; }
 until_() { n=0; until eval "$1" || [ $n -ge 200 ]; do sleep 0.1; n=$((n + 1)); done; }
 calls() { grep -c "^$1" "$T/hmgapid.calls" || :; }
@@ -223,6 +223,22 @@ until_ '[ ! -f "$D/state/open-once" ]'
 check "... nothing says P in that start: opened at one that reads it" "1 no" "$(opened)"
 unit; mod_a; eng apply; boot 2; guard; : > "$T/refuse"; BOOT; echo 1 > "$T/booted"; until_ '[ ! -f "$D/state/open-once" ]'
 check "hmgapid refuses the restart: opened, and the app says why" "1 no yes" "$(opened) $(yes_no "$D/public/restart-lost")"
+unit; mod_a; eng apply; boot 2; guard; : > "$T/refuse"; : > "$T/no-pm"; BOOT; echo 1 > "$T/booted"
+until_ '[ -f "$D/public/restart-lost" ]'; sleep 3
+check "... Android still coming back from its crashes: the one try waits for it" "0 yes" "$(opened)"
+rm "$T/no-pm"; until_ '[ ! -f "$D/state/open-once" ]'
+check "... and opens then" "1 no" "$(opened)"
+unit; : > "$D/state/open-once"; mod_a; eng apply; echo 1 > "$T/booted"; : > "$T/refuse"; SETTLE=8 BOOT; guard
+until_ '[ -f "$D/public/restart-lost" ]'; until_ '[ ! -f "$D/state/open-once" ]'; sleep 9
+check "... with an install's own open still waiting: opened once, not by both" "1 no" "$(opened)"
+# an apply cut off, rolled back by the engine: its restart closes the app the same way
+unit; mod_a; export HMGAPI_TEST_FAIL="halt:/system/lib/libtest.so"; eng apply; unset HMGAPI_TEST_FAIL
+boot 2; : > "$D/state/open-once"; echo 1 > "$T/booted"; SETTLE=8 BOOT; undone_; sleep 8
+check "an unfinished apply rolled back while an install's own open waits: not opened before that restart" "1 0 yes" "$(calls reboot) $(opened)"
+# uninstalled while it waits (uninstall.sh takes the note)
+unit; mod_a; eng apply; U guard; boot 2; echo 0 > "$T/gear"; BOOT; echo 1 > "$T/booted"; sleep 2
+rm -f "$D/state/open-once"; echo 1 > "$T/gear"; sleep 3
+check "the note taken while the open waits for P (an uninstall): not opened" "0 no" "$(opened)"
 
 # ---- the undo cut off before it's done leaves the guard's mark, or the next start wouldn't finish it
 unit; mod_a; eng apply; boot 2; guard; echo "row 6 1" > "$D/hook/tripped"; : > "$T/no-remount"; U guard

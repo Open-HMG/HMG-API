@@ -371,7 +371,10 @@ if [ -d $D/maps ] && [ ! -f $D/settings/allow/no_local_points ]; then (sleep 90;
 # HMG-API's vehicle service, else the car's own system service (lib.sh stock_gear_park, no map
 # needed). No reading is never taken for P. The flag goes only once open.sh succeeded. Given up
 # after an hour: tried again at the next start. With a restart to come ($RS) it's left to the
-# start after it, also when an undo begins while this waits.
+# start after it, also when an undo begins while this waits. "now" (open_now): in a start whose
+# files went back under a crashing Android. sys.boot_completed stays 1 through that, so Android
+# counts as up once its package manager answers. The flag gone meanwhile (an uninstall, or another
+# of these opened it): nothing to do.
 open_once() { (
     step=${HMGAPI_TEST_STEP:-10}; tries=${HMGAPI_TEST_TRIES:-360}; n=0; settled=
     in_p() {
@@ -380,9 +383,11 @@ open_once() { (
         # no reading from the vehicle service (not "not in P"): the car's own service
         [ "$g" != "gear.park 0" ] && [ "$(. $D/lib.sh 2>/dev/null; command -v stock_gear_park >/dev/null 2>&1 && stock_gear_park)" = 1 ]
     }
+    android_back() { case "$(pm path android 2>/dev/null)" in package:*) return 0 ;; esac; return 1; }
     while [ $n -lt $tries ]; do
         [ ! -e $RS ] || { echo "$(date) open-once: a restart is to come: next start"; exit 0; }
-        if [ "$(getprop sys.boot_completed)" = 1 ] && [ ! -f $D/public/HmgApi.apk ]; then
+        [ -f $D/state/open-once ] || exit 0
+        if [ "$(getprop sys.boot_completed)" = 1 ] && [ ! -f $D/public/HmgApi.apk ] && { [ "$1" != now ] || android_back; }; then
             [ -n "$settled" ] || { sleep ${HMGAPI_TEST_SETTLE:-20}; settled=1; continue; }
             in_p && break
         fi
@@ -399,7 +404,7 @@ open_once() { (
     fi
 ) </dev/null >$D/open-once.log 2>&1 & }
 # the restart the flag was kept for isn't coming by itself: open now
-open_now() { rm -f $RS; [ ! -f $D/state/open-once ] || open_once; }
+open_now() { rm -f $RS; [ ! -f $D/state/open-once ] || open_once now; }
 if [ -f $D/state/open-once ] && [ ! -e $RS ]; then open_once; fi
 # a journal, or staged updates an apply put in mods/ (state/staged-swap.json) before it was cut off;
 # or an undo (above, or one a power cut left) the engine hasn't put on its record yet
