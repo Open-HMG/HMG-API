@@ -297,7 +297,23 @@ public final class Engine {
             e.out.add("engine error: " + t);
             e.failedAt(t, args);
             rc = 1;
+            // HMG-API's log: where, not the message (it may hold a value the command was given)
+            StackTraceElement at = null;   // HMG-API's own frame nearest the error, else the first
+            for (StackTraceElement f : t.getStackTrace()) {
+                if (at == null) at = f;
+                if (f.getClassName().startsWith("hmgapi.")) {
+                    at = f;
+                    break;
+                }
+            }
+            EngineLog.e("engine " + opName(args) + ": " + t.getClass().getName() + (t instanceof IOException ? EngineLog.message(t) : "")
+                    + (at != null ? " at " + at : "") + " (the whole trace: state/engine-error.txt)");
         }
+        // the code only: the output may hold setting values, Wi-Fi names. plan's 3 (a mod has a problem) is
+        // its answer, asked at every refresh while the problem lasts: info, so it doesn't push real warnings
+        // out of the Car Report's last 60
+        if (rc == 3 && "plan".equals(opName(args))) EngineLog.i("engine plan -> 3 (a problem in the plan)");
+        else if (rc != 0) EngineLog.w("engine " + opName(args) + " -> " + rc);
         if (!e.mirrors.isEmpty() || !e.restarts.isEmpty()) e.out.add("then    " + e.describeAfter());
         if (e.bindsChanged) e.out.add("then    binds (service restarts; adb may drop for a few seconds)");
         for (String l : e.out) System.out.println(l);
@@ -306,8 +322,15 @@ public final class Engine {
             e.runAfter();
         } catch (Throwable t) {
             System.err.println("after: " + t);
+            EngineLog.w("engine " + opName(args) + ": the steps after it (properties, service restarts): " + t.getClass().getName());
         }
         System.exit(rc);
+    }
+
+    /** the op's name for HMG-API's log, never its arguments */
+    static String opName(String[] args) {
+        String op = args.length > 0 ? args[0] : "status";
+        return op.matches("[a-z][a-z-]{0,31}") ? op : "?";
     }
 
     /**
@@ -3379,11 +3402,27 @@ public final class Engine {
     static Run exec(String... cmd) throws IOException, InterruptedException {
         ProcessBuilder pb = child(new ProcessBuilder(cmd));
         pb.redirectErrorStream(true);
-        Process pr = pb.start();
+        Process pr;
+        try {
+            pr = pb.start();
+        } catch (IOException e) {
+            throw startFailed(cmd[0], e);
+        }
         Run r = new Run();
         r.text = new String(readAll(pr.getInputStream()), "UTF-8");
         r.code = pr.waitFor();
         return r;
+    }
+
+    /** A process that couldn't start at all (no memory, too many open files): Android 4.4's message
+     *  quotes the whole command (Error running exec(). Command: [/system/bin/settings, put, global,
+     *  key, value] ...), so this names only the program and the cause underneath, and keeps no link
+     *  to the original, whose message would reach engine-error.txt and the Car Report. */
+    static IOException startFailed(String program, IOException e) {
+        Throwable c = e.getCause() != null ? e.getCause() : e;
+        String why = c.getMessage();
+        if (why == null || why.contains("Command:") || why.contains("Cannot run program")) why = c.getClass().getSimpleName();
+        return new IOException("couldn't start " + program + ": " + why);
     }
 
     static String md5(File f) throws IOException {

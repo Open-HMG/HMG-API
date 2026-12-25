@@ -260,11 +260,11 @@ if [ -z "$UPDATE" ] && [ -z "$LPFIX" ] && { [ -f "$D/installed.txt" ] || [ -f "$
     r=
     if [ -z "$ROOT" ]; then
         r=$(CLASSPATH=$P/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine firmware-reset 2>&1) \
-            || fail "engine firmware-reset: $r. Nothing on /system was changed."
+            || { rc=$?; log_text "$r"; fail "engine firmware-reset didn't finish (exit $rc; what it said is in install.log). Nothing on /system was changed."; }
     elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
-        r=$($HMGAPI_TEST_ENGINE firmware-reset 2>&1) || fail "engine firmware-reset: $r. Nothing on /system was changed."
+        r=$($HMGAPI_TEST_ENGINE firmware-reset 2>&1) || { rc=$?; log_text "$r"; fail "engine firmware-reset didn't finish (exit $rc; what it said is in install.log). Nothing on /system was changed."; }
     fi
-    [ -n "$r" ] && log "$r"
+    [ -n "$r" ] && log_text "$r"
     for f in /system/bin/app_process /system/etc/install-recovery.sh /system/etc/qb_runtime.sh; do
         rm -f "$D/stock$f" "$D/stock$f.absent"
     done
@@ -469,7 +469,8 @@ if { [ -z "$ROOT" ] || [ "$HMGAPI_TEST_ANDROID" = 1 ]; } && [ "$(getprop sys.boo
         *Success*) rm -f "$D/public/HmgApi.apk"; log "installed the HMG-API app"
             progress_show ;;   # now there's an app to show it (an update's install closed the old one)
         *)
-            log "WARNING: the HMG-API app didn't install: $r. It's tried again at the next restart; or NEMESIS Manager > HMG-API > Launch, or over adb: hmgapid sh 'sh /data/hmgapi/open.sh'"
+            log "WARNING: the HMG-API app didn't install (what pm said is in install.log). It's tried again at the next restart; or NEMESIS Manager > HMG-API > Launch, or over adb: hmgapid sh 'sh /data/hmgapi/open.sh'"
+            log_text "$r"
             t="HMG-API: the app didn't install. Restart the head unit to try again, or use Launch in NEMESIS Manager."
             am broadcast -a com.hkmc.intent.action.TOAST -e com.hkmc.intent.extra.TOAST_MESSAGE "$t" --ez com.hkmc.intent.extra.TOAST_POPUPSHOWING true >/dev/null 2>&1 ;;
     esac
@@ -493,9 +494,9 @@ else
     rc=skip
 fi
 case $rc in
-    0) log "engine apply (the base state and the mods' changes):"; log "$r" ;;
+    0) log "engine apply (the base state and the mods' changes):"; log_text "$r" ;;
     skip) ;;
-    *) log "WARNING: engine apply didn't finish ($rc): $r"
+    *) log "WARNING: engine apply didn't finish (exit $rc); what it said:"; log_text "$r"
        log "HMG-API itself is installed; nothing the engine changed stays. Apply changes in the HMG-API app to try again." ;;
 esac
 # the hook map, checked on this car now if it isn't yet (hooks run only with a checked map, and
@@ -505,19 +506,19 @@ ICUSB=; [ "$HMGAPI_FROM_USB" = 1 ] && ICUSB=--usb
 if [ -z "$ROOT" ]; then
     log "checking this car's hook map (this can take a minute)"
     r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine install-check $ICUSB 2>&1)
-    log "$r"
+    log_text "$r"
 elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
     r=$($HMGAPI_TEST_ENGINE install-check $ICUSB 2>&1)
-    log "$r"
+    log_text "$r"
 fi
 # NEMESIS's package list: HMG-API and its mods listed there too (not when NEMESIS runs this: it's listing it already)
 if [ "$HMGAPI_FROM_NEMESIS" != 1 ] && [ -x "$ROOT/system/xbin/nemesis" ]; then
     if [ -z "$ROOT" ]; then
         r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine nemesis-sync 2>&1)
-        log "$r"
+        log_text "$r"
     elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
         r=$($HMGAPI_TEST_ENGINE nemesis-sync 2>&1)
-        log "$r"
+        log_text "$r"
     fi
 fi
 # the DSP stick route (usb) restarts the head unit itself; every other route, the USB-entry
