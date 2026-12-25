@@ -12,7 +12,8 @@ import java.util.Set;
  * computer, with its power off, and reads no stick and no phone (init.usb.rc), so no HMG-API
  * stick and no wired CarPlay or Android Auto either. The ADB mod does that on purpose and puts it
  * back; set by anything else it stays until someone does. Engineering Mode's "off" leaves "host",
- * which reads both too.
+ * which reads both too. What counts is the mode the port is in now (sys.usb.config): init copies
+ * the setting to it, but it can be set by itself. Wired CarPlay's own modes (carplay...) have no adb.
  *
  *   engine usb-port          the setting, what it is now, and whether it can be put back
  *   engine usb-port reset    the car's own host,adb again, as the ADB mod's "ADB over USB" off does
@@ -24,6 +25,9 @@ final class UsbPort {
     static final String KEY = "persist.sys.usb.config", LIVE = "sys.usb.config", STOCK = "host,adb";
     /** what the app looks for in a plan (PlanLines.USB_PORT, USB_RESET) */
     static final String SAID = "the USB port is in computer mode", RESET = "engine usb-port reset";
+
+    /** the last step where neither NEMESIS Manager nor Engineering Mode has the switch */
+    static final String HELP = "If neither has it, make a Car Report in HMG-API and ask for help at github.com/Open-HMG/HMG-API/issues";
 
     private UsbPort() {
     }
@@ -38,14 +42,14 @@ final class UsbPort {
         LiveState.mods(e, on);
         String held = heldBy(e, on);
         if ("reset".equals(sub)) {
-            if (!computerMode(setting(e))) {
+            if (!computerMode(mode(e)) && !computerMode(setting(e))) {
                 e.out.add("the USB port isn't in computer mode: nothing to do");
             } else if (held != null) {
                 e.out.add("refused: the " + held + " mod has the USB port in computer mode. Turn its adb over USB off, or the mod, in HMG-API > Mods, then apply");
                 return 1;
             } else if (!STOCK.equals(stock(e))) {
                 e.out.add("refused: this head unit's own value couldn't be read as " + STOCK + " (/default.prop), so nothing was changed. "
-                        + "Turn adb over USB off where it was turned on");
+                        + "Turn adb over USB off where it was turned on (NEMESIS Manager or Engineering Mode). " + HELP);
                 return 1;
             } else {
                 e.settingPut("prop/" + KEY, STOCK);
@@ -69,6 +73,16 @@ final class UsbPort {
         } catch (Exception x) {
             return null;
         }
+    }
+
+    /**
+     * the mode the port is in: the live one, else the saved setting. "none" is init on its way from
+     * one mode to the next, so it says nothing.
+     */
+    static String mode(Engine e) {
+        String live = e.getprop(LIVE);
+        live = live == null ? "" : live.trim();
+        return live.isEmpty() || "none".equals(live) ? setting(e) : live;
     }
 
     /** adb with no host: the port is a device for a computer */
@@ -116,13 +130,13 @@ final class UsbPort {
         m.put("setting", v == null ? "unset" : v);
         m.put("now", live == null ? "unset" : live);
         m.put("stock", stock == null ? "unknown" : stock);
-        m.put("reads_sticks_and_phones", !computerMode(v));
+        m.put("reads_sticks_and_phones", !computerMode(mode(e)));
         return m;
     }
 
     /** the port left in computer mode: no mod holds it there, and it isn't this unit's own setting */
     static boolean left(Engine e, Set<String> on) {
-        String v = setting(e);
+        String v = mode(e);
         return computerMode(v) && !v.equals(stock(e)) && heldBy(e, on) == null;
     }
 
@@ -137,11 +151,11 @@ final class UsbPort {
 
     /** engine plan, apply and status: said when the port is left in computer mode */
     static void warning(Engine e, Set<String> on) {
-        String v = setting(e);
         if (!left(e, on)) return;
-        e.out.add("WARNING: " + SAID + " (" + KEY + "=" + v + ", adb over USB), so the car reads no USB stick and no phone "
+        String v = setting(e);
+        e.out.add("WARNING: " + SAID + " (" + (computerMode(v) ? KEY + "=" + v : LIVE + "=" + mode(e)) + ", adb over USB), so the car reads no USB stick and no phone "
                 + "plugged into it: no HMG-API stick, no wired CarPlay or Android Auto. No mod asked for that, so something else left it that way. "
                 + (STOCK.equals(stock(e)) ? "`" + RESET + "` puts the car's own setting back (" + STOCK + ")"
-                        : "Turn adb over USB off where it was turned on (NEMESIS Manager or Engineering Mode)"));
+                        : "Turn adb over USB off where it was turned on (NEMESIS Manager or Engineering Mode). " + HELP));
     }
 }

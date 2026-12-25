@@ -312,7 +312,8 @@ public class MainActivity extends Activity {
                 + "Until it's set back, the car reads no USB stick (HMG-API's sticks too) and no phone plugged into it, "
                 + "so wired CarPlay and Android Auto don't start.\n\n";
         if (usbPort != 2) {
-            message("The USB port reads no sticks or phones", what + "Turn adb over USB off where it was turned on: NEMESIS Manager or Engineering Mode.");
+            message("The USB port reads no sticks or phones", what + "Turn adb over USB off where it was turned on: NEMESIS Manager or Engineering Mode.\n\n"
+                    + "If neither has it, make a Car Report here in HMG-API and ask for help at github.com/Open-HMG/HMG-API/issues.");
             return;
         }
         new Ui.Ask(this).setTitle("The USB port reads no sticks or phones")

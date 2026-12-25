@@ -311,6 +311,7 @@ usb port reads_sticks_and_phones: false" "$out"
 rm -f $R/default.prop; eng plan
 has "the car's own value unknown: still said" "$W" "$out"
 hasnt "... with no way back offered" "usb-port reset" "$out"
+has "... but where to turn it off, and to ask for help if neither has it" "(NEMESIS Manager or Engineering Mode). If neither has it, make a Car Report" "$out"
 eng usb-port reset; check "... and the reset changes nothing" "1 $UP=adb" "$rc $(grep "^$UP=" $R/settings.txt)"
 printf 'persist.sys.usb.config=adb\n' > $R/default.prop; eng plan
 hasnt "a unit whose own value is adb: nothing said" "$W" "$out"
@@ -338,6 +339,24 @@ eng plan; hasnt "... nothing said any more" "$W" "$out"
 : > $R/actions.log; eng usb-port reset; check "... again: nothing to do, the port not touched" "0 " "$rc $(cat $R/actions.log)"
 port host; eng usb-port reset; check "... nor from host (Engineering Mode's off)" "0 $UP=host" "$rc $(grep "^$UP=" $R/settings.txt)"
 eng usb-port on; check "... another word: refused" 2 $rc
+# the port's mode now (sys.usb.config) goes before the saved setting
+port host,adb; export HMGAPI_PROPS="sys.usb.config=adb"; eng plan
+has "USB port at adb now, host,adb saved: said" "$W (sys.usb.config=adb, adb over USB)" "$out"
+has "... with the way back" '`engine usb-port reset` puts' "$out"
+eng usb-port; has "... engine usb-port says it reads nothing" "usb port reads_sticks_and_phones: false" "$out"
+eng usb-scan; has "... and a stick's scan points to it" "The USB port is in computer mode" "$out"
+: > $R/actions.log; eng usb-port reset; check "... the reset sets the live port" "0 live/sys.usb.config=host,adb" "$rc $(cat $R/actions.log)"
+port adb; export HMGAPI_PROPS="sys.usb.config=host,adb"; eng plan
+hasnt "host,adb now, adb saved: nothing said" "$W" "$out"
+eng usb-port reset; check "... the reset still puts the saved one back" "0 $UP=host,adb" "$rc $(grep "^$UP=" $R/settings.txt)"
+for v in carplay carplay_connect digital_audio carplay_w_ea; do
+    export HMGAPI_PROPS="sys.usb.config=$v"; eng plan; hasnt "wired CarPlay ($v): nothing said" "$W" "$out"
+done
+port adb
+for v in none ""; do
+    export HMGAPI_PROPS="sys.usb.config=$v"; eng plan; has "live mode '$v': the saved setting counts" "$W (persist.sys.usb.config=adb" "$out"
+done
+unset HMGAPI_PROPS
 cp $T/settings.before $R/settings.txt; rm -f $R/default.prop $R/actions.log
 touch $R/data/hmgapi/mods/fa/.disabled
 eng apply

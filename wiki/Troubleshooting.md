@@ -197,7 +197,8 @@ it on is gone.
   connection ends with it.
 - **With NEMESIS:** turn off **ADB over USB** in NEMESIS Manager. Do it before a Wipe NEMESIS.
 - **With neither on the head unit any more:** turn adb over USB off in Engineering Mode's ADB
-  settings. Some cars don't show them.
+  settings. Many cars don't show them. Then make a [Car Report](Car-Report) and
+  [open an issue](https://github.com/Open-HMG/HMG-API/issues/new/choose) with it.
 
 Unplug the stick or phone and plug it in again afterwards, and restart the head unit if it
 still isn't read. A [Car Report](Car-Report) has the setting too, on its **USB port** line.
