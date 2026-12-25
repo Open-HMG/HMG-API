@@ -76,8 +76,14 @@ a HMG-API release carries the list).
 3. Open the pull request with both files. CI downloads the zip and checks that its
    SHA-256, signature, id and version match the entry.
 
-A new version is the same steps with the new zip: the entry's author key can't
-change (only your key updates your mod), and its version can't go back. A pull
+A new version needs no pull request from you. Tag it `vX.Y.Z` in the repository your
+entry names and attach the zip, named as the listed one with the new version (or
+`my-mod-X.Y.Z.zip`). HMG-API looks for new releases every hour and opens the pull
+request itself; if only the version changed, it is merged once CI passes. Pre-releases
+aren't taken. You can still open it yourself: the same steps with the new zip.
+
+The entry's author key can't change (only your key updates your mod; HMG-API 2.0 adds a
+way to hand a mod over to a new key), and its version can't go back. A pull
 request changes only its own author's entry in the trusted list. Listing means the
 package is whole and signed by you; the maintainer reviews each new author before
 merging.
