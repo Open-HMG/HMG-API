@@ -65,7 +65,11 @@ cat > "$T/hmgapid" <<E
 #!/bin/sh
 echo "\$*" >> $T/hmgapid.calls
 case "\$1" in
-    vehicle) printf 'gear.park 1\npower logic_on\nparked 1\n' ;;
+    vehicle)
+        [ ! -f $T/no-gear ] || exit 0
+        [ \$# = 2 ] || { printf 'gear.park 1\npower logic_on\nparked 1\n'; exit 0; }
+        echo "gear.park \$(cat $T/gear 2>/dev/null || echo 1)" ;;
+    reboot) [ ! -f $T/refuse ] || { echo "the next start would run no zygote"; exit 78; } ;;
     remount) [ ! -f $T/no-remount ] ;;
     engine) shift; [ -f $T/no-dalvik ] && { echo "CANNOT LINK EXECUTABLE"; exit 1; }; exec sh $T/eng.sh "\$@" ;;
 esac
@@ -92,7 +96,7 @@ boot() {   # boot <n>: the power was off; Android not up yet
 unit() {   # a fresh unit
     quit
     rm -rf "${R:?}"
-    rm -f "$T/hmgapid.calls" "$T/no-dalvik" "$T/no-remount" "$T/cut" "$T/log.calls" "$T/owner.calls" "$T/label.calls" "$T/server" "$T/no-pm" "$T/pm.calls"
+    rm -f "$T/hmgapid.calls" "$T/no-dalvik" "$T/no-remount" "$T/cut" "$T/log.calls" "$T/owner.calls" "$T/label.calls" "$T/server" "$T/no-pm" "$T/pm.calls" "$T/opened" "$T/gear" "$T/no-gear" "$T/refuse"
     mkdir -p "$R/system/lib" "$R/system/bin" "$R/system/etc" "$R/data/dalvik-cache" "$R/proc/sys/kernel/random" \
         "$D/mods" "$D/settings" "$D/hook" "$D/public" "$D/state"
     printf 'ro.build.product=CVEV.USA.0000.V015\n' > "$R/system/build.prop"
@@ -102,6 +106,7 @@ unit() {   # a fresh unit
     printf '/system/bin/tool 0 2000 u:object_r:system_file:s0\n' > "$R/meta.txt"
     cp "$T/hmgapid" "$R/system/bin/hmgapid"
     cp install/common/boot.sh "$D/boot.sh"
+    echo "echo opened >> $T/opened" > "$D/open.sh"
     echo "$FW" > "$T/fw"
     : > "$D/hook/enable"; boot 1
 }
@@ -111,7 +116,7 @@ A='{"type": "add", "path": "/system/lib/libtest.so", "src": "files/lib", "stock"
 mod_a() { mod a "$A"; cp "$T/m/lib.${1:-a}" "$D/mods/a/files/lib"; echo "tool a" > "$D/mods/a/files/tool"; }
 mod_b() { mod b '{"type": "add", "path": "/system/etc/zz.xml", "src": "files/zz", "stock": "any"}'; echo "xml b" > "$D/mods/b/files/zz"; }
 guard() { echo "boot guard" > "$D/SAFE"; }
-BOOT() { : > "$T/hmgapid.calls"; env PATH="$T/bin:$PATH" ROOT="$R" HMGAPI_PARK_POLL=1 HMGAPI_UNDO_POLL=1 HMGAPI_UNDO_GOOD=3 HMGAPI_UNDO_IDLE=1 HMGAPI_TEST_STEP=1 HMGAPI_TEST_WATCH=1 $SH "$D/boot.sh" > "$T/boot.out" 2>&1; }
+BOOT() { : > "$T/hmgapid.calls"; env PATH="$T/bin:$PATH" ROOT="$R" HMGAPI_PARK_POLL=1 HMGAPI_PARK_TRIES=3 HMGAPI_TEST_SETTLE=0 HMGAPI_UNDO_POLL=1 HMGAPI_UNDO_GOOD=3 HMGAPI_UNDO_IDLE=1 HMGAPI_TEST_STEP=1 HMGAPI_TEST_WATCH=1 $SH "$D/boot.sh" > "$T/boot.out" 2>&1; }
 U() { set +e; out=$(env PATH="$T/bin:$PATH" ROOT="$R" $SH "$D/boot.sh" undo "$@" 2>&1); rc=$?; set -e; }
 until_() { n=0; until eval "$1" || [ $n -ge 200 ]; do sleep 0.1; n=$((n + 1)); done; }
 calls() { grep -c "^$1" "$T/hmgapid.calls" || :; }
@@ -180,6 +185,44 @@ check "... so the next try is watched too" "0 $AFTER no" "$rc $(SYS) $(yes_no "$
 boot 6; echo "row 6 1" > "$D/hook/tripped"; echo "boot-6 3" > "$D/hook/boot"; BOOT
 until_ '[ ! -f "$D/hook/tripped" ]'
 check "... and undone as well" "$BEFORE 0 no" "$(SYS) $(cat "$D/hook/starts") $(yes_no "$D/hook/boot")"
+
+# ---- the owner told: the app opens once, in P, after the undo's restart and never before it
+opened() { echo "$(cat "$T/opened" 2>/dev/null | grep -c .) $(yes_no "$D/state/open-once")"; }   # times, and still to do
+undone_() { until_ 'grep -q ^reboot "$T/hmgapid.calls"'; sleep 2; }
+unit; : > "$D/state/open-once"; mod_a; eng apply; BOOT; sleep 1; guard; until_ '[ -d "$D/state/undone" ]'; echo 1 > "$T/booted"; undone_
+check "undone in the middle of a start, one an install's own open was waiting in: not opened before the restart" "0 yes" "$(opened)"
+boot 2; BOOT; sleep 2
+check "... after it, Android not up yet: not opened" "0 yes" "$(opened)"
+echo 0 > "$T/gear"; echo 1 > "$T/booted"; sleep 3
+check "... not in P: not opened" "0 yes" "$(opened)"
+echo 1 > "$T/gear"; until_ '[ ! -f "$D/state/open-once" ]'
+check "... in P: opened" "1 no" "$(opened)"
+boot 3; BOOT; echo 1 > "$T/booted"; sleep 3
+check "... once: not at the next start, the guard's safe mode still on" "1 no" "$(opened)"
+unit; mod_a; eng apply; boot 2; echo 1 > "$T/booted"; guard; BOOT; undone_
+check "undone at the beginning of a start: not opened before the restart" "0 yes" "$(opened)"
+boot 3; echo 'echo opened >> "$ROOT/../opened"; exit 1' > "$D/open.sh"; BOOT; echo 1 > "$T/booted"; sleep 4
+check "... Android fails again and the app can't be opened: one try a start" "1 yes" "$(opened)"
+boot 4; echo 'echo opened >> "$ROOT/../opened"' > "$D/open.sh"; BOOT; echo 1 > "$T/booted"; until_ '[ ! -f "$D/state/open-once" ]'
+check "... opened at the next one it can" "2 no" "$(opened)"
+unit; mod_a; eng apply; U
+check "undone by hand: they know, nothing to open" "0 0 no" "$rc $(opened)"
+unit; mod_a; eng apply; mkdir "$D/state/open-once"; U guard
+check "the note to open can't be written: undone all the same" "0 $BEFORE" "$rc $(SYS)"
+boot 2; BOOT; echo 1 > "$T/booted"; sleep 3
+check "... and nothing opens" 0 "$(opened | cut -d' ' -f1)"
+# the restart doesn't come by itself: the app opens without it, or it would wait for a start that may be weeks away
+unit; mod_a; eng apply; boot 2; guard; : > "$T/no-gear"; BOOT; echo 1 > "$T/booted"
+until_ 'grep -q "left to the owner" "$D/public/restart-needed"'; sleep 2
+check "the gear can't be read: no restart, and never taken for P" "0 0 yes" "$(calls reboot) $(opened)"
+echo 'stock_gear_park() { echo 1; }' > "$D/lib.sh"; until_ '[ ! -f "$D/state/open-once" ]'
+check "... the car's own service says P: opened in that same start" "0 1 no" "$(calls reboot) $(opened)"
+unit; mod_a; eng apply; boot 2; guard; : > "$T/no-gear"; BOOT; echo 1 > "$T/booted"
+until_ 'grep -q "left to the owner" "$D/public/restart-needed"'; boot 3; rm "$T/no-gear"; BOOT; echo 1 > "$T/booted"
+until_ '[ ! -f "$D/state/open-once" ]'
+check "... nothing says P in that start: opened at one that reads it" "1 no" "$(opened)"
+unit; mod_a; eng apply; boot 2; guard; : > "$T/refuse"; BOOT; echo 1 > "$T/booted"; until_ '[ ! -f "$D/state/open-once" ]'
+check "hmgapid refuses the restart: opened, and the app says why" "1 no yes" "$(opened) $(yes_no "$D/public/restart-lost")"
 
 # ---- the undo cut off before it's done leaves the guard's mark, or the next start wouldn't finish it
 unit; mod_a; eng apply; boot 2; guard; echo "row 6 1" > "$D/hook/tripped"; : > "$T/no-remount"; U guard
@@ -354,7 +397,7 @@ while :; do
     rm -rf "${R:?}/dev"; mkdir "$R/dev"; echo 0 > "$T/cut"
     U guard
     [ "$(SYS)" = "$BEFORE" ] && [ -e "$D/mods/a/.disabled" ] && [ -e "$D/mods/b/.disabled" ] && [ -s "$D/public/undone" ] \
-        && [ ! -d "$D/state/undo" ] && [ -d "$D/state/undone" ] || bad="$bad $i"
+        && [ -f "$D/state/open-once" ] && [ ! -d "$D/state/undo" ] && [ -d "$D/state/undone" ] || bad="$bad $i"
     [ "$left" = 0 ] && [ $i -lt 200 ] || break
 done 2>/dev/null
 check "a power cut at each of the undo's steps, and another in the next try: always the same end" "" "$bad"

@@ -177,9 +177,15 @@ adb shell "hmgapid engine safe off"
 Safe mode turns mods off but doesn't touch system files. So when the boot guard steps in and
 mods changed system files since the last good start, HMG-API also puts those files back as
 they were then, and turns off the mods that changed them. It restarts once more when the car
-is parked. A banner in the app says which mods, until you turn safe mode off or apply a
-change; `adb shell "hmgapid engine status"` says it too. Several applies since the last good
-start are undone together, as Android never started with any of them.
+is parked. After that restart the app opens by itself, once, with the car in P. A banner in it
+says which mods, until you turn safe mode off or apply a change; `adb shell "hmgapid engine
+status"` says it too. Several applies since the last good start are undone together, as Android
+never started with any of them.
+
+If HMG-API can't read the car's gear, it doesn't restart by itself. After 10 minutes the app
+opens without the restart if the car's own system says P; restart the head unit from it. If
+nothing says P, no message comes up: restart the head unit yourself with the car parked. The app
+then opens at the first start that can read P.
 
 Something else may have been the cause. To try a mod again, turn it on in Mods and apply. If
 Android fails again, that change is undone again, also when you left safe mode on: the undo sets

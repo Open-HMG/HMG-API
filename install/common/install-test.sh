@@ -333,11 +333,11 @@ run $P/install.sh $P
 mkdir -p $R/data/data/com.android.launcher3/files
 echo '{"seeded":{}}' > $R/data/data/com.android.launcher3/files/hmgapi-seeded-menu.json
 mkdir -p $R/data/nemesis/apps/hmgapi/scripts; printf '[nemesis]\nid=hmgapi\n' > $R/data/nemesis/apps/hmgapi/NEMESIS.data; : > $T/nemesis.log
-mkdir -p $R/data/hmgapi/state/undo $R/data/hmgapi/state/undone $R/data/hmgapi/public; : > $R/data/hmgapi/state/undo/list; : > $R/data/hmgapi/public/undone
+mkdir -p $R/data/hmgapi/state/undo $R/data/hmgapi/state/undone $R/data/hmgapi/public; : > $R/data/hmgapi/state/undo/list; : > $R/data/hmgapi/public/undone; : > $R/data/hmgapi/state/open-once
 export HMGAPI_FROM_NEMESIS=1; run $R/data/hmgapi/uninstall.sh; unset HMGAPI_FROM_NEMESIS
 check "uninstall run by NEMESIS: NEMESIS isn't called (it's unlisting it already)" "" "$(cat $T/nemesis.log)"
 check "uninstall removes launcher seeded-menu state file" no "$([ -e $R/data/data/com.android.launcher3/files/hmgapi-seeded-menu.json ] && echo yes || echo no)"
-check "... and the undo of a change not started with yet (boot.sh)" "" "$(ls -d $R/data/hmgapi/state/undo $R/data/hmgapi/state/undone $R/data/hmgapi/public/undone 2>/dev/null || true)"
+check "... and the undo of a change not started with yet (boot.sh)" "" "$(ls -d $R/data/hmgapi/state/undo $R/data/hmgapi/state/undone $R/data/hmgapi/public/undone $R/data/hmgapi/state/open-once 2>/dev/null || true)"
 rm -rf $R/data/nemesis/apps/hmgapi
 run $P/install.sh $P
 run $R/data/hmgapi/uninstall.sh --purge

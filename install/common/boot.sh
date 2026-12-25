@@ -41,6 +41,9 @@ hlog() { echo "$(date) $2"; log -p "$1" -t HMG-API "boot: $2" >/dev/null 2>&1 ||
 # folder is renamed when it's done, and only another apply makes a new one.
 U=$D/state/undo
 UL=$ROOT/dev/.hmgapi-undo
+# A restart of this script's own is to come (restart_when_parked), on tmpfs: the app isn't opened
+# before it (open_once), as the restart would close it again, with the owner told by nobody
+RS=$ROOT/dev/.hmgapi-restart
 sum() { set -- $(md5 "$1" 2>/dev/null); echo "${1:-absent}"; }
 # running <pid> <word>: that process is there and its command line has the word
 running() { [ -n "$1" ] && grep -q "$2" "$ROOT/proc/$1/cmdline" 2>/dev/null; }
@@ -224,6 +227,9 @@ undo_files() {
     [ -z "$off" ] || m="$m. To try a mod again, turn it on in Mods and apply"
     [ -z "$lost" ] || m="$m. Not put back (the saved copy is gone or damaged):$lost"
     echo "$m." > $D/public/undone && chmod 644 $D/public/undone
+    # the app opens once to say so, after the restart (both callers do one). By hand over adb they know.
+    # Before the undo is called done: a power cut in between must not lose it
+    [ "$why" != guard ] || { echo > $RS; echo undone > $D/state/open-once; } 2>/dev/null
     # done: the engine makes its record match from here (Undo.settle)
     rm -rf $D/state/undone
     sync
@@ -291,13 +297,15 @@ fi
 # a row. hmgapid's reboot checks P again. Meanwhile public/restart-needed tells the app (its
 # Restart needed pill). With no gear reading for 10 minutes (the vehicle service never came up,
 # or the car didn't answer), no restart: the notice stays, and the app's Restart asks
-# the owner (the warning plus override). A QuickBoot suspend doesn't end the wait. While the
+# the owner (the warning plus override). The app opens now if it was to open after the restart
+# (open_once: only if the car's own service says P). A QuickBoot suspend doesn't end the wait. While the
 # car reads as not in P there's no time limit, on purpose: the restart happens the next time
 # the car is parked, however long that takes (don't "fix" it with a timeout). hmgapid refusing
 # because the next start would run no zygote (78, #397's window) ends the wait: no retry, and
-# public/restart-lost in place of restart-needed, so the app says not to restart.
+# public/restart-lost in place of restart-needed, so the app says not to restart (and opens now, too).
 restart_when_parked() {
     local poll=${HMGAPI_PARK_POLL:-10} tries=${HMGAPI_PARK_TRIES:-60} hold=${HMGAPI_PARK_HOLD:-120} unread=0 inp=0 g p k r why
+    { echo > $RS; } 2>/dev/null
     echo "rolled back at $(date): restart once the car is parked" > $D/public/restart-needed
     chmod 644 $D/public/restart-needed
     while :; do
@@ -314,6 +322,7 @@ restart_when_parked() {
                if [ $unread -ge $tries ]; then
                    echo "$(date) no gear reading: not restarting (the app asks the owner)"
                    echo "rolled back at boot; the gear can't be read, so the restart was left to the owner" > $D/public/restart-needed
+                   open_now
                    return 0
                fi ;;
         esac
@@ -327,6 +336,7 @@ restart_when_parked() {
                 echo "$why" > $D/public/restart-lost
                 chmod 644 $D/public/restart-lost
                 rm -f $D/public/restart-needed
+                open_now
                 return 0
             fi
             echo "$(date) hmgapid didn't restart: waiting again"
@@ -352,15 +362,17 @@ if grep -qs '"native_sites"' $D/mods/*/mod.json; then (sleep 60; $H engine sites
 # car (state/local-map.json): only when the map, the catalogue or the stock files changed since,
 # so after an HMG-API install or update. Used from the next start. The owner's switch skips it.
 if [ -d $D/maps ] && [ ! -f $D/settings/allow/no_local_points ]; then (sleep 90; $H engine map-car --local --if-needed || hlog w "engine map-car --local didn't finish (exit $?): see $D/map-local.log") </dev/null >$D/map-local.log 2>&1 & fi
-# Once after an install or update (install.sh leaves state/open-once): open the HMG-API app
+# Once after an install or update (install.sh leaves state/open-once), and after an undo for the
+# boot guard (undo_files leaves it, the app's banner says what went back): open the HMG-API app
 # so the owner sees its status (hooks on or off and why, the map, the Car Report) with no
 # tile, NEMESIS or adb, since the tile needs the hooks. Waits for Android and for the app's own
 # install (app-pending.sh), gives the launcher and projection apps 20 s, then opens it only on an
 # explicit "in P", checked right before opening (a shift out of P during the 20 s is seen):
 # HMG-API's vehicle service, else the car's own system service (lib.sh stock_gear_park, no map
 # needed). No reading is never taken for P. The flag goes only once open.sh succeeded. Given up
-# after an hour: tried again at the next start.
-if [ -f $D/state/open-once ]; then (
+# after an hour: tried again at the next start. With a restart to come ($RS) it's left to the
+# start after it, also when an undo begins while this waits.
+open_once() { (
     step=${HMGAPI_TEST_STEP:-10}; tries=${HMGAPI_TEST_TRIES:-360}; n=0; settled=
     in_p() {
         g=$($H vehicle gear.park 2>/dev/null)
@@ -369,8 +381,9 @@ if [ -f $D/state/open-once ]; then (
         [ "$g" != "gear.park 0" ] && [ "$(. $D/lib.sh 2>/dev/null; command -v stock_gear_park >/dev/null 2>&1 && stock_gear_park)" = 1 ]
     }
     while [ $n -lt $tries ]; do
+        [ ! -e $RS ] || { echo "$(date) open-once: a restart is to come: next start"; exit 0; }
         if [ "$(getprop sys.boot_completed)" = 1 ] && [ ! -f $D/public/HmgApi.apk ]; then
-            [ -n "$settled" ] || { sleep ${HMGAPI_TEST_SETTLE:-20}; settled=1; }
+            [ -n "$settled" ] || { sleep ${HMGAPI_TEST_SETTLE:-20}; settled=1; continue; }
             in_p && break
         fi
         sleep $step; n=$((n + 1))
@@ -378,13 +391,16 @@ if [ -f $D/state/open-once ]; then (
     [ $n -lt $tries ] || { echo "$(date) open-once: Android, the app or P not there within the hour: next start"; exit 0; }
     echo "$(date) open-once: opening the app"
     if sh $D/open.sh; then
-        rm -f $D/state/open-once
+        [ -e $RS ] || rm -f $D/state/open-once   # (an undo during open.sh: again after its restart)
         echo "$(date) open-once: opened"
     else
         rc=$?
         echo "$(date) open-once: open.sh failed (exit $rc): next start"
     fi
-) </dev/null >$D/open-once.log 2>&1 & fi
+) </dev/null >$D/open-once.log 2>&1 & }
+# the restart the flag was kept for isn't coming by itself: open now
+open_now() { rm -f $RS; [ ! -f $D/state/open-once ] || open_once; }
+if [ -f $D/state/open-once ] && [ ! -e $RS ]; then open_once; fi
 # a journal, or staged updates an apply put in mods/ (state/staged-swap.json) before it was cut off;
 # or an undo (above, or one a power cut left) the engine hasn't put on its record yet
 recover_now() {   # 0: something was rolled back
