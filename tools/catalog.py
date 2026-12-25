@@ -298,8 +298,10 @@ def cmd_add(a):
     rk = replaces_keys(a.zip, mod, uuid)
     if rk:
         e['replaces_keys'] = rk
-    if isinstance(mod.get('wifi'), dict) and mod['wifi'].get('hotspot') is True:
-        e['wifi'] = {'hotspot': True}   # so the head unit judges "system" as the install will (an unpowered chip will do)
+    w = mod.get('wifi')
+    if isinstance(w, dict) and (w.get('hotspot') is True or w.get('projection') is True):
+        e['wifi'] = {'hotspot': True}   # so the head unit judges "system" as the install will (an unpowered chip will do;
+                                        # the projection AP brings the hotspot feature with it, as Engine.wifiAsk)
     if key_from:
         e['key_from'] = list(dict.fromkeys(key_from))
     if not e['license']:
