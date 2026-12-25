@@ -299,6 +299,13 @@ PY
 STOCK_APK=$(md5 $T/keep/Test.apk); STOCK_PRIV=$(md5 $T/keep/Priv.apk)
 ALL="$STOCK_LIB $STOCK_APK $STOCK_ODEX $STOCK_PRIV $STOCK_ODEX"
 stocks() { echo "$(md5 $R/system/lib/libtest.so) $(md5 $R/system/app/Test.apk) $(md5 $R/system/app/Test.odex) $(md5 $R/system/priv-app/Priv.apk) $(md5 $R/system/priv-app/Priv.odex)"; }
+saved() {   # saved [<path>]: the journal's saved copies, all or that file's, wherever it says they are
+    python3 - $D/state/journal.json "$1" <<'PY'
+import json, sys
+for e in json.load(open(sys.argv[1]))["entries"]:
+    if e.get("prev") and sys.argv[2] in ("", e["path"]): print(e["prev"])
+PY
+}
 first() {   # first <HMGAPI_TEST_FAIL> <HMGAPI_TEST_CUT>: a unit with no record, its first apply cut off there
     rm -rf $D/state $D/stock $D/mods; mkdir -p $D/mods
     cp $T/lib.stock $R/system/lib/libtest.so; cp $T/keep/Test.* $R/system/app/; cp $T/keep/Priv.* $R/system/priv-app/
@@ -307,7 +314,7 @@ first() {   # first <HMGAPI_TEST_FAIL> <HMGAPI_TEST_CUT>: a unit with no record,
 }
 first "" settings
 check "a first apply cut off after its files" 137 $rc
-for f in $D/state/prev/*; do echo x >> $f; done
+for f in $(saved); do echo x >> $f; done
 eng recover
 check "every saved copy damaged, the stock backups good: recover" 0 $rc
 check "... every file stock" "$ALL" "$(stocks)"
@@ -315,20 +322,20 @@ has "... said" "/system/lib/libtest.so: its saved copy is damaged; HMG-API's sto
 has "... rolled back (the boot step restarts on that)" "unfinished apply rolled back" "$out"
 check "... no journal left, none set aside" "no no" "$(yes_no $D/state/journal.json) $(yes_no $D/state/journal.bad.json)"
 first "halt:/system/app/Test.apk" ""
-rm -f $D/state/prev/*; rm -rf $D/stock
+rm -f $(saved); rm -rf $D/stock
 eng recover
 check "cut off before the first file: no copies needed" "0 $ALL" "$rc $(stocks)"
 has "... no file had changed" "unfinished apply dropped: no file had changed yet" "$out"
 check "... nothing set aside" no "$(yes_no $D/state/journal.bad.json)"
 # an odex with no good copy, its apk's good: the damaged odex is never written
 first "" settings
-echo x >> $D/state/prev/_system_app_Test.odex; echo x >> $D/stock/system/app/Test.odex; ODEX_NOW=$(md5 $R/system/app/Test.odex)
+echo x >> "$(saved /system/app/Test.odex)"; echo x >> $D/stock/system/app/Test.odex; ODEX_NOW=$(md5 $R/system/app/Test.odex)
 eng recover
 check "an odex with no good copy: left as it is, the rest stock" "0 $STOCK_LIB $STOCK_APK $ODEX_NOW $STOCK_PRIV $STOCK_ODEX" "$rc $(stocks)"
 # no good copy of the only file that changed: never "no file had changed"
 first "halt:/system/app/Test.apk" ""
 cp $T/lib.a $R/system/lib/libtest.so
-echo x >> $D/state/prev/_system_lib_libtest.so; echo x >> $D/stock/system/lib/libtest.so
+echo x >> "$(saved /system/lib/libtest.so)"; echo x >> $D/stock/system/lib/libtest.so
 eng recover
 check "no good copy at all: recover ends" 0 $rc
 has "... says what stays" "unfinished apply dropped: nothing put back, [/system/lib/libtest.so] left as they are" "$out"
