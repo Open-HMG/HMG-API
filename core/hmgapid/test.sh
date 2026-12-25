@@ -126,6 +126,15 @@ echo "$L" > "$T/root/root/state/binds.trying"
 printf '%s/root/mods/x/files/nope /sbin/adbd adbd\n' "$T/root" > "$T/root/root/state/binds.txt"; rm -f "$T/root/root/state/binds.failed"
 run root binds > /dev/null || true
 check "binds: a try that came to its end leaves no mark" no "$([ -e "$T/root/root/state/binds.trying" ] && echo yes || echo no)"
+# ... nor one that was cut off once, came to its end since, and then the next bind hangs
+N="$T/root/root/mods/x/files/nope /sbin/adbd adbd"
+echo "$N" > "$T/root/root/state/binds.trying"; printf '%s\n%s\n' "$N" "$L" > "$T/root/root/state/binds.txt"; rm -f "$T/root/root/state/binds.failed"
+"$T/root/hmgapid" binds > /dev/null 2>&1 &
+i=0; until grep -qx "$L" "$T/root/root/state/binds.trying" 2>/dev/null || [ $i -ge 80 ]; do sleep 0.1; i=$((i + 1)); done
+pkill -9 -f "$T/root/hmgapid" || true; sleep 0.5
+check "binds: a try that came to its end clears the cut-off ones before it" "$L" "$(cat "$T/root/root/state/binds.trying")"
+rm -f "$T/root/root/state/binds.trying"
+KEEPME=yes LD_PRELOAD= "$T/root/hmgapid" daemon > /dev/null; sleep 0.5
 # safe mode: no bind but adbd's
 { echo "$L"; printf '%s/root/mods/x/files/nope /sbin/adbd adbd\n' "$T/root"; } > "$T/root/root/state/binds.txt"
 rm -f "$T/root/root/state/binds.failed"; : > "$T/root/root/SAFE"

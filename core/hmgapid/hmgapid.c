@@ -1123,10 +1123,29 @@ static int count_line(const char *text, const char *line)
 
 static int has_line(const char *text, const char *line) { return count_line(text, line) > 0; }
 
+/* text without its lines that are this one */
+static void drop_line(char *text, const char *line)
+{
+    ul n = slen(line);
+    char *o = text;
+    const char *p = text;
+    while (*p) {
+        const char *e = p;
+        ul i = 0;
+        while (*e && *e != '\n') e++;
+        while (i < n && p + i < e && p[i] == line[i]) i++;
+        if (i == n && p + n == e) p = *e ? e + 1 : e;
+        else {
+            if (*e) e++;
+            while (p < e) *o++ = *p++;
+        }
+    }
+    *o = 0;
+}
+
 /* the bind on "src target service" (line) with binds.trying around it; trying: that file's text */
 static int bind_try(int fd, char *trying, ul cap, const char *line, char **f)
 {
-    ul had = slen(trying);
     sl d;
     int rc;
     apnd(trying, cap, line);
@@ -1134,7 +1153,7 @@ static int bind_try(int fd, char *trying, ul cap, const char *line, char **f)
     d = x_open(ROOTDIR "/state", O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0);   /* its rename too, before a hang */
     if (d >= 0) { x_fsync(d); x_close(d); }
     rc = bind_one(fd, f[0], f[1], f[2]);
-    trying[had] = 0;
+    drop_line(trying, line);   /* it came to its end: its cut-off tries before don't count any more */
     return rc;
 }
 
