@@ -205,7 +205,7 @@ final class ModsTab {
                 if (r.isEmpty()) {
                     detail.removeAllViews();
                     Ui.title(detail, "No mods yet");
-                    Ui.text(detail, "Get them in Get mods: from HMG-API's catalogue over home Wi-Fi, or from mod zips in "
+                    Ui.text(detail, "Get them in Get mods: from HMG-API's catalogue over home Wi-Fi or Bluetooth PAN, or from mod zips in "
                             + "HMGAPI/updates/ on a USB stick.", 19, false, Ui.GREY);
                     Ui.button(detail, "Get mods", true, new View.OnClickListener() {
                         @Override

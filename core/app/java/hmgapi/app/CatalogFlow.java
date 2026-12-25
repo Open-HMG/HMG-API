@@ -167,7 +167,7 @@ final class CatalogFlow {
             return;
         }
         for (int i = 0; notes != null && i < notes.length(); i++) msg.append('\n').append(notes.optString(i)).append('\n');
-        msg.append("\nDownloaded over home Wi-Fi from each mod's GitHub release, checked against the catalogue's checksum and "
+        msg.append("\nDownloaded over home Wi-Fi or Bluetooth PAN from each mod's GitHub release, checked against the catalogue's checksum and "
                 + "the author's signature, all before the first one is installed. Nothing changes on the head unit until you apply.");
         if (untrusted) {
             msg.append("\n\nYou chose to install mods by authors who aren't on HMG-API's trusted author list. A mod's code runs inside "

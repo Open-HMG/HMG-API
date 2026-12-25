@@ -120,13 +120,14 @@ final class UpdatesTab {
                     return;
                 }
                 final boolean online = d.optBoolean("online");
-                connect.setVisibility(online ? View.GONE : View.VISIBLE);
-                when.setText(CatalogFlow.checked(d));
+                connect.setVisibility("home-wifi".equals(d.optString("transport")) ? View.GONE : View.VISIBLE);
+                when.setText(CatalogFlow.checked(d) + ("bluetooth-pan".equals(d.optString("transport"))
+                        ? " · Bluetooth PAN (uses phone data)" : ""));
                 JSONArray mods = d.optJSONArray("mods");
                 int n = d.optInt("count");
                 if (d.has("error")) message.setText("Not checked: " + d.optString("error"));
                 else if (n == 0) message.setText(d.optLong("checked", 0) > 0 ? "Everything is up to date." : "Not checked yet: tap Check now"
-                        + (online ? "." : " (home Wi-Fi isn't connected: Connect to home Wi-Fi, in P)."));
+                        + (online ? "." : " (connect Bluetooth PAN or join home Wi-Fi in P)."));
                 else message.setText(n + (n == 1 ? " update" : " updates") + " available" + (online ? "." : " (offline: connect to install)."));
                 JSONArray wd = d.optJSONArray("withdrawn");
                 for (int i = 0; wd != null && i < wd.length(); i++) {
@@ -242,7 +243,7 @@ final class UpdatesTab {
             public void onClick(View v) {
                 new Ui.Ask(a)
                         .setTitle("Update HMG-API to " + h.optString("version") + "?")
-                        .setMessage("It's downloaded over home Wi-Fi and checked against its release's checksums and HMG-API's release "
+                        .setMessage("It's downloaded over home Wi-Fi or Bluetooth PAN and checked against its release's checksums and HMG-API's release "
                                 + "key. Then HMG-API's installer runs (a minute; leave the head unit on) and the head unit needs a restart. "
                                 + "Your mods and settings stay.")
                         .setNegativeButton("Cancel", null)
