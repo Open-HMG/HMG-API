@@ -2007,6 +2007,16 @@ final class Catalog {
         }
     }
 
+    /** how many updates are staged (pending/<id> with a version, for an installed mod): apply --own leaves them */
+    static int stagedCount(Engine e) {
+        int n = 0;
+        File[] ps = new File(e.data, "pending").listFiles();
+        for (File p : ps == null ? new File[0] : ps) {
+            if (p.getName().matches(ID) && stagedVersion(e, p.getName()) != null && installedVersion(e, p.getName()) != null) n++;
+        }
+        return n;
+    }
+
     /** engine plan: the staged updates, which go in at apply (their own changes are planned then) */
     static void stagedReport(Engine e) {
         File[] ps = new File(e.data, "pending").listFiles();

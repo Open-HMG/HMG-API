@@ -24,7 +24,8 @@ import java.util.TreeMap;
  *   engine plan                what would change, conflicts, restarts (writes nothing)
  *   engine apply [--trial]     build and install; --trial: undone at the next start unless kept
  *                              (a change to /system only starts in P: ParkGate; --gear-unknown-ok
- *                              when the car gives no gear reading)
+ *                              when the car gives no gear reading); --own: HMG-API's own change set
+ *                              only, the mods' changes left for the next apply (an update's install)
  *   engine keep                keep a trial apply
  *   engine restore             every file and setting HMG-API changed back to stock
  *   engine status              files HMG-API owns: stock, mods, expected and live md5
@@ -67,7 +68,7 @@ public final class Engine {
     /** the engine's commands for its usage line, one per line: a new command is a line of its own */
     static final String[] USAGE = {
         "plan",
-        "apply [--trial] [--gear-unknown-ok]",
+        "apply [--trial] [--own] [--gear-unknown-ok]",
         "keep",
         "restore",
         "status",
@@ -593,10 +594,12 @@ public final class Engine {
             return 2;
         }
         planOnly = "plan".equals(cmd);
+        // --own: HMG-API's own change set only (Plan.own: an update's install); the staged updates stay staged
+        boolean own = !restoreAll && java.util.Arrays.asList(args).contains("--own");
         // updates the automatic check staged (pending/): in place right before an apply plans, never earlier
-        List<String> staged = "apply".equals(cmd) ? Catalog.stagedIn(this) : new ArrayList<String>();
+        List<String> staged = "apply".equals(cmd) && !own ? Catalog.stagedIn(this) : new ArrayList<String>();
         stagedNow = staged;
-        if (planOnly) Catalog.stagedReport(this);
+        if (planOnly && !own) Catalog.stagedReport(this);
         Plan p;
         try {
             p = plan(restoreAll, force);
@@ -604,8 +607,14 @@ public final class Engine {
             Catalog.stagedBack(this, staged);
             throw x;
         }
+        int left = own ? p.own(problems) + Catalog.stagedCount(this) : 0;
         p.report(this);
-        if (!restoreAll) {
+        if (own) {
+            out.add("own      HMG-API's own changes only (the base state, home Wi-Fi's client)");
+            if (left > 0) out.add("pending  " + left + " change" + (left == 1 ? "" : "s") + " to your mods wait" + (left == 1 ? "s" : "")
+                    + " for Apply in the HMG-API app");
+        }
+        if (!restoreAll && !own) {
             out.addAll(hookPlan().report());
             if ("plan".equals(cmd)) for (String s : Protected.describe()) out.add("safety   " + s + " (no mod, built in)");
             Set<String> on = new LinkedHashSet<String>();
@@ -1129,6 +1138,9 @@ public final class Engine {
         Map<String, Object> stockMeta;   // path (and an app's odex) -> FileMeta's map, as before HMG-API's first write
     }
 
+    /** HMG-API's own change set's id (BaseState.coreMod), as a mod's in plans and files.json */
+    static final String CORE = "hmgapi";
+
     final class Plan {
         Map<String, Target> targets = new TreeMap<String, Target>();
         Map<String, Object[]> settings = new TreeMap<String, Object[]>();   // "ns/key" -> {value, mod}
@@ -1157,6 +1169,65 @@ public final class Engine {
             rebased.keySet().retainAll(java.util.Collections.singleton(path));
             rebasedFrom.keySet().retainAll(java.util.Collections.singleton(path));
             for (java.util.Iterator<String> it = problems.iterator(); it.hasNext(); ) if (!it.next().contains(path)) it.remove();
+        }
+
+        /**
+         * This plan cut down to HMG-API's own change set ("hmgapi": the base state and home Wi-Fi's
+         * client, BaseState.coreMod), for engine apply --own: an update's install, so the owner's
+         * pending mod changes wait for their own Apply instead of running mid-install (apps rebuilt,
+         * services restarted, props such as the USB configuration set live). Kept: every file and
+         * setting that change set wants or had, and a file changed outside HMG-API (taken as found:
+         * dropping it would drop its record). A file it shares with a mod (featurexml.cfg) is built
+         * from every change on it as the mods are now: one file can't be split. Gone: what only mods
+         * change or give back, and the binds (kept as they are). problems: only the ones about
+         * what's kept. Returns how many changes (and problems) it leaves for the owner's Apply.
+         */
+        @SuppressWarnings("unchecked")
+        int own(List<String> problems) throws IOException {
+            Map<String, Object> files = (Map<String, Object>) state.get("files");
+            Map<String, Object> st = (Map<String, Object>) state.get("settings");
+            int left = 0;
+            Set<String> kept = new LinkedHashSet<String>();
+            for (java.util.Iterator<Target> it = targets.values().iterator(); it.hasNext(); ) {
+                Target t = it.next();
+                Map<String, Object> f = (Map<String, Object>) files.get(t.path);
+                boolean had = f != null && f.get("mods") instanceof List && ((List<Object>) f.get("mods")).contains(CORE);
+                if (t.mods.contains(CORE) || had || rebased.containsKey(t.path)) {
+                    kept.add(t.path);
+                    continue;
+                }
+                if (t.restore || t.result == null || !t.result.equals(owned(t.path))) left++;
+                it.remove();
+            }
+            for (java.util.Iterator<Map.Entry<String, Object[]>> it = settings.entrySet().iterator(); it.hasNext(); ) {
+                Map.Entry<String, Object[]> e = it.next();
+                Map<String, Object> was = (Map<String, Object>) st.get(e.getKey());
+                if (ids(e.getValue()[1]).contains(CORE) || (was != null && ids(was.get("mod")).contains(CORE))) continue;
+                if (!String.valueOf(e.getValue()[0]).equals(ownedSetting(e.getKey()))) left++;
+                it.remove();
+            }
+            for (java.util.Iterator<String> it = settingsRestore.iterator(); it.hasNext(); ) {
+                Map<String, Object> was = (Map<String, Object>) st.get(it.next());
+                if (was != null && ids(was.get("mod")).contains(CORE)) continue;
+                left++;
+                it.remove();
+            }
+            if (!keepBinds && !bindsText(binds).equals(currentBinds())) left++;
+            keepBinds = true;
+            for (java.util.Iterator<String> it = problems.iterator(); it.hasNext(); ) {
+                String x = it.next();
+                boolean ours = x.matches("(?s)(.*[^a-z0-9-])?" + CORE + "([^a-z0-9-].*)?");   // names the change set (a mod's id is never "hmgapi")
+                for (String path : kept) ours |= x.contains(path);
+                if (ours) continue;
+                left++;
+                it.remove();
+            }
+            return left;
+        }
+
+        /** "a,b" (a setting's mods) as ids */
+        List<String> ids(Object s) {
+            return s == null ? new ArrayList<String>() : java.util.Arrays.asList(String.valueOf(s).split(","));
         }
 
         /** what apply() writes on /system: a file that changes or goes back to stock */

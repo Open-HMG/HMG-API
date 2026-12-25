@@ -530,6 +530,42 @@ eng apply
 check "stock hotspot file: base applies" 0 $rc
 check "... the stock file stays as it is" "$HSM" "$(md5 $HS)"
 has "... the client feature" '<feature name="android.hardware.wifi" />' "$(cat $CL 2>/dev/null)"
+# apply --own (an update's install): HMG-API's own change set only; the owner's pending mod changes
+# (a new file, a live prop such as a USB configuration) wait for their Apply, said in one line
+eng restore
+mkdir -p $R/data/hmgapi/mods/pm1
+printf '{"id": "pm1", "version": "1.0.0"}\n' > $R/data/hmgapi/mods/pm1/mod.json
+printf 'pm1 file\n' > $R/data/hmgapi/mods/pm1/p.txt
+printf '{"changes": [{"type": "add", "path": "/system/etc/pm1.txt", "src": "p.txt", "stock": "absent"}, {"type": "prop", "key": "persist.pm1.usb", "value": "mtp"}]}\n' > $R/data/hmgapi/mods/pm1/patches.json
+eng plan --own
+check "plan --own: works" 0 $rc
+has "... HMG-API's own change set in it" "[hmgapi]" "$out"
+hasnt "... the mod's file not in it" "pm1.txt" "$out"
+hasnt "... nor its prop" "persist.pm1.usb" "$out"
+has "... says what waits, in one line" "pending  2 changes to your mods wait for Apply in the HMG-API app" "$out"
+eng apply --own
+check "apply --own: applies" 0 $rc
+has "... the base state in" '<feature name="android.hardware.wifi" />' "$(cat $CL 2>/dev/null)"
+check "... the mod's file not written" absent "$(md5 $R/system/etc/pm1.txt)"
+check "... nor its prop set" "" "$(grep persist.pm1.usb $R/settings.txt || true)"
+has "... the pending line" "pending  2 changes to your mods wait for Apply" "$out"
+eng plan
+has "... the owner's Apply has them" "/system/etc/pm1.txt [pm1]" "$out"
+has "... and the prop" "persist.pm1.usb = mtp [pm1]" "$out"
+hasnt "... the base state applied already" "change   /system/etc/permissions/android.hardware.wifi.xml" "$out"
+eng apply --own
+has "nothing of HMG-API's own left: nothing to do" "nothing to do" "$out"
+eng apply
+check "the owner's Apply: the mod's changes" "$(md5 $R/data/hmgapi/mods/pm1/p.txt) persist.pm1.usb=mtp" "$(md5 $R/system/etc/pm1.txt) $(grep -o 'persist.pm1.usb=mtp' $R/settings.txt)"
+eng apply --own
+check "nothing pending: no pending line" "" "$(printf '%s\n' "$out" | grep '^pending' || true)"
+# the mod removed: giving its changes back is the owner's Apply too
+rm -rf $R/data/hmgapi/mods/pm1
+eng apply --own
+has "a removed mod: apply --own leaves its file" "pm1 file" "$(cat $R/system/etc/pm1.txt 2>/dev/null)"
+has "... said as pending" "pending  2 changes to your mods wait" "$out"
+eng apply
+check "... the owner's Apply gives it back" absent "$(md5 $R/system/etc/pm1.txt)"
 # uninstall: everything back to stock
 eng restore
 check "restore: hotspot file stock" "$HSM" "$(md5 $HS)"
