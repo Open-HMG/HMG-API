@@ -66,10 +66,12 @@ remount() {
     mount -o remount,"$1" /system >/dev/null 2>&1
 }
 
-# put <payload file> <path> <mode> <group>: copy, md5 check, rename into place
+# put <payload file> <path> <mode> <group>: copy, md5 check, rename into place. A missing or empty
+# source is refused first: its md5 would match a missing or empty target ("already in")
 put() {
     local src=$P/$1 dst=$ROOT$2 want
     want=$(sum "$src")
+    [ -s "$src" ] && [ -n "$want" ] || fail "payload file $1 is missing or empty (copy the payload again)"
     [ "$(sum "$dst")" = "$want" ] && return 0
     cp "$src" "$dst.hmgapi-new" || fail "copy $1"
     chmod "$3" "$dst.hmgapi-new"; chown root:"$4" "$dst.hmgapi-new" 2>/dev/null
@@ -128,11 +130,22 @@ w=$(nemesis_folder_left) && log "warning: $w"
 
 # the payload is whole
 f=$(md5_check "$P" "$P/MANIFEST") || fail "payload file $f is damaged or missing (copy it again)"
+# ... and so is its list: it names every file build.sh puts beside it (install-test.sh compares the
+# two). One cut short at the end of a line passes above, with the files after that line unchecked (#624)
+PAYLOAD_FILES="hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5"
+for f in $PAYLOAD_FILES; do
+    grep -q " $f\$" "$P/MANIFEST" || fail "payload file MANIFEST doesn't list $f, so it's damaged (copy the payload again). Nothing was changed."
+done
 # ... the hook maps too (MAPS.md5, in the MANIFEST, lists them), before anything changes
-if [ -s "$P/MAPS.md5" ]; then
+if [ -s "$P/MAPS.md5" ] || [ -d "$P/maps" ]; then
     [ -d "$P/maps" ] || fail "the hook maps folder (payload/maps) is missing: unzip the download again, onto the stick itself (see the README). Nothing was changed."
     f=$(md5_check "$P" "$P/MAPS.md5") || fail "hook map file $f is damaged or missing (copy the payload again). Nothing was changed."
 fi
+# ... and its app_process is HMG-API's wrapper, in one piece: the zygote's start is this file once
+# it's in, and a payload packed damaged has a MANIFEST that fits. By what's in the file, without
+# $WRAP (its own md5, set below), which any file here would match. Asked again right before it goes in
+wrapper_whole() { is_runnable "$P/app_process" && (WRAP=; is_wrapper "$P/app_process"); }
+wrapper_whole || fail "payload file app_process isn't HMG-API's wrapper in one piece (copy the payload again). Nothing was changed."
 
 # a dev build from before the rename (Leafia) has its own wrapper in place: it uninstalls itself first
 if [ -f "$ROOT/system/bin/app_process.leafia-stock" ]; then
@@ -387,6 +400,8 @@ sync
 # the last word before the wrapper goes in: it runs app_process.hmgapi-stock, which must be a
 # stock binary, or no zygote starts
 [ -f "$KEEP" ] && ! not_stock "$KEEP" || fail "app_process.hmgapi-stock isn't a stock binary, so the wrapper wasn't written (HMG-API's other files are, harmless without it). Please send this line to the HMG-API maintainers."
+# ... and the wrapper itself must still be one, whole (#624)
+wrapper_whole || fail "payload file app_process isn't HMG-API's wrapper in one piece any more, so it wasn't written: the unit's app_process stays as it was (HMG-API's other files are on /system). Copy the payload again."
 for z in $ZS; do put app_process "$z" 755 shell; done
 progress 4 "Adding HMG-API's boot step"
 hook_add /system/etc/install-recovery.sh top || fail "boot hook in install-recovery.sh"

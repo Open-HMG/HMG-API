@@ -132,6 +132,68 @@ run $P/install.sh $P
 has "payload without its hook maps refused" "the hook maps folder (payload/maps) is missing" "$out"
 has "... before anything changed" "Nothing was changed." "$out"
 mv $T/maps.away $P/maps
+# #624: a MANIFEST that's empty, missing or cut short says nothing about the files, so a damaged
+# wrapper beside it went over app_process
+cp $P/MANIFEST $T/manifest.keep; cp $P/app_process $T/wrapper.keep
+refused_as_was() {   # <what> <words of the refusal>: the install stops there and /system is as it was
+    run $P/install.sh $P
+    check "$1: refused" 1 $rc
+    has "... saying why" "$2" "$out"
+    check "... /system unchanged" "$BEFORE" "$(tree)"
+}
+: > $P/app_process
+: > $P/MANIFEST
+refused_as_was "an empty MANIFEST, a 0-byte wrapper" "payload file MANIFEST is damaged or missing"
+rm $P/MANIFEST
+refused_as_was "no MANIFEST" "payload file MANIFEST is damaged or missing"
+sed -n '1,2p' $T/manifest.keep > $P/MANIFEST
+refused_as_was "a MANIFEST cut short after a line" "payload file MANIFEST doesn't list app_process, so it's damaged"
+{ sed -n '1,2p' $T/manifest.keep; printf 50e8763781; } > $P/MANIFEST
+refused_as_was "... inside an md5" "payload file MANIFEST is damaged or missing"
+{ sed -n '1,2p' $T/manifest.keep; sed -n 3p $T/manifest.keep | tr -d '\n'; } > $P/MANIFEST
+refused_as_was "... before a line's end: that line is still checked" "payload file app_process is damaged or missing"
+cp $T/wrapper.keep $P/app_process
+# every file the installer uses has to be listed, and it asks for exactly what build.sh lists
+for f in hmgapid lpatch libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar boot.sh MAPS.md5; do
+    grep -v " $f\$" $T/manifest.keep > $P/MANIFEST
+    run $P/install.sh $P
+    has "a MANIFEST without $f: refused" "payload file MANIFEST doesn't list $f, so it's damaged" "$out"
+done
+check "... /system unchanged" "$BEFORE" "$(tree)"
+check "the files install.sh wants listed: build.sh's MANIFEST, bar nemesis/" "$(cut -c35- $PL/MANIFEST | grep -v / | xargs)" "$(sed -n 's/^PAYLOAD_FILES="\(.*\)"$/\1/p' install/common/install.sh)"
+# the hook maps with an empty list of their own: before anything changes, not once the wrapper is in
+cp $P/MAPS.md5 $T/maps.keep; : > $P/MAPS.md5
+sed "s/.* MAPS.md5\$/$(md5sum < $P/MAPS.md5 | cut -c1-32)  MAPS.md5/" $T/manifest.keep > $P/MANIFEST
+refused_as_was "hook maps with an empty MAPS.md5" "hook map file MAPS.md5 is damaged or missing"
+cp $T/maps.keep $P/MAPS.md5
+# a payload whose MANIFEST fits a file that isn't a whole wrapper (packed damaged)
+bad_wrapper() {   # <what>: $P/app_process is that file
+    sed "s/.* app_process\$/$(md5sum < $P/app_process | cut -c1-32)  app_process/" $T/manifest.keep > $P/MANIFEST
+    refused_as_was "$1 as the payload's app_process" "payload file app_process isn't HMG-API's wrapper in one piece (copy the payload again). Nothing was changed."
+}
+: > $P/app_process; bad_wrapper "a 0-byte file"
+{ head -c 3000 $T/wrapper.keep; printf app_process.hmgapi-stock; } > $P/app_process; bad_wrapper "a wrapper cut short"
+cp $T/real $P/app_process; echo x >> $P/app_process; bad_wrapper "another binary"
+cp $T/wrapper.keep $P/app_process; cp $T/manifest.keep $P/MANIFEST
+# ... and one that goes bad after those checks (a stand-in sync empties it once the stock copy is
+# in): asked again right before it would go over app_process
+cp -a $R $T/root.keep; mv $T/bin/sync $T/bin/sync.real
+printf '#!/bin/sh\n[ -f "%s/system/bin/app_process.hmgapi-stock" ] && : > "%s/app_process"\nexit 0\n' "$R" "$P" > $T/bin/sync; chmod +x $T/bin/sync
+run $P/install.sh $P
+check "the payload's app_process emptied during the install: refused" 1 $rc
+has "... saying why" "payload file app_process isn't HMG-API's wrapper in one piece any more, so it wasn't written" "$out"
+check "... the unit's app_process as it was" "$(md5sum < $T/root.keep/system/bin/app_process)" "$(md5sum < $R/system/bin/app_process)"
+check "... hooks not turned on" no "$([ -e $R/data/hmgapi/hook/enable ] && echo yes || echo no)"
+rm -rf $R; mv $T/root.keep $R; mv $T/bin/sync.real $T/bin/sync
+cp $T/wrapper.keep $P/app_process
+# put on its own: a missing or empty source never counts as "already in"
+sed -n '/^put() {/,/^}/p' $P/install.sh > $T/put.sh; mkdir -p $T/put/d; : > $T/put/empty; : > $T/put/d/empty; echo x > $T/put/file
+put_one() {   # <payload file>
+    env PATH="$T/bin:$PATH" $SH -c '. "$1/lib.sh"; . "$2/put.sh"; P=$2/put; ROOT=$2/put; LOG=/dev/null; fail() { echo "FAIL: $1"; exit 1; }; put "$3" "/d/$3" 644 root; echo in' sh "$P" "$T" "$1" 2>/dev/null
+}
+check "put: a missing file, its target missing too: refused" "FAIL: payload file none is missing or empty (copy the payload again)" "$(put_one none)"
+check "... an empty one, its target empty too: refused" "FAIL: payload file empty is missing or empty (copy the payload again)" "$(put_one empty)"
+check "... a file: in" "installed /d/file|in|x" "$(put_one file | tr '\n' '|')$(cat $T/put/d/file)"
 # the engine's HTTPS library goes into /data before /system changes: when it can't, the
 # install stops with /system as it was (not with the wrapper in and the maps and app skipped)
 if [ -f $P/libhmgapi_fetch.so ]; then
@@ -864,7 +926,7 @@ rm -f $R/system/bin/app_process.real $R/system/bin/app_process.hmgapi-stock
 cp $T/newfw $R/system/bin/app_process
 rm -rf $R/data/hmgapi
 # The historical cases finish by restoring the original wrapper in the payload.
-(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh boot.sh MAPS.md5 > MANIFEST)
+(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
 # Directory preflight: a destination that cannot take a new file must stop the
 # installer before hmgapid/lpatch go in (#477). Directory permissions simulate
 # read-only mounts without privileged mounts; root skips these checks.
