@@ -144,7 +144,7 @@ elif [ -z "$ROOT" ] && [ -f "$D/state/files.json" ]; then
     # --gear-unknown-ok: gear_gate above warned when it couldn't read the gear (the restore, back
     # to stock, warns out of P and goes on, like gear_gate)
     if ! r=$(/system/bin/hmgapid engine restore --gear-unknown-ok 2>&1); then
-        echo "$r"
+        log "$r"   # in install.log too: the FAIL below points at these lines
         fail "engine restore didn't put every file back to stock, so HMG-API stays installed (mods' files must go back first). See the lines above."
     fi
     log "mods' changes back to stock"
