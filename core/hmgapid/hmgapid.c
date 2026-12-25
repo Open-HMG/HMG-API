@@ -771,6 +771,7 @@ static const char *const ENGINE_OPS[] = {
     "-uninstall-hmgapi",
     "-apps",
     "-probe",
+    "-release-held",
     0
 };
 
