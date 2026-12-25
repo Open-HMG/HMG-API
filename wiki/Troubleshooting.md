@@ -166,7 +166,7 @@ screen says so instead.
 
 **If you closed the app without resetting it**, install the same release (or a newer one)
 again with either USB stick: it resets the guard, and your mods, settings and safe mode stay
-as they are. For 2.0.0-alpha.1 and older, use the [Engineering Mode](Installing-with-Engineering-Mode)
+as they are. For 2.0.0-beta.1 and older, use the [Engineering Mode](Installing-with-Engineering-Mode)
 stick: the other one only said that HMG-API was already installed. While adb over USB is on, the
 port reads no stick: use the adb command below, or turn adb over USB off first. With NEMESIS on
 the head unit the install is refused: wipe NEMESIS and restart first. Over adb:

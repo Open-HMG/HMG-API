@@ -184,7 +184,7 @@ if [ -f $D/state/open-once ] || [ -f $D/hook/enable ]; then (
         guard_told
         hlog w "HMG-API $why, and the app couldn't be opened to say so ($1)"
         am broadcast -a com.hkmc.intent.action.TOAST -e com.hkmc.intent.extra.TOAST_MESSAGE \
-            "HMG-API $why. Your mods don't run and its tile is gone. To turn them back on, install the same HMG-API release again with the USB stick." \
+            "HMG-API $why. Mods with code don't run and its tile is gone. To turn them back on, install the same HMG-API release again with the USB stick." \
             --ez com.hkmc.intent.extra.TOAST_POPUPSHOWING true >/dev/null 2>&1
     }
     # open_app <seconds>: once Android, the app and P are there; <seconds> for the apps to start.
