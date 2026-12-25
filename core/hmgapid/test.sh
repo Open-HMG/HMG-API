@@ -337,9 +337,9 @@ check "bad names refused" 2 "$(code root service-restart ../x loop)"
 # to hmgapid, its groups (real, effective, saved, file system; then the supplementary ones), the
 # library path its shell was left with (the C library drops it when the kernel marks the exec
 # secure, as Android's linker does: #378) and the group of a file it makes.
-grp_end() {   # as root: its processes and the files its services made are root's and theirs
+grp_end() {   # as root: its processes and most of its files are root's or its services' users'
     for p in $(pgrep -f "$T/grp/"); do $RUNAS kill -9 "$p" 2>/dev/null || true; done
-    $RUNAS rm -rf "$T/grp/root/run" "$T/grp/root/logs" "$T/grp/root/state" || true
+    $RUNAS rm -rf "$T/grp" || true
     RUNAS=
 }
 if [ "$ME" = 0 ]; then RUNAS=env; elif [ -n "${CI:-}" ]; then RUNAS="sudo -n"; fi
