@@ -183,7 +183,7 @@ fi
 if [ -s $D/state/held.txt ]; then
     (n=0; while [ "$(getprop sys.boot_completed)" != 1 ] && [ $n -lt 300 ]; do sleep 2; n=$((n + 1)); done
      $H engine release-held && { rm -f $D/public/held-failed; exit 0; }
-     echo "$(date) release-held didn't finish (exit $?): once more in a minute"
+     rc=$?; echo "$(date) release-held didn't finish (exit $rc): once more in a minute"
      sleep ${HMGAPI_HELD_RETRY:-60}
      $H engine release-held && { rm -f $D/public/held-failed; exit 0; }
      rc=$? left=

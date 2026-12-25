@@ -447,10 +447,12 @@ final class Report {
                 // unreadable: left out
             }
         }
-        // boot.sh: apps an apply stopped that two tries at this start couldn't start again (public/held-failed)
+        // boot.sh: apps an apply stopped that two tries at this start couldn't start again (public/held-failed),
+        // listed only while they're still held: an apply, recover or uninstall since then started them
         try {
             File held = new File(e.data, "public/held-failed");
-            if (held.isFile()) lines.add("boot: " + Engine.read(held).trim());
+            File still = new File(e.data, "state/held.txt");
+            if (held.isFile() && still.length() > 0) lines.add("boot: " + Engine.read(held).trim());
         } catch (Exception ignored) {
             // unreadable: left out
         }
