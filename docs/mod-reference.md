@@ -787,6 +787,8 @@ projection then), or `parked` (car events), whichever comes first. Then the hots
 CarPlay and Android Auto use goes off and the car's own Wi-Fi client joins; the moment the car
 is switched on again, the client goes off and the hotspot comes back as it was. (A client
 next to the hotspot, on a second interface, didn't hold up on these units' Wi-Fi driver.)
+A power status that can't be read doesn't count as off: home Wi-Fi then only comes on with
+"Connect now".
 While joined, the traffic of the mods that ask (their apps, and their services) goes through
 home Wi-Fi; the car's own stays on mobile data. A mod that asks while the switch is off has no
 internet (the plan says so). IPv4 only for now. HMG-API itself checks its catalogue and

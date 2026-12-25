@@ -266,6 +266,8 @@ wk() { r=0; HMGAPI_TEST_ROOT=$X KEEPS=${1:-1} PATH=$F/bin:$PATH $UNIT_SH "$D/sta
 verb() { HMGAPI_TEST_ROOT=$X PATH=$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh" "$@" 2>&1; }
 pub() { cat "$X/data/hmgapi/public/wifi.json" 2>/dev/null; }
 state() { pub | sed 's/.*"state": "\([a-z]*\)".*/\1/'; }
+at_s() { echo "$1.00 0" > "$X/proc/uptime"; }   # the unit's clock
+ap() { cat "$F/fw/ap" 2>/dev/null || echo off; }
 NET=$X/data/misc/wifi/wpa_supplicant.conf
 
 echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"
@@ -433,6 +435,34 @@ has "off 30 s: switched" "the car off: the hotspot off" "$(wk)"
 check "... the hotspot off" no "$([ -f "$F/fw/ap" ] && echo yes || echo no)"
 echo on > "$F/fw/veh.power"
 has "on again: back at once" "back to the car's Wi-Fi (the car is on): the car's Wi-Fi client off, the hotspot back" "$(wk)"
+
+# a power status that can't be read is not "off": the car may be driving
+echo - > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.gear.park"; at_s 2100
+wk >/dev/null; at_s 2200; wk >/dev/null
+check "the power status unreadable (-) for 100 s: the hotspot left alone" "2 waiting" "$(ap) $(state)"
+echo 1 > "$F/fw/veh.parked"; wk >/dev/null
+check "... an old parked reading doesn't change that" 2 "$(ap)"
+rm "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; wk >/dev/null; at_s 2240; wk >/dev/null
+check "no answer from the vehicle service: the same" 2 "$(ap)"
+echo adm > "$F/fw/veh.power"; wk >/dev/null; at_s 2255; wk >/dev/null
+echo - > "$F/fw/veh.power"; wk >/dev/null; echo adm > "$F/fw/veh.power"; at_s 2275; wk >/dev/null
+check "off, unreadable, off again: the 30 s start over" 2 "$(ap)"
+at_s 2306; echo 1 > "$F/fw/veh.gear.park"; wk >/dev/null
+check "... then home Wi-Fi" off "$(ap)"
+echo - > "$F/fw/veh.power"; wk >/dev/null
+check "home Wi-Fi on with the car off, then unreadable in P: it stays" off "$(ap)"
+echo 0 > "$F/fw/veh.gear.park"
+has "... out of P: back" "out of P: the car's Wi-Fi client off, the hotspot back" "$(wk)"
+echo 1 > "$F/fw/veh.gear.park"; wk >/dev/null; verb now 5 >/dev/null
+has "Connect now with the status unreadable: on request" "on request: the hotspot off, the car's Wi-Fi client on" "$(wk)"
+wk >/dev/null; check "... it stays in P" off "$(ap)"
+at_s 2700; has "... and ends when the minutes are up, as with the car on" "the hotspot back" "$(wk)"
+verb now 5 >/dev/null; wk >/dev/null; echo 0 > "$F/fw/veh.gear.park"
+has "... and out of P" "out of P: the car's Wi-Fi client off, the hotspot back" "$(wk)"
+echo 1 > "$F/fw/veh.gear.park"; echo on > "$F/fw/veh.power"; verb now 5 >/dev/null; wk >/dev/null; echo adm > "$F/fw/veh.power"; wk >/dev/null; at_s 3100; wk >/dev/null
+echo - > "$F/fw/veh.power"; wk >/dev/null
+check "Connect now, then the car off, the minutes up, unreadable for a moment: it stays" off "$(ap)"
+echo on > "$F/fw/veh.power"; wk >/dev/null; at_s 2100
 
 # on request (the app's "Connect now"; later the updater): in P, with the car on
 echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; echo 0 > "$F/fw/veh.gear.park"
