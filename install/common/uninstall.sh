@@ -251,10 +251,10 @@ for f in /system/etc/install-recovery.sh /system/etc/qb_runtime.sh; do
     if [ -z "$RESET" ] && hook_restore "$f" "$D/stock$f"; then log "$f: stock bytes back ($(sum "$ROOT$f"))"
     else hook_remove "$f" || fail "boot hook in $f"; fi
 done
-# HMG-API's own feature files that no record names any more
+# HMG-API's own Wi-Fi feature files that no record names any more
 if [ -n "$LOST" ]; then
     for f in $(hmgapi_own_features); do
-        rm -f "$ROOT$f" && log "$f: removed (HMG-API's own feature file, known by its bytes)"
+        rm -f "$ROOT$f" && log "$f: removed (HMG-API's own Wi-Fi feature file, known by its bytes)"
     done
 fi
 for f in /system/lib/libhmgapi_hook.so /system/framework/hmgapi-hook.jar /system/bin/lpatch /system/bin/hmgapid; do

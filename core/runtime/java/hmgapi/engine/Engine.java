@@ -653,14 +653,17 @@ public final class Engine {
     static final String FIRMWARE_BACK = "installing the head unit's own firmware again (the same version, by USB) puts every /system file back";
 
     /**
-     * A feature file with exactly the bytes HMG-API writes (featureXml). HMG-API's own if it was
-     * here before (recordLost); else a firmware may ship the same bytes, and then it's kept.
+     * One of the base state's two Wi-Fi feature files with exactly the bytes HMG-API writes
+     * (featureXml). HMG-API's own if it was here before (recordLost); else a firmware may ship the
+     * same bytes, and then it's kept. Never another feature's file: stock builds do ship some of
+     * those with these very bytes (com.hkmc.hardware.ev), and deleting one would take the feature
+     * from the car. The same two as lib.sh's hmgapi_own_features.
      */
     static boolean ownFeature(String path, File f) throws IOException {
-        String dir = "/system/etc/permissions/";
-        if (!path.startsWith(dir) || !path.endsWith(".xml") || !f.isFile()) return false;
-        String name = path.substring(dir.length(), path.length() - 4);
-        return name.matches(FEATURE) && read(f).equals(featureXml(name));
+        for (String name : new String[] { HOTSPOT, WIFI_CLIENT }) {
+            if (path.equals("/system/etc/permissions/" + name + ".xml")) return f.isFile() && read(f).equals(featureXml(name));
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ mods
@@ -796,6 +799,8 @@ public final class Engine {
 
     /** the stock hotspot feature: without it the unit never powers its Wi-Fi chip */
     static final String HOTSPOT = "com.hkmc.software.wifihotspot";
+    /** the Wi-Fi client feature ("wifi": {"client": true}) */
+    static final String WIFI_CLIENT = "android.hardware.wifi";
 
     /** mod.json "wifi": {"client": true}, {"hotspot": true}, {"projection": true} and/or {"home": true} */
     @SuppressWarnings("unchecked")
@@ -843,7 +848,7 @@ public final class Engine {
             // opt-in): the android.hardware.wifi feature and persist.wifi.state=3 (client + wireless;
             // client and hotspot share one channel on these units). The same for every mod: merged.
             List<Object> l = f instanceof List ? new ArrayList<Object>((List<Object>) f) : new ArrayList<Object>();
-            if (!l.contains("android.hardware.wifi")) l.add("android.hardware.wifi");
+            if (!l.contains(WIFI_CLIENT)) l.add(WIFI_CLIENT);
             m.json.put("feature_flags", f = l);
             List<Object> changes = (List<Object>) m.patches.get("changes");
             if (changes == null) m.patches.put("changes", changes = new ArrayList<Object>());

@@ -407,18 +407,20 @@ done
 mkdir -p "$T/ni/data/hmgapi/state"; : > "$T/ni/data/hmgapi/state/record-lost"; : > "$T/ni/data/hmgapi/installed.txt"
 check "... found before, installed again since: yes" "yes" "$(NI hmgapi_record_lost)"
 rm -r "$T/ni/system/bin/app_process.hmgapi-stock" "$T/ni/data/hmgapi/installed.txt" "$T/ni/data/hmgapi/state" "$T/ni/data/hmgapi/stock"
-# hmgapi_own_features: only the exact bytes the engine writes for that very name
+# hmgapi_own_features: the base state's two Wi-Fi files, and only with the exact bytes the engine writes
 PM=$T/ni/system/etc/permissions; mkdir -p "$PM"
 fx() { printf '<permissions>\n    <feature name="%s" />\n</permissions>\n' "$1"; }
-fx android.hardware.wifi > "$PM/android.hardware.wifi.xml"
-fx com.hkmc.x > "$PM/com.hkmc.y.xml"                                                        # another feature's
-{ echo '<?xml version="1.0"?>'; fx com.hkmc.z; } > "$PM/com.hkmc.z.xml"                     # a header
-{ fx com.hkmc.w; echo; } > "$PM/com.hkmc.w.xml"                                             # one more newline
-printf '<permissions>\n    <feature name="com.hkmc.v" />\n</permissions>' > "$PM/com.hkmc.v.xml"   # one less
-fx handheld > "$PM/handheld.xml"                                                            # not a feature HMG-API writes
-check "own features: the exact bytes only" "/system/etc/permissions/android.hardware.wifi.xml" "$(env ROOT="$T/ni" $SH -c ". $PWD/lib.sh; hmgapi_own_features")"
+OF() { env ROOT="$T/ni" $SH -c ". $PWD/lib.sh; hmgapi_own_features" | tr '\n' ' '; }
+HSN=com.hkmc.software.wifihotspot; HSF=/system/etc/permissions/$HSN.xml; WF=/system/etc/permissions/android.hardware.wifi.xml
+fx $HSN > "$T/ni$HSF"; fx android.hardware.wifi > "$T/ni$WF"
+fx com.hkmc.hardware.ev > "$PM/com.hkmc.hardware.ev.xml"   # stock builds ship this one with the very same bytes
+check "own features: the two Wi-Fi files, never a stock file with the same form" "$HSF $WF " "$(OF)"
+fx com.hkmc.x > "$T/ni$HSF"; check "... another name inside: no" "$WF " "$(OF)"
+{ echo '<?xml version="1.0"?>'; fx $HSN; } > "$T/ni$HSF"; check "... a header: no" "$WF " "$(OF)"
+{ fx $HSN; echo; } > "$T/ni$HSF"; check "... one more newline: no" "$WF " "$(OF)"
+printf '<permissions>\n    <feature name="%s" />\n</permissions>' $HSN > "$T/ni$HSF"; check "... one less: no" "$WF " "$(OF)"
 rm -r "$PM"
-check "own features: no permissions folder: none" "" "$(env ROOT="$T/ni" $SH -c ". $PWD/lib.sh; hmgapi_own_features")"
+check "own features: no permissions folder: none" "" "$(OF)"
 # boot_script_foreign: lines in the boot scripts that are neither stock nor HMG-API's (a warning)
 BF() { env PATH="$T/bin:$PATH" ROOT="$T/ni" $SH -c ". $PWD/lib.sh; QB_STOCK=\"$QBS\"; boot_script_foreign $1 && echo || echo none"; }
 E=$T/ni/system/etc; mkdir -p "$E"

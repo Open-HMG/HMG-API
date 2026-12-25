@@ -300,21 +300,21 @@ hmgapi_record_lost() {
     [ -f "$ROOT/system/bin/app_process.hmgapi-stock" ] || return 1
     [ ! -f "$d/installed.txt" ] && [ ! -f "$d/state/files.json" ] && [ ! -f "$d/stock/system/bin/app_process" ]
 }
-RECORD_LOST="/data was wiped (a factory reset?) while HMG-API was on /system, and with it the stock copies and the record of the /system files HMG-API and mods changed. HMG-API can't tell those files from stock ones, so they stay as they are, except HMG-API's own feature files"
+RECORD_LOST="/data was wiped (a factory reset?) while HMG-API was on /system, and with it the stock copies and the record of the /system files HMG-API and mods changed. HMG-API can't tell those files from stock ones, so they stay as they are, except HMG-API's own Wi-Fi feature files"
 FIRMWARE_BACK="Installing the head unit's own firmware again (the same version, by USB) puts every /system file back."
-# hmgapi_own_features: the feature files in /system/etc/permissions with exactly the bytes HMG-API
-# writes (the engine's featureXml), one path per line. A firmware could ship the same bytes, so
-# they count as HMG-API's only when hmgapi_record_lost says it was here before
+# hmgapi_own_features: the base state's two Wi-Fi feature files, when they have exactly the bytes
+# HMG-API writes (the engine's featureXml, ownFeature), one path per line. They count as HMG-API's
+# only when hmgapi_record_lost says it was here before. Never another feature's file: stock builds
+# ship some with these very bytes (com.hkmc.hardware.ev), and those must stay
 hmgapi_own_features() {
     local f n
-    for f in "$ROOT"/system/etc/permissions/*.xml; do
-        n=${f##*/}; n=${n%.xml}
-        case "$n" in *[!a-z0-9._]*) continue ;; com.hkmc.*|android.hardware.*|android.software.*) ;; *) continue ;; esac
+    for n in com.hkmc.software.wifihotspot android.hardware.wifi; do
+        f=/system/etc/permissions/$n.xml
         # the "." keeps the last newline, which $(...) would drop
-        [ "$(cat "$f" 2>/dev/null; echo .)" = "<permissions>
+        [ "$(cat "$ROOT$f" 2>/dev/null; echo .)" = "<permissions>
     <feature name=\"$n\" />
 </permissions>
-." ] && echo "${f#"$ROOT"}"
+." ] && echo "$f"
     done
     return 0
 }

@@ -23,6 +23,7 @@ line() { printf '%s\n' "$out" | grep -F -- "$1" || true; }   # the output's line
 
 PM=/system/etc/permissions
 HS=$PM/com.hkmc.software.wifihotspot.xml; CL=$PM/android.hardware.wifi.xml; CFG=/system/onebin/cvev_us/featurexml.cfg
+EV=$PM/com.hkmc.hardware.ev.xml
 own() { printf '<permissions>\n    <feature name="%s" />\n</permissions>\n' "$1"; }   # the bytes HMG-API writes
 unit() {   # a stock head unit with Wi-Fi and no hotspot file; the base state is on by default
     rm -rf $R
@@ -32,7 +33,8 @@ unit() {   # a stock head unit with Wi-Fi and no hotspot file; the base state is
     printf ko > $R/system/wifi/bcmdhd.ko; printf fw > $R/system/wifi/fw_bcmdhd.bin; printf hostapd > $R/system/bin/hostapd
     printf '<permissions>\n<feature name="com.hkmc.software.wifi.module"/>\n</permissions>\n' > $R$PM/com.hkmc.software.wifi.module.xml
     printf 'stock library' > $R/system/lib/liba.so; LIB=$(md5 $R/system/lib/liba.so)
-    CFGSTOCK=$(md5 $R$CFG)
+    own com.hkmc.hardware.ev > $R$EV   # stock builds ship this one with the bytes HMG-API writes
+    CFGSTOCK=$(md5 $R$CFG); EVSTOCK=$(md5 $R$EV)
 }
 wipe() { rm -rf $R/data; mkdir -p $D/state $D/mods $D/settings; }   # a factory reset, and HMG-API's folder new
 lost() { echo found > $D/state/record-lost; }                      # what install.sh leaves then
@@ -64,6 +66,22 @@ check "... HMG-API's own feature files are gone" "absent absent" "$(md5 $R$HS) $
 hasnt "... never says featurexml.cfg is stock" "restore  $CFG (stock)" "$out"
 has "... but as found" "restore  $CFG (as found, maybe not stock: installing the head unit's own firmware again" "$out"
 check "... and it's as found" "$CFGEDIT" "$(md5 $R$CFG)"
+
+# ---- a stock feature file with the very bytes HMG-API writes: never HMG-API's, wiped or not
+evmod() { mkdir -p $D/mods/ev; printf '{"id": "ev", "version": "1.0.0", "feature_flags": ["com.hkmc.hardware.ev"]}\n' > $D/mods/ev/mod.json; }
+unit; evmod
+eng apply
+check "a mod asking a feature the car has: applies" 0 $rc
+rm -rf $D/mods/ev; eng restore
+has "... restore: the car's file is stock" "restore  $EV (stock)" "$out"
+check "... and stays" "$EVSTOCK" "$(md5 $R$EV)"
+unit; eng apply; wipe; lost; evmod
+eng apply
+check "wiped, a mod asking a feature the car has: applies" 0 $rc
+hasnt "... the car's file isn't taken for HMG-API's" "note     $EV" "$out"
+rm -rf $D/mods/ev; eng restore
+check "... restore: the car's file stays" "0 $EVSTOCK" "$rc $(md5 $R$EV)"
+has "... as found" "restore  $EV (as found, maybe not stock" "$out"
 
 # ---- the same bytes with no sign that HMG-API was here before: the firmware's, for all it knows, so they stay
 unit

@@ -280,7 +280,7 @@ if [ -z "$UPDATE" ] && [ -z "$LPFIX" ]; then rm -f "$D/state/record-lost"
 elif hmgapi_record_lost; then
     mkdir -p "$D/state" && echo "found $(date)" > "$D/state/record-lost" || fail "make $D/state, so nothing on /system was changed"
     log "warning: $RECORD_LOST. $FIRMWARE_BACK"
-    for f in $(hmgapi_own_features); do log "warning: $f: HMG-API's own feature file (known by its bytes); an uninstall removes it"; done
+    for f in $(hmgapi_own_features); do log "warning: $f: HMG-API's own Wi-Fi feature file (known by its bytes); an uninstall removes it"; done
     f=$(hmgapi_commented_features) && log "warning: $f: has feature lines commented out, as HMG-API and mods do; it can't be told which the firmware had that way"
 fi
 

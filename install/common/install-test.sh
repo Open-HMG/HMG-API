@@ -682,6 +682,8 @@ PM=$R/system/etc/permissions; CFG=$R/system/onebin/cvev_us/featurexml.cfg
 mkdir -p $PM $R/system/onebin/cvev_us $R/system/wifi
 echo ko > $R/system/wifi/bcmdhd.ko; echo fw > $R/system/wifi/fw_bcmdhd.bin; echo hostapd > $R/system/bin/hostapd
 printf '<permissions>\n<feature name="com.hkmc.software.wifi.module"/>\n</permissions>\n' > $PM/com.hkmc.software.wifi.module.xml
+# stock builds ship some feature files with exactly the bytes HMG-API writes: never taken for HMG-API's
+printf '<permissions>\n    <feature name="com.hkmc.hardware.ev" />\n</permissions>\n' > $PM/com.hkmc.hardware.ev.xml
 printf '<?xml version="1.0"?>\n<permissions>\n    <feature name="android.hardware.usb.host" />\n</permissions>\n' > $PM/android.hardware.usb.host.xml
 printf '%s\n' "-/system/etc/permissions/com.hkmc.software.wifihotspot.xml" "-/system/etc/permissions/x.xml" > $CFG
 rm -rf $R/data/hmgapi
@@ -695,7 +697,7 @@ for how in direct reinstalled; do
     rm -rf $R/data/hmgapi; run $P/install.sh $P; rm -rf $R/data/hmgapi
     if [ $how = reinstalled ]; then
         run $P/install.sh $P
-        has "/data wiped, installed again: HMG-API's own feature files named" "warning: /system/etc/permissions/com.hkmc.software.wifihotspot.xml: HMG-API's own feature file (known by its bytes); an uninstall removes it" "$out"
+        has "/data wiped, installed again: HMG-API's own feature files named" "warning: /system/etc/permissions/com.hkmc.software.wifihotspot.xml: HMG-API's own Wi-Fi feature file (known by its bytes); an uninstall removes it" "$out"
         has "... featurexml.cfg named" "warning: /system/onebin/cvev_us/featurexml.cfg: has feature lines commented out" "$out"
         run $R/data/hmgapi/uninstall.sh
     else run $P/uninstall.sh; fi

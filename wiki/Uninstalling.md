@@ -56,14 +56,14 @@ If the reset is already done:
 
 1. **Uninstall with the uninstall stick**, or install HMG-API again and uninstall it. (The
    adb command above needs a file that the reset deleted, so it only works after installing
-   again.) HMG-API's own files go, the file Android starts from (`app_process`) goes back to
-   stock, and so do HMG-API's own Wi-Fi feature files, which it knows by their content.
+   again.) The file Android starts from (`app_process`) goes back to stock, and HMG-API's own
+   files go, its two Wi-Fi feature files too (it knows them by their content).
 2. **Install the head unit's own software again**, the same version, with the Navigation
    Updater's USB stick
    ([how](Updating-the-head-unit-software#the-way-through), step 3). That puts back every
    system file, also those that mods changed before the reset. HMG-API can't tell those from
    stock ones any more, so it leaves them as they are. The uninstall says so, and names
-   the ones it can recognise.
+   `featurexml.cfg` when it has lines commented out (some may be the firmware's own).
 
 **To keep using HMG-API**, install it again. It works, but a mod that you had before the reset
 can be refused with "/data was wiped (a factory reset?)": its files are still on the head
