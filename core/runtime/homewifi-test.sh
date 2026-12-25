@@ -701,6 +701,9 @@ verb now 5 >/dev/null; wk >/dev/null
 check "Connect now on, asked with the car on: switched back" switching "$(set -- $(verb projection); echo $1)"
 wk >/dev/null; check "... the hotspot, Connect now over" "2 no" "$(ap) $([ -f "$X/data/hmgapi/wifi/manual" ] && echo yes || echo no)"
 held; echo boot-9 > "$X/proc/sys/kernel/random/boot_id"; has "a hold from before a restart" "a restart" "$(wk)"
+# the hold's file empty (a power cut, or a full disk, while it was written): it must not keep home Wi-Fi off for good
+off; : > "$HOLD"; wk >/dev/null; at_s 10031; wk >/dev/null
+check "a hold that can't be read: gone, home Wi-Fi as without it" "off searching no" "$(ap) $(state) $([ -f "$HOLD" ] && echo yes || echo no)"
 # the owner's way out of a hold
 held; verb now 5 >/dev/null; wk >/dev/null
 check "Connect now ends a hold" "off no" "$(ap) $([ -f "$HOLD" ] && echo yes || echo no)"
