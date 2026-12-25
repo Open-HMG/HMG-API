@@ -11,7 +11,13 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 mkdir -p "$T/system/etc" "$T/bin" "$T/bak"
-printf '#!/bin/sh\n[ -f "$1" ] || exit 1\nset -- $(md5sum "$1"); echo "$1 $2"\n' > "$T/bin/md5"; chmod +x "$T/bin/md5"   # the unit's md5
+cat > "$T/bin/md5" <<'MD5'
+#!/bin/sh
+# the unit's toolbox md5: any number of files, "<md5>  <path>" each (two spaces, toolbox/md5.c, as
+# md5sum), an error on stderr and no line for one it can't read
+exec md5sum "$@"
+MD5
+chmod +x "$T/bin/md5"
 L() { env PATH="$T/bin:$PATH" ROOT="$T" $SH -c ". $PWD/lib.sh; $*"; }
 LM() { L "$@"; }
 printf '#!/system/bin/sh\n# NEMESIS\nnemesis watchdog\nexit 0\n' > "$T/system/etc/install-recovery.sh"; chmod 755 "$T/system/etc/install-recovery.sh"
@@ -835,6 +841,44 @@ rm "$T/on-unit-uninstall.sh"
 got=no
 if L payload_uninstaller_ok "$T/payload" "$T/installed.txt" "$T/on-unit-uninstall.sh"; then got=yes; fi
 check "missing on-unit uninstaller: allow recovery without version comparison" yes "$got"
+
+# ---- md5_check: a list (MANIFEST, MAPS.md5) checked 64 files per md5 call, the first bad one named
+K=$T/md5c; mkdir -p "$K/maps/a" "$K/maps/b c"
+i=0; while [ $i -lt 150 ]; do echo "file $i" > "$K/maps/a/f$i.json"; i=$((i + 1)); done
+echo spaced > "$K/maps/b c/x y.json"
+(cd "$K" && find maps -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > list)   # -0: macOS's xargs has no -d
+check "md5_check: 151 files, all good" "|0" "$(L "md5_check '$K' '$K/list'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+calls() { grep -c . "$T/md5calls" 2>/dev/null || echo 0; }
+mv "$T/bin/md5" "$T/bin/md5.real"; printf '#!/bin/sh\necho x >> "%s/md5calls"\nexec "%s/bin/md5.real" "$@"\n' "$T" "$T" > "$T/bin/md5"; chmod +x "$T/bin/md5"
+rm -f "$T/md5calls" "$T/md5.log"; L "LOG='$T/md5.log'; md5_check '$K' '$K/list'" > /dev/null
+check "... in 3 md5 calls, not 151 (the unit's md5: \"<md5>  <path>\", two spaces)" 3 "$(calls)"
+check "... and nothing in the install log" "" "$(cat "$T/md5.log" 2>/dev/null)"
+cp -r "$K/maps" "$K/copy"
+check "... a copy, the list's maps/ taken off its names" "|0" "$(L "md5_check '$K/copy' '$K/list' maps/; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+echo damaged > "$K/maps/a/f77.json"
+check "... a damaged file in the second batch: named, 1" "maps/a/f77.json|1" "$(L "md5_check '$K' '$K/list'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+rm "$K/maps/a/f140.json"; echo "file 77" > "$K/maps/a/f77.json"
+check "... a missing one in the last batch: named, 1" "maps/a/f140.json|1" "$(L "md5_check '$K' '$K/list'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+echo "file 140" > "$K/maps/a/f140.json"; echo other > "$K/maps/b c/x y.json"
+check "... a name with spaces: named" "maps/b c/x y.json|1" "$(L "md5_check '$K' '$K/list'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+echo spaced > "$K/maps/b c/x y.json"
+# an md5 that writes one space: not toolbox's lines, so a file at a time; passes, and the install
+# log says so once (the old speed, worth knowing on a unit)
+printf '#!/bin/sh\necho x >> "%s/md5calls"\nfor f; do [ -f "$f" ] && h=$(md5sum < "$f") && echo "${h%%%% *} $f"; done\n' "$T" > "$T/bin/md5"
+rm -f "$T/md5calls" "$T/md5.log"
+check "... an md5 with one space: passes" "|0" "$(L "LOG='$T/md5.log'; md5_check '$K' '$K/list'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+check "... (a file at a time: 3 + 151 calls)" 154 "$(calls)"
+check "... and the install log says so, once" "1 list" "$(grep -c 'checked a file at a time' "$T/md5.log") $(grep -o 'list checked' "$T/md5.log" | cut -d' ' -f1)"
+# an md5 that takes one file: every batch is checked again a file at a time, and passes
+printf '#!/bin/sh\necho x >> "%s/md5calls"\n[ -f "$1" ] || exit 1\nh=$(md5sum < "$1"); echo "${h%%%% *} $1"\n' "$T" > "$T/bin/md5"
+rm -f "$T/md5calls"
+check "... an md5 that takes one file: still passes" "|0" "$(L "md5_check '$K' '$K/list'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+check "... (a file at a time then: 3 + 151 calls)" 154 "$(calls)"
+echo damaged > "$K/maps/a/f77.json"
+check "... and still names a damaged one" "maps/a/f77.json|1" "$(L "md5_check '$K' '$K/list'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+echo "file 77" > "$K/maps/a/f77.json"
+mv "$T/bin/md5.real" "$T/bin/md5"
+check "... an empty list: 0" "|0" "$(: > "$K/empty"; L "md5_check '$K' '$K/empty'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
 
 # uninstall.sh's remount on a unit: the unit's hmgapid, or (a firmware update took it) the one
 # beside the script, as the USB-entry uninstall stick runs the payload's; toolbox's remount is

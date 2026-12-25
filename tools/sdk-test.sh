@@ -15,9 +15,15 @@ md5() { md5sum < "$1" | cut -c1-32; }
 # a mod package's files, all but its signature (ECDSA: a new one each time it's signed)
 pkg() { (rm -rf $T/u && mkdir $T/u && cd $T/u && unzip -q "$1" && find . -type f ! -path ./META-HMGAPI/signature | sort | xargs md5sum); }
 
-sh build.sh sdk > $T/build.log 2>&1 || { cat $T/build.log; exit 1; }
+# its own out/ (O): build.sh sdk and mods, and tools/mkmodpkg.sh, write there, never in the repo's
+# out/, which the installer suites read and write (out/dist, out/packages). So test-all runs it
+# beside them. It starts from the build's compiled parts (./build.sh makes them if they're missing)
+O=$T/out; mkdir -p $O
+for f in classes runtime-stubs hmgapi-client.jar lpatch-host example-app.p12; do [ -e out/$f ] && cp -r out/$f $O/; done
+OUT=$O sh build.sh sdk > $T/build.log 2>&1 || { cat $T/build.log; exit 1; }
+OUT=$O sh build.sh mods > $T/mods.log 2>&1 || { cat $T/mods.log; exit 1; }
 V=$(sed -n 's/.*HMGAPI_VERSION = "\(.*\)";/\1/p' core/runtime/java/hmgapi/engine/Engine.java)
-Z=out/dist/hmgapi-mod-sdk-$V.zip
+Z=$O/dist/hmgapi-mod-sdk-$V.zip
 check "zip named by the version" yes "$([ -f $Z ] && echo yes)"
 L=$(unzip -Z1 $Z | sort)
 missing=""
@@ -49,10 +55,10 @@ cd $M
 S=$T/sdk/bin
 o=$(sh $S/build-mod.sh hello $T/b/hello $T/w/hello 2>&1) || echo "$o"
 check "hello builds" yes "$([ -f $T/b/hello/hooks.jar ] && echo yes)"
-check "... the same hooks.jar as build.sh mods" "$(md5 $REPO/out/mods/hello/hooks.jar)" "$(md5 $T/b/hello/hooks.jar)"
+check "... the same hooks.jar as build.sh mods" "$(md5 $O/mods/hello/hooks.jar)" "$(md5 $T/b/hello/hooks.jar)"
 o=$(sh $S/build-mod.sh hello-api $T/b/hello-api $T/w/hello-api 2>&1) || echo "$o"
 o=$(HMGAPI_MOD_CP=$T/w/hello-api/classes sh $S/build-mod.sh hello-user $T/b/hello-user $T/w/hello-user 2>&1) || echo "$o"
-check "a mod that requires another builds against it (HMGAPI_MOD_CP)" "$(md5 $REPO/out/mods/hello-user/hooks.jar)" "$(md5 $T/b/hello-user/hooks.jar 2>/dev/null)"
+check "a mod that requires another builds against it (HMGAPI_MOD_CP)" "$(md5 $O/mods/hello-user/hooks.jar)" "$(md5 $T/b/hello-user/hooks.jar 2>/dev/null)"
 o=$(sh $S/build-mod.sh side-panel $T/b/side-panel 2>&1) || echo "$o"
 APK=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["apps"][0]["apk"])' side-panel/mod.json)
 check "an app part builds, hmgapi-client inside" yes "$(unzip -p $T/b/side-panel/$APK classes.dex 2>/dev/null | grep -q 'Lhmgapi/' && echo yes)"
@@ -72,8 +78,13 @@ cp $M/out/packages/hello-1.0.0.zip $T/prebuilt.zip
 check "... its signature verifies" yes "$(rm -rf $T/v && mkdir $T/v && unzip -q $T/prebuilt.zip -d $T/v && java -cp $T/sdk/lib/hmgapi-engine.jar hmgapi.engine.Signing verify $T/v > /dev/null && echo yes)"
 o=$(sh $S/mkmodpkg.sh hello $T/author.key 2>&1) || echo "$o"
 check "... building it itself (no HMGAPI_MOD_BUILD) gives the same files" "$(pkg $T/prebuilt.zip)" "$(pkg $M/out/packages/hello-1.0.0.zip)"
-(cd $REPO && tools/mkmodpkg.sh mods/examples/hello $T/author.key > /dev/null)
-check "... and the same files as HMG-API's tools/mkmodpkg.sh" "$(pkg $REPO/out/packages/hello-1.0.0.zip)" "$(pkg $M/out/packages/hello-1.0.0.zip)"
+(cd $REPO && OUT=$O tools/mkmodpkg.sh mods/examples/hello $T/author.key > /dev/null)
+check "... and the same files as HMG-API's tools/mkmodpkg.sh" "$(pkg $O/packages/hello-1.0.0.zip)" "$(pkg $M/out/packages/hello-1.0.0.zip)"
+# a relative OUT: from where the SDK's is run, from the repo for tools/mkmodpkg.sh
+o=$(OUT=rel-out HMGAPI_MOD_BUILD=$T/b/hello sh $S/mkmodpkg.sh hello $T/author.key 2>&1) || echo "$o"
+check "... a relative OUT: the package goes there" yes "$([ -f $M/rel-out/packages/hello-1.0.0.zip ] && echo yes)"
+o=$(cd $REPO && OUT=$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1]))' $T/rel-out) tools/mkmodpkg.sh mods/examples/hello-service $T/author.key 2>&1) || echo "$o"
+check "... tools/mkmodpkg.sh too" yes "$(ls $T/rel-out/packages/hello-service-*.zip > /dev/null 2>&1 && echo yes)"
 # a signing key left in the mod's folder never goes into the (public) package
 cp -r hello leaky; cp $T/author.key leaky/notes.txt; mkdir leaky/app2; echo x > leaky/app2/release.p12
 before=$(md5sum < $M/out/packages/hello-1.0.0.zip)
@@ -108,6 +119,16 @@ fi
 # ---- the plan test (test/lib.sh plan_test): HMG-API's maps in the SDK, fake units built from them
 python3 $REPO/tools/maplib.py expand $T/expanded > /dev/null
 check "the maps, expanded as the unit reads them, without the repo's coverage baseline and car folder list" "$(cd $T/expanded && find . -type f -name '*.json' ! -name coverage.json ! -name cars.json | sort)" "$(cd $T/sdk/maps && find . -type f | sort)"
+# plan.py cars: one SystemCheck run for every product, or one each with an engine jar that has no --products
+mkdir -p $T/pc/bin $T/pc/ev6 $T/pc/name $T/pc/maps/kia; cp -r $T/sdk/maps/kia/ev6 $T/pc/maps/kia/
+echo '{"id": "pc", "system": [{"product": "CVEV.USA."}]}' > $T/pc/ev6/mod.json
+printf '%s\n' '{"id": "pc", "system": [{"product": "CVEV.USA.", "name": "an EV6\nor\u2028not"}]}' > $T/pc/name/mod.json
+cars() { python3 $T/sdk/test/plan.py cars $T/pc/maps $T/pc/$1 2>/dev/null && echo "exit 0" || echo "exit $?"; }
+want=$(cars ev6)
+check "plan.py cars: a US EV6 mod gets the US EV6's maps, no other region's" "yes|no" "$(echo "$want" | grep -q '^kia/ev6/usa/.* CVEV\.USA\.' && echo yes)|$(echo "$want" | grep -v '^kia/ev6/usa/' | grep -qv '^exit 0$' && echo yes || echo no)"
+check "... line breaks in a setup's name: no car, no error" "exit 0" "$(cars name)"
+printf '#!/bin/sh\ncase " $* " in *" --products "*) echo "no such folder" >&2; exit 1 ;; esac\nexec "%s" "$@"\n' "$(command -v java)" > $T/pc/bin/java; chmod +x $T/pc/bin/java
+check "... an engine jar with no --products (1.x's): the same cars, one run each" "$want" "$(PATH=$T/pc/bin:$PATH cars ev6)"
 P=$T/plan; mkdir -p $P/base/recipes $P/user/recipes
 H=0123456789abcdef0123456789abcdef
 rcp() {   # rcp <file> <id> <stock md5> <verify offset>: a one-region recipe for libx.so

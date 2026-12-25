@@ -18,7 +18,12 @@ check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted 
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
 # stubs for the unit's tools
 mkdir -p $T/bin
-printf '#!/bin/sh\n[ -f "$1" ] || exit 1\nset -- $(md5sum "$1"); echo "$1 $2"\n' > $T/bin/md5
+cat > $T/bin/md5 <<'MD5'
+#!/bin/sh
+# the unit's toolbox md5: any number of files, "<md5>  <path>" each (two spaces, toolbox/md5.c, as
+# md5sum), an error on stderr and no line for one it can't read
+exec md5sum "$@"
+MD5
 printf '#!/bin/sh\nexit 0\n' > $T/bin/chown
 # Android's tools, for the app's install and open.sh: what they're asked goes to calls.log
 printf '#!/bin/sh\necho "${FAKE_BOOT:-0}"\n' > $T/bin/getprop
@@ -202,6 +207,8 @@ check "hook maps installed" yes "$([ -f $R/data/hmgapi/maps/kia/ev6/usa/260507/c
 has "install record" "file $(md5sum < $P/app_process | cut -c1-32) /system/bin/app_process" "$(cat $R/data/hmgapi/installed.txt)"
 check "progress: a first install, done at step 6 of 6, the owner restarts" "install done 6 6 owner" "$(pv op) $(pv state) $(pv step) $(pv steps) $(pv restart)"
 has "... the install log has each step" "[3/6] Putting HMG-API's files on /system" "$(cat $R/data/hmgapi/install.log)"
+# the md5 stand-in writes the unit's toolbox lines ("<md5>  <path>"): every list checked 64 files a call
+check "... and its md5 checks took the fast path (no file-at-a-time note)" 0 "$(grep -c 'checked a file at a time' $R/data/hmgapi/install.log)"
 echo '{"updates": true}' > $R/data/hmgapi/settings/hmgapi.json
 
 run $P/install.sh $P
