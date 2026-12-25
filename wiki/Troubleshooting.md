@@ -158,9 +158,10 @@ adb shell "hmgapid engine safe off"
 
 If Android still fails in safe mode, the guard turns HMG-API's hooks off too, and
 they stay off through restarts until you reset it. HMG-API's tile and ★ choice are gone
-then, so with the car in P the app opens by itself, once. It says "Hooks off: boot guard" at
-the top; tap it (or **What happened**) to see which limit was reached, then **Reset and
-restart**. If the app can't open (the car's gear can't be read, for one), a message on the
+then, so with the car in P the app opens by itself, once (and once more if the head unit then
+restarts by itself to finish putting back an unfinished apply). It says "Hooks off: boot
+guard" at the top; tap it (or **What happened**) to see which limit was reached, then **Reset
+and restart**. If the app can't open (the car's gear can't be read, for one), a message on the
 screen says so instead.
 
 **If you closed the app without resetting it**, install the same release (or a newer one)

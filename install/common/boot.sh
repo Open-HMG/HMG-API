@@ -92,6 +92,8 @@ restart_when_parked() {
         if [ "$k" = 1 ] || { [ "$g" = 1 ] && [ "$p" != on ] && [ "$p" != - ]; } \
             || { [ "$g" = 1 ] && [ "$p" = - ] && [ $((inp * poll)) -ge $hold ]; }; then
             echo "$(date) parked (gear.park $g, power $p, parked $k): restarting"
+            # the guard tripped: this closes the app that said so, so the next start opens it again
+            [ ! -f $D/hook/tripped ] || rm -f $D/state/guard-told
             r=0; why=$($H reboot 2>&1) || r=$?
             [ $r = 0 ] && return 0
             if [ $r = 78 ]; then
@@ -136,8 +138,9 @@ if [ -d $D/maps ] && [ ! -f $D/settings/allow/no_local_points ]; then (sleep 90;
 # The same, once each time the boot guard turned the hooks off (guard_off): the tile and the star
 # key choice go with the hooks, and the app is where the reset is. state/guard-told: the owner
 # has been told of this one; it goes once the guard is reset (the app, engine boot-guard, an
-# install). With no gear reading for 10 minutes, or when open.sh fails, the car's own toast says
-# it and what to do; not while the car reads as not in P (it waits for P instead).
+# install), and just before restart_when_parked's restart, which closes the app. With no gear
+# reading for 10 minutes, or when open.sh fails, the car's own toast says it and what to do; not
+# while the car reads as not in P (it waits for P instead).
 # A crash loop trips the guard in the middle of a boot, long after these steps ran, and with
 # QuickBoot the next one can be weeks away: so this stays and looks once a minute, while the
 # hooks are on (mksh's own sleep and tests, no process started).

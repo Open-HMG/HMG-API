@@ -790,6 +790,8 @@ chmod +x "$T/bin/getprop"
 cat > "$T/system/bin/hmgapid" <<EOF
 #!/bin/sh
 echo "\$*" >> "$T/hmgapid.calls"
+[ "\$1 \$2 \$3" = "vehicle gear.park power" ] && { cat "$T/vehicle.out" 2>/dev/null; exit 0; }   # restart_when_parked's
+[ "\$1 \$2" = "engine recover" ] && cat "$T/recover.out" 2>/dev/null
 [ "\$1 \$2" = "vehicle gear.park" ] && cat "$T/gear" 2>/dev/null
 exit 0
 EOF
@@ -914,6 +916,18 @@ rm -f "$D/hook/disable"
 # with the open after an install waiting too: one open does for both
 : > "$D/state/open-once"
 GB "open-once: opened"; sleep 1; check "guard: tripped, and the open after an install waiting: opened once" "1 yes no" "$(opened) $(told) $([ -f "$D/state/open-once" ] && echo yes || echo no)"
+# a rolled-back apply's restart still to come when the guard trips: it closes the app that was opened
+# to say so, so the app opens once more after it
+GEND
+rm -f "$D/state/guard-told" "$D/hook/tripped" "$T/hmgapid.calls"; : > "$D/state/journal.json"
+echo "unfinished apply rolled back" > "$T/recover.out"; car 1 on 0; export HMGAPI_PARK_POLL=1
+GB; echo "boot 3 3" > "$D/hook/tripped"; glog "open-once: opened"
+check "guard: tripped with a restart waiting: the app opened, no restart yet" "1 yes 0" "$(opened) $(told) $(grep -c '^reboot' "$T/hmgapid.calls")"
+car 1 logic_on 0; until_ 'grep -q "^reboot" "$T/hmgapid.calls"'
+GEND; rm -f "$D/state/journal.json" "$T/recover.out" "$T/vehicle.out"; unset HMGAPI_PARK_POLL
+check "... the car off: one restart" "1" "$(grep -c '^reboot' "$T/hmgapid.calls")"
+GB "open-once: opened"; check "... the app opened again at that start" "1 yes" "$(opened) $(told)"; GEND
+GB; check "... and not at the one after" "0" "$(opened)"; GEND
 rm -f "$D/hook/enable"; sleep 0.6; rm -rf "$D/hook" "$D/state/guard-told" "$T/bin/am" "$T/bin/pm" "$T/gear" "$T/pm_up"
 
 # Recovery media may replace the on-unit uninstaller only at equal/newer
