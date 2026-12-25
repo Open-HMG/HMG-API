@@ -685,9 +685,9 @@ public final class Engine {
             m.id = d.getName();
             m.dir = d;
             try {
-                m.json = Json.object(read(mj));
+                m.json = modFile(mj);
                 if (!pj.isFile() && m.json.get("feature_flags") == null && m.json.get("probe") == null && m.json.get("wifi") == null) continue;   // nothing for the patch engine
-                m.patches = pj.isFile() ? Json.object(read(pj)) : new LinkedHashMap<String, Object>();
+                m.patches = pj.isFile() ? modFile(pj) : new LinkedHashMap<String, Object>();
                 features(m);
                 probe(m);
             } catch (IllegalArgumentException e) {
@@ -725,7 +725,12 @@ public final class Engine {
                 }
                 out.add("WARNING: " + m.id + ": " + sys + "; overrides.ignore_system is set, going on at your own risk");
             }
-            settings(m);
+            try {
+                settings(m);
+            } catch (IllegalArgumentException e) {
+                problems.add(m.id + ": " + e.getMessage());
+                continue;
+            }
             Object parts = m.json.get("parts");
             if (parts instanceof List) {
                 for (Object o : (List<Object>) parts) {
@@ -774,6 +779,16 @@ public final class Engine {
             }
         }
         return order(all);
+    }
+
+    /** one of a mod's own JSON files; one that can't be read (emptied by a power cut) is named, with the way out */
+    static Map<String, Object> modFile(File f) throws IOException {
+        try {
+            return Json.object(read(f));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("its " + f.getName() + " can't be read (" + e.getMessage()
+                    + "): install the mod again, or turn it off or remove it so the other mods apply");
+        }
     }
 
     static final String FEATURE = "(com\\.hkmc|android\\.hardware|android\\.software)(\\.[a-z0-9_]+)+";
@@ -1051,7 +1066,7 @@ public final class Engine {
         Map<String, Object> out = new LinkedHashMap<String, Object>();
         File sj = new File(modDir, "settings.json");
         if (sj.isFile()) {
-            Object list = Json.object(read(sj)).get("settings");
+            Object list = modFile(sj).get("settings");
             if (list instanceof List) {
                 for (Object o : (List<Object>) list) {
                     Map<String, Object> s = (Map<String, Object>) o;
@@ -1060,7 +1075,14 @@ public final class Engine {
             }
         }
         File own = new File(data, "settings/" + id + ".json");
-        if (own.isFile()) out.putAll(Json.object(read(own)));
+        if (own.isFile()) {
+            try {
+                out.putAll(Json.object(read(own)));
+            } catch (IllegalArgumentException e) {   // kept over a reinstall and a remove, so neither helps
+                throw new IllegalArgumentException("its saved settings (settings/" + own.getName() + ") can't be read (" + e.getMessage()
+                        + "): turn it off so the other mods apply, or delete that file (its settings go back to their defaults)");
+            }
+        }
         return out;
     }
 
@@ -1839,7 +1861,14 @@ public final class Engine {
         for (Ch ch : t.changes) {
             String type = ch.type;
             if ("add".equals(type)) {
-                copy(new File(ch.src("src")), work);
+                File src = new File(ch.src("src"));
+                String blank = src.isFile() ? Packages.blank(src) : null;
+                if (blank != null && !Packages.asSigned(ch.mod.dir, src)) {
+                    problems.add(t.path + ": " + ch.mod.id + "'s " + src.getName() + " is " + blank + " (a power cut after its install can do that):"
+                            + " install the mod again, or turn it off or remove it so the other mods apply");
+                    return;
+                }
+                copy(src, work);
             } else if ("props".equals(type)) {
                 Map<String, Object> set = (Map<String, Object>) ch.c.get("set");
                 if (set != null) for (Map.Entry<String, Object> e : set.entrySet()) mergeKey(props, t.path, e.getKey(), String.valueOf(e.getValue()), ch.mod.id);

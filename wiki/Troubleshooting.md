@@ -174,6 +174,19 @@ Releases before 1.1.0 have no safe mode: reset the counter by reinstalling HMG-A
 - Look at the plan for a `problem` line about it.
 - Its log: the Mods tab, or the Logs tab.
 
+## Apply says a mod's file "can't be read", "is empty" or "is all zeros"
+
+The mod's files were damaged, most likely by the head unit losing power soon after the mod
+was installed (older HMG-API versions allowed that). Nothing is changed until it's sorted
+out. Install the same mod again and tap **Apply changes**. If the catalogue shows it as
+installed, so there's no Install button, or HMG-API says the files no longer say whose it
+is, tap **Remove** under the mod first (its settings are kept), then install it. To apply
+the other mods without it, turn it off.
+
+If it's the mod's *saved settings* that can't be read, installing it again doesn't help:
+turn the mod off, or delete the file the message names (in `/data/hmgapi`) over adb. The
+mod's settings then go back to their defaults.
+
 ## Android Auto won't connect wirelessly with a USB stick in
 
 A stick in the port can make the head unit start wired Android Auto and refuse
