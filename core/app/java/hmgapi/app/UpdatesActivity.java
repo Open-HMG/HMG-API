@@ -99,7 +99,17 @@ public class UpdatesActivity extends Activity {
                             lp.bottomMargin = Ui.dp(UpdatesActivity.this, 16);
                             rows.addView(line, lp);
                         }
-                        row(line, p.getJSONObject(i), i % 2);
+                        int had = line.getChildCount();
+                        try {
+                            row(line, p.getJSONObject(i), i % 2);
+                        } catch (Exception x) {
+                            // still a card: the header counted this zip
+                            while (line.getChildCount() > had) line.removeViewAt(had);
+                            JSONObject q = p.optJSONObject(i);
+                            String file = q != null ? str(q, "file") : "";
+                            card(line, i % 2, "unknown", file.substring(file.lastIndexOf('/') + 1), "", true,
+                                    StickCard.broken(String.valueOf(x.getMessage())), null);
+                        }
                     }
                     // Both columns must match height or LinearLayout sizes the row to the spacer.
                     if (p != null && p.length() % 2 == 1) {
@@ -115,51 +125,57 @@ public class UpdatesActivity extends Activity {
 
     /** a zip on the stick as a card: what it is, what installing it would do here, its button */
     private void row(LinearLayout line, final JSONObject p, int col) {
-        String kind = p.optString("kind"), status = p.optString("status");
-        String file = p.optString("file");
-        boolean refused = "refused".equals(status), hmgapi = "hmgapi".equals(kind);
+        String kind = str(p, "kind"), status = str(p, "status"), file = str(p, "file");
+        String name = "unknown".equals(kind) || str(p, "name").isEmpty() ? file.substring(file.lastIndexOf('/') + 1) : str(p, "name");
+        StickCard c = StickCard.of(kind, status, str(p, "version"), str(p, "installed"), str(p, "reason"), str(p, "any_car"));
+        LinearLayout foot = card(line, col, kind, name, str(p, "id"), "refused".equals(status), c, p);
+        if (c.button == null) return;
+        final boolean anyCar = "refused".equals(status);   // its button is "Install anyway"
+        Ui.button(foot, c.button, c.primary, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (anyCar) confirmAnyCar(p);
+                else if ("hmgapi".equals(p.optString("kind"))) confirmHmgApi(p);
+                else if ("new".equals(p.optString("status")) && str(p, "author").isEmpty()) confirmAuthor(p, false);
+                else install(p, null, false);
+            }
+        });
+    }
+
+    /** a scan string: "" for one it doesn't have or that is null (org.json's optString gives "null") */
+    static String str(JSONObject p, String k) {
+        return p.isNull(k) ? "" : p.optString(k);
+    }
+
+    /**
+     * the card itself, added to line: its tile, name and status line, the why-not line, p's
+     * description and notes (p null: none); returns its foot, the row for its button
+     */
+    private LinearLayout card(LinearLayout line, int col, String kind, String name, String id, boolean off, StickCard c, JSONObject p) {
         final LinearLayout k = Ui.column(this);
         k.setBackground(Ui.panelBack(this));
         k.setPadding(Ui.dp(this, 22), Ui.dp(this, 18), Ui.dp(this, 22), Ui.dp(this, 16));
         LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1);
         if (col > 0) kl.leftMargin = Ui.dp(this, 16);
         line.addView(k, kl);
-        String name = "unknown".equals(kind) ? file.substring(file.lastIndexOf('/') + 1) : p.optString("name");
         LinearLayout head = Ui.row(this);
-        if (hmgapi) {
+        if ("hmgapi".equals(kind)) {
             Rail.Mark mark = new Rail.Mark(this);
             head.addView(mark, new LinearLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 56)));
         } else {
-            head.addView(Ui.tile(this, p.optString("id", name), name, refused, 56));
+            head.addView(Ui.tile(this, id.isEmpty() ? name : id, name, off, 56));
         }
         LinearLayout words = Ui.column(this);
         words.setPadding(Ui.dp(this, 16), 0, 0, 0);
-        TextView t = Ui.text(words, name, 22, true, refused ? Ui.GREY : Ui.TEXT);
+        TextView t = Ui.text(words, name, 22, true, off ? Ui.GREY : Ui.TEXT);
         t.setPadding(0, 0, 0, 0);
-        String what;
-        int c;
-        if (refused) {
-            what = "Can't install";
-            c = Ui.ERROR;
-        } else if ("new".equals(status)) {
-            what = (hmgapi ? "HMG-API " : "New mod  \u00b7  ") + p.optString("version");
-            c = Ui.GREEN;
-        } else if ("update".equals(status)) {
-            what = "Update " + p.optString("installed") + "  \u2192  " + p.optString("version");
-            c = Ui.GREEN;
-        } else if ("same".equals(status)) {
-            what = p.optString("version") + ", installed";
-            c = Ui.GREY;
-        } else {
-            what = p.optString("version") + ", older than the installed " + p.optString("installed");
-            c = Ui.GREY;
-        }
-        Ui.text(words, what, 19, true, c).setPadding(0, 0, 0, 0);
+        int tone = c.tone == StickCard.GOOD ? Ui.GREEN : c.tone == StickCard.BAD ? Ui.ERROR : Ui.GREY;
+        Ui.text(words, c.what, 19, true, tone).setPadding(0, 0, 0, 0);
         head.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         k.addView(head);
-        if (refused) Ui.text(k, p.optString("reason").replaceFirst("\\. To install it anyway.*$", ""), 19, false, Ui.ERROR);
-        if (p.optString("description").length() > 0) Ui.text(k, p.optString("description"), 19, false, Ui.TEXT);
-        JSONArray notes = p.optJSONArray("notes");
+        if (c.why != null) Ui.text(k, c.why, 19, false, Ui.ERROR);
+        if (p != null && str(p, "description").length() > 0) Ui.text(k, str(p, "description"), 19, false, Ui.TEXT);
+        JSONArray notes = p != null ? p.optJSONArray("notes") : null;
         for (int i = 0; notes != null && i < notes.length(); i++) {
             Ui.text(k, notes.optString(i).replaceFirst("^note +", ""), 18, false, Ui.WARN);
         }
@@ -168,26 +184,7 @@ public class UpdatesActivity extends Activity {
         LinearLayout foot = Ui.row(this);
         foot.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         k.addView(foot, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        if (refused && p.has("any_car")) {
-            Ui.button(foot, "Install anyway…", new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    confirmAnyCar(p);
-                }
-            });
-            return;
-        }
-        if (refused || "older".equals(status)) return;
-        String label = hmgapi ? ("same".equals(status) ? "Reinstall HMG-API" : "Update HMG-API")
-                : "same".equals(status) ? "Reinstall" : "update".equals(status) ? "Update" : "Install";
-        Ui.button(foot, label, !"same".equals(status), new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if ("hmgapi".equals(p.optString("kind"))) confirmHmgApi(p);
-                else if ("new".equals(p.optString("status")) && p.optString("author", "").isEmpty()) confirmAuthor(p, false);
-                else install(p, null, false);
-            }
-        });
+        return foot;
     }
 
     /** Only the car is wrong (mod.json "system"): the owner may install it anyway. */

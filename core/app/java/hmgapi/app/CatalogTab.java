@@ -324,8 +324,22 @@ final class CatalogTab {
             for (int i = 0; i < req.length(); i++) b.append(i > 0 ? ", " : "").append(req.optString(i));
             Ui.text(rows, "Needs " + b + " (installed with it if missing)", 18, false, Ui.GREY);
         }
-        if (unfit) Ui.text(rows, hmgapiUnfit ? "Can't install: " + m.optString("unfit") : "Not listed for this head unit: " + m.optString("unfit").substring(5)
+        String car = unfit && !hmgapiUnfit ? m.optString("unfit").substring(5) : "";   // the engine's one line: what this car misses
+        if (unfit) Ui.text(rows, hmgapiUnfit ? "Can't install: " + m.optString("unfit")
+                : (car.startsWith("not listed for ") ? "N" + car.substring(1) : "Not listed for this head unit: " + car)
                 + (m.optBoolean("any_car") ? " (you chose to use it here)" : ""),
                 18, false, hmgapiUnfit ? Ui.ERROR : Ui.WARN);
+        final JSONArray setups = m.optJSONArray("setups");
+        if (setups != null && setups.length() > 0) {
+            Ui.button(rows, "Which cars", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    StringBuilder b = new StringBuilder();
+                    for (int i = 0; i < setups.length(); i++) b.append(i > 0 ? "\n" : "").append("\u2022 ").append(setups.optString(i));
+                    new Ui.Ask(a).setTitle("Cars " + m.optString("name", m.optString("id")) + " lists").setMessage(b)
+                            .setPositiveButton("Close", null).show();
+                }
+            });
+        }
     }
 }

@@ -31,6 +31,7 @@ import java.util.Map;
  *   HmgApi api = HmgApi.connect();
  *   String mod = api.mod();                       // "dashcam", or null: not a mod's app
  *   JSONObject s = api.settings();                 // the owner's values over the defaults
+ *   int who = api.profile();                       // HmgApi.GUEST, PROFILE_1, PROFILE_2 (per-profile settings)
  *   for (String path : api.usbFolders()) ...       // "/storage/usb0/Dashcam"
  *   Map<String, String> v = api.vehicle("speed", "gear.park");   // {"speed": "42.5", "gear.park": "0"}
  *   api.restartService("recorder");
@@ -39,7 +40,7 @@ import java.util.Map;
  * Calls block (up to 10 s): keep them off the UI thread. They throw HmgApiException
  * when hmgapid says no (code 13: this app isn't an enabled mod's) or isn't running.
  * Broadcasts: ACTION_USB_FOLDER (to the mod's apps; extras folder, path, mounted)
- * and ACTION_STATE_CHANGED (any mod on/off or settings saved).
+ * and ACTION_STATE_CHANGED (any mod on/off, settings saved, or the driver profile switched).
  */
 public final class HmgApi {
     public static final String ACTION_USB_FOLDER = "hmgapi.intent.action.USB_FOLDER";
@@ -124,10 +125,35 @@ public final class HmgApi {
         }
     }
 
-    /** saves the owner's values (all of them: this replaces the file); mods' hooks see them at once */
+    /**
+     * saves the owner's values (all of them: this replaces the file); mods' hooks see them at once.
+     * Settings with "scope": "profile" are saved for the car's current driver profile.
+     */
     public void saveSettings(JSONObject values) throws IOException {
         String root = rootService();
         ok(root != null ? call("setting-set", root, values.toString()) : call("setting-set", values.toString()));
+    }
+
+    /**
+     * The car's driver profiles (its own numbers), UNKNOWN before the car has said, and
+     * NO_PROFILES for a car that hasn't said one since it started: per-profile settings are then
+     * one value for everyone.
+     */
+    public static final int NO_PROFILES = -2, UNKNOWN = -1, GUEST = 0, PROFILE_1 = 1, PROFILE_2 = 2;
+
+    /**
+     * The car's driver profile as HMG-API last heard it: GUEST, PROFILE_1, PROFILE_2, UNKNOWN or NO_PROFILES.
+     * settings() has this profile's values for settings with "scope": "profile"; a switch sends
+     * ACTION_STATE_CHANGED, so read settings() again then.
+     */
+    public int profile() throws IOException {
+        String t = ok(call("profile")).trim();
+        try {
+            int p = Integer.parseInt(t);
+            return p >= NO_PROFILES && p <= PROFILE_2 ? p : UNKNOWN;
+        } catch (NumberFormatException e) {
+            return UNKNOWN;
+        }
     }
 
     public List<Service> services() throws IOException {

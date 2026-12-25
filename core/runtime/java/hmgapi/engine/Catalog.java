@@ -766,18 +766,17 @@ final class Catalog {
     /**
      * A replaced mod's settings carried to the mod replacing it: each value the owner set (settings/<from>.json)
      * whose key the new mod has (its settings.json), with the same kind of value as its default, and that
-     * isn't set for the new mod already. Returns the keys carried.
+     * isn't set for the new mod already. Per-profile values (settings/profile/<n>/<from>.json) go the same way,
+     * profile by profile, for the new mod's "scope": "profile" settings. Returns the keys carried.
      */
     @SuppressWarnings("unchecked")
     static List<String> carrySettings(Engine e, String from, String to) throws IOException {
         List<String> carried = new ArrayList<String>();
-        File old = new File(e.data, "settings/" + from + ".json"), mine = new File(e.data, "settings/" + to + ".json");
         File schema = new File(e.data, "mods/" + to + "/settings.json");
-        if (!old.isFile() || !schema.isFile()) return carried;
-        Map<String, Object> was, have = new LinkedHashMap<String, Object>(), defaults = new LinkedHashMap<String, Object>();
+        if (!schema.isFile()) return carried;
+        Map<String, Object> defaults = new LinkedHashMap<String, Object>();
         Map<String, Set<String>> options = new HashMap<String, Set<String>>();   // a choice's values
         try {
-            was = Json.object(Engine.read(old));
             Object list = Json.object(Engine.read(schema)).get("settings");
             if (list instanceof List)
                 for (Object o : (List<Object>) list)
@@ -789,25 +788,48 @@ final class Catalog {
                             Set<String> vals = new HashSet<String>();
                             for (Object op : (List<Object>) st.get("options"))
                                 if (op instanceof Map && ((Map<String, Object>) op).get("value") != null) vals.add(String.valueOf(((Map<String, Object>) op).get("value")));
+                                else if (op instanceof String || op instanceof Number || op instanceof Boolean) vals.add(String.valueOf(op));   // a plain value, as Settings reads it
                             options.put(k, vals);
                         }
                     }
-            if (mine.isFile()) have = Json.object(Engine.read(mine));
         } catch (Exception x) {
             return carried;   // unreadable: the new mod starts from its defaults
         }
+        carry(new File(e.data, "settings/" + from + ".json"), new File(e.data, "settings/" + to + ".json"),
+                defaults, options, null, carried);
+        Set<String> perProfile = Profiles.keys(new File(e.data, "mods/" + to));
+        if (!perProfile.isEmpty()) {
+            for (int p = Profiles.GUEST; p <= Profiles.PROFILE_2; p++) {
+                carry(Profiles.file(e.data, p, from), Profiles.file(e.data, p, to), defaults, options, perProfile, carried);
+            }
+        }
+        return carried;
+    }
+
+    /** carrySettings for one file: the keys carried (only those in only, when given) are added to carried */
+    private static void carry(File old, File mine, Map<String, Object> defaults, Map<String, Set<String>> options,
+            Set<String> only, List<String> carried) throws IOException {
+        if (!old.isFile()) return;
+        Map<String, Object> was, have = new LinkedHashMap<String, Object>();
+        try {
+            was = Json.object(Engine.read(old));
+            if (mine.isFile()) have = Json.object(Engine.read(mine));
+        } catch (Exception x) {
+            return;   // unreadable: that file's values start from the defaults
+        }
+        boolean any = false;
         for (Map.Entry<String, Object> x : was.entrySet()) {
             String k = x.getKey();
             Object v = x.getValue(), d = defaults.get(k);
-            if (!defaults.containsKey(k) || have.containsKey(k) || v == null) continue;
+            if (!defaults.containsKey(k) || have.containsKey(k) || v == null || (only != null && !only.contains(k))) continue;
             if (d != null && !(d instanceof Boolean ? v instanceof Boolean : d instanceof Number ? v instanceof Number
                     : d instanceof String ? v instanceof String : d.getClass().isInstance(v))) continue;
             if (options.containsKey(k) && !options.get(k).contains(String.valueOf(v))) continue;   // not one of the new mod's choices
             have.put(k, v);
-            carried.add(k);
+            any = true;
+            if (!carried.contains(k)) carried.add(k);
         }
-        if (!carried.isEmpty()) writeWhole(mine, Json.write(have), false);
-        return carried;
+        if (any) writeWhole(mine, Json.write(have), false);
     }
 
     /** deps(), the unreadable ones (bad id or range) left out: for what's installed, which the engine's plan reports itself */
@@ -831,11 +853,11 @@ final class Catalog {
     }
 
     /**
-     * The entry's "hmgapi" range has an upper bound this HMG-API is past ("<", "<=", or "~"/"^" below
-     * it), mod API included (Version.pastHmgapi): it's for older releases only, a mod retired with a
-     * major release (the NEMESIS shortcut, ">=0.1.0 <1.2.0": 1.x only). Every release reads the same
+     * The entry's "hmgapi" range has an upper bound this HMG-API is past ("<", "<=", or "~", "^" or an
+     * exact version below it), mod API included (Version.pastHmgapi): it's for older releases only, a
+     * mod retired with a major release (">=0.1.0 <1.2.0": 1.x only). Every release reads the same
      * catalogue (main's), so such an entry stays there for the releases it is for and isn't offered to
-     * the newer ones, not even as "can't install" (that card says to update HMG-API, which wouldn't help).
+     * the newer ones, not even as "can't install" (updating HMG-API wouldn't help).
      */
     boolean forOlderOnly(Map<String, Object> en) {
         Object need = en.get("hmgapi");
@@ -905,6 +927,8 @@ final class Catalog {
             String unfit = unfit(en);
             if (unfit != null) m.put("unfit", unfit);
             if (unfit != null && unfit.startsWith("car: ") && carChosen(id)) m.put("any_car", true);
+            List<String> setups = unfit != null && unfit.startsWith("car: ") ? SystemCheck.setups(en.get("system")) : null;
+            if (setups != null && setups.size() > 1) m.put("setups", setups);   // the app's "Which cars"
             List<Object> req = new ArrayList<Object>();
             for (Version.Dep d : deps(en.get("requires"))) req.add(d.toString());
             if (!req.isEmpty()) m.put("requires", req);

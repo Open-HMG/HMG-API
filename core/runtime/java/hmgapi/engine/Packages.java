@@ -123,6 +123,8 @@ final class Packages {
         } catch (IllegalArgumentException x) {
             return refuse(v, v.id + ": " + x.getMessage());
         }
+        String pp = Settings.installCheck(e, dir);   // the settings schema (docs/settings.md); schema 1 is read as far as it can be
+        if (pp != null) return refuse(v, v.id + " " + v.version + ": " + pp);
         File installed = new File(e.data, "mods/" + v.id);
         String haveUuid = installedUuid(installed);
         File old = new File(installed, "mod.json");
