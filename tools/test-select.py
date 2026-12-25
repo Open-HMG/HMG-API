@@ -25,6 +25,7 @@ ENGINE = [
     'core/runtime/map-test.sh',
     'core/runtime/local-map-test.sh',
     'core/runtime/usb-test.sh',
+    'core/app/stick-test.sh',   # the USB stick screen's cards, from a real usb-scan
     'core/runtime/hooks-test.sh',
     'core/runtime/live-test.sh',
     'core/runtime/native-test.sh',
@@ -78,7 +79,7 @@ RULES = [
     (['tools/maplib.py'], HOOKS + INSTALL),   # every map reader and the payload's maps (build.sh expand)   # MapProbeMethodTest checks Dex.walk against it
     # the stock car trees: the finder every suite above uses, and cars.py
     (['tools/cartrees.py', 'tools/cars.py', 'tools/cars-test.sh'], ['tools/cars-test.sh'] + HOOKS),
-    (['core/app/*'], ['core/app/qr-test.sh', 'core/app/steps-test.sh', 'core/app/plan-test.sh']),
+    (['core/app/*'], ['core/app/qr-test.sh', 'core/app/steps-test.sh', 'core/app/plan-test.sh', 'core/app/stick-test.sh']),
     (['install/common/install.sh', 'install/common/uninstall.sh'], ['core/app/steps-test.sh']),
     (['mods/examples/*'], ['core/runtime/signing-test.sh', 'tools/check-scripts.sh'] + SDK),   # hello: its test.sh runs in sdk-test
     (['install/*'], INSTALL + ['core/runtime/packages-test.sh']),
