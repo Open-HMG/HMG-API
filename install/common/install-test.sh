@@ -417,11 +417,11 @@ check "... new backup" "$(md5sum < $T/newfw)" "$(md5sum < $R/data/hmgapi/stock/s
 run $R/data/hmgapi/uninstall.sh --purge
 calls >/dev/null
 run $P/install.sh $P
-check "fresh install: engine apply runs" "engine apply" "$(calls | grep '^engine apply' || true)"
+check "fresh install: engine apply runs" "engine apply --installer" "$(calls | grep '^engine apply' || true)"
 has "... logged" "engine apply (the base state and the mods' changes)" "$out"
 has "... installs" "installed. Restart the head unit" "$out"
 run $P/install.sh $P
-check "update: engine apply runs again" "engine apply" "$(calls | grep '^engine apply' || true)"
+check "update: engine apply runs again" "engine apply --installer" "$(calls | grep '^engine apply' || true)"
 printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1" = apply ] && { echo "setting  persist.my.key = my-secret-setting [m]"; echo "refused: something"; exit 3; }\nexit 0\n' "$T" > $T/bin/engine; chmod +x $T/bin/engine
 # the unit's log command (HMG-API's log, the HMG-API tag), for these two cases only (it isn't stock /system)
 printf '#!/bin/sh\necho "$*" >> "%s/logcat.txt"\n' "$T" > $R/system/bin/log; chmod +x $R/system/bin/log; : > $T/logcat.txt

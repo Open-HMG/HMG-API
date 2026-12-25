@@ -696,8 +696,9 @@ final class SettingsTab {
         JSONObject st = MainActivity.publicState();
         boolean on = st.optBoolean("safe");
         if (on && st.optString("safe_why").startsWith("boot guard")) {
-            Ui.text(page, "HMG-API turned safe mode on by itself: Android failed to start several times in a row. Turn off or "
-                    + "remove the mod you added or changed last (Mods), then turn safe mode off and restart.", 17, true, Ui.WARN);
+            Ui.text(page, "HMG-API turned safe mode on by itself: Android failed to start several times in a row. "
+                    + MainActivity.suspect("Turn off or remove the mod you added or changed last (Mods).")
+                    + " Then turn safe mode off and restart.", 17, true, Ui.WARN);
         }
         // safe mode: a card with the switch
         LinearLayout card = card(page);
@@ -706,7 +707,8 @@ final class SettingsTab {
         Ui.text(words, "Safe mode", 23, true, Ui.TEXT).setPadding(0, 0, 0, 0);
         Ui.text(words, "Turns every mod off at once without removing anything: no mod's hooks (from the next restart), services, apps "
                 + "or network rules; adb stays reachable. HMG-API and this app stay on. Use it to see whether a mod is behind a problem. "
-                + "Changes mods made to system files stay as they are: Remove a mod, or uninstall, to put those back.",
+                + "Changes mods made to system files stay as they are, unless HMG-API turned safe mode on itself and undid the last "
+                + "change: remove a mod, or uninstall, to put those back.",
                 19, false, Ui.GREY);
         top.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         final Switch sw = Ui.style(new Switch(a));
@@ -767,8 +769,9 @@ final class SettingsTab {
             public void onClick(View v) {
                 // the reset restarts the head unit (hooks come back with the next boot): ask first, as the banner does
                 new Ui.Ask(a).setTitle("Reset the boot guard?")
-                        .setMessage("The head unit restarts and the hooks are back on after it. Turn off or remove the mod "
-                                + "you added or changed last first: if Android fails again, the guard turns them off again.")
+                        .setMessage("The head unit restarts and the hooks are back on after it. "
+                                + MainActivity.suspect("Turn off or remove the mod you added or changed last first.")
+                                + " If Android fails again, the guard turns them off again.")
                         .setNegativeButton("Not now", null)
                         .setPositiveButton("Reset and restart", new DialogInterface.OnClickListener() {
                             @Override
@@ -801,8 +804,8 @@ final class SettingsTab {
                 }
                 ((LinearLayout) state.getParent()).removeView(state);
                 Ui.pill((LinearLayout) guard.getChildAt(0), tripped ? "Hooks off" : "OK", tripped ? Ui.ERROR : Ui.ACCENT);
-                guardText.setText((tripped ? "Android failed to start with mods" + (why != null ? ": " + why : "") + ". Turn off or remove "
-                        + "the mod you changed last, then reset: hooks are back after the restart.\n" : "Android started normally. "
+                guardText.setText((tripped ? "Android failed to start with mods" + (why != null ? ": " + why : "") + ". " + MainActivity.suspect("Turn off or remove "
+                        + "the mod you changed last.") + " Then reset: hooks are back after the restart.\n" : "Android started normally. "
                         + "If it keeps failing with mods, safe mode comes on first; if that fails too, hooks stay off until you reset it.\n")
                         + counts);
                 reset.setEnabled(tripped);

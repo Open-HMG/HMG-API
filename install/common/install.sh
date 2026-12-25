@@ -498,13 +498,14 @@ fi
 # now, so they're in at the restart the install asks for anyway (new feature files are read at
 # boot). HMG-API's own files are in already, so this never fails the install: a failed apply is
 # rolled back by the engine itself (and a cut-off one by boot.sh's recover), and the owner's next
-# Apply tries again. The base state's switch: the app's Settings > Wi-Fi, or hmgapi.json "base": false.
+# Apply tries again. --installer: what an undo turned off (public/undone) stays said, as the owner hasn't
+# applied anything. The base state's switch: the app's Settings > Wi-Fi, or hmgapi.json "base": false.
 r=
 if [ -z "$ROOT" ]; then
-    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine apply 2>&1)
+    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine apply --installer 2>&1)
     rc=$?
 elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
-    r=$($HMGAPI_TEST_ENGINE apply 2>&1)
+    r=$($HMGAPI_TEST_ENGINE apply --installer 2>&1)
     rc=$?
 else
     rc=skip

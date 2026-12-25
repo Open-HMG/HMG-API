@@ -9,12 +9,15 @@ cd "$(dirname "$0")/../.."
 SH=${UNIT_SH:-sh}
 CP=$(mktemp -d)
 T=$(mktemp -d)
-trap 'rm -rf "${T:?}" "${CP:?}"' EXIT
+# the power off: a start's watch lasts until then, with whatever it runs (the engine: java -cp $CP)
+quit() { while pkill -f "$T/" || pkill -f "$CP"; do sleep 0.1; done; }
+trap 'quit; rm -rf "${T:?}" "${CP:?}"' EXIT
 sh tools/engine-classes.sh "$CP"
 R=$T/root
 D=$R/data/hmgapi
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
+hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
 yes_no() { if [ -e "$1" ]; then echo yes; else echo no; fi; }
 rec() { python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' "$@"; }
@@ -35,6 +38,15 @@ printf '#!/bin/sh\ncase $1 in sys.boot_completed) cat "%s/booted" 2>/dev/null ;;
 printf '#!/bin/sh\necho "$*" >> "%s/log.calls"\n' "$T" > "$T/bin/log"
 printf '#!/bin/sh\necho "$*" >> "%s/label.calls"\n' "$T" > "$T/bin/chcon"
 printf '#!/bin/sh\necho "$1 ${2#%s}" >> "%s/owner.calls"\n' "$R" "$T" > "$T/bin/chown"
+# toolbox's ps <name> ($T/server: system_server's pid, a new one at each call with "crash") and Android's pm
+cat > "$T/bin/ps" <<E
+#!/bin/sh
+echo "USER     PID   PPID  VSIZE  RSS     WCHAN    PC         NAME"
+[ "\$1" = system_server ] && [ -s "$T/server" ] || exit 0
+p=\$(cat "$T/server"); [ "\$p" != crash ] || { p=\$(cat "$T/n" 2>/dev/null || echo 700); p=\$((p + 1)); echo \$p > "$T/n"; }
+echo "system    \$p   122   562200 61900 ffffffff 400e2408 S system_server"
+E
+printf '#!/bin/sh\necho "$*" >> "%s/pm.calls"\n[ ! -f "%s/no-pm" ] && echo "package:/system/framework/framework-res.apk"\n' "$T" "$T" > "$T/bin/pm"
 chmod +x "$T"/bin/*
 for c in cp mv rm sync chmod cat; do
     real=$(command -v $c)
@@ -72,14 +84,15 @@ mod() {   # mod <id> <changes>
     : > "$d/patches/ev6/stock"
 }
 boot() {   # boot <n>: the power was off; Android not up yet
+    quit
     echo "boot-$1" > "$R/proc/sys/kernel/random/boot_id"
     rm -rf "${R:?}/dev"; mkdir -p "$R/dev"
     echo 1 > "$D/hook/starts"; : > "$T/booted"
 }
 unit() {   # a fresh unit
-    [ ! -d "$D/state" ] || rm -rf "$D/state/undo"   # ends a watch the last one left
+    quit
     rm -rf "${R:?}"
-    rm -f "$T/hmgapid.calls" "$T/no-dalvik" "$T/no-remount" "$T/cut" "$T/log.calls" "$T/owner.calls" "$T/label.calls"
+    rm -f "$T/hmgapid.calls" "$T/no-dalvik" "$T/no-remount" "$T/cut" "$T/log.calls" "$T/owner.calls" "$T/label.calls" "$T/server" "$T/no-pm" "$T/pm.calls"
     mkdir -p "$R/system/lib" "$R/system/bin" "$R/system/etc" "$R/data/dalvik-cache" "$R/proc/sys/kernel/random" \
         "$D/mods" "$D/settings" "$D/hook" "$D/public" "$D/state"
     printf 'ro.build.product=CVEV.USA.0000.V015\n' > "$R/system/build.prop"
@@ -98,7 +111,7 @@ A='{"type": "add", "path": "/system/lib/libtest.so", "src": "files/lib", "stock"
 mod_a() { mod a "$A"; cp "$T/m/lib.${1:-a}" "$D/mods/a/files/lib"; echo "tool a" > "$D/mods/a/files/tool"; }
 mod_b() { mod b '{"type": "add", "path": "/system/etc/zz.xml", "src": "files/zz", "stock": "any"}'; echo "xml b" > "$D/mods/b/files/zz"; }
 guard() { echo "boot guard" > "$D/SAFE"; }
-BOOT() { : > "$T/hmgapid.calls"; env PATH="$T/bin:$PATH" ROOT="$R" HMGAPI_PARK_POLL=1 HMGAPI_UNDO_POLL=1 HMGAPI_UNDO_GOOD=3 $SH "$D/boot.sh" > "$T/boot.out" 2>&1; }
+BOOT() { : > "$T/hmgapid.calls"; env PATH="$T/bin:$PATH" ROOT="$R" HMGAPI_PARK_POLL=1 HMGAPI_UNDO_POLL=1 HMGAPI_UNDO_GOOD=3 HMGAPI_UNDO_IDLE=1 $SH "$D/boot.sh" > "$T/boot.out" 2>&1; }
 U() { set +e; out=$(env PATH="$T/bin:$PATH" ROOT="$R" $SH "$D/boot.sh" undo "$@" 2>&1); rc=$?; set -e; }
 until_() { n=0; until eval "$1" || [ $n -ge 200 ]; do sleep 0.1; n=$((n + 1)); done; }
 calls() { grep -c "^$1" "$T/hmgapid.calls" || :; }
@@ -146,15 +159,50 @@ check "status: every file as recorded" 0 $rc
 has "... and what was undone" "undone   Android failed to start" "$out"
 eng apply
 check "the next apply doesn't put the change back by itself" "0 $BEFORE" "$rc $(SYS)"
-check "... and the notice goes" no "$(yes_no "$D/public/undone")"
-rm "$D/mods/a/.disabled"; eng apply
-check "... the owner turned the mod on again: applied" "$AFTER" "$(SYS)"
+check "... and the notice stays: it changed nothing" yes "$(yes_no "$D/public/undone")"
+cp "$D/public/undone" "$T/undone"; rm "$D/mods/a/.disabled"; eng apply --installer
+check "... an install's own apply keeps it too" "0 $AFTER yes" "$rc $(SYS) $(yes_no "$D/public/undone")"
+eng safe off
+check "... turning safe mode off takes it away" no "$(yes_no "$D/public/undone")"
+guard; eng restore; cp "$T/undone" "$D/public/undone"; eng apply
+check "... the owner turned the mod on again: applied, and the notice goes" "$AFTER no" "$(SYS) $(yes_no "$D/public/undone")"
+hasnt "... no warning: the guard watches" "WARNING" "$out"
 check "... safe mode was on already then: noted" yes "$(yes_no "$D/state/undo/was-safe")"
 boot 4; BOOT; sleep 1
 check "... so it isn't undone for that" "$AFTER" "$(SYS)"
 echo "row 6 1" > "$D/hook/tripped"
 until_ '[ -d "$D/state/undone" ]'; until_ 'grep -q ^reboot "$T/hmgapid.calls"'
 check "... but the guard tripping in safe mode does it" "$BEFORE" "$(SYS)"
+until_ '[ ! -f "$D/hook/tripped" ]'
+check "... and the guard counts from 0 again, safe mode still on" "0 no no yes" "$(cat "$D/hook/starts") $(yes_no "$D/hook/tripped") $(yes_no "$D/hook/boot") $(yes_no "$D/SAFE")"
+boot 5; BOOT; sleep 1; rm "$D/mods/a/.disabled"; eng apply
+check "... so the next try is watched too" "0 $AFTER no" "$rc $(SYS) $(yes_no "$D/state/undo/was-tripped")"
+boot 6; echo "row 6 1" > "$D/hook/tripped"; echo "boot-6 3" > "$D/hook/boot"; BOOT
+until_ '[ ! -f "$D/hook/tripped" ]'
+check "... and undone as well" "$BEFORE 0 no" "$(SYS) $(cat "$D/hook/starts") $(yes_no "$D/hook/boot")"
+
+# ---- the undo cut off before it's done leaves the guard's mark, or the next start wouldn't finish it
+unit; mod_a; eng apply; boot 2; guard; echo "row 6 1" > "$D/hook/tripped"; : > "$T/no-remount"; U guard
+check "an undo that isn't finished: the guard stays as it is" "2 yes 1" "$rc $(yes_no "$D/hook/tripped") $(cat "$D/hook/starts")"
+
+# ---- an apply nothing watches: said, never refused
+for i in "tripped the boot guard is reset" "disable they're on again" "starts the boot guard is reset"; do
+    unit; mod_a; : > "$D/hook/${i%% *}"; eng apply
+    check "an apply with the hooks off (hook/${i%% *}): goes in" "0 yes" "$rc $(yes_no "$D/state/undo/list")"
+    has "... with a warning" "WARNING: HMG-API's hooks are off, so nothing counts failed starts: if Android doesn't start with this change, HMG-API can't undo it by itself until ${i#* }" "$out"
+done
+
+# ---- the watch lasts the whole start: an apply after the boot steps, and a second one
+unit; BOOT; sleep 1; mod_a; eng apply; guard
+until_ '[ -d "$D/state/undone" ]'
+check "an apply after this start's boot steps, then a crash loop: undone in the same start" "$BEFORE" "$(SYS)"
+unit; mod_a; eng apply; BOOT; echo 0 > "$D/hook/starts"; echo 1 > "$T/booted"; sleep 5
+check "a good start in the apply's own boot: the undo stays" yes "$(yes_no "$D/state/undo/list")"
+mod_b; eng apply; guard
+until_ '[ -d "$D/state/undone" ]'
+check "... and is still watched: a second apply, then a crash loop: undone" "$BEFORE" "$(SYS)"
+until_ 'grep -q ^reboot "$T/hmgapid.calls"'; rm "$D/boot.sh"; until_ '! pgrep -f "$D/boot.sh" > /dev/null'
+check "... it ends when HMG-API is uninstalled" "" "$(pgrep -f "$D/boot.sh" || :)"
 
 # ---- a good start: the undo goes, only after a later kernel boot
 unit; mod_a; eng apply; AFTER=$(SYS)
@@ -171,9 +219,15 @@ check "... booted: the undo and its copies gone" no "$(yes_no "$D/state/undo")"
 guard; boot 3; BOOT; sleep 1
 check "the guard acting later: nothing undone" "$AFTER 0" "$(SYS) $(calls reboot)"
 rm "$D/SAFE"; mod_b; eng apply; boot 4; rm "$D/hook/enable"
-BOOT; echo 1 > "$T/booted"
-until_ '[ ! -d "$D/state/undo" ]'
-check "hooks off (nothing counts starts): Android up is a good start" no "$(yes_no "$D/state/undo")"
+echo crash > "$T/server"; BOOT; echo 1 > "$T/booted"; sleep 6
+check "hooks off (nothing counts starts), system_server a new one each time: a crash loop, kept" yes "$(yes_no "$D/state/undo/list")"
+: > "$T/server"; sleep 4
+check "... no system_server: kept" yes "$(yes_no "$D/state/undo/list")"
+check "... Android not asked while it isn't a good start" no "$(yes_no "$T/pm.calls")"
+: > "$T/no-pm"; echo 812 > "$T/server"; sleep 6
+check "... Android not answering: kept" yes "$(yes_no "$D/state/undo/list")"
+rm "$T/no-pm"; until_ '[ ! -d "$D/state/undo" ]'
+check "... the same one all along, and Android answers: a good start" no "$(yes_no "$D/state/undo")"
 
 # ---- several applies, no good start in between: back to the last good start
 unit; mod_a; eng apply; mod_a a2; mod_b; eng apply
@@ -213,6 +267,12 @@ check "/system won't remount: not now" "2 $AFTER" "$rc $(SYS)"
 rm "$T/no-remount"; mkdir -p "$R/dev/.hmgapi-install"; echo 77 > "$R/dev/.hmgapi-install/pid"
 echo "sh /data/hmgapi/uninstall.sh" > "$R/proc/77/cmdline"; : > "$T/hmgapid.calls"; U guard
 check "an install or uninstall at work: not now, and /system isn't touched" "2 $AFTER 0" "$rc $(SYS) $(calls remount)"
+export HMGAPI_UNDO_FOR=78; U guard; unset HMGAPI_UNDO_FOR
+check "... nor for another uninstall than the one that asks" "2 $AFTER" "$rc $(SYS)"
+cp -Rp "$R" "$T/keep"; export HMGAPI_UNDO_FOR=77; U; unset HMGAPI_UNDO_FOR
+check "... but for the uninstall that asks for it itself" "0 $BEFORE" "$rc $(SYS)"
+hasnt "... no word of a restart in the middle of it" "Restart the head unit" "$out"
+rm -rf "${R:?}"; mv "$T/keep" "$R"
 rm -r "$R/dev/.hmgapi-install" "$R/proc/77/cmdline"; : > "$T/fw"; U guard
 check "the firmware can't be read: not now, and the undo stays" "2 $AFTER yes" "$rc $(SYS) $(yes_no "$D/state/undo/list")"
 echo "$FW" > "$T/fw"; mkdir -p "$R/dev/.hmgapi-undo" "$R/proc/88"; echo 88 > "$R/dev/.hmgapi-undo/pid"; echo "sh /data/hmgapi/boot.sh undo guard" > "$R/proc/88/cmdline"
@@ -300,6 +360,84 @@ check "... then its journal closed" "no no $AFTER" "$(yes_no "$D/state/journal.j
 eng status
 check "... every file as recorded" 0 $rc
 
+# ---- a file changed outside HMG-API, and built on again by an apply that is then undone: its stock backup comes back
+CFG="$R/system/etc/cfg"
+mod_c() { mod c '{"type": "lines", "path": "/system/etc/cfg", "add": ["mod c"], "stock": "any"}'; }
+rebased() { echo "stock" > "$CFG"; chmod 644 "$CFG"; mod_c; eng apply; boot 2; U proven; }   # mod c proven
+unit; rebased; check "a mod's line in a config file, proven" "stock|mod c|" "$(tr '\n' '|' < "$CFG")"
+echo "other version" > "$CFG"; mod_a; eng apply
+check "the file rewritten outside, then an apply: built on as found" "0 other version|mod c| other version" "$rc $(tr '\n' '|' < "$CFG") $(cat "$D/stock/system/etc/cfg")"
+boot 3; U guard; eng recover
+check "... undone: as it was found, and the stock backup the record names is back" "0 other version stock" "$rc $(cat "$CFG") $(cat "$D/stock/system/etc/cfg")"
+eng restore --force
+check "... so restore --force can take it back to stock" "0 stock" "$rc $(cat "$CFG")"
+unit; rebased; : > "$D/mods/c/.disabled"; eng apply
+check "the other way round: the mod off and applied" "0 stock" "$rc $(cat "$CFG")"
+echo "other version" > "$CFG"; rm "$D/mods/c/.disabled"; eng apply; eng apply
+check "... the file rewritten outside, the mod on and applied" "0 other version|mod c| other version" "$rc $(tr '\n' '|' < "$CFG") $(cat "$D/stock/system/etc/cfg")"
+boot 3; U guard; eng restore
+check "... undone, then a plain restore: stock" "0 stock no" "$rc $(cat "$CFG") $(yes_no "$D/state/undone")"
+
+# ---- a restore cut off, then the undo of another mod's change: the restore's own files stay the journal's
+unit; mod_b; eng apply; boot 2; U proven; AFTER=$(SYS); mod_a; eng apply
+export HMGAPI_TEST_FAIL="halt:/system/lib/libtest.so"; eng restore; unset HMGAPI_TEST_FAIL
+check "a restore cut off: the proven mod's file is stock already" "stock xml yes" "$(cat "$R/system/etc/zz.xml") $(yes_no "$D/state/journal.json")"
+boot 3; U guard; eng recover
+check "... undone, then recovered: it's the mod's again, as recorded" "0 $AFTER no" "$rc $(SYS) $(yes_no "$D/state/journal.json")"
+eng status; check "... nothing changed by the record" 0 $rc
+# ... an app: its apk stock, its odex not yet. Restored after that, neither may be taken for stock
+unit; mkdir -p "$R/system/app" "$D/stock/system/app"
+echo "stock apk" > "$D/stock/system/app/T.apk"; echo "stock odex" > "$D/stock/system/app/T.odex"
+echo "mod apk" > "$R/system/app/T.apk"; echo "mod odex" > "$R/system/app/T.odex"; chmod 644 "$R"/system/app/T.*
+python3 - "$D/state/files.json" "$D/stock/system/app/T.apk" "$D/stock/system/app/T.odex" "$R/system/app/T.apk" <<'E'
+import hashlib, json, sys
+m = [hashlib.md5(open(f, 'rb').read()).hexdigest() for f in sys.argv[2:]]
+json.dump({"files": {"/system/app/T.apk": {"stock": m[0], "odex": m[1], "result": m[2], "mods": ["t"], "app": True}}, "settings": {}}, open(sys.argv[1], 'w'))
+E
+mkdir -p "$D/state/undo/files"; cp "$D/state/files.json" "$D/state/undo/files.json"; : > "$D/state/undo/binds.txt"
+cp "$R/system/etc/zz.xml" "$D/state/undo/files/0"
+echo "boot boot-1
+firmware $FW
+binds -
+file $(m5 "$T/m/zz") 644 0 0 - 0 z /system/etc/zz.xml" > "$D/state/undo/list"; echo "xml z" > "$R/system/etc/zz.xml"
+export HMGAPI_TEST_FAIL="halt:/system/app/T.apk"; eng restore; unset HMGAPI_TEST_FAIL
+cp "$D/stock/system/app/T.apk" "$R/system/app/T.apk"   # cut between the two
+check "an app's restore cut between apk and odex" "yes stock apk mod odex" "$(yes_no "$D/state/journal.json") $(cat "$R/system/app/T.apk") $(cat "$R/system/app/T.odex")"
+boot 2; U guard; eng recover
+check "... the undo, then recover: both the mod's again" "0 mod apk mod odex stock xml" "$rc $(cat "$R/system/app/T.apk") $(cat "$R/system/app/T.odex") $(cat "$R/system/etc/zz.xml")"
+eng restore
+check "... and the next restore gives both their stock" "0 stock apk stock odex" "$rc $(cat "$R/system/app/T.apk") $(cat "$R/system/app/T.odex")"
+
+# ---- the apply's journal damaged: recover goes by the undo's list
+cut_apply() { export HMGAPI_TEST_FAIL="halt:/system/lib/libtest.so"; eng apply; unset HMGAPI_TEST_FAIL; }
+damage() { echo '{"trial": fal' > "$D/state/journal.json"; }
+unit; mod_a; cut_apply; damage; eng recover
+check "an apply cut off, its journal damaged: every file back all the same" "0 $BEFORE no no" "$rc $(SYS) $(yes_no "$D/state/journal.json") $(yes_no "$D/state/journal.bad.json")"
+has "... said, so that boot.sh restarts" "unfinished apply rolled back" "$out"
+unit; mod_a; cut_apply; damage; AFTER=$(SYS)
+sed 's/^firmware .*/firmware other/' "$D/state/undo/list" > "$T/list"; cp "$T/list" "$D/state/undo/list"; eng recover
+check "... but not by one of another firmware" "0 $AFTER yes" "$rc $(SYS) $(yes_no "$D/state/journal.bad.json")"
+has "... and where the copies are is said" "its saved copies in state/undo/files/" "$out"
+unit; mod_b; eng apply; boot 2; U proven; mod_a; eng apply
+export HMGAPI_TEST_FAIL="halt:/system/lib/libtest.so"; eng restore; unset HMGAPI_TEST_FAIL
+damage; eng recover
+check "... a restore's journal damaged: its files aren't in the list, so the journal is kept, set aside" "0 yes" "$rc $(yes_no "$D/state/journal.bad.json")"
+
+# ---- an apply cut off that had put a staged update in: the version before it comes back, turned off
+unit; mod_a; eng apply; boot 2; U proven; AFTER=$(SYS)
+cp -R "$D/mods/a" "$T/a1"; mod_a a2; sed 's/1.0.0/2.0.0/' "$T/a1/mod.json" > "$D/mods/a/mod.json"; cut_apply
+mkdir -p "$D/previous" "$D/pending"; mv "$T/a1" "$D/previous/a"   # as Catalog.stagedIn leaves it
+python3 - "$D/state/journal.json" <<'E'
+import json, sys
+j = json.load(open(sys.argv[1])); j["staged"] = ["a"]; json.dump(j, open(sys.argv[1], "w"))
+E
+rm -rf "$T/keep"; cp -Rp "$R" "$T/keep"
+boot 3; U guard; eng recover
+check "a staged update in a cut-off apply, undone: the version before it, off as said" "0 $AFTER 1.0.0 yes 2.0.0" \
+    "$rc $(SYS) $(rec "$D/mods/a/mod.json" 's["version"]') $(yes_no "$D/mods/a/.disabled") $(rec "$D/pending/a/mod.json" 's["version"]')"
+quit; rm -rf "${R:?}"; mv "$T/keep" "$R"; damage; eng recover
+check "... with its journal damaged: the version before it, on" "0 $AFTER 1.0.0 no" "$rc $(SYS) $(rec "$D/mods/a/mod.json" 's["version"]') $(yes_no "$D/mods/a/.disabled")"
+
 # ---- a trial: the next start undoes it as before (engine recover), with the copy it shares with the undo
 unit; mod_a; eng apply; boot 2; U proven; AFTER=$(SYS); mod_a a2; eng apply --trial
 check "a trial apply: not proven either" "0 yes" "$rc $(yes_no "$D/state/undo/list")"
@@ -308,5 +446,4 @@ check "... undone at the next start, the mod left on" "$AFTER no" "$(SYS) $(yes_
 check "... one restart" 1 "$(calls reboot)"
 echo 0 > "$D/hook/starts"; echo 1 > "$T/booted"; sleep 6
 check "... and that start isn't a good one of what went back: the undo waits for the next" yes "$(yes_no "$D/state/undo/list")"
-rm -rf "$D/state/undo"   # ends its watch
 exit $fail

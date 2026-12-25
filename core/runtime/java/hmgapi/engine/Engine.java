@@ -596,6 +596,7 @@ public final class Engine {
             out.add(usage());
             return 2;
         }
+        boolean installer = java.util.Arrays.asList(args).contains("--installer");   // install.sh's, not one the owner asked for
         planOnly = "plan".equals(cmd);
         // updates the automatic check staged (pending/): in place right before an apply plans, never earlier
         List<String> staged = "apply".equals(cmd) ? Catalog.stagedIn(this) : new ArrayList<String>();
@@ -626,7 +627,8 @@ public final class Engine {
         }
         if ("plan".equals(cmd)) return 0;
         int rc = 0;
-        if (p.isEmpty()) {
+        boolean nothing = p.isEmpty();
+        if (nothing) {
             out.add("nothing to do");
             if ("apply".equals(cmd)) Catalog.stagedDone(this, stagedNow);   // the staged updates changed no /system file: they're in for good
             if ("apply".equals(cmd)) LiveState.publish(this);   // a switch with no file change still reaches running apps
@@ -658,7 +660,7 @@ public final class Engine {
         }
         if (rc == 0) {
             if (restoreAll) Undo.drop(this);
-            new File(data, Undo.NOTICE).delete();
+            if (restoreAll || !(nothing || installer)) new File(data, Undo.NOTICE).delete();
         }
         // a file left as it is: everything else is back to stock, but not it, so the uninstall
         // (which runs restore first) stops with HMG-API, its record and backups still in place
@@ -2440,6 +2442,8 @@ public final class Engine {
         if (undo != null) {
             if (!bindsNow.equals(bindsBefore)) undo.bindMods.addAll(p.binds.values());
             undo.write();
+            String off = BootGuard.notWatching(this);
+            if (off != null) out.add("WARNING: " + off);
         }
         write(journalFile, Json.write(j));
         Catalog.swapFile(this).delete();
@@ -2450,18 +2454,28 @@ public final class Engine {
         try {
             // files taken as found (changed outside HMG-API): their old backups no longer say what was there
             for (String path : p.rebased.keySet()) {
+                Undo.keepStock(this, path, false);
                 rm(backup(path));
-                if (path.endsWith(".apk")) rm(backup(path.replaceAll("\\.apk$", ".odex")));
+                if (path.endsWith(".apk")) {
+                    Undo.keepStock(this, path, true);
+                    rm(backup(path.replaceAll("\\.apk$", ".odex")));
+                }
             }
             // stock backups, as install.sh's backup() takes them: copied beside, checked against the stock md5,
             // then renamed, so a cut-off copy never sits under the backup's name. Taken once, and again only
             // when the one there isn't the stock file (a damaged one, replaced from a NEMESIS copy)
             for (Target t : changed) {
                 if (t.restore) continue;
-                if (t.newBackup) checkedCopy(t.baseline, backup(t.path), t.stock);
+                if (t.newBackup) {
+                    Undo.keepStock(this, t.path, false);
+                    checkedCopy(t.baseline, backup(t.path), t.stock);
+                }
                 if (t.app && t.odexSrc != null && t.odexStock != null) {
                     File ob = backup(t.path.replaceAll("\\.apk$", ".odex"));
-                    if (!t.odexStock.equals(md5(ob))) checkedCopy(t.odexSrc, ob, t.odexStock);
+                    if (!t.odexStock.equals(md5(ob))) {
+                        Undo.keepStock(this, t.path, true);
+                        checkedCopy(t.odexSrc, ob, t.odexStock);
+                    }
                 }
             }
 
@@ -3164,7 +3178,7 @@ public final class Engine {
         if (Safe.on(data)) out.add("safe mode on (" + Safe.describe(data) + "): " + Safe.WHAT);
         if (journalFile.exists()) {
             Map<String, Object> j = journal();
-            out.add(j == null ? "an apply didn't finish, and its journal (state/journal.json) is damaged: the next start sets it aside (`engine recover`)"
+            out.add(j == null ? "an apply didn't finish, and its journal (state/journal.json) is damaged: the next start puts back what it can (`engine recover`)"
                     : Boolean.TRUE.equals(j.get("trial")) && Boolean.TRUE.equals(j.get("committed"))
                     ? "trial apply in place: `engine keep` keeps it, the next start undoes it"
                     : "an apply didn't finish: the next start rolls it back (`engine recover`)");
@@ -3173,6 +3187,15 @@ public final class Engine {
         Set<String> held = readHeld();
         if (!held.isEmpty()) out.add("held     " + held + " stopped (pm disable) by an apply that didn't start them again; `engine recover` starts them");
         return bad == 0 ? 0 : 4;
+    }
+
+    /** every file HMG-API changed is what it wrote */
+    @SuppressWarnings("unchecked")
+    boolean asRecorded() throws IOException {
+        for (Map.Entry<String, Object> f : ((Map<String, Object>) loadState().get("files")).entrySet()) {
+            if (!md5(sys(f.getKey())).equals(((Map<String, Object>) f.getValue()).get("result"))) return false;
+        }
+        return true;
     }
 
     /** the journal, or null if it can't be read or isn't whole (entries, each with a path, and the state) */
@@ -3207,8 +3230,11 @@ public final class Engine {
         boolean moved = journalFile.renameTo(bad);
         if (!moved) journalFile.delete();
         if (prevDir.exists() && !prevDir.renameTo(prevBad)) rm(prevDir);
+        String[] own = prevBad.list();
+        String copies = own != null && own.length > 0 ? prevBad.getName() + "/"
+                : new File(Undo.dir(this), "files").isDirectory() ? "undo/files/ (until the next good start)" : null;
         out.add("journal  " + why + "; set aside as state/" + (moved ? bad.getName() : "(deleted: couldn't be moved)")
-                + (prevBad.exists() ? ", its saved copies in state/" + prevBad.getName() + "/" : ""));
+                + (copies != null ? ", its saved copies in state/" + copies : ""));
     }
 
     /**
@@ -3305,6 +3331,11 @@ public final class Engine {
             return startHeld(readHeld());
         }
         Map<String, Object> j = journal();
+        boolean damaged = j == null;
+        if (damaged && (j = Undo.journal(this)) != null) {
+            out.add("journal  state/journal.json is damaged (an apply was cut off while writing it?): every file changed since the last"
+                    + " good start goes back as it was then (state/undo); settings that apply changed stay as they are");
+        }
         if (j == null) {
             // no way to tell what it would put back; kept as it is, it refuses every apply, restore and uninstall
             setAside("state/journal.json is damaged (an apply was cut off while writing it?), so nothing could be put back from it");
@@ -3352,7 +3383,9 @@ public final class Engine {
         }
         boolean any = false;   // boot.sh restarts the unit on "rolled back" / "trial undone": only when something changed
         for (String l : out.subList(before, out.size())) any |= l.startsWith("rolled back");
-        if (lost.isEmpty()) {
+        if (lost.isEmpty() && damaged && !asRecorded()) {   // it was a restore's (those aren't in the undo's list)
+            setAside("state/journal.json is damaged, and other files aren't as HMG-API recorded them (`engine status`)");
+        } else if (lost.isEmpty()) {
             journalFile.delete();
             rm(prevDir);
         } else {

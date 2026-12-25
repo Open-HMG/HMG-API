@@ -229,28 +229,56 @@ elif { [ -z "$ROOT" ] || [ -n "$HMGAPI_TEST_ENGINE" ]; } \
     && { [ -f "$S/files.json" ] || apply_left || bad_journal || [ -n "$(held_apps)" ]; }; then   # a first apply writes files.json last (#630)
     engine() { if [ -n "$ROOT" ]; then $HMGAPI_TEST_ENGINE "$@"; else /system/bin/hmgapid engine "$@"; fi; }
     [ -n "$ROOT" ] || /system/bin/hmgapid ping >/dev/null 2>&1 || /system/bin/hmgapid daemon >/dev/null 2>&1   # the engine runs through it
-    BYHAND="If Android still doesn't start, put the stock copies back by hand: https://github.com/Open-HMG/HMG-API/wiki/Uninstalling"
-    # another engine run had the lock (15 minutes): with Android down it's stuck, and mustn't keep
-    # app_process from going back
-    busy() { case "$1" in *"busy: another engine run"*) android_up && fail "HMG-API is busy with another change, so nothing was removed. Run the uninstall again when it has finished." ;; esac; }
+    # what an uninstall that stops with Android down ends with (one line: the progress file takes it)
+    byhand() {
+        local m="put the stock copies back by hand: https://github.com/Open-HMG/HMG-API/wiki/Uninstalling"
+        if [ -s "$S/undo/list" ]; then
+            echo "If Android still doesn't start, first undo the last change: hmgapid sh 'sh /data/hmgapi/boot.sh undo', restart, and uninstall again. If that doesn't help, $m"
+        else echo "If Android still doesn't start, $m"; fi
+    }
+    # another engine run had the lock (15 minutes), or boot.sh's undo is at work: with Android down it's
+    # stuck, and mustn't keep app_process from going back
+    busy() {
+        case "$1" in *"busy: another engine run"*|*"busy: HMG-API is putting back"*)
+            android_up && fail "HMG-API is busy with another change, so nothing was removed. Run the uninstall again when it has finished." ;;
+        esac
+    }
+    # The engine couldn't do it and Android is down: a file a mod changed may keep both from running.
+    # boot.sh puts back what changed since the last good start without either, once: from here on the hooks
+    # are off, so it would never do that by itself again. 0: something went back, so the engine may work now
+    UNDID=
+    undo_change() {
+        local r u
+        [ -z "$UNDID" ] && [ -s "$S/undo/list" ] && ! android_up && grep -q HMGAPI_UNDO_FOR "$D/boot.sh" 2>/dev/null || return 1
+        UNDID=1
+        log "Android isn't up, so what changed since the last good start goes back without it first (boot.sh undo)"
+        u=0; r=$(HMGAPI_UNDO_FOR=$$ sh "$D/boot.sh" undo 2>&1) || u=$?
+        log_text "$r"
+        return $u
+    }
     # an unfinished apply rolled back, and apps an apply left stopped started again
-    if apply_left || [ -n "$(held_apps)" ]; then
+    recover() {
         rc=0; r=$(engine recover 2>&1) || rc=$?
         log_text "$r"
         busy "$r"
-        if [ $rc != 0 ] || apply_left; then
-            stop_installed "a change that was cut off couldn't be rolled back (engine recover, exit $rc; see the lines above)" \
+        [ $rc = 0 ] && ! apply_left
+    }
+    if apply_left || [ -n "$(held_apps)" ]; then
+        recover || { undo_change && recover; } \
+            || stop_installed "a change that was cut off couldn't be rolled back (engine recover, exit $rc; see the lines above)" \
                 "Restart the head unit (HMG-API tries again at every start), then uninstall again. If it fails again, install HMG-API again first." \
-                "Restart the head unit (HMG-API tries again at every start), then uninstall again. $BYHAND"
-        fi
+                "Restart the head unit (HMG-API tries again at every start), then uninstall again. $(byhand)"
     fi
     # --gear-unknown-ok: gear_gate above warned when it couldn't read the gear (the restore, back
     # to stock, warns out of P and goes on, like gear_gate)
-    if ! r=$(engine restore --gear-unknown-ok 2>&1) || files_left; then
+    restore() {
+        r=$(engine restore --gear-unknown-ok 2>&1) && ! files_left && return 0
         log_text "$r"   # in install.log too: the FAIL below points at these lines
         busy "$r"
-        stop_installed "engine restore didn't put every file back to stock (mods' files must go back first)" "See the lines above." "See the lines above. Restart the head unit, then uninstall again. $BYHAND"
-    fi
+        return 1
+    }
+    restore || { undo_change && restore; } \
+        || stop_installed "engine restore didn't put every file back to stock (mods' files must go back first)" "See the lines above." "See the lines above. Restart the head unit, then uninstall again. $(byhand)"
     # files the engine found already changed go back as found: it names them (Engine.NOT_VOUCHED)
     case "$r" in
         *"maybe not stock"*) log_text "$r"; log "mods' changes undone, but the files named above may not be stock" ;;

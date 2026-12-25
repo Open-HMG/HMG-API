@@ -17,8 +17,9 @@
 # toolbox and hmgapid only: the broken file may be a library Dalvik, and so the engine, needs.
 #   boot.sh undo          over adb (hmgapid sh): put back now what changed since the last good start
 #   boot.sh undo guard    the same because the boot guard acted; boot.sh undo proven: a good start
+# HMGAPI_UNDO_FOR=<pid>: the uninstall (its pid) asks for it itself, as no engine runs (uninstall.sh)
 # ROOT prefixes every path, for off-car tests only (HMGAPI_PARK_POLL, _TRIES and _HOLD,
-# HMGAPI_UNDO_POLL and _GOOD too).
+# HMGAPI_UNDO_POLL, _GOOD and _IDLE too).
 umask 077
 ROOT=${ROOT:-}
 if [ -z "$ROOT" ]; then
@@ -47,15 +48,16 @@ running() { [ -n "$1" ] && grep -q "$2" "$ROOT/proc/$1/cmdline" 2>/dev/null; }
 # (was-safe, was-tripped) doesn't count until it's been off once
 guard_acted() {
     local why=
-    [ -f $D/SAFE ] || rm -f $U/was-safe
-    [ -f $D/hook/tripped ] || rm -f $U/was-tripped
+    [ ! -f $U/was-safe ] || [ -f $D/SAFE ] || rm -f $U/was-safe
+    [ ! -f $U/was-tripped ] || [ -f $D/hook/tripped ] || rm -f $U/was-tripped
     [ -f $D/hook/tripped ] && [ ! -f $U/was-tripped ] && return 0
     [ -f $D/SAFE ] && read -r why < $D/SAFE
     [ "$why" = "boot guard" ] && [ ! -f $U/was-safe ]
 }
 # the undo's lock, on tmpfs. Never while an engine runs (state/engine.lock: "<command> <pid>"): it
 # may be changing the same files. The engine waits for this one in turn (Undo.settle), after taking its own.
-# Nor while an install or uninstall does: /system going ro here would cut it off
+# Nor while an install or uninstall does: /system going ro here would cut it off (but for the uninstall
+# that asked for this undo and waits for it). One that starts later waits for this (lib.sh, install_lock)
 undo_lock() {
     local c= p=
     if ! mkdir $UL 2>/dev/null; then
@@ -65,7 +67,7 @@ undo_lock() {
     fi
     echo $$ > $UL/pid
     p=$(cat $ROOT/dev/.hmgapi-install/pid 2>/dev/null)
-    ! running "$p" install.sh || return 1
+    { [ -n "$p" ] && [ "$p" = "$HMGAPI_UNDO_FOR" ]; } || ! running "$p" install.sh || return 1
     p=
     [ -f $D/state/engine.lock ] && read -r c p < $D/state/engine.lock
     ! running "$p" hmgapi.engine
@@ -220,6 +222,11 @@ undo_files() {
     mv $U $D/state/undone || return 2
     sync
     rm -rf $D/state/undone/files
+    # The guard counts from 0 again: tripped, or at its limit, it couldn't undo the next change, such as the
+    # retry the words above speak of. Only now: with the power cut before the rename, the next start must
+    # still see that it acted. Safe mode stays on
+    if [ "$why" = guard ] && { echo 0 > $D/hook/starts.new; } 2>/dev/null && sync && [ -s $D/hook/starts.new ] \
+        && mv $D/hook/starts.new $D/hook/starts; then rm -f $D/hook/boot $D/hook/tripped; fi
     hlog e "$m."
     return 0
 }
@@ -231,7 +238,7 @@ if [ "$1" = undo ]; then
     esac
     undo_files owner; r=$?
     case $r in
-        0) echo "Restart the head unit." ;;
+        0) [ -n "$HMGAPI_UNDO_FOR" ] || echo "Restart the head unit." ;;
         1) echo "Nothing to undo: no file changed since the last good start." ;;
         *) echo "Not finished: run it again (an engine command may be running)." ;;
     esac
@@ -391,44 +398,73 @@ if [ -n "$UNDONE" ]; then
     echo "$(date) something was rolled back: restarting once the car is parked"
     restart_when_parked </dev/null &   # its lines go to boot.log too (this script's output, a file)
 fi
-# This start, watched while an undo is kept: a crash loop never leaves this kernel boot, so the
-# guard's acting is seen here, not at a next one. A good start is Android up (sys.boot_completed)
-# and the wrapper's count of failed starts back at 0 (the home screen stayed up), or no count (hooks
-# off), for HMGAPI_UNDO_GOOD seconds of the unit awake: a QuickBoot sleep and wake is the same
-# start, and a crash in between counts from 0. No time limit: a unit stuck on its boot
-# animation is decided at a later start.
+# The hooks run, so the wrapper counts failed starts (one it can't read keeps the hooks off too)
+hooks_on() {
+    local s=
+    [ -f $D/hook/enable ] && [ ! -f $D/hook/disable ] && [ ! -f $D/hook/tripped ] || return 1
+    [ -f $D/hook/starts ] || return 0
+    read -r s < $D/hook/starts
+    case "$s" in [0-9]*) ;; *) return 1 ;; esac
+}
+server_pid() { ps system_server 2>/dev/null | while read -r s p r; do case $p in [0-9]*) echo $p; break ;; esac; done; }
+# This start, watched to its end: an apply can come at any time, and a crash loop never leaves this
+# kernel boot, so the guard's acting is seen here, not at a next one. With no undo kept, only a look
+# once a minute. A good start is Android up (sys.boot_completed) and the wrapper's count of failed starts
+# back at 0 (the home screen stayed up), for HMGAPI_UNDO_GOOD seconds of the unit awake: a QuickBoot
+# sleep and wake is the same start, and a crash in between counts from 0. With the hooks off nothing counts,
+# and sys.boot_completed stays 1 in a crash loop: then the same system_server all that time, and Android
+# answering at the end. No time limit: a unit stuck on its boot animation is decided at a later start.
 undo_watch() {
-    local poll=${HMGAPI_UNDO_POLL:-3} need=${HMGAPI_UNDO_GOOD:-120} good=0 n=0 fails=0 s
-    while [ -s $U/list ]; do
+    local poll=${HMGAPI_UNDO_POLL:-3} need=${HMGAPI_UNDO_GOOD:-120} idle=${HMGAPI_UNDO_IDLE:-60}
+    local step=$poll good=0 n=0 fails=0 kept= s p= was=
+    while [ -f $D/boot.sh ]; do   # gone: uninstalled
+        if [ ! -s $U/list ]; then
+            step=$poll; good=0; n=0; fails=0; kept=
+            sleep $idle
+            continue
+        fi
         if guard_acted; then
+            good=0
             sh "$0" undo guard
             case $? in
                 0) recover_now   # Dalvik starts again now: the engine's record, and a journal's settings
                    echo "$(date) undone: restarting once the car is parked"
                    restart_when_parked
-                   return ;;
-                1) return ;;
+                   continue ;;
+                1) [ ! -s $U/list ] || sleep $((idle * 10))   # nothing to put back; kept for a journal only
+                   continue ;;
             esac
             fails=$((fails + 1))
-            [ $fails != 10 ] || { poll=30; hlog e "putting back what changed since the last good start hasn't worked yet: see $D/boot.log"; }
-            good=0
-            sleep $((poll * 3))
-        elif [ "$(getprop sys.boot_completed)" = 1 ]; then
-            s=0
-            [ -f $D/hook/starts ] && read -r s < $D/hook/starts
-            [ -f $D/hook/enable ] && [ ! -f $D/hook/disable ] && [ ! -f $D/hook/tripped ] || s=0
-            if [ "${s:-0}" = 0 ]; then good=$((good + poll)); else good=0; fi
-            # (files rolled back at this start, a restart to come: that start is the one that counts)
-            if [ $good -ge $need ] && [ -z "$UNDONE" ] && sh "$0" undo proven; then return; fi
+            [ $fails != 10 ] || { step=30; hlog e "putting back what changed since the last good start hasn't worked yet: see $D/boot.log"; }
+            sleep $((step * 3))
+        # (files rolled back at this start, a restart to come: that start is the one that counts)
+        elif [ -z "$kept$UNDONE" ] && [ "$(getprop sys.boot_completed)" = 1 ]; then
+            s=0 p=
+            if hooks_on; then
+                [ ! -f $D/hook/starts ] || read -r s < $D/hook/starts
+            else
+                p=$(server_pid)
+                { [ -n "$p" ] && [ "$p" = "$was" ]; } || s=1
+                was=$p
+            fi
+            if [ "$s" = 0 ]; then good=$((good + step)); else good=0; fi
+            if [ $good -ge $need ]; then
+                if [ -n "$p" ]; then case "$(pm path android 2>/dev/null)" in package:*) ;; *) good=0 ;; esac; fi
+                if [ $good != 0 ] && sh "$0" undo proven; then
+                    good=0
+                    # still there: an apply of this boot, which only a later one can prove
+                    [ -f $D/state/journal.json ] || kept=1
+                fi
+            fi
         else
             good=0
         fi
         n=$((n + 1))
-        [ $n != 200 ] || [ $poll -ge 30 ] || poll=30   # ten minutes on: no hurry any more
-        sleep $poll
+        [ $n != 200 ] || [ $step -ge 30 ] || step=30   # ten minutes on: no hurry any more
+        sleep $step
     done
 }
-if [ -s $U/list ]; then undo_watch </dev/null & fi
+undo_watch </dev/null &
 # Apps an apply stopped (pm disable) while their files changed and never started again: a power
 # cut or a killed engine in the middle. Android keeps them off across restarts (GPM, DiPO, iAP2,
 # navigation...). pm needs Android up, so once it is, and only with the files put back (the

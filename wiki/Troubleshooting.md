@@ -100,8 +100,8 @@ those are skipped. If it stops with a FAIL line:
 ## The HMG-API app isn't there, or there's no tile for it
 
 - **No tile, no ★ choice:** those come from HMG-API's hooks, which need your car's hook
-  map. After an install or update the app opens once by itself at the first restart
-  (with the car in P), so installing the same release again with the USB stick opens it
+  map, and which the boot guard can turn off ([The hooks are off](#the-hooks-are-off)). After
+  an install or update the app opens once by itself at the first restart (with the car in P), so installing the same release again with the USB stick opens it
   (your mods stay). Over adb: `adb shell "hmgapid sh 'sh /data/hmgapi/open.sh'"`.
 - **The app didn't install** (a message says so; `/data/hmgapi/install.log` has the
   reason): restart the head unit and HMG-API tries again. The adb command above also
@@ -177,12 +177,13 @@ adb shell "hmgapid engine safe off"
 Safe mode turns mods off but doesn't touch system files. So when the boot guard steps in and
 mods changed system files since the last good start, HMG-API also puts those files back as
 they were then, and turns off the mods that changed them. It restarts once more when the car
-is parked. A banner in the app says which mods; `adb shell "hmgapid engine status"` says it
-too. Several applies since the last good start are undone together, as Android never started
-with any of them.
+is parked. A banner in the app says which mods, until you turn safe mode off or apply a
+change; `adb shell "hmgapid engine status"` says it too. Several applies since the last good
+start are undone together, as Android never started with any of them.
 
 Something else may have been the cause. To try a mod again, turn it on in Mods and apply. If
-Android fails again, that change is undone again.
+Android fails again, that change is undone again, also when you left safe mode on: the undo sets
+the boot guard's counters back to 0.
 
 HMG-API keeps the files it replaced until Android has started and stayed up for two minutes,
 in a start after the one you applied in. It doesn't undo by itself:
@@ -190,9 +191,11 @@ in a start after the one you applied in. It doesn't undo by itself:
 - a crash that begins later than that: turn the mod off yourself
 - a file the unit needs before Android begins to start: nothing counts failed starts then
 - mods' Android settings: these stay until your next apply
-- anything while HMG-API's hooks are off, as nothing counts failed starts then: use the adb
-  command above
+- anything while HMG-API's hooks are off, as nothing counts failed starts then (an apply warns
+  about it): use the adb command [above](#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing)
 - anything after a firmware update, which already replaced the system files
+
+### The hooks are off
 
 If Android still fails in safe mode, the guard turns HMG-API's hooks off too, and
 they stay off through restarts until you reset it. The app says "Hooks off: boot

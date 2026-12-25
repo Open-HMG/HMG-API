@@ -156,6 +156,23 @@ install_lock() {
         break
     done
     trap 'rm -rf "$INSTALL_LOCK"' EXIT
+    undo_wait
+}
+# boot.sh putting back a change Android didn't start with (its undo) ends with /system read-only: not in
+# the middle of this run. It takes seconds. One that starts from now on sees this lock and gives up, so
+# the two never wait for each other
+undo_wait() {
+    local n=0 p
+    while [ -d "$ROOT/dev/.hmgapi-undo" ]; do
+        p=$(cat "$ROOT/dev/.hmgapi-undo/pid" 2>/dev/null)
+        [ -n "$p" ] && grep -q boot.sh "$ROOT/proc/$p/cmdline" 2>/dev/null || return 0
+        [ $n != 0 ] || log "waiting: HMG-API is putting back files that kept Android from starting"
+        if [ $n -ge ${HMGAPI_UNDO_WAIT:-120} ]; then
+            log "FAIL: HMG-API is still putting back files that kept Android from starting. Nothing was changed: run this again in a few minutes."
+            exit $LOCK_HELD
+        fi
+        sleep 1; n=$((n + 1))
+    done
 }
 # The gear from the car's own system service, with no map, hook or patched file (and no
 # HMG-API vehicle service): com.hkmc.micom.system's getGearPStatus, transaction 36. The number

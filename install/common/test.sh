@@ -261,6 +261,18 @@ mkdir -p "$L"; echo $$ > "$L/pid"
 IL "echo got in" > "$T/lock.out" && r=0 || r=$?
 check "install_lock: its pid now another process (not an installer): taken over" "0" "$r"
 rm -rf "$L"
+# boot.sh's undo at work: it ends with /system read-only, so an install or uninstall waits for it
+mkdir -p "$T/dev/.hmgapi-undo" "$T/proc/4321"; echo 4321 > "$T/dev/.hmgapi-undo/pid"; echo "sh /data/hmgapi/boot.sh undo guard" > "$T/proc/4321/cmdline"
+(sleep 2; rm -rf "$T/dev/.hmgapi-undo") & s=$(date +%s)
+IL "echo got in" > "$T/lock.out" && r=0 || r=$?
+check "install_lock: files being put back (boot.sh undo): waits, then goes on" "0 yes yes yes" "$r $(grep -q 'waiting: HMG-API is putting back files' "$T/lock.out" && echo yes) $(grep -q 'got in' "$T/lock.out" && echo yes) $([ $(($(date +%s) - s)) -ge 1 ] && echo yes)"
+mkdir -p "$T/dev/.hmgapi-undo"; echo 4321 > "$T/dev/.hmgapi-undo/pid"
+HMGAPI_UNDO_WAIT=1 IL "echo got in" > "$T/lock.out" && r=0 || r=$?
+check "... not for ever: refused, the lock given back" "77 yes no no" "$r $(grep -q 'FAIL: HMG-API is still putting back files' "$T/lock.out" && echo yes) $(grep -q 'got in' "$T/lock.out" && echo yes || echo no) $([ -d "$L" ] && echo yes || echo no)"
+rm "$T/proc/4321/cmdline"
+IL "echo got in" > "$T/lock.out" && r=0 || r=$?
+check "... an undo that was killed holds nothing up" "0 1" "$r $(grep -c . "$T/lock.out")"
+rm -rf "$T/dev/.hmgapi-undo" "$T/proc/4321"
 # stock_gear_park (lib.sh): the gear from the car's system service, no map needed, only on a
 # build whose automotive.odex is on GEAR_BUILDS (transaction 36 checked from its stock files)
 mkdir -p "$T/gb" "$T/system/framework"

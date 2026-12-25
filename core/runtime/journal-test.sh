@@ -173,7 +173,7 @@ eng keep
 has "keep: says recover sets it aside" "damaged; \`engine recover\` sets it aside" "$out"
 eng restore
 check "restore waits for recover" 1 $rc
-eng recover
+mv $D/state/undo $T/undo; eng recover; mv $T/undo $D/state/undo   # with the undo's list recover goes by that: undo-test.sh
 check "recover with a damaged journal" 0 $rc
 has "... set aside" "set aside as state/journal.bad.json" "$out"
 hasnt "... claims nothing rolled back (the boot step restarts on that)" "rolled back" "$out"

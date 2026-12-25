@@ -22,7 +22,7 @@ tree() { (cd $R/system && find . -type f | LC_ALL=C sort | while read -r f; do e
 mkdir -p $T/bin
 printf '#!/bin/sh\nexec md5sum "$@"\n' > $T/bin/md5
 printf '#!/bin/sh\nexit 0\n' > $T/bin/chown
-printf '#!/bin/sh\n[ "$1" = sys.boot_completed ] && echo "${UP:-}"\nexit 0\n' > $T/bin/getprop
+printf '#!/bin/sh\ncase $1 in sys.boot_completed) echo "${UP:-}" ;; ro.build.fingerprint) echo test/fw ;; esac\nexit 0\n' > $T/bin/getprop
 cat > $T/bin/pm <<PM
 #!/bin/sh
 case "\$1" in
@@ -38,9 +38,10 @@ PM
 cat > $T/bin/engine <<ENG
 #!/bin/sh
 echo "\$*" >> $T/engine.calls
-[ -z "\$NO_ENGINE" ] || exit 1   # app_process can't run it: Dalvik doesn't start
+# app_process can't run it: Dalvik doesn't start. NO_ENGINE=lib: because of the mod's a.so
+case "\$NO_ENGINE" in "") ;; lib) ! grep -q "mod a" $R/system/lib/a.so || exit 1 ;; *) exit 1 ;; esac
 exec env HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015 HMGAPI_ONEBIN=cvev_us \\
-    HMGAPI_PM=$T/bin/pm HMGAPI_PROPS="sys.boot_completed=\$UP" java -cp $CP hmgapi.engine.Engine "\$@"
+    HMGAPI_PM=$T/bin/pm HMGAPI_PROPS="sys.boot_completed=\$UP ro.build.fingerprint=test/fw" java -cp $CP hmgapi.engine.Engine "\$@"
 ENG
 chmod +x $T/bin/*
 eng() { set +e; out=$(env PATH="$T/bin:$PATH" $T/bin/engine "$@" 2>&1); rc=$?; set -e; }
@@ -57,7 +58,8 @@ STOCK=$(tree); AP=$(sum $R/system/bin/app_process)
 mkdir -p $D/stock/system/bin $D/hook $D/settings $D/state $D/mods/m
 cp $R/system/bin/app_process $D/stock/system/bin/app_process; cp $R/system/bin/app_process $R/system/bin/app_process.hmgapi-stock
 { printf "$EH"; echo "runs /system/bin/app_process.hmgapi-stock, else /data/hmgapi/stock/system/bin/app_process"; } > $R/system/bin/app_process
-for f in bin/hmgapid bin/lpatch lib/libhmgapi_hook.so framework/hmgapi-hook.jar; do echo hmgapi > $R/system/$f; done
+for f in bin/lpatch lib/libhmgapi_hook.so framework/hmgapi-hook.jar; do echo hmgapi > $R/system/$f; done
+printf '#!/bin/sh\n[ "$1" != remount ] || [ -z "$NO_REMOUNT" ]\n' > $R/system/bin/hmgapid; chmod 755 $R/system/bin/hmgapid
 printf 'version 2.0.0\nfile %s /system/bin/app_process\n' "$(sum $R/system/bin/app_process)" > $D/installed.txt
 cp install/common/uninstall.sh install/common/lib.sh install/common/boot.sh $D/; echo "$AP test stock" > $D/stock.txt
 echo '{"base": false}' > $D/settings/hmgapi.json; : > $D/hook/enable
@@ -108,7 +110,9 @@ has "... what puts it back" "Installing the head unit's own firmware again" "$ou
 has "... why the data stays" "/data/hmgapi isn't deleted (--purge), because a file may still be changed" "$out"
 # ... a journal that can't be read says nothing at all
 cutoff; echo '{"trial": fal' > $S/journal.json; UP=1 un --purge
-check "the journal itself damaged: uninstalled, the data kept" "0 changed yes" "$(unit)"
+check "the journal itself damaged: the undo's list says what it changed: stock, the data gone" "0 stock no" "$(unit)"
+cutoff; echo '{"trial": fal' > $S/journal.json; rm -r $S/undo; UP=1 un --purge
+check "... no such list either: uninstalled, the data kept" "0 changed yes" "$(unit)"
 has "... said" "may still be changed" "$out"
 hasnt "... not called stock" "mods' changes back to stock" "$out"
 
@@ -139,6 +143,29 @@ check "... once the engine runs: not taken for a firmware update, stock" "0 stoc
 # ... Android died after it was up: sys.boot_completed is still 1, but nothing answers
 cutoff; export NO_ENGINE=1; PM_DEAD=1 UP=1 un; unset NO_ENGINE
 check "Android crashed since it was up: down all the same, app_process stock" "1 $AP yes yes yes yes yes" "$rc $(ways)"
+# ... what changed since the last good start is put back without the engine (boot.sh undo)
+fresh; UP=1 eng apply; export NO_ENGINE=lib; UP= un; unset NO_ENGINE
+check "Android down, a mod's file keeps the engine from running: undone first, then uninstalled" "0 stock yes" "$(unit)"
+has "... said" "what changed since the last good start goes back without it first (boot.sh undo)" "$out"
+hasnt "... no word of a restart in the middle" "Restart the head unit.
+HMG" "$out"
+fresh; UP=1 eng apply; export NO_ENGINE=1; UP= un; unset NO_ENGINE
+check "... the engine never runs: stopped, but every file is stock" "1 $AP yes yes yes yes yes" "$rc $(ways)"
+check "... the added one too" "$(echo "$STOCK" | grep -v app_process)" "$(tree | grep -v -e app_process -e hmgapi -e lpatch)"
+hasnt "... the undo isn't asked for again" "boot.sh undo', restart" "$out"
+UP=1 un --purge
+check "... again with Android up: finished" "0 stock no" "$(unit)"
+cutoff; export NO_ENGINE=lib; UP= un; unset NO_ENGINE
+check "... the same with the apply cut off: every file stock, its journal closed" "1 $(echo "$STOCK" | grep -v app_process) no" "$rc $(tree | grep -v -e app_process -e hmgapi -e lpatch) $(yn $S/journal.json)"
+fresh; UP=1 eng apply; NO_REMOUNT=1; export NO_REMOUNT NO_ENGINE=1; UP= un; unset NO_ENGINE NO_REMOUNT
+check "... the undo can't: stopped, its list kept" "1 $AP yes" "$rc $(sum $R/system/bin/app_process) $(yn $S/undo/list)"
+has "... and named, before the copies by hand" "first undo the last change: hmgapid sh 'sh /data/hmgapi/boot.sh undo', restart, and uninstall again. If that doesn't help, put the stock copies back by hand" "$out"
+fresh; UP=1 eng apply; WAS=$(tree); export HMGAPI_TEST_FAIL="remount:rw"; UP=1 un; unset HMGAPI_TEST_FAIL
+check "... never with Android up" "1 $WAS yes" "$rc $(tree) $(yn $S/undo/list)"
+# ... and it's at work itself, with Android up (engine: "busy")
+printf '#!/bin/sh\necho "busy: HMG-API is putting back files that kept Android from starting; try again when it has"; exit 4\n' > $T/bin/engine.busy; chmod +x $T/bin/engine.busy
+mv $T/bin/engine $T/bin/engine.real; mv $T/bin/engine.busy $T/bin/engine; UP=1 un; mv $T/bin/engine.real $T/bin/engine
+has "boot.sh's undo at work: says it's busy" "FAIL: HMG-API is busy with another change" "$out"
 # ... the same with a finished apply (files.json), and with app_process.hmgapi-stock gone
 fresh; UP=1 eng apply; rm $R/system/bin/app_process.hmgapi-stock; export NO_ENGINE=1; UP= un; unset NO_ENGINE
 check "the same after a finished apply, no app_process.hmgapi-stock: it's put back for the next run" "1 $AP yes yes yes yes yes" "$rc $(ways)"

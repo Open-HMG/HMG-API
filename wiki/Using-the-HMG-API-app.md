@@ -33,7 +33,7 @@ Over each screen, the header:
 
 With safe mode on, or after the boot guard turned the hooks off, a banner under the header
 says so on every screen, with the way out. After HMG-API undid a change Android didn't start
-with, it says which mods were turned off, until your next apply.
+with, it says which mods were turned off, until you turn safe mode off or apply a change.
 
 HMG-API's tile in the app menu shows the same H. While something waits for you (safe mode
 on, updates found) its centre is hollow.
