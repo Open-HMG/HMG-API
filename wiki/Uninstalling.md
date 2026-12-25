@@ -92,7 +92,8 @@ If the reset is already done:
 
 1. **Uninstall with the uninstall stick**, or install HMG-API again and uninstall it. (The
    adb command above needs a file that the reset deleted, so it only works after installing
-   again.) The file Android starts from (`app_process`) goes back to stock, and HMG-API's own
+   again. If the stick says there's no stock `app_process` backup, install and uninstall too.)
+   The file Android starts from (`app_process`) goes back to stock, and HMG-API's own
    files go, its two Wi-Fi feature files too (it knows them by their content).
 2. **Install the head unit's own software again**, the same version, with the Navigation
    Updater's USB stick
