@@ -139,8 +139,9 @@ check **HMG-API → Mods** and get any mod that's missing again from **Get mods*
 
 **NEMESIS installed after HMG-API 2.0:** from the next start on, a banner under the app's
 header says **NEMESIS is installed too**; tap **What to do** for the two ways out. HMG-API
-changes nothing by itself, but it can't be updated until one of the two is gone. To keep HMG-API: **NEMESIS Manager → Wipe NEMESIS**. To keep NEMESIS: **HMG-API →
-Settings → Uninstall**. Restart the head unit afterwards.
+changes nothing by itself, but it can't be updated until one of the two is gone. To keep
+HMG-API: **NEMESIS Manager → Wipe NEMESIS**. To keep NEMESIS: **HMG-API → Settings →
+Uninstall**. Restart the head unit afterwards.
 
 > [!WARNING]
 > **HMG-API older than 1.1.0 with NEMESIS 1.17?** Update HMG-API to

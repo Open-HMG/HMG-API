@@ -246,7 +246,11 @@ if printf '%s\n' "$b" | grep -q 'notices'; then why="$why; banner() and guardBan
 [ "$(grep -c 'notices\.removeAllViews();' $M)" = 1 ] || why="$why; notices must be emptied in notices() only"
 grep -q 'main\.addView(notices);' $M || why="$why; notices isn't on the screen"
 printf '%s\n' "$r" | grep -A1 'afterNemesisPill();' | grep -q 'notices();' || why="$why; refreshStatus() must draw them after reading after-nemesis"
-[ "$(grep -A9 'lastPlan = r\.output;' $M | grep -c 'usbPortSeen();')" = 2 ] || why="$why; a new plan (refreshStatus, Apply) must redraw them"
+p=$(part 'private void planned(')
+[ "$(grep -c 'planned(r\.output);' $M)" = 2 ] && printf '%s\n' "$p" | grep -q 'notices();' || why="$why; a new plan (refreshStatus, Apply) must redraw them"
+# after Set it back, a check that fails must not bring the banner back from the plan before it
+[ "$(grep -c 'PlanLines\.usbPort(' $M)" = 1 ] && printf '%s\n' "$p" | grep -q 'usbPort = PlanLines\.usbPort(out);' \
+    && part 'private void resetUsbPort()' | grep -q 'usbPort = 0;' || why="$why; the USB port comes from a new plan only"
 if [ -z "$why" ]; then
     echo "ok    the USB port in computer mode, NEMESIS installed too: banners with a button, in a column of their own"
 else

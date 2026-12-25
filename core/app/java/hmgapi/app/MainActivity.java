@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
     SettingsForm form;
     private int statusRun;
     /** the last engine plan's output (the Mods screen shows a mod's hook point limits from it), or null */
-    static String lastPlan;   // the newest plan; written on the UI thread only (status() and plan(), in done())
+    static String lastPlan;   // the newest plan; written on the UI thread only (planned())
 
     @Override
     protected void onCreate(Bundle state) {
@@ -248,10 +248,9 @@ public class MainActivity extends Activity {
             void done(Hmgapid.Result r, Exception e) {
                 if (run != statusRun) return;   // an older check that finished late: a newer plan stands
                 // here, after that check and on the UI thread: lastPlan is only ever the newest plan
-                if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) lastPlan = r.output;   // a problem's plan still has the hook lines
+                if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) planned(r.output);   // a problem's plan still has the hook lines
                 pendingChanges = e == null && r.code == 0 && changes(r.output);
                 changesPill();
-                usbPortSeen();
                 mark();
                 if (modsTab != null) modsTab.planArrived();
             }
@@ -272,11 +271,13 @@ public class MainActivity extends Activity {
         pills.addView(changesPill, 0);
     }
 
-    private int usbPort;            // PlanLines.usbPort of the last plan
+    private static int usbPort;     // PlanLines.usbPort of the last plan; 0 once the app set the port back
     private String nemesisPresent;  // NEMESIS is on the unit too: the ways out (afterNemesisPill), or null
 
-    private void usbPortSeen() {
-        usbPort = PlanLines.usbPort(lastPlan);
+    /** a new plan. A check that failed brings none: a port set back since the last one stays so */
+    private void planned(String out) {
+        lastPlan = out;
+        usbPort = PlanLines.usbPort(out);
         notices();
     }
 
@@ -739,10 +740,9 @@ public class MainActivity extends Activity {
                 planning = false;
                 statusRun++;   // this answer is newer than any check still running
                 boolean changed = e == null && r.code == 0 && changes(r.output);
-                if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) lastPlan = r.output;
+                if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) planned(r.output);
                 pendingChanges = changed;
                 changesPill();
-                usbPortSeen();
                 mark();
                 if (modsTab != null) modsTab.planArrived();
                 if (e != null) {
