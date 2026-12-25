@@ -44,7 +44,20 @@ mod a '{"firmware": [">260507"]}'; no a "firmware too old" "needs firmware >2605
 mod a '{"model": ["!CVEV"]}'; no a "excluded model" "not for model CVEV"
 mod a '{"features": ["!com.hkmc.hardware.ev"]}'; no a "excluded feature" "not for units with com.hkmc.hardware.ev"
 mod a '{"year": ">=2023"}'; no a "unknown year says what to set" "set the car's model year in HMG-API's settings (car.year)"
-mod a '[{"region": "CAN"}, {"make": "hyundai"}]'; no a "none of the setups" "matches none of its 2 supported setups"
+mod a '[{"region": "CAN"}, {"make": "hyundai"}]'; no a "none of the setups: one line, what this car is" "a: not listed for Kia EV6 USA 260507; the author lists 2 other setups"
+# the wireless mod's kind of list (18 setups on the US EV6 260903 filled a 1920x720 screen): still one line
+mod a '[{"model": ["CVEV", "NEEV"], "region": "USA", "firmware": "260903"}, {"model": "NEEV", "region": "CAN", "firmware": "260903"}, {"model": "CEEV", "region": "USA", "firmware": "260507", "features": ["hmgapi.wifi"]}]'
+sc $R/data/hmgapi/mods/a
+has "a long list: one line" "a: not listed for Kia EV6 USA 260507; the author lists 3 other setups" "$out"
+case "$out" in *needs*) echo "FAIL  ... no setup's reason in it: $out"; fail=1 ;; *) echo "ok    ... no setup's reason in it" ;; esac
+out=$(HMGAPI_ROOT=$R java -cp "$CP" hmgapi.engine.SystemCheck --setups $R/data/hmgapi/mods/a 2>&1) || :
+has "... the setups for the app's Which cars: by name, codes after" "Kia EV6 (CVEV), Hyundai Ioniq 5 (NEEV): USA, 260903" "$out"
+has "... each on its line, with what else it needs" "Hyundai Ioniq 6 (CEEV): USA, 260507, needs hmgapi.wifi" "$out"
+rm -r $R/data/hmgapi/mods/a
+mod a '[{"region": "CAN"}, {"model": "CVEV", "region": "USA", "features": ["com.hkmc.hardware.ice"]}]'
+no a "a setup for this car that wants a feature: that reason, not 'not listed'" "a: needs com.hkmc.hardware.ice (the closest of its 2 setups)"
+mod a '[{"region": "CAN"}, {"model": "CVEV", "year": ">=2023"}]'
+no a "... or a fact to set: says what to set" "set the car's model year in HMG-API's settings (car.year) (the closest of its 2 setups)"
 mod a '{"colour": "red"}'; no a "unknown key refused" 'unknown system requirement "colour"'
 
 printf '{"car": {"year": 2023}}\n' > $R/data/hmgapi/settings/hmgapi.json

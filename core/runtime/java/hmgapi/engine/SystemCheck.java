@@ -427,12 +427,17 @@ public final class SystemCheck {
             List<Object> alts = (List<Object>) system;
             if (alts.isEmpty()) return null;
             List<String> why = new ArrayList<String>();
+            String near = null;   // a setup for this very car that wants more of it (a feature, a fact to set)
             for (Object o : alts) {
                 String r = check(o, facts, powersWifi);
                 if (r == null) return null;
                 why.add(r);
+                if (near == null && o instanceof Map && thisCar((Map<String, Object>) o, facts)) near = r;
             }
-            return alts.size() == 1 ? why.get(0) : "matches none of its " + alts.size() + " supported setups (" + join(why, "; ") + ")";
+            if (alts.size() == 1) return why.get(0);
+            // one line, not every setup's reason (18 of them filled the screen): setups() lists them
+            if (near != null) return near + " (the closest of its " + alts.size() + " setups)";
+            return "not listed for " + car(facts) + "; the author lists " + alts.size() + " other setups";
         }
         if (!(system instanceof Map)) return "\"system\" must be an object or a list of objects";
         Map<String, Object> req = (Map<String, Object>) system;
@@ -451,6 +456,86 @@ public final class SystemCheck {
             if (r != null) return r;
         }
         return null;
+    }
+
+    /**
+     * does this setup name this car, whatever features or props it wants? Every fact it asks for
+     * matches, or is one the owner sets (year, make, name: HINT) and hasn't yet.
+     */
+    static boolean thisCar(Map<String, Object> req, Facts facts) {
+        for (Map.Entry<String, Object> e : req.entrySet()) {
+            String k = e.getKey();
+            if ("features".equals(k) || "props".equals(k) || e.getValue() == null || isAll(e.getValue())) continue;
+            boolean known = false;
+            for (String x : KEYS) known |= x.equals(k);
+            if (!known) return false;
+            String have = facts.get(k);
+            boolean settable = false;
+            for (int i = 0; i < HINT.length; i += 2) settable |= HINT[i].equals(k);
+            if (have == null ? !settable : one(k, have, e.getValue()) != null) return false;
+        }
+        return true;
+    }
+
+    /** this car in a few words: "Kia EV6 USA 260903" (the model code when its name isn't known) */
+    static String car(Facts f) {
+        List<String> p = new ArrayList<String>();
+        String make = f.get("make");
+        if (make != null && !make.isEmpty()) p.add(Character.toUpperCase(make.charAt(0)) + make.substring(1));
+        if (f.get("name") != null) p.add(f.get("name"));
+        else if (f.get("model") != null) p.add(f.get("model"));
+        if (f.get("region") != null) p.add(f.get("region"));
+        if (f.get("firmware") != null) p.add(f.get("firmware"));
+        return p.isEmpty() ? "this head unit" : join(p, " ");
+    }
+
+    /**
+     * A "system" list's setups, one line each, for the app's "Which cars": the cars by name
+     * (model codes after them), then what else each asks. null when "system" isn't a list.
+     */
+    @SuppressWarnings("unchecked")
+    public static List<String> setups(Object system) {
+        if (!(system instanceof List)) return null;
+        List<String> out = new ArrayList<String>();
+        for (Object o : (List<Object>) system) {
+            if (!(o instanceof Map)) continue;
+            Map<String, Object> req = (Map<String, Object>) o;
+            List<String> parts = new ArrayList<String>();
+            String cars = null;
+            Object model = req.get("model");
+            if (model != null && !isAll(model)) {
+                Map<String, List<String>> named = new LinkedHashMap<String, List<String>>();   // "Kia EV6" -> its codes
+                List<String> others = new ArrayList<String>();
+                for (String code : entries(model)) {
+                    String name = null;
+                    for (String[] m : MODELS) {
+                        if (m[0].equalsIgnoreCase(code)) name = Character.toUpperCase(m[1].charAt(0)) + m[1].substring(1) + " " + m[2];
+                    }
+                    if (name == null || code.startsWith("!")) {
+                        others.add(code.startsWith("!") ? "not " + code.substring(1) : code);
+                        continue;
+                    }
+                    if (!named.containsKey(name)) named.put(name, new ArrayList<String>());
+                    named.get(name).add(code);
+                }
+                List<String> list = new ArrayList<String>();
+                for (Map.Entry<String, List<String>> n : named.entrySet()) list.add(n.getKey() + " (" + join(n.getValue(), ", ") + ")");
+                list.addAll(others);
+                cars = join(list, ", ");
+            }
+            for (String k : KEYS) {
+                Object spec = req.get(k);
+                if ("model".equals(k) || spec == null || isAll(spec)) continue;
+                if ("features".equals(k)) parts.add("needs " + join(entries(spec), ", "));
+                else if ("props".equals(k) && spec instanceof Map) {
+                    for (Map.Entry<String, Object> e : ((Map<String, Object>) spec).entrySet()) parts.add(e.getKey() + " " + join(entries(e.getValue()), " or "));
+                } else if ("region".equals(k) || "firmware".equals(k)) parts.add(join(entries(spec), " or "));
+                else parts.add(k + " " + join(entries(spec), " or "));
+            }
+            String rest = join(parts, ", ");   // ASCII: it's printed as well as shown
+            out.add(cars == null ? (rest.isEmpty() ? "any head unit" : rest) : rest.isEmpty() ? cars : cars + ": " + rest);
+        }
+        return out;
     }
 
     static boolean isAll(Object spec) {
@@ -587,6 +672,11 @@ public final class SystemCheck {
                 String r = check(mod.get("system"), new Facts(root, (Map<String, Object>) hmgapi.get("car"), p), asksHotspot(mod));
                 System.out.println((r == null ? "ok " : "no ") + p);
             }
+            return;
+        }
+        if (a.length == 2 && "--setups".equals(a[0])) {   // what the app's "Which cars" lists
+            List<String> l = setups(Json.object(Engine.read(new File(a[1], "mod.json"))).get("system"));
+            for (String x : l == null ? new ArrayList<String>() : l) System.out.println(x);
             return;
         }
         Map<String, Object> mod = Json.object(Engine.read(new File(a[0], "mod.json")));
