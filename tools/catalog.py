@@ -149,6 +149,18 @@ def handover(moddir, from_uuid, mid=None):
     return r.returncode == 0, (r.stdout + r.stderr).strip()
 
 
+def boot_files(moddir):
+    """hmgapi.engine.BootLibs: what the head unit would refuse in the mod's patches.json (boot-critical files,
+    unless the owner's overrides.allow_critical lists them), and what it would only warn about"""
+    verify(moddir)   # the engine compiled
+    r = subprocess.run(['java', '-cp', _engine, 'hmgapi.engine.BootLibs', moddir], capture_output=True, text=True,
+                       env=dict(os.environ, HMGAPI_ROOT=os.path.join(moddir, 'no-unit')))
+    said = {w: [x[9:] for x in r.stdout.splitlines() if x.startswith(w + '  ')] for w in ('refused', 'warning')}
+    if r.returncode not in (0, 3) or (r.returncode == 3) != bool(said['refused']):
+        said['refused'].append(f'patches.json can\'t be checked: {(r.stdout + r.stderr).strip()}')
+    return said['refused'], said['warning']
+
+
 def package(zpath):
     """mod.json, the signed manifest and the SHA-256 of a package, after its signature checks"""
     work = tempfile.mkdtemp(prefix='catalog-pkg-')
@@ -157,6 +169,11 @@ def package(zpath):
         ok, out = verify(d)
         if not ok:
             die(f'{zpath}: {out}')
+        no, look = boot_files(d)
+        for x in look:
+            print(f'warning: {x}')
+        if no:
+            die('\n'.join(f'{zpath}: head units refuse this change: {x}' for x in no))
         mod = load(os.path.join(d, 'mod.json'))
         man = load(os.path.join(d, 'META-HMGAPI', 'manifest.json'))
     finally:
@@ -531,8 +548,11 @@ def cmd_bump(a):
                 work = tempfile.mkdtemp(prefix='catalog-bump-')
                 try:
                     z, why = download(n, new, work)
+                    look = [] if why else boot_files(unpack(z, os.path.join(work, 'boot')))[1]
                     if why:
                         no.append(why)
+                    elif look:   # allowed on a head unit, but not merged unseen
+                        no += [f'{files[0]}: a maintainer has to look: {x}' for x in look]
                     elif changed & {'description', 'requires', 'conflicts', 'wifi'}:
                         pm = load(os.path.join(unpack(z, os.path.join(work, 'mod')), 'mod.json'))
                         if 'description' in changed and pm.get('description', '') != new['description']:
@@ -568,6 +588,11 @@ def download(n, e, work):
     ok, out = verify(d, e['uuid'])
     if not ok:
         return None, f'catalog/{n}.json: {out}'
+    no, look = boot_files(d)
+    for x in look:
+        print(f'warning: catalog/{n}.json: {x}')
+    if no:
+        return None, '\n'.join(f'catalog/{n}.json: head units refuse this change: {x}' for x in no)
     man = load(os.path.join(d, 'META-HMGAPI', 'manifest.json'))
     if (man['id'], man['version']) != (e['id'], e['version']):
         return None, f'catalog/{n}.json: the download is {man["id"]} {man["version"]}, the entry says {e["id"]} {e["version"]}'
