@@ -341,8 +341,9 @@ static int sockaddr(struct sun *a)
 /* ---------------- who is asking ---------------- */
 struct ucred { int pid; u32 uid; u32 gid; };
 
-/* A package's line in packages.list ("<package> <uid> <debug> <data dir> <seinfo> <gids>"):
-   its uid, and its gids (comma list or "none") into gids[] when given; -1 if it's not there. */
+/* A package's line in packages.list ("<package> <uid> <debug> <data dir> <seinfo> <gids>", as
+   Android 4.4 writes it): its uid, and its gids (comma list or "none") into gids[] when given (a
+   line that ends before them: none); -1 if it's not there. */
 static int read_small(const char *p, char *buf, ul cap);
 static int pkg_uid(const char *pkg, u32 *gids, int *ngids)
 {
@@ -364,7 +365,7 @@ static int pkg_uid(const char *pkg, u32 *gids, int *ngids)
             int uid = 0, f;
             char *p = ln + k + 1;
             while (*p >= '0' && *p <= '9') uid = uid * 10 + (*p++ - '0');
-            for (f = 0; f < 4 && *p; f++) { while (*p == ' ') p++; while (*p && *p != ' ') p++; }   /* to the gids */
+            for (f = 0; f < 3 && *p; f++) { while (*p == ' ') p++; while (*p && *p != ' ') p++; }   /* past debug, data dir, seinfo: at the gids */
             while (*p == ' ') p++;
             while (gids && ngids && *p >= '0' && *p <= '9' && *ngids < 16) {
                 u32 g = 0;
