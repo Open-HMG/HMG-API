@@ -4,9 +4,14 @@ ROOT=${ROOT:-}
 HOOK_BEGIN="# HMGAPI_HOOK begin"
 HOOK_END="# HMGAPI_HOOK end"
 
-# install.sh's and uninstall.sh's: a line to the screen and $LOG; an md5; give up (putting
-# /system back to read-only first when the script set REMOUNTED; each script has its own remount)
-log() { echo "$1"; echo "$1" >> "$LOG" 2>/dev/null; }
+# install.sh's and uninstall.sh's: a line to the screen and $LOG, a FAIL or warning also to HMG-API's
+# log (the HMG-API logcat tag: the app's Logs tab, when the log keeper runs; by full path, as `log` is
+# this function); an md5; give up (putting /system back to read-only first when the script set
+# REMOUNTED; each script has its own remount)
+log() {
+    echo "$1"; echo "$1" >> "$LOG" 2>/dev/null
+    case $1 in FAIL*|WARNING*|warning*) "$ROOT/system/bin/log" -t HMG-API -p w "installer: $1" 2>/dev/null || : ;; esac
+}
 sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 # md5_check <dir> <list> [<prefix>]: each "<md5> <name>" line of <list> (MANIFEST, MAPS.md5) against
 # <dir>/<name>, <prefix> taken off the name first. Nothing and 0 when every file matches; else the

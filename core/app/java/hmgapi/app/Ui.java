@@ -1045,6 +1045,10 @@ final class Ui {
                         r = work();
                     } catch (Exception e) {
                         err = e;
+                        // HMG-API's log, here: done() isn't run on a closed screen. The message only for
+                        // I/O (hmgapid unreachable, a timeout): a JSON one quotes what it read (setting values)
+                        android.util.Log.w(UsbFolders.TAG, "app: " + Job.this.getClass().getName() + ": " + e.getClass().getName()
+                                + (e instanceof java.io.IOException ? ": " + e.getMessage() : ""));
                     }
                     final T fr = r;
                     final Exception fe = err;

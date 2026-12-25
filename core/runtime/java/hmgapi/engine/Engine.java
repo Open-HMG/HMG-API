@@ -279,7 +279,12 @@ public final class Engine {
             e.out.add("engine error: " + t);
             e.failedAt(t, args);
             rc = 1;
+            // HMG-API's log: where, not the message (it may hold a value the command was given)
+            StackTraceElement[] st = t.getStackTrace();
+            EngineLog.e("engine " + opName(args) + ": " + t.getClass().getName() + (t instanceof IOException ? ": " + t.getMessage() : "")
+                    + (st.length > 0 ? " at " + st[0] : "") + " (the whole trace: state/engine-error.txt)");
         }
+        if (rc != 0) EngineLog.w("engine " + opName(args) + " -> " + rc);   // the code only: the output may hold setting values, Wi-Fi names
         if (!e.mirrors.isEmpty() || !e.restarts.isEmpty()) e.out.add("then    " + e.describeAfter());
         if (e.bindsChanged) e.out.add("then    binds (service restarts; adb may drop for a few seconds)");
         for (String l : e.out) System.out.println(l);
@@ -288,8 +293,15 @@ public final class Engine {
             e.runAfter();
         } catch (Throwable t) {
             System.err.println("after: " + t);
+            EngineLog.w("engine " + opName(args) + ": the steps after it (properties, service restarts): " + t.getClass().getName());
         }
         System.exit(rc);
+    }
+
+    /** the op's name for HMG-API's log, never its arguments */
+    static String opName(String[] args) {
+        String op = args.length > 0 ? args[0] : "status";
+        return op.matches("[a-z][a-z-]{0,31}") ? op : "?";
     }
 
     /**

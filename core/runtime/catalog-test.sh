@@ -20,11 +20,12 @@ fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
 hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
-eng() { set +e; out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_TEST_WEB=$W HMGAPI_TEST_CHECK_GAP=${GAP-0} java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
+eng() { set +e; out=$(HMGAPI_TEST_LOG=$T/hmgapi.log HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_TEST_WEB=$W HMGAPI_TEST_CHECK_GAP=${GAP-0} java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
 # without the harness's HMGAPI_TEST_ANY_CAR (it only turns off the hook map here, but the owner's any-car path must not need it)
-eng0() { set +e; out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_WEB=$W HMGAPI_TEST_CHECK_GAP=${GAP-0} java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
-offline() { set +e; out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
+eng0() { set +e; out=$(HMGAPI_TEST_LOG=$T/hmgapi.log HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_WEB=$W HMGAPI_TEST_CHECK_GAP=${GAP-0} java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
+offline() { set +e; out=$(HMGAPI_TEST_LOG=$T/hmgapi.log HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
 sig() { java -cp "$CP" hmgapi.engine.Signing "$@"; }
+hlog() { cat $T/hmgapi.log 2>/dev/null || :; : > $T/hmgapi.log; }   # HMG-API's log since the last look (EngineLog)
 js() { python3 -c "import json,sys; d=json.loads(sys.stdin.read()[sys.stdin.read and 0:]); print(eval(sys.argv[1]))" "$1"; }
 j() { printf '%s' "$out" | python3 -c "import json,sys; t=sys.stdin.read(); d=json.loads(t[t.index('{'):]); print(eval(sys.argv[1]))" "$1"; }
 installed() { [ -f "$D/mods/$1/mod.json" ] && python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['version'])" "$D/mods/$1/mod.json" || echo none; }
@@ -73,8 +74,10 @@ check "no catalogue yet: an empty list" 0 "$(j 'len(d["mods"])')"
 check "... online (here: the test web)" True "$(j 'd["online"]')"
 
 # ---- home Wi-Fi off: nothing fetched
+hlog > /dev/null
 offline catalog --refresh
 has "home Wi-Fi off: not fetched, said why" "Home Wi-Fi is off" "$out"
+has "... and in HMG-API's log" "W/HMG-API: catalogue: not checked (catalog --refresh): Home Wi-Fi is off" "$(hlog)"
 check "... nothing asked of GitHub" no "$([ -f $W/requests.log ] && echo yes || echo no)"
 mkdir -p "$D/public"; echo '{"state": "searching", "rssi": 0, "freq": 0}' > "$D/public/wifi.json"
 offline catalog --refresh
@@ -84,6 +87,7 @@ has "home Wi-Fi not joined yet: said so" "home Wi-Fi isn't connected (searching)
 eng catalog --refresh
 check "fetched" 0 $rc
 hasnt "... no error" '"error"' "$out"
+has "... in HMG-API's log" "I/HMG-API: catalogue: checked (catalog --refresh): 3 mods" "$(hlog)"
 check "three entries" "app base future" "$(j '" ".join(m["id"] for m in d["mods"])')"
 has "... the listing came from GitHub's API" "api.github.com/repos/Open-HMG/HMG-API/contents/catalog?ref=main" "$(cat $W/requests.log)"
 check "base: new" new "$(j '[m for m in d["mods"] if m["id"]=="base"][0]["status"]')"
@@ -271,9 +275,12 @@ check "update-check" 0 $rc
 has "... logged" "checked: 1 update(s)" "$(cat $D/logs/hmgapi/updates.log)"
 check "... nothing staged without the owner's switch" 1.0.0 "$(installed helper)"
 mkdir -p "$D/settings/allow"; : > "$D/settings/allow/auto_stage_updates"
+hlog > /dev/null
 eng update-check
 check "update-check, staging allowed" 0 $rc
 has "... logged" "staged: helper 1.0.0 -> 1.1.0 (it goes in when you apply)" "$(cat $D/logs/hmgapi/updates.log)"
+has "... the check in HMG-API's log too" "I/HMG-API: catalogue: checked (automatic check): " "$(cat $T/hmgapi.log)"
+has "... and what it staged" "I/HMG-API: automatic check: staged: helper 1.0.0 -> 1.1.0" "$(hlog)"
 check "... staged aside, not installed: nothing loads it before an apply" "1.0.0 1.1.0" "$(installed helper) $(python3 -c "import json; print(json.load(open('$D/pending/helper/mod.json'))['version'])")"
 eng updates
 check "... the update says it's staged" True "$(j '[m for m in d["mods"] if m["id"]=="helper"][0].get("staged")')"
@@ -589,6 +596,8 @@ mv "$CAT/fresh.json" $T/fresh.json
 eng catalog --refresh
 has "an entry that didn't come: still there" "fresh" "$(j '" ".join(m["id"] for m in d["mods"])')"
 has "... noted" "fresh.json: HTTP 404 (the last check's entry kept)" "$(j '" ".join(d.get("notes", []))')"
+has "... and the note in HMG-API's log, as a warning" "W/HMG-API: catalogue: checked (catalog --refresh): " "$(cat $T/hmgapi.log)"
+has "... the note itself" "fresh.json: HTTP 404 (the last check's entry kept)" "$(hlog)"
 mv $T/fresh.json "$CAT/fresh.json"
 check "no temporary files left" "" "$(ls -a $D/catalog $D/public | grep '\.tmp$' || true)"
 
@@ -611,6 +620,10 @@ check "... the old catalogue kept" 0 "$(j 'len(d["mods"])')"
 touch "$W/raw.githubusercontent.com.down"
 eng catalog --refresh
 has "GitHub not answering: said, the old catalogue kept" "no connection" "$out"
+has "... in HMG-API's log (on-car: shown in the app and catalog.json only)" "W/HMG-API: catalogue: not checked (catalog --refresh): " "$(cat $T/hmgapi.log)"
+has "... with why" "no connection" "$(hlog)"
+eng updates --refresh
+has "the same from the Updates tab: in HMG-API's log" "W/HMG-API: catalogue: not checked (updates --refresh): " "$(hlog)"
 rm "$W/raw.githubusercontent.com.down"
 
 # ---- mods outside the catalogue: updates from their own GitHub releases (mod.json "repo")

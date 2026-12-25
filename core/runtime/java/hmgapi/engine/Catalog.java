@@ -125,7 +125,7 @@ final class Catalog {
         }
         c.load();
         if ("catalog".equals(cmd) || "updates".equals(cmd)) {
-            String err = refresh ? c.refresh() : null;
+            String err = refresh ? c.check(cmd + " --refresh") : null;
             Map<String, Object> rep = "catalog".equals(cmd) ? c.report() : c.updates();
             if (err != null) rep.put("error", err);
             e.out.add(Json.write(rep));
@@ -136,7 +136,7 @@ final class Catalog {
         // planning and installing: the catalogue as it is now, when home Wi-Fi is up
         String stale = null;
         if (c.cache == null || (c.offline() == null && c.stale())) {
-            String err = c.refresh();
+            String err = c.check(cmd);
             if (err != null && c.cache == null) {
                 e.out.add("no catalogue yet: " + err);
                 return 1;
@@ -393,6 +393,29 @@ final class Catalog {
         } finally {
             Engine.rm(tmp);
         }
+    }
+
+    /**
+     * refresh(), with what came of it in HMG-API's log: a failed check is otherwise only on the
+     * screen that asked (the automatic one: logs/hmgapi/updates.log), and its notes only in
+     * catalog.json. why: what asked for it (the engine op).
+     */
+    @SuppressWarnings("unchecked")
+    String check(String why) throws Exception {
+        String err = refresh();
+        if (err != null) {
+            EngineLog.w("catalogue: not checked (" + why + "): " + err);
+        } else {
+            Object n = cache == null ? null : cache.get("notes");
+            List<String> notes = new ArrayList<String>();
+            if (n instanceof List) for (Object o : (List<Object>) n) notes.add(String.valueOf(o));
+            Object mods = cache == null ? null : cache.get("mods");
+            String what = "catalogue: checked (" + why + "): " + (mods instanceof List ? ((List<Object>) mods).size() : 0) + " mods";
+            if (notes.isEmpty()) EngineLog.i(what);
+            else EngineLog.w(what + ", " + notes.size() + " note(s): " + join(notes.subList(0, Math.min(5, notes.size())), "; ")
+                    + (notes.size() > 5 ? "; ..." : ""));
+        }
+        return err;
     }
 
     /** GitHub's API listing for a raw.githubusercontent.com folder, or null */
@@ -1824,7 +1847,7 @@ final class Catalog {
                     + " hours: GitHub allows 60 requests an hour)");
         } else {
             if (offline() == null) writeWhole(lastFile, String.valueOf(now), false);   // an attempt that reached for GitHub
-            err = refresh();
+            err = check("automatic check");
             Map<String, Object> u = updates();
             if (err != null) log.add("check: " + err);
             else log.add("checked: " + u.get("count") + " update(s)" + (u.get("hmgapi") != null ? " (HMG-API " + ((Map<String, Object>) u.get("hmgapi")).get("version") + " among them)" : ""));
@@ -1858,7 +1881,10 @@ final class Catalog {
         if (old.length() > 64 << 10) old = old.substring(old.length() - (32 << 10));
         StringBuilder b = new StringBuilder(old);
         String when = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
-        for (String l : log) b.append(when).append(' ').append(l).append('\n');
+        for (String l : log) {
+            b.append(when).append(' ').append(l).append('\n');
+            if (l.startsWith("staged: ") || l.startsWith("not staged: ")) EngineLog.i("automatic check: " + l);   // the check itself: check()
+        }
         Engine.write(lf, b.toString());
         e.out.addAll(log.subList(0, Math.min(1, log.size())));
         return err != null ? 1 : 0;   // a mod not staged is in the log, not a failed check
