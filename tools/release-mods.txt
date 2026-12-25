@@ -10,4 +10,3 @@
 # The mods live in their own repos (docs/mod-repos.md); core signs none of them.
 wireless-carplay-aa
 adb
-nemesis-shortcut
