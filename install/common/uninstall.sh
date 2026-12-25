@@ -6,6 +6,8 @@
 # bytes back (md5 checked), HMG-API's files in /system are removed, and the app
 # is uninstalled. /data/hmgapi (mods, settings, stock backups) stays unless
 # --purge. Takes full effect at the next restart.
+# After a factory reset (/data wiped, HMG-API still on /system) it runs from a payload: the stock
+# app_process comes from /system's copy, and what can't be put back is said (#625).
 # HMGAPI_FORCE=1: restore a backup whose md5 isn't a known stock build (own risk). For maintainers
 # only, over adb, for now: no USB stick file sets it and no message names it.
 # ROOT prefixes every path, for off-car tests only.
@@ -59,6 +61,8 @@ capcheck() {
     exit 1
 }
 capcheck
+# after a factory reset there's no /data/hmgapi: the log and the hooks-off mark (step 3) need it
+mkdir -p "$D/hook" 2>/dev/null
 install_lock
 log "HMG-API uninstall $(date)"
 # the progress screen (lib.sh, progress_begin): 4 steps; at the last the app itself goes, and
@@ -91,7 +95,7 @@ if [ ! -f "$KEEP" ] && [ -n "$WRAPPED" ] && [ "$LIVE" != "$WRAPPED" ]; then
     RESET=1
     log "a firmware update replaced /system since HMG-API was installed: app_process is the new firmware's ($LIVE) and stays, and the old firmware's backups aren't put back"
 else
-    [ -f "$BAK" ] || fail "no stock app_process backup in $D/stock; nothing changed"
+    [ -f "$BAK" ] || [ -f "$KEEP" ] || fail "no stock app_process backup in $D/stock, and no app_process.hmgapi-stock; nothing changed"
     # What goes back is a stock binary, whatever HMGAPI_FORCE says: never an HMG-API wrapper,
     # NEMESIS 1.17's LivePatch script (what an older release installed with FORCE over it kept as
     # stock, #397) or something that isn't a binary (lib.sh, not_stock): each of those in
@@ -104,7 +108,9 @@ else
     # of events is known to leave the two different.
     WRAP=$WRAPPED
     SRC=$BAK; why=
-    if not_stock "$BAK"; then
+    if [ ! -f "$BAK" ]; then
+        why="the app_process backup is gone (/data wiped since the install?)"
+    elif not_stock "$BAK"; then
         why="the app_process backup is NEMESIS LivePatch's script, an HMG-API wrapper or not a binary"
     elif [ -f "$KEEP" ] && ! not_stock "$KEEP" && [ "$(sum "$BAK")" != "$(sum "$KEEP")" ]; then
         s=$(sum "$BAK"); bk=
@@ -131,23 +137,41 @@ else
     fi
 fi
 
+# /data wiped while HMG-API was on /system: what mods changed before that can't be put back or named.
+# Kept, with a stock backup, before /system changes: the stock copy goes below, and an uninstall cut
+# off after that can then be run again
+LOST=
+if [ -z "$RESET" ] && hmgapi_record_lost; then
+    LOST=1
+    mkdir -p "$D/state" "${BAK%/*}" && echo "found $(date)" > "$D/state/record-lost" || log "note: couldn't write $D/state/record-lost"
+    if [ ! -f "$BAK" ]; then
+        { cp "$SRC" "$BAK.hmgapi-new" && [ "$(sum "$BAK.hmgapi-new")" = "$ORIG" ] && mv "$BAK.hmgapi-new" "$BAK"; } \
+            || { rm -f "$BAK.hmgapi-new"; log "note: couldn't back up app_process to $D/stock"; }
+    fi
+fi
+
 progress 1 "Putting back the files and settings your mods changed"
 # 1. mods: every changed file and setting back to stock, while the engine is still here
 if [ -n "$RESET" ]; then
     # the next install drops the old firmware's records and backups (install.sh, engine firmware-reset)
     : > "$D/firmware-reset"
     [ -f "$D/state/files.json" ] && log "mods' file changes went with the firmware update. Settings mods changed stay as they are: to put them back too, install HMG-API again, then uninstall it"
-elif [ -z "$ROOT" ] && [ -f "$D/state/files.json" ]; then
-    /system/bin/hmgapid ping >/dev/null 2>&1 || /system/bin/hmgapid daemon >/dev/null 2>&1   # the engine runs through it
+elif { [ -z "$ROOT" ] || [ -n "$HMGAPI_TEST_ENGINE" ]; } && [ -f "$D/state/files.json" ]; then
+    engine() { if [ -n "$ROOT" ]; then $HMGAPI_TEST_ENGINE "$@"; else /system/bin/hmgapid engine "$@"; fi; }
+    [ -n "$ROOT" ] || /system/bin/hmgapid ping >/dev/null 2>&1 || /system/bin/hmgapid daemon >/dev/null 2>&1   # the engine runs through it
     # an unfinished apply rolled back, and apps an apply left stopped started again
-    if [ -f "$D/state/journal.json" ] || [ -f "$D/state/held.txt" ]; then /system/bin/hmgapid engine recover; fi
+    if [ -f "$D/state/journal.json" ] || [ -f "$D/state/held.txt" ]; then engine recover; fi
     # --gear-unknown-ok: gear_gate above warned when it couldn't read the gear (the restore, back
     # to stock, warns out of P and goes on, like gear_gate)
-    if ! r=$(/system/bin/hmgapid engine restore --gear-unknown-ok 2>&1); then
+    if ! r=$(engine restore --gear-unknown-ok 2>&1); then
         echo "$r"
         fail "engine restore didn't put every file back to stock, so HMG-API stays installed (mods' files must go back first). See the lines above."
     fi
-    log "mods' changes back to stock"
+    # files the engine found already changed go back as found: it names them (Engine.NOT_VOUCHED)
+    case "$r" in
+        *"maybe not stock"*) log "$r"; log "mods' changes undone, but the files named above may not be stock" ;;
+        *) [ -n "$LOST" ] || log "mods' changes back to stock" ;;
+    esac
 fi
 
 progress 2 "Putting back the star keys and update settings"
@@ -227,6 +251,12 @@ for f in /system/etc/install-recovery.sh /system/etc/qb_runtime.sh; do
     if [ -z "$RESET" ] && hook_restore "$f" "$D/stock$f"; then log "$f: stock bytes back ($(sum "$ROOT$f"))"
     else hook_remove "$f" || fail "boot hook in $f"; fi
 done
+# HMG-API's own feature files that no record names any more
+if [ -n "$LOST" ]; then
+    for f in $(hmgapi_own_features); do
+        rm -f "$ROOT$f" && log "$f: removed (HMG-API's own feature file, known by its bytes)"
+    done
+fi
 for f in /system/lib/libhmgapi_hook.so /system/framework/hmgapi-hook.jar /system/bin/lpatch /system/bin/hmgapid; do
     rm -f "$ROOT$f"
 done
@@ -240,7 +270,13 @@ done
 if [ -z "$RESET" ]; then
     for z in $ZS; do [ "$(sum "$ROOT$z")" = "$ORIG" ] || fail "${z#/system/bin/} isn't stock after the restore"; done
 fi
-log "/system: HMG-API's files removed, app_process and boot scripts stock"
+if [ -z "$LOST" ]; then log "/system: HMG-API's files removed, app_process and boot scripts stock"
+else
+    log "/system: HMG-API's files removed, app_process stock, HMG-API's lines out of the boot scripts"
+    f=$(hmgapi_commented_features) && log "warning: $f: has feature lines commented out, as HMG-API and mods do; it stays as it is (the firmware may have had some that way)"
+    log "warning: $RECORD_LOST. $FIRMWARE_BACK"
+    rm -f "$D/state/record-lost"
+fi
 
 progress 4 "Removing the HMG-API app (this screen closes)"
 # 5. the app

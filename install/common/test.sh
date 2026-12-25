@@ -394,6 +394,31 @@ check "half install: hmgapid, no record: named" "/system/bin/hmgapid" "$(env ROO
 : > "$T/ni/data/hmgapi/installed.txt"
 check "... with the record: no" "no" "$(NI hmgapi_half_install)"
 rm "$T/ni/system/bin/hmgapid" "$T/ni/data/hmgapi/installed.txt"
+# hmgapi_record_lost: /data wiped while HMG-API is on /system (#625)
+check "record lost: a stock unit: no" "no" "$(NI hmgapi_record_lost)"
+: > "$T/ni/system/bin/app_process.hmgapi-stock"
+check "record lost: the stock copy, nothing in /data: yes" "yes" "$(NI hmgapi_record_lost)"
+for f in installed.txt state/files.json stock/system/bin/app_process; do   # the last: an install that stopped part-way
+    case "$f" in */*) mkdir -p "$T/ni/data/hmgapi/${f%/*}" ;; esac
+    : > "$T/ni/data/hmgapi/$f"
+    check "... with $f: no" "no" "$(NI hmgapi_record_lost)"
+    rm "$T/ni/data/hmgapi/$f"
+done
+mkdir -p "$T/ni/data/hmgapi/state"; : > "$T/ni/data/hmgapi/state/record-lost"; : > "$T/ni/data/hmgapi/installed.txt"
+check "... found before, installed again since: yes" "yes" "$(NI hmgapi_record_lost)"
+rm -r "$T/ni/system/bin/app_process.hmgapi-stock" "$T/ni/data/hmgapi/installed.txt" "$T/ni/data/hmgapi/state" "$T/ni/data/hmgapi/stock"
+# hmgapi_own_features: only the exact bytes the engine writes for that very name
+PM=$T/ni/system/etc/permissions; mkdir -p "$PM"
+fx() { printf '<permissions>\n    <feature name="%s" />\n</permissions>\n' "$1"; }
+fx android.hardware.wifi > "$PM/android.hardware.wifi.xml"
+fx com.hkmc.x > "$PM/com.hkmc.y.xml"                                                        # another feature's
+{ echo '<?xml version="1.0"?>'; fx com.hkmc.z; } > "$PM/com.hkmc.z.xml"                     # a header
+{ fx com.hkmc.w; echo; } > "$PM/com.hkmc.w.xml"                                             # one more newline
+printf '<permissions>\n    <feature name="com.hkmc.v" />\n</permissions>' > "$PM/com.hkmc.v.xml"   # one less
+fx handheld > "$PM/handheld.xml"                                                            # not a feature HMG-API writes
+check "own features: the exact bytes only" "/system/etc/permissions/android.hardware.wifi.xml" "$(env ROOT="$T/ni" $SH -c ". $PWD/lib.sh; hmgapi_own_features")"
+rm -r "$PM"
+check "own features: no permissions folder: none" "" "$(env ROOT="$T/ni" $SH -c ". $PWD/lib.sh; hmgapi_own_features")"
 # boot_script_foreign: lines in the boot scripts that are neither stock nor HMG-API's (a warning)
 BF() { env PATH="$T/bin:$PATH" ROOT="$T/ni" $SH -c ". $PWD/lib.sh; QB_STOCK=\"$QBS\"; boot_script_foreign $1 && echo || echo none"; }
 E=$T/ni/system/etc; mkdir -p "$E"

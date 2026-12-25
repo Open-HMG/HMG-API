@@ -289,6 +289,44 @@ hmgapi_half_install() {
     done
     return 1
 }
+# hmgapi_record_lost: HMG-API's wrapper is on /system (its stock copy is there), but /data was wiped
+# since (a factory reset): no install record, no stock backup, no record of the files the engine
+# changed. An install that stopped part-way has the backup, which goes down first. Kept as
+# state/record-lost (install.sh, uninstall.sh), for the engine and later runs, until HMG-API is off
+# /system.
+hmgapi_record_lost() {
+    local d=$ROOT/data/hmgapi
+    [ -f "$d/state/record-lost" ] && return 0
+    [ -f "$ROOT/system/bin/app_process.hmgapi-stock" ] || return 1
+    [ ! -f "$d/installed.txt" ] && [ ! -f "$d/state/files.json" ] && [ ! -f "$d/stock/system/bin/app_process" ]
+}
+RECORD_LOST="/data was wiped (a factory reset?) while HMG-API was on /system, and with it the stock copies and the record of the /system files HMG-API and mods changed. HMG-API can't tell those files from stock ones, so they stay as they are, except HMG-API's own feature files"
+FIRMWARE_BACK="Installing the head unit's own firmware again (the same version, by USB) puts every /system file back."
+# hmgapi_own_features: the feature files in /system/etc/permissions with exactly the bytes HMG-API
+# writes (the engine's featureXml), one path per line. A firmware could ship the same bytes, so
+# they count as HMG-API's only when hmgapi_record_lost says it was here before
+hmgapi_own_features() {
+    local f n
+    for f in "$ROOT"/system/etc/permissions/*.xml; do
+        n=${f##*/}; n=${n%.xml}
+        case "$n" in *[!a-z0-9._]*) continue ;; com.hkmc.*|android.hardware.*|android.software.*) ;; *) continue ;; esac
+        # the "." keeps the last newline, which $(...) would drop
+        [ "$(cat "$f" 2>/dev/null; echo .)" = "<permissions>
+    <feature name=\"$n\" />
+</permissions>
+." ] && echo "${f#"$ROOT"}"
+    done
+    return 0
+}
+# hmgapi_commented_features: this car's featurexml.cfg when feature lines in it are commented out, or
+# 1. HMG-API and mods comment them out just like that, but the firmware may have had some that way,
+# so it's only named, never edited
+hmgapi_commented_features() {
+    local o f
+    o=$(getprop ro.mobis.onebindir 2>/dev/null)
+    f=/system/onebin/$o/featurexml.cfg
+    [ -n "$o" ] && grep -q '^#-/system/etc/permissions/' "$ROOT$f" 2>/dev/null && echo "$f"
+}
 # The boot scripts: what's in them besides the stock lines and HMG-API's block, as one line, or 1.
 # Only a warning: another tool's boot steps still run at every start, next to HMG-API's.
 # install-recovery.sh: no stock build has one (NEMESIS made it, HMG-API makes it when it's
