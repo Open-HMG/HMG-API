@@ -787,6 +787,11 @@ projection then), or `parked` (car events), whichever comes first. Then the hots
 CarPlay and Android Auto use goes off and the car's own Wi-Fi client joins; the moment the car
 is switched on again, the client goes off and the hotspot comes back as it was. (A client
 next to the hotspot, on a second interface, didn't hold up on these units' Wi-Fi driver.)
+A power status that can't be read doesn't count as off: home Wi-Fi then only comes on with
+"Connect now".
+While the car is off but its screen still on (`power` `adm`), home Wi-Fi also waits for a phone
+that's using the hotspot, and for an owner who asked for projection back (`takeForProjection`,
+under Projection AP below): 30 minutes at most, and never once the screen is off.
 While joined, the traffic of the mods that ask (their apps, and their services) goes through
 home Wi-Fi; the car's own stays on mobile data. A mod that asks while the switch is off has no
 internet (the plan says so). IPv4 only for now. HMG-API itself checks its catalogue and
@@ -803,6 +808,7 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
 
 - Check before a download: `HmgApi.homeWifiUp()`, or `HmgApi.homeWifi()`
   (`{"state": "up", "rssi": -61, "freq": 2437}`; `state` up, waiting (the car is on),
+  projection (the car is off, its Wi-Fi kept for wireless CarPlay or Android Auto a while),
   searching, nonetworks, stock (the car's own Wi-Fi settings have the Wi-Fi), off). It never
   gives the network's name. Car events' `parked` is a good moment to start one; switching the
   car on ends it (the client goes off).
@@ -875,6 +881,22 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   do, even over a plain hotspot or the car's own Wi-Fi client, since a phone is connecting;
   only home Wi-Fi keeps the radio while parked. It returns false when it left the radio
   alone or failed, and logs either way.
+  When the owner asks for projection (a Reconnect button, say), call
+  `hmgapi.hook.Wifi.takeForProjection("<mod>", anyway)` first, every time, also when home Wi-Fi
+  doesn't have the radio: with the car just off it would take it a few seconds later, while the
+  phone is still connecting. If home Wi-Fi has the radio, it lets go (some seconds, at most about
+  a minute) and the AP comes up in mode 2. With the car off the radio is then kept for projection
+  for up to 30 minutes. That ends sooner when the car's screen goes off, a door opened and closed
+  with no phone in use, the owner taps "Connect now", or the car is switched on (then nothing
+  takes it anyway). It returns `switching` (then call `projectionAp` until it's true), `held`
+  (home Wi-Fi didn't have it, and won't take it: `projectionAp`, then attach), `busy` (HMG-API is
+  downloading over home Wi-Fi, or checking for updates with "Download mod updates when checking"
+  on: ask the owner, then again with `anyway` true) or `no: <why>` (home Wi-Fi is off, say:
+  carry on with `projectionAp`); not on the main thread. Only for something the
+  owner did, never by itself: home Wi-Fi is how HMG-API gets its updates. It's `hmgapid wifi projection
+  [anyway | off]`, which hmgapid answers for apps running as the system user (the CarPlay app
+  does), mods that ask for `"projection"`, HMG-API's app and root; no other `wifi` command is a
+  mod's.
 - **`media_codecs.xml` by codec name** (patches.json):
   `{"type": "codecs", "path": "/system/etc/media_codecs.xml", "stock": "any",
   "remove": ["OMX.google.h264.decoder"], "add": [{"name": "OMX.google.vp9.decoder",
