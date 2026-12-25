@@ -255,6 +255,9 @@ if [ -z "$ROOT" ]; then
 fi
 rm -f "$D/installed.txt" "$D/hook/enable" "$D/public/HmgApi.apk" "$D/HmgApi.apk" "$D/open.sh" "$D/hook-check.sh" "$D/after-nemesis.sh" "$D/boot.sh" \
     "$D/public/after-nemesis" "$D/state/nemesis.seen" "$ROOT/data/data/com.android.launcher3/files/hmgapi-seeded-menu.json"
+# the undo of an apply not started with yet (boot.sh): nothing may put a mod's file back after this
+# (engine restore above dropped its list already)
+rm -rf "$D/state/undo" "$D/state/undone" "$D/public/undone"
 
 # 6. NEMESIS's package list: HMG-API and its mods off it too, the mods first (they depend on
 # HMG-API's package). HMGAPI_NEMESIS_SYNC=1: their scripts only unlist (refreshed first: an

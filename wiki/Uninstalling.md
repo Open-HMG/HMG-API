@@ -35,7 +35,9 @@ adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"
 
 then `adb shell "hmgapid reboot"`. The files go back to stock either way; the steps that
 need Android (removing the HMG-API app and turning the mods' apps off, the ★ keys back to
-None) are skipped while it's down. Before uninstalling, try safe mode, which turns every
+None) are skipped while it's down. If the uninstall can't run because a changed system file
+stops every app from starting, undo the last change first:
+`adb shell "hmgapid sh 'sh /data/hmgapi/boot.sh undo'"`. Before uninstalling, try safe mode, which turns every
 mod off without removing anything: [Troubleshooting](Troubleshooting#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing).
 
 **After a firmware update:** the update already put the system files back to stock,

@@ -32,7 +32,8 @@ Over each screen, the header:
 - **Restart unit** and **Apply changes** (shows what will change, then applies it).
 
 With safe mode on, or after the boot guard turned the hooks off, a banner under the header
-says so on every screen, with the way out.
+says so on every screen, with the way out. After HMG-API undid a change Android didn't start
+with, it says which mods were turned off, until your next apply.
 
 HMG-API's tile in the app menu shows the same H. While something waits for you (safe mode
 on, updates found) its centre is hollow.

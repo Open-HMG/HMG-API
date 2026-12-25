@@ -13,7 +13,12 @@
 # was cut off (or a trial is waiting), roll it back, and restart once if anything was
 # rolled back (apps may already have loaded the files): in the background, once the car
 # is parked (restart_when_parked), never right after power-on.
-# ROOT prefixes every path, for off-car tests only (HMGAPI_PARK_POLL, _TRIES and _HOLD too).
+# A finished apply Android then doesn't start with is undone here too (undo_files, #628), with sh,
+# toolbox and hmgapid only: the broken file may be a library Dalvik, and so the engine, needs.
+#   boot.sh undo          over adb (hmgapid sh): put back now what changed since the last good start
+#   boot.sh undo guard    the same because the boot guard acted; boot.sh undo proven: a good start
+# ROOT prefixes every path, for off-car tests only (HMGAPI_PARK_POLL, _TRIES and _HOLD,
+# HMGAPI_UNDO_POLL and _GOOD too).
 umask 077
 ROOT=${ROOT:-}
 if [ -z "$ROOT" ]; then
@@ -24,6 +29,189 @@ if [ -z "$ROOT" ]; then
 fi
 D=$ROOT/data/hmgapi
 H=$ROOT/system/bin/hmgapid
+# A step that failed, for the owner to hear of: the line here (boot.log, or the step's own log), and
+# HMG-API's log (logcat tag HMG-API, which HMG-API's log keeper keeps and the Car Report lists).
+# hlog <priority w|e> <text>. toolbox's log; nothing here may stop on it (none off the car).
+hlog() { echo "$(date) $2"; log -p "$1" -t HMG-API "boot: $2" >/dev/null 2>&1 || :; }
+
+# What changed since the last good start (state/undo, written by the engine before each apply:
+# hmgapi.engine.Undo has the format). The zygote wrapper's boot guard says when Android doesn't
+# start: it turns safe mode on, then trips. Neither puts a file back, so this does, once: the
+# folder is renamed when it's done, and only another apply makes a new one.
+U=$D/state/undo
+UL=$ROOT/dev/.hmgapi-undo
+sum() { set -- $(md5 "$1" 2>/dev/null); echo "${1:-absent}"; }
+# running <pid> <word>: that process is there and its command line has the word
+running() { [ -n "$1" ] && grep -q "$2" "$ROOT/proc/$1/cmdline" 2>/dev/null; }
+# the guard acted since the last apply. Safe mode or a trip that was there already at that apply
+# (was-safe, was-tripped) doesn't count until it's been off once
+guard_acted() {
+    local why=
+    [ -f $D/SAFE ] || rm -f $U/was-safe
+    [ -f $D/hook/tripped ] || rm -f $U/was-tripped
+    [ -f $D/hook/tripped ] && [ ! -f $U/was-tripped ] && return 0
+    [ -f $D/SAFE ] && read -r why < $D/SAFE
+    [ "$why" = "boot guard" ] && [ ! -f $U/was-safe ]
+}
+# the undo's lock, on tmpfs. Never while an engine runs (state/engine.lock: "<command> <pid>"): it
+# may be changing the same files. The engine waits for this one in turn (Undo.settle), after taking its own
+undo_lock() {
+    local c= p=
+    if ! mkdir $UL 2>/dev/null; then
+        p=$(cat $UL/pid 2>/dev/null)
+        { [ -z "$p" ] || running "$p" boot.sh; } && return 1
+        rm -r $UL; mkdir $UL 2>/dev/null || return 1
+    fi
+    echo $$ > $UL/pid
+    p=
+    [ -f $D/state/engine.lock ] && read -r c p < $D/state/engine.lock
+    ! running "$p" hmgapi.engine
+}
+# the folder goes, unless an unfinished apply's journal is there: its saved copies are in it too
+undo_drop() { [ -f $D/state/journal.json ] || { rm -f $U/list && rm -rf $U; }; }
+# a good start: the folder goes, unless an apply in this same kernel boot made or added to it (its
+# files haven't been started with yet). 0: decided, either way; 2: an engine is running, ask again
+undo_proven() {
+    local k v now=
+    undo_lock || return 2
+    [ -s $U/list ] || return 0
+    now=$(cat $ROOT/proc/sys/kernel/random/boot_id 2>/dev/null)
+    while read -r k v; do [ "$k" = boot ] && break; done < $U/list
+    [ -n "$now" ] && [ "$k $v" != "boot $now" ] || return 0
+    undo_drop
+    [ -d $U ] || echo "$(date) a good start since the last apply: its undo isn't needed any more"
+}
+undo_mod() {   # each of a comma list's mods once, in $mods
+    local o="$IFS" i
+    IFS=,
+    for i in $1; do case " $mods " in *" $i "*) ;; *) [ "$i" = - ] || mods="$mods $i" ;; esac; done
+    IFS=$o
+}
+# the copy <file> put at <path>, whole: beside it, checked, synced, renamed. 1: couldn't
+undo_put() {   # <file> <md5> <mode> <uid> <gid> <label|-> <path>
+    local new="$ROOT$7.hmgapi-new"
+    cp "$1" "$new" 2>/dev/null
+    if [ "$(sum "$new")" != "$2" ]; then
+        # /system full: the file Android can't start with goes first (the copy stays until this is done)
+        rm -f "$new" "$ROOT$7"
+        cp "$1" "$new" 2>/dev/null
+        [ "$(sum "$new")" = "$2" ] || { rm -f "$new"; return 1; }
+    fi
+    chown $4:$5 "$new" 2>/dev/null || [ -n "$ROOT" ] || { rm -f "$new"; return 1; }
+    chmod $3 "$new" || { rm -f "$new"; return 1; }   # after chown, which clears setuid bits
+    [ "$6" = - ] || chcon $6 "$new" 2>/dev/null || echo "$(date) undo: couldn't label $7 $6"
+    sync
+    mv "$new" "$ROOT$7"
+}
+# the Dalvik cache entries of an app or jar (its .odex too): the changed file's. Android makes them again
+undo_cache() {
+    local o="$IFS" i n=
+    IFS=/
+    for i in ${1%.*}; do [ -z "$i" ] || n="${n:+$n@}$i"; done
+    IFS=$o
+    for i in apk jar; do rm -f "$ROOT/data/dalvik-cache/$n.$i@classes.dex" "$ROOT/cache/dalvik-cache/$n.$i@classes.dex"; done
+}
+# Everything in the list back as it was, the mods that changed it turned off, and the owner told.
+# 0: something went back; 1: nothing to undo; 2: not finished, the folder stays for another try.
+# A power cut anywhere: the folder is still there and so is the guard's mark, so the next start does
+# it again, and a file that's back already is left alone. state/undo/changed (written first) keeps what
+# was found changed, so the second try still knows which mods.
+undo_files() {
+    local why=$1 k v pass src c m bad= lost= mods= changed= fw binds=
+    [ -s $U/list ] || return 1
+    undo_lock || return 2
+    [ -s $U/list ] || return 1
+    [ "$(sum $U/list)" != absent ] || { echo "$(date) undo: md5 doesn't work here"; return 2; }   # nothing could be told apart
+    fw=$(getprop ro.build.fingerprint 2>/dev/null)
+    set -f
+    [ -f $U/changed ] && while read -r k v; do
+        case $k in mod) undo_mod "$v" ;; *) changed=1 ;; esac
+    done < $U/changed
+    [ "$(cat $D/state/binds.txt 2>/dev/null)" = "$(cat $U/binds.txt 2>/dev/null)" ] || { binds=1; changed=1; }
+    while read -r k v; do
+        case $k in
+            firmware)
+                if [ "$v" != "${fw:--}" ]; then
+                    echo "$(date) undo: the head unit's firmware changed since ($v): nothing put back"
+                    undo_drop
+                    return 1
+                fi ;;
+            binds) [ -z "$binds" ] || undo_mod "$v" ;;
+            file)
+                set -- $v
+                [ "$(sum "$ROOT$8")" = "$1" ] || { changed=1; undo_mod "$7"; } ;;
+        esac
+    done < $U/list
+    if [ -z "$changed" ]; then
+        echo "$(date) undo: every file is as at the last good start, so HMG-API's changes aren't why Android doesn't start"
+        undo_drop
+        return 1
+    fi
+    { echo "found"; for v in $mods; do echo "mod $v"; done; } > $U/changed.new && sync && mv $U/changed.new $U/changed || return 2
+    $H remount rw || { echo "$(date) undo: can't remount /system rw"; return 2; }
+    for pass in absent copy; do   # added files go first: room for the others
+        while read -r k v; do
+            [ "$k" = file ] || continue
+            set -- $v
+            case $8 in /system/*) ;; *) continue ;; esac
+            rm -f "$ROOT$8.hmgapi-new"
+            [ "$(sum "$ROOT$8")" = "$1" ] && continue
+            if [ "$1" = absent ]; then
+                rm -f "$ROOT$8"; [ ! -e "$ROOT$8" ] || { bad=1; continue; }
+            else
+                [ $pass = copy ] || continue
+                src=   # the saved copy, or the stock backup when that's the same file
+                for c in "$U/files/$6" "$D/stock$8"; do [ "$(sum "$c")" = "$1" ] && { src=$c; break; }; done
+                if [ -z "$src" ]; then
+                    lost="$lost $8"
+                    echo "$(date) undo: can't put back $8: its saved copy is gone or damaged"
+                    continue
+                fi
+                undo_put "$src" $1 $2 $3 $4 $5 "$8" || { bad=1; echo "$(date) undo: couldn't put back $8"; continue; }
+            fi
+            case $8 in *.apk|*.odex|*.jar) undo_cache "$8" ;; esac
+            echo "$(date) undo: put back $8"
+        done < $U/list
+    done
+    sync
+    $H remount ro >/dev/null 2>&1
+    [ -z "$bad" ] || return 2
+    if [ -n "$binds" ]; then
+        cat $U/binds.txt > $D/state/binds.txt.new && mv $D/state/binds.txt.new $D/state/binds.txt || return 2
+    fi
+    # off, not removed: nothing applies them again until the owner turns them on. Their code may be
+    # newer than the files that went back, so it doesn't load either
+    for v in $mods; do [ ! -d $D/mods/$v ] || cat /dev/null > $D/mods/$v/.disabled || return 2; done
+    for v in $lost; do echo "$v"; done > $U/lost
+    m="HMG-API put the files mods changed on /system back as they were at the last good start"
+    [ "$why" = guard ] && m="Android failed to start several times in a row after a change, so $m"
+    [ -z "$mods" ] || m="$m, and turned off:$mods"
+    [ "$why" = guard ] && m="$m. Something else may have stopped it: to try a mod again, turn it on in Mods and apply"
+    [ -z "$lost" ] || m="$m. Not put back (the saved copy is gone or damaged):$lost"
+    echo "$m." > $D/public/undone && chmod 644 $D/public/undone
+    # done: the engine makes its record match from here (Undo.settle)
+    rm -rf $D/state/undone
+    sync
+    mv $U $D/state/undone || return 2
+    sync
+    rm -rf $D/state/undone/files
+    hlog e "$m."
+    return 0
+}
+if [ "$1" = undo ]; then
+    trap '[ "$(cat $UL/pid 2>/dev/null)" != $$ ] || rm -rf $UL' EXIT   # here, not in undo_lock: a shell may run a function's own when it returns
+    case $2 in
+        proven) undo_proven; exit $? ;;
+        guard) undo_files guard; exit $? ;;
+    esac
+    undo_files owner; r=$?
+    case $r in
+        0) echo "Restart the head unit." ;;
+        1) echo "Nothing to undo: no file changed since the last good start." ;;
+        *) echo "Not finished: run it again (an engine command may be running)." ;;
+    esac
+    exit $r
+fi
 echo "$(date) boot"
 rm -f $D/public/restart-needed $D/public/restart-lost   # a restart the last boot was waiting for (or refused): this start is it
 
@@ -106,10 +294,9 @@ restart_when_parked() {
         sleep $poll
     done
 }
-# A step that failed, for the owner to hear of: the line here (boot.log, or the step's own log), and
-# HMG-API's log (logcat tag HMG-API, which HMG-API's log keeper keeps and the Car Report lists).
-# hlog <priority w|e> <text>. toolbox's log; nothing here may stop on it (none off the car).
-hlog() { echo "$(date) $2"; log -p "$1" -t HMG-API "boot: $2" >/dev/null 2>&1 || :; }
+# The guard acted at an earlier start, or at this one (its limit across restarts): first of all
+UNDONE=
+if [ -s $U/list ] && guard_acted; then sh "$0" undo guard && UNDONE=1; fi
 # Already detached (own session, output to boot.log), so the background jobs start from
 # here: through `hmgapid sh` they'd hold its output pipe (mksh's saved fds), and this with it.
 if [ -s $D/state/binds.txt ]; then ($H binds > $D/binds.log 2>&1 || hlog w "mods' binds didn't all go in (exit $?): see $D/binds.log") </dev/null & fi
@@ -158,21 +345,64 @@ if [ -f $D/state/open-once ]; then (
         echo "$(date) open-once: open.sh failed (exit $rc): next start"
     fi
 ) </dev/null >$D/open-once.log 2>&1 & fi
-# a journal, or staged updates an apply put in mods/ (state/staged-swap.json) before it was cut off
-if [ -f $D/state/journal.json ] || [ -f $D/state/staged-swap.json ]; then
+# a journal, or staged updates an apply put in mods/ (state/staged-swap.json) before it was cut off;
+# or an undo (above, or one a power cut left) the engine hasn't put on its record yet
+recover_now() {   # 0: something was rolled back
     # Restart only after a recover that finished (it takes the journal away). One that
     # failed part-way has "rolled back" in its log too and keeps the journal: restarting
     # on that would come straight back here, at every start. It's tried again at the
     # next start instead, and `hmgapid engine recover` says what's wrong.
     if $H engine recover > $D/recover.log 2>&1; then
-        if grep -q "rolled back" $D/recover.log || grep -q "trial undone" $D/recover.log; then
-            echo "$(date) recover rolled something back: restarting once the car is parked"
-            restart_when_parked </dev/null &   # its lines go to boot.log too (this script's output, a file)
-        fi
+        grep -q "rolled back" $D/recover.log || grep -q "trial undone" $D/recover.log
     else
         hlog w "recover didn't finish (exit $?, see $D/recover.log): not restarting, tried again at the next start"
+        return 1
     fi
+}
+if [ -f $D/state/journal.json ] || [ -f $D/state/staged-swap.json ] || [ -d $D/state/undone ]; then
+    if recover_now; then UNDONE=1; fi
 fi
+if [ -n "$UNDONE" ]; then
+    echo "$(date) something was rolled back: restarting once the car is parked"
+    restart_when_parked </dev/null &   # its lines go to boot.log too (this script's output, a file)
+fi
+# This start, watched while an undo is kept: a crash loop never leaves this kernel boot, so the
+# guard's acting is seen here, not at a next one. A good start is Android up (sys.boot_completed)
+# and the wrapper's count of failed starts back at 0 (the home screen stayed up), or no count (hooks
+# off), for HMGAPI_UNDO_GOOD seconds of the unit awake: a QuickBoot sleep and wake is the same
+# start, and a crash in between counts from 0. No time limit: a unit stuck on its boot
+# animation is decided at a later start.
+undo_watch() {
+    local poll=${HMGAPI_UNDO_POLL:-3} need=${HMGAPI_UNDO_GOOD:-120} good=0 n=0 fails=0 s
+    while [ -s $U/list ]; do
+        if guard_acted; then
+            sh "$0" undo guard
+            case $? in
+                0) recover_now   # Dalvik starts again now: the engine's record, and a journal's settings
+                   echo "$(date) undone: restarting once the car is parked"
+                   restart_when_parked
+                   return ;;
+                1) return ;;
+            esac
+            fails=$((fails + 1))
+            [ $fails != 10 ] || { poll=30; hlog e "putting back what changed since the last good start hasn't worked yet: see $D/boot.log"; }
+            good=0
+            sleep $((poll * 3))
+        elif [ "$(getprop sys.boot_completed)" = 1 ]; then
+            s=0
+            [ -f $D/hook/starts ] && read -r s < $D/hook/starts
+            [ -f $D/hook/enable ] && [ ! -f $D/hook/disable ] && [ ! -f $D/hook/tripped ] || s=0
+            if [ "${s:-0}" = 0 ]; then good=$((good + poll)); else good=0; fi
+            if [ $good -ge $need ] && sh "$0" undo proven; then return; fi
+        else
+            good=0
+        fi
+        n=$((n + 1))
+        [ $n != 200 ] || [ $poll -ge 30 ] || poll=30   # ten minutes on: no hurry any more
+        sleep $poll
+    done
+}
+if [ -s $U/list ]; then undo_watch </dev/null & fi
 # Apps an apply stopped (pm disable) while their files changed and never started again: a power
 # cut or a killed engine in the middle. Android keeps them off across restarts (GPM, DiPO, iAP2,
 # navigation...). pm needs Android up, so once it is, and only with the files put back (the

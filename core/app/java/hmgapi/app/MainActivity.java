@@ -374,11 +374,21 @@ public class MainActivity extends Activity {
         if (focus && rail != null) mark();   // back from a dialog or the progress screen
     }
 
-    /** safe mode on: a banner under the header, on every screen, with the way out */
+    /** safe mode on, or a change undone: a banner under the header, on every screen, with the way out */
     private void banner(boolean safe) {
         banner.removeAllViews();
-        if (!safe) return;
-        alert("Safe mode is on: no mod runs", "HMG-API's own hooks run, your mods don't. Nothing was removed: turn it off in Settings, Safety, then restart.", Ui.WARN, "Safety settings",
+        // boot.sh put back what the last change did to /system, as Android didn't start with it: until the next apply
+        String undone = null;
+        try {
+            undone = SettingsTab.read(new java.io.File("/data/hmgapi/public/undone")).trim();
+        } catch (Exception e) {
+            // no file: nothing undone
+        }
+        if (!safe && undone == null) return;
+        String how = "turn it off in Settings, Safety, then restart.";
+        alert(undone != null ? "HMG-API undid the last change" : "Safe mode is on: no mod runs",
+                undone != null ? undone + (safe ? " Safe mode is on too: " + how : "")
+                        : "HMG-API's own hooks run, your mods don't. Nothing was removed: " + how, Ui.WARN, "Safety settings",
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {

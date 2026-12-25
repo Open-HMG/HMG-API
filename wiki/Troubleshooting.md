@@ -11,7 +11,8 @@ over USB is on, the USB port is in computer mode and doesn't read sticks.
 **1. Safe mode: every mod off, nothing removed.** No mod's hooks, services (the ones that
 start at boot too), apps or network rules; HMG-API and its app stay on, so you can turn
 it off again. adb stays reachable: the adb mod's rule for adb over the hotspot is the one
-network rule kept. The mods' changes to system files stay as they are.
+network rule kept. The mods' changes to system files stay as they are when you turn it on
+(when the boot guard does, see [below](#the-last-change-is-undone)).
 
 ```
 adb shell "hmgapid engine safe on"
@@ -35,6 +36,16 @@ adb shell "hmgapid engine safe off"
 ```
 
 Turning it off also resets the boot guard's counters, so HMG-API's hooks get another try.
+
+**If the last change to system files is the cause** and HMG-API hasn't undone it yet (see
+[below](#the-last-change-is-undone)), this puts the files back as they were at the last good
+start and turns off the mods that changed them. It works when nothing of Android runs:
+
+```
+adb shell "hmgapid sh 'sh /data/hmgapi/boot.sh undo'"
+```
+
+then `adb shell "hmgapid reboot"`.
 
 **2. Only the hooks off** (HMG-API's own too: no tile, no ★ choice, no update block):
 
@@ -153,6 +164,27 @@ Turn off or remove the mod you added or changed last, then turn safe mode off
 ```
 adb shell "hmgapid engine safe off"
 ```
+
+### The last change is undone
+
+Safe mode turns mods off but doesn't touch system files. So when the boot guard steps in and
+mods changed system files since the last good start, HMG-API also puts those files back as
+they were then, and turns off the mods that changed them. It restarts once more when the car
+is parked. A banner in the app says which mods; `adb shell "hmgapid engine status"` says it
+too. Several applies since the last good start are undone together, as Android never started
+with any of them.
+
+Something else may have been the cause. To try a mod again, turn it on in Mods and apply. If
+Android fails again, that change is undone again.
+
+HMG-API keeps the files it replaced until Android has started and stayed up for two minutes,
+in a start after the one you applied in. It doesn't undo by itself:
+
+- a crash that begins later than that: turn the mod off yourself
+- mods' Android settings: these stay until your next apply
+- anything while HMG-API's hooks are off, as nothing counts failed starts then: use the adb
+  command above
+- anything after a firmware update, which already replaced the system files
 
 If Android still fails in safe mode, the guard turns HMG-API's hooks off too, and
 they stay off through restarts until you reset it. The app says "Hooks off: boot

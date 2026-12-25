@@ -487,6 +487,10 @@ public final class Engine {
         facts = new SystemCheck.Facts(root, (Map<String, Object>) hmgapi.get("car"));
         facts.basePowersWifi = BaseState.powersWifi(this);
         if (safeCmd) return Safe.run(this, args);
+        if (locked && !settingsLocked && !Undo.settle(this)) {
+            out.add("busy: HMG-API is putting back files that kept Android from starting; try again when it has");
+            return 4;
+        }
 
         if ("status".equals(cmd)) return status();
         if ("verify-map".equals(cmd)) return MapCheck.run(this);
@@ -579,7 +583,7 @@ public final class Engine {
             out.add("an earlier apply isn't finished or is a trial: run `engine keep` (trial) or `engine recover` first");
             return 1;
         }
-        boolean restoreAll = "restore".equals(cmd);
+        boolean restoreAll = restoring = "restore".equals(cmd);
         // mods apply on any car (each mod's "system" says which it supports); without a good
         // hook map, their hooks don't load (the hook plan below says so per mod)
         if (!restoreAll) {
@@ -651,6 +655,10 @@ public final class Engine {
                 if (!trial) Catalog.stagedDone(this, stagedNow);
                 LiveState.publish(this);
             }
+        }
+        if (rc == 0) {
+            if (restoreAll) Undo.drop(this);
+            new File(data, Undo.NOTICE).delete();
         }
         // a file left as it is: everything else is back to stock, but not it, so the uninstall
         // (which runs restore first) stops with HMG-API, its record and backups still in place
@@ -2282,6 +2290,9 @@ public final class Engine {
 
     // ------------------------------------------------------------------ apply
 
+    /** this run is engine restore (back to stock): never undone by the boot guard (Undo) */
+    boolean restoring;
+
     /** the staged updates this apply put in place (Catalog.stagedIn): its journal carries them */
     List<String> stagedNow = new ArrayList<String>();
 
@@ -2291,7 +2302,8 @@ public final class Engine {
      * it before they're stopped, and any failure (a rename, a dexopt, a remount, a full disk)
      * puts every file and setting back in this same run, last changed first, then starts the
      * apps again. Only a cut-off run (a power cut, a killed engine) or a rollback that fails
-     * too leaves the journal for the next start (boot.sh: engine recover).
+     * too leaves the journal for the next start (boot.sh: engine recover). What the files were at
+     * the last good start stays longer, for a finished apply Android then doesn't start with (Undo).
      */
     @SuppressWarnings("unchecked")
     int apply(Plan p, boolean trial) throws Exception {
@@ -2312,6 +2324,10 @@ public final class Engine {
         // copy is checked against the live file and its md5 kept, so recover never writes a short one back
         rm(prevDir);
         prevDir.mkdirs();
+        // the same for the boot guard, kept until a good start (Undo): a file's first change since the last one
+        // has its copy there, and the journal uses it too
+        String bindsBefore = currentBinds(), bindsNow = p.keepBinds ? bindsBefore : bindsText(p.binds);
+        Undo undo = restoring || (changed.isEmpty() && bindsNow.equals(bindsBefore)) ? null : Undo.open(this);
         List<Object> entries = new ArrayList<Object>();
         for (Target t : changed) {
             // a file HMG-API hasn't written yet: its mode, owner and label as found are its stock ones (restore puts them back)
@@ -2321,11 +2337,14 @@ public final class Engine {
                 Map<String, Object> e = new LinkedHashMap<String, Object>();
                 e.put("path", path);
                 File live = sys(path);
-                if (live.isFile()) {
-                    File prev = new File(prevDir, path.replace('/', '_'));
-                    e.put("md5", checkedCopy(live, prev, md5(live)));
+                FileMeta fm = live.isFile() ? FileMeta.read(this, live) : null;
+                String m = md5(live);
+                File prev = undo == null ? null : undo.keep(path, live, m, fm, t.mods);
+                if (fm != null) {
+                    if (prev == null) checkedCopy(live, prev = new File(prevDir, path.replace('/', '_')), m);
+                    e.put("md5", m);
                     e.put("prev", prev.getPath());
-                    Map<String, Object> meta = FileMeta.read(this, live).toMap();
+                    Map<String, Object> meta = fm.toMap();
                     e.putAll(meta);
                     if (first) sm.put(path, meta);
                 }
@@ -2358,12 +2377,15 @@ public final class Engine {
         // files in one step, and a recover puts them back with those files; their own record only covered
         // the moments before this
         j.put("staged", new ArrayList<Object>(stagedNow));
+        if (undo != null) {
+            if (!bindsNow.equals(bindsBefore)) undo.bindMods.addAll(p.binds.values());
+            undo.write();
+        }
         write(journalFile, Json.write(j));
         Catalog.swapFile(this).delete();
 
         Set<String> held = new LinkedHashSet<String>();
         List<String[]> settingsUndo = new ArrayList<String[]>();   // {key, live value before}, in the order set
-        String bindsBefore = currentBinds();
         boolean rw = false, keepHeld = false;
         try {
             // files taken as found (changed outside HMG-API): their old backups no longer say what was there
@@ -2384,6 +2406,7 @@ public final class Engine {
             }
 
             hold(changed, j, held);
+            if (!host) exec("/system/bin/sync");   // the journal's and Undo's renames too, before a file they name changes
             remount("rw");
             rw = true;
             for (Target t : changed) swap(t);
@@ -2434,9 +2457,8 @@ public final class Engine {
 
             // binds: hmgapid does them after the output is printed (restarting a service like adbd
             // may cut the link that asked); a new list clears earlier failures
-            String bt = p.keepBinds ? bindsBefore : bindsText(p.binds);
-            if (!bt.equals(bindsBefore)) {
-                write(bindsFile, bt);
+            if (!bindsNow.equals(bindsBefore)) {
+                write(bindsFile, bindsNow);
                 bindsFailed.delete();
                 bindsChanged = true;
             }
@@ -3074,6 +3096,7 @@ public final class Engine {
                     ? "trial apply in place: `engine keep` keeps it, the next start undoes it"
                     : "an apply didn't finish: the next start rolls it back (`engine recover`)");
         }
+        Undo.describe(this);
         Set<String> held = readHeld();
         if (!held.isEmpty()) out.add("held     " + held + " stopped (pm disable) by an apply that didn't start them again; `engine recover` starts them");
         return bad == 0 ? 0 : 4;
@@ -3299,6 +3322,7 @@ public final class Engine {
             out.add("dropped an unfinished apply or trial from before the firmware update");
         }
         rm(prevDir);
+        Undo.drop(this);
         Map<String, Object> state = loadState();
         Map<String, Object> files = (Map<String, Object>) state.get("files");
         int n = 0;
