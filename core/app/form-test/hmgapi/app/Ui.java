@@ -16,5 +16,9 @@ final class Ui {
         Ask setTitle(String s) { return this; } Ask setMessage(String s) { FormTest.dialog = s; return this; }
         Ask setPositiveButton(String s, Object l) { return this; } void show() { shown++; } }
     abstract static class Job<T> { abstract T work() throws Exception; abstract void done(T result, Exception error);
-        void start(Activity a) { T r = null; Exception e = null; try { r = work(); } catch (Exception x) { e = x; } done(r, e); } }
+        void start(Activity a) { Runnable j = new Runnable() { public void run() { T r = null; Exception e = null; try { r = work(); } catch (Exception x) { e = x; } done(r, e); } };
+            if (later) jobs.add(j); else j.run(); } }
+    /** jobs run later, as on a thread (later = true), when runJobs() says */
+    static boolean later; static final java.util.List<Runnable> jobs = new java.util.ArrayList<Runnable>();
+    static void runJobs() { while (!jobs.isEmpty()) jobs.remove(0).run(); }
 }

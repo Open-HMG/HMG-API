@@ -377,16 +377,21 @@ final class SettingsForm {
             return;
         }
         saving = true;
+        // what this save is for, fixed now: reload() changes these while the job runs
+        final boolean forProfile = perProfile;
+        final int readFor = profile;
+        final java.util.Set<String> mine = new java.util.HashSet<String>(inputs.keySet());
+        mine.removeAll(locked);
         message.setText("Saving…");
         message.setTextColor(Ui.GREY);
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
                 int now = profileNow();
-                if (perProfile && now != profile && profileName(now) != null) {
+                if (forProfile && now != readFor && profileName(now) != null) {
                     // the driver switched: these are the old profile's values. Or the car said its profile
                     // after this opened: the per-profile ones shown are only the defaults
-                    throw new Moved((profileName(profile) != null
+                    throw new Moved((profileName(readFor) != null
                             ? "the car switched to " + profileName(now) + " while this was open. "
                             : "the car said it's on " + profileName(now) + " after this was opened. ")
                             + profileName(now) + "'s settings are shown now; make the change again if you still want it.");
@@ -398,7 +403,7 @@ final class SettingsForm {
                 JSONObject send = new JSONObject(g.isEmpty() ? "{}" : g);
                 // the form's own keys go first: one it leaves out (an emptied number, a choice with
                 // nothing picked) goes back to its default, as before, not to the value it had
-                for (String k : inputs.keySet()) if (!locked.contains(k)) send.remove(k);
+                for (String k : mine) send.remove(k);
                 java.util.Iterator<String> ks = out.keys();
                 while (ks.hasNext()) {
                     String k = ks.next();
@@ -465,7 +470,6 @@ final class SettingsForm {
      * why under it. Until it's drawn nothing is unsaved, so Apply or leaving isn't held up.
      */
     private void reload(String why) {
-        list.removeAllViews();   // the column is the form's alone (ModsTab)
         inputs.clear();
         types.clear();
         locked.clear();
@@ -476,6 +480,10 @@ final class SettingsForm {
         perProfile = false;
         again = false;
         notice = why;
+        // only now: taking the views away takes the focus from a field, and Android calls its
+        // listener then; with stored null that save() returns at once, where before it saved the
+        // old profile's values (perProfile already false, so unchecked) into the new profile
+        list.removeAllViews();   // the column is the form's alone (ModsTab)
         load();
     }
 
