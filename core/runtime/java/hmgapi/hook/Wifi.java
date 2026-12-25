@@ -42,6 +42,32 @@ public final class Wifi {
         }
     }
 
+    /**
+     * The owner asked for wireless CarPlay or Android Auto (tapped Reconnect): take the radio back
+     * from home Wi-Fi and keep it for projection, for up to 30 minutes with the car off. Only for
+     * something the owner did: home Wi-Fi is how HMG-API gets online. Returns
+     *   "switching"  home Wi-Fi is letting go: call projectionAp() until it returns true (it doesn't
+     *                while home Wi-Fi has the radio), some seconds, up to about 40
+     *   "held"       home Wi-Fi didn't have the radio, and won't take it: projectionAp(), then attach
+     *   "busy"       HMG-API is downloading over home Wi-Fi: ask the owner, then again with anyway
+     *   "no: ..."    nothing changed: home Wi-Fi is off, the car's screen is off, or an hmgapid from
+     *                before this call (it runs until the restart after an update). projectionAp() still
+     *                says whether the AP can be up
+     * Blocks for up to 10 s: not on the main thread.
+     */
+    public static String takeForProjection(String who, boolean anyway) {
+        String r;
+        try {
+            Daemon.Result d = anyway ? Daemon.call(10000, "wifi", "projection", "anyway") : Daemon.call(10000, "wifi", "projection");
+            String t = d.text.trim();
+            r = d.code == 3 ? "busy" : d.code != 0 ? "no: " + t : t.startsWith("switching") ? "switching" : "held";
+        } catch (Throwable t) {
+            r = "no: " + t;
+        }
+        Bridge.log(4, "[" + who + "] the radio for projection: " + r);
+        return r;
+    }
+
     /** Home Wi-Fi's state from its keeper, or null when it's missing or stale. */
     static String homeState() {
         try {

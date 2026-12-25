@@ -132,6 +132,7 @@ case $o.$c in
     route.flush) grep -v -- " table $2\$" "$f" > "$f.new"; mv "$f.new" "$f" ;;
     route.get) [ "$2" = oif ] && grep -q "^10\.1\." <<< "$1" && echo "$1 dev $3" ;;
     addr.flush) : ;;
+    neigh.show) cat "$FW/neigh" 2>/dev/null ;;
     rule.show) echo "0:	from all lookup local"; cat "$f" ;;
     rule.add) p=$2; shift 2; printf '%s:\t%s\n' "$p" "$*" >> "$f"; echo "ip rule add $p $*" >> "$FW/order.log" ;;
     rule.del) grep -q "^$2:" "$f" || exit 2; grep -v "^$2:" "$f" > "$f.new"; mv "$f.new" "$f" ;;
@@ -600,6 +601,110 @@ check "it keeps not coming on: every 2 s for about a minute" 2 "$(sed -n 29p "$F
 check "... then every 30 s" 30 "$(sed -n 30p "$F/fw/sleeps")"
 mv "$F/bin/app_process.ok" "$F/bin/app_process"
 has "... and up once it can" "projection AP: up in mode 2 (requested by aa)" "$(wt)"
+# ---- the car off, projection wanted (hook.Wifi.takeForProjection: the owner tapped Reconnect; a phone in use)
+printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
+HOLD=$X/data/hmgapi/wifi/hold
+off() {   # the car just off at 10000 s, its screen on, doors closed, the projection hotspot up
+    rm -f "$HOLD" "$X/data/hmgapi/wifi/offsince" "$X/data/hmgapi/wifi/manual" "$X/data/hmgapi/wifi/mode" "$F/fw/neigh" "$F/fw/client" "$X/data/hmgapi/state/engine.lock"
+    echo 2 > "$F/fw/ap"; echo stopped > "$F/fw/props/init.svc.wpa_supplicant"
+    echo adm > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; echo 1 > "$F/fw/veh.doors.closed"; echo 1 > "$F/fw/veh.gear.park"; at_s 10000
+}
+home() { off; wk >/dev/null; at_s 10031; wk >/dev/null; }   # ... and home Wi-Fi has the radio since 10031 s
+held() { home; verb projection >/dev/null; wk >/dev/null; }   # ... and it was asked back
+door() { echo $1 > "$F/fw/veh.doors.closed"; wk; }
+phone() { echo "$1" > "$F/fw/neigh"; }
+home; check "off 30 s, no phone in use: home Wi-Fi, as before" off "$(ap)"
+verb back >/dev/null; wk >/dev/null
+check "back doesn't end it with the car off, as before" off "$(ap)"
+echo 1 > "$X/data/hmgapi/wifi/apmode"
+check "projection: answered" "switching from home Wi-Fi" "$(verb projection)"
+has "... the hotspot back" "asked for by projection: the car's Wi-Fi client off, the hotspot back" "$(wk)"
+check "... the projection one, even if the plain one was on before; wifi.json says projection" "2 projection" "$(ap) $(state)"
+at_s 10600; wk 3 >/dev/null
+check "... held 9 minutes on" 2 "$(ap)"
+check "asked again: held" held "$(verb projection)"
+check "... for 30 minutes from then" "$((10600 + 1800))" "$(read -r b u d < "$HOLD"; echo "$u")"
+at_s 12399; wk >/dev/null; check "... held at 29:59" 2 "$(ap)"
+at_s 12400; has "30 minutes: let go" "not held for projection any more: 30 minutes are up" "$(wk)"
+check "... home Wi-Fi again" off "$(ap)"
+held; at_s 11831; phone "192.168.0.9 lladdr aa REACHABLE"; wk >/dev/null
+check "30 minutes, a phone still in use: let go all the same (30 minutes in all)" off "$(ap)"
+off; verb projection >/dev/null; wk >/dev/null; at_s 11800; phone "192.168.0.9 lladdr aa REACHABLE"; wk >/dev/null
+check "... also when asked before home Wi-Fi had it" off "$(ap)"
+# the driver gone: a door opened, then closed, no phone in use
+held; at_s 10200; door 0 >/dev/null; check "a door open: held" 2 "$(ap)"
+has "... closed again: let go" "not held for projection any more: a door opened and closed" "$(door 1)"
+held; at_s 10060; door 0 >/dev/null; door 1 >/dev/null
+check "a door within 2 minutes (a passenger, the phone still joining): held" 2 "$(ap)"
+at_s 10152; has "... no phone by then: let go" "a door opened and closed" "$(wk)"
+held; at_s 10200; phone "192.168.0.9 lladdr aa REACHABLE"; door 0 >/dev/null; door 1 >/dev/null
+check "a passenger out, the phone in use: held" 2 "$(ap)"
+rm "$F/fw/neigh"; has "... then the phone gone too: let go" "a door opened and closed" "$(wk)"
+home; echo 0 > "$F/fw/veh.doors.closed"; verb projection >/dev/null; wk >/dev/null; at_s 10200; door 1 >/dev/null
+check "a door already open at the tap, closed: that's getting in, held" 2 "$(ap)"
+door 0 >/dev/null; has "... the next one is getting out" "a door opened and closed" "$(door 1)"
+home; echo - > "$F/fw/veh.doors.closed"; verb projection >/dev/null; wk >/dev/null; at_s 10600; wk 3 >/dev/null
+check "doors that can't be read: held" 2 "$(ap)"
+at_s 11831; has "... until the 30 minutes" "30 minutes are up" "$(wk)"
+# the car's screen off, the car on, a restart: never held
+held; echo delay_mode > "$F/fw/veh.power"; has "the screen off: let go at once" "the car's screen is off" "$(wk)"
+check "... home Wi-Fi again" off "$(ap)"
+for p in delay_mode preparing_off off; do echo $p > "$F/fw/veh.power"; r=0; out=$(verb projection) || r=$?; check "refused with the screen off ($p)" "1 the car's screen is off no" "$r $out $([ -f "$HOLD" ] && echo yes || echo no)"; done
+held; echo - > "$F/fw/veh.power"; wk >/dev/null; check "the power status unreadable: held" 2 "$(ap)"
+at_s 11831; wk >/dev/null; check "... 30 minutes at most, then the hotspot stays (never taken on an unreadable status)" "2 waiting" "$(ap) $(state)"
+held; echo on > "$F/fw/veh.power"; has "the car on: let go, the hotspot stays" "the car is on" "$(wk)"; check "... waiting" "2 waiting" "$(ap) $(state)"
+check "asked with the car on: held, nothing to keep" "held no" "$(verb projection) $([ -f "$HOLD" ] && echo yes || echo no)"
+verb now 5 >/dev/null; wk >/dev/null
+check "Connect now on, asked with the car on: switched back" switching "$(set -- $(verb projection); echo $1)"
+wk >/dev/null; check "... the hotspot, Connect now over" "2 no" "$(ap) $([ -f "$X/data/hmgapi/wifi/manual" ] && echo yes || echo no)"
+held; echo boot-9 > "$X/proc/sys/kernel/random/boot_id"; has "a hold from before a restart" "a restart" "$(wk)"
+# the owner's way out of a hold
+held; verb now 5 >/dev/null; wk >/dev/null
+check "Connect now ends a hold" "off no" "$(ap) $([ -f "$HOLD" ] && echo yes || echo no)"
+held; check "projection off: let go" "not held" "$(verb projection off)"
+wk >/dev/null; check "... home Wi-Fi again" "off searching" "$(ap) $(state)"
+# HMG-API's own downloads over home Wi-Fi
+home; mkdir -p "$X/proc/77"
+for c in update-check update catalog-install; do echo "$c 77" > "$X/data/hmgapi/state/engine.lock"
+    r=0; out=$(verb projection) || r=$?; check "a download running ($c): asked first" "3 busy: HMG-API is downloading" "$r $out"; done
+wk >/dev/null; check "... nothing switched" off "$(ap)"
+check "... anyway" "switching from home Wi-Fi" "$(verb projection anyway)"
+home; echo "apply 77" > "$X/data/hmgapi/state/engine.lock"; check "an apply isn't a download" "switching from home Wi-Fi" "$(verb projection)"
+home; echo "update 77" > "$X/data/hmgapi/state/engine.lock"; rmdir "$X/proc/77"; check "a run that ended isn't one either" "switching from home Wi-Fi" "$(verb projection)"
+r=0; out=$(verb projection now) || r=$?; check "another word: refused" "2 projection [anyway | off]" "$r $out"
+printf 'projection aa\n' > "$X/data/hmgapi/state/wifi.txt"; r=0; out=$(verb projection) || r=$?; check "home Wi-Fi turned off: said" "1 home Wi-Fi is off" "$r $out"
+printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
+# a phone in use, the car off with its screen on (adm): not taken at all
+off; phone "fe80::1 lladdr aa router DELAY"; wk >/dev/null; at_s 10600
+has "a phone in use: home Wi-Fi waits, said" "a phone is using the car's Wi-Fi: home Wi-Fi waits" "$(wk)"
+check "... wifi.json says projection" "2 projection" "$(ap) $(state)"
+echo 1 > "$F/fw/veh.parked"; wk >/dev/null; check "... nor taken at parked" 2 "$(ap)"
+at_s 11801; wk >/dev/null; check "... for 30 minutes at most" off "$(ap)"
+for l in "192.168.0.9 lladdr aa STALE" "192.168.0.9  FAILED" "192.168.0.9  INCOMPLETE" ""; do
+    off; phone "$l"; wk >/dev/null; at_s 10031; wk >/dev/null; check "a phone that left ([$l]): home Wi-Fi" off "$(ap)"; done
+off; phone "fe80::1 lladdr aa REACHABLE"; echo delay_mode > "$F/fw/veh.power"; wk >/dev/null; at_s 10031; wk >/dev/null
+check "the screen off: as before, a phone or not" off "$(ap)"
+off; phone "192.168.0.9 lladdr aa REACHABLE"; echo 1 > "$F/fw/veh.parked"
+printf '#!/bin/bash\n[ "$1" = neigh ] && { cat "$FW/neigh"; echo "192.168.0.9 lladdr aa STALE" > "$FW/neigh"; exit; }\nexec "$(dirname "$0")/ip.real" "$@"\n' > "$F/bin/ip.stale"
+mv "$F/bin/ip" "$F/bin/ip.real"; mv "$F/bin/ip.stale" "$F/bin/ip"; chmod +x "$F/bin/ip"
+wk 3 >/dev/null; mv "$F/bin/ip.real" "$F/bin/ip"
+check "STALE for a moment between two packets: still in use" 2 "$(ap)"
+wk >/dev/null; check "... (a keeper that never saw it in use: taken)" off "$(ap)"
+# the keeper's loop: with home Wi-Fi on it looks for a request every 2 s, its other checks every 10
+home; : > "$F/fw/sleeps"; wt >/dev/null
+check "home Wi-Fi on: 10 s in steps of 2" "2 2 2 2 2" "$(echo $(cat "$F/fw/sleeps"))"
+home; verb projection >/dev/null; : > "$F/fw/sleeps"
+sed -e 's/^while :; do$/tick; keep; tick; exit 0/' "$D/state/wifi.sh" > "$D/state/wifi.sh.t2"
+HMGAPI_TEST_ROOT=$X PATH=$F/sleepbin:$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh.t2" >/dev/null 2>&1 || true
+check "... a request seen after 2 s; held: a check every 5" "2 5" "$(echo $(cat "$F/fw/sleeps"))"
+# hmgapid and wifi.sh of different versions (an update: the daemon is the old one until the restart)
+c=$(sed -n 's/^#define WIFI_PROJECTION "\(.*\)"   .*/\1/p' core/hmgapid/hmgapid.c | sed 's/\\"/"/g')
+check "hmgapid knows this script's projection line" 1 "$(grep -c -x -F -- "$c" "$D/state/wifi.sh")"
+r=0; out=$(HMGAPI_TEST_ROOT=$X PATH=$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh.n" frobnicate 2>&1) || r=$?; check "a word the script doesn't know: refused, no second keeper" "2 wifi.sh: unknown: frobnicate" "$r $out"
+off; at_s 10000; echo on > "$F/fw/veh.power"; rm -f "$X/data/hmgapi/public/wifi.json"
+HMGAPI_TEST_ROOT=$X KEEPS=1 PATH=$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh.n" "$(sed -n 's/^hmgapi wifi .* //p' "$D/state/services.txt")" >/dev/null 2>&1
+check "the service's own argument (its hash): the keeper runs" waiting "$(state)"
+off; rm -f "$HOLD" "$X/data/hmgapi/wifi/offsince" "$D/settings/allow/home_wifi"
 # with home Wi-Fi on too: home Wi-Fi has the radio while parked, and brings the AP back itself
 : > "$D/settings/allow/home_wifi"
 eng publish-state

@@ -2254,8 +2254,20 @@ static int forget_answers(int fd)
     return 0;
 }
 
+/* Does the keeper's script (state/wifi.sh) know "projection"? One from an older HMG-API, still there
+ * until the engine writes the new one, takes a word it doesn't know for the service's own argument:
+ * it would run a second keeper here. */
+#define WIFI_PROJECTION "    projection) projection \"$2\"; exit $? ;;"   /* the script's line (HomeWifi.java) */
+static int wifi_projection_known(void)
+{
+    static char script[128 * 1024];
+    return read_small(ROOTDIR "/state/wifi.sh", script, sizeof script) > 0 && has_line(script, WIFI_PROJECTION);
+}
+
 /* home Wi-Fi for HMG-API's app: wifi saved | seen | join <ssid> [key] | forget <ssid> | now [minutes] | back
- * (on request, in P; now 0: until out of P. The updater's way in later). The keeper's
+ * (on request, in P; now 0: until out of P. The updater's way in later). projection [anyway|off]: the
+ * radio for wireless CarPlay and Android Auto, the only one that isn't the app's or root's alone
+ * (hmgapi.hook.Wifi.takeForProjection: a projection app's process, and mods that ask). The keeper's
  * script does it (state/wifi.sh); the key goes in its environment (HMGAPI_WIFI_PSK), never on a command
  * line, which any process on the unit can read. */
 static int op_wifi(int fd, int argc, char **argv)
@@ -2266,11 +2278,13 @@ static int op_wifi(int fd, int argc, char **argv)
     int n = 0;
     const char *v = argv[1];
     if (!((seq(v, "saved") && argc == 2) || (seq(v, "seen") && argc == 2) || (seq(v, "join") && (argc == 3 || argc == 4))
-          || (seq(v, "forget") && argc == 3) || (seq(v, "now") && argc <= 3) || (seq(v, "back") && argc == 2))) {
-        say(fd, "usage: wifi saved | seen | join <network> [key] | forget <network> | now [minutes] | back\n");
+          || (seq(v, "forget") && argc == 3) || (seq(v, "now") && argc <= 3) || (seq(v, "back") && argc == 2)
+          || (seq(v, "projection") && (argc == 2 || (argc == 3 && (seq(argv[2], "anyway") || seq(argv[2], "off"))))))) {
+        say(fd, "usage: wifi saved | seen | join <network> [key] | forget <network> | now [minutes] | back | projection [anyway|off]\n");
         return 2;
     }
     if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "home Wi-Fi is off (HMG-API settings)\n"); return 1; }
+    if (seq(v, "projection") && !wifi_projection_known()) { say(fd, "home Wi-Fi's keeper is from an older HMG-API (restart the head unit)\n"); return 1; }
     if (argc == 4 && slen(argv[3]) > 100) { say(fd, "that key is too long\n"); return 2; }
     a[n++] = SH; a[n++] = ROOTDIR "/state/wifi.sh"; a[n++] = argv[1];
     if (argc >= 3) a[n++] = argv[2];
@@ -2367,6 +2381,12 @@ static int handle_mod(int fd, int argc, char **argv)
     if (seq(op, "usb") && argc == 1) return op_usb(fd, g_mod);
     if (seq(op, "vehicle") && argc >= 2) return op_vehicle(fd, g_mod, argc, argv);
     if (seq(op, "vehicle-do") && argc >= 2 && argc <= 5) return op_vehicle_do(fd, g_mod, argc, argv);
+    if (seq(op, "wifi") && argc >= 2 && seq(argv[1], "projection")) {   /* only a mod with "wifi": {"projection": true} */
+        static char asks[4096];
+        char l[96];
+        path3(l, sizeof l, "projection ", g_mod, "");
+        if (read_small(ROOTDIR "/state/wifi.txt", asks, sizeof asks) > 0 && has_line(asks, l)) return op_wifi(fd, argc, argv);
+    }
     say(fd, "not allowed for a mod's app\n");
     return 13;
 }
@@ -2380,6 +2400,7 @@ static int handle(int fd, int whoami, int argc, char **argv)
     if (whoami == WHO_OTHER) { say(fd, "not allowed\n"); return 13; }
     if (seq(op, "profile") && argc == 1) return op_profile(fd);
     if (seq(op, "profile-event") && argc == 2 && (whoami == WHO_SYSTEM || whoami == WHO_ROOT)) return op_profile_event(fd, argv[1]);
+    if (seq(op, "wifi") && argc >= 2 && seq(argv[1], "projection") && whoami == WHO_SYSTEM) return op_wifi(fd, argc, argv);   /* the CarPlay app runs as system */
     if (whoami == WHO_SYSTEM) { say(fd, "not allowed\n"); return 13; }
 
     if (seq(op, "mods") && argc == 1) return op_mods(fd);

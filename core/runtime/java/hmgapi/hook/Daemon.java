@@ -11,7 +11,8 @@ import java.io.OutputStream;
 /**
  * One hmgapid op from HMG-API's own hook code (the same wire as hmgapi-client.jar's HmgApi.call:
  * "LFD1", u32 argc, argc x (u32 len, bytes); back 'O' frames, then 'X' u32 code). hmgapid
- * answers by the caller's uid: from system_server (uid 1000) only profile and profile-event.
+ * answers by the caller's uid: from uid 1000 (system_server, the CarPlay app) only profile,
+ * profile-event and wifi projection.
  */
 final class Daemon {
     private Daemon() {}

@@ -285,6 +285,40 @@ check "wifi: anyone else may not" 13 "$(code other wifi saved)"
 check "wifi: unknown verb" 2 "$(code root wifi up)"
 check "wifi: now, minutes passed on" "verb=now net=20 key= args=2" "$(run app wifi now 20)"
 check "wifi: back" "verb=back net= key= args=1" "$(run app wifi back)"
+# wifi projection: the one verb also for the projection apps (the CarPlay app runs as the system user)
+# and mods that ask for "wifi": {"projection": true}. Only with a script that knows it: an older one
+# would take the word for the service's argument and run a second keeper
+check "wifi: projection with a keeper's script from before it: refused" 1 "$(code root wifi projection)"
+has "... and says why" "from an older HMG-API" "$(run root wifi projection)"
+mkdir -p "$T/mod/root/state" "$T/sys/root/state" "$T/other/root/state"
+for d in "$S" "$T/app/root" "$T/mod/root" "$T/sys/root" "$T/other/root"; do cat > "$d/state/wifi.sh" <<'W'
+projection() { echo "projection [$1] args=$n"; }
+n=$#
+case $1 in
+    projection) projection "$2"; exit $? ;;
+esac
+echo "verb=$1"
+W
+done
+check "wifi: projection, the app" "projection [] args=1" "$(run app wifi projection)"
+check "wifi: projection anyway, root" "projection [anyway] args=2" "$(run root wifi projection anyway)"
+check "wifi: projection, the system user" "projection [] args=1" "$(run sys wifi projection)"
+check "... anyway" "projection [anyway] args=2" "$(run sys wifi projection anyway)"
+check "... off" "projection [off] args=2" "$(run sys wifi projection off)"
+check "... another word: refused" 2 "$(code sys wifi projection now)"
+check "... too many" 2 "$(code sys wifi projection anyway off)"
+for v in saved seen now back "now 5" "forget Home" "join Home sekret-key"; do check "... no other wifi verb ($v)" 13 "$(code sys wifi $v)"; done
+rm -f "$T/mod/root/state/wifi.txt"
+check "wifi: projection, a mod with no Wi-Fi keeper's asks" 13 "$(code mod wifi projection)"
+printf 'home\nprojection demo2\nprojection dem\n' > "$T/mod/root/state/wifi.txt"
+check "... a mod that didn't ask for projection" 13 "$(code mod wifi projection)"
+printf 'home\nprojection other\nprojection demo\n' > "$T/mod/root/state/wifi.txt"
+check "... a mod that did" "projection [] args=1" "$(run mod wifi projection)"
+check "... anyway" "projection [anyway] args=2" "$(run mod wifi projection anyway)"
+check "... another word: refused" 2 "$(code mod wifi projection now)"
+for v in saved seen now back "now 5" "forget Home"; do check "... no other wifi verb ($v)" 13 "$(code mod wifi $v)"; done
+rm -f "$T/mod/root/state/wifi.txt"
+check "wifi: projection, anyone else" 13 "$(code other wifi projection)"
 has "HMG-API's network keeper runs from state/net.sh" "keeper 1a2b" "$(run root service-log hmgapi net)"
 check "... no other HMG-API script" "" "$(run root services hmgapi | awk '$2 == "netx"')"
 check "... and a mod can't run it" "" "$(st netsteal)"
