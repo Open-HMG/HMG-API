@@ -48,6 +48,7 @@ ENGINE = [
 INSTALL = [
     'install/common/test.sh',
     'install/common/install-test.sh',
+    'install/common/unfinished-test.sh',
     'install/common/orders-test.sh',
     'install/usb/test.sh',
     'install/usbentry/test.sh',

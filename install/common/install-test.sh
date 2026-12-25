@@ -726,6 +726,19 @@ for how in direct reinstalled; do
     check "... ($how) nothing about mods' files being stock" "" "$(echo "$out" | grep -e "changes back to stock" -e 'featurexml.cfg (stock)' || true)"
     printf '%s\n' "-/system/etc/permissions/com.hkmc.software.wifihotspot.xml" "-/system/etc/permissions/x.xml" > $CFG   # the firmware again
 done
+# (j4) the install's own first apply killed part-way (#630; the rest: unfinished-test.sh)
+rm -rf $R/data/hmgapi
+export HMGAPI_TEST_CUT=settings; run $P/install.sh $P; unset HMGAPI_TEST_CUT
+check "the install's apply killed part-way: installed, the engine's journal there" "0 yes" "$rc $([ -f $R/data/hmgapi/state/journal.json ] && echo yes)"
+has "... says what it changed goes back at the next start" "What the engine changed is put back at the next start" "$out"
+hasnt "... not that nothing stays" "nothing the engine changed stays" "$out"
+export HMGAPI_TEST_FAIL=remount:rw; run $R/data/hmgapi/uninstall.sh; unset HMGAPI_TEST_FAIL
+check "... an uninstall that can't roll it back, Android down: stops, app_process stock" "1 $STK" "$rc $(md5sum < $R/system/bin/app_process)"
+run $P/install.sh $P
+hasnt "... installed again: not taken for a firmware update" "a firmware update replaced /system" "$out"
+check "... the wrapper in again, the journal kept" "$(md5sum < $P/app_process) yes" "$(md5sum < $R/system/bin/app_process) $([ -f $R/data/hmgapi/state/journal.json ] && echo yes)"
+run $R/data/hmgapi/uninstall.sh --purge
+check "... uninstalled: feature files, featurexml.cfg and app_process stock, the data gone" "0 $PMB|$CFGB|$STK no" "$rc $(ls $PM)|$(md5sum < $CFG)|$(md5sum < $R/system/bin/app_process) $([ -e $R/data/hmgapi ] && echo yes || echo no)"
 # ... the very same bytes with no sign HMG-API was here: the firmware's, for all it knows, so they stay
 printf '<permissions>\n    <feature name="android.hardware.wifi" />\n</permissions>\n' > $PM/android.hardware.wifi.xml
 rm -rf $R/data/hmgapi; run $P/install.sh $P; run $R/data/hmgapi/uninstall.sh

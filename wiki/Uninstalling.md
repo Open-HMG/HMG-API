@@ -34,9 +34,9 @@ down:
 adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"
 ```
 
-then `adb shell "hmgapid reboot"`. The files go back to stock either way; the steps that
-need Android (removing the HMG-API app and turning the mods' apps off, the ★ keys back to
-None) are skipped while it's down. Before uninstalling, try safe mode, which turns every
+then `adb shell "hmgapid reboot"`. The steps that need Android (removing the HMG-API app and
+turning the mods' apps off, the ★ keys back to None) are skipped while it's down. If it stops
+with a FAIL line, see [below](#when-the-uninstall-stops). Before uninstalling, try safe mode, which turns every
 mod off without removing anything: [Troubleshooting](Troubleshooting#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing).
 
 **After a firmware update:** the update already put the system files back to stock,
@@ -44,6 +44,42 @@ and the uninstall leaves the new firmware's files as they are. Settings mods cha
 stay as they are then; to put those back too, install HMG-API again first, then
 uninstall it. See [Troubleshooting](Troubleshooting#after-a-firmware-update-hmg-apis-system-files-are-gone-or-uninstall-fails).
 To take an over-the-air update, see [Updating the head unit software](Updating-the-head-unit-software).
+
+## When the uninstall stops
+
+The uninstall first puts back what your mods changed, also when an Apply was cut off (the power
+went, for example). If that doesn't work, it stops with a line that starts with FAIL and says
+why, and HMG-API stays installed, because it has the stock copies:
+
+- **With Android up,** nothing of HMG-API is removed. Do what the line says, usually restart
+  and uninstall again.
+- **With Android down,** the file Android starts from (`app_process`) goes back to stock all
+  the same, and HMG-API's hooks are off. Restart (`adb shell "hmgapid reboot"`): HMG-API tries
+  again to put the rest back at every start. Then uninstall again.
+
+"Also delete my mods and settings" (`--purge`) keeps HMG-API's data while something in it is
+still needed: a changed file or a stopped app that isn't back yet. The uninstall says so.
+
+**Android still doesn't start?** Put the stock copies back yourself, over adb. This lists them:
+
+```
+adb shell "hmgapid sh 'ls -R /data/hmgapi/stock/system'"
+```
+
+Leave `bin/app_process` (already stock), `etc/install-recovery.sh` and `etc/qb_runtime.sh`
+(they start HMG-API, which you need for these commands). For each of the others, here
+`lib/example.so`:
+
+```
+adb shell "hmgapid remount rw"
+adb shell "hmgapid sh 'cd /system/lib && cp /data/hmgapi/stock/system/lib/example.so example.so.new && chmod 644 example.so.new && sync && mv example.so.new example.so'"
+```
+
+then `adb shell "hmgapid reboot"`.
+
+**A warning that a file may still be changed** means its stock copy was damaged too. Installing
+the head unit's own software again, the same version, puts it back
+([how](Updating-the-head-unit-software#the-way-through), step 3).
 
 ## After a factory reset
 

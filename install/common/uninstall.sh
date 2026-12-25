@@ -5,7 +5,8 @@
 # then HMG-API's own files: app_process and the boot scripts get their stock
 # bytes back (md5 checked), HMG-API's files in /system are removed, and the app
 # is uninstalled. /data/hmgapi (mods, settings, stock backups) stays unless
-# --purge. Takes full effect at the next restart.
+# --purge (and with it too while something in there is still needed: a file or an app that isn't
+# back yet). Takes full effect at the next restart.
 # After a factory reset (/data wiped, HMG-API still on /system) it runs from a payload: the stock
 # app_process comes from /system's copy, and what can't be put back is said (#625).
 # HMGAPI_FORCE=1: restore a backup whose md5 isn't a known stock build (own risk). For maintainers
@@ -150,29 +151,126 @@ if [ -z "$RESET" ] && hmgapi_record_lost; then
     fi
 fi
 
+# What the engine still has to put back, by its own records in state/:
+S=$D/state
+files_left() { grep -q '^ *"/system/[^"]*": {' "$S/files.json" 2>/dev/null; }   # a changed file (Json.write: one per line)
+apply_left() { [ -f "$S/journal.json" ] || [ -f "$S/staged-swap.json" ]; }      # an apply cut off, or a trial waiting
+bad_journal() { local f; for f in "$S"/journal.bad*.json; do [ -f "$f" ] && return 0; done; return 1; }
+held_apps() {   # stock apps an apply stopped (pm disable) and nothing started again
+    local p r l=
+    [ -f "$S/held.txt" ] && while read -r p r || [ -n "$p" ]; do [ -n "$p" ] && l="$l${l:+ }$p"; done < "$S/held.txt"
+    echo "$l"
+}
+android_up() { [ "$(getprop sys.boot_completed 2>/dev/null)" = 1 ]; }
+# put_stock <file>: the stock app_process ($SRC, md5 $ORIG) there, unless it's there already
+put_stock() {
+    [ "$(sum "$1")" = "$ORIG" ] && return 0
+    cp "$SRC" "$1.hmgapi-new" || fail "copy the stock app_process"
+    chmod 755 "$1.hmgapi-new"; chown root:shell "$1.hmgapi-new" 2>/dev/null
+    [ "$(sum "$1.hmgapi-new")" = "$ORIG" ] || { rm -f "$1.hmgapi-new"; fail "app_process md5 mismatch after copy"; }
+    sync   # on disk before the rename: a reset right after it never leaves an empty file (no zygote)
+    mv "$1.hmgapi-new" "$1" || { rm -f "$1.hmgapi-new"; fail "rename onto ${1##*/}"; }
+}
+stock_zygote() {   # ... in each zygote file
+    for z in $ZS; do
+        put_stock "$ROOT$z"
+        log "${z#/system/bin/}: stock again ($ORIG)"
+    done
+}
+# stop_installed <why> <what to do, Android up> <what to do, Android down>: the uninstall stops with
+# HMG-API still installed. With Android up nothing of it is removed. With Android down this may be
+# the owner's only way back, so what starts Android goes back to stock all the same: app_process, and
+# the hooks off. The rest stays, as the way to finish: hmgapid (root over adb), the boot steps (they
+# roll an apply back and start the held apps at the next start), the stock copies, and
+# app_process.hmgapi-stock, by which the next install or uninstall knows this wasn't a firmware update.
+stop_installed() {
+    android_up && fail "$1, so HMG-API stays installed and nothing of it was removed. $2"
+    echo > "$D/hook/disable" 2>/dev/null
+    REMOUNTED=1
+    remount rw || fail "$1, and /system can't be made writable to put the stock app_process back. HMG-API stays installed, with its hooks off from the next start."
+    # the stock copy first, so a power cut never leaves app_process stock without it, but a failure
+    # there (no room) mustn't stop what starts Android
+    if [ "$(sum "$KEEP")" != "$ORIG" ]; then
+        cp "$SRC" "$KEEP.hmgapi-new" && chmod 755 "$KEEP.hmgapi-new" && [ "$(sum "$KEEP.hmgapi-new")" = "$ORIG" ] && sync \
+            && mv "$KEEP.hmgapi-new" "$KEEP" || { rm -f "$KEEP.hmgapi-new"; log "warning: couldn't write ${KEEP##*/}"; }
+    fi
+    stock_zygote
+    sync
+    fail "$1, so HMG-API stays installed. Android isn't up, so its hooks are off from the next start and app_process is stock again. $3"
+}
+
 progress 1 "Putting back the files and settings your mods changed"
 # 1. mods: every changed file and setting back to stock, while the engine is still here
 if [ -n "$RESET" ]; then
     # the next install drops the old firmware's records and backups (install.sh, engine firmware-reset)
     : > "$D/firmware-reset"
     [ -f "$D/state/files.json" ] && log "mods' file changes went with the firmware update. Settings mods changed stay as they are: to put them back too, install HMG-API again, then uninstall it"
-elif { [ -z "$ROOT" ] || [ -n "$HMGAPI_TEST_ENGINE" ]; } && [ -f "$D/state/files.json" ]; then
+    # apps an apply left stopped: an update keeps them off, and the engine that would start them went with it
+    left=
+    for a in $(held_apps); do
+        case "$(pm enable "$a" 2>/dev/null)" in *"new state"*) log "$a: started again (an apply had stopped it)" ;; *) left="$left$a
+" ;; esac
+    done
+    if [ -n "$left" ]; then echo "$left" > "$S/held.txt"; else rm -f "$S/held.txt"; fi
+elif { [ -z "$ROOT" ] || [ -n "$HMGAPI_TEST_ENGINE" ]; } \
+    && { [ -f "$S/files.json" ] || apply_left || bad_journal || [ -n "$(held_apps)" ]; }; then   # a first apply writes files.json last (#630)
     engine() { if [ -n "$ROOT" ]; then $HMGAPI_TEST_ENGINE "$@"; else /system/bin/hmgapid engine "$@"; fi; }
     [ -n "$ROOT" ] || /system/bin/hmgapid ping >/dev/null 2>&1 || /system/bin/hmgapid daemon >/dev/null 2>&1   # the engine runs through it
+    BYHAND="If Android still doesn't start, put the stock copies back by hand: https://github.com/Open-HMG/HMG-API/wiki/Uninstalling"
     # an unfinished apply rolled back, and apps an apply left stopped started again
-    if [ -f "$D/state/journal.json" ] || [ -f "$D/state/held.txt" ]; then engine recover; fi
+    if apply_left || [ -n "$(held_apps)" ]; then
+        rc=0; r=$(engine recover 2>&1) || rc=$?
+        log_text "$r"
+        case "$r" in *"busy: another engine run"*) fail "HMG-API is busy with another change, so nothing was removed. Run the uninstall again when it has finished." ;; esac
+        if [ $rc != 0 ] || apply_left; then
+            stop_installed "a change that was cut off couldn't be rolled back (engine recover, exit $rc; see the lines above)" \
+                "Restart the head unit (HMG-API tries again at every start), then uninstall again. If it fails again, install HMG-API again first." \
+                "Restart the head unit (HMG-API tries again at every start), then uninstall again. $BYHAND"
+        fi
+    fi
     # --gear-unknown-ok: gear_gate above warned when it couldn't read the gear (the restore, back
     # to stock, warns out of P and goes on, like gear_gate)
-    if ! r=$(engine restore --gear-unknown-ok 2>&1); then
+    if ! r=$(engine restore --gear-unknown-ok 2>&1) || files_left; then
         log_text "$r"   # in install.log too: the FAIL below points at these lines
-        fail "engine restore didn't put every file back to stock, so HMG-API stays installed (mods' files must go back first). See the lines above."
+        case "$r" in *"busy: another engine run"*) fail "HMG-API is busy with another change, so nothing was removed. Run the uninstall again when it has finished." ;; esac
+        stop_installed "engine restore didn't put every file back to stock (mods' files must go back first)" "See the lines above." "See the lines above. Restart the head unit, then uninstall again. $BYHAND"
     fi
     # files the engine found already changed go back as found: it names them (Engine.NOT_VOUCHED)
     case "$r" in
         *"maybe not stock"*) log_text "$r"; log "mods' changes undone, but the files named above may not be stock" ;;
-        *) [ -n "$LOST" ] || log "mods' changes back to stock" ;;
+        *) [ -n "$LOST" ] || bad_journal || log "mods' changes back to stock" ;;
     esac
+    # a cut-off apply's record that was damaged, or a file of it with no good copy left (the engine
+    # drops the record once every file in it is stock): nothing more can be done from here
+    if bad_journal; then
+        case "$r" in *WARNING:*) log_text "$r" ;; esac
+        log "warning: an apply was cut off and its record or saved copies were damaged (state/journal.bad.json), so a /system file it changed may still be changed. $FIRMWARE_BACK"
+    fi
+    # Only Android can start them again. Down, the boot steps do it at the next start, so they stay
+    left=$(held_apps)
+    if [ -n "$left" ] && ! android_up; then
+        x="The files mods changed are stock again. Restart the head unit: HMG-API starts these apps once Android is up. Then uninstall again."
+        stop_installed "HMG-API had stopped these apps while their files changed, and only Android can start them again: $left" "$x" "$x"
+    fi
 fi
+left=$(held_apps)
+[ -z "$left" ] || log "warning: still turned off, from an apply that was cut off: $left. Installing HMG-API again starts them (or, as root over adb with Android up: pm enable <app>)"
+# --purge deletes the only stock copies and records: not while something still needs them. The rest of
+# the uninstall goes on, without it. After a firmware update the old firmware's files aren't needed
+PURGE=; [ "$1" = --purge ] && PURGE=1
+still_needed() {
+    if [ -n "$(held_apps)" ]; then echo "apps are still turned off"
+    elif [ -n "$RESET" ]; then return 1
+    elif apply_left; then echo "a change that was cut off isn't rolled back"
+    elif files_left; then echo "files are still changed"
+    elif bad_journal; then echo "a file may still be changed"
+    else return 1; fi
+}
+no_purge() {
+    PURGE=
+    log "warning: /data/hmgapi isn't deleted (--purge), because $1: it has the stock copies and the records to put that right"
+}
+[ -n "$PURGE" ] && why=$(still_needed) && no_purge "$why"
 
 progress 2 "Putting back the star keys and update settings"
 # 2. star keys and OTA updates back to the owner's stock settings (needs Android up)
@@ -231,17 +329,7 @@ remount rw || fail "can't remount /system rw"
 if [ -n "$RESET" ]; then
     log "app_process: the new firmware's, left as it is"
 else
-    for z in $ZS; do
-        b=$ROOT$z
-        if [ "$(sum "$b")" != "$ORIG" ]; then
-            cp "$SRC" "$b.hmgapi-new" || fail "copy the stock app_process"
-            chmod 755 "$b.hmgapi-new"; chown root:shell "$b.hmgapi-new" 2>/dev/null
-            [ "$(sum "$b.hmgapi-new")" = "$ORIG" ] || { rm -f "$b.hmgapi-new"; fail "app_process md5 mismatch after copy"; }
-            sync   # on disk before the rename: a reset right after it never leaves an empty file (no zygote)
-            mv "$b.hmgapi-new" "$b" || { rm -f "$b.hmgapi-new"; fail "rename onto ${z#/system/bin/}"; }
-        fi
-        log "${z#/system/bin/}: stock again ($ORIG)"
-    done
+    stock_zygote
 fi
 rm -f "$KEEP"
 # the boot scripts: the install's backup byte for byte when nothing else changed the file
@@ -284,7 +372,7 @@ if [ -z "$ROOT" ]; then
     pm uninstall hmgapi.app >/dev/null 2>&1 && log "removed the HMG-API app"
     # the mods' own apps: off (data kept, they come back with a reinstall), or gone with --purge
     for a in $(cat "$D/state/apps.installed" 2>/dev/null); do
-        if [ "$1" = --purge ]; then pm uninstall "$a" >/dev/null 2>&1 && log "removed $a (a mod's app)"
+        if [ -n "$PURGE" ]; then pm uninstall "$a" >/dev/null 2>&1 && log "removed $a (a mod's app)"
         else pm disable "$a" >/dev/null 2>&1 && log "turned off $a (a mod's app; its data stays)"; fi
     done
     [ -s "$D/state/apps.installed" ] && : > "$D/state/apps.alloff"   # a reinstall turns them on again
@@ -317,9 +405,13 @@ if [ "$HMGAPI_FROM_NEMESIS" != 1 ] && [ -x "$N" ] && [ -d "$ROOT/data/nemesis/ap
 fi
 if [ "$HMGAPI_SOURCE" = usb ]; then RESTART_BY=auto; else RESTART_BY=owner; fi
 progress_end done "HMG-API uninstalled." $RESTART_BY
-if [ "$1" = --purge ]; then
+# asked again: an apply that was waiting for the engine could have changed files since step 1
+[ -n "$PURGE" ] && why=$(still_needed) && no_purge "$why"
+if [ -n "$PURGE" ]; then
     rm -r "$D"
     echo "removed /data/hmgapi (mods, settings, backups)"
+elif [ "$1" = --purge ]; then
+    log "kept /data/hmgapi (see the warning above)"
 else
     log "kept /data/hmgapi (mods, settings and stock backups); uninstall with --purge to remove it"
 fi
