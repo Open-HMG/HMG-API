@@ -68,6 +68,7 @@ RULES = [
     (['core/hmgapid/*'], ['core/hmgapid/test.sh'] + INSTALL),
     # these read its source: what the app, the settings and home Wi-Fi expect of it
     (['core/hmgapid/*'], ['core/app/plan-test.sh', 'core/runtime/settings-test.sh', 'core/runtime/homewifi-test.sh']),
+    (['core/app/*'], ['core/runtime/settings-test.sh']),   # it checks the settings the app's own Java reads
     (['core/zygote/*'], ['core/zygote/test.sh'] + INSTALL),
     (['tools/lpatch/*'], ['tools/lpatch/test.sh', 'core/runtime/native-test.sh', 'core/runtime/engine-test.sh'] + INSTALL + SDK),
     (['core/runtime/unit-commands.txt'], ['tools/check-scripts.sh', 'core/runtime/scriptcheck-test.sh'] + SDK),
@@ -86,7 +87,6 @@ RULES = [
     # the stock car trees: the finder every suite above uses, and cars.py
     (['tools/cartrees.py', 'tools/cars.py', 'tools/cars-test.sh'], ['tools/cars-test.sh'] + HOOKS),
     (['core/app/*'], ['core/app/qr-test.sh', 'core/app/steps-test.sh', 'core/app/plan-test.sh', 'core/app/check-line-test.sh', 'core/app/stick-test.sh', 'core/app/form-test.sh']),
-    (['core/app/*'], ['core/runtime/settings-test.sh']),   # it checks the settings the app's own Java reads
     (['install/common/install.sh', 'install/common/uninstall.sh'], ['core/app/steps-test.sh']),
     # lib.sh's log (HMG-API's log), and what install.sh and uninstall.sh may put in it
     (['install/common/lib.sh', 'install/common/install.sh', 'install/common/uninstall.sh'], ['core/runtime/enginelog-test.sh']),
