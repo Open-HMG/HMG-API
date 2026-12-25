@@ -494,6 +494,20 @@ check "down while parked: the hotspot back" 2 "$(cat "$F/fw/ap")"
 check "... the client off" no "$([ -f "$F/fw/client" ] && echo yes || echo no)"
 check "... table 95's unreachable default out too (home Wi-Fi off, the uninstaller)" "" "$(grep 'table 95' "$F/fw/ip4.route" || true)"
 
+# the hotspot off before home Wi-Fi switched: it stays off afterwards (no mod asks for the projection AP)
+echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; wk >/dev/null
+rm -f "$F/fw/ap"
+echo delay_mode > "$F/fw/veh.power"; echo 1 > "$F/fw/veh.parked"
+has "the hotspot off, parked: the client on" "the car off: the hotspot off, the car's Wi-Fi client on" "$(wk)"
+echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"
+: > "$F/fw/apps.log"
+has "the car on: the client off, the hotspot left off as it was" "the hotspot left off, as it was" "$(wk)"
+check "... no hotspot started" no "$([ -f "$F/fw/ap" ] && echo yes || echo no)"
+check "... nothing asked to start one" "" "$(grep -o 'start [12]' "$F/fw/apps.log" || true)"
+echo delay_mode > "$F/fw/veh.power"; echo 1 > "$F/fw/veh.parked"; wk >/dev/null
+verb down >/dev/null
+check "down while parked, the hotspot off before: still off" no "$([ -f "$F/fw/ap" ] && echo yes || echo no)"
+
 # ---- the projection AP ("wifi": {"projection": true}): the engine
 rm -f "$D/settings/allow/home_wifi" "$D/settings/hmgapi.json"
 mkdir -p "$D/mods/aa"
@@ -584,6 +598,13 @@ has "parked: home Wi-Fi switches as before" "the car off: the hotspot off, the c
 check "... the AP stays off while the client is on" no "$([ -f "$F/fw/ap" ] && echo yes || echo no)"
 echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"
 has "the car on: the AP back (home Wi-Fi's)" "the hotspot back" "$(wk)"
+check "... mode 2" 2 "$(cat "$F/fw/ap")"
+# the AP off when home Wi-Fi switched, a mod asking for it: it comes back in mode 2
+rm -f "$F/fw/ap"
+echo delay_mode > "$F/fw/veh.power"; echo 1 > "$F/fw/veh.parked"
+wk >/dev/null
+echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"
+has "the AP off before, a projection mod: back in mode 2 when the car is on" "the hotspot back" "$(wk)"
 check "... mode 2" 2 "$(cat "$F/fw/ap")"
 rm -rf "$D/mods/aa" "$D/settings/allow/home_wifi"
 eng publish-state

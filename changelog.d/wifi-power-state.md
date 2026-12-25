@@ -8,3 +8,6 @@
   the install page say what it does. The base state now also needs the car's Wi-Fi module
   feature (`com.hkmc.software.wifi.module`), as the car's Wi-Fi service and the Wi-Fi check do;
   a unit without it is left as it is. Off-car only.
+- **Home Wi-Fi puts the hotspot back as it was.** When the car came back on after home Wi-Fi,
+  the keeper started the projection hotspot even if it had been off before; now it stays off
+  then, unless a mod asks for the projection hotspot. Off-car only.
