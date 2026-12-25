@@ -411,6 +411,98 @@ run $P/install.sh $P
 check "uninstalled, then a firmware update: the stale backup found, reset" "engine firmware-reset" "$(calls | grep '^engine firmware' || true)"
 check "... new backup" "$(md5sum < $T/newfw)" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
 
+# (d) the same, with the same app_process in both builds (#511): nothing says "a firmware update", so
+# the boot scripts' own backups have to tell. Old build: NEMESIS's install-recovery.sh, an older
+# qb_runtime.sh. New one: no install-recovery.sh, and a qb_runtime.sh with no newline at its end
+IR=$R/system/etc/install-recovery.sh; QB=$R/system/etc/qb_runtime.sh; SB=$R/data/hmgapi/stock/system/etc
+IRO='#!/system/bin/sh\n# NEMESIS\nnemesis watchdog\nexit 0\n'; QBO='echo qb old build\n'; QBN='echo "qb \\x1b new build"\nexit 0'
+# what the boot scripts' backups are: "absent" or the md5, each
+baks() { for f in install-recovery.sh qb_runtime.sh; do if [ -f $SB/$f.absent ]; then [ -s $SB/$f ] && echo "$f both" || echo "$f absent"; elif [ -f $SB/$f ]; then echo "$f $(md5sum < $SB/$f | cut -c1-32)"; else echo "$f none"; fi; done | xargs; }
+m5() { printf "$1" | md5sum | cut -c1-32; }
+old_scripts() { printf "$IRO" > $IR; printf "$QBO" > $QB; }
+new_scripts() { rm -f $IR; printf "$QBN" > $QB; }
+OLDB="install-recovery.sh $(m5 "$IRO") qb_runtime.sh $(m5 "$QBO")"; NEWB="install-recovery.sh absent qb_runtime.sh $(m5 "$QBN")"
+run $R/data/hmgapi/uninstall.sh --purge
+old_scripts
+run $P/install.sh $P
+check "same app_process in the next build: the old build's backups taken" "0 $OLDB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+run $P/install.sh $P
+check "... uninstalled and installed again, same build: the backups kept, none set aside" "0 $OLDB 0" "$rc $(baks) $(ls $SB | grep -c '\.old-' || true)"
+run $R/data/hmgapi/uninstall.sh
+new_scripts; NEW=$(tree); cp -a $R $T/root.d; calls >/dev/null
+run $P/install.sh $P
+check "... uninstalled, new build, installed: the backups are the new build's" "0 $NEWB" "$rc $(baks)"
+check "... app_process alone couldn't tell" "" "$(calls | grep '^engine firmware' || true)"
+has "... said" "/system/etc/qb_runtime.sh: the backup from an earlier install is another version" "$out"
+check "... the old ones set aside, not deleted" "$(m5 "$IRO") $(m5 "$QBO")" "$(md5sum < $SB/install-recovery.sh.old-$(m5 "$IRO") | cut -c1-32) $(md5sum < $SB/qb_runtime.sh.old-$(m5 "$QBO") | cut -c1-32)"
+run $P/install.sh $P
+check "... an update keeps them (HMG-API's block is in the scripts now)" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: /system is the new build's, byte for byte" "0|$NEW" "$rc|$(tree)"
+# and back: a script that wasn't there is there now
+old_scripts; OLD=$(tree)
+run $P/install.sh $P
+check "a boot script the backup says wasn't there: a real backup now" "0 $OLDB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: byte for byte" "0|$OLD" "$rc|$(tree)"
+
+# power cut at each step of taking the new backup (every mv and rm in the backup folder): /system
+# isn't changed yet, and the next install ends with the new build's backups all the same
+printf '#!/bin/sh\ncase "$*" in *hmgapi/stock/system/etc/*) echo x >> "$CUT.n"; [ $(($(wc -l < "$CUT.n"))) = "$(cat "$CUT")" ] && kill -9 $PPID ;; esac\nexec /bin/%s "$@"\n' mv > $T/cut.mv
+sed 's,/bin/mv,/bin/rm,' $T/cut.mv > $T/cut.rm; chmod +x $T/cut.mv $T/cut.rm
+CUT=$T/cut; export CUT
+n=0; cutok=; done=
+while [ -z "$done" ] && [ $n -lt 20 ]; do
+    n=$((n + 1))
+    rm -rf $R; cp -a $T/root.d $R; echo $n > $CUT; : > $CUT.n
+    cp $T/cut.mv $T/bin/mv; cp $T/cut.rm $T/bin/rm
+    run $P/install.sh $P
+    /bin/rm -f $T/bin/mv $T/bin/rm
+    if [ $rc = 0 ]; then done=1; break; fi   # past the last step: this install wasn't cut
+    a=$(tree)
+    run $P/install.sh $P
+    b="$rc $(baks)"; o=$(ls $SB/*.old-* | wc -l | xargs)
+    run $R/data/hmgapi/uninstall.sh
+    [ "$a" = "$NEW" ] && [ "$b" = "0 $NEWB" ] && [ $o = 2 ] && [ "$(tree)" = "$NEW" ] || cutok="$cutok $n:[$b][$o old]"
+done
+unset CUT
+check "a power cut at any of the $((n - 1)) steps of taking new backups: the next install puts it right" "yes|" "$([ $n -gt 4 ] && [ -n "$done" ] && echo yes)|$cutok"
+rm -rf $R; mv $T/root.d $R
+
+# a unit where an earlier release already installed on the new build with the old build's backups
+run $P/install.sh $P
+rm -f $SB/*; printf "$IRO" > $SB/install-recovery.sh; printf "$QBO" > $SB/qb_runtime.sh
+run $P/install.sh $P
+check "stale backups, HMG-API's block already in: an update leaves them (they may be the only stock copy)" "0 $OLDB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall never writes them" "no|$(m5 "$QBN\n")" "$([ -e $IR ] && echo yes || echo no)|$(md5sum < $QB | cut -c1-32)"
+run $P/install.sh $P
+check "... and the next install takes new ones" "0 install-recovery.sh absent qb_runtime.sh $(m5 "$QBN\n")" "$rc $(baks)"
+# an older release's uninstall wrote the lines back through the shell (a newline more at the end):
+# the exact stock copy is the backup, and stays it
+run $R/data/hmgapi/uninstall.sh
+printf "$QBN" > $SB/qb_runtime.sh; printf "$QBN\n" > $QB
+run $P/install.sh $P
+check "only a last newline differs: the exact backup kept" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... and put back" "$(m5 "$QBN")" "$(md5sum < $QB | cut -c1-32)"
+# the other way round, the old build's file ends with a newline and this one's doesn't: an uninstall
+# never takes one away, so that's another version, and the old one's newline mustn't come back
+printf "$QBN\n" > $SB/qb_runtime.sh
+run $P/install.sh $P
+check "a last newline less than in the backup: a new backup" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: byte for byte" "$(m5 "$QBN")" "$(md5sum < $QB | cut -c1-32)"
+# a mark that the file wasn't there, left alone by a cut between two deletes: gone once there's a
+# real backup, or the uninstall wouldn't use that one
+rm -f $SB/*; : > $SB/qb_runtime.sh.absent
+run $P/install.sh $P
+check "only the mark of a missing file left, and it is there: a real backup, no mark" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: byte for byte" "$(m5 "$QBN")" "$(md5sum < $QB | cut -c1-32)"
+firmware_update   # the boot scripts the rest of these tests start from
+
 # ---- the base state (#528) and the mods' changes: an engine apply before the restart the install asks for
 run $R/data/hmgapi/uninstall.sh --purge
 calls >/dev/null
@@ -642,12 +734,131 @@ rm -f $R/system/bin/app_process.real; cp $T/newfw $R/system/bin/app_process; nem
 # NEMESIS. Reinstalling the same version: the backup comes from the stock copy, not the wrapper
 rm -f $R/system/bin/app_process.real; cp $T/newfw $R/system/bin/app_process; rm -rf $R/data/hmgapi
 run $P/install.sh $P; rm -rf $R/data/hmgapi
-run $P/install.sh $P
+run $P/install.sh $P; RL=$out
 has "/data wiped, same version reinstalled: finishes" "installed. Restart the head unit" "$out"
 check "... the backup is stock, not the wrapper" "$STK" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
 run $R/data/hmgapi/uninstall.sh
 has "... and the uninstall finishes" "HMG-API uninstalled" "$out"
 check "... giving stock back" "$STK" "$(md5sum < $R/system/bin/app_process)"
+has "... it was said at the install, with what puts the files back" "warning: /data was wiped (a factory reset?) while HMG-API was on /system" "$RL"
+has "... the firmware" "Installing the head unit's own firmware again (the same version, by USB) puts every /system file back." "$RL"
+has "... and at the uninstall" "warning: /data was wiped (a factory reset?) while HMG-API was on /system" "$out"
+check "... which never says mods' files or the boot scripts are stock" "" "$(echo "$out" | grep -e "changes back to stock" -e "boot scripts stock" || true)"
+run $P/install.sh $P
+check "... installed again on /system without it: not said" "no" "$(echo "$out" | grep -q '/data was wiped' && echo yes || echo no)"
+check "... no mark left" no "$([ -f $R/data/hmgapi/state/record-lost ] && echo yes || echo no)"
+# (j2) the same, uninstalled straight away with the stick's payload (nothing in /data to run): refused
+# before #625, though the stock copy is right there
+STKT=$(tree | grep -v -e /app_process$ -e /install-recovery.sh$ -e /qb_runtime.sh$ -e hmgapi -e /lpatch$)
+rm -rf $R/data/hmgapi
+run $P/uninstall.sh
+check "/data wiped, uninstalled with the payload's script: finishes" "0 yes" "$rc $(echo "$out" | grep -q 'HMG-API uninstalled. Restart' && echo yes)"
+has "... the stock bytes come from the stock copy" "the app_process backup is gone (/data wiped since the install?): the stock bytes come from /system/bin/app_process.hmgapi-stock instead" "$out"
+check "... giving stock back" "$STK" "$(md5sum < $R/system/bin/app_process)"
+check "... none of HMG-API's files left" "" "$(ls $R/system/bin/hmgapid $R/system/bin/lpatch $R/system/lib/libhmgapi_hook.so $R/system/framework/hmgapi-hook.jar $R/system/bin/app_process.hmgapi-stock 2>/dev/null || true)"
+check "... nor its lines in the boot scripts" "" "$(grep -l HMGAPI $R/system/etc/install-recovery.sh $R/system/etc/qb_runtime.sh || true)"
+check "... every other file as it was" "$STKT" "$(tree | grep -v -e /app_process$ -e /install-recovery.sh$ -e /qb_runtime.sh$)"
+has "... says what it can't vouch for" "HMG-API can't tell those files from stock ones" "$out"
+has "... and what puts it back" "puts every /system file back" "$out"
+has "... logged on the unit" "HMG-API uninstall" "$(cat $R/data/hmgapi/install.log)"
+# ... cut off right after the stock copy went: run again, it finishes, and still says so
+rm -rf $R/data/hmgapi; run $P/install.sh $P; rm -rf $R/data/hmgapi
+printf '#!/bin/sh\n/bin/rm "$@"; r=$?\ncase "$*" in *app_process.hmgapi-stock) kill -9 $PPID ;; esac\nexit $r\n' > $T/bin/rm; chmod +x $T/bin/rm
+run $P/uninstall.sh; /bin/rm -f $T/bin/rm; hash -r
+check "... cut off once the stock copy is gone: app_process is stock, the rest still there" "$STK yes no" "$(md5sum < $R/system/bin/app_process) $([ -f $R/system/bin/hmgapid ] && echo yes) $([ -f $R/system/bin/app_process.hmgapi-stock ] && echo yes || echo no)"
+run $P/uninstall.sh
+check "... run again: finishes, nothing of HMG-API's left" "0 yes " "$rc $(echo "$out" | grep -q 'HMG-API uninstalled. Restart' && echo yes) $(ls $R/system/bin/hmgapid $R/system/lib/libhmgapi_hook.so 2>/dev/null || true)"
+has "... still saying what it can't vouch for" "HMG-API can't tell those files from stock ones" "$out"
+check "... giving stock back" "$STK" "$(md5sum < $R/system/bin/app_process)"
+# ... run with no data at all: neither a backup nor a stock copy, refused as before
+rm -rf $R/data/hmgapi
+run $P/uninstall.sh
+check "... again, with nothing of HMG-API's left: refused" "1 yes" "$rc $(echo "$out" | grep -q 'no stock app_process backup in' && echo yes)"
+# ... an uninstall cut off once the stock copy is gone, and only then the factory reset: neither copy,
+# but HMG-API's other files are left. Refused, with the way out, which works
+STKA=$(tree)
+hasnt "... that one isn't sent back to installing" "install HMG-API again" "$out"
+run $P/install.sh $P
+printf '#!/bin/sh\n/bin/rm "$@"; r=$?\ncase "$*" in *app_process.hmgapi-stock) kill -9 $PPID ;; esac\nexit $r\n' > $T/bin/rm; chmod +x $T/bin/rm
+run $P/uninstall.sh; /bin/rm -f $T/bin/rm; hash -r
+rm -rf $R/data/hmgapi; B4=$(tree)
+run $P/uninstall.sh
+check "an uninstall cut off, then /data wiped: refused, /system unchanged" "1 $B4" "$rc $(tree)"
+has "... the way out in the FAIL line" "To remove them, install HMG-API again, then uninstall it." "$(echo "$out" | grep '^FAIL')"
+run $P/install.sh $P; I=$rc; run $R/data/hmgapi/uninstall.sh
+check "... which works: everything as it was before" "0 0 $STKA" "$I $rc $(tree)"
+# ... HMG-API's wrapper with neither copy: installing again is refused there, so it isn't named
+rm -rf $R/data/hmgapi; run $P/install.sh $P; rm -rf $R/data/hmgapi $R/system/bin/app_process.hmgapi-stock
+run $P/uninstall.sh
+check "... HMG-API's wrapper with neither copy: refused, not sent back to installing" "1 no" "$rc $(echo "$out" | grep -q 'install HMG-API again' && echo yes || echo no)"
+cp $T/newfw $R/system/bin/app_process.hmgapi-stock; run $P/uninstall.sh
+# ... a stock copy that isn't a known build, or no binary, never goes back
+for bad in unknown short; do
+    rm -rf $R/data/hmgapi; run $P/install.sh $P; rm -rf $R/data/hmgapi
+    if [ $bad = unknown ]; then cp $T/newfw $T/x; echo x >> $T/x; cp $T/x $R/system/bin/app_process.hmgapi-stock; else : > $R/system/bin/app_process.hmgapi-stock; fi
+    B4=$(tree)
+    run $P/uninstall.sh
+    check "/data wiped and a bad stock copy ($bad): the uninstall refuses" "1 yes" "$rc $(echo "$out" | grep '^FAIL' | grep -qi 'nothing was changed' && echo yes)"
+    check "... ($bad) /system unchanged" "$B4" "$(tree)"
+    cp $T/newfw $R/system/bin/app_process.hmgapi-stock; run $P/uninstall.sh
+done
+# (j3) the same with the real engine: the base state's feature files and featurexml.cfg (#625). $1: how it ends
+CP=$T/engine; mkdir -p $CP; sh tools/engine-classes.sh "$CP" 2>/dev/null
+printf '#!/bin/sh\nexec env HMGAPI_ROOT="%s" HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015 HMGAPI_ONEBIN=cvev_us java -cp "%s" hmgapi.engine.Engine "$@"\n' "$R" "$CP" > $T/bin/engine; chmod +x $T/bin/engine
+cp $T/bin/getprop $T/getprop.keep
+printf '#!/bin/sh\n[ "$1" = ro.mobis.onebindir ] && { echo cvev_us; exit; }\necho "${FAKE_BOOT:-0}"\n' > $T/bin/getprop
+PM=$R/system/etc/permissions; CFG=$R/system/onebin/cvev_us/featurexml.cfg
+mkdir -p $PM $R/system/onebin/cvev_us $R/system/wifi
+echo ko > $R/system/wifi/bcmdhd.ko; echo fw > $R/system/wifi/fw_bcmdhd.bin; echo hostapd > $R/system/bin/hostapd
+printf '<permissions>\n<feature name="com.hkmc.software.wifi.module"/>\n</permissions>\n' > $PM/com.hkmc.software.wifi.module.xml
+# stock builds ship some feature files with exactly the bytes HMG-API writes: never taken for HMG-API's
+printf '<permissions>\n    <feature name="com.hkmc.hardware.ev" />\n</permissions>\n' > $PM/com.hkmc.hardware.ev.xml
+printf '<?xml version="1.0"?>\n<permissions>\n    <feature name="android.hardware.usb.host" />\n</permissions>\n' > $PM/android.hardware.usb.host.xml
+printf '%s\n' "-/system/etc/permissions/com.hkmc.software.wifihotspot.xml" "-/system/etc/permissions/x.xml" > $CFG
+rm -rf $R/data/hmgapi
+PMB=$(ls $PM); CFGB=$(md5sum < $CFG)
+export HMGAPI_TEST_ENGINE=$T/bin/engine
+run $P/install.sh $P
+check "the real engine: the base state's feature files are in" "yes yes" "$([ -f $PM/com.hkmc.software.wifihotspot.xml ] && echo yes) $([ -f $PM/android.hardware.wifi.xml ] && echo yes)"
+run $R/data/hmgapi/uninstall.sh
+check "... an uninstall with its record: feature files and featurexml.cfg stock, and it says so" "$PMB|$CFGB|yes" "$(ls $PM)|$(md5sum < $CFG)|$(echo "$out" | grep -q "mods' changes back to stock" && echo yes)"
+for how in direct reinstalled; do
+    rm -rf $R/data/hmgapi; run $P/install.sh $P; rm -rf $R/data/hmgapi
+    if [ $how = reinstalled ]; then
+        run $P/install.sh $P
+        has "/data wiped, installed again: HMG-API's own feature files named" "warning: /system/etc/permissions/com.hkmc.software.wifihotspot.xml: HMG-API's own Wi-Fi feature file (known by its bytes); an uninstall removes it" "$out"
+        has "... featurexml.cfg named" "warning: /system/onebin/cvev_us/featurexml.cfg: has feature lines commented out" "$out"
+        run $R/data/hmgapi/uninstall.sh
+    else run $P/uninstall.sh; fi
+    check "/data wiped, uninstalled ($how): finishes" "0 yes" "$rc $(echo "$out" | grep -q 'HMG-API uninstalled. Restart' && echo yes)"
+    check "... ($how) HMG-API's own feature files gone, the others kept" "$PMB" "$(ls $PM)"
+    has "... ($how) featurexml.cfg named, not called stock" "warning: /system/onebin/cvev_us/featurexml.cfg: has feature lines commented out" "$out"
+    check "... ($how) nothing about mods' files being stock" "" "$(echo "$out" | grep -e "changes back to stock" -e 'featurexml.cfg (stock)' || true)"
+    printf '%s\n' "-/system/etc/permissions/com.hkmc.software.wifihotspot.xml" "-/system/etc/permissions/x.xml" > $CFG   # the firmware again
+done
+# (j4) the install's own first apply killed part-way (#630; the rest: unfinished-test.sh)
+rm -rf $R/data/hmgapi
+export HMGAPI_TEST_CUT=settings; run $P/install.sh $P; unset HMGAPI_TEST_CUT
+check "the install's apply killed part-way: installed, the engine's journal there" "0 yes" "$rc $([ -f $R/data/hmgapi/state/journal.json ] && echo yes)"
+has "... says what it changed goes back at the next start" "What the engine changed is put back at the next start" "$out"
+hasnt "... not that nothing stays" "nothing the engine changed stays" "$out"
+export HMGAPI_TEST_FAIL=remount:rw; run $R/data/hmgapi/uninstall.sh; unset HMGAPI_TEST_FAIL
+check "... an uninstall that can't roll it back, Android down: stops, app_process stock" "1 $STK" "$rc $(md5sum < $R/system/bin/app_process)"
+run $P/install.sh $P
+hasnt "... installed again: not taken for a firmware update" "a firmware update replaced /system" "$out"
+check "... the wrapper in again, the journal kept" "$(md5sum < $P/app_process) yes" "$(md5sum < $R/system/bin/app_process) $([ -f $R/data/hmgapi/state/journal.json ] && echo yes)"
+export HMGAPI_TEST_FAIL=remount:rw; run $R/data/hmgapi/uninstall.sh; unset HMGAPI_TEST_FAIL
+rm -f $R/system/bin/app_process.hmgapi-stock; run $P/install.sh $P   # that stop couldn't write it (no room)
+hasnt "... stopped with app_process.hmgapi-stock gone, installed again: no firmware update either" "a firmware update replaced /system" "$out"
+check "... the wrapper and its stock copy in again, the journal kept" "$(md5sum < $P/app_process) $STK yes" "$(md5sum < $R/system/bin/app_process) $(md5sum < $R/system/bin/app_process.hmgapi-stock) $([ -f $R/data/hmgapi/state/journal.json ] && echo yes)"
+run $R/data/hmgapi/uninstall.sh --purge
+check "... uninstalled: feature files, featurexml.cfg and app_process stock, the data gone" "0 $PMB|$CFGB|$STK no" "$rc $(ls $PM)|$(md5sum < $CFG)|$(md5sum < $R/system/bin/app_process) $([ -e $R/data/hmgapi ] && echo yes || echo no)"
+# ... the very same bytes with no sign HMG-API was here: the firmware's, for all it knows, so they stay
+printf '<permissions>\n    <feature name="android.hardware.wifi" />\n</permissions>\n' > $PM/android.hardware.wifi.xml
+rm -rf $R/data/hmgapi; run $P/install.sh $P; run $R/data/hmgapi/uninstall.sh
+check "the firmware's own file with the same bytes: kept" "0 yes" "$rc $([ -f $PM/android.hardware.wifi.xml ] && echo yes)"
+unset HMGAPI_TEST_ENGINE; mv $T/getprop.keep $T/bin/getprop
+rm -rf $PM $R/system/onebin $R/system/wifi $R/system/bin/hostapd $R/data/hmgapi
 # (k) the same with an older wrapper on /system: an update, not an unknown stock build; forced the same
 for force in 0 1; do
     cp $T/newfw $R/system/bin/app_process; rm -f $R/system/bin/app_process.hmgapi-stock; rm -rf $R/data/hmgapi

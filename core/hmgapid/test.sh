@@ -163,6 +163,7 @@ check "... and says which it takes (ENGINE_OPS, the same text as before it was a
 check "engine: audio-effects (the guard's step and the owner's way back) runs" "0" "$(code root engine audio-effects off)"
 check "engine: report-options (a Car Report's late options) runs" "0" "$(code root engine report-options car-report-x)"
 check "engine: a command listed but not in the usage (probe) runs" "0" "$(code root engine probe)"
+check "engine: release-held (boot.sh starts the apps a cut-off apply left stopped) runs" "0" "$(code root engine release-held)"
 check "engine: a command with its arguments (map-car --local) runs" "0" "$(code root engine map-car --local)"
 check "engine: a longer name than a listed one (map-carx) is refused" "2" "$(code root engine map-carx)"
 check "engine: the table's hidden mark isn't part of a name (-probe)" "2" "$(code root engine -probe)"

@@ -89,7 +89,8 @@ backup() {
         # copied beside it, checked, then renamed: a copy that fails or is cut off never leaves a
         # short file under the backup's own name, which the next install would keep ("once") and
         # an uninstall could put back
-        rm -f "$bak.hmgapi-new"
+        # the mark that there was no file goes first: beside a real backup, the uninstall wouldn't use it
+        rm -f "$bak.hmgapi-new" "$bak.absent"
         cp "$src" "$bak.hmgapi-new" || { rm -f "$bak.hmgapi-new"; fail "backup $1"; }
         [ "$(sum "$bak.hmgapi-new")" = "$(sum "$src")" ] || { rm -f "$bak.hmgapi-new"; fail "backup md5 mismatch for $1"; }
         mv "$bak.hmgapi-new" "$bak" || { rm -f "$bak.hmgapi-new"; fail "backup $1"; }
@@ -97,6 +98,23 @@ backup() {
         : > "$bak.absent"
         : > "$bak"
     fi
+}
+
+# boot_backup <path>: a boot script's backup, taken again when the one kept from an earlier install is
+# of another version of the file (lib.sh, boot_backup_stale). That one is set aside, never deleted.
+# /system isn't changed yet: cut off anywhere in here, the next install finds the same and does it again
+boot_backup() {
+    local b=$D/stock$1 s
+    if boot_backup_stale "$1"; then
+        rm -f "$b.absent"   # first: never left beside a new backup, wherever this is cut off
+        if [ -s "$b" ]; then
+            s=$(sum "$b")
+            mv "$b" "$b.old-$s" || fail "set the old backup of $1 aside, so nothing on /system was changed"
+            log "$1: the backup from an earlier install is another version (a firmware update since?): taking a new one, the old one stays as ${b#$ROOT}.old-$s"
+        fi
+        rm -f "$b"
+    fi
+    backup "$1"
 }
 
 capcheck
@@ -255,7 +273,11 @@ fi
 # the firmware-reset mark, or the app_process backup isn't this stock). The backups and records
 # hold the old firmware's bytes, which must never go back: they're dropped (the engine's own:
 # engine firmware-reset, from the payload's jar) and this install starts from the files as they are.
-if [ -z "$UPDATE" ] && [ -z "$LPFIX" ] && { [ -f "$D/installed.txt" ] || [ -f "$D/firmware-reset" ] || { [ -s "$BAK" ] && [ "$(sum "$BAK")" != "$HAVE" ]; }; }; then
+# Not after an uninstall that stopped with HMG-API still in (uninstall.sh, stop_installed): its records
+# and stock copies are still needed. An update takes app_process.hmgapi-stock and hmgapid away.
+STOPPED=
+{ [ -f "$KEEP" ] && [ "$(sum "$KEEP")" = "$HAVE" ]; } || half_uninstalled "$HAVE" && STOPPED=1
+if [ -z "$UPDATE" ] && [ -z "$LPFIX" ] && [ -z "$STOPPED" ] && { [ -f "$D/installed.txt" ] || [ -f "$D/firmware-reset" ] || { [ -s "$BAK" ] && [ "$(sum "$BAK")" != "$HAVE" ]; }; }; then
     log "a firmware update replaced /system since HMG-API was installed: starting again from the new firmware's files"
     r=
     if [ -z "$ROOT" ]; then
@@ -270,6 +292,18 @@ if [ -z "$UPDATE" ] && [ -z "$LPFIX" ] && { [ -f "$D/installed.txt" ] || [ -f "$
     done
     rm -f "$D/firmware-reset"
     log "the old firmware's backups of app_process and the boot scripts dropped; new ones are taken now"
+fi
+
+# /data wiped while HMG-API was on /system (lib.sh, hmgapi_record_lost): said, with what's known by
+# name, and kept for the engine (it doesn't take what it finds for stock) and the uninstall. Before
+# the new backups go down, which would hide it. No wrapper here: /system is stock, or as an
+# uninstall left it, and this install starts from that
+if [ -z "$UPDATE" ] && [ -z "$LPFIX" ] && [ -z "$STOPPED" ]; then rm -f "$D/state/record-lost"
+elif hmgapi_record_lost; then
+    mkdir -p "$D/state" && echo "found $(date)" > "$D/state/record-lost" || fail "make $D/state, so nothing on /system was changed"
+    log "warning: $RECORD_LOST. $FIRMWARE_BACK"
+    for f in $(hmgapi_own_features); do log "warning: $f: HMG-API's own Wi-Fi feature file (known by its bytes); an uninstall removes it"; done
+    f=$(hmgapi_commented_features) && log "warning: $f: has feature lines commented out, as HMG-API and mods do; it can't be told which the firmware had that way"
 fi
 
 # this boot's boot steps are done: an install does what they would (the app, the NEMESIS
@@ -325,8 +359,8 @@ fi
 # the zygote wrapper falls back to the backup for every app_process caller, the shell user's
 # am and pm too: anyone may reach and run it (folders traversable, not listable), as on /system
 [ -s "$BAK" ] && { chmod 711 "$D/stock" "$D/stock/system" "$D/stock/system/bin"; chmod 755 "$BAK"; }
-backup /system/etc/install-recovery.sh
-backup /system/etc/qb_runtime.sh
+boot_backup /system/etc/install-recovery.sh
+boot_backup /system/etc/qb_runtime.sh
 # the engine's HTTPS (the catalogue and updates over home Wi-Fi, Catalog): in /data, nothing on
 # /system for it. Before /system changes: a failure here would otherwise stop the install with
 # the wrapper and boot hook in but the maps, the app and the records after it skipped
@@ -497,7 +531,10 @@ case $rc in
     0) log "engine apply (the base state and the mods' changes):"; log_text "$r" ;;
     skip) ;;
     *) log "WARNING: engine apply didn't finish (exit $rc); what it said:"; log_text "$r"
-       log "HMG-API itself is installed; nothing the engine changed stays. Apply changes in the HMG-API app to try again." ;;
+       # an engine that was killed, or whose own rollback failed, leaves its journal: the next start uses it
+       if [ -f "$D/state/journal.json" ] || [ -f "$D/state/staged-swap.json" ]; then
+           log "HMG-API itself is installed. What the engine changed is put back at the next start; after that, Apply changes in the HMG-API app to try again."
+       else log "HMG-API itself is installed; nothing the engine changed stays. Apply changes in the HMG-API app to try again."; fi ;;
 esac
 # the hook map, checked on this car now if it isn't yet (hooks run only with a checked map, and
 # the zygote decides at the next start), and the Car Report when the map isn't verified: no app
