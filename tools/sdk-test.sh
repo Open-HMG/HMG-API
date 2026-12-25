@@ -119,6 +119,16 @@ fi
 # ---- the plan test (test/lib.sh plan_test): HMG-API's maps in the SDK, fake units built from them
 python3 $REPO/tools/maplib.py expand $T/expanded > /dev/null
 check "the maps, expanded as the unit reads them, without the repo's coverage baseline and car folder list" "$(cd $T/expanded && find . -type f -name '*.json' ! -name coverage.json ! -name cars.json | sort)" "$(cd $T/sdk/maps && find . -type f | sort)"
+# plan.py cars: one SystemCheck run for every product, or one each with an engine jar that has no --products
+mkdir -p $T/pc/bin $T/pc/ev6 $T/pc/name $T/pc/maps/kia; cp -r $T/sdk/maps/kia/ev6 $T/pc/maps/kia/
+echo '{"id": "pc", "system": [{"product": "CVEV.USA."}]}' > $T/pc/ev6/mod.json
+printf '%s\n' '{"id": "pc", "system": [{"product": "CVEV.USA.", "name": "an EV6\nor\u2028not"}]}' > $T/pc/name/mod.json
+cars() { python3 $T/sdk/test/plan.py cars $T/pc/maps $T/pc/$1 2>/dev/null && echo "exit 0" || echo "exit $?"; }
+want=$(cars ev6)
+check "plan.py cars: a US EV6 mod gets the US EV6's maps, no other region's" "yes|no" "$(echo "$want" | grep -q '^kia/ev6/usa/.* CVEV\.USA\.' && echo yes)|$(echo "$want" | grep -v '^kia/ev6/usa/' | grep -qv '^exit 0$' && echo yes || echo no)"
+check "... line breaks in a setup's name: no car, no error" "exit 0" "$(cars name)"
+printf '#!/bin/sh\ncase " $* " in *" --products "*) echo "no such folder" >&2; exit 1 ;; esac\nexec "%s" "$@"\n' "$(command -v java)" > $T/pc/bin/java; chmod +x $T/pc/bin/java
+check "... an engine jar with no --products (1.x's): the same cars, one run each" "$want" "$(PATH=$T/pc/bin:$PATH cars ev6)"
 P=$T/plan; mkdir -p $P/base/recipes $P/user/recipes
 H=0123456789abcdef0123456789abcdef
 rcp() {   # rcp <file> <id> <stock md5> <verify offset>: a one-region recipe for libx.so

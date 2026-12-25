@@ -577,14 +577,15 @@ public final class SystemCheck {
         }
         if (a.length == 2 && "--products".equals(a[0])) {
             // the SDK's plan test (plan.py cars): every product on stdin, one JVM for all of them;
-            // "ok <product>" or "no <product>: <why>" each, as one run per product would answer
+            // "ok <product>" or "no <product>" each, one line per product whatever the mod.json says
+            // (the reason quotes its name, which can hold a line break; the plan test doesn't use it)
             Map<String, Object> mod = Json.object(Engine.read(new File(a[1], "mod.json")));
             java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, "UTF-8"));
             for (String p; (p = in.readLine()) != null; ) {
                 p = p.trim();
                 if (p.isEmpty()) continue;
                 String r = check(mod.get("system"), new Facts(root, (Map<String, Object>) hmgapi.get("car"), p), asksHotspot(mod));
-                System.out.println(r == null ? "ok " + p : "no " + p + ": " + r);
+                System.out.println((r == null ? "ok " : "no ") + p);
             }
             return;
         }

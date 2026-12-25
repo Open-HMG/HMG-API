@@ -102,22 +102,31 @@ def cars(maps, mod):
                 todo.append((folder, whole if whole.startswith(prefix) else prefix + MIDDLE + str(car.get("firmware"))))
         if not todo:
             return
-        # one JVM for every product (SystemCheck --products): one per product was most of a plan test's time
+        cmd = ["java", "-cp", sdk_jar(), "hmgapi.engine.SystemCheck"]
         env = dict(os.environ, HMGAPI_ROOT=os.path.join(tmp, "root"))
         env.pop("HMGAPI_PRODUCT", None)
-        r = subprocess.run(["java", "-cp", sdk_jar(), "hmgapi.engine.SystemCheck", "--products", tmp], env=env,
-                           input="".join(p + "\n" for _, p in todo),
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
-        # stdout only: the JVM's own notices ("Picked up JAVA_TOOL_OPTIONS: ...", behind a
-        # proxy and on some CI runners) go to stderr and aren't SystemCheck's answer
-        answers = r.stdout.splitlines()
-        if r.returncode != 0 or len(answers) != len(todo):
-            die("SystemCheck: " + (r.stdout + r.stderr).strip())
-        for (folder, product), a in zip(todo, answers):
-            if a == "ok " + product:
+        # stdout only, here and below: the JVM's own notices ("Picked up JAVA_TOOL_OPTIONS: ...",
+        # behind a proxy and on some CI runners) go to stderr and aren't SystemCheck's answer
+        out = dict(stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        # one JVM for every product (SystemCheck --products): one per product was most of a plan test's time
+        r = subprocess.run(cmd + ["--products", tmp], env=env, input="".join(p + "\n" for _, p in todo), **out)
+        if r.returncode == 0:
+            answers = r.stdout.splitlines()
+            if len(answers) != len(todo):
+                die("SystemCheck: " + (r.stdout + r.stderr).strip())
+            for (folder, product), a in zip(todo, answers):
+                if a == "ok " + product:
+                    print(folder, product)
+                elif a != "no " + product:
+                    die("SystemCheck: " + a)
+            return
+        # an engine jar from before --products (ENGINE: HMG-API 1.x's): one run per product, as then
+        for folder, product in todo:
+            r = subprocess.run(cmd + [tmp], env=dict(env, HMGAPI_PRODUCT=product), **out)
+            if r.returncode == 0:
                 print(folder, product)
-            elif not a.startswith("no " + product + ": "):
-                die("SystemCheck: " + a)
+            elif not r.stdout.startswith(m["id"] + ": "):
+                die("SystemCheck: " + (r.stdout + r.stderr).strip())
     finally:
         shutil.rmtree(tmp)
 
