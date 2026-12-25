@@ -165,22 +165,26 @@ cp $P/MAPS.md5 $T/maps.keep; : > $P/MAPS.md5
 sed "s/.* MAPS.md5\$/$(md5sum < $P/MAPS.md5 | cut -c1-32)  MAPS.md5/" $T/manifest.keep > $P/MANIFEST
 refused_as_was "hook maps with an empty MAPS.md5" "hook map file MAPS.md5 is damaged or missing"
 cp $T/maps.keep $P/MAPS.md5
-# a payload whose MANIFEST fits a file that isn't a whole wrapper (packed damaged): the last check
-# before it would go over app_process
+# a payload whose MANIFEST fits a file that isn't a whole wrapper (packed damaged)
 bad_wrapper() {   # <what>: $P/app_process is that file
     sed "s/.* app_process\$/$(md5sum < $P/app_process | cut -c1-32)  app_process/" $T/manifest.keep > $P/MANIFEST
-    cp -a $R $T/root.keep
-    run $P/install.sh $P
-    check "$1 as the payload's app_process: refused" 1 $rc
-    has "... saying why" "payload file app_process isn't HMG-API's wrapper in one piece" "$out"
-    check "... the unit's app_process as it was" "$(md5sum < $T/root.keep/system/bin/app_process)" "$(md5sum < $R/system/bin/app_process)"
-    check "... hooks not turned on" no "$([ -e $R/data/hmgapi/hook/enable ] && echo yes || echo no)"
-    rm -rf $R; mv $T/root.keep $R
+    refused_as_was "$1 as the payload's app_process" "payload file app_process isn't HMG-API's wrapper in one piece (copy the payload again). Nothing was changed."
 }
 : > $P/app_process; bad_wrapper "a 0-byte file"
 { head -c 3000 $T/wrapper.keep; printf app_process.hmgapi-stock; } > $P/app_process; bad_wrapper "a wrapper cut short"
 cp $T/real $P/app_process; echo x >> $P/app_process; bad_wrapper "another binary"
 cp $T/wrapper.keep $P/app_process; cp $T/manifest.keep $P/MANIFEST
+# ... and one that goes bad after those checks (a stand-in sync empties it once the stock copy is
+# in): asked again right before it would go over app_process
+cp -a $R $T/root.keep; mv $T/bin/sync $T/bin/sync.real
+printf '#!/bin/sh\n[ -f "%s/system/bin/app_process.hmgapi-stock" ] && : > "%s/app_process"\nexit 0\n' "$R" "$P" > $T/bin/sync; chmod +x $T/bin/sync
+run $P/install.sh $P
+check "the payload's app_process emptied during the install: refused" 1 $rc
+has "... saying why" "payload file app_process isn't HMG-API's wrapper in one piece any more, so it wasn't written" "$out"
+check "... the unit's app_process as it was" "$(md5sum < $T/root.keep/system/bin/app_process)" "$(md5sum < $R/system/bin/app_process)"
+check "... hooks not turned on" no "$([ -e $R/data/hmgapi/hook/enable ] && echo yes || echo no)"
+rm -rf $R; mv $T/root.keep $R; mv $T/bin/sync.real $T/bin/sync
+cp $T/wrapper.keep $P/app_process
 # put on its own: a missing or empty source never counts as "already in"
 sed -n '/^put() {/,/^}/p' $P/install.sh > $T/put.sh; mkdir -p $T/put/d; : > $T/put/empty; : > $T/put/d/empty; echo x > $T/put/file
 put_one() {   # <payload file>

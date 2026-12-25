@@ -141,6 +141,11 @@ if [ -s "$P/MAPS.md5" ] || [ -d "$P/maps" ]; then
     [ -d "$P/maps" ] || fail "the hook maps folder (payload/maps) is missing: unzip the download again, onto the stick itself (see the README). Nothing was changed."
     f=$(md5_check "$P" "$P/MAPS.md5") || fail "hook map file $f is damaged or missing (copy the payload again). Nothing was changed."
 fi
+# ... and its app_process is HMG-API's wrapper, in one piece: the zygote's start is this file once
+# it's in, and a payload packed damaged has a MANIFEST that fits. By what's in the file, without
+# $WRAP (its own md5, set below), which any file here would match. Asked again right before it goes in
+wrapper_whole() { is_runnable "$P/app_process" && (WRAP=; is_wrapper "$P/app_process"); }
+wrapper_whole || fail "payload file app_process isn't HMG-API's wrapper in one piece (copy the payload again). Nothing was changed."
 
 # a dev build from before the rename (Leafia) has its own wrapper in place: it uninstalls itself first
 if [ -f "$ROOT/system/bin/app_process.leafia-stock" ]; then
@@ -395,10 +400,8 @@ sync
 # the last word before the wrapper goes in: it runs app_process.hmgapi-stock, which must be a
 # stock binary, or no zygote starts
 [ -f "$KEEP" ] && ! not_stock "$KEEP" || fail "app_process.hmgapi-stock isn't a stock binary, so the wrapper wasn't written (HMG-API's other files are, harmless without it). Please send this line to the HMG-API maintainers."
-# ... and the wrapper itself must be one, whole: the zygote's start is this file from here on (#624).
-# Without $WRAP, its own md5, which any file here would match: by what's in it
-is_runnable "$P/app_process" && (WRAP=; is_wrapper "$P/app_process") \
-    || fail "payload file app_process isn't HMG-API's wrapper in one piece, so it wasn't written: the unit's app_process stays as it was. Copy the payload again."
+# ... and the wrapper itself must still be one, whole (#624)
+wrapper_whole || fail "payload file app_process isn't HMG-API's wrapper in one piece any more, so it wasn't written: the unit's app_process stays as it was (HMG-API's other files are on /system). Copy the payload again."
 for z in $ZS; do put app_process "$z" 755 shell; done
 progress 4 "Adding HMG-API's boot step"
 hook_add /system/etc/install-recovery.sh top || fail "boot hook in install-recovery.sh"
