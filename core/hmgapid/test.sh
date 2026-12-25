@@ -36,7 +36,7 @@ build() {
     chmod +x "$T/$1/logcat" "$T/$1/app_process" "$T/$1/getprop"
     mkdir -p "$T/$1/system/bin"; printf "$EH"'stock' > "$T/$1/system/bin/app_process"   # what the next start runs (zygote_lost)
     OUT="$T/$1" sh build.sh -DNOCAPCHECK -DROOTDIR="\"$T/$1/root\"" -DSH="\"/bin/sh\"" -DLOGCAT="\"$T/$1/logcat\"" \
-        -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DSYSTEMDIR="\"$T/$1/system\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
+        -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DINSTALL_LOCK="\"$T/$1/install-lock\"" -DSYSTEMDIR="\"$T/$1/system\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
         -DSHELL_UID="$2" $(case " $4" in *" -DSYSTEM_UID="*) ;; *) echo -DSYSTEM_UID=99998 ;; esac) $4 >/dev/null
 }
 run() { b=$1; shift; "$T/$b/hmgapid" "$@" 2>&1; }
@@ -486,18 +486,21 @@ cp "$T/mod/root/state/usb.txt" "$S/state/usb.txt"
 check "root: every mod's" "demo /storage/usb1/Dashcam other /storage/usb0/Other" "$(run root usb | sort | tr '\n' ' ' | sed 's/ $//')"
 # --- vehicle readings: relayed to HMG-API's vehicle service, only what the mod declared
 check "vehicle: service not running" 69 "$(code root vehicle speed)"
-python3 - "hmgapi-vehicle-test-$$" "$T/vehicle.req" "$T/gear" <<'PY' &
+python3 - "hmgapi-vehicle-test-$$" "$T/vehicle.req" "$T/gear" "$T/app/install-lock" <<'PY' &
 import os, socket, sys
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.bind("\0" + sys.argv[1]); s.listen(4); s.settimeout(30)
 held = []
-for _ in range(16):   # every request the tests below make, with room
+for _ in range(26):   # every request the tests below make, with room
     try: c, _ = s.accept()
     except socket.timeout: break
     line = c.makefile().readline()
     open(sys.argv[2], "a").write(line)
     if line.startswith("do "): c.sendall(("ok %s\n" % line.strip()).encode()); c.close(); continue
     gear = open(sys.argv[3]).read().strip() if os.path.exists(sys.argv[3]) else "42"
+    if gear.startswith("lock "):   # "lock <pid> <gear>": an install takes the lock while the gear is read
+        _, pid, gear = gear.split()
+        os.mkdir(sys.argv[4]); open(sys.argv[4] + "/pid", "w").write(pid + "\n")
     c.sendall("".join("%s %s\n" % (n, gear if n == "gear.park" else "42") for n in line.split()[1:]).encode())
     if "speed.held" in line: held.append(c); continue   # the car's service: its close never reached hmgapid (#145)
     c.close()
@@ -518,8 +521,42 @@ check "reboot: in P, restarts" "0 restarting" "$(set +e; o=$(run app reboot); ec
 echo 0 > "$T/gear"
 check "reboot: not in P, refused" 75 "$(code app reboot)"
 check "reboot: not in P, refused even with the override" 75 "$(code app reboot --gear-unknown-ok)"
-# never when the next start would run no zygote (#397): lib.sh's zygote_lost, in hmgapid
+# never while an HMG-API install or uninstall runs (lib.sh's install_lock): 77, in P or not
 echo 1 > "$T/gear"
+IL=$T/app/install-lock
+sh -c "$SLEEP 60; :" x-uninstall.sh & HOLDER=$!
+mkdir "$IL"; echo $HOLDER > "$IL/pid"
+check "reboot: an uninstall running, refused" 77 "$(code app reboot)"
+has "... says why" "not restarting: an HMG-API install or uninstall is running" "$(run app reboot)"
+check "... with --gear-unknown-ok too" 77 "$(code app reboot --gear-unknown-ok)"
+check "... before the gear" 77 "$(echo 0 > "$T/gear"; code app reboot; echo 1 > "$T/gear")"
+mv "$T/app/system/bin/app_process" "$T/app/ap.keep"
+check "... and before the zygote (half-way through an uninstall there may be none)" 77 "$(code app reboot)"
+mv "$T/app/ap.keep" "$T/app/system/bin/app_process"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true
+check "reboot: a lock whose holder was killed: restarts" 0 "$(code app reboot)"
+"$SLEEP" 60 & HOLDER=$!
+echo $HOLDER > "$IL/pid"
+check "reboot: a lock whose pid is another process now: restarts" 0 "$(code app reboot)"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true
+for p in '' '../../x' 0 99999999999999999999; do
+    printf '%s\n' "$p" > "$IL/pid"
+    check "reboot: a lock with [$p] for a pid: restarts" 0 "$(code app reboot)"
+done
+rm "$IL/pid"
+check "reboot: a lock with no pid (cut off right after it was taken): restarts" 0 "$(code app reboot)"
+rmdir "$IL"
+# one that takes the lock while the gear is being read (the answer can take seconds): refused too
+sh -c "$SLEEP 60; :" x-install.sh & HOLDER=$!
+echo "lock $HOLDER 1" > "$T/gear"
+check "reboot: an install that starts during the gear's reading, refused" 77 "$(code app reboot)"
+check "... (it did start then)" "$HOLDER" "$(cat "$IL/pid" 2>/dev/null)"
+rm -rf "$IL"; echo "lock $HOLDER 42" > "$T/gear"
+check "... with no reading and --gear-unknown-ok too" 77 "$(code app reboot --gear-unknown-ok)"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true
+rm -rf "$IL"; echo 1 > "$T/gear"
+check "... and once it's gone: restarts" 0 "$(code app reboot)"
+# never when the next start would run no zygote (#397): lib.sh's zygote_lost, in hmgapid
 Z=$T/app/system
 zy() {   # zy <app_process> [.real] [nemesis] [/data stock]: a fresh /system/bin
     rm -rf "$Z" "$T/app/root/stock/system"; mkdir -p "$Z/bin" "$Z/xbin"
@@ -620,7 +657,7 @@ check "park-rule: a mod's app can't" 13 "$(code mod park-rule closed)"
 check "park-rule: the HMG-API app can" closed "$(run app park-rule closed)"
 check "park-rule: back to door" door "$(run root park-rule door)"
 kill $VP 2>/dev/null || true; wait $VP 2>/dev/null || true
-check "vehicle: nothing reached the service for refused asks (5, and the 8 restarts' gear: none for a restart refused as 78)" 13 "$(wc -l < "$T/vehicle.req" | tr -d ' ')"
+check "vehicle: nothing reached the service for refused asks (5, and the 18 restarts' gear: none for a restart refused as 78)" 23 "$(wc -l < "$T/vehicle.req" | tr -d ' ')"
 
 : > "$T/mod/root/state/apps.txt"
 check "mod turned off: its app is anyone again" 13 "$(code mod whoami)"

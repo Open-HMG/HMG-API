@@ -71,7 +71,7 @@ put() {
     local src=$P/$1 dst=$ROOT$2 want
     want=$(sum "$src")
     [ "$(sum "$dst")" = "$want" ] && return 0
-    cp "$src" "$dst.hmgapi-new" || fail "copy $1"
+    cp "$src" "$dst.hmgapi-new" || { rm -f "$dst.hmgapi-new"; fail "copy $1"; }   # a full /system: not its last room too
     chmod "$3" "$dst.hmgapi-new"; chown root:"$4" "$dst.hmgapi-new" 2>/dev/null
     [ "$(sum "$dst.hmgapi-new")" = "$want" ] || { rm -f "$dst.hmgapi-new"; fail "md5 mismatch after copying $1"; }
     sync   # on disk before the rename: a reset right after it never leaves an empty file (no zygote)
@@ -365,13 +365,13 @@ put hmgapi-hook.jar /system/framework/hmgapi-hook.jar 644 root
 rm -f "$ROOT/data/dalvik-cache/system@framework@hmgapi-hook.jar@classes.dex"
 if [ -z "$UPDATE" ]; then
     not_stock "$B" && fail "${Z#/system/bin/} is an HMG-API wrapper or NEMESIS LivePatch's script, not a stock app_process, so it can't be kept as the stock copy; nothing was changed"
-    cp "$B" "$KEEP.hmgapi-new" || fail "copy app_process"
+    cp "$B" "$KEEP.hmgapi-new" || { rm -f "$KEEP.hmgapi-new"; fail "copy app_process"; }
     chmod 755 "$KEEP.hmgapi-new"; chown root:shell "$KEEP.hmgapi-new" 2>/dev/null
     [ "$(sum "$KEEP.hmgapi-new")" = "$HAVE" ] || { rm -f "$KEEP.hmgapi-new"; fail "app_process copy md5 mismatch"; }
     sync
     mv "$KEEP.hmgapi-new" "$KEEP" || fail "keep stock app_process"
 elif [ -n "$RESCUE" ]; then
-    cp "$BAK" "$KEEP.hmgapi-new" || fail "copy the app_process backup"
+    cp "$BAK" "$KEEP.hmgapi-new" || { rm -f "$KEEP.hmgapi-new"; fail "copy the app_process backup"; }
     chmod 755 "$KEEP.hmgapi-new"; chown root:shell "$KEEP.hmgapi-new" 2>/dev/null
     [ "$(sum "$KEEP.hmgapi-new")" = "$RBAK" ] || { rm -f "$KEEP.hmgapi-new"; fail "app_process backup copy md5 mismatch"; }
     sync

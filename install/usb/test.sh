@@ -225,6 +225,28 @@ run $TS
 check "install.sh refused by the lock (77): no restart, nothing changed" "77 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
 has "... the stick says so" "another install or uninstall is running on this unit" "$out"
 mv $T/install.real $P/install.sh
+# the restart after it all (the script finish leaves in /data): not while another install or
+# uninstall runs, one from the app that started while it waited for P, say. Its paths under $F
+F=$T/fin; mkdir -p $F/dev/.hmgapi-install $F/proc/4242 $F/data/local/tmp $F/system/bin $F/storage/upgrade $F/bin
+sed -n "/^    cat > .*hmgapi-ota-finish.sh << 'END'\$/,/^END\$/p" $TS | sed -e 1d -e '$d' \
+    -e "s#/dev/\.hmgapi#$F&#g" -e "s#/proc/#$F&#g" -e "s#/data/#$F&#g" -e "s#/system/bin/hmgapid#$F&#g" -e "s#/storage/#$F&#g" > $F/finish.sh
+printf '#!/bin/sh\necho restarted >> %s/calls\n' $F > $F/bin/reboot
+# each sleep is a step: at the third the other run ends, its lock left behind (killed)
+printf '#!/bin/sh\necho "sleep $1" >> %s/calls\n[ "$(grep -c sleep %s/calls)" -lt 3 ] || rm -f %s/proc/4242/cmdline\n' $F $F $F > $F/bin/sleep
+printf '#!/bin/sh\n' > $F/bin/sync; chmod +x $F/bin/*
+fin() { rm -f $F/calls; env PATH="$F/bin:$PATH" $SH $F/finish.sh; tr '\n' '|' < $F/calls; }
+echo 4242 > $F/dev/.hmgapi-install/pid; printf 'sh\0/data/hmgapi/uninstall.sh\0' > $F/proc/4242/cmdline
+check "the stick's restart waits for an uninstall that's running, then comes" "sleep 8|sleep 5|sleep 5|restarted|" "$(fin)"
+printf '/system/bin/surfaceflinger\0' > $F/proc/4242/cmdline
+check "... a lock whose pid is another process now doesn't hold it up" "sleep 8|restarted|" "$(fin)"
+rm -r $F/dev/.hmgapi-install
+check "... nor does no lock" "sleep 8|restarted|" "$(fin)"
+printf '#!/bin/sh\n[ "$(grep -c sleep %s/calls)" -lt 3 ] && echo "gear.park 0" || echo "gear.park 1"\n' $F > $F/system/bin/hmgapid; chmod +x $F/system/bin/hmgapid
+check "... and out of P it still waits for P" "sleep 8|sleep 5|sleep 5|restarted|" "$(fin)"
+# one that starts while the gear is being read (its answer can take seconds): not cut off either
+printf '#!/bin/sh\n[ -e %s/once ] || { : > %s/once; mkdir -p %s/dev/.hmgapi-install; echo 4242 > %s/dev/.hmgapi-install/pid; printf "sh /data/hmgapi/uninstall.sh" > %s/proc/4242/cmdline; }\necho "gear.park 1"\n' $F $F $F $F $F > $F/system/bin/hmgapid
+check "... nor does it cut off an uninstall that started while the gear was read" "sleep 8|sleep 5|sleep 5|restarted|" "$(fin)"
+check "... (it did start then)" yes "$([ -e $F/once ] && echo yes || echo no)"
 # a success that leaves a unit which wouldn't start again: the don't-restart toast alone, never
 # "installed, restarting" before it (AwsomeFox on #590)
 cp $P/install.sh $T/install.real; cp $R/system/bin/app_process $T/ap.keep

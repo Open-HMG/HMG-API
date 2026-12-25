@@ -37,6 +37,9 @@ says so on every screen, with the way out.
 HMG-API's tile in the app menu shows the same H. While something waits for you (safe mode
 on, updates found) its centre is hollow.
 
+**Restart unit** and **Apply changes** don't run while HMG-API is being installed, updated or
+uninstalled: try again once that has finished.
+
 ## Mods
 
 ![Mods](images/mods.png)

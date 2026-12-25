@@ -24,7 +24,8 @@ import java.util.TreeMap;
  *   engine plan                what would change, conflicts, restarts (writes nothing)
  *   engine apply [--trial]     build and install; --trial: undone at the next start unless kept
  *                              (a change to /system only starts in P: ParkGate; --gear-unknown-ok
- *                              when the car gives no gear reading)
+ *                              when the car gives no gear reading; never while an HMG-API install
+ *                              or uninstall runs: InstallLock)
  *   engine keep                keep a trial apply
  *   engine restore             every file and setting HMG-API changed back to stock
  *   engine status              files HMG-API owns: stock, mods, expected and live md5
@@ -593,6 +594,9 @@ public final class Engine {
             return 2;
         }
         planOnly = "plan".equals(cmd);
+        // after lock(): an apply that waited for an uninstall's restore gets here once that has ended
+        int held = "apply".equals(cmd) ? InstallLock.check(this) : 0;
+        if (held != 0) return held;
         // updates the automatic check staged (pending/): in place right before an apply plans, never earlier
         List<String> staged = "apply".equals(cmd) ? Catalog.stagedIn(this) : new ArrayList<String>();
         stagedNow = staged;
@@ -636,6 +640,12 @@ public final class Engine {
                     Catalog.stagedBack(this, stagedNow);
                     return g;
                 }
+            }
+            // again: planning can take a minute, and one may have started since
+            held = restoreAll ? 0 : InstallLock.check(this);
+            if (held != 0) {
+                Catalog.stagedBack(this, stagedNow);
+                return held;
             }
             // a staged update stays in mods/ only if the apply that takes it goes through: its code loads
             // from there at boot, and must never run on the /system files of the version before it

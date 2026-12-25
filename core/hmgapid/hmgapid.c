@@ -17,7 +17,8 @@
  *
  * HMG-API ops: mods, enable <id>, disable <id>, setting-get <id>,
  * setting-set <id> <json> [<profile>], setting list|get|set|reset (one setting by key, docs/settings.md),
- * log, reboot [--gear-unknown-ok] (only in P, never when the next start would run no zygote),
+ * log, reboot [--gear-unknown-ok] (only in P, never while an HMG-API install or uninstall runs or
+ * when the next start would run no zygote),
  * engine <plan|apply|keep|restore|
  * status|recover> (the patch engine, run as root with app_process and the
  * runtime jar). Root ops: sh <command>, remount rw|ro.
@@ -92,6 +93,12 @@ typedef long sl;
 #endif
 #ifndef BOOTMARK
 #define BOOTMARK "/dev/.hmgapi-boot"   /* tmpfs: empty again at every boot */
+#endif
+#ifndef INSTALL_LOCK
+#define INSTALL_LOCK "/dev/.hmgapi-install"   /* tmpfs: a running install.sh or uninstall.sh (lib.sh, install_lock) */
+#endif
+#ifndef PROCDIR
+#define PROCDIR "/proc"
 #endif
 #ifndef USBROOT
 #define USBROOT ""
@@ -2114,17 +2121,48 @@ static const char *zygote_lost(void)
     return 0;
 }
 
+/* An HMG-API install or uninstall is running: its lock names a live process whose command line has
+   one of the two scripts, lib.sh's lock_live (the engine's InstallLock and boot.sh have the same
+   test). A lock left by a script that was killed, or whose pid is another process now, is none. */
+static int install_running(void)
+{
+    char pid[16], p[64];
+    int i = 0;
+    if (!exists(INSTALL_LOCK)) return 0;
+    if (read_small(INSTALL_LOCK "/pid", pid, sizeof pid) <= 0) {
+        sleep_ms(1000);   /* just taken, or cut off before its pid was written: asked once more, as install_lock does */
+        if (read_small(INSTALL_LOCK "/pid", pid, sizeof pid) <= 0) return 0;
+    }
+    while (pid[i] >= '0' && pid[i] <= '9') i++;
+    pid[i] = 0;
+    if (!i) return 0;
+    path3(p, sizeof p, PROCDIR "/", pid, "/cmdline");
+    return file_has(p, "install.sh");
+}
+
+static int install_held(int fd)
+{
+    say(fd, "not restarting: an HMG-API install or uninstall is running, and a restart would cut it off half done. Wait for it to finish, then restart.\n");
+    return 77;
+}
+
 /* A restart only in P: it takes the reverse camera's picture away for about a minute (Android
    shows it on these units), and a driver may be about to reverse. Not in P: refused (75), no
    override. No reading: refused (76) unless the caller says to go on, after asking the owner
    (the HMG-API app) or deciding it can't (boot.sh waits instead). Never when the next start
    would run no zygote (78, no override: the head unit wouldn't come back, #397); the owner's
-   help request comes first, and a restart by hand stays the owner's. */
+   help request comes first, and a restart by hand stays the owner's.
+   Never while an install or uninstall runs (77, lib.sh's LOCK_HELD, no override): it would be cut
+   off half done. Asked first: until it has ended, what zygote_lost sees isn't how it leaves the
+   unit, and 78 would end boot.sh's wait for good. And again right before the restart: the gear's
+   answer can take seconds, and one may have started since. */
 static int op_reboot(int fd, int unknown_ok)
 {
     char *a[] = { REBOOT, 0 };
-    const char *lost = zygote_lost();
+    const char *lost;
     int g;
+    if (install_running()) return install_held(fd);
+    lost = zygote_lost();
     if (lost) {
         say(fd, "not restarting: Android may not start again as the head unit is now (");
         say(fd, lost);
@@ -2140,6 +2178,7 @@ static int op_reboot(int fd, int unknown_ok)
         say(fd, "not restarting: the gear can't be read, so hmgapid can't check that the car is in P. With the car in P: reboot --gear-unknown-ok\n");
         return 76;
     }
+    if (install_running()) return install_held(fd);
     say(fd, "restarting\n");
     return run(fd, a);
 }

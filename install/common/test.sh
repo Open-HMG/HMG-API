@@ -595,6 +595,7 @@ case "\$1" in
     vehicle) cat "$T/vehicle.out" 2>/dev/null || echo "the vehicle service isn't running (yet)"; exit 0 ;;
     reboot) r=\$(cat "$T/reboot.rc" 2>/dev/null || echo 0)
             [ "\$r" = 78 ] && echo "not restarting: Android may not start again as the head unit is now (test)"
+            [ "\$r" = 77 ] && echo "not restarting: an HMG-API install or uninstall is running (test)"
             exit \$r ;;
     binds) exit \$(cat "$T/binds.rc" 2>/dev/null || echo 0) ;;
 esac
@@ -662,6 +663,17 @@ echo 0 > "$T/reboot.rc"
 i=0; while [ $i -lt 20 ] && [ "$(grep -c '^reboot' "$T/hmgapid.calls")" -lt 2 ]; do sleep 0.5; i=$((i + 1)); done
 check "boot: hmgapid's reboot refused: tried again" "2" "$(grep -c '^reboot' "$T/hmgapid.calls")"
 sleep 1
+
+# hmgapid refuses because an install or uninstall is running (77): waits for it, then restarts
+echo 77 > "$T/reboot.rc"
+BOOT "unfinished apply rolled back" 0
+i=0; while [ $i -lt 20 ] && [ "$(grep -c '^reboot' "$T/hmgapid.calls")" -lt 2 ]; do sleep 0.5; i=$((i + 1)); done
+check "boot: an install or uninstall running (77): keeps waiting" "yes|yes no" "$([ "$(grep -c '^reboot' "$T/hmgapid.calls")" -ge 2 ] && echo yes)|$([ -f "$D/public/restart-needed" ] && echo yes) $([ -f "$D/public/restart-lost" ] && echo yes || echo no)"
+check "... boot.log says why" yes "$(grep -q 'not restarting: an HMG-API install or uninstall is running (test) (exit 77): waiting again' "$T/boot.out" && echo yes)"
+n=$(grep -c '^reboot' "$T/hmgapid.calls"); echo 0 > "$T/reboot.rc"
+i=0; while [ $i -lt 20 ] && [ "$(grep -c '^reboot' "$T/hmgapid.calls")" -le "$n" ]; do sleep 0.5; i=$((i + 1)); done
+sleep 2; n2=$(grep -c '^reboot' "$T/hmgapid.calls"); sleep 2
+check "... and restarts once it has finished, once" "yes $n2" "$([ "$n2" -gt "$n" ] && echo yes) $(grep -c '^reboot' "$T/hmgapid.calls")"
 
 # hmgapid refuses because the next start would run no zygote (78, #397's window): no retry, and
 # the app's notice says not to restart instead of "Restart needed"

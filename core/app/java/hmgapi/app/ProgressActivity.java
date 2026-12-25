@@ -48,6 +48,8 @@ public class ProgressActivity extends Activity {
     private String listKey = "";
     private long since;
     private int gone;   // polls in a row that found the installer's pid gone
+    private String said;   // what Restart now answered: in the note's place, which each poll writes again
+    private int saidColor;
     private String shownEnd = "";
 
     /** open the screen for a run that's about to start (the app's own update) */
@@ -181,6 +183,7 @@ public class ProgressActivity extends Activity {
         setIntent(i);
         since = i.getLongExtra(SINCE, 0);
         shownEnd = "";
+        said = null;
         show(read());
     }
 
@@ -270,6 +273,7 @@ public class ProgressActivity extends Activity {
             return;
         }
         String op = get(m, "op"), v = get(m, "version"), state = get(m, "state"), source = get(m, "source");
+        if (!"done".equals(state)) said = null;   // another run since: its own words
         String noun = "update".equals(op) ? "update" : "uninstall".equals(op) ? "uninstall" : "install";
         String name = v.isEmpty() ? "HMG-API" : "HMG-API " + v;
         int step = num(m, "step"), steps = Math.max(1, num(m, "steps"));
@@ -340,6 +344,7 @@ public class ProgressActivity extends Activity {
                     : "owner".equals(restart) && "none".equals(rescue)
                         ? "No recovery copy was made: HMG-API's Settings can make a recovery stick later. Restart the head unit to finish."
                     : "owner".equals(restart) ? "Restart the head unit to finish." : "");
+            if (said != null) say(said, saidColor);
             end("done", restart);
         } else {
             title.setText("HMG-API wasn't " + ("update".equals(op) ? "updated" : "uninstall".equals(op) ? "uninstalled" : "installed"));
@@ -405,22 +410,37 @@ public class ProgressActivity extends Activity {
         });
     }
 
+    /** the note, until another run starts (not only until the next poll, half a second later) */
+    private void say(String text, int color) {
+        said = text;
+        saidColor = color;
+        note.setTextColor(color);
+        note.setText(text);
+    }
+
     private void restart() {
-        note.setText("Restarting…");
+        say("Restarting…", Ui.TEXT);
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
-                return Hmgapid.call("reboot");
+                Hmgapid.Result r = Hmgapid.call("reboot");
+                // the installer says it's done a moment before it ends, and hmgapid waits for its end
+                for (int i = 0; i < 10 && r.code == UpdatesActivity.LOCK_HELD; i++) {
+                    Thread.sleep(1000);
+                    r = Hmgapid.call("reboot");
+                }
+                return r;
             }
 
             @Override
             void done(Hmgapid.Result r, Exception e) {
                 if (e == null && r.code == Park.LOST) {   // hmgapid's own check (#397): never "restart it yourself"
-                    note.setTextColor(Ui.WARN);
-                    note.setText(Park.LOST_TEXT);
+                    say(Park.LOST_TEXT, Ui.WARN);
+                } else if (e == null && r.code == UpdatesActivity.LOCK_HELD) {   // never "restart it yourself": that cuts it off
+                    say("An HMG-API install or uninstall is still running. Tap Restart now again once it has finished.", Ui.WARN);
                 } else if (e != null || r.code != 0) {
-                    note.setText("Couldn't restart: " + (e != null ? e.getMessage() : r.output.trim())
-                            + ". Restart the head unit yourself.");
+                    say("Couldn't restart: " + (e != null ? e.getMessage() : r.output.trim())
+                            + ". Restart the head unit yourself.", Ui.WARN);
                 }
             }
         }.start(this);
