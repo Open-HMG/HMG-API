@@ -1,12 +1,13 @@
 #!/system/bin/sh
 # HMG-API: uninstall from the head unit, as full root:
-#   sh /data/hmgapi/uninstall.sh [--purge]
+#   sh /data/hmgapi/uninstall.sh [--purge [--keep-nothing]]
 # First every file and setting mods changed goes back to stock (engine restore),
 # then HMG-API's own files: app_process and the boot scripts get their stock
 # bytes back (md5 checked), HMG-API's files in /system are removed, and the app
 # is uninstalled. /data/hmgapi (mods, settings, stock backups) stays unless
 # --purge (and with it too while something in there is still needed: a file or an app that isn't
-# back yet). Takes full effect at the next restart.
+# back yet). --keep-nothing: with --purge, delete it also when a damaged record is all that keeps it
+# (state/journal.bad.json): nothing here clears that. Takes full effect at the next restart.
 # After a factory reset (/data wiped, HMG-API still on /system) it runs from a payload: the stock
 # app_process comes from /system's copy, and what can't be put back is said (#625).
 # HMGAPI_FORCE=1: restore a backup whose md5 isn't a known stock build (own risk). For maintainers
@@ -273,18 +274,22 @@ left=$(held_apps)
 [ -z "$left" ] || log "warning: still turned off, from an apply that was cut off: $left. Installing HMG-API again starts them (or, as root over adb with Android up: pm enable <app>)"
 # --purge deletes the only stock copies and records: not while something still needs them. The rest of
 # the uninstall goes on, without it. After a firmware update the old firmware's files aren't needed
-PURGE=; [ "$1" = --purge ] && PURGE=1
+PURGE= NOTHING=
+for a in "$@"; do case "$a" in --purge) PURGE=1 ;; --keep-nothing) NOTHING=1 ;; esac; done
+ASKED=$PURGE
 still_needed() {
     if [ -n "$(held_apps)" ]; then echo "apps are still turned off"
     elif [ -n "$RESET" ]; then return 1
     elif apply_left; then echo "a change that was cut off isn't rolled back"
     elif files_left; then echo "files are still changed"
-    elif bad_journal; then echo "a file may still be changed"
+    elif bad_journal && [ -z "$NOTHING" ]; then echo "a file may still be changed"
     else return 1; fi
 }
 no_purge() {
     PURGE=
     log "warning: /data/hmgapi isn't deleted (--purge), because $1: it has the stock copies and the records to put that right"
+    # the other reasons go away with a restart or another uninstall; a damaged record doesn't
+    case "$1" in "a file may"*) log "To delete it all the same, uninstall with --purge --keep-nothing: https://github.com/Open-HMG/HMG-API/wiki/Uninstalling" ;; esac
 }
 [ -n "$PURGE" ] && why=$(still_needed) && no_purge "$why"
 
@@ -433,9 +438,10 @@ progress_end done "HMG-API uninstalled." $RESTART_BY
 # asked again: an apply that was waiting for the engine could have changed files since step 1
 [ -n "$PURGE" ] && why=$(still_needed) && no_purge "$why"
 if [ -n "$PURGE" ]; then
+    [ -z "$RESET" ] && bad_journal && echo "warning: deleting /data/hmgapi as asked (--keep-nothing), though a /system file may still be changed: the stock copies go with it"
     rm -r "$D"
     echo "removed /data/hmgapi (mods, settings, backups)"
-elif [ "$1" = --purge ]; then
+elif [ -n "$ASKED" ]; then
     log "kept /data/hmgapi (see the warning above)"
 else
     log "kept /data/hmgapi (mods, settings and stock backups); uninstall with --purge to remove it"

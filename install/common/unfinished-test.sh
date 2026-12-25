@@ -111,6 +111,19 @@ cutoff; echo '{"trial": fal' > $S/journal.json; UP=1 un --purge
 check "the journal itself damaged: uninstalled, the data kept" "0 changed yes" "$(unit)"
 has "... said" "may still be changed" "$out"
 hasnt "... not called stock" "mods' changes back to stock" "$out"
+has "... and the way to delete it all the same" "uninstall with --purge --keep-nothing" "$out"
+UP=1 un --purge
+check "... another --purge doesn't get past it" "0 changed yes" "$(unit)"
+UP=1 un --keep-nothing
+check "... nor --keep-nothing without --purge" "0 changed yes" "$(unit)"
+UP=1 un --purge --keep-nothing
+check "... --purge --keep-nothing does" "0 changed no" "$(unit)"
+has "... with a warning" "warning: deleting /data/hmgapi as asked (--keep-nothing), though a /system file may still be changed" "$out"
+cutoff; echo x >> "$(saved /system/lib/a.so)"; echo x >> $D/stock/system/lib/a.so; UP=1 un --keep-nothing --purge
+check "... the same at once, with a file that has no good copy left" "0 changed no" "$(unit)"
+cutoff; UP=1 un --purge --keep-nothing
+check "--keep-nothing with nothing damaged: as --purge" "0 stock no" "$(unit)"
+hasnt "... no warning" "as asked (--keep-nothing)" "$out"
 
 # ---- the rollback fails: nothing of HMG-API goes while Android is up
 cutoff; WAS=$(tree); export HMGAPI_TEST_FAIL="remount:rw"; UP=1 un --purge; unset HMGAPI_TEST_FAIL
@@ -165,6 +178,9 @@ cutoff; PM_REFUSE=com.test.app UP=1 un --purge
 check "pm refuses to start the app: uninstalled, the list kept in spite of --purge" "0 stock yes com.test.app" "$(unit) $(cat $S/held.txt)"
 has "... said" "warning: still turned off, from an apply that was cut off: com.test.app" "$out"
 has "... why the data stays" "isn't deleted (--purge), because apps are still turned off" "$out"
+hasnt "... no --keep-nothing for that" "keep-nothing" "$out"
+cutoff; PM_REFUSE=com.test.app UP=1 un --purge --keep-nothing
+check "... which doesn't delete the list either" "0 stock yes com.test.app" "$(unit) $(cat $S/held.txt)"
 # after a firmware update there's no engine: the uninstall starts them itself
 update() { cutoff; rm -f $R/system/bin/hmgapid $R/system/bin/lpatch $R/system/lib/libhmgapi_hook.so $R/system/framework/hmgapi-hook.jar $R/system/bin/app_process.hmgapi-stock $R/system/lib/n.so
     { printf "$EH"; echo "new firmware"; } > $R/system/bin/app_process; echo "new a" > $R/system/lib/a.so; NEW=$(tree); }
