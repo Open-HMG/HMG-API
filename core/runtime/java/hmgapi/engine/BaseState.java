@@ -77,7 +77,28 @@ public final class BaseState {
      */
     static boolean wifiHardware(String root) {
         return new File(root + "/system/wifi/bcmdhd.ko").isFile() && new File(root + "/system/wifi/fw_bcmdhd.bin").isFile()
-                && new File(root + "/system/bin/hostapd").isFile() && new File(root + "/system/etc/permissions/" + MODULE + ".xml").isFile();
+                && new File(root + "/system/bin/hostapd").isFile() && declared(root, MODULE);
+    }
+
+    /**
+     * a feature in /system/etc/permissions: its own file (where every build checked has wifi.module), else
+     * any file that declares it, read as SystemCheck.Facts.features() does so the two can't disagree. The
+     * zygote asks too (powersWifi), so the folder is read only when the file isn't there.
+     */
+    static boolean declared(String root, String feature) {
+        File dir = new File(root + "/system/etc/permissions");
+        if (new File(dir, feature + ".xml").isFile()) return true;
+        File[] xs = dir.listFiles();
+        if (xs == null) return false;
+        for (File x : xs) {
+            if (!x.getName().endsWith(".xml")) continue;
+            try {
+                if (SystemCheck.featureNames(Engine.read(x)).contains(feature)) return true;
+            } catch (Exception ignored) {
+                // unreadable file: its features don't count
+            }
+        }
+        return false;
     }
 
     /** does the base state make Wi-Fi available on this unit (so hmgapi.wifi.unpowered meets hmgapi.wifi for every mod)? */

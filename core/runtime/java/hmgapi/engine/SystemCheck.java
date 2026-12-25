@@ -228,6 +228,16 @@ public final class SystemCheck {
     static final String WIFI_SEEN = "/data/hmgapi/public/wifi-chip";
 
     /** What the head unit is. */
+    /** the <feature name="..."> entries in a permissions XML file's text */
+    static TreeSet<String> featureNames(String t) {
+        TreeSet<String> out = new TreeSet<String>();
+        for (int i = t.indexOf("<feature"); i >= 0; i = t.indexOf("<feature", i + 1)) {
+            int n = t.indexOf("name=\"", i), e = n < 0 ? -1 : t.indexOf('"', n + 6);
+            if (n > 0 && e > 0 && n < t.indexOf('>', i)) out.add(t.substring(n + 6, e));
+        }
+        return out;
+    }
+
     public static final class Facts {
         final Map<String, String> f = new LinkedHashMap<String, String>();
         final String root;
@@ -295,11 +305,7 @@ public final class SystemCheck {
                 for (File x : xs) {
                     if (!x.getName().endsWith(".xml")) continue;
                     try {
-                        String t = Engine.read(x);
-                        for (int i = t.indexOf("<feature"); i >= 0; i = t.indexOf("<feature", i + 1)) {
-                            int n = t.indexOf("name=\"", i), e = n < 0 ? -1 : t.indexOf('"', n + 6);
-                            if (n > 0 && e > 0 && n < t.indexOf('>', i)) features.add(t.substring(n + 6, e));
-                        }
+                        features.addAll(featureNames(Engine.read(x)));
                     } catch (Exception ignored) {
                         // unreadable file: its features don't count
                     }

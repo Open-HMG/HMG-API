@@ -235,8 +235,10 @@ cat > "$F/bin/app_process" <<'S'
 # WifiAp: the hotspot ($FW/ap: its mode) and the car's own client ($FW/client)
 echo "app_process $*" >> "$FW/apps.log"
 case "$3 $4" in
-    "stop ") if [ -f "$FW/ap" ]; then cat "$FW/ap"; rm "$FW/ap"; else echo 0; fi ;;
-    "start "*) echo "$4" > "$FW/ap"; echo "hotspot on" ;;
+    "stop ") [ -f "$FW/stop.fail" ] && { rm -f "$FW/ap"; echo "java.lang.reflect.InvocationTargetException"; exit 1; }   # down, then failed
+        if [ -f "$FW/ap" ]; then cat "$FW/ap"; rm "$FW/ap"; else echo 0; fi ;;
+    "start "*) [ -f "$FW/start.fail" ] && { echo "hotspot didn't come on"; exit 1; }
+        echo "$4" > "$FW/ap"; echo "hotspot on" ;;
     "ensure-projection ")
         if [ "$(cat "$FW/props/init.svc.wpa_supplicant")" = running ]; then
             echo "the car's own Wi-Fi client is on or set to restore, left alone"
@@ -504,6 +506,33 @@ echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"
 has "the car on: the client off, the hotspot left off as it was" "the hotspot left off, as it was" "$(wk)"
 check "... no hotspot started" no "$([ -f "$F/fw/ap" ] && echo yes || echo no)"
 check "... nothing asked to start one" "" "$(grep -o 'start [12]' "$F/fw/apps.log" || true)"
+# one wrong reading never leaves the hotspot off for good (no mod asks for the projection AP here)
+WS=$X/data/hmgapi/wifi
+park() { echo delay_mode > "$F/fw/veh.power"; echo 1 > "$F/fw/veh.parked"; }
+caron() { echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; }
+# a start that fails: the mode is owed, and the next switch brings it back
+echo 2 > "$F/fw/ap"; park; wk >/dev/null
+: > "$F/fw/start.fail"; caron
+has "the hotspot doesn't come back: said, tried again at the next switch" "the hotspot didn't come back" "$(wk)"
+check "... owed: mode 2" 2 "$(cat "$WS/apowed" 2>/dev/null)"
+rm -f "$F/fw/start.fail"; park; wk >/dev/null
+check "... parked again, the hotspot still off: the owed mode saved, not 0" 2 "$(cat "$WS/apmode")"
+caron
+has "... the car on: back" "the hotspot back" "$(wk)"
+check "... in mode 2, nothing owed now" "2 no" "$(cat "$F/fw/ap") $([ -f "$WS/apowed" ] && echo yes || echo no)"
+# the car's own Wi-Fi service stopped the hotspot first (EV6 260903 at ACC OFF), wireless Android Auto on the car
+rm -f "$F/fw/ap"; mkdir -p "$X/system/etc/permissions"; : > "$X/system/etc/permissions/com.hkmc.software.connectivity.androidauto_wireless.xml"
+park; wk >/dev/null
+check "the car stopped the hotspot first, its wireless Android Auto feature on: 2 saved" 2 "$(cat "$WS/apmode")"
+caron; wk >/dev/null
+check "... the car on: back in mode 2" 2 "$(cat "$F/fw/ap" 2>/dev/null)"
+rm -f "$X/system/etc/permissions/com.hkmc.software.connectivity.androidauto_wireless.xml"
+# stop takes the hotspot down, then fails
+echo 1 > "$F/fw/ap"; : > "$F/fw/stop.fail"; park; wk >/dev/null; rm -f "$F/fw/stop.fail"
+check "stop fails after taking the hotspot down: 2 saved, not 0" 2 "$(cat "$WS/apmode")"
+caron; wk >/dev/null
+check "... the car on: back" 2 "$(cat "$F/fw/ap" 2>/dev/null)"
+rm -f "$F/fw/ap"
 echo delay_mode > "$F/fw/veh.power"; echo 1 > "$F/fw/veh.parked"; wk >/dev/null
 verb down >/dev/null
 check "down while parked, the hotspot off before: still off" no "$([ -f "$F/fw/ap" ] && echo yes || echo no)"

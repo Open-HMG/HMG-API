@@ -148,7 +148,7 @@ final class ModsTab {
                             if (ans != null) m.answers.put(c, ans);
                         }
                         JSONObject wifi = j.optJSONObject("wifi");
-                        m.hotspot = wifi != null && wifi.optBoolean("hotspot");
+                        m.hotspot = wifi != null && (wifi.optBoolean("hotspot") || wifi.optBoolean("projection"));   // the projection AP brings the hotspot
                         m.network = j.has("network");
                         JSONArray rq = j.optJSONArray("requires");
                         for (int i = 0; rq != null && i < rq.length(); i++) {

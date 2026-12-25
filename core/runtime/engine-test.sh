@@ -469,6 +469,11 @@ printf 'ko' > $R/system/wifi/bcmdhd.ko; printf 'fw' > $R/system/wifi/fw_bcmdhd.b
 eng plan
 has "driver, firmware and hostapd but no wifi.module: base state leaves Wi-Fi alone" "or no com.hkmc.software.wifi.module feature" "$out"
 check "... nothing added" absent "$(md5 $HS)"
+# the feature declared in another file, with others: found there too (as SystemCheck reads features)
+printf '<permissions>\n<feature name="com.hkmc.software.other" />\n<feature name="com.hkmc.software.wifi.module" />\n</permissions>\n' > $R/system/etc/permissions/hkmc-features-test.xml
+eng plan
+hasnt "wifi.module declared in another file: base state applies" "base state: no Wi-Fi driver" "$out"
+rm -f $R/system/etc/permissions/hkmc-features-test.xml
 printf '<permissions>\n<feature name="com.hkmc.software.wifi.module"/>\n</permissions>\n' > $R/system/etc/permissions/com.hkmc.software.wifi.module.xml
 eng plan
 hasnt "... with it: no note" "base state: no Wi-Fi driver" "$out"
