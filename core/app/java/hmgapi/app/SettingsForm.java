@@ -170,6 +170,21 @@ final class SettingsForm {
         return t;
     }
 
+    /**
+     * Do a choice's n options (chars letters in all, wide()) go beside its title? Only where they
+     * leave the title room: on a 1280 px screen the form is half as wide as on a 1920 one.
+     */
+    static boolean beside(int n, int chars, boolean narrow) {
+        return narrow ? n <= 3 && chars <= 20 : n <= 4 && chars <= 48;
+    }
+
+    /** a label's length in Latin letters: a Korean, Japanese or Chinese one is about two wide */
+    static int wide(String s) {
+        int n = s.length();
+        for (int i = 0; i < s.length(); i++) if (s.charAt(i) >= 0x1100 && !(s.charAt(i) >= 0x2000 && s.charAt(i) < 0x2e80)) n++;
+        return n;
+    }
+
     static String applies(String a) {
         if ("live".equals(a)) return "Takes effect at once.";
         if ("apply".equals(a)) return "Takes effect when you apply changes.";
@@ -226,10 +241,10 @@ final class SettingsForm {
                 for (int k = 0; k < n; k++) {
                     vals[k] = opts.get(k)[0];
                     labels[k] = opts.get(k)[1];
-                    chars += labels[k].length();
+                    chars += wide(labels[k]);
                 }
                 // beside the title only when they fit there: long labels squeeze the title to nothing
-                boolean side = n <= 4 && chars <= 48;
+                boolean side = beside(n, chars, Ui.narrow(a));
                 LinearLayout holder = side ? Ui.row(a) : list;
                 TextView head = Ui.text(side ? holder : list, title, 19, false, Ui.TEXT);
                 if (side) head.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
