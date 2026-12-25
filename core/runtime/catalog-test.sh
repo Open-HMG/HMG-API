@@ -998,5 +998,27 @@ unset HMGAPI_PM HMGAPI_PROPS
 rm -rf "$D/mods/sysapp" "$D/pending/stg" "$R/data/system/packages.xml" "$D/settings/allow/auto_stage_updates"
 eng apply
 
+# ---- entries only for older HMG-API releases: every release reads main's catalogue, so a mod retired
+# with a major release keeps its entry for the releases it is for, with an upper bound ("<", "~", "^")
+# this one is past; it isn't offered here, not even as "can't install" (updating wouldn't help)
+ENTRY=', "hmgapi": ">=0.1.0 <1.0.0"'; pkg pastlt 1.0.0 ''
+ENTRY=', "hmgapi": "~0.9.0"'; pkg pasttilde 1.0.0 ''
+ENTRY=', "hmgapi": "^0.9.0"'; pkg pastcaret 1.0.0 ''
+listing
+eng catalog --refresh
+hasnt "an entry for older releases only (<): not listed" '"pastlt"' "$out"
+hasnt "... (~ below this release): not listed" '"pasttilde"' "$out"
+hasnt "... (^ below this release): not listed" '"pastcaret"' "$out"
+has "a mod for a newer HMG-API (>=9): still listed, to say update HMG-API" '"future"' "$out"
+eng catalog-install pastlt
+check "... and not installed from the catalogue" 1 $rc
+has "... why" "needs HMG-API >=0.1.0 <1.0.0" "$out"
+eng install $W/objects.githubusercontent.com/r/pastlt-1.0.0.zip
+eng catalog
+has "installed here anyway (a zip, a stick): listed, so the owner sees it" '"pastlt"' "$out"
+eng remove pastlt
+rm -f "$CAT/pastlt.json" "$CAT/pasttilde.json" "$CAT/pastcaret.json"; listing
+eng catalog --refresh
+
 [ $fail = 0 ] && echo "all catalogue checks passed"
 exit $fail

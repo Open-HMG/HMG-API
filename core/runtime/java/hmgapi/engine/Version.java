@@ -118,6 +118,25 @@ public final class Version implements Comparable<Version> {
         return api != null && meetsVersion(api, range);
     }
 
+    /**
+     * Is HMG-API version core past a mod's "hmgapi" range: is there an upper bound in it ("<", "<=",
+     * "~" or "^") that core is above? False when the range is met (through the mod API core keeps
+     * too), and when it needs a newer HMG-API than core. Pre-releases count as in meetsHmgapi: a range naming one is checked
+     * against the full version, so 2.0.0-alpha.1 is below "^2.0.0-rc.1", not past it.
+     */
+    static boolean pastHmgapi(String core, String range) {
+        if (range == null || meetsHmgapi(core, range)) return false;
+        String have = range.indexOf('-') < 0 ? core.replaceFirst("-.*$", "") : core;
+        for (String c : range.trim().split("\\s+")) {
+            boolean lt = c.startsWith("<");
+            if (!lt && !c.startsWith("~") && !c.startsWith("^")) continue;
+            if (satisfies(have, c)) continue;
+            // ~x / ^x unmet: core is past them, or still below them
+            if (lt || new Version(have).compareTo(new Version(c.substring(1))) > 0) return true;
+        }
+        return false;
+    }
+
     /** Met only through the mod API a release keeps (modApi), not by its own version: worth a note. */
     public static boolean meetsHmgapiByModApi(String core, String range) {
         return !meetsVersion(core, range) && meetsHmgapi(core, range);

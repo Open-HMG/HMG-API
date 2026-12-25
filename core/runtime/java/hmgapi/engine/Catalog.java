@@ -803,6 +803,19 @@ final class Catalog {
     }
 
     /**
+     * The entry's "hmgapi" range has an upper bound this HMG-API is past ("<", "<=", or "~"/"^" below
+     * it), mod API included (Version.pastHmgapi): it's for older releases only, a mod retired with a
+     * major release (the NEMESIS shortcut, ">=0.1.0 <1.2.0": 1.x only). Every release reads the same
+     * catalogue (main's), so such an entry stays there for the releases it is for and isn't offered to
+     * the newer ones, not even as "can't install" (that card says to update HMG-API, which wouldn't help).
+     */
+    boolean forOlderOnly(Map<String, Object> en) {
+        Object need = en.get("hmgapi");
+        if (need == null || Version.rangeError(String.valueOf(need)) != null) return false;
+        return Version.pastHmgapi(installedHmgApi(), String.valueOf(need));
+    }
+
+    /**
      * why this unit can't take the entry, or null: its HMG-API range; "car: ..." for its "system" (an
      * override exists, and the owner's earlier choice, hmgapi.json overrides.ignore_system, counts)
      */
@@ -851,6 +864,7 @@ final class Catalog {
         for (Map<String, Object> en : listed().values()) {
             Map<String, Object> m = new LinkedHashMap<String, Object>();
             String id = String.valueOf(en.get("id"));
+            if (inst.get(id) == null && forOlderOnly(en)) continue;   // only for older HMG-API releases: not offered
             for (String k : new String[] {"id", "name", "version", "description", "authors", "license", "repo", "uuid"}) {
                 if (en.get(k) != null) m.put(k, en.get(k));
             }
