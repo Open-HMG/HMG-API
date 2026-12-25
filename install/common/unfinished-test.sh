@@ -70,6 +70,10 @@ INST=$(tree)
 cp -R -p $R $T/installed
 fresh() { rm -rf $R; cp -R -p $T/installed $R; : > $T/pm.off; }
 cutoff() { fresh; HMGAPI_TEST_CUT=${1:-settings} UP=1 eng apply; }   # a first apply cut off: every file changed, no files.json
+saved() {   # that file's saved copy, where the journal says it is
+    python3 -c 'import json, sys
+print([e["prev"] for e in json.load(open(sys.argv[1]))["entries"] if e["path"] == sys.argv[2]][0])' $S/journal.json "$1"
+}
 unit() {   # what's left: the exit code, /system stock or not, HMG-API's data there or not
     echo "$rc $([ "$(tree)" = "$STOCK" ] && echo stock || echo changed) $(yn $D)"
 }
@@ -89,11 +93,11 @@ fresh; echo '{"ids": []}' > $S/staged-swap.json; UP=1 un --purge
 check "staged updates' record alone: recovered, then uninstalled" "0 stock no" "$(unit)"
 
 # ---- the saved copy damaged: HMG-API's stock backup, the same bytes, goes back instead
-cutoff; echo x >> $S/prev/_system_lib_a.so; UP=1 un --purge
+cutoff; echo x >> "$(saved /system/lib/a.so)"; UP=1 un --purge
 check "a saved copy damaged, the stock backup good: stock all the same, the data gone" "0 stock no" "$(unit)"
 has "... said" "/system/lib/a.so: its saved copy is damaged; HMG-API's stock backup has the same bytes, so that goes back" "$out"
 # ... both damaged: nothing on the unit can put it back
-cutoff; echo x >> $S/prev/_system_lib_a.so; echo x >> $D/stock/system/lib/a.so; UP=1 un --purge
+cutoff; echo x >> "$(saved /system/lib/a.so)"; echo x >> $D/stock/system/lib/a.so; UP=1 un --purge
 check "both copies damaged: uninstalled, the data kept in spite of --purge" "0 changed yes" "$(unit)"
 check "... only that file isn't stock" "$(echo "$STOCK" | grep -v a.so)" "$(tree | grep -v a.so)"
 has "... never called stock" "warning: an apply was cut off and its record or saved copies were damaged" "$out"
@@ -182,4 +186,15 @@ check "a finished apply: stock, the data gone" "0 stock no" "$(unit)"
 check "... no recover asked for" "restore --gear-unknown-ok" "$(cat $T/engine.calls)"
 fresh; UP= un
 check "no apply ever, Android down: stock" "0 stock yes" "$(unit)"
+
+# ---- half-written copies a cut-off install or uninstall left on /system: gone, and only those
+fresh; Y=$R/system
+for f in bin/hmgapid bin/lpatch lib/libhmgapi_hook.so framework/hmgapi-hook.jar bin/app_process bin/app_process.real \
+    bin/app_process.hmgapi-stock etc/install-recovery.sh etc/qb_runtime.sh; do echo half > $Y/$f.hmgapi-new; done
+for f in install-recovery.sh qb_runtime.sh; do for x in body nl check; do echo half > $Y/etc/$f.hmgapi-new.$x; done; done
+for d in bin lib framework etc; do : > $Y/$d/.hmgapi-write-test-12; done
+echo other > $Y/lib/other.so.hmgapi-new; echo other > $Y/etc/other.body
+UP=1 un --purge
+check "half-written copies on /system: uninstalled, the data gone" "0 no" "$rc $(yn $D)"
+check "... none left, other files stay" "$( (echo "$STOCK"; echo "$(echo other | md5sum | cut -c1-32) ./etc/other.body"; echo "$(echo other | md5sum | cut -c1-32) ./lib/other.so.hmgapi-new") | LC_ALL=C sort -k2)" "$(tree)"
 exit $fail

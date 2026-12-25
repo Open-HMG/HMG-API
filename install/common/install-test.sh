@@ -774,6 +774,24 @@ check "... giving stock back" "$STK" "$(md5sum < $R/system/bin/app_process)"
 rm -rf $R/data/hmgapi
 run $P/uninstall.sh
 check "... again, with nothing of HMG-API's left: refused" "1 yes" "$rc $(echo "$out" | grep -q 'no stock app_process backup in' && echo yes)"
+# ... an uninstall cut off once the stock copy is gone, and only then the factory reset: neither copy,
+# but HMG-API's other files are left. Refused, with the way out, which works
+STKA=$(tree)
+hasnt "... that one isn't sent back to installing" "install HMG-API again" "$out"
+run $P/install.sh $P
+printf '#!/bin/sh\n/bin/rm "$@"; r=$?\ncase "$*" in *app_process.hmgapi-stock) kill -9 $PPID ;; esac\nexit $r\n' > $T/bin/rm; chmod +x $T/bin/rm
+run $P/uninstall.sh; /bin/rm -f $T/bin/rm; hash -r
+rm -rf $R/data/hmgapi; B4=$(tree)
+run $P/uninstall.sh
+check "an uninstall cut off, then /data wiped: refused, /system unchanged" "1 $B4" "$rc $(tree)"
+has "... the way out in the FAIL line" "To remove them, install HMG-API again, then uninstall it." "$(echo "$out" | grep '^FAIL')"
+run $P/install.sh $P; I=$rc; run $R/data/hmgapi/uninstall.sh
+check "... which works: everything as it was before" "0 0 $STKA" "$I $rc $(tree)"
+# ... HMG-API's wrapper with neither copy: installing again is refused there, so it isn't named
+rm -rf $R/data/hmgapi; run $P/install.sh $P; rm -rf $R/data/hmgapi $R/system/bin/app_process.hmgapi-stock
+run $P/uninstall.sh
+check "... HMG-API's wrapper with neither copy: refused, not sent back to installing" "1 no" "$rc $(echo "$out" | grep -q 'install HMG-API again' && echo yes || echo no)"
+cp $T/newfw $R/system/bin/app_process.hmgapi-stock; run $P/uninstall.sh
 # ... a stock copy that isn't a known build, or no binary, never goes back
 for bad in unknown short; do
     rm -rf $R/data/hmgapi; run $P/install.sh $P; rm -rf $R/data/hmgapi

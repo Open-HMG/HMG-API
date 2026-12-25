@@ -34,9 +34,10 @@ down:
 adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"
 ```
 
-then `adb shell "hmgapid reboot"`. The steps that need Android (removing the HMG-API app and
-turning the mods' apps off, the ★ keys back to None) are skipped while it's down. If it stops
-with a FAIL line, see [below](#when-the-uninstall-stops). Before uninstalling, try safe mode, which turns every
+then, in P, `adb shell "hmgapid reboot --gear-unknown-ok"` (with Android down it can't read the
+gear). The steps that need Android (removing the HMG-API app and turning the mods' apps off, the
+★ keys back to None) are skipped while it's down. If it stops with a FAIL line, see
+[below](#when-the-uninstall-stops). Before uninstalling, try safe mode, which turns every
 mod off without removing anything: [Troubleshooting](Troubleshooting#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing).
 
 **After a firmware update:** the update already put the system files back to stock,
@@ -54,8 +55,9 @@ why, and HMG-API stays installed, because it has the stock copies:
 - **With Android up,** nothing of HMG-API is removed. Do what the line says, usually restart
   and uninstall again.
 - **With Android down,** the file Android starts from (`app_process`) goes back to stock all
-  the same, and HMG-API's hooks are off. Restart (`adb shell "hmgapid reboot"`): at every start HMG-API
-  tries again to undo an Apply that was cut off. Then uninstall again.
+  the same, and HMG-API's hooks are off. Restart, in P
+  (`adb shell "hmgapid reboot --gear-unknown-ok"`): at every start HMG-API tries
+  again to undo an Apply that was cut off. Then uninstall again.
 
 "Also delete my mods and settings" (`--purge`) keeps HMG-API's data while something in it is
 still needed: a changed file or a stopped app that isn't back yet. The uninstall says so.
@@ -76,7 +78,8 @@ adb shell "hmgapid remount rw"
 adb shell "hmgapid sh 'cd /system/lib && cp /data/hmgapi/stock/system/lib/example.so example.so.new && chmod 644 example.so.new && sync && mv example.so.new example.so'"
 ```
 
-Use `chmod 755` instead of `644` for a file in `bin` or `xbin`. Then `adb shell "hmgapid reboot"`.
+Use `chmod 755` instead of `644` for a file in `bin` or `xbin`. Then, in P,
+`adb shell "hmgapid reboot --gear-unknown-ok"`.
 
 **A warning that a file may still be changed** means its stock copy was damaged too. Installing
 the head unit's own software again, the same version, puts it back
@@ -93,7 +96,8 @@ If the reset is already done:
 
 1. **Uninstall with the uninstall stick**, or install HMG-API again and uninstall it. (The
    adb command above needs a file that the reset deleted, so it only works after installing
-   again.) The file Android starts from (`app_process`) goes back to stock, and HMG-API's own
+   again. If the stick says there's no stock `app_process` backup, install and uninstall too.)
+   The file Android starts from (`app_process`) goes back to stock, and HMG-API's own
    files go, its two Wi-Fi feature files too (it knows them by their content).
 2. **Install the head unit's own software again**, the same version, with the Navigation
    Updater's USB stick

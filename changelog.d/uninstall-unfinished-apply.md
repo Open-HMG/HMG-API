@@ -5,6 +5,8 @@
   stops with HMG-API still installed and says what to do. With Android down it still puts
   `app_process` back to stock and turns the hooks off. HMG-API's data is kept, with a warning,
   while a changed file or a stopped app still needs it. Off-car only.
+- **The uninstall also removes half-written copies of HMG-API's own files** (#630) that a cut-off
+  install left on `/system`. Nothing used them. Off-car only.
 - **A damaged saved copy no longer leaves a file changed when HMG-API's stock backup is good**
   (#630). Rolling back a cut-off Apply uses that backup when it has the same bytes. If no good copy
   is left, HMG-API names the file instead of saying that nothing had changed. Off-car only.

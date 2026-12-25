@@ -96,7 +96,15 @@ if [ ! -f "$KEEP" ] && [ -n "$WRAPPED" ] && [ "$LIVE" != "$WRAPPED" ] && ! half_
     RESET=1
     log "a firmware update replaced /system since HMG-API was installed: app_process is the new firmware's ($LIVE) and stays, and the old firmware's backups aren't put back"
 else
-    [ -f "$BAK" ] || [ -f "$KEEP" ] || fail "no stock app_process backup in $D/stock, and no app_process.hmgapi-stock; nothing changed"
+    if [ ! -f "$BAK" ] && [ ! -f "$KEEP" ]; then
+        w="no stock app_process backup in $D/stock, and no app_process.hmgapi-stock, so nothing was changed"
+        # an install or uninstall cut off before the wrapper went in or after it came out, then a
+        # factory reset: app_process is a stock binary, HMG-API's other files are left. An install
+        # takes both copies again. Not said over a wrapper: install.sh refuses that too
+        f=$(hmgapi_half_install) && ! not_stock "$B" \
+            && w="$w. app_process isn't HMG-API's, but other files of it are still on /system ($f, maybe more; they do nothing). To remove them, install HMG-API again, then uninstall it."
+        fail "$w"
+    fi
     # What goes back is a stock binary, whatever HMGAPI_FORCE says: never an HMG-API wrapper,
     # NEMESIS 1.17's LivePatch script (what an older release installed with FORCE over it kept as
     # stock, #397) or something that isn't a binary (lib.sh, not_stock): each of those in
@@ -334,12 +342,20 @@ progress 3 "Putting back the stock /system files"
 # must restore them even when no writable remount ultimately succeeds.
 REMOUNTED=1
 remount rw || fail "can't remount /system rw"
+# half-written copies a cut-off install or uninstall left beside these files, under the names
+# install.sh (put, its write check), lib.sh (hook_add) and this script give them. First, for their room
+for f in bin/hmgapid bin/lpatch lib/libhmgapi_hook.so framework/hmgapi-hook.jar \
+    bin/app_process bin/app_process.real bin/app_process.hmgapi-stock \
+    etc/install-recovery.sh etc/qb_runtime.sh; do rm -f "$ROOT/system/$f.hmgapi-new"; done
+for f in install-recovery.sh qb_runtime.sh; do
+    for x in body nl check; do rm -f "$ROOT/system/etc/$f.hmgapi-new.$x"; done
+done
+for d in bin lib framework etc; do rm -f "$ROOT/system/$d"/.hmgapi-write-test-[0-9]*; done
 if [ -n "$RESET" ]; then
     log "app_process: the new firmware's, left as it is"
 else
     stock_zygote
 fi
-rm -f "$KEEP.hmgapi-new"
 rm -f "$KEEP"
 # the boot scripts: the install's backup byte for byte when nothing else changed the file
 # since (lib.sh, hook_restore); otherwise only HMG-API's block comes out. Never the backup
