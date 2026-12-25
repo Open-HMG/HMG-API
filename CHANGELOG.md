@@ -2,6 +2,269 @@
 
 ## Unreleased
 
+## 2.0.0-beta.1 (2026-12-25)
+
+- **On a unit with NEMESIS and an older HMG-API, the stop says what to do first.** The install
+  reads which HMG-API release is on the unit. Older than 1.1.0 (or a release it can't tell): the
+  message, and now the USB stick's toast too, says to update to 1.1.0 before Wipe NEMESIS, since
+  the wipe runs that release's uninstall (#397). On 1.1.0: wipe, restart, install, then get any
+  missing mod from Get mods. On a unit where an older uninstall already ran under NEMESIS (its
+  wrapper with no stock copy behind it), the message and the toast start with "don't restart the
+  head unit": install 1.1.0 now, which repairs it, then wipe. Off-car tested only.
+- **The USB sticks no longer restart (or ask for a restart of) a head unit that wouldn't start
+  again.** Before any restart, both sticks check that the next start would run Android: an
+  HMG-API wrapper in `app_process` (or in `app_process.real` under NEMESIS) needs a stock copy
+  it can run. Only 2.0's wrapper falls back to the `/data` backup; 1.x's wrappers have none. An
+  empty or missing `app_process`, or LivePatch's script with no `app_process.real`, fails too.
+  The DSP stick restarted after every result before, including #397's window, a car out of P,
+  a stick with no payload and an `UNINSTALL` stick. Now it says "don't restart the head unit"
+  and leaves the restart alone. The USB-entry stick doesn't set itself up to run again either.
+  Its toasts also say 1.1.0 before the wipe, as the DSP stick's do, and show the LivePatch and
+  leftover toasts, which the plain NEMESIS toast used to hide. The same check runs when an
+  install or uninstall finishes, on every route: if the next start wouldn't run Android, the
+  progress screen says "don't restart the head unit" with no **Restart now** button, the
+  install's last line and the USB-entry stick's toast say the same, the DSP stick shows only
+  its "don't restart" toast (not "installed, restarting" before it), and the USB-entry stick
+  doesn't ask for itself back for the recovery copy. Off-car tested only.
+- **A leftover `app_process.real` with NEMESIS gone no longer stops the install.** A Wipe NEMESIS
+  leaves it when LivePatch's script wasn't at `app_process`, and nothing runs it without NEMESIS,
+  so `install.log` notes it (`warning:`), as for `/data/nemesis`. The install checks it like
+  `app_process` (refused when it isn't a known stock build), puts its wrapper there too, and the
+  uninstall gives it its stock bytes back. Links from `/system` into `/data` still stop it.
+  Off-car tested only.
+- **Every setting now says how it works.** Each setting, HMG-API's own and every mod's, says
+  its type and default, whether it's per driver profile, when a change takes effect (at once,
+  after Apply changes, or after a restart), and whether the HMG-API app shows it or only the
+  command does. The app says under each setting when a change takes effect, and asks for a
+  restart where one is needed. A new command reads and changes any of them by key:
+  `hmgapid setting list|get|set|reset` (for example `hmgapid setting set hmgapi park_rule 300`).
+  A save in the app keeps the values set with the command, including those the app doesn't
+  show; before, any change in the app put them back to their defaults. Mods in the older
+  settings format keep working: HMG-API reads them as far as it can (the app now shows their
+  `boolean` and `int` settings as switches and number fields; a `list`, `object` or `json`
+  setting is the command's only, plain-value choices and unknown scopes are read as before),
+  and `tools/upgrade-settings.sh` (in the SDK, `bin/upgrade-settings.sh`) moves a mod to the
+  new one. The guide is `docs/settings.md`. Off-car only.
+- **Mod settings can follow the driver profile.** A mod's author can make a setting
+  per-profile (`"scope": "profile"` in `settings.json`), so Guest, Profile 1 and Profile 2
+  each keep their own value. Every profile starts at the default, and Guest always uses the
+  defaults. The HMG-API app marks such settings "this profile" and saves them for the profile
+  the car is on. Guest works as it does in the car's own apps: when Guest logs off its values
+  go back to defaults, and when Guest is copied to Profile 1 they're copied over. Both show
+  in HMG-API's log. A setting a mod update makes per-profile keeps the owner's value for
+  Profile 1 and Profile 2, even if settings are saved before the car says its profile or before
+  the update's values have moved, and the app won't save a form opened before then, or across
+  a profile switch (even one in the middle of a save), into the profile the car says: it says
+  the change wasn't saved and shows that profile's values. When a catalogue mod replaces
+  another, per-profile values are carried over too, profile by profile. On a car
+  that never says which profile it's on, per-profile settings become one value for everyone
+  after 3 minutes, so they can still be changed. For mod authors there are `mod.profile()`,
+  `onProfileChanged`, `onGuestCleared`, `onGuestCopiedToProfile1`, an optional switch
+  handshake, `api.profile()` and `hmgapid profile`. Checked on an emulated head unit and off-car; not on a car yet.
+- **A removed mod's steering-wheel ★ action no longer comes back.** HMG-API set it back to
+  "None" in a way the car didn't save for the profile, so the removed mod's action returned
+  the next time that profile was picked. It now clears it the way the car's Button Settings
+  does, and checks every profile's ★ choices again after each profile switch. Seen on an
+  emulated head unit.
+- **One download: `hmgapi-<version>.zip`, for installing and updating.** The USB stick (the
+  route that needs nothing on the head unit first) is now named for the release alone.
+  Plugged into a unit with an older HMG-API it updates it, and its `HMGAPI/updates/` holds
+  the signed update, so the app's Check the USB stick (and a 1.1.0 unit's Check USB updates)
+  finds it there too. It doesn't install an older release over a newer one (a stick left in
+  after the app updated over Wi-Fi): it says the installed release is newer, that its own
+  stick repairs it, and changes nothing. Going back is the uninstall stick, then the older
+  stick. A release also has
+  `hmgapi-<version>-update.zip`, the same update on its own, which the app's home Wi-Fi
+  update downloads by itself, plus the mod SDK and `SHA256SUMS`.
+- **Releases no longer carry mods.** Get mods installs them from the catalogue; without home
+  Wi-Fi in reach, put a mod's own release zip in `HMGAPI/updates/`. Each release is still
+  checked against every catalogue mod first. `tools/release-mods.txt` is gone.
+- **The adb (`-adb.zip`) download is no longer in a release, and the Engineering Mode one
+  (`-usb.zip`) is no longer listed.** The Engineering Mode stick stays attached for a car
+  that doesn't read the USB stick (it isn't confirmed on every car yet, #468): the install
+  page points to it when the stick's ready file never appears. Both still build
+  (`tools/mkinstallers.sh`) for maintainers and testers. Uninstall is the app's Settings →
+  Uninstall, over adb (`adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"`), or the new
+  uninstall stick.
+- **An uninstall stick: `hmgapi-<version>-uninstall.zip`.** For an owner whose app won't
+  open and who has no adb: the same route as the install stick (stick in, restart, stick
+  out, restart), with HMG-API's uninstaller in place of the install. It uses the head unit's
+  own uninstaller, or its own when that's missing or from an older release, keeps HMG-API's
+  data, and never says to restart a head unit that wouldn't start again. With NEMESIS
+  installed it changes nothing and says what to do first, as the install stick does. The app's messages
+  that named the Engineering Mode stick's `UNINSTALL` file now name this one. The stick's
+  `HMGAPI/updates/` update is now `hmgapi-<version>-update.zip`, the name the release gives
+  it, so it isn't mixed up with the stick itself. Off-car tested only.
+- **Installs check their files in batches.** Before anything changes, an install checks the
+  md5 of every payload file and every hook map file, then the maps' copy on `/data` again. It
+  ran `md5` once per file, about 2,500 times for the hook maps alone, which was most of an
+  install's time in the off-car tests. It now gives `md5` 64 files at a time (Android 4.4's
+  toolbox `md5` takes many). A batch whose answer isn't exactly the expected one is checked
+  again a file at a time, so a damaged or missing file is still named as before. Off-car only:
+  how much quicker an install is on a head unit isn't measured yet.
+- **The SDK's plan test finds a mod's cars in one go.** `plan_cars` started the engine once per
+  product of every map (459 of them) to ask whether the mod's `"system"` takes it, about 30 s of
+  each plan test. `SystemCheck --products` answers all of them in one run (0.2 s), with the same
+  cars as before (compared for seven kinds of `"system"`).
+- **A tall panel or dialog no longer hides its buttons.** The permission screen (a mod's first
+  car command), the Shift-to-P and other confirmations, and the install/update progress screen
+  keep their buttons pinned below a scrolling middle, capped at the screen's height. Before, the
+  whole panel (or, in the dialogs, everything but a body capped at 58% of the screen) took its
+  full height, so on a 720-pixel screen a long plan or a wrapped result pushed the buttons off
+  the bottom, out of reach.
+- **The progress screen stays whole after the recovery copy.** With the screen up, the USB-entry
+  install no longer shows the car's popup over it to say the copy is on the stick (the screen
+  says so). Once the copy is made it brings the screen back in front, in case putting the install
+  stick back in woke the car's own update program, but only with the car in P by a reading and only
+  if the owner hadn't closed the screen; otherwise it shows the popup as before. The screen also
+  fills itself in as soon as it opens, and keeps updating while a popup covers it. Seen on a US
+  Ioniq 5 with 2.0.0-alpha.1: right after the copy only HMG-API's mark was left, with no restart
+  buttons.
+- **Smoother scrolling in the app.** The app is drawn by the GPU again. Since 2.0.0-alpha.1 it
+  was drawn in software (for red and blue swapped, since fixed), which redrew the whole screen on
+  the CPU for each frame of a scroll, the full-screen background glow and the panels' gradients
+  worked out pixel by pixel each time. Those two are also drawn once at their size now and copied
+  after, so scrolling stays smooth if the app ever has to be drawn in software again.
+- **A mod's car commands are allowed when you install it, not by a popup while you drive.**
+  "Apply these changes?" now lists each car command a turned-on mod asks for that has no answer
+  yet (a new mod, or an update that adds one), each with a switch that starts on; Mods has the
+  same switch on every command, to change it at any time. A command you haven't allowed is
+  refused, and the vehicle service no longer opens a question on screen: before, a mod's first
+  command put one up wherever the car was, moving or in R over the reverse camera. A mod
+  installed over adb gets no apply screen: allow its commands in Mods, or, on your own unit,
+  `hmgapi-mod install --adb --allow-commands`. While a command waits for an answer (after an adb
+  install, or "Forget my answers"), a line at the top of Mods says so and asks. Answers you already gave are kept; Settings →
+  Vehicle's switch to allow every mod's commands stays. Off-car only.
+- **The USB update list and catalogue show the last row even when it isn't full.**
+  A single ZIP could leave the USB page looking empty, and filtering the catalogue
+  could hide the last one or two matches. Tested off-car only.
+- **HMG-API never restarts a head unit that wouldn't start Android again.** `hmgapid reboot`,
+  which every restart in the app goes through (Restart now, the progress screen, after an
+  update), now runs the same check as the installers and the USB sticks first: if the next
+  start would run no zygote (HMG-API's wrapper with no stock `app_process` it can run, an empty
+  `app_process`, or LivePatch's script with nothing behind it, #397), it refuses with exit 78,
+  whatever the gear, and the app says "Don't restart the head unit" and to ask for help. Before,
+  the progress screen said "Restart the head unit yourself" when a restart failed, and the
+  update's Restart now said nothing at all when one was refused; it now says why, as Restart
+  unit does. The restart HMG-API waits to do after rolling back a cut-off apply stops at 78
+  instead of trying again while parked, and the app's "Restart needed" becomes "Don't restart:
+  ask for help first". The mod SDK's `hmgapi-mod install` fails with the same advice. A
+  truncated or wrong-architecture `app_process` (one a write cut off part-way, say) no longer
+  counts as one Android can start: the check, in `hmgapid` and in the installers and USB sticks,
+  now reads the binary's header and makes sure its loaded parts are all in the file. Off-car
+  tested only.
+- **Gen5W Button Mapper 1.3.5 in the catalogue.** The catalogue lists 1.3.5 (from 1.2.1) from
+  its renamed repo, DeFlight/gen5w-button-mapper; `maps/authors.json` lists the new repo under
+  the same author key. New Car choices: HUD On/Off, HUD AR/Standard (AR HUDs) and Home screen
+  (Android). Tested on a US Ioniq 6 and a US EV6 (260507), NEMESIS only.
+- **Get mods doesn't offer mods made only for older HMG-API releases.** Every release reads
+  the same catalogue, so 2.0 listed the NEMESIS shortcut (1.x only) as a new mod to install. A
+  catalogue entry whose HMG-API range ends below this release is now left out, unless that mod
+  is installed already. Off-car only (found on an emulated head unit).
+- **Gen5W Button Mapper 1.3.6 in the catalogue.** The catalogue lists 1.3.6 (from 1.2.1) from
+  its renamed repo, DeFlight/gen5w-button-mapper; `maps/authors.json` lists the new repo under
+  the same author key. New Car choices: Voice (the car's own voice recognition), HUD On/Off,
+  HUD AR/Standard (AR HUDs), HUD Bright / HUD Dim (one of the HUD's 20 brightness levels) and
+  Home screen (Android). Tested on a US Ioniq 6 and a US EV6 (260507), NEMESIS only.
+- **The app stops saying "Don't restart" once a repair has fixed it.** When HMG-API had refused a
+  restart because Android wouldn't start again, the app kept its "Don't restart: ask for help
+  first" notice until the next start, even after a reinstall or an uninstall put back a stock
+  `app_process` and asked for a restart. Any install or uninstall that leaves a zygote to start
+  now clears the notice, and "Restart needed" comes back until the head unit restarts. Off-car
+  tested only.
+- **EV6 India 260430 and Korea's 261103 build mapped from their stock files.** The EV6 India
+  map now has 631 of the 632 hook points in 24 apps, where it had 458 from HMG-API's own
+  mapper. New: the Korean 261103 build (Tucson, Palisade, Staria, Casper, Venue, Avante N,
+  Kona N, Porter II EV), 630 points. That build starts iPhone route updates only by
+  component name (`iap2.Iap2Service.startRouteUpdateByName`, mapped), as the 260907 builds
+  do; `startRouteUpdate`, by id, is gone from it. Off-car only.
+- **Hook point `iap2.Iap2Service.stopRouteUpdateByName`.** The stop that goes with
+  `startRouteUpdateByName`: the iPhone stops sending route guidance updates for a component.
+  Mapped on every build with stock files (EV6 Korea 260902 has none yet). `startRouteUpdate`
+  now says it's never called on any build checked: route updates always start by name, so mods
+  should hook `startRouteUpdateByName`. Off-car only.
+- **Get mods also leaves out mods made for one exact older HMG-API version.** A catalogue entry
+  for exactly `1.1.0`, say, isn't offered on a newer release, as one for `<1.2.0` already wasn't.
+  No mod in the catalogue does this today. Off-car only.
+- **The NEMESIS shortcut is no longer in the catalogue.** HMG-API and NEMESIS aren't installed
+  together, so a menu tile for NEMESIS Manager has no place next to HMG-API. It leaves the
+  wiki's Community mods page, and HMG-API releases no longer carry it. 2.0 already couldn't
+  install it. A copy that's already installed on 1.x keeps working until its owner removes it.
+- **Wi-Fi base state: available; HMG-API doesn't switch the radio on (#528).** The base state
+  promised "Wi-Fi powered", but no feature file powers the radio. On most builds the car's
+  Wi-Fi service only checks the chip at each start (the driver loads for about a second, then
+  unloads), and the client and hotspot stay off; it starts the projection hotspot only when a
+  wireless CarPlay or Android Auto feature is on. The older generic Hyundai and Kia software
+  skips that check, and turns the car's Wi-Fi client back on if it was still on before a
+  restart. Either way the owner, home Wi-Fi or a mod turns the radio on, not the base state.
+  The app's switch is now "Make the car's Wi-Fi available", and the plan, the mod reference and
+  the install page say what it does. The base state now also needs the car's Wi-Fi module
+  feature (`com.hkmc.software.wifi.module`, in its own file or any other permissions file), as
+  the car's Wi-Fi service and the Wi-Fi check do; a unit without it is left as it is. Off-car only.
+- **Home Wi-Fi puts the hotspot back as it was.** When the car came back on after home Wi-Fi,
+  the keeper started the projection hotspot even if it had been off before; now it stays off
+  then, but only when it was surely off and nothing wants it: no mod asks for the projection
+  hotspot and the car has no wireless CarPlay or Android Auto feature on. A hotspot that didn't
+  come back is tried again at the next switch, and a failed reading counts as on. Off-car only.
+- **A mod asking only for the projection hotspot isn't refused.** A mod with
+  `"wifi": {"projection": true}` that needs Wi-Fi (`hmgapi.wifi`) was refused on a car whose
+  chip hasn't been seen yet when the base state was off, although asking for the projection
+  hotspot turns the hotspot feature on as `"hotspot": true` does. The catalogue and the Mods tab
+  now count it the same way. Off-car only.
+- **Every zip the USB stick screen counts gets a card.** Each one shows an Install (or Update)
+  button or says why it can't be installed, also for an answer this app doesn't know or an entry
+  it couldn't draw, so the count is never left with nothing under it. Off-car only.
+- **Failed catalogue checks and engine errors are in HMG-API's Logs.** A check that failed
+  showed only in the app, so the Logs tab and the Car Report never had it. Now each catalogue
+  check (Check now, the automatic one) leaves a line with what came of it, an engine error
+  says where it happened, a refused engine step gives its exit code, and the first line of an
+  installer's FAIL and warning lines is there too. What a command printed stays on the screen
+  and in `install.log`: the engine's output has setting values. The install screen now says
+  where the full log is. Off-car only.
+- **A failed catalogue check no longer reads as a new one.** Get mods and Updates said only
+  "Not checked: …" and kept the cards and notes below it, which were the last check's. The line
+  now says the check failed and that what's below is from the last check that worked, with its
+  time, or what that check found when there's nothing below ("no updates"); the engine's answer
+  keeps that check's notes apart (`last_check_notes`). Off-car only.
+- **"Not listed for this car" is one line, with the full list behind Which cars.** A mod that
+  lists many setups (the wireless mod: 18) gave every setup's reason in one sentence, which
+  filled the screen. It now says e.g. "Not listed for Kia EV6 USA 260903; the author lists 18
+  other setups", or, when a setup is for this car but wants more (a Wi-Fi chip, the model
+  year), that setup's reason. The catalogue's details have a Which cars button with the list,
+  by car name. Off-car only.
+- **Apps left stopped after a cut-off apply get a second try, and a failure is said.** At start,
+  starting GPM, DiPO, iAP2 or navigation again (stopped while their files changed) is tried once
+  more a minute later; failing again, HMG-API's log says which apps stay off, the Car Report lists
+  it, and the next start tries again. A failed recover, mods' binds, native sites or local map
+  check at start now also leave a line in HMG-API's log, not only in their own files. Off-car only.
+- **The Mods screen no longer crashes the app** when it opens a mod that is in conflict, not
+  running, limited on this car or withdrawn (since 2.0.0-alpha.1). It shows why, as meant.
+  Off-car only.
+- **Mods' services can load native libraries again (#378).** Since the firewall that keeps mods
+  off the car's mobile data, a mod's service ran with two different groups, and Android then
+  dropped its library path: `System.loadLibrary` failed ("not found; tried []"), and with it
+  parts of Android such as the equalizer. A service's own group is now the firewall's. The
+  firewall works as before, and a service that isn't root can no longer switch back to a group
+  that gets past it. Off-car only.
+- **Phone Turn-by-Turn's author key is a known one**, so installing it no longer warns about an
+  unknown author. Off-car only.
+- **A long car name no longer hides the status or pushes the app's buttons off the screen**
+  (#495). The header gives Restart unit and Apply changes their full width first, then the car's
+  name at most half of the rest, on up to two lines, so the first status always shows. Before, a
+  map listing many cars took the whole line: on a 1280x720 screen (8-inch, Kia Ray) the status was
+  gone and the buttons could end up past the right edge (in 1.1.0 the tabs disappeared too), and on
+  a 1920-pixel screen a US Tucson showed no status. "Don't restart: ask for help first" now comes
+  before every other status, so a narrow screen shows it too.
+- **1280-pixel screens: no more squeezed buttons and titles.** The buttons in Settings, Hook map and
+  in a mod's Updates part are stacked where they don't fit side by side, and a mod setting's
+  choices go under its title when they'd leave it no room (Korean ones too, whose letters are
+  wider). The USB updates screen shows a long error in a dialog that scrolls, not above the list.
+  Off-car only.
+- **A mod's service that runs as its app gets the app's groups.** HMG-API read past them in
+  Android's list of installed apps, so such a service (`"user": "app"`) had none and couldn't
+  use the internet, not even over home Wi-Fi, though its app could. Mobile data stays refused
+  as before unless the owner allows it for that mod. Off-car only.
+
 ## 2.0.0-alpha.1 (2026-12-16)
 
 - **A base state for every car (#528).** On every head unit with Wi-Fi, HMG-API now turns on
