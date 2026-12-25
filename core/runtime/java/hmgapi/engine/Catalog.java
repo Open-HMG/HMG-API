@@ -760,6 +760,7 @@ final class Catalog {
                             Set<String> vals = new HashSet<String>();
                             for (Object op : (List<Object>) st.get("options"))
                                 if (op instanceof Map && ((Map<String, Object>) op).get("value") != null) vals.add(String.valueOf(((Map<String, Object>) op).get("value")));
+                                else if (op instanceof String || op instanceof Number || op instanceof Boolean) vals.add(String.valueOf(op));   // a plain value, as Settings reads it
                             options.put(k, vals);
                         }
                     }

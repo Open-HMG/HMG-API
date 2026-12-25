@@ -7,6 +7,8 @@ public class FormTest {
     static int fails;
     /** >= -2: the car switches to it right after the next setting-get (a switch mid-save) */
     static int switchAfterGet = -9;
+    /** an hmgapid from before #612 (still running after an update): setting-set takes only <id> <json> */
+    static boolean oldDaemon; static List<Integer> words = new ArrayList<Integer>();
     static Hmgapid.Result engine(String... a) {
         try {
             if (a[0].equals("mod-file")) return new Hmgapid.Result(0, schema);
@@ -15,6 +17,8 @@ public class FormTest {
                 if (profile >= 0) for (Iterator<String> k = prof[profile].keys(); k.hasNext();) { String x = k.next(); o.put(x, prof[profile].get(x)); }
                 if (switchAfterGet >= -2) { profile = switchAfterGet; switchAfterGet = -9; }
                 return new Hmgapid.Result(0, o.toString()); }
+            if (a[0].equals("setting-set")) words.add(a.length);
+            if (a[0].equals("setting-set") && oldDaemon && a.length > 3) return new Hmgapid.Result(13, "not allowed");
             if (a[0].equals("setting-set") && a.length > 3 && !perKeys.isEmpty() && Integer.parseInt(a[3]) != profile)
                 return new Hmgapid.Result(3, "not saved: the car's driver profile changed");   // the engine, under its lock
             if (a[0].equals("setting-set")) { sets.add(a[2]); JSONObject v = new JSONObject(a[2]), g = new JSONObject(), p = new JSONObject();
@@ -27,7 +31,7 @@ public class FormTest {
     static List<View> all(LinearLayout l, List<View> out) { for (View v : l.kids) { out.add(v); if (v instanceof LinearLayout) all((LinearLayout) v, out); } return out; }
     static <T> T nth(LinearLayout l, Class<T> c, int n) { for (View v : all(l, new ArrayList<View>())) if (c == v.getClass() && n-- == 0) return c.cast(v); return null; }
     static String last(LinearLayout l) { String s = null; for (View v : all(l, new ArrayList<View>())) if (v.getClass() == TextView.class) s = ((TextView) v).getText().toString(); return s; }
-    static void reset() { global = new JSONObject(); prof = new JSONObject[] { new JSONObject(), new JSONObject(), new JSONObject() }; sets.clear(); perKeys.clear(); dialog = null; Ui.Ask.shown = 0; }
+    static void reset() { global = new JSONObject(); prof = new JSONObject[] { new JSONObject(), new JSONObject(), new JSONObject() }; sets.clear(); perKeys.clear(); words.clear(); oldDaemon = false; dialog = null; Ui.Ask.shown = 0; }
 
     public static void main(String[] x) throws Exception {
         MainActivity a = new MainActivity();
@@ -48,6 +52,7 @@ public class FormTest {
         nth(list, Switch.class, 0).setChecked(true);
         check("next save keeps the number at its default", !global.has("delay") && global.optBoolean("on") && "https://x".equals(global.optString("server")));
         check("no second restart", a.restarts == 1);
+        check("no per-profile setting: setting-set <id> <json>, as every hmgapid takes", words.size() == 2 && words.get(0) == 3 && words.get(1) == 3);
 
         // 2: the driver switches profile while the form is open
         reset(); profile = 1; perKeys.add("vol");
@@ -116,6 +121,20 @@ public class FormTest {
         check("defaults not saved into Guest", sets.isEmpty());
         check("Guest's value shown, field open", "7".equals(nth(list, EditText.class, 0).getText().toString()) && nth(list, EditText.class, 0).isEnabled());
         check("says it: " + last(list), last(list).startsWith("Not saved: the car said it's on Guest"));
+
+        // 2e: after an update, before the restart: the old hmgapid refuses the profile word (13)
+        reset(); profile = 1; perKeys.add("vol"); oldDaemon = true;
+        prof[1].put("vol", 20);
+        list = new LinearLayout(null); f = new SettingsForm(a, list, "m", null); f.load();
+        nth(list, Switch.class, 0).setChecked(true);
+        check("old hmgapid: saved without the profile word", global.optBoolean("theme") && prof[1].optInt("vol", 0) == 20 && words.size() == 2 && words.get(0) == 4 && words.get(1) == 3);
+        check("old hmgapid: form says Saved: " + last(list), last(list).startsWith("Saved."));
+        // a hidden per-profile setting still sends the profile
+        reset(); profile = 1; perKeys.add("vol");
+        schema = "{\"schema\":2,\"settings\":[{\"key\":\"vol\",\"type\":\"number\",\"default\":5,\"scope\":\"profile\",\"ui\":false},{\"key\":\"theme\",\"type\":\"toggle\",\"default\":false}]}";
+        list = new LinearLayout(null); f = new SettingsForm(a, list, "m", null); f.load();
+        nth(list, Switch.class, 0).setChecked(true);
+        check("hidden per-profile setting: profile sent", words.size() == 1 && words.get(0) == 4);
 
         // 4: "schema": 1 drawn as schema 1 (boolean is a toggle)
         reset(); profile = -2;

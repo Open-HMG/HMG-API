@@ -152,6 +152,13 @@ doesn't apply or restart by itself.
 Who may use it: the owner (adb as the shell user, the HMG-API app) for any id; a mod's own app
 only for its own mod (`setting list` with no id lists its own). The older `setting-get` and
 `setting-set` (the whole object at once) still work for mods' apps and the client library.
+`setting-set` takes an optional last word, the driver profile the values were read for (`-2`
+to `2`, as `hmgapid profile` says): for a mod with per-profile settings, a save whose profile
+isn't the car's any more (a switch while the form was open, or during the save) is refused with
+exit 3 and nothing saved, so it can't put one profile's values into another; read the values
+again and save those. Without it the save goes to the profile the car is on now. The HMG-API app
+sends it only for mods with per-profile settings, and saves without it when an hmgapid from
+before this (still running after an update, until the restart) refuses the word.
 
 ## Moving an older mod over
 

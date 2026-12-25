@@ -244,6 +244,10 @@ public final class Profiles {
                 resolve(e);
                 return 0;
             }
+            // the new profile's values first, state/profile last: the app reads the profile, then the
+            // values, so in between it can only see the old profile with the new values, which the
+            // save's check refuses under this lock; the other order gave the new profile the old values
+            resolve(e, p);
             Engine.write(new File(e.data, "state/profile"), p + "\n");
             log(e, "now " + name(p) + " (was " + name(was) + ")");
         } else if ("none".equals(what)) {
@@ -258,6 +262,7 @@ public final class Profiles {
                 resolve(e);
                 return 0;
             }
+            resolve(e, NO_PROFILES);   // as above: the values first
             Engine.write(new File(e.data, "state/profile"), "none\n");
             log(e, "the car hasn't said which driver profile it's on since it started, so HMG-API treats it as a car "
                     + "with one profile: per-profile settings are the same for everyone until it says one");
@@ -311,7 +316,11 @@ public final class Profiles {
 
     /** state/profile-mods.txt and state/settings/<id>.json for the current profile */
     static void resolve(Engine e) throws IOException {
-        int p = current(e.data);
+        resolve(e, current(e.data));
+    }
+
+    /** the same for profile p (the one the car is switching to, before state/profile says it) */
+    static void resolve(Engine e, int p) throws IOException {
         StringBuilder list = new StringBuilder();
         Set<String> want = new LinkedHashSet<String>();
         File[] ds = new File(e.data, "mods").listFiles();

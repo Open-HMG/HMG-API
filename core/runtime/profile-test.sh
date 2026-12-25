@@ -61,6 +61,17 @@ eng profile 1
 check "back to Profile 1: its values again" "mid True" "$(q "d['mods']['prof']['settings']['seat']+' '+str(d['mods']['prof']['settings']['music'])")"
 eng profile 1
 has "the same profile again: nothing changes" "profile: still Profile 1" "$out"
+# a switch writes the new profile's values before state/profile: a save that read the old profile
+# then sees the new values, and its check refuses it (the other order let the new profile take the
+# old values). Shown by the values failing to be written: the profile doesn't move either
+if [ "$(id -u)" != 0 ]; then
+    chmod 555 "$D/state/settings"
+    eng profile 2
+    chmod 755 "$D/state/settings"
+    check "values not written: the switch fails" yes "$([ $rc != 0 ] && echo yes || echo no)"
+    check "... and state/profile still says Profile 1" 1 "$(cat "$D/state/profile")"
+    eng profile 1
+fi
 
 # --- a setting that was global before its mod's update: the owner's value moves to Profile 1 and 2
 printf '{"colour": "red", "volume": 7}' > "$D/settings/prof.json"

@@ -67,6 +67,8 @@ final class SettingsForm {
     private int profile = -1;
     /** does the form show a setting with "scope": "profile"? */
     private boolean perProfile;
+    /** has the mod one at all, shown or not (its hidden per-profile values are sent back too)? */
+    private boolean anyProfile;
     /** a setting-set is running / another is wanted after it */
     private boolean saving, again;
     /** what runs once the current values are saved (flush) */
@@ -178,7 +180,10 @@ final class SettingsForm {
     private void draw(JSONArray settings, JSONObject values, boolean v1) {
         for (int i = 0; i < settings.length(); i++) {
             JSONObject s = settings.optJSONObject(i);
-            if (shown(s, v1) && "profile".equals(s.optString("scope"))) perProfile = true;
+            if (s != null && "profile".equals(s.optString("scope"))) {
+                anyProfile = true;
+                if (shown(s, v1)) perProfile = true;
+            }
         }
         if (perProfile && profile == -2) {
             Ui.text(list, "This car hasn't said which driver profile it's on since it started, so HMG-API treats it as having one: "
@@ -378,7 +383,7 @@ final class SettingsForm {
         }
         saving = true;
         // what this save is for, fixed now: reload() changes these while the job runs
-        final boolean forProfile = perProfile;
+        final boolean forProfile = perProfile, sendProfile = anyProfile;
         final int readFor = profile;
         final java.util.Set<String> mine = new java.util.HashSet<String>(inputs.keySet());
         mine.removeAll(locked);
@@ -409,9 +414,14 @@ final class SettingsForm {
                     String k = ks.next();
                     send.put(k, out.get(k));
                 }
-                // with the profile those were read for: a switch since then is refused under the
-                // engine's lock (3), not saved into the new profile
-                Hmgapid.Result r = Hmgapid.call("setting-set", id, send.toString(), String.valueOf(now));
+                // with the profile those were read for, for a mod with per-profile settings: a switch
+                // since then is refused under the engine's lock (3), not saved into the new profile.
+                // Others keep the two-word form every hmgapid takes
+                Hmgapid.Result r = sendProfile ? Hmgapid.call("setting-set", id, send.toString(), String.valueOf(now))
+                        : Hmgapid.call("setting-set", id, send.toString());
+                // an hmgapid from before an update (it runs until the restart) refuses the profile
+                // word (13): save as it takes it, the check above being the one it has
+                if (sendProfile && r.code == 13) r = Hmgapid.call("setting-set", id, send.toString());
                 if (r.code == 3) {
                     String to = profileName(profileNow());
                     throw new Moved(to != null
@@ -478,6 +488,7 @@ final class SettingsForm {
         stored = null;
         profile = -1;
         perProfile = false;
+        anyProfile = false;
         again = false;
         notice = why;
         // only now: taking the views away takes the focus from a field, and Android calls its
