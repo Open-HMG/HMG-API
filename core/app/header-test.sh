@@ -20,6 +20,13 @@ else
     echo "FAIL  MainActivity must build its header with HeaderRow and FitRow (a plain row lets a long text take the buttons' room)"
     exit 1
 fi
+# notice() puts its box on the mod's page itself: adding it again throws, and the app closes
+if grep -q 'notice("Limited on this car"' $J/ModsTab.java && ! grep -q 'addView(notice(' $J/ModsTab.java; then
+    echo "ok    a mod's notice (limited, conflict, withdrawn) is added to its page once"
+else
+    echo "FAIL  ModsTab: notice() adds its box to the page: addView(notice(...)) adds it twice and crashes the app"
+    exit 1
+fi
 # the USB updates screen: the line above the list is bounded, the engine's output goes in a dialog
 if grep -q 'message.setMaxLines(' $J/UpdatesActivity.java && ! grep -q 'message.setText(.*r\.output' $J/UpdatesActivity.java; then
     echo "ok    the USB updates screen's message can't take its list's room"
