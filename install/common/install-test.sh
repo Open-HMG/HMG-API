@@ -483,7 +483,7 @@ gear() {
     for g in $2; do [ $g = - ] && echo || echo $g; done > $T/gear.stock
     calls >/dev/null; run $P/install.sh $P
 }
-acalls() { calls | grep -e '^engine apply' -e '^engine publish' | tr '\n' '|'; }
+acalls() { calls | grep -e '^engine apply' -e '^engine publish' | sed 's, --installer,,' | tr '\n' '|'; }
 WAITS="The car's Wi-Fi isn't set up for mods yet: with the car in P, open HMG-API and tap Apply changes."
 echo "change   /system/etc/permissions/x.xml [hmgapi] -> 0123   [restart the head unit]" > $T/plan
 gear "-" "1"
