@@ -24,6 +24,8 @@ check "... the last good one before the clock was set" \
     "This check failed: no connection. What's below is from the last check that worked (since the head unit started), not this one." \
     "$(cl failed "no connection" 1000)"
 check "... no earlier check" "This check failed: no connection. There's no earlier check to show." "$(cl failed "no connection" 0)"
+check "... nothing below (Updates with no updates): what the last good check found, not 'what's below'" \
+    "This check failed: no connection. The last check that worked (Dec 23, 10:00) found no updates." "$(cl failed "no connection" $T "no updates")"
 
 [ $fail = 0 ] && echo "all check line checks passed"
 exit $fail

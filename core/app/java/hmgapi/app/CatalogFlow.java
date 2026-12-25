@@ -289,9 +289,9 @@ final class CatalogFlow {
         return CheckLine.checked(d.optLong("checked", 0));
     }
 
-    /** a check that failed ("error"): why, and that what's shown is the last check that worked */
-    static String failed(JSONObject d) {
-        return CheckLine.failed(d.optString("error"), d.optLong("checked", 0));
+    /** a check that failed ("error"): why, and that what's shown is the last check that worked; none: what it found when nothing is shown ("no updates") */
+    static String failed(JSONObject d, String none) {
+        return CheckLine.failed(d.optString("error"), d.optLong("checked", 0), none);
     }
 
     /** Home Wi-Fi for a while (the car in P), so a check can run now: hmgapid wifi now 15 */
