@@ -255,11 +255,10 @@ fi
 # the firmware-reset mark, or the app_process backup isn't this stock). The backups and records
 # hold the old firmware's bytes, which must never go back: they're dropped (the engine's own:
 # engine firmware-reset, from the payload's jar) and this install starts from the files as they are.
-# Not when app_process.hmgapi-stock is still there with app_process's own bytes: an update takes it
-# away, so that's an uninstall that stopped with HMG-API still in (uninstall.sh, stop_installed), and
-# its records and stock copies are still needed.
+# Not after an uninstall that stopped with HMG-API still in (uninstall.sh, stop_installed): its records
+# and stock copies are still needed. An update takes app_process.hmgapi-stock and hmgapid away.
 STOPPED=
-[ -f "$KEEP" ] && [ "$(sum "$KEEP")" = "$HAVE" ] && STOPPED=1
+{ [ -f "$KEEP" ] && [ "$(sum "$KEEP")" = "$HAVE" ]; } || half_uninstalled "$HAVE" && STOPPED=1
 if [ -z "$UPDATE" ] && [ -z "$LPFIX" ] && [ -z "$STOPPED" ] && { [ -f "$D/installed.txt" ] || [ -f "$D/firmware-reset" ] || { [ -s "$BAK" ] && [ "$(sum "$BAK")" != "$HAVE" ]; }; }; then
     log "a firmware update replaced /system since HMG-API was installed: starting again from the new firmware's files"
     r=

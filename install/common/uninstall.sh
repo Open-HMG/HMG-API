@@ -92,7 +92,7 @@ WRAPPED=
 [ -f "$D/installed.txt" ] && while read k m f; do [ "$k $f" = "file /system/bin/app_process" ] && WRAPPED=$m; done < "$D/installed.txt"
 RESET=
 LIVE=$(sum "$B")
-if [ ! -f "$KEEP" ] && [ -n "$WRAPPED" ] && [ "$LIVE" != "$WRAPPED" ]; then
+if [ ! -f "$KEEP" ] && [ -n "$WRAPPED" ] && [ "$LIVE" != "$WRAPPED" ] && ! half_uninstalled "$LIVE"; then
     RESET=1
     log "a firmware update replaced /system since HMG-API was installed: app_process is the new firmware's ($LIVE) and stays, and the old firmware's backups aren't put back"
 else
@@ -161,11 +161,16 @@ held_apps() {   # stock apps an apply stopped (pm disable) and nothing started a
     [ -f "$S/held.txt" ] && while read -r p r || [ -n "$p" ]; do [ -n "$p" ] && l="$l${l:+ }$p"; done < "$S/held.txt"
     echo "$l"
 }
-android_up() { [ "$(getprop sys.boot_completed 2>/dev/null)" = 1 ]; }
+# the property alone isn't enough: it stays 1 when Android dies after it was up once (a crash loop)
+android_up() {
+    [ "$(getprop sys.boot_completed 2>/dev/null)" = 1 ] || return 1
+    case "$(pm path android 2>/dev/null)" in package:*) return 0 ;; esac
+    return 1
+}
 # put_stock <file>: the stock app_process ($SRC, md5 $ORIG) there, unless it's there already
 put_stock() {
     [ "$(sum "$1")" = "$ORIG" ] && return 0
-    cp "$SRC" "$1.hmgapi-new" || fail "copy the stock app_process"
+    cp "$SRC" "$1.hmgapi-new" || { rm -f "$1.hmgapi-new"; fail "copy the stock app_process"; }
     chmod 755 "$1.hmgapi-new"; chown root:shell "$1.hmgapi-new" 2>/dev/null
     [ "$(sum "$1.hmgapi-new")" = "$ORIG" ] || { rm -f "$1.hmgapi-new"; fail "app_process md5 mismatch after copy"; }
     sync   # on disk before the rename: a reset right after it never leaves an empty file (no zygote)
@@ -217,11 +222,14 @@ elif { [ -z "$ROOT" ] || [ -n "$HMGAPI_TEST_ENGINE" ]; } \
     engine() { if [ -n "$ROOT" ]; then $HMGAPI_TEST_ENGINE "$@"; else /system/bin/hmgapid engine "$@"; fi; }
     [ -n "$ROOT" ] || /system/bin/hmgapid ping >/dev/null 2>&1 || /system/bin/hmgapid daemon >/dev/null 2>&1   # the engine runs through it
     BYHAND="If Android still doesn't start, put the stock copies back by hand: https://github.com/Open-HMG/HMG-API/wiki/Uninstalling"
+    # another engine run had the lock (15 minutes): with Android down it's stuck, and mustn't keep
+    # app_process from going back
+    busy() { case "$1" in *"busy: another engine run"*) android_up && fail "HMG-API is busy with another change, so nothing was removed. Run the uninstall again when it has finished." ;; esac; }
     # an unfinished apply rolled back, and apps an apply left stopped started again
     if apply_left || [ -n "$(held_apps)" ]; then
         rc=0; r=$(engine recover 2>&1) || rc=$?
         log_text "$r"
-        case "$r" in *"busy: another engine run"*) fail "HMG-API is busy with another change, so nothing was removed. Run the uninstall again when it has finished." ;; esac
+        busy "$r"
         if [ $rc != 0 ] || apply_left; then
             stop_installed "a change that was cut off couldn't be rolled back (engine recover, exit $rc; see the lines above)" \
                 "Restart the head unit (HMG-API tries again at every start), then uninstall again. If it fails again, install HMG-API again first." \
@@ -232,7 +240,7 @@ elif { [ -z "$ROOT" ] || [ -n "$HMGAPI_TEST_ENGINE" ]; } \
     # to stock, warns out of P and goes on, like gear_gate)
     if ! r=$(engine restore --gear-unknown-ok 2>&1) || files_left; then
         log_text "$r"   # in install.log too: the FAIL below points at these lines
-        case "$r" in *"busy: another engine run"*) fail "HMG-API is busy with another change, so nothing was removed. Run the uninstall again when it has finished." ;; esac
+        busy "$r"
         stop_installed "engine restore didn't put every file back to stock (mods' files must go back first)" "See the lines above." "See the lines above. Restart the head unit, then uninstall again. $BYHAND"
     fi
     # files the engine found already changed go back as found: it names them (Engine.NOT_VOUCHED)
@@ -331,6 +339,7 @@ if [ -n "$RESET" ]; then
 else
     stock_zygote
 fi
+rm -f "$KEEP.hmgapi-new"
 rm -f "$KEEP"
 # the boot scripts: the install's backup byte for byte when nothing else changed the file
 # since (lib.sh, hook_restore); otherwise only HMG-API's block comes out. Never the backup

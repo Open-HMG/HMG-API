@@ -54,8 +54,8 @@ why, and HMG-API stays installed, because it has the stock copies:
 - **With Android up,** nothing of HMG-API is removed. Do what the line says, usually restart
   and uninstall again.
 - **With Android down,** the file Android starts from (`app_process`) goes back to stock all
-  the same, and HMG-API's hooks are off. Restart (`adb shell "hmgapid reboot"`): HMG-API tries
-  again to put the rest back at every start. Then uninstall again.
+  the same, and HMG-API's hooks are off. Restart (`adb shell "hmgapid reboot"`): at every start HMG-API
+  tries again to undo an Apply that was cut off. Then uninstall again.
 
 "Also delete my mods and settings" (`--purge`) keeps HMG-API's data while something in it is
 still needed: a changed file or a stopped app that isn't back yet. The uninstall says so.
@@ -75,7 +75,7 @@ adb shell "hmgapid remount rw"
 adb shell "hmgapid sh 'cd /system/lib && cp /data/hmgapi/stock/system/lib/example.so example.so.new && chmod 644 example.so.new && sync && mv example.so.new example.so'"
 ```
 
-then `adb shell "hmgapid reboot"`.
+Use `chmod 755` instead of `644` for a file in `bin` or `xbin`. Then `adb shell "hmgapid reboot"`.
 
 **A warning that a file may still be changed** means its stock copy was damaged too. Installing
 the head unit's own software again, the same version, puts it back

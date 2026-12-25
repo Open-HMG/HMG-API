@@ -310,6 +310,13 @@ hmgapi_record_lost() {
     [ -f "$ROOT/system/bin/app_process.hmgapi-stock" ] || return 1
     [ ! -f "$d/installed.txt" ] && [ ! -f "$d/state/files.json" ] && [ ! -f "$d/stock/system/bin/app_process" ]
 }
+# half_uninstalled MD5: MD5, the live app_process's, is the stock backup's and HMG-API's own files are
+# still on /system: an uninstall that stopped or was cut off, not a firmware update (which takes those
+# files away too), so its records and stock copies are still good
+half_uninstalled() {
+    [ -n "$1" ] && [ -f "$ROOT/system/bin/hmgapid" ] && [ -f "$ROOT/system/framework/hmgapi-hook.jar" ] \
+        && [ "$(sum "$ROOT/data/hmgapi/stock/system/bin/app_process")" = "$1" ]
+}
 RECORD_LOST="/data was wiped (a factory reset?) while HMG-API was on /system, and with it the stock copies and the record of the /system files HMG-API and mods changed. HMG-API can't tell those files from stock ones, so they stay as they are, except HMG-API's own Wi-Fi feature files"
 FIRMWARE_BACK="Installing the head unit's own firmware again (the same version, by USB) puts every /system file back."
 # hmgapi_own_features: the base state's two Wi-Fi feature files, when they have exactly the bytes

@@ -737,6 +737,10 @@ check "... an uninstall that can't roll it back, Android down: stops, app_proces
 run $P/install.sh $P
 hasnt "... installed again: not taken for a firmware update" "a firmware update replaced /system" "$out"
 check "... the wrapper in again, the journal kept" "$(md5sum < $P/app_process) yes" "$(md5sum < $R/system/bin/app_process) $([ -f $R/data/hmgapi/state/journal.json ] && echo yes)"
+export HMGAPI_TEST_FAIL=remount:rw; run $R/data/hmgapi/uninstall.sh; unset HMGAPI_TEST_FAIL
+rm $R/system/bin/app_process.hmgapi-stock; run $P/install.sh $P   # that stop couldn't write it (no room)
+hasnt "... stopped with app_process.hmgapi-stock gone, installed again: no firmware update either" "a firmware update replaced /system" "$out"
+check "... the wrapper and its stock copy in again, the journal kept" "$(md5sum < $P/app_process) $STK yes" "$(md5sum < $R/system/bin/app_process) $(md5sum < $R/system/bin/app_process.hmgapi-stock) $([ -f $R/data/hmgapi/state/journal.json ] && echo yes)"
 run $R/data/hmgapi/uninstall.sh --purge
 check "... uninstalled: feature files, featurexml.cfg and app_process stock, the data gone" "0 $PMB|$CFGB|$STK no" "$rc $(ls $PM)|$(md5sum < $CFG)|$(md5sum < $R/system/bin/app_process) $([ -e $R/data/hmgapi ] && echo yes || echo no)"
 # ... the very same bytes with no sign HMG-API was here: the firmware's, for all it knows, so they stay

@@ -26,6 +26,7 @@ printf '#!/bin/sh\n[ "$1" = sys.boot_completed ] && echo "${UP:-}"\nexit 0\n' > 
 cat > $T/bin/pm <<PM
 #!/bin/sh
 case "\$1" in
+    path) [ "\$UP" = 1 ] && [ -z "\$PM_DEAD" ] && echo "package:/system/framework/framework-res.apk" ;;
     list) [ "\$3" = -f ] && echo "package:/system/app/Test.apk=com.test.app" || sed 's/^/package:/' $T/pm.off ;;
     disable) echo "\$2" >> $T/pm.off; echo "Package \$2 new state: disabled" ;;
     enable)
@@ -117,8 +118,10 @@ check "... again, and it works: stock" "0 stock no" "$(unit)"
 # the engine busy with another run
 cutoff; WAS=$(tree)
 printf '#!/bin/sh\necho "busy: another engine run (apply 12) has not finished; try again when it has"; exit 4\n' > $T/bin/engine.busy; chmod +x $T/bin/engine.busy
-mv $T/bin/engine $T/bin/engine.real; mv $T/bin/engine.busy $T/bin/engine; UP= un; mv $T/bin/engine.real $T/bin/engine
+mv $T/bin/engine $T/bin/engine.real; mv $T/bin/engine.busy $T/bin/engine; UP=1 un
 check "another engine run going on: stopped, /system untouched" "1 $WAS" "$rc $(tree)"
+UP= un; mv $T/bin/engine.real $T/bin/engine
+check "... Android down (that run is stuck): app_process stock all the same, the journal kept" "1 $AP yes" "$rc $(sum $R/system/bin/app_process) $(yn $S/journal.json)"
 
 # ---- Android down and the engine can't run at all (Dalvik broken): app_process goes back to stock
 ways() { echo "$(sum $R/system/bin/app_process) $(yn $D/hook/disable) $(yn $R/system/bin/hmgapid) $(yn $R/system/bin/app_process.hmgapi-stock) $(yn $D/boot.sh) $(yn $D/installed.txt)"; }
@@ -129,6 +132,9 @@ has "... said, with what to do" "Android isn't up, so its hooks are off from the
 has "... and by hand" "put the stock copies back by hand" "$out"
 UP=1 un --purge
 check "... once the engine runs: not taken for a firmware update, stock" "0 stock no" "$(unit)"
+# ... Android died after it was up: sys.boot_completed is still 1, but nothing answers
+cutoff; export NO_ENGINE=1; PM_DEAD=1 UP=1 un; unset NO_ENGINE
+check "Android crashed since it was up: down all the same, app_process stock" "1 $AP yes yes yes yes yes" "$rc $(ways)"
 # ... the same with a finished apply (files.json), and with app_process.hmgapi-stock gone
 fresh; UP=1 eng apply; rm $R/system/bin/app_process.hmgapi-stock; export NO_ENGINE=1; UP= un; unset NO_ENGINE
 check "the same after a finished apply, no app_process.hmgapi-stock: it's put back for the next run" "1 $AP yes yes yes yes yes" "$rc $(ways)"
@@ -140,6 +146,8 @@ fresh; UP=1 eng apply; rm $R/system/bin/app_process.hmgapi-stock; mkdir $R/syste
 export NO_ENGINE=1; UP= un; unset NO_ENGINE
 check "... and can't be written: app_process stock all the same" "1 $AP" "$rc $(sum $R/system/bin/app_process)"
 has "... said" "warning: couldn't write app_process.hmgapi-stock" "$out"
+rm -r $R/system/bin/app_process.hmgapi-stock.hmgapi-new; UP=1 un --purge
+check "... the next run doesn't take that for a firmware update: stock" "0 stock no" "$(unit)"
 
 # ---- apps an apply stopped, and only Android can start them
 cutoff; UP= un --purge
