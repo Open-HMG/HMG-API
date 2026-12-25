@@ -84,14 +84,11 @@ public class MainActivity extends Activity {
         LinearLayout main = Ui.column(this);
         main.setPadding(Ui.dp(this, 32), Ui.dp(this, 22), Ui.dp(this, 32), Ui.dp(this, 24));
         // header: the screen's name over HMG-API's version and car; the status pills; Restart, Apply
-        LinearLayout top = Ui.row(this);
         LinearLayout title = Ui.column(this);
         heading = Ui.title(title, "");
         Ui.text(title, subtitle(), 18, false, Ui.GREY).setPadding(0, 0, 0, 0);
-        top.addView(title);
-        pills = new Ui.FitRow(this);   // only pills that fit whole: the first ("changes not applied") is kept
+        pills = new FitRow(this);   // only pills that fit whole: the first ("Don't restart", "changes not applied") is kept
         pills.setPadding(Ui.dp(this, 28), 0, Ui.dp(this, 12), 0);
-        top.addView(pills, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         LinearLayout actions = Ui.row(this);
         Ui.button(actions, "Restart unit", new View.OnClickListener() {
             @Override
@@ -110,8 +107,7 @@ public class MainActivity extends Activity {
                 }, false);
             }
         }).setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        top.addView(actions);
-        main.addView(top);
+        main.addView(new HeaderRow(this, title, pills, actions));   // no text in it takes the screen's room (#495)
         // safe mode or the boot guard: said under the header on every screen, with the way out
         banner = Ui.column(this);
         main.addView(banner);
@@ -200,19 +196,13 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** "(usa 260903)" -> "(USA 260903)" */
-    static String upRegion(String car) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\(([a-z]{2,4}) ").matcher(car);
-        return m.find() ? car.substring(0, m.start(1)) + m.group(1).toUpperCase(java.util.Locale.ROOT) + car.substring(m.end(1)) : car;
-    }
-
     /** "1.0.0 · Kia EV6 (USA 260507)" from the hook runtime's status */
     static String subtitle() {
         try {
             JSONObject s = new JSONObject(HmgApiStatus.json);
             JSONObject map = s.optJSONObject("map");
             // "Kia EV6 (usa 260903)": the region as people write it, USA
-            String car = map != null && map.has("car") ? upRegion(map.optString("car")) : null;
+            String car = map != null && map.has("car") ? MapLine.upRegion(map.optString("car")) : null;
             return s.optString("hmgapi") + (car != null ? "  ·  " + car : "");
         } catch (Exception e) {
             return "hooks not running";
@@ -233,7 +223,13 @@ public class MainActivity extends Activity {
         notices();
         boolean safe = safeMode();
         if (safe) Ui.pill(pills, "Safe mode: mods off", Ui.WARN);
-        if (restartLost()) Ui.pill(pills, "Don't restart: ask for help first", Ui.ERROR);
+        lost = restartLost();
+        if (lost) {
+            // first, before the changes too: the first always shows, and this one must (a 1280 px screen has room for one)
+            TextView p = Ui.pill(pills, "Don't restart: ask for help first", Ui.ERROR);
+            pills.removeView(p);
+            pills.addView(p, 0);
+        }
         else if (restartNeeded()) Ui.pill(pills, "Restart needed", Ui.WARN);
         banner(safe);
         mark();
@@ -258,6 +254,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView changesPill;
+    private boolean lost;   // "Don't restart" is the first pill
 
     /** "N changes not applied", from the last plan (one pill, replaced) */
     private void changesPill() {
@@ -266,9 +263,9 @@ public class MainActivity extends Activity {
         if (!pendingChanges) return;
         int n = changeCount(lastPlan);
         changesPill = Ui.pill(pills, n == 1 ? "1 mod's changes not applied" : n > 1 ? n + " mods' changes not applied" : "Changes not applied", Ui.WARN);
-        // first: the one to act on stays in view when the row is full (it doesn't wrap)
+        // first (after "Don't restart"): the one to act on stays in view when the row is full (it doesn't wrap)
         pills.removeView(changesPill);
-        pills.addView(changesPill, 0);
+        pills.addView(changesPill, lost ? 1 : 0);
     }
 
     private static int usbPort;     // PlanLines.usbPort of the last plan; 0 once the app set the port back
