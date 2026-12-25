@@ -37,6 +37,8 @@ ENGINE = [
     'core/runtime/overlap-test.sh',
     'core/runtime/scriptcheck-test.sh',
     'core/runtime/sitefind-test.sh',
+    'core/runtime/catalog-test.sh',
+    'core/runtime/enginelog-test.sh',
     'install/nemesis/sync-test.sh',
     'tools/catalog-test.sh',
     'tools/mod-compat-test.sh',
@@ -79,8 +81,10 @@ RULES = [
     (['tools/maplib.py'], HOOKS + INSTALL),   # every map reader and the payload's maps (build.sh expand)   # MapProbeMethodTest checks Dex.walk against it
     # the stock car trees: the finder every suite above uses, and cars.py
     (['tools/cartrees.py', 'tools/cars.py', 'tools/cars-test.sh'], ['tools/cars-test.sh'] + HOOKS),
-    (['core/app/*'], ['core/app/qr-test.sh', 'core/app/steps-test.sh', 'core/app/plan-test.sh', 'core/app/stick-test.sh']),
+    (['core/app/*'], ['core/app/qr-test.sh', 'core/app/steps-test.sh', 'core/app/plan-test.sh', 'core/app/check-line-test.sh', 'core/app/stick-test.sh', 'core/app/form-test.sh']),
     (['install/common/install.sh', 'install/common/uninstall.sh'], ['core/app/steps-test.sh']),
+    # lib.sh's log (HMG-API's log), and what install.sh and uninstall.sh may put in it
+    (['install/common/lib.sh', 'install/common/install.sh', 'install/common/uninstall.sh'], ['core/runtime/enginelog-test.sh']),
     (['mods/examples/*'], ['core/runtime/signing-test.sh', 'tools/check-scripts.sh'] + SDK),   # hello: its test.sh runs in sdk-test
     (['install/*'], INSTALL + ['core/runtime/packages-test.sh']),
     (['tools/zygote-orders.py'], ['install/common/orders-test.sh']),

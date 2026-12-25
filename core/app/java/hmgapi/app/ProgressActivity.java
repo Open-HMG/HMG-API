@@ -349,8 +349,8 @@ public class ProgressActivity extends Activity {
             result.setText(get(m, "result"));
             note.setTextColor(Ui.GREY);
             note.setText("usb".equals(source) ? "The full log is HMGAPI/install.log on the USB stick."
-                    : "usbentry".equals(source) ? "Within 10 minutes, put a USB stick in: HMG-API copies its log there (HMGAPI-usbentry.log). After that, the log is /data/hmgapi/usbentry.log, also in HMG-API's Logs."
-                    : "The full log is in HMG-API's Logs (install.log).");
+                    : "usbentry".equals(source) ? "Within 10 minutes, put a USB stick in: HMG-API copies its log there (HMGAPI-usbentry.log). After that, the log is /data/hmgapi/usbentry.log on the head unit."
+                    : "Its FAIL and warning lines are in HMG-API's Logs; the full log is /data/hmgapi/install.log on the head unit.");
             end("failed", "no");
         }
     }

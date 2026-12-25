@@ -16,6 +16,7 @@ R=$T/root
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
+hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
 # stubs for the unit's tools
 mkdir -p $T/bin
 cat > $T/bin/md5 <<'MD5'
@@ -323,7 +324,9 @@ check "progress: from the USB stick, the unit restarts by itself" "usb auto" "$(
 rm -f $R/data/hmgapi/public/HmgApi.apk; calls >/dev/null
 # export, then unset: VAR=1 run (a function) leaves VAR set after it in bash 3.2's sh (macOS)
 export FAKE_BOOT=1 FAKE_PM='Failure [INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES]' HMGAPI_TEST_ANDROID=1; run $P/install.sh $P; unset FAKE_BOOT FAKE_PM HMGAPI_TEST_ANDROID
-has "app install failed: said, with the ways to fix it" "the HMG-API app didn't install: Failure [INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES]. It's tried again at the next restart; or NEMESIS Manager > HMG-API > Launch" "$out"
+has "app install failed: said, with the ways to fix it" "WARNING: the HMG-API app didn't install (what pm said is in install.log). It's tried again at the next restart; or NEMESIS Manager > HMG-API > Launch" "$out"
+has "... and what pm said, on the line after it" "Launch, or over adb: hmgapid sh 'sh /data/hmgapi/open.sh'
+Failure [INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES]" "$out"
 check "... kept waiting, so the next restart tries again" yes "$([ -f $R/data/hmgapi/public/HmgApi.apk ] && echo yes)"
 c=$(calls)
 has "... pm ran with sys.boot_completed 0" "setprop sys.boot_completed 0
@@ -479,14 +482,30 @@ has "... logged" "engine apply (the base state and the mods' changes)" "$out"
 has "... installs" "installed. Restart the head unit" "$out"
 run $P/install.sh $P
 check "update: engine apply runs again" "engine apply" "$(calls | grep '^engine apply' || true)"
-printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1" = apply ] && { echo "refused: something"; exit 3; }\nexit 0\n' "$T" > $T/bin/engine; chmod +x $T/bin/engine
+printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1" = apply ] && { echo "setting  persist.my.key = my-secret-setting [m]"; echo "refused: something"; exit 3; }\nexit 0\n' "$T" > $T/bin/engine; chmod +x $T/bin/engine
+# the unit's log command (HMG-API's log, the HMG-API tag), for these two cases only (it isn't stock /system)
+printf '#!/bin/sh\necho "$*" >> "%s/logcat.txt"\n' "$T" > $R/system/bin/log; chmod +x $R/system/bin/log; : > $T/logcat.txt
 run $P/install.sh $P
 check "engine apply fails: the install still finishes" 0 $rc
-has "... warned" "WARNING: engine apply didn't finish (3): refused: something" "$out"
+has "... warned, with the exit code" "WARNING: engine apply didn't finish (exit 3); what it said:" "$out"
+has "... what it said, on the screen and in install.log" "refused: something" "$out$(cat $R/data/hmgapi/install.log)"
+has "... the warning in HMG-API's log" "installer: WARNING: engine apply didn't finish (exit 3)" "$(cat $T/logcat.txt)"
+hasnt "... but not what the engine printed: its setting values" "my-secret-setting" "$(cat $T/logcat.txt)"
 has "... says how to retry" "Apply changes in the HMG-API app to try again" "$out"
 has "... installed" "installed. Restart the head unit" "$out"
 check "... HMG-API's own files in" yes "$([ -f $R/system/bin/hmgapid ] && [ -f $R/data/hmgapi/installed.txt ] && echo yes)"
 run $R/data/hmgapi/uninstall.sh
+# engine firmware-reset fails: the FAIL has its exit code, what it printed goes above it, not into HMG-API's log
+printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1" = firmware-reset ] && { echo "setting  persist.my.key = my-secret-setting [m]"; echo "can'"'"'t drop a record"; exit 1; }\nexit 0\n' "$T" > $T/bin/engine
+: > $R/data/hmgapi/firmware-reset; : > $T/logcat.txt; NOW=$(tree)
+run $P/install.sh $P
+check "engine firmware-reset fails: the install stops" 1 $rc
+has "... the FAIL with its exit code" "FAIL: engine firmware-reset didn't finish (exit 1; what it said is in install.log). Nothing on /system was changed." "$out"
+has "... what it said, above it" "can't drop a record" "$out"
+has "... the FAIL in HMG-API's log" "installer: FAIL: engine firmware-reset didn't finish (exit 1" "$(cat $T/logcat.txt)"
+hasnt "... but not what the engine printed" "my-secret-setting" "$(cat $T/logcat.txt)"
+check "... /system as it was" "$NOW" "$(tree)"
+rm -f $R/system/bin/log $R/data/hmgapi/firmware-reset
 unset HMGAPI_TEST_ENGINE
 calls >/dev/null
 run $P/install.sh $P

@@ -454,7 +454,7 @@ has "bad Wi-Fi declaration reported against its mod" 'hc: "wifi":' "$out"
 hasnt "bad Wi-Fi declaration doesn't crash plan" 'engine error:' "$out"
 rm -rf $R/data/hmgapi/mods/hc
 
-# ---- base state (#528): Wi-Fi powered and the client available on every unit with Wi-Fi, no mod needed
+# ---- base state (#528): the hotspot and the client available on every unit with Wi-Fi, no mod needed
 rm -rf $R/data/hmgapi/mods/* $R/data/hmgapi/state $R/data/hmgapi/stock
 HS=$R/system/etc/permissions/com.hkmc.software.wifihotspot.xml
 CL=$R/system/etc/permissions/android.hardware.wifi.xml
@@ -465,7 +465,18 @@ check "... nothing added" absent "$(md5 $HS)"
 # the unit's Wi-Fi pieces: driver, firmware, hostapd; the wifi.module feature and no stock hotspot (Korean units, the older generic builds)
 mkdir -p $R/system/wifi $R/system/bin
 printf 'ko' > $R/system/wifi/bcmdhd.ko; printf 'fw' > $R/system/wifi/fw_bcmdhd.bin; printf 'hostapd' > $R/system/bin/hostapd
+# without the wifi.module feature the stock Wi-Fi service treats the unit as having no Wi-Fi: left alone
+eng plan
+has "driver, firmware and hostapd but no wifi.module: base state leaves Wi-Fi alone" "or no com.hkmc.software.wifi.module feature" "$out"
+check "... nothing added" absent "$(md5 $HS)"
+# the feature declared in another file, with others: found there too (as SystemCheck reads features)
+printf '<permissions>\n<feature name="com.hkmc.software.other" />\n<feature name="com.hkmc.software.wifi.module" />\n</permissions>\n' > $R/system/etc/permissions/hkmc-features-test.xml
+eng plan
+hasnt "wifi.module declared in another file: base state applies" "base state: no Wi-Fi driver" "$out"
+rm -f $R/system/etc/permissions/hkmc-features-test.xml
 printf '<permissions>\n<feature name="com.hkmc.software.wifi.module"/>\n</permissions>\n' > $R/system/etc/permissions/com.hkmc.software.wifi.module.xml
+eng plan
+hasnt "... with it: no note" "base state: no Wi-Fi driver" "$out"
 eng apply
 check "base state, no mods: applies" 0 $rc
 check "... HMG-API's hotspot file" '<permissions>
@@ -482,7 +493,7 @@ check "a mod asking the same: applies" 0 $rc
 check "... the same hotspot file" "$HSB" "$(md5 $HS)"
 check "... one featurexml line" 1 "$(grep -c 'wifihotspot' $R/system/onebin/cvev_us/featurexml.cfg)"
 rm -rf $R/data/hmgapi/mods/hw
-# a mod that needs Wi-Fi and doesn't ask for it: the base state powers the chip, so it installs
+# a mod that needs Wi-Fi and doesn't ask for it: the base state makes the chip available, so it installs
 mkdir -p $R/data/hmgapi/mods/nw; printf '{"id": "nw", "version": "1.0.0", "system": {"features": ["hmgapi.wifi"]}, "feature_flags": ["com.hkmc.x.nw"]}\n' > $R/data/hmgapi/mods/nw/mod.json
 eng plan
 hasnt "a mod needing hmgapi.wifi on an unpowered unit: met by the base state" "nw: needs hmgapi.wifi" "$out"
@@ -491,6 +502,10 @@ printf '{"base": false}\n' > $R/data/hmgapi/settings/hmgapi.json
 eng plan
 has "base off: warned" "WARNING: base state off" "$out"
 has "... the mod needing Wi-Fi refused" "nw: needs hmgapi.wifi" "$out"
+mkdir -p $R/data/hmgapi/mods/pw; printf '{"id": "pw", "version": "1.0.0", "system": {"features": ["hmgapi.wifi"]}, "wifi": {"projection": true}}\n' > $R/data/hmgapi/mods/pw/mod.json
+eng plan
+hasnt "... a mod asking only for the projection AP: not refused (the hotspot comes with it)" "pw: needs hmgapi.wifi" "$out"
+rm -rf $R/data/hmgapi/mods/pw
 rm -rf $R/data/hmgapi/mods/nw
 eng apply
 check "base off: applies" 0 $rc

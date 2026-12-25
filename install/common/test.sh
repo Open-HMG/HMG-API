@@ -596,16 +596,24 @@ case "\$1" in
     reboot) r=\$(cat "$T/reboot.rc" 2>/dev/null || echo 0)
             [ "\$r" = 78 ] && echo "not restarting: Android may not start again as the head unit is now (test)"
             exit \$r ;;
+    binds) exit \$(cat "$T/binds.rc" 2>/dev/null || echo 0) ;;
 esac
+# release-held: held.rc's code, then held.rc.next's from the next call on
+if [ "\$1 \$2" = "engine release-held" ]; then
+    r=\$(cat "$T/held.rc" 2>/dev/null || echo 0); [ -f "$T/held.rc.next" ] && mv "$T/held.rc.next" "$T/held.rc"
+    exit \$r
+fi
 [ "\$1 \$2" = "engine recover" ] || exit 0
 cat "$T/recover.out"
 exit \$(cat "$T/recover.rc")
 EOF
 chmod +x "$T/system/bin/hmgapid"
+# toolbox's log (none off the car), as a stand-in: what HMG-API's log would get goes to log.calls
+mkdir -p "$T/logbin"; printf '#!/bin/sh\necho "$*" >> "%s/log.calls"\n' "$T" > "$T/logbin/log"; chmod +x "$T/logbin/log"
 # the car: gear.park, power, parked (what hmgapid's vehicle reading answers)
 car() { printf 'gear.park %s\npower %s\nparked %s\n' "$1" "$2" "$3" > "$T/vehicle.out"; }
 BOOT() { rm -f "$T/hmgapid.calls"; : > "$D/state/journal.json"; printf '%s\n' "$1" > "$T/recover.out"; echo "$2" > "$T/recover.rc"
-         env ROOT="$T" HMGAPI_PARK_POLL=1 HMGAPI_PARK_TRIES=${TRIES:-60} HMGAPI_PARK_HOLD=${HOLD:-120} $SH "$PWD/boot.sh" > "$T/boot.out" 2>&1; }
+         env PATH="$T/logbin:$PATH" ROOT="$T" HMGAPI_PARK_POLL=1 HMGAPI_PARK_TRIES=${TRIES:-60} HMGAPI_PARK_HOLD=${HOLD:-120} $SH "$PWD/boot.sh" > "$T/boot.out" 2>&1; }
 calls() { [ ! -f "$T/hmgapid.calls" ] || tr '\n' '|' < "$T/hmgapid.calls"; }
 # the calls but the readings
 once() { [ ! -f "$T/hmgapid.calls" ] || grep -v '^vehicle' "$T/hmgapid.calls" | tr '\n' '|'; }
@@ -688,10 +696,13 @@ check "... gone at the next start" "no" "$([ -f "$D/public/restart-needed" ] && 
 
 BOOT "nothing to recover" 0
 check "boot: nothing rolled back: no restart" "engine recover|" "$(once)"
+rm -f "$T/log.calls"
 BOOT "rolled back /system/app/A.apk
 engine error: java.io.IOException: No space left on device" 1
 check "boot: recover failed part-way (journal kept): no restart, or it would restart at every start" "engine recover|" "$(once)"
 check "... and boot.log says so" "1" "$(grep -c "recover didn't finish" "$T/boot.out")"
+check "... and HMG-API's log, as a warning" "-p w -t HMG-API boot: recover didn't finish (exit 1, see $D/recover.log): not restarting, tried again at the next start" "$(cat "$T/log.calls" 2>/dev/null)"
+rm -f "$T/log.calls"
 rm -f "$D/state/journal.json"; rm -f "$T/hmgapid.calls"
 env ROOT="$T" $SH "$PWD/boot.sh" > /dev/null 2>&1; wait
 check "boot: no journal: recover isn't run" "" "$(calls)"
@@ -701,7 +712,35 @@ echo com.example.gpm > "$D/state/held.txt"; rm -f "$T/hmgapid.calls"
 env ROOT="$T" PATH="$T/fakebin:$PATH" $SH "$PWD/boot.sh" > /dev/null 2>&1
 n=0; until grep -q release-held "$T/hmgapid.calls" 2>/dev/null || [ $n -ge 50 ]; do sleep 0.1; n=$((n + 1)); done
 check "boot: apps left held: engine release-held once Android is up (no recover without a journal)" "engine release-held|" "$(calls)"
-rm -f "$D/state/held.txt"
+# ... failing (those apps stay off: GPM, DiPO, iAP2, navigation): once more a minute on
+# (HMGAPI_HELD_RETRY), then HMG-API's log, as an error, and public/held-failed for the app
+BH() { rm -f "$T/hmgapid.calls" "$T/log.calls"; env ROOT="$T" PATH="$T/logbin:$T/fakebin:$PATH" HMGAPI_HELD_RETRY=0 $SH "$PWD/boot.sh" > /dev/null 2>&1; }
+until_() { n=0; until eval "$1" || [ $n -ge 100 ]; do sleep 0.1; n=$((n + 1)); done; }
+echo 1 > "$T/held.rc"; rm -f "$D/public/held-failed"
+BH; until_ '[ -s "$T/log.calls" ]'
+check "boot: release-held fails: tried twice" "engine release-held|engine release-held|" "$(calls)"
+check "... HMG-API's log says which apps stay off, as an error" "-p e -t HMG-API boot: apps HMG-API stopped while their files changed are still off: com.example.gpm. Starting them again failed twice (exit 1; $D/held.log says why); the next start tries again" "$(cat "$T/log.calls")"
+check "... public/held-failed for the app, readable, the same words" "-rw-r--r-- yes" "$(ls -l "$D/public/held-failed" | cut -c1-10) $(grep -q '^apps HMG-API stopped while their files changed are still off: com.example.gpm\.' "$D/public/held-failed" && echo yes)"
+check "... and held.log has the first failure" yes "$(grep -q "release-held didn't finish (exit 1): once more in a minute" "$D/held.log" && echo yes)"
+# failing once, then started: no notice, and an old one goes
+echo 1 > "$T/held.rc"; echo 0 > "$T/held.rc.next"
+BH; until_ '[ ! -f "$D/public/held-failed" ]'
+check "boot: release-held fails once, then starts them: tried twice" "engine release-held|engine release-held|" "$(calls)"
+check "... the notice gone" no "$([ -f "$D/public/held-failed" ] && echo yes || echo no)"
+check "... nothing in HMG-API's log" "" "$(cat "$T/log.calls" 2>/dev/null)"
+rm -f "$T/held.rc" "$D/state/held.txt"
+# nothing held at the next start: an old notice goes
+echo old > "$D/public/held-failed"
+env ROOT="$T" $SH "$PWD/boot.sh" > /dev/null 2>&1
+check "boot: nothing held: an old held-failed notice gone" no "$([ -f "$D/public/held-failed" ] && echo yes || echo no)"
+# mods' binds that didn't all go in: HMG-API's log, as a warning (hmgapid binds exits 1)
+echo "x /system/a /data/b" > "$D/state/binds.txt"; echo 1 > "$T/binds.rc"; rm -f "$T/log.calls"
+env ROOT="$T" PATH="$T/logbin:$PATH" $SH "$PWD/boot.sh" > /dev/null 2>&1; until_ '[ -s "$T/log.calls" ]'
+check "boot: binds failed: HMG-API's log says so" "-p w -t HMG-API boot: mods' binds didn't all go in (exit 1): see $D/binds.log" "$(cat "$T/log.calls" 2>/dev/null)"
+echo 0 > "$T/binds.rc"; rm -f "$T/log.calls" "$T/hmgapid.calls"
+env ROOT="$T" PATH="$T/logbin:$PATH" $SH "$PWD/boot.sh" > /dev/null 2>&1; until_ 'grep -q "^binds" "$T/hmgapid.calls" 2>/dev/null'; sleep 0.3
+check "... binds that went in: nothing there" "" "$(cat "$T/log.calls" 2>/dev/null)"
+rm -f "$D/state/binds.txt" "$T/binds.rc"
 # an install cut off (a power cut): its progress file still says running
 mkdir -p "$D/public"
 pg() { printf 'op=install\nversion=2.0.0\nstep=3\nsteps=6\ntext=Putting files on /system\nstate=%s\nresult=\nrestart=no\nsource=usb\npid=4242\nshown=1\n' "$1" > "$D/public/progress"; }
