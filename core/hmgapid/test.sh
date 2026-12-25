@@ -105,6 +105,28 @@ rm -f "$T/root/root/state/binds.failed"
 has "binds: missing binary" "bind: no $T/root/root/mods/x/files/nope" "$(run root binds)"
 check "binds: failure recorded" "$T/root/root/mods/x/files/nope /sbin/adbd adbd" "$(cat "$T/root/root/state/binds.failed")"
 has "binds: failed line not tried again" "skip (failed before)" "$(run root binds)"
+# a bind that hangs the unit: its line is in binds.trying before the mount, and two such starts in a
+# row give it up. The mod's file links to the target, so there's nothing to mount, and the daemon is
+# killed while it waits for the service, as a hang and a restart would
+BT=; for f in /sbin/*; do [ -f "$f" ] && { BT=$f; break; }; done
+mkdir -p "$T/root/root/mods/x/files"; ln -sf "$BT" "$T/root/root/mods/x/files/hang"
+L="$T/root/root/mods/x/files/hang $BT hangtest"
+echo "$L" > "$T/root/root/state/binds.txt"; rm -f "$T/root/root/state/binds.failed"
+for n in 1 2; do
+    "$T/root/hmgapid" binds > /dev/null 2>&1 &
+    i=0; until [ "$(grep -c . "$T/root/root/state/binds.trying" 2>/dev/null)" = $n ] || [ $i -ge 80 ]; do sleep 0.1; i=$((i + 1)); done
+    pkill -9 -f "$T/root/hmgapid" || true; sleep 0.5
+    check "binds: try $n marked before its check" "$n|no" "$(grep -cx "$L" "$T/root/root/state/binds.trying")|$([ -e "$T/root/root/state/binds.failed" ] && echo yes || echo no)"
+    KEEPME=yes LD_PRELOAD= "$T/root/hmgapid" daemon > /dev/null; sleep 0.5
+done
+has "binds: given up after two" "bind: given up, the unit went down during its last tries: $L" "$(run root binds)"
+check "... marked failed, its tries gone" "$L|no" "$(cat "$T/root/root/state/binds.failed")|$([ -e "$T/root/root/state/binds.trying" ] && echo yes || echo no)"
+has "... not tried again" "skip (failed before)" "$(run root binds)"
+echo "$L" > "$T/root/root/state/binds.trying"
+printf '%s/root/mods/x/files/nope /sbin/adbd adbd\n' "$T/root" > "$T/root/root/state/binds.txt"; rm -f "$T/root/root/state/binds.failed"
+run root binds > /dev/null || true
+check "binds: a try that came to its end leaves no mark" no "$([ -e "$T/root/root/state/binds.trying" ] && echo yes || echo no)"
+rm -f "$T/root/root/state/binds.failed"; rm -r "$T/root/root/mods/x"
 check "binds: app may not" "13" "$(code app binds)"
 rm -f "$T/root/root/state/binds.txt" "$T/root/root/state/binds.failed"
 # a client that goes away: sh is stopped, an engine command finishes

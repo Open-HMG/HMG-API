@@ -903,6 +903,9 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   `ueventd` or `healthd`, a `mirror` to `sys.powerctl`, `ctl.*` or `vold.decrypt`, and a
   `bind` whose `service` is one of those are refused. Leave them out: the change is used from
   the next restart. An apply that restarts any other service than `adbd` starts only in P.
+- **A `bind` that doesn't come up** goes back to the stock program and isn't tried again until
+  the mod's binds change (turn the mod off, Apply, on, Apply). One that takes the head unit
+  down with it is given up the same way after two such starts in a row.
 - **Decided on the unit:** `"probe": {"script": "probe.sh"}` (or a jar and class)
   prints `{"changes": [...]}` (`codecs` changes, `add`s of the mod's own files). It
   runs once per mod version and firmware, against the unit as it was, and its
