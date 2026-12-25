@@ -468,7 +468,7 @@ case "\$($T/gear-hmgapid vehicle gear.park)" in
     "gear.park 1") exit 0 ;;
     "gear.park 0") echo "refused: the car isn't in P"; exit 75 ;;
 esac
-[ "\$2" = --gear-unknown-ok ] || { echo "refused: the gear can't be read on this car"; exit 76; }
+case " \$* " in *" --gear-unknown-ok "*) ;; *) false ;; esac || { echo "refused: the gear can't be read on this car"; exit 76; }
 ENG
 chmod +x $T/gear-hmgapid $T/bin/service $T/gear-engine
 echo "a checked build's framework" > $R/system/framework/automotive.odex   # so the car's own service is asked (GEAR_BUILDS)
