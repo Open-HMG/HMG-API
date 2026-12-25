@@ -104,6 +104,7 @@ install_lock
 log "HMG-API $VERSION install $(date)"
 # the progress screen (lib.sh, progress_begin): 6 steps
 if [ -f "$D/installed.txt" ]; then progress_begin update 6; else progress_begin install 6; fi
+WAS=$(hmgapi_version_on_unit)   # the release this one replaces (its install record), before this install writes its own
 gear_gate "the install"   # only in P, before anything changes (lib.sh); a refusal shows on the progress screen
 progress 1 "Checking the download and this head unit"
 
@@ -483,18 +484,30 @@ fi
 # boot). HMG-API's own files are in already, so this never fails the install: a failed apply is
 # rolled back by the engine itself (and a cut-off one by boot.sh's recover), and the owner's next
 # Apply tries again. The base state's switch: the app's Settings > Wi-Fi, or hmgapi.json "base": false.
+# An update from 2.x applies HMG-API's own change set only (engine apply --own): what the owner
+# changed and hasn't applied yet (mods installed, removed or turned off, settings) waits for their
+# Apply, rather than running mid-install (apps rebuilt, services restarted, a USB configuration
+# prop that drops the adb link the install came over). A first install, one over 1.x (no base
+# state yet) or one after a firmware update (UPDATE unset) applies everything.
+OWN=
+[ -n "$UPDATE" ] && [ -n "$WAS" ] && case "$(version_cmp "$WAS" 2.0.0-0)" in "="|">") OWN=--own ;; esac
 r=
 if [ -z "$ROOT" ]; then
-    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine apply 2>&1)
+    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine apply $OWN 2>&1)
     rc=$?
 elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
-    r=$($HMGAPI_TEST_ENGINE apply 2>&1)
+    r=$($HMGAPI_TEST_ENGINE apply $OWN 2>&1)
     rc=$?
 else
     rc=skip
 fi
 case $rc in
-    0) log "engine apply (the base state and the mods' changes):"; log_text "$r" ;;
+    0) if [ -n "$OWN" ]; then log "engine apply (HMG-API's own changes, an update from $WAS):"; else log "engine apply (the base state and the mods' changes):"; fi
+       log_text "$r"
+       # the engine's "pending" line (the owner's changes that wait for their Apply): said again on its own, last
+       set -f; o=$IFS; IFS=$NL
+       for l in $r; do case "$l" in "pending  "*) log "${l#pending  }" ;; esac; done
+       IFS=$o; set +f ;;
     skip) ;;
     *) log "WARNING: engine apply didn't finish (exit $rc); what it said:"; log_text "$r"
        log "HMG-API itself is installed; nothing the engine changed stays. Apply changes in the HMG-API app to try again." ;;

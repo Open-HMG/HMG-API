@@ -418,8 +418,27 @@ run $P/install.sh $P
 check "fresh install: engine apply runs" "engine apply" "$(calls | grep '^engine apply' || true)"
 has "... logged" "engine apply (the base state and the mods' changes)" "$out"
 has "... installs" "installed. Restart the head unit" "$out"
+# an update from 2.x: HMG-API's own change set only (#528 notes: the owner's pending mod changes
+# wait for their Apply, not run mid-install); the engine's "pending" line said on its own
+printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1 $2" = "apply --own" ] && echo "pending  3 changes to your mods wait for Apply in the HMG-API app"\nexit 0\n' "$T" > $T/bin/engine; chmod +x $T/bin/engine
 run $P/install.sh $P
-check "update: engine apply runs again" "engine apply" "$(calls | grep '^engine apply' || true)"
+check "update from 2.x: HMG-API's own changes only" "engine apply --own" "$(calls | grep '^engine apply' || true)"
+has "... logged as such" "engine apply (HMG-API's own changes, an update from $(cat $P/VERSION)" "$out"
+check "... what waits for the owner's Apply: one line of its own" 1 "$(grep -cx '3 changes to your mods wait for Apply in the HMG-API app' $R/data/hmgapi/install.log)"
+has "... installs" "installed. Restart the head unit" "$out"
+printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\nexit 0\n' "$T" > $T/bin/engine
+run $P/install.sh $P
+hasnt "... nothing pending: no such line" "wait for Apply" "$out"
+calls >/dev/null
+# an update from 1.x: no base state yet, so everything (the record says which release it replaces)
+sed -i.bak 's/^version .*/version 1.1.0/' $R/data/hmgapi/installed.txt
+run $P/install.sh $P
+check "update from 1.x: the full apply" "engine apply" "$(calls | grep '^engine apply' || true)"
+# an install record with no readable version: the full apply too
+sed -i.bak 's/^version .*/version ?/' $R/data/hmgapi/installed.txt
+run $P/install.sh $P
+check "... a record with no readable version: the full apply" "engine apply" "$(calls | grep '^engine apply' || true)"
+rm -f $R/data/hmgapi/installed.txt.bak
 printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1" = apply ] && { echo "setting  persist.my.key = my-secret-setting [m]"; echo "refused: something"; exit 3; }\nexit 0\n' "$T" > $T/bin/engine; chmod +x $T/bin/engine
 # the unit's log command (HMG-API's log, the HMG-API tag), for these two cases only (it isn't stock /system)
 printf '#!/bin/sh\necho "$*" >> "%s/logcat.txt"\n' "$T" > $R/system/bin/log; chmod +x $R/system/bin/log; : > $T/logcat.txt
