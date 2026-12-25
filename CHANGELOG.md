@@ -237,6 +237,17 @@
   more a minute later; failing again, HMG-API's log says which apps stay off, the Car Report lists
   it, and the next start tries again. A failed recover, mods' binds, native sites or local map
   check at start now also leave a line in HMG-API's log, not only in their own files. Off-car only.
+- **The Mods screen no longer crashes the app** when it opens a mod that is in conflict, not
+  running, limited on this car or withdrawn (since 2.0.0-alpha.1). It shows why, as meant.
+  Off-car only.
+- **Mods' services can load native libraries again (#378).** Since the firewall that keeps mods
+  off the car's mobile data, a mod's service ran with two different groups, and Android then
+  dropped its library path: `System.loadLibrary` failed ("not found; tried []"), and with it
+  parts of Android such as the equalizer. A service's own group is now the firewall's. The
+  firewall works as before, and a service that isn't root can no longer switch back to a group
+  that gets past it. Off-car only.
+- **Phone Turn-by-Turn's author key is a known one**, so installing it no longer warns about an
+  unknown author. Off-car only.
 
 ## 2.0.0-alpha.1 (2026-12-16)
 
