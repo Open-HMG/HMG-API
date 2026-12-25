@@ -399,6 +399,21 @@ public final class Engine {
         restarts.addAll(services(s.get("restart")));
     }
 
+    /**
+     * after() for what recover puts back, which runs by itself at boot, in any gear: another service
+     * than adbd restarts only in P here too, else it takes the old value at the next restart.
+     */
+    void afterRecover(Map<String, Object> s, String value) {
+        List<String> l = services(s.get("restart"));
+        boolean adbd = l.remove("adbd");
+        if (!l.isEmpty() && afterRefused(s) == null && ParkGate.read(this) != 1) {
+            out.add("note     " + l + " not restarted: the car doesn't read as in P; the change is used from the next restart of the head unit");
+            s = new LinkedHashMap<String, Object>(s);
+            s.put("restart", adbd ? "adbd" : null);
+        }
+        after(s, value);
+    }
+
     /** a change's "restart": one service or a list */
     @SuppressWarnings("unchecked")
     static List<String> services(Object restart) {
@@ -686,7 +701,14 @@ public final class Engine {
             return 3;
         }
         if ("plan".equals(cmd)) return 0;
-        leaveUnreadable(p);
+        Set<String> now;   // the services it restarts right away, when no file change asks for P already
+        try {
+            leaveUnreadable(p);
+            now = restoreAll || p.filesChange() ? new LinkedHashSet<String>() : restartsNow(p);
+        } catch (Exception x) {
+            Catalog.stagedBack(this, staged);
+            throw x;
+        }
         int rc = 0;
         if (p.isEmpty()) {
             out.add("nothing to do");
@@ -702,9 +724,8 @@ public final class Engine {
                     Catalog.stagedBack(this, stagedNow);
                     return g;
                 }
-            } else if (!restoreAll) {
-                Set<String> now = restartsNow(p);
-                int g = now.isEmpty() ? 0 : ParkGate.check(this, "this apply, which restarts " + now + ",", gearUnknownOk);
+            } else if (!now.isEmpty()) {
+                int g = ParkGate.check(this, "this apply, which restarts " + now + ",", gearUnknownOk);
                 if (g != 0) {
                     Catalog.stagedBack(this, stagedNow);
                     return g;
@@ -2950,7 +2971,7 @@ public final class Engine {
 
     /**
      * Off the unit only, for the tests: HMGAPI_TEST_FAIL="<step>:<path> ..." makes that step fail
-     * there (swap, put, dexopt, rollback, state:files.json, undo:binds.txt); "halt:<path>" ends the engine at once in swap,
+     * there (swap, put, dexopt, rollback, state:files.json, undo:binds.txt, pending:settings-pending.json); "halt:<path>" ends the engine at once in swap,
      * as a power cut would (no rollback, no finally).
      */
     void testFail(String step, String path) throws IOException {
@@ -3374,7 +3395,7 @@ public final class Engine {
             }
             if (eq(was == null || was.isEmpty() ? null : was, now == null || now.isEmpty() ? null : now)) continue;
             settingPut(k, was);
-            after(s, was == null ? "" : was);
+            afterRecover(s, was == null ? "" : was);
             out.add("rolled back setting " + k + " = " + (was == null ? "(unset)" : was));
         }
     }
@@ -3395,26 +3416,36 @@ public final class Engine {
         return new LinkedHashMap<String, Object>();
     }
 
+    /** Never throws: an apply, an uninstall's restore and the held apps' start all go through it. */
     @SuppressWarnings("unchecked")
-    void finishSettings() throws Exception {
+    void finishSettings() {
         if (!settingsPendingFile.isFile()) return;
-        Map<String, Object> p = settingsPending();
-        for (String k : new ArrayList<String>(p.keySet())) {
-            Map<String, Object> s = (Map<String, Object>) p.get(k);
-            String was = s.get("value") == null ? null : String.valueOf(s.get("value"));
-            try {
-                if (!eq(was, settingGet(k))) {
-                    settingPut(k, was);
-                    after(s, was == null ? "" : was);
+        try {
+            Map<String, Object> p = settingsPending();
+            for (String k : new ArrayList<String>(p.keySet())) {
+                if (p.get(k) instanceof Map) {
+                    Map<String, Object> s = (Map<String, Object>) p.get(k);
+                    String was = s.get("value") == null ? null : String.valueOf(s.get("value"));
+                    try {
+                        if (!eq(was, settingGet(k))) {
+                            settingPut(k, was);
+                            afterRecover(s, was == null ? "" : was);
+                        }
+                    } catch (Unreadable x) {
+                        continue;
+                    }
+                    out.add("setting " + k + " back to " + (was == null ? "(unset)" : was) + ", as before the apply that was cut off or undone");
                 }
-            } catch (Unreadable x) {
-                continue;
+                p.remove(k);
             }
-            p.remove(k);
-            out.add("setting " + k + " back to " + (was == null ? "(unset)" : was) + ", as before the apply that was cut off or undone");
+            if (p.isEmpty()) settingsPendingFile.delete();
+            else {
+                testFail("pending", "settings-pending.json");
+                write(settingsPendingFile, Json.write(p));
+            }
+        } catch (Exception x) {   // no memory for the command, a full /data: tried again the next time
+            out.add("WARNING: the settings in state/settings-pending.json aren't all back yet: " + x);
         }
-        if (p.isEmpty()) settingsPendingFile.delete();
-        else write(settingsPendingFile, Json.write(p));
     }
 
     /**

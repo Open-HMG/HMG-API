@@ -20,6 +20,7 @@ ENGINE = [
     'core/runtime/signing-test.sh',
     'core/runtime/system-test.sh',
     'core/runtime/safety-test.sh',
+    'core/runtime/android-settings-test.sh',
     'core/runtime/journal-test.sh',
     'core/runtime/packages-test.sh',
     'core/runtime/map-test.sh',

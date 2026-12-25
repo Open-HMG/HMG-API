@@ -96,4 +96,32 @@ check "... done once" no "$([ -e $D/state/settings-pending.json ] && echo yes ||
 export HMGAPI_TEST_CUT=settings; eng apply; unset HMGAPI_TEST_CUT
 down; eng recover; up; eng apply
 check "with no boot step in between, the next apply puts them back first" "0|1|('0', None)" "$rc|$(val global.a)|$(rec '(s["global/a"]["stock"], s["secure/b"]["stock"])')"
+
+# ---- what they restart: at boot, or before an apply that's refused, another service than adbd only in P
+eng restore; rm -f $R/actions.log
+printf '#!/bin/sh\n[ "$*" = "vehicle gear.park" ] && cat "%s/gear.out"\nexit 0\n' "$T" > $T/hmgapid; chmod +x $T/hmgapid
+export HMGAPI_HMGAPID=$T/hmgapid
+ran() { grep '^live/\|^restart ' $R/actions.log 2>/dev/null | tr '\n' '|'; }
+mod m '{"type": "setting", "namespace": "global", "key": "a", "value": "1", "restart": ["adbd", "media"]}, {"type": "prop", "key": "persist.m", "value": "1", "restart": "media", "mirror": "sys.m"}'
+cutoff() { echo "gear.park 1" > $T/gear.out; export HMGAPI_TEST_CUT=settings; eng apply; unset HMGAPI_TEST_CUT; rm -f $R/actions.log; echo "gear.park $1" > $T/gear.out; }
+cutoff 0; down; eng recover
+check "recover out of P: the prop is back, its service not restarted" "0||live/sys.m=|" "$rc|$(grep persist.m $R/settings.txt || true)|$(ran)"
+has "... said" "[media] not restarted: the car doesn't read as in P" "$out"
+rm -f $R/actions.log; up; eng apply
+check "an apply refused out of P: the waiting setting is back, only adbd restarted" "75|0|restart adbd|" "$rc|$(val global.a)|$(ran)"
+cutoff 1; eng recover
+check "recover in P: restarted" "0|0|live/sys.m=|restart adbd|restart media|" "$rc|$(val global.a)|$(ran)"
+unset HMGAPI_HMGAPID
+
+# ---- a list of waiting settings that can't be used, or be written, stops nothing
+echo '{"global/a": "x"}' > $D/state/settings-pending.json
+eng restore; check "a waiting entry that isn't one: dropped, the restore goes on" "0|no" "$rc|$([ -e $D/state/settings-pending.json ] && echo yes || echo no)"
+printf '{"global/a": {"value": "7"}, "global/z": {"value": "8"}}' > $D/state/settings-pending.json
+mv $T/settings $T/settings.off
+printf '#!/bin/sh\n[ "$3" = z ] && exit 0\nexec sh %s "$@"\n' $T/settings.off > $T/settings; chmod +x $T/settings
+export HMGAPI_TEST_FAIL="pending:settings-pending.json"; eng restore; unset HMGAPI_TEST_FAIL
+check "it can't be written: the restore goes on" "0|7" "$rc|$(val global.a)"
+has "... said" "WARNING: the settings in state/settings-pending.json aren't all back yet" "$out"
+mv $T/settings.off $T/settings
+eng restore; check "... and the rest is back the next time" "0|8|no" "$rc|$(val global.z)|$([ -e $D/state/settings-pending.json ] && echo yes || echo no)"
 exit $fail

@@ -902,7 +902,8 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   Android or the head unit: `restart` of `zygote`, `surfaceflinger`, `servicemanager`,
   `ueventd` or `healthd`, a `mirror` to `sys.powerctl`, `ctl.*` or `vold.decrypt`, and a
   `bind` whose `service` is one of those are refused. Leave them out: the change is used from
-  the next restart. An apply that restarts any other service than `adbd` starts only in P.
+  the next restart. An apply that restarts any other service than `adbd` starts only in P;
+  what a cut-off apply's rollback puts back restarts it only in P too, else at the next restart.
 - **A `bind` that doesn't come up** goes back to the stock program and isn't tried again until
   the mod's binds change (turn the mod off, Apply, on, Apply). One that takes the head unit
   down with it is given up the same way after two such starts in a row. Safe mode leaves
