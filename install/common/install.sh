@@ -396,7 +396,8 @@ remount ro || log "note: /system stays rw until the next restart (it's busy; NEM
 REMOUNTED=
 
 # hooks on at the next restart (the zygote wrapper's boot guard counts from 0)
-echo 0 > "$D/hook/starts"
+echo 0 > "$D/hook/starts.new"; sync   # whole or not at all: an empty one keeps the hooks off, none counts as 0
+{ [ -s "$D/hook/starts.new" ] && mv "$D/hook/starts.new" "$D/hook/starts"; } || rm -f "$D/hook/starts.new" "$D/hook/starts"
 rm -f "$D/hook/boot" "$D/hook/tripped" "$D/hook/disable"
 : > "$D/hook/enable"
 

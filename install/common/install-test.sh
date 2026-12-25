@@ -219,6 +219,15 @@ check "update keeps one boot hook" 1 "$(grep -c 'HMGAPI_HOOK begin' $R/system/et
 check "update keeps the owner's settings" '{"updates": true}' "$(cat $R/data/hmgapi/settings/hmgapi.json)"
 check "progress: an update, done" "update done" "$(pv op) $(pv state)"
 has "... checks the stock copy by md5" "app_process.hmgapi-stock: stock (" "$out"
+# installing again is a way to turn the hooks back on: the boot guard and hook/disable reset, the
+# count written whole beside the old one and renamed over it (an empty one would keep them off)
+HK=$R/data/hmgapi/hook
+echo 6 > $HK/starts; ln $HK/starts $T/starts.old; echo "row 6 0" > $HK/tripped; : > $HK/disable; echo owner > $R/data/hmgapi/SAFE
+run $P/install.sh $P
+check "the hooks were off: installing again turns them on" "0 no no yes" "$(cat $HK/starts) $([ -e $HK/tripped ] && echo yes || echo no) $([ -e $HK/disable ] && echo yes || echo no) $([ -e $HK/enable ] && echo yes || echo no)"
+check "... the count renamed into place, not written over; nothing left beside it" "6 no" "$(cat $T/starts.old) $([ -e $HK/starts.new ] && echo yes || echo no)"
+check "... safe mode stays as the owner set it" owner "$(cat $R/data/hmgapi/SAFE)"
+rm -f $R/data/hmgapi/SAFE $T/starts.old
 
 # an update checks the stock copy by the md5 of the whole file, as a new install checks
 # app_process: one that only starts like a binary (cut short, zero-filled, changed) comes back

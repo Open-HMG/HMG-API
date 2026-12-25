@@ -393,10 +393,20 @@ public class MainActivity extends Activity {
                 });
     }
 
+    /** engine boot-guard's answer: the guard keeps the hooks off until its reset (tripped, or a count it can't read) */
+    static boolean guardOff(String out) {
+        return out.contains("boot guard: tripped") || guardUnreadable(out);
+    }
+
+    static boolean guardUnreadable(String out) {
+        return out.contains("boot guard: unreadable");
+    }
+
     private void guardBanner(final String out) {
         banner.removeAllViews();
-        alert("The boot guard turned HMG-API's hooks off", "Android didn't finish starting several times in a row. Mods with code "
-                + "don't run until you reset it.", Ui.ERROR, "What happened", new View.OnClickListener() {
+        alert("The boot guard turned HMG-API's hooks off", (guardUnreadable(out) ? "Its count of failed starts can't be read. "
+                : "Android didn't finish starting several times in a row. ") + "Mods with code don't run until you reset it.",
+                Ui.ERROR, "What happened", new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         bootGuard(out, true);
@@ -507,7 +517,7 @@ public class MainActivity extends Activity {
 
     /**
      * Hooks not running: the boot guard says whether it turned them off and why (engine
-     * boot-guard). Tapping the pill shows that, with a reset (then a restart) when it tripped.
+     * boot-guard). Tapping the pill shows that, with a reset (then a restart) when it did.
      */
     private void whyNotRunning(final int run, final TextView pill) {
         new Ui.Job<Hmgapid.Result>() {
@@ -520,9 +530,9 @@ public class MainActivity extends Activity {
             void done(Hmgapid.Result r, Exception e) {
                 if (run != statusRun || e != null || r.code != 0) return;
                 final String out = r.output.trim();
-                final boolean tripped = out.contains("boot guard: tripped");
+                final boolean off = guardOff(out);
                 TextView p = pill;
-                if (tripped) {
+                if (off) {
                     // in the place of the pill it replaces, ahead of the pills added after it
                     int at = pills.indexOfChild(pill);
                     pills.removeView(pill);
@@ -536,25 +546,26 @@ public class MainActivity extends Activity {
                 p.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        bootGuard(out, tripped);
+                        bootGuard(out, off);
                     }
                 });
             }
         }.start(this);
     }
 
-    private void bootGuard(String out, boolean tripped) {
+    private void bootGuard(String out, boolean off) {
         String why = null;
         StringBuilder counts = new StringBuilder();
         for (String l : out.split("\n")) {
             if (l.startsWith("why: ")) why = l.substring(5);
             else if (l.startsWith("starts ") || l.startsWith("hook/disable")) counts.append(l).append('\n');
         }
-        Ui.Ask d = new Ui.Ask(this).setTitle(tripped ? "HMG-API's boot guard turned its hooks off" : "Hooks not running");
-        if (tripped) {
+        Ui.Ask d = new Ui.Ask(this).setTitle(off ? "HMG-API's boot guard turned its hooks off" : "Hooks not running");
+        if (off) {
             d.setMessage((why != null ? why + "\n\n" : "")
-                    + "Mods with code don't run until you reset it. Turn off or remove the mod you added or changed last, "
-                    + "then reset: hooks are back on after the restart. If Android fails again, the guard turns them off again.\n\n"
+                    + "Mods with code don't run until you reset it. " + (guardUnreadable(out) ? "Reset it: " : "Turn off or remove "
+                    + "the mod you added or changed last, then reset: ")
+                    + "hooks are back on after the restart. If Android fails again, the guard turns them off again.\n\n"
                     + counts.toString().trim())
                     .setNegativeButton("Not now", null)
                     .setPositiveButton("Reset and restart", new DialogInterface.OnClickListener() {

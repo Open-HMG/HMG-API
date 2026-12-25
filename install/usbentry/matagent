@@ -105,6 +105,22 @@ installed_whole() {
     [ $n -gt 0 ] || { log "installed.txt records no files"; return 1; }
 }
 
+# HMG-API's hooks don't run at any start as it is now (as core/zygote/zygote.c decides), and why:
+# never on, switched off (by hand, or by an uninstall that didn't finish), or the boot guard:
+# tripped, or a count of starts it can't read. install.sh puts all of these right. Safe mode
+# (/data/hmgapi/SAFE) isn't one: the hooks run in it, and an install leaves it as it is.
+hooks_off() {
+    local h=$ROOT/data/hmgapi/hook n=
+    if [ ! -e "$h/enable" ]; then echo "hook/enable is missing"
+    elif [ -e "$h/disable" ]; then echo "hook/disable is there"
+    elif [ -e "$h/tripped" ]; then echo "the boot guard turned them off (hook/tripped)"
+    elif [ -e "$h/starts" ]; then
+        IFS= read -r n 2>/dev/null < "$h/starts"
+        case "$n" in [0-9]*) return 1 ;; esac
+        echo "the boot guard can't read its count (hook/starts)"
+    else return 1; fi
+}
+
 # the trigger again, for the next boot: as init takes a persistent property file (root:root,
 # 0600, one link, the value with no newline; property_set writes it the same way)
 rearm() {
@@ -510,11 +526,16 @@ fi
 
 # ---- already this version, and its files as the install left them: nothing to do (a stick
 # plugged in again after the install). Not when /system changed since (a firmware update):
-# then install.sh puts HMG-API back.
+# then install.sh puts HMG-API back. Nor when the hooks are off: installing again is the owner's
+# way to turn them back on with no tile and no adb, as on every other route (a hook/disable made
+# by hand goes too). Before the "files staged again" case: on builds that don't read the stick
+# again, that mark waits for the next time the owner uses it, which can be for this.
 if [ -f "$ROOT/data/hmgapi/installed.txt" ]; then
     while read k v; do [ "$k" = version ] && break; done < "$ROOT/data/hmgapi/installed.txt"
     if [ "$k" = version ] && [ "$v" = "$VERSION" ] && ! installed_whole; then
         log "HMG-API $VERSION is installed, but /system isn't as the install left it (a firmware update?): installing again"
+    elif [ "$k" = version ] && [ "$v" = "$VERSION" ] && off=$(hooks_off); then
+        log "HMG-API $VERSION is installed, but its hooks are off ($off): installing again turns them on"
     elif [ "$k" = version ] && [ "$v" = "$VERSION" ] && [ "$restaged" = "$PAYLOAD_MD5" ]; then
         # nothing for the owner to see: they did what the install asked
         log "HMG-API $VERSION is already installed: the stick went back in for the recovery copy and its files were staged again; cleaning up"
