@@ -185,6 +185,10 @@ eng plan; check "a delta for the stock library: allowed" 0 $rc
 has "... with a warning" "WARNING: /system/lib/libmedia.so is boot-critical; [a] patches the exact stock file" "$out"
 mod a '{"type": "delta", "path": "/system/lib/libmedia.so", "delta": "libx.lpd", "stock": "any"}'
 eng plan; has "... for any file: refused" "/system/lib/libmedia.so: the unit needs this file to boot" "$out"
+mod a '{"type": "delta", "path": "/system/lib/libmedia.so", "delta": "libx.lpd", "stock": "'$STOCK_LIB'", "mode": "600"}'
+eng plan; has "... with a mode the media server can't read: refused" "/system/lib/libmedia.so: the unit needs this file to boot" "$out"
+mod a '{"type": "delta", "path": "/system/lib/libmedia.so", "delta": "libx.lpd", "stock": "'$STOCK_LIB'", "mode": "644"}'
+eng plan; check "... with the usual mode: allowed" 0 $rc
 mod a '{"type": "delta", "path": "/system/lib/libc.so", "delta": "libx.lpd", "stock": "'$(md5 $R/system/lib/libc.so)'"}'
 eng plan; has "... a core library: refused as before" "/system/lib/libc.so: the unit needs this file to boot" "$out"
 

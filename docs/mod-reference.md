@@ -891,8 +891,8 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   since Android looks there first; a new one there with the name of a `/system/lib` library
   is refused too, so give your library a name of its own. A `recipe` or `delta` made for the
   exact stock file (`"stock"` with its md5s, not `"any"`) may change such a library, with a
-  warning in the plan, but not the core ones (`libc.so`, `libdvm.so`, `libbinder.so`...:
-  `Engine.CRITICAL`). Prefer a hook or a memory recipe: the boot guard can turn those off,
+  warning in the plan (a `"mode"` must leave it readable for all), but not the core ones
+  (`libc.so`, `libdvm.so`, `libbinder.so`...: `Engine.CRITICAL`). Prefer a hook or a memory recipe: the boot guard can turn those off,
   not a file. An owner can allow one file with `overrides.allow_critical`; a mod can't count
   on that, and the catalogue takes no mod that needs it (`tools/catalog.py` runs the same
   check). To run it yourself: `java -cp hmgapi-engine.jar hmgapi.engine.BootLibs <mod folder>`.

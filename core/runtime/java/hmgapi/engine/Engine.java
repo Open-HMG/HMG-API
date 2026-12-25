@@ -1745,12 +1745,13 @@ public final class Engine {
         return owned != null ? "absent".equals(owned.get("stock")) : !sys(path).isFile();
     }
 
-    /** Whether every change to this file is a patch made for stock bytes it names, not a whole new file. */
+    /** Whether every change to this file is a patch made for stock bytes it names, not a whole new file, and all can still read it. */
     static boolean patchesStock(Target t) {
         for (Ch ch : t.changes) {
             if (!("recipe".equals(ch.type) || "delta".equals(ch.type)) || "any".equals(ch.c.get("stock"))) return false;
         }
-        return true;
+        String mode = modeOf(t);
+        return mode == null || (Integer.parseInt(mode, 8) & 0444) == 0444;
     }
 
     /** the "mode" a target's changes give it (the first that gives one), or null */
