@@ -791,7 +791,7 @@ final class SettingsTab {
                     guardText.setText("Can't read it: " + (e != null ? Hmgapid.unreachable(e) : r.output.trim()));
                     return;
                 }
-                boolean tripped = r.output.contains("boot guard: tripped");
+                boolean off = MainActivity.guardOff(r.output);
                 String why = null;
                 StringBuilder counts = new StringBuilder();
                 for (String l : r.output.split("\n")) {
@@ -800,12 +800,13 @@ final class SettingsTab {
                             .append(l.substring(1));
                 }
                 ((LinearLayout) state.getParent()).removeView(state);
-                Ui.pill((LinearLayout) guard.getChildAt(0), tripped ? "Hooks off" : "OK", tripped ? Ui.ERROR : Ui.ACCENT);
-                guardText.setText((tripped ? "Android failed to start with mods" + (why != null ? ": " + why : "") + ". Turn off or remove "
+                Ui.pill((LinearLayout) guard.getChildAt(0), off ? "Hooks off" : "OK", off ? Ui.ERROR : Ui.ACCENT);
+                guardText.setText((MainActivity.guardUnreadable(r.output) ? why + " Reset it: hooks are back after the restart.\n"
+                        : off ? "Android failed to start with mods" + (why != null ? ": " + why : "") + ". Turn off or remove "
                         + "the mod you changed last, then reset: hooks are back after the restart.\n" : "Android started normally. "
                         + "If it keeps failing with mods, safe mode comes on first; if that fails too, hooks stay off until you reset it.\n")
                         + counts);
-                reset.setEnabled(tripped);
+                reset.setEnabled(off);
             }
         }.start(a);
 

@@ -42,8 +42,9 @@ Turning it off also resets the boot guard's counters, so HMG-API's hooks get ano
 adb shell "hmgapid sh ': > /data/hmgapi/hook/disable'"
 ```
 
-then restart. Back on: `adb shell "hmgapid sh 'rm /data/hmgapi/hook/disable'"`. This
-leaves mods' services, apps and network rules running; use safe mode first.
+then restart. Back on: `adb shell "hmgapid sh 'rm /data/hmgapi/hook/disable'"`. Installing
+HMG-API again, from any stick, turns them back on too. This leaves mods' services, apps and
+network rules running; use safe mode first.
 
 **`hmgapid: not running`?** HMG-API's daemon didn't start. Use NEMESIS's root instead (a
 copy of its tool, so it goes through NEMESIS's daemon):
@@ -88,8 +89,9 @@ those are skipped. See [Uninstalling](Uninstalling).
 
 - **No tile, no ★ choice:** those come from HMG-API's hooks, which need your car's hook
   map. After an install or update the app opens once by itself at the first restart
-  (with the car in P), so installing the same release again with the USB stick opens it
-  (your mods stay). Over adb: `adb shell "hmgapid sh 'sh /data/hmgapi/open.sh'"`.
+  (with the car in P). If the tile was there before, the boot guard may have turned the hooks
+  off: see [The head unit restarted over and over](#the-head-unit-restarted-over-and-over).
+  Over adb: `adb shell "hmgapid sh 'sh /data/hmgapi/open.sh'"`.
 - **The app didn't install** (a message says so; `/data/hmgapi/install.log` has the
   reason): restart the head unit and HMG-API tries again. The adb command above also
   installs it first and then opens it.
@@ -155,15 +157,30 @@ adb shell "hmgapid engine safe off"
 ```
 
 If Android still fails in safe mode, the guard turns HMG-API's hooks off too, and
-they stay off through restarts until you reset it. The app says "Hooks off: boot
-guard" at the top; tap it to see which limit was reached, then **Reset and
-restart**. Turning safe mode off or reinstalling HMG-API resets it too, or over adb:
+they stay off through restarts until you reset it. HMG-API's tile and ★ choice are gone
+then, so with the car in P the app opens by itself, once (and once more if the head unit then
+restarts by itself to finish putting back an unfinished apply). It says "Hooks off: boot
+guard" at the top; tap it (or **What happened**) to see which limit was reached, then **Reset
+and restart**. If the app can't open (the car's gear can't be read, for one), a message on the
+screen says so instead.
+
+**If you closed the app without resetting it**, install the same release (or a newer one)
+again with either USB stick: it resets the guard, and your mods, settings and safe mode stay
+as they are. For 2.0.0-beta.1 and older, use the [Engineering Mode](Installing-with-Engineering-Mode)
+stick: the other one only said that HMG-API was already installed. While adb over USB is on, the
+port reads no stick: use the adb command below, or turn adb over USB off first. With NEMESIS on
+the head unit the install is refused: wipe NEMESIS and restart first. Over adb:
 
 ```
 adb shell hmgapid engine boot-guard reset
 ```
 
-and restart the head unit. A [Car Report](Car-Report) helps find which mod.
+and restart the head unit. Turning safe mode off resets the guard too. A
+[Car Report](Car-Report) helps find which mod.
+
+The guard keeps its count of failed starts in a file. If that file is empty or damaged (power
+lost while it was written, a full `/data`), it can't tell and keeps the hooks off too: the app
+opens the same way, says that the count can't be read, and the same reset puts it right.
 
 Releases before 1.1.0 have no safe mode: reset the counter by reinstalling HMG-API, or
 `adb shell "hmgapid sh 'echo 0 > /data/hmgapi/hook/starts; rm -f /data/hmgapi/hook/boot'"`.

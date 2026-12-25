@@ -790,6 +790,8 @@ chmod +x "$T/bin/getprop"
 cat > "$T/system/bin/hmgapid" <<EOF
 #!/bin/sh
 echo "\$*" >> "$T/hmgapid.calls"
+[ "\$1 \$2 \$3" = "vehicle gear.park power" ] && { cat "$T/vehicle.out" 2>/dev/null; exit 0; }   # restart_when_parked's
+[ "\$1 \$2" = "engine recover" ] && cat "$T/recover.out" 2>/dev/null
 [ "\$1 \$2" = "vehicle gear.park" ] && cat "$T/gear" 2>/dev/null
 exit 0
 EOF
@@ -841,6 +843,93 @@ rm -f "$T/tried"; OB 10
 check "open-once: open.sh fails: the flag kept for the next start" "1 yes" "$(cat "$T/tried" 2>/dev/null | wc -l | tr -d ' ') $([ -f "$D/state/open-once" ] && echo yes || echo no)"
 check "... and the log says so" "1" "$(grep -c 'open.sh failed' "$D/open-once.log")"
 mv "$T/open.keep" "$D/open.sh"; rm -f "$D/state/open-once" "$T/gear" "$T/tried"
+
+# boot.sh, the boot guard turned the hooks off (no tile, no star key choice): the app opened once
+# per trip through the same path, or the car's toast when it can't be. The job stays while the
+# hooks are on (hook/enable), so each case ends with GEND.
+mkdir -p "$D/hook"
+printf '#!/bin/sh\necho "$*" >> "%s/am.calls"\n' "$T" > "$T/bin/am"
+printf '#!/bin/sh\n[ ! -f "%s/pm_up" ] || echo "package:/system/framework/framework-res.apk"\n' "$T" > "$T/bin/pm"
+chmod +x "$T/bin/am" "$T/bin/pm"; : > "$T/pm_up"
+GB() {   # one start; waits for the log line $1 (15 s), or, with none, 1.5 s
+    rm -f "$T/opened" "$T/am.calls" "$D/open-once.log"
+    env PATH="$T/bin:$PATH" ROOT="$T" HMGAPI_TEST_STEP=0.1 HMGAPI_TEST_TRIES=${TRIES:-20} HMGAPI_TEST_SETTLE=0 HMGAPI_TEST_WATCH=0.1 HMGAPI_TEST_UNREAD=${UNREAD:-60} $SH "$PWD/boot.sh" > /dev/null 2>&1
+    glog "$1"
+}
+glog() { i=0; if [ -z "$1" ]; then sleep 1.5; else while [ $i -lt 150 ] && ! grep -q -e "$1" "$D/open-once.log" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done; sleep 0.5; fi; }
+GEND() { rm -f "$D/hook/enable"; sleep ${1:-0.6}; : > "$D/hook/enable"; }   # the job ends, as after an uninstall
+toasts() { cat "$T/am.calls" 2>/dev/null | grep -c TOAST; }
+toasted() { grep -q -F "$1" "$T/am.calls" 2>/dev/null && echo yes || echo no; }
+told() { [ -f "$D/state/guard-told" ] && echo yes || echo no; }
+rm -f "$D/state/open-once" "$D/state/guard-told"; : > "$D/hook/enable"; echo 0 > "$D/hook/starts"; echo "gear.park 1" > "$T/gear"
+GB; check "guard: hooks on: nothing opened, no toast" "0 0" "$(opened) $(toasts)"; GEND
+echo "row 6 0" > "$D/hook/tripped"
+GB "open-once: opened"; check "guard: tripped before this start, in P: the app opened, once" "1 0 yes" "$(opened) $(toasts) $(told)"; GEND
+GB; check "... not again at the next start" "0 0" "$(opened) $(toasts)"; GEND
+rm -f "$D/hook/tripped"
+GB; check "... reset: the next trip is a new one" "0 no" "$(opened) $(told)"
+echo "boot 3 3" > "$D/hook/tripped"
+glog "open-once: opened"; check "guard: tripped in the middle of this boot (a crash loop): the app opened, once" "1 yes" "$(opened) $(told)"; GEND
+rm -f "$D/state/guard-told" "$D/hook/tripped" "$T/pm_up"
+GB; echo "boot 3 3" > "$D/hook/tripped"; sleep 1
+check "guard: tripped in this boot, Android not back up yet (boot_completed still 1): waits" "0 no" "$(opened) $(told)"
+: > "$T/pm_up"; glog "open-once: opened"; check "... then opened" "1" "$(opened)"; GEND
+# not in P: never opened, never a toast over a moving car, and not counted as told
+rm -f "$D/state/guard-told"; echo "gear.park 0" > "$T/gear"
+UNREAD=3 GB "within the hour"; check "guard: not in P: not opened, no toast, tried again" "0 0 no" "$(opened) $(toasts) $(told)"
+echo "gear.park 1" > "$T/gear"; glog "open-once: opened"; check "... and opened once in P, in the same boot" "1" "$(opened)"; GEND
+# no gear reading at all: never taken for P; the toast says it, once
+rm -f "$D/state/guard-told" "$T/gear"
+UNREAD=3 GB "couldn't be opened"; sleep 2; check "guard: no gear reading: not opened, one toast" "0 1 yes" "$(opened) $(toasts) $(told)"
+check "... what happened" yes "$(toasted "HMG-API turned its hooks off because Android kept failing to start with them")"
+check "... and what to do" yes "$(toasted "install the same HMG-API release again with the USB stick")"; GEND 3
+UNREAD=3 GB; check "... not again at the next start" "0 0" "$(opened) $(toasts)"; GEND
+# open.sh fails: the toast
+rm -f "$D/state/guard-told"; echo "gear.park 1" > "$T/gear"; mv "$D/open.sh" "$T/open.keep"; echo 'exit 1' > "$D/open.sh"
+GB "couldn't be opened"; check "guard: open.sh fails: one toast" "1 yes" "$(toasts) $(told)"; GEND
+mv "$T/open.keep" "$D/open.sh"
+# Android down again when open.sh fails (a crash loop): no one would see the toast, so not counted as told
+rm -f "$D/state/guard-told" "$T/pm_up"; mv "$D/open.sh" "$T/open.keep"; echo 'exit 1' > "$D/open.sh"
+GB "open.sh failed"; check "guard: open.sh fails with Android on its way back up: no toast yet" "0 no" "$(toasts) $(told)"
+mv "$T/open.keep" "$D/open.sh"; : > "$T/pm_up"; glog "open-once: opened"; check "... opened once it's back" "1 yes" "$(opened) $(told)"; GEND
+# "told" can't be written (/data full or read-only; a folder in its place here): still once a boot
+rm -f "$D/state/guard-told"; mkdir "$D/state/guard-told"
+GB "open-once: opened"; sleep 1; check "guard: told can't be written: opened once in this boot, not every minute" "1" "$(opened)"; GEND
+rm -f "$T/gear"; UNREAD=3 GB "couldn't be opened"; sleep 1; check "... and the toast still shows, once" "1" "$(toasts)"; GEND 3
+rmdir "$D/state/guard-told"
+# reset by an install while it waits for P: that install's own open is for after the restart
+echo "gear.park 0" > "$T/gear"; TRIES=60 GB; rm -f "$D/hook/tripped"; : > "$D/state/open-once"; sleep 0.5; echo "gear.park 1" > "$T/gear"; sleep 1
+check "guard: reset by an install while waiting for P: not opened, the install's open kept" "0 yes" "$(opened) $([ -f "$D/state/open-once" ] && echo yes || echo no)"; GEND
+# told of an earlier trip, reset, and restarted before the job looked: the next one is new, even in the
+# boot whose first job is the open after an install
+rm -f "$T/gear"; : > "$D/state/open-once"; : > "$D/state/guard-told"; TRIES=60 UNREAD=3 GB; echo "boot 3 3" > "$D/hook/tripped"
+glog "couldn't be opened"; check "guard: told of an earlier trip, reset, tripped again in this start: one toast" "1" "$(toasts)"
+echo "gear.park 1" > "$T/gear"; glog "open-once: opened"; GEND; rm -f "$D/state/open-once"
+# a count of starts the wrapper can't read keeps the hooks off the same way, with nothing tripped
+rm -f "$D/state/guard-told" "$D/hook/tripped"; : > "$D/hook/starts"
+GB "open-once: opened"; check "guard: an empty hook/starts: opened, once" "1 yes" "$(opened) $(told)"; GEND
+echo 0 > "$D/hook/starts"; rm -f "$D/state/guard-told"
+# off by hand is the owner's choice: nothing to say
+echo "row 6 0" > "$D/hook/tripped"; : > "$D/hook/disable"
+GB; check "guard: hooks switched off by hand (hook/disable): nothing opened, no toast" "0 0" "$(opened) $(toasts)"; GEND
+rm -f "$D/hook/disable"
+# with the open after an install waiting too: one open does for both
+: > "$D/state/open-once"
+GB "open-once: opened"; sleep 1; check "guard: tripped, and the open after an install waiting: opened once" "1 yes no" "$(opened) $(told) $([ -f "$D/state/open-once" ] && echo yes || echo no)"
+# a rolled-back apply's restart still to come when the guard trips: it closes the app that was opened
+# to say so, so the app opens once more after it
+GEND
+rm -f "$D/state/guard-told" "$D/hook/tripped" "$T/hmgapid.calls"; : > "$D/state/journal.json"
+echo "unfinished apply rolled back" > "$T/recover.out"; car 1 on 0; export HMGAPI_PARK_POLL=1
+GB; echo "boot 3 3" > "$D/hook/tripped"; glog "open-once: opened"
+check "guard: tripped with a restart waiting: the app opened, no restart yet" "1 yes 0" "$(opened) $(told) $(grep -c '^reboot' "$T/hmgapid.calls")"
+car 1 logic_on 0; until_ 'grep -q "^reboot" "$T/hmgapid.calls"'
+GEND; rm -f "$D/state/journal.json" "$T/recover.out" "$T/vehicle.out"; unset HMGAPI_PARK_POLL
+check "... the car off: one restart" "1" "$(grep -c '^reboot' "$T/hmgapid.calls")"
+GB "open-once: opened"; check "... the app opened again at that start" "1 yes" "$(opened) $(told)"; GEND
+GB; check "... and not at the one after" "0" "$(opened)"; GEND
+rm -f "$D/hook/enable"; sleep 0.6; rm -rf "$D/hook" "$D/state/guard-told" "$T/bin/am" "$T/bin/pm" "$T/gear" "$T/pm_up"
+
 # Recovery media may replace the on-unit uninstaller only at equal/newer
 # precedence. An unknown recorded or payload version keeps the on-unit script.
 mkdir -p "$T/payload"

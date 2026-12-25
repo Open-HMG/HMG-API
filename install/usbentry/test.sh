@@ -25,7 +25,9 @@ hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] shouldn't be in [$3]"; fail=
 setup() {
     T=$(mktemp -d); export T
     R=$T/root; M=$R/data/local/tmp/MAT; S=$T/stick
-    mkdir -p "$M" "$R/data/property" "$R/data/hmgapi/public" "$R/dev" "$R/cache" "$T/bin" "$S" "$T/payload"
+    mkdir -p "$M" "$R/data/property" "$R/data/hmgapi/public" "$R/data/hmgapi/hook" "$R/dev" "$R/cache" "$T/bin" "$S" "$T/payload"
+    # the hooks on, as an install and good starts leave them
+    : > "$R/data/hmgapi/hook/enable"; echo 0 > "$R/data/hmgapi/hook/starts"
     # the payload the stick carries: a stub install.sh whose exit code the test picks
     echo "${1:-0}" > "$T/rc"
     cat > "$T/payload/install.sh" <<'EOF'
@@ -339,6 +341,62 @@ run
 check "install.sh didn't run" 0 "$(calls)"
 has "... and says it's already installed" "already installed" "$(cat "$T/am.calls")"
 check "... the staged files are cleaned up" no "$(staged)"
+teardown
+
+# the same version with HMG-API's hooks off: with them went the tile, so this stick is the owner's
+# way to turn them back on, and it must install, not stop at "already installed"
+samever() {
+    setup 0
+    echo wrapper > "$R/system/bin/app_process"
+    printf 'version 1.1.0-test\nfile %s /system/bin/app_process\n' "$(md5sum < "$R/system/bin/app_process" | cut -c1-32)" > "$R/data/hmgapi/installed.txt"
+    HK=$R/data/hmgapi/hook
+}
+echo "the same version, with the hooks off"
+samever; echo "boot 3 3" > "$HK/tripped"; echo "boot guard" > "$R/data/hmgapi/SAFE"
+run
+check "the boot guard tripped: install.sh runs" 1 "$(calls)"
+hasnt "... with no 'already installed'" "already installed" "$(cat "$T/am.calls")"
+has "... logged why" "its hooks are off (the boot guard turned them off (hook/tripped))" "$(cat "$R/data/hmgapi/usbentry.log")"
+check "... safe mode left as it was" "boot guard" "$(cat "$R/data/hmgapi/SAFE")"
+teardown
+samever; : > "$HK/disable"
+run
+check "hook/disable there: install.sh runs" 1 "$(calls)"
+teardown
+samever; rm -f "$HK/enable"
+run
+check "hook/enable missing: install.sh runs" 1 "$(calls)"
+teardown
+samever; : > "$HK/starts"
+run
+check "an empty count of starts (the wrapper keeps the hooks off): install.sh runs" 1 "$(calls)"
+teardown
+samever; echo "boot 3 3" > "$HK/tripped"; md5sum < "$M/payload.tgz" | cut -c1-32 > "$R/data/hmgapi/usbentry.restaged"
+run
+check "tripped, with the recovery copy's mark still there (a build that never read the stick again): install.sh runs" 1 "$(calls)"
+teardown
+# on a build that did read it again, the run right after the install: a guard that tripped in this
+# boot, after the files were staged, isn't what the owner put the stick in for
+samever; echo "boot 3 3" > "$HK/tripped"; echo "this-boot 4" > "$HK/boot"; md5sum < "$M/payload.tgz" | cut -c1-32 > "$R/data/hmgapi/usbentry.restaged"
+mkdir -p "$R/proc/sys/kernel/random"; echo this-boot > "$R/proc/sys/kernel/random/boot_id"
+run
+check "tripped in this boot, files staged again for the recovery copy: the guard isn't reset" 0 "$(calls)"
+check "... the staged files are cleaned up" no "$(staged)"
+newboot; mkdir -p "$M"; (cd "$T/payload" && tar -cf - . | gzip -9 > "$M/payload.tgz"); PMD5=$(md5sum < "$M/payload.tgz" | cut -c1-32)
+sed -e "s/@VERSION@/1.1.0-test/" -e "s/@PAYLOAD_MD5@/$PMD5/" -e "s/@MODE@/install/" "$AGENT" > "$T/matagent"
+echo next-boot > "$R/proc/sys/kernel/random/boot_id"
+run
+check "... the owner puts the stick in after it: install.sh runs" 1 "$(calls)"
+teardown
+samever; echo "owner" > "$R/data/hmgapi/SAFE"; echo 2 > "$HK/starts"
+run
+check "safe mode on, hooks on: nothing to do" 0 "$(calls)"
+has "... already installed" "already installed" "$(cat "$T/am.calls")"
+check "... safe mode left as the owner set it" "owner" "$(cat "$R/data/hmgapi/SAFE")"
+teardown
+samever; rm -f "$HK/starts"
+run
+check "no count of starts (the wrapper takes it for 0): nothing to do" 0 "$(calls)"
 teardown
 
 echo "the same version, but a firmware update put /system back (the record kept)"

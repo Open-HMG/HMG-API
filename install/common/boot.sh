@@ -92,6 +92,8 @@ restart_when_parked() {
         if [ "$k" = 1 ] || { [ "$g" = 1 ] && [ "$p" != on ] && [ "$p" != - ]; } \
             || { [ "$g" = 1 ] && [ "$p" = - ] && [ $((inp * poll)) -ge $hold ]; }; then
             echo "$(date) parked (gear.park $g, power $p, parked $k): restarting"
+            # the guard tripped: this closes the app that said so, so the next start opens it again
+            [ ! -f $D/hook/tripped ] || rm -f $D/state/guard-told
             r=0; why=$($H reboot 2>&1) || r=$?
             [ $r = 0 ] && return 0
             if [ $r = 78 ]; then
@@ -133,30 +135,93 @@ if [ -d $D/maps ] && [ ! -f $D/settings/allow/no_local_points ]; then (sleep 90;
 # HMG-API's vehicle service, else the car's own system service (lib.sh stock_gear_park, no map
 # needed). No reading is never taken for P. The flag goes only once open.sh succeeded. Given up
 # after an hour: tried again at the next start.
-if [ -f $D/state/open-once ]; then (
-    step=${HMGAPI_TEST_STEP:-10}; tries=${HMGAPI_TEST_TRIES:-360}; n=0; settled=
+# The same, once each time the boot guard turned the hooks off (guard_off): the tile and the star
+# key choice go with the hooks, and the app is where the reset is. state/guard-told: the owner
+# has been told of this one; it goes once the guard is reset (the app, engine boot-guard, an
+# install), and just before restart_when_parked's restart, which closes the app. With no gear
+# reading for 10 minutes, or when open.sh fails, the car's own toast says it and what to do; not
+# while the car reads as not in P (it waits for P instead).
+# A crash loop trips the guard in the middle of a boot, long after these steps ran, and with
+# QuickBoot the next one can be weeks away: so this stays and looks once a minute, while the
+# hooks are on (mksh's own sleep and tests, no process started).
+if [ -f $D/state/open-once ] || [ -f $D/hook/enable ]; then (
+    step=${HMGAPI_TEST_STEP:-10}; tries=${HMGAPI_TEST_TRIES:-360}; unread=${HMGAPI_TEST_UNREAD:-60}
     in_p() {
         g=$($H vehicle gear.park 2>/dev/null)
-        [ "$g" = "gear.park 1" ] && return 0
         # no reading from the vehicle service (not "not in P"): the car's own service
-        [ "$g" != "gear.park 0" ] && [ "$(. $D/lib.sh 2>/dev/null; command -v stock_gear_park >/dev/null 2>&1 && stock_gear_park)" = 1 ]
+        case "$g" in
+            "gear.park 1") g=1 ;;
+            "gear.park 0") g=0 ;;
+            *) g=$(. $D/lib.sh 2>/dev/null; command -v stock_gear_park >/dev/null 2>&1 && stock_gear_park) ;;
+        esac
+        case "$g" in 0|1) noread=0 ;; *) noread=$((noread + 1)) ;; esac
+        [ "$g" = 1 ]
     }
-    while [ $n -lt $tries ]; do
-        if [ "$(getprop sys.boot_completed)" = 1 ] && [ ! -f $D/public/HmgApi.apk ]; then
-            [ -n "$settled" ] || { sleep ${HMGAPI_TEST_SETTLE:-20}; settled=1; }
-            in_p && break
+    # the hooks are off by the boot guard: tripped, or a count of starts the zygote wrapper can't
+    # read (zygote.c readcount: there, but doesn't start with a digit). Sets why, for the toast.
+    # Not when they're off by hand (hook/disable), or were never on (no hook/enable)
+    guard_off() {
+        local n=
+        [ -f $D/hook/enable ] && [ ! -e $D/hook/disable ] || return 1
+        why="turned its hooks off because Android kept failing to start with them"
+        [ ! -e $D/hook/tripped ] || return 0
+        [ -e $D/hook/starts ] || return 1
+        IFS= read -r n 2>/dev/null < $D/hook/starts
+        case "$n" in [0-9]*) return 1 ;; esac
+        why="keeps its hooks off because its count of failed starts can't be read"
+    }
+    # told: the same as the file, for this boot: a /data that can't be written mustn't open the app
+    # every minute (echo, not ":": a redirection that fails on ":" ends the shell)
+    told=
+    guard_new() { [ -z "$told" ] && [ ! -f $D/state/guard-told ] && guard_off; }
+    guard_told() { told=1; { mkdir -p $D/state && echo told > $D/state/guard-told; } 2>/dev/null; }
+    guard_reset() { told=; [ ! -f $D/state/guard-told ] || rm -f $D/state/guard-told; }
+    # sys.boot_completed stays 1 while a crashed Android starts again: it's back once its package
+    # manager answers
+    android_back() { case "$(pm path android 2>/dev/null)" in package:*) return 0 ;; esac; return 1; }
+    guard_toast() {
+        guard_new && android_back || return 0
+        guard_told
+        hlog w "HMG-API $why, and the app couldn't be opened to say so ($1)"
+        am broadcast -a com.hkmc.intent.action.TOAST -e com.hkmc.intent.extra.TOAST_MESSAGE \
+            "HMG-API $why. Mods with code don't run and its tile is gone. To turn them back on, install the same HMG-API release again with the USB stick." \
+            --ez com.hkmc.intent.extra.TOAST_POPUPSHOWING true >/dev/null 2>&1
+    }
+    # open_app <seconds>: once Android, the app and P are there; <seconds> for the apps to start.
+    # For the guard alone it stops when the guard is reset meanwhile: an install that did it has
+    # its own open waiting, for after the restart
+    open_app() {
+        n=0 settled= noread=0 once=
+        [ ! -f $D/state/open-once ] || once=1
+        while [ $n -lt $tries ]; do
+            [ -n "$once" ] || guard_off || return 0
+            if [ "$(getprop sys.boot_completed)" = 1 ] && [ ! -f $D/public/HmgApi.apk ]; then
+                [ -n "$settled" ] || { sleep $1; settled=1; }
+                in_p && break
+                [ $noread -lt $unread ] || guard_toast "no gear reading"
+            fi
+            sleep $step; n=$((n + 1))
+        done
+        [ $n -lt $tries ] || { echo "$(date) open-once: Android, the app or P not there within the hour: next start"; return; }
+        echo "$(date) open-once: opening the app"
+        if sh $D/open.sh; then
+            rm -f $D/state/open-once
+            ! guard_off || guard_told
+            echo "$(date) open-once: opened"
+        else
+            rc=$?
+            echo "$(date) open-once: open.sh failed (exit $rc): next start"
+            guard_toast "open.sh failed"
         fi
-        sleep $step; n=$((n + 1))
+    }
+    guard_off || guard_reset
+    if [ -f $D/state/open-once ] || guard_new; then open_app ${HMGAPI_TEST_SETTLE:-20}; fi
+    while [ -f $D/hook/enable ]; do
+        if ! guard_off; then guard_reset
+        elif guard_new && android_back; then open_app ${HMGAPI_TEST_SETTLE:-60}   # its home screen a while after
+        fi
+        sleep ${HMGAPI_TEST_WATCH:-60}
     done
-    [ $n -lt $tries ] || { echo "$(date) open-once: Android, the app or P not there within the hour: next start"; exit 0; }
-    echo "$(date) open-once: opening the app"
-    if sh $D/open.sh; then
-        rm -f $D/state/open-once
-        echo "$(date) open-once: opened"
-    else
-        rc=$?
-        echo "$(date) open-once: open.sh failed (exit $rc): next start"
-    fi
 ) </dev/null >$D/open-once.log 2>&1 & fi
 # a journal, or staged updates an apply put in mods/ (state/staged-swap.json) before it was cut off
 if [ -f $D/state/journal.json ] || [ -f $D/state/staged-swap.json ]; then
