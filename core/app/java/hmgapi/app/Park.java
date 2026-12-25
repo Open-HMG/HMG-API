@@ -11,7 +11,8 @@ import android.content.DialogInterface;
  * the owner is told to shift to P, and nothing starts. No reading on this car: the warning
  * plus override (the owner says the car is in P, and the step runs with --gear-unknown-ok).
  * hmgapid's reboot and the engine check again (hmgapi.engine.ParkGate: exit codes 75 and 76), so
- * a shift between the check here and the step still stops it.
+ * a shift between the check here and the step still stops it. Both also refuse while an HMG-API
+ * install or uninstall runs (77, UpdatesActivity.LOCK_HELD).
  */
 final class Park {
     private Park() {}
@@ -114,8 +115,9 @@ final class Park {
 
     /**
      * An op the engine or hmgapid refused for the gear (75, 76), or a restart hmgapid refused
-     * because the next start would run no zygote (78): said here, true. For 76 the owner may go
-     * on: retry runs the step again with OVERRIDE.
+     * because the next start would run no zygote (78), or either because an install or uninstall
+     * is running (77): said here, true. For 76 the owner may go on: retry runs the step again with
+     * OVERRIDE.
      */
     static boolean refused(Activity a, Hmgapid.Result r, String what, Go retry) {
         if (r == null) return false;
@@ -125,6 +127,13 @@ final class Park {
         }
         if (r.code == UNKNOWN) {
             unknown(a, what, retry);
+            return true;
+        }
+        if (r.code == UpdatesActivity.LOCK_HELD) {
+            new Ui.Ask(a).setTitle("An install or uninstall is running")
+                    .setMessage(what + " waits until HMG-API's install, update or uninstall is done: now, it could leave "
+                            + "the head unit half changed. Nothing was changed: try again once it has finished.")
+                    .setPositiveButton("OK", null).show();
             return true;
         }
         if (r.code == LOST) {

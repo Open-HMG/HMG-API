@@ -67,7 +67,8 @@ fi
 # car reads as not in P there's no time limit, on purpose: the restart happens the next time
 # the car is parked, however long that takes (don't "fix" it with a timeout). hmgapid refusing
 # because the next start would run no zygote (78, #397's window) ends the wait: no retry, and
-# public/restart-lost in place of restart-needed, so the app says not to restart.
+# public/restart-lost in place of restart-needed, so the app says not to restart. Refusing because
+# an install or uninstall is running (77) doesn't end it: the restart comes once that has finished.
 restart_when_parked() {
     local poll=${HMGAPI_PARK_POLL:-10} tries=${HMGAPI_PARK_TRIES:-60} hold=${HMGAPI_PARK_HOLD:-120} unread=0 inp=0 g p k r why
     echo "rolled back at $(date): restart once the car is parked" > $D/public/restart-needed
@@ -101,7 +102,8 @@ restart_when_parked() {
                 rm -f $D/public/restart-needed
                 return 0
             fi
-            echo "$(date) hmgapid didn't restart: waiting again"
+            [ -n "$why" ] || why="hmgapid didn't restart"
+            echo "$(date) $why (exit $r): waiting again"
         fi
         sleep $poll
     done

@@ -34,7 +34,7 @@ build() {
     chmod +x "$T/$1/logcat" "$T/$1/app_process" "$T/$1/getprop"
     mkdir -p "$T/$1/system/bin"; printf "$EH"'stock' > "$T/$1/system/bin/app_process"   # what the next start runs (zygote_lost)
     OUT="$T/$1" sh build.sh -DNOCAPCHECK -DROOTDIR="\"$T/$1/root\"" -DSH="\"/bin/sh\"" -DLOGCAT="\"$T/$1/logcat\"" \
-        -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DSYSTEMDIR="\"$T/$1/system\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
+        -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DINSTALL_LOCK="\"$T/$1/install-lock\"" -DSYSTEMDIR="\"$T/$1/system\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
         -DSHELL_UID="$2" $(case " $4" in *" -DSYSTEM_UID="*) ;; *) echo -DSYSTEM_UID=99998 ;; esac) $4 >/dev/null
 }
 run() { b=$1; shift; "$T/$b/hmgapid" "$@" 2>&1; }
@@ -470,8 +470,32 @@ check "reboot: in P, restarts" "0 restarting" "$(set +e; o=$(run app reboot); ec
 echo 0 > "$T/gear"
 check "reboot: not in P, refused" 75 "$(code app reboot)"
 check "reboot: not in P, refused even with the override" 75 "$(code app reboot --gear-unknown-ok)"
-# never when the next start would run no zygote (#397): lib.sh's zygote_lost, in hmgapid
+# never while an HMG-API install or uninstall runs (lib.sh's install_lock): 77, in P or not
 echo 1 > "$T/gear"
+IL=$T/app/install-lock
+sh -c "$SLEEP 60; :" x-uninstall.sh & HOLDER=$!
+mkdir "$IL"; echo $HOLDER > "$IL/pid"
+check "reboot: an uninstall running, refused" 77 "$(code app reboot)"
+has "... says why" "not restarting: an HMG-API install or uninstall is running" "$(run app reboot)"
+check "... with --gear-unknown-ok too" 77 "$(code app reboot --gear-unknown-ok)"
+check "... before the gear" 77 "$(echo 0 > "$T/gear"; code app reboot; echo 1 > "$T/gear")"
+mv "$T/app/system/bin/app_process" "$T/app/ap.keep"
+check "... and before the zygote (half-way through an uninstall there may be none)" 77 "$(code app reboot)"
+mv "$T/app/ap.keep" "$T/app/system/bin/app_process"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true
+check "reboot: a lock whose holder was killed: restarts" 0 "$(code app reboot)"
+"$SLEEP" 60 & HOLDER=$!
+echo $HOLDER > "$IL/pid"
+check "reboot: a lock whose pid is another process now: restarts" 0 "$(code app reboot)"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true
+for p in '' '../../x' 0 99999999999999999999; do
+    printf '%s\n' "$p" > "$IL/pid"
+    check "reboot: a lock with [$p] for a pid: restarts" 0 "$(code app reboot)"
+done
+rm "$IL/pid"
+check "reboot: a lock with no pid (cut off right after it was taken): restarts" 0 "$(code app reboot)"
+rmdir "$IL"
+# never when the next start would run no zygote (#397): lib.sh's zygote_lost, in hmgapid
 Z=$T/app/system
 zy() {   # zy <app_process> [.real] [nemesis] [/data stock]: a fresh /system/bin
     rm -rf "$Z" "$T/app/root/stock/system"; mkdir -p "$Z/bin" "$Z/xbin"

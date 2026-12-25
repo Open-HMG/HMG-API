@@ -85,7 +85,9 @@ lock_pid() {
     echo $$ > "$INSTALL_LOCK/pid.$$" && mv "$INSTALL_LOCK/pid.$$" "$INSTALL_LOCK/pid"
 }
 # a pid that's one of these scripts (install.sh or uninstall.sh; the USB stick runs install.sh
-# as its own process). boot.sh has the same test for a progress file left running (keep the two alike)
+# as its own process). boot.sh has the same test for a progress file left running, and so have the
+# engine's apply (InstallLock) and hmgapid's reboot (install_running), which stop while one runs, and
+# the USB stick's restart (troubleShooter). Keep them alike
 lock_live() {
     [ -n "$1" ] && [ "$1" != $$ ] && grep -q install.sh "/proc/$1/cmdline" 2>/dev/null
 }

@@ -335,6 +335,10 @@ Car on, foot on the brake, somewhere you can shift to R safely. Log capture runn
      The USB stick's UNINSTALL in D still uninstalls (install.log: "warning: the car
      doesn't read as in P"), and its toast says the head unit isn't restarting.
    - In P: `adb shell hmgapid vehicle gear.park` → `gear.park 1`; Restart works.
+   - While an install or uninstall runs, in P: `adb shell hmgapid reboot` and `adb shell
+     hmgapid engine apply` → exit 77, "an HMG-API install or uninstall is running", and it
+     finishes as usual (install.log has "engine apply (the base state and the mods' changes)":
+     its own apply isn't refused). Restart works right after it.
 2. Is there a kernel early camera? Power the unit on (cold, not QuickBoot) and shift to
    R at once: a camera picture before Android's boot animation ends is the kernel's
    (`earlycamlog.sh` on the unit hints at one). Note how long the picture is missing

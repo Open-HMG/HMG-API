@@ -104,6 +104,16 @@ run $R/data/hmgapi/uninstall.sh
 RL=$(md5sum < $R/system/bin/app_process.real 2>/dev/null || echo none); rm -f $R/system/bin/app_process.real
 check "... the uninstall: .real stock again, and the rest of /system as before the install" "0|$(md5sum < $T/root.keep/system/bin/app_process)|$NB4" "$rc|$RL|$(tree)"
 rm -rf $R; mv $T/root.keep $R
+# a copy onto /system that fails part-way (it's full): the half-written file doesn't stay, using up
+# the room that's left
+cp -a $R $T/root.keep
+CP=$(command -v cp)
+printf '#!/bin/sh\nfor a; do :; done\ncase "$a" in */lpatch.hmgapi-new) echo half > "$a"; exit 1 ;; esac\nexec %s "$@"\n' "$CP" > $T/bin/cp; chmod +x $T/bin/cp
+run $P/install.sh $P
+rm $T/bin/cp
+has "a copy onto /system that fails: the install stops" "FAIL: copy lpatch" "$out"
+check "... no half-written file left" "" "$(cd $R/system && find . -name '*.hmgapi-new')"
+rm -rf $R; mv $T/root.keep $R
 ln -s toolbox $R/system/bin/ls; ln -s /data/nemesis/livepatch/stock/system/lib/libc.so $R/system/lib/libm.so
 run $P/install.sh $P
 has "... a link from /system into /data (LivePatch's farm) left: refused, the stock-style link not counted" "1 files in /system are links into /data, as NEMESIS LivePatch makes them (the first: /system/lib/libm.so)" "$out"

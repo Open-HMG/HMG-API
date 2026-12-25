@@ -390,6 +390,10 @@ has "... says to shift to P" "not applied: the car isn't in P" "$o"
 echo 76 > $FK/apply.rc
 set +e; o=$($HM install --adb 2>&1); r=$?; set -e
 has "apply refused, no gear reading (76): says how to go on" "run this again with --gear-unknown-ok" "$o"
+echo 77 > $FK/apply.rc
+set +e; o=$($HM install --adb 2>&1); r=$?; set -e
+has "apply refused, an install or uninstall running (77): says to wait for it" "an HMG-API install or uninstall is running on the head unit. " "$o"
+check "... and fails" 2 $r
 rm $FK/apply.rc $FK/hmgapid.log
 o=$($HM install --adb --gear-unknown-ok 2>&1) && r=0 || r=$?
 check "--gear-unknown-ok: passed to the apply and the restart" "0|hmgapid engine apply --gear-unknown-ok|hmgapid reboot --gear-unknown-ok" "$r|$(grep 'apply\|reboot' $FK/hmgapid.log | tr '\n' '|' | sed 's/|$//')"
@@ -398,6 +402,10 @@ o=$($HM install --adb 2>&1) && r=0 || r=$?
 check "restart refused, not in P: installed and applied all the same" 0 $r
 hasnt "... doesn't say the unit restarts" "the head unit restarts" "$o"
 has "... says to restart in P" "not restarted: the car isn't in P" "$o"
+echo 77 > $FK/reboot.rc
+o=$($HM install --adb 2>&1) && r=0 || r=$?
+check "restart refused, an install or uninstall running (77): installed and applied all the same" 0 $r
+has "... says to restart once it has finished" "Restart once it has finished" "$o"
 # hmgapid refuses because the next start would run no zygote (78, #397): a failure, never "restart"
 echo 78 > $FK/reboot.rc
 set +e; o=$($HM install --adb 2>&1); r=$?; set -e

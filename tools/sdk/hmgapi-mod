@@ -292,6 +292,8 @@ print(j.get("id", ""), *[x for x in c if isinstance(x, str) and re.fullmatch("[a
         die "not applied: the car isn't in P (an apply only starts in P). $base is installed: shift to P and run this again"
     elif [ $r = 76 ]; then
         die "not applied: HMG-API can't read the gear, so it can't check that the car is in P. $base is installed: with the car in P, run this again with --gear-unknown-ok"
+    elif [ $r = 77 ]; then
+        die "not applied: an HMG-API install or uninstall is running on the head unit. $base is installed: run this again once it has finished"
     elif [ $r != 0 ]; then
         die "engine apply failed (exit $r): nothing changed, see above"
     fi
@@ -304,6 +306,7 @@ print(j.get("id", ""), *[x for x in c if isinstance(x, str) and re.fullmatch("[a
             0|255) echo "the head unit restarts; installed $base" ;;   # 255: adb went with the restart
             75) echo "installed and applied $base, not restarted: the car isn't in P. Shift to P, then restart (hmgapid reboot)" ;;
             76) echo "installed and applied $base, not restarted: HMG-API can't read the gear. With the car in P: hmgapid reboot --gear-unknown-ok" ;;
+            77) echo "installed and applied $base, not restarted: an HMG-API install or uninstall is running on the head unit. Restart once it has finished (hmgapid reboot)" ;;
             # the next start would run no zygote (#397): a failure, not "restart it yourself"
             78) die "installed and applied $base, not restarted: Android may not start again as the head unit is now. Don't restart the head unit: ask for help at github.com/Open-HMG/HMG-API first" ;;
             *) echo "installed and applied $base; the restart failed (exit $r): restart the head unit for hooks and file changes" ;;

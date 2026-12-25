@@ -575,6 +575,95 @@ done
 echo "ok    three plans at once on a fresh mod, three rounds"
 check "... the feature file written once, no .tmp left" "android.hardware.wifi.xml" "$(ls -A $R/data/hmgapi/mods/wa/.features)"
 
+# ---- no apply while an HMG-API install or uninstall runs (install/common/lib.sh, install_lock):
+# /dev/.hmgapi-install names it. $R/proc: the processes there are; self is this engine run, whose
+# parent is 70
+rm -rf $R/data/hmgapi/mods/* $R/data/hmgapi/state $R/data/hmgapi/stock
+printf '{"base": false}\n' > $R/data/hmgapi/settings/hmgapi.json
+mod lk 1.0.0 '' '{"type": "props", "path": "/system/build.prop", "set": {"persist.ium.support": "lk"}, "stock": "any"}'
+L=$R/dev/.hmgapi-install; P=$R/proc
+proc() { mkdir -p "$P/$1"; printf "$3" > "$P/$1/cmdline"; echo "$1 ($4) S $2 1 1 0" > "$P/$1/stat"; }   # <pid> <ppid> <cmdline> <name>
+mkdir -p $L; echo 4242 > $L/pid
+proc self 70 'app_process\0/system/bin\0hmgapi.engine.Engine\0apply\0' 'main) S 4242 ('
+proc 70 1 '/system/bin/hmgapid\0daemon\0' hmgapid
+proc 1 0 '/init\0' init
+proc 4242 1 '/system/bin/sh\0/data/hmgapi/uninstall.sh\0--purge\0' sh
+BP=$(md5 $R/system/build.prop)
+eng apply
+check "an uninstall running: apply refused" 77 $rc
+has "... saying so" "refused: an HMG-API install or uninstall is running (pid 4242)" "$out"
+has "... and what to do" "Nothing was changed. Wait for it to finish, then apply again." "$out"
+check "... nothing changed" "$BP" "$(md5 $R/system/build.prop)"
+eng apply --gear-unknown-ok --force
+check "... no argument gets past it" 77 $rc
+eng plan
+check "... plan still answers" 0 $rc
+proc 4242 1 'sh\0/data/local/tmp/hmgapi-usb/install.sh\0/data/local/tmp/hmgapi-usb\0' sh
+eng apply
+check "an install running: refused too" 77 $rc
+# what holds nothing up: a lock whose holder has ended, whose pid is another process, or with no pid
+rm -r $P/4242; eng apply
+check "a lock whose holder has ended: applies" "0 persist.ium.support=lk" "$rc $(grep persist.ium.support $R/system/build.prop)"
+eng restore
+proc 4242 1 '/system/bin/surfaceflinger\0' surfaceflinger; eng apply
+check "... whose pid is another process now: applies" "0 persist.ium.support=lk" "$rc $(grep persist.ium.support $R/system/build.prop)"
+eng restore
+rm $L/pid; eng apply
+check "... with no pid (cut off right after it was taken): applies" "0 persist.ium.support=lk" "$rc $(grep persist.ium.support $R/system/build.prop)"
+# the uninstall's own restore runs through hmgapid's daemon, so it doesn't descend from it
+echo 4242 > $L/pid; proc 4242 1 '/system/bin/sh\0/data/hmgapi/uninstall.sh\0' sh
+eng restore
+check "an uninstall running: its restore goes through" "0 $BP" "$rc $(md5 $R/system/build.prop)"
+# install.sh's own apply, started by the install itself (through a subshell)
+proc 70 71 '/system/bin/sh\0/data/x/install.sh\0' sh; proc 71 4242 '/system/bin/sh\0/data/x/install.sh\0' 'a b) S 1 ('
+eng apply
+check "the install's own apply goes through" "0 persist.ium.support=lk" "$rc $(grep persist.ium.support $R/system/build.prop)"
+eng restore
+proc 70 1 '/system/bin/hmgapid\0daemon\0' hmgapid
+# an apply that waited for the uninstall's restore (state/engine.lock) sees it once it has the lock
+rm -r $L; rm -f $T/held
+python3 -c '
+import fcntl, os, sys, time
+f = open(sys.argv[1], "a+"); fcntl.lockf(f, fcntl.LOCK_EX)
+open(sys.argv[2], "w").close(); time.sleep(3); os.mkdir(sys.argv[3]); open(sys.argv[3] + "/pid", "w").write("4242\n")' $R/data/hmgapi/state/engine.lock $T/held $L &
+holder=$!
+while [ ! -f $T/held ]; do sleep 0.1; done
+HMGAPI_LOCK_WAIT=60; export HMGAPI_LOCK_WAIT; eng apply; unset HMGAPI_LOCK_WAIT
+wait $holder || true
+check "an apply that waited for another run's lock: refused if an uninstall runs by then" "77 $BP" "$rc $(md5 $R/system/build.prop)"
+# one that started while the apply was planning (here: while it asked for the gear, right before it changes files)
+rm -r $L
+printf '#!/bin/sh\nmkdir -p "%s"; echo 4242 > "%s/pid"; echo "gear.park 1"\n' "$L" "$L" > $T/hm-lock; chmod +x $T/hm-lock
+HMGAPI_HMGAPID=$T/hm-lock; export HMGAPI_HMGAPID; eng apply; unset HMGAPI_HMGAPID
+check "an install that started while the apply planned: refused before any change" "77 $BP" "$rc $(md5 $R/system/build.prop)"
+rm -rf $L $P $T/hm-lock
+# the real thing, where there's a /proc: a script named install.sh that holds the lock
+if [ -r /proc/self/stat ]; then
+    ln -s /proc $P; mkdir -p $T/inst
+    cat > $T/inst/install.sh <<EOF
+mkdir -p $L; echo \$\$ > $L/pid
+if [ "\$1" = own ]; then r=\$("\$2" 2>&1); echo "\$?"; rm -r $L; else sleep 60; fi
+EOF
+    cat > $T/inst/apply <<EOF
+#!/bin/sh
+HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015 HMGAPI_ONEBIN=cvev_us HMGAPI_LPATCH=$REPO/out/lpatch-host java -cp $CP hmgapi.engine.Engine apply
+EOF
+    chmod +x $T/inst/apply
+    check "real processes: an install's own apply goes through" 0 "$(sh $T/inst/install.sh own $T/inst/apply)"
+    eng restore
+    sh $T/inst/install.sh wait & holder=$!
+    while [ ! -s $L/pid ]; do sleep 0.1; done
+    eng apply
+    check "... another's is refused" 77 $rc
+    kill -9 $holder; wait $holder 2>/dev/null || true
+    eng apply
+    check "... and applies once that one was killed, its lock left" 0 $rc
+    eng restore; rm -rf $L; rm -f $P
+else
+    echo "skip  no apply during an install, with real processes (no /proc here)"
+fi
+rm -f $R/data/hmgapi/settings/hmgapi.json
+
 # ---- a failed apply: rolled back in the same run; a cut-off one: by recover. Apps held while
 # their files change are journaled first and always started again; modes, owners, labels kept.
 # Off the unit, owners and labels live in $R/meta.txt (FileMeta), the mode is the file's own.

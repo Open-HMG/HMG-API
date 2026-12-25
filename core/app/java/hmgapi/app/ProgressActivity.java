@@ -410,7 +410,13 @@ public class ProgressActivity extends Activity {
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
-                return Hmgapid.call("reboot");
+                Hmgapid.Result r = Hmgapid.call("reboot");
+                // the installer says it's done a moment before it ends, and hmgapid waits for its end
+                for (int i = 0; i < 10 && r.code == UpdatesActivity.LOCK_HELD; i++) {
+                    Thread.sleep(1000);
+                    r = Hmgapid.call("reboot");
+                }
+                return r;
             }
 
             @Override
@@ -418,6 +424,8 @@ public class ProgressActivity extends Activity {
                 if (e == null && r.code == Park.LOST) {   // hmgapid's own check (#397): never "restart it yourself"
                     note.setTextColor(Ui.WARN);
                     note.setText(Park.LOST_TEXT);
+                } else if (e == null && r.code == UpdatesActivity.LOCK_HELD) {   // never "restart it yourself": that cuts it off
+                    note.setText("An HMG-API install or uninstall is still running. Tap Restart now again once it has finished.");
                 } else if (e != null || r.code != 0) {
                     note.setText("Couldn't restart: " + (e != null ? e.getMessage() : r.output.trim())
                             + ". Restart the head unit yourself.");

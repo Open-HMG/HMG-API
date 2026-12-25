@@ -71,7 +71,7 @@ put() {
     local src=$P/$1 dst=$ROOT$2 want
     want=$(sum "$src")
     [ "$(sum "$dst")" = "$want" ] && return 0
-    cp "$src" "$dst.hmgapi-new" || fail "copy $1"
+    cp "$src" "$dst.hmgapi-new" || { rm -f "$dst.hmgapi-new"; fail "copy $1"; }   # a full /system: not its last room too
     chmod "$3" "$dst.hmgapi-new"; chown root:"$4" "$dst.hmgapi-new" 2>/dev/null
     [ "$(sum "$dst.hmgapi-new")" = "$want" ] || { rm -f "$dst.hmgapi-new"; fail "md5 mismatch after copying $1"; }
     sync   # on disk before the rename: a reset right after it never leaves an empty file (no zygote)
