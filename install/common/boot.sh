@@ -93,9 +93,9 @@ undo_mod() {   # each of a comma list's mods once, in $mods
     IFS=$o
 }
 # the copy <file> put at <path>, whole: beside it, checked, synced, renamed. 1: couldn't, and the
-# file there stays as it was
-undo_put() {   # <file> <md5> <mode> <uid> <gid> <label|-> <path>
-    local new="$ROOT$7.hmgapi-new" now=$U/now was
+# file there stays as it was. <name>: the list's own for it
+undo_put() {   # <file> <md5> <mode> <uid> <gid> <label|-> <path> <name>
+    local new="$ROOT$7.hmgapi-new" now=$U/now.$8 was
     cp "$1" "$new" 2>/dev/null
     if [ "$(sum "$new")" != "$2" ]; then
         # /system full: the file there makes room first. Only once a copy of it is on /data: something
@@ -107,11 +107,16 @@ undo_put() {   # <file> <md5> <mode> <uid> <gid> <label|-> <path>
             [ "$(sum "$now")" = "$was" ] || { rm -f "$now"; return 1; }
             sync
             rm -f "$ROOT$7"
-        fi
+        else was=$(sum "$now"); fi   # gone already: the power went right after that rm, and its copy is there
         cp "$1" "$new" 2>/dev/null
         if [ "$(sum "$new")" != "$2" ]; then
             rm -f "$new"
-            [ "$was" = absent ] || [ -e "$ROOT$7" ] || { cp "$now" "$ROOT$7"; chown $4:$5 "$ROOT$7"; chmod $3 "$ROOT$7"; [ "$6" = - ] || chcon $6 "$ROOT$7"; } 2>/dev/null
+            if [ "$was" != absent ] && [ ! -e "$ROOT$7" ]; then
+                cp "$now" "$new" 2>/dev/null
+                [ "$(sum "$new")" = "$was" ] || { rm -f "$new"; return 1; }   # its copy stays for the next try
+                { chown $4:$5 "$new"; chmod $3 "$new"; [ "$6" = - ] || chcon $6 "$new"; } 2>/dev/null
+                sync; mv "$new" "$ROOT$7" || return 1
+            fi
             rm -f "$now"
             return 1
         fi
@@ -168,7 +173,10 @@ undo_files() {
         undo_drop
         return 1
     fi
-    { echo "found"; for v in $mods; do echo "mod $v"; done; } > $U/changed.new && sync && mv $U/changed.new $U/changed || return 2
+    # /data full: on without it, as the files matter most (a power cut from here on may then leave those mods on)
+    c=; for v in $mods; do c="${c:+$c,}$v"; done
+    { { echo "found" && echo "mod ${c:--}"; } > $U/changed.new && sync && mv $U/changed.new $U/changed; } 2>/dev/null \
+        || { rm -f $U/changed.new; echo "$(date) undo: couldn't write $U/changed (is /data full?): going on without it"; }
     sync   # the name too, before /system (its own filesystem) changes
     $H remount rw || { echo "$(date) undo: can't remount /system rw"; return 2; }
     for pass in absent copy; do   # added files go first: room for the others
@@ -189,7 +197,7 @@ undo_files() {
                     echo "$(date) undo: can't put back $8: its saved copy is gone or damaged"
                     continue
                 fi
-                undo_put "$src" $1 $2 $3 $4 $5 "$8" || { bad=1; echo "$(date) undo: couldn't put back $8"; continue; }
+                undo_put "$src" $1 $2 $3 $4 $5 "$8" $6 || { bad=1; echo "$(date) undo: couldn't put back $8"; continue; }
             fi
             case $8 in *.apk|*.odex|*.jar) undo_cache "$8" ;; esac
             echo "$(date) undo: put back $8"

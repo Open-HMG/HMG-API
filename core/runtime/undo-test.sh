@@ -304,13 +304,27 @@ check "/system full: the changed file goes first" "0 $BEFORE" "$rc $(SYS)"
 unit; mod_a; eng apply; AFTER=$(cat "$R/system/lib/libtest.so" "$R/system/bin/tool")
 cat > "$T/bin/cp" <<'E'
 #!/bin/sh
-case $2 in *.hmgapi-new) echo short > "$2"; exit 1 ;; esac
+case $1 in */undo/files/*|*/stock/*) echo short > "$2"; exit 1 ;; esac
 exec /bin/cp "$@"
 E
-chmod +x "$T/bin/cp"
+chmod +x "$T/bin/cp"; cp "$T/bin/cp" "$T/full-cp"
 U guard; rm "$T/bin/cp"
-check "no copy goes on /system at all: the files there stay, none missing" "2 $AFTER" "$rc $(cat "$R/system/lib/libtest.so" "$R/system/bin/tool")"
+check "no saved copy fits on /system at all: the files there stay, none missing" "2 $AFTER" "$rc $(cat "$R/system/lib/libtest.so" "$R/system/bin/tool")"
 U guard; check "... tried again" "0 $BEFORE" "$rc $(SYS)"
+unit; mod_a; eng apply; AFTER=$(cat "$R/system/lib/libtest.so" "$R/system/bin/tool"); cp "$T/full-cp" "$T/bin/cp"
+cat > "$T/bin/rm" <<E
+#!/bin/sh
+/bin/rm "\$@"
+[ "\$2" != "$R/system/lib/libtest.so" ] || kill -9 \$(/bin/cat "$R/dev/.hmgapi-undo/pid")
+E
+chmod +x "$T/bin/rm"; U guard 2>/dev/null; rm "$T/bin/rm"
+check "... the power goes while a file makes room for its saved copy" "no" "$(yes_no "$R/system/lib/libtest.so")"
+rm -rf "$R/dev/.hmgapi-undo"; U guard; rm "$T/bin/cp"
+check "... still no room in the next try: that file is there again" "2 $AFTER" "$rc $(cat "$R/system/lib/libtest.so" "$R/system/bin/tool")"
+U guard; check "... and with room: undone" "0 $BEFORE" "$rc $(SYS)"
+# /data full: the note of what was found changed can't be written
+unit; mod_a; eng apply; mkdir "$D/state/undo/changed.new"; U guard
+check "/data full: undone all the same, the mod off" "0 $BEFORE yes" "$rc $(SYS) $(yes_no "$D/mods/a/.disabled")"
 
 # ---- HMG-API's own change set (the base state, home Wi-Fi) isn't a mod: said as what it is
 unit; mod_a; eng apply; sed 's/ a \(.*libtest\)/ a,hmgapi \1/' "$D/state/undo/list" > "$T/list"; cp "$T/list" "$D/state/undo/list"; U guard
