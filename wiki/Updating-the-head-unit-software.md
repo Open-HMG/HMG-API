@@ -22,8 +22,8 @@ have this check.
 
 ## The way through
 
-1. **Uninstall HMG-API and its data**: `UNINSTALL-PURGE` on the USB stick, or
-   `./hmgapi-adb.sh uninstall --purge` ([Uninstalling](Uninstalling)). It also deletes
+1. **Uninstall HMG-API and its data**: in the app, Settings → Uninstall with "Also delete
+   my mods and settings", or over adb ([Uninstalling](Uninstalling)). It also deletes
    HMG-API's backups of the old software's files, which the next install shouldn't
    use. Your mods and their settings go too.
 2. **Uninstall NEMESIS**, if you have it (Settings → Remove NEMESIS and all packages).

@@ -58,21 +58,28 @@ app isn't on your car), **Shared** with another mod. Then its settings, and **Vi
 (HMG-API's lines for it and its services' output), **What it changes** and **Remove**. A mod that does more alongside another one lists it there ("Works with …"), with what
 it adds and whether that one is on.
 
+When a car command has no answer yet (a mod installed over adb, or after **Forget my answers**),
+a line at the top of the list says so ("1 car command is waiting for your OK"); **Answer** asks
+for it there.
+
 ## Get mods
 
 The catalogue on the left (mods the HMG-API project lists, downloaded over home Wi-Fi), as
 cards with a search box and filters (works on this car, all, updates, installed, not
 installed); tap a card for everything about it. Updates on the right: newer versions of your
 mods and of HMG-API, **Update all**, and **Check the USB stick** (HMG-API releases and mod zips
-in `HMGAPI/updates/` on a USB stick). Installs start only with the car in P.
+in `HMGAPI/updates/` on a USB stick). The catalogue shows up to three cards per row and
+the USB list up to two. You can install a single ZIP on its own. Installs start only
+with the car in P.
 
 ## Settings
 
 ![Settings](images/settings.png)
 
-- **Vehicle**: HMG-API asks you before a mod's first use of a car command (seat
-  heat, charge door, ambient light…), once per mod and command, and **Forget my answers**.
-  Giving back what a mod took never asks. When the car counts as parked (for mods that tidy
+- **Vehicle**: whether mods need your OK for car commands (seat heat, charge door,
+  ambient light…), which you give when you install or update a mod ("Apply these
+  changes?") or in **Mods**, and **Forget my answers**. Nothing pops up while you drive;
+  giving back what a mod took never needs it. When the car counts as parked (for mods that tidy
   up when you leave), the startup notice and ambient light switches.
 - **Wi-Fi**: home Wi-Fi (the switch, where it is now, **Connect now** with a time limit),
   saved networks and those seen last time, and the car's own Wi-Fi switch.

@@ -15,7 +15,8 @@
  *   anyone else                     ping, version
  *
  * HMG-API ops: mods, enable <id>, disable <id>, setting-get <id>,
- * setting-set <id> <json>, log, reboot [--gear-unknown-ok] (only in P), engine <plan|apply|keep|restore|
+ * setting-set <id> <json>, log, reboot [--gear-unknown-ok] (only in P, never when the next start
+ * would run no zygote), engine <plan|apply|keep|restore|
  * status|recover> (the patch engine, run as root with app_process and the
  * runtime jar). Root ops: sh <command>, remount rw|ro.
  *
@@ -106,6 +107,9 @@ typedef long sl;
 #ifndef APP_PROCESS
 #define APP_PROCESS "/system/bin/app_process"
 #endif
+#ifndef SYSTEMDIR
+#define SYSTEMDIR "/system"   /* what zygote_lost reads (the tests: a fake /system) */
+#endif
 #ifndef ENGINE_JAR
 #define ENGINE_JAR "/system/framework/hmgapi-hook.jar"
 #endif
@@ -140,6 +144,7 @@ static sl sys6(sl n, sl a, sl b, sl c, sl d, sl e, sl f)
 #define x_write(fd, b, n) S3(4, fd, b, n)
 #define x_open(p, f, m) S3(5, p, f, m)
 #define x_close(fd) S1(6, fd)
+#define x_lseek(fd, o, w) S3(19, fd, o, w)   /* EABI 19, as OABI */
 #define x_unlink(p) S1(10, p)
 #define x_execve(p, a, e) S3(11, p, a, e)
 /* time(2) (13) is OABI only: an EABI kernel (the head units) answers -ENOSYS. clock_gettime (263) is there. */
@@ -1866,14 +1871,140 @@ static int gear_park(void)
     return -1;
 }
 
+/* read n bytes at off: how many there were */
+static sl read_at(sl fd, ul off, unsigned char *b, ul n)
+{
+    sl got = 0, r;
+    if (x_lseek(fd, (sl)off, 0) != (sl)off) return 0;
+    while ((ul)got < n && (r = x_read(fd, b + got, n - (ul)got)) > 0) got += r;
+    return got;
+}
+static ul le(const unsigned char *b, int n) { ul v = 0; while (n--) v = v << 8 | b[n]; return v; }
+
+/* lib.sh's is_runnable: an ARM ELF32 binary in one piece. Its header (32-bit, little-endian, ARM,
+   executable or shared), its program headers inside the file, at least one loaded segment, and
+   every loaded segment's bytes inside the file. "?ELF" first isn't enough: a write cut off
+   part-way leaves that. Nothing 16 MiB or larger counts (no app_process is), as in lib.sh. */
+static int is_elf(const char *p)
+{
+    unsigned char h[52], ph[32], c;
+    ul phoff, phnum, i, off, sz;
+    int ok = 0, load = 0;
+    sl fd = x_open(p, O_RDONLY | O_CLOEXEC, 0);
+    if (fd < 0) return 0;
+    if (read_at(fd, 0, h, 52) != 52) goto out;
+    if (h[0] != 0x7f || h[1] != 'E' || h[2] != 'L' || h[3] != 'F' || h[4] != 1 || h[5] != 1 || h[6] != 1) goto out;
+    if ((h[16] != 2 && h[16] != 3) || h[17] || le(h + 18, 2) != 40 || le(h + 42, 2) != 32) goto out;
+    if (h[31] || h[45]) goto out;
+    phoff = le(h + 28, 4); phnum = h[44];
+    if (phnum < 1 || phnum > 64) goto out;
+    for (i = 0; i < phnum; i++)
+        if (read_at(fd, phoff + i * 32, ph, 32) != 32) goto out;   /* all of them inside the file */
+    for (i = 0; i < phnum; i++) {
+        read_at(fd, phoff + i * 32, ph, 32);
+        if (le(ph, 4) != 1) continue;   /* PT_LOAD */
+        load = 1;
+        if (ph[7] || ph[19]) goto out;
+        off = le(ph + 4, 4); sz = le(ph + 16, 4);
+        if (sz && read_at(fd, off + sz - 1, &c, 1) != 1) goto out;
+    }
+    ok = load;
+out:
+    x_close(fd);
+    return ok;
+}
+
+/* grep -q: the file holds the bytes of s (at most 64 of them) somewhere */
+static int file_has(const char *p, const char *s)
+{
+    static char b[4096 + 64];
+    ul m = slen(s), keep = 0, len, i, j;
+    sl fd = x_open(p, O_RDONLY | O_CLOEXEC, 0), n;
+    if (fd < 0) return 0;
+    while ((n = x_read(fd, b + keep, 4096)) > 0) {
+        len = keep + (ul)n;
+        for (i = 0; i + m <= len; i++) {
+            for (j = 0; j < m && b[i + j] == s[j]; j++) ;
+            if (j == m) { x_close(fd); return 1; }
+        }
+        keep = len < m - 1 ? len : m - 1;   /* a match across two reads */
+        for (i = 0; i < keep; i++) b[i] = b[len - keep + i];
+    }
+    x_close(fd);
+    return 0;
+}
+
+/* lib.sh's is_livepatch_script: NEMESIS 1.17's LivePatch script, by its first two lines */
+static int is_livepatch(const char *p)
+{
+    static const char l1[] = "#!/system/bin/sh", l2[] = "# NEMESIS LivePatch";
+    char b[256];
+    sl fd = x_open(p, O_RDONLY | O_CLOEXEC, 0), n;
+    ul i = 0, j, e;
+    if (fd < 0) return 0;
+    n = x_read(fd, b, sizeof b - 1);
+    x_close(fd);
+    if (n <= 0) return 0;
+    b[n] = 0;
+    for (e = 0; b[e] && b[e] != '\n'; e++) ;   /* read -r: trailing blanks go */
+    j = e;
+    while (j > 0 && (b[j - 1] == ' ' || b[j - 1] == '\t')) j--;
+    if (j != sizeof l1 - 1) return 0;
+    for (; i < j; i++) if (b[i] != l1[i]) return 0;
+    if (b[e] != '\n') return 0;
+    for (e++; b[e] == ' ' || b[e] == '\t'; e++) ;   /* and leading ones */
+    for (i = 0; l2[i]; i++) if (b[e + i] != l2[i]) return 0;
+    return 1;
+}
+
+/* a binary that isn't HMG-API's wrapper (what a wrapper can run) */
+static int zygote_stock(const char *p) { return is_elf(p) && !file_has(p, "app_process.hmgapi-stock"); }
+
+/* lib.sh's zygote_lost, which the install, the uninstall and the USB sticks run: why the next
+   start would run no zygote (#397), or 0. NEMESIS 1.17's LivePatch script at app_process runs
+   app_process.real; with NEMESIS there, .real may be what runs next. HMG-API's wrapper runs its
+   stock copy, and 2.0's falls back to the one in /data. Keep the two in step. */
+static const char *zygote_lost(void)
+{
+    static const char *f[] = { SYSTEMDIR "/bin/app_process", SYSTEMDIR "/bin/app_process.real" };
+    static const char *bad[] = {
+        "/system/bin/app_process isn't a binary, so nothing would start Android",
+        "/system/bin/app_process.real isn't a binary, so nothing would start Android" };
+    static const char *wrap[] = {
+        "/system/bin/app_process is HMG-API's wrapper with no stock app_process it can run (https://github.com/Open-HMG/HMG-API/issues/397)",
+        "/system/bin/app_process.real is HMG-API's wrapper with no stock app_process it can run (https://github.com/Open-HMG/HMG-API/issues/397)" };
+    int from = 0, to = 0, i;
+    if (is_livepatch(f[0])) from = to = 1;
+    else if ((exists(SYSTEMDIR "/xbin/nemesis") || exists(SYSTEMDIR "/app/NEMESIS.apk")) && exists(f[1])) to = 1;
+    for (i = from; i <= to; i++) {
+        if (!is_elf(f[i])) return bad[i];
+        if (!file_has(f[i], "app_process.hmgapi-stock")) continue;
+        if (zygote_stock(SYSTEMDIR "/bin/app_process.hmgapi-stock")) continue;
+        if (file_has(f[i], "/data/hmgapi/stock/system/bin/app_process")
+            && zygote_stock(ROOTDIR "/stock/system/bin/app_process")) continue;
+        return wrap[i];
+    }
+    return 0;
+}
+
 /* A restart only in P: it takes the reverse camera's picture away for about a minute (Android
    shows it on these units), and a driver may be about to reverse. Not in P: refused (75), no
    override. No reading: refused (76) unless the caller says to go on, after asking the owner
-   (the HMG-API app) or deciding it can't (boot.sh waits instead). */
+   (the HMG-API app) or deciding it can't (boot.sh waits instead). Never when the next start
+   would run no zygote (78, no override: the head unit wouldn't come back, #397); the owner's
+   help request comes first, and a restart by hand stays the owner's. */
 static int op_reboot(int fd, int unknown_ok)
 {
     char *a[] = { REBOOT, 0 };
-    int g = gear_park();
+    const char *lost = zygote_lost();
+    int g;
+    if (lost) {
+        say(fd, "not restarting: Android may not start again as the head unit is now (");
+        say(fd, lost);
+        say(fd, "). Don't restart the head unit: ask for help at github.com/Open-HMG/HMG-API first.\n");
+        return 78;
+    }
+    g = gear_park();
     if (g == 0) {
         say(fd, "not restarting: the car isn't in P (a restart takes the reverse camera's picture away for about a minute). Shift to P first.\n");
         return 75;
@@ -1976,7 +2107,7 @@ static int answer_name(const char *n)
     return valid_id(n) && slen(n) < 100;
 }
 
-/* allow commands_reset on: forget every answer (the owner is asked again) */
+/* allow commands_reset on: forget every answer (mods' commands are refused until the owner allows them again) */
 static int forget_answers(int fd)
 {
     static char buf[4096];

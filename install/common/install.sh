@@ -110,8 +110,10 @@ progress 1 "Checking the download and this head unit"
 # NEMESIS installed, or what an unfinished removal of it left: every install stops before anything
 # changes, an update of an HMG-API already on the unit too (lib.sh, nemesis_installed and
 # nemesis_leftover). Every route (USB, adb, the app, the catalogue) ends here
-if [ "$HMGAPI_WITH_NEMESIS" != 1 ] && { nemesis_installed || nemesis_leftover > /dev/null; }; then
-    fail "$(nemesis_stop)"
+if [ "$HMGAPI_WITH_NEMESIS" != 1 ]; then
+    if nemesis_installed; then fail "$(nemesis_stop)"
+    elif l=$(nemesis_leftover); then fail "$(nemesis_stop "$l")"   # read /system once
+    fi
 fi
 # ... and what's worth knowing but doesn't stop it (log's "warning:" lines: install.log, the stick's
 # copy, the app's Logs)
@@ -119,7 +121,9 @@ w=$(hmgapi_half_install) && log "warning: HMG-API's files are on /system ($w, ma
 for f in /system/etc/install-recovery.sh /system/etc/qb_runtime.sh; do
     w=$(boot_script_foreign "$f") && log "warning: $w. HMG-API goes on; if the head unit misbehaves at start, send a Car Report."
 done
-# last: NEMESIS's folder, once nothing of NEMESIS's that runs is left (the stops above)
+# last: NEMESIS LivePatch's app_process.real and NEMESIS's folder, once nothing of NEMESIS's that
+# runs is left (the stops above)
+w=$(nemesis_real_left) && log "warning: $w"
 w=$(nemesis_folder_left) && log "warning: $w"
 
 # the payload is whole
@@ -516,9 +520,10 @@ if [ "$HMGAPI_FROM_NEMESIS" != 1 ] && [ -x "$ROOT/system/xbin/nemesis" ]; then
         log "$r"
     fi
 fi
-log "HMG-API $VERSION installed. Restart the head unit to turn it on."
 # the DSP stick route (usb) restarts the head unit itself; every other route, the USB-entry
 # one (usbentry) included, leaves it to the owner -- its README ends with that restart
 if [ "$HMGAPI_SOURCE" = usb ]; then RESTART_BY=auto; else RESTART_BY=owner; fi
 if [ "$P_OP" = update ]; then progress_end done "HMG-API $VERSION updated. Your mods and settings stay." $RESTART_BY
 else progress_end done "HMG-API $VERSION installed." $RESTART_BY; fi
+if [ -n "$P_LOST" ]; then log "HMG-API $VERSION installed, but don't restart the head unit: Android may not start again. Ask for help at github.com/Open-HMG/HMG-API."
+else log "HMG-API $VERSION installed. Restart the head unit to turn it on."; fi

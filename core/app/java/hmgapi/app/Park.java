@@ -18,6 +18,10 @@ final class Park {
 
     static final int NOT_PARKED = 75;
     static final int UNKNOWN = 76;
+    /** hmgapid reboot: the next start would run no zygote (#397), so it doesn't restart */
+    static final int LOST = 78;
+    static final String LOST_TEXT = "Don't restart the head unit: Android may not start again as it is now. "
+            + "Ask for help at github.com/Open-HMG/HMG-API before any restart.";
     static final String OVERRIDE = "--gear-unknown-ok";
     static final String STAY = "Keep the car in P until it's done.";
 
@@ -109,8 +113,9 @@ final class Park {
     }
 
     /**
-     * An op the engine or hmgapid refused for the gear (75, 76): said here, true. For 76 the
-     * owner may go on: retry runs the step again with OVERRIDE.
+     * An op the engine or hmgapid refused for the gear (75, 76), or a restart hmgapid refused
+     * because the next start would run no zygote (78): said here, true. For 76 the owner may go
+     * on: retry runs the step again with OVERRIDE.
      */
     static boolean refused(Activity a, Hmgapid.Result r, String what, Go retry) {
         if (r == null) return false;
@@ -120,6 +125,11 @@ final class Park {
         }
         if (r.code == UNKNOWN) {
             unknown(a, what, retry);
+            return true;
+        }
+        if (r.code == LOST) {
+            new Ui.Ask(a).setTitle("Don't restart the head unit").setMessage(LOST_TEXT + "\n\n" + r.output.trim())
+                    .setPositiveButton("OK", null).show();
             return true;
         }
         return false;

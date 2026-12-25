@@ -120,7 +120,7 @@ final class ModFacts {
     /** a point or command's row: name, its id, the kind (Watch, Change, Replace, Command), its state here, a tag, the state's kind */
     static final class Row {
         String name, id, kind, state, tag;
-        int level;   // 0 loaded (allowed), 1 limited (not allowed), 2 never runs here, 3 off / not loaded, 4 checking, 5 asks once
+        int level;   // 0 loaded (allowed), 1 limited (not allowed), 2 never runs here, 3 off / not loaded, 4 checking, 5 not answered yet
 
         @Override
         public String toString() {
@@ -160,7 +160,7 @@ final class ModFacts {
      * command, with its state from the plan's hooks lines (HookPlan.report: every why starts
      * "hook point <id> ...", or "optional hook point <id> ..." for one #566 left out). enabled: the
      * mod is on. plan null: not checked yet ("Checking…"). answers: command -> the owner's answer
-     * (allowed, not allowed; none: it asks once).
+     * (allowed, not allowed; none: not answered yet, so refused until the owner allows it).
      */
     static List<Row> rows(String plan, String id, Map<String, String> points, List<String> commands, boolean enabled) {
         return rows(plan, id, points, commands, enabled, null);
@@ -233,7 +233,7 @@ final class ModFacts {
                 r.state = "Not allowed";
                 r.level = 1;
             } else {
-                r.state = "Asks once";
+                r.state = "Not allowed yet";
                 r.level = 5;
             }
             out.add(r);

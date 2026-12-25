@@ -7,8 +7,10 @@ Takes about 15 minutes, most of it waiting. Park the car, keep it in P, and leav
 switched on until the end. [Uninstalling](Uninstalling) puts every file back exactly
 as it was.
 
-**Download** `hmgapi-<version>-usbentry.zip` from the
-[Releases](https://github.com/Open-HMG/HMG-API/releases) page.
+**Download** `hmgapi-<version>.zip` from the
+[Releases](https://github.com/Open-HMG/HMG-API/releases) page. It's the one file you need,
+for installing and for updating. (`hmgapi-<version>-update.zip` beside it is what the app
+downloads by itself; you don't need it.)
 
 **Put the car in P first, and keep it there until the install is done and the head unit
 has restarted.** Shifting into reverse while an install runs can cut it off half done.
@@ -70,6 +72,12 @@ With the car in P:
    once more, the same way. Taking it out and putting it back into a running unit
    will not work. Nothing has been changed, so a retry costs nothing but the restart.
 
+   Still no file after a few restarts? Your car may not read this stick yet: it isn't
+   confirmed on every car
+   ([#468](https://github.com/Open-HMG/HMG-API/issues/468)). Use the
+   [Engineering Mode stick](Installing-with-Engineering-Mode) instead, and tell us your
+   car in #468.
+
 3. **Take the stick out.** Leave it out — with it still in, the head unit reads it
    again and holds the new files open, and the install waits for another restart.
 
@@ -127,12 +135,26 @@ check **HMG-API → Mods** and get any mod that's missing again from **Get mods*
 > head unit that doesn't start Android
 > ([#397](https://github.com/Open-HMG/HMG-API/issues/397)).
 
-**The stick also stops when NEMESIS's removal didn't finish:** `app_process.real` or
-LivePatch's links into `/data` still on the head unit. A finished Wipe NEMESIS leaves
-neither. `HMGAPI/install.log` on the stick names which one is there; open an issue at
-[Issues](https://github.com/Open-HMG/HMG-API/issues) with that line. NEMESIS's own folder,
-`/data/nemesis`, left on its own doesn't stop it: nothing runs it without NEMESIS, so
-`install.log` only notes it.
+**The stick also stops when NEMESIS's removal didn't finish:** LivePatch's links into
+`/data` still on the head unit (a restart after the wipe takes them down).
+`HMGAPI/install.log` on the stick names the first one; open an issue at
+[Issues](https://github.com/Open-HMG/HMG-API/issues) with that line. Two things a wipe can
+leave don't stop it, because nothing runs them without NEMESIS, so `install.log` only notes
+them: `/system/bin/app_process.real` (a wipe leaves it when LivePatch's script wasn't at
+`app_process`; HMG-API checks it like `app_process`, and its uninstall puts it back as it
+was), and NEMESIS's own folder, `/data/nemesis`.
+
+> [!CAUTION]
+> **If the stick or HMG-API's progress screen says "don't restart the head unit"**, an older HMG-API's uninstall has
+> already run under NEMESIS and the head unit may not start again after a restart
+> ([#397](https://github.com/Open-HMG/HMG-API/issues/397)). The stick doesn't restart it, and
+> you shouldn't either. Install
+> [HMG-API 1.1.0](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0) first, which
+> repairs it, then Wipe NEMESIS, restart, and use this stick. If the toast doesn't mention
+> 1.1.0 (no NEMESIS on the unit, or another cause), open an issue at
+> [Issues](https://github.com/Open-HMG/HMG-API/issues) with the stick's log
+> (`HMGAPI/install.log`, or `HMGAPI-usbentry.log`) before any restart. The same goes when
+> the progress screen says it after an install or uninstall: it has no **Restart now** button then.
 
 **A mod you only have as a NEMESIS package download:** see
 [Installing and removing mods](Installing-and-removing-mods#a-mod-you-have-as-a-nemesis-package).
@@ -165,6 +187,22 @@ connecting, so keep it out once you're done.
 
 ## Updating later
 
-Updates come through the app: **HMG-API → Updates**. They keep your mods and
-settings, and show the same progress screen. You only need a stick for the first
-install, or to repair a head unit whose system files a firmware update removed.
+Updates come through the app: **HMG-API → Mods → Updates**, over home Wi-Fi. They keep
+your mods and settings, and show the same progress screen. Without home Wi-Fi in reach of
+the car, use a stick:
+
+- **With the app:** put the new release's `hmgapi-<version>.zip` on the stick as for an
+  install, plug it in, and tap **Check the USB stick** in Updates. For this, the stick only
+  needs the small `hmgapi-<version>-update.zip` (about 2 MB, also on the release page) on its
+  own in an `HMGAPI/updates/` folder, against about 340 MB for the whole stick.
+- **Without the app:** follow the install steps above with the new release's stick: they
+  update an installed HMG-API the same way.
+
+**Take the stick out before the restart that finishes the update.** Left in, the head unit
+reads the whole stick again as it starts, and that start only says HMG-API is already
+installed.
+
+The full stick also repairs a head unit whose system files a firmware update removed.
+
+Mods aren't on the stick: get them from **Get mods**, or put a mod's own release zip in
+`HMGAPI/updates/` on the stick ([Installing and removing mods](Installing-and-removing-mods)).

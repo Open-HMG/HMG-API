@@ -10,10 +10,13 @@
 #   hmgapi-mod test [<mod>]                  build, deps, then the mod's test.sh, or without one
 #                                            the plan test (test/lib.sh plan_test)
 #   hmgapi-mod package [<mod>] --key <file>  bin/mkmodpkg.sh: the signed package (from 2.0 no NEMESIS one)
-#   hmgapi-mod install --adb [<zip>|<mod>] [--no-reboot] [--gear-unknown-ok]   over adb: push,
-#                                            engine install, apply, wait for adb, restart the unit
-#                                            (apply and restart only in P; --gear-unknown-ok: go on
-#                                            when the gear can't be read, the car in P by your word)
+#   hmgapi-mod install --adb [<zip>|<mod>] [--no-reboot] [--gear-unknown-ok] [--allow-commands]
+#                                            over adb: push, engine install, apply, wait for adb,
+#                                            restart the unit (apply and restart only in P;
+#                                            --gear-unknown-ok: go on when the gear can't be read,
+#                                            the car in P by your word). The mod's car commands are
+#                                            refused until the owner allows them in the HMG-API app
+#                                            (Mods); --allow-commands allows them now, as the owner
 #   hmgapi-mod logs <id> [<service>]         the mod's lines in HMG-API's log, or a service's log
 #   hmgapi-mod settings get <id>             its settings (/data/hmgapi/settings/<id>.json)
 #   hmgapi-mod settings set <id> <file>      a JSON file as its settings
@@ -233,10 +236,11 @@ package)
     sh "$B/mkmodpkg.sh" "$M" "$key"
     ;;
 install)
-    adb=; arg=; reboot=1; gok=
+    adb=; arg=; reboot=1; gok=; allowc=
     while [ $# -gt 0 ]; do
         case $1 in
             --adb) adb=1; shift ;;
+            --allow-commands) allowc=1; shift ;;
             --gear-unknown-ok) gok=" --gear-unknown-ok"; shift ;;
             --dry-run) DRY=1; shift ;;
             --no-reboot) reboot=; shift ;;
@@ -252,11 +256,30 @@ install)
     esac
     base=$(basename "$Z")
     printf '%s\n' "$base" | grep -Eq '^[A-Za-z0-9._+-]+$' || die "$base: a package name is letters, digits and . _ + -"
+    # the package's id and car commands (its mod.json "vehicle": {"commands": [...]})
+    info=$(python3 -c 'import json,re,sys,zipfile
+j=json.loads(zipfile.ZipFile(sys.argv[1]).read("mod.json"))
+c=(j.get("vehicle") or {}).get("commands") or []
+print(j.get("id", ""), *[x for x in c if isinstance(x, str) and re.fullmatch("[a-z0-9_]+", x)])' "$Z" 2>/dev/null) \
+        || die "$base: no readable mod.json in it"
+    set -- $info
+    PID=${1:-}; [ $# = 0 ] || shift
+    valid_id "$PID" || die "$base: its mod.json has no valid id"
     adb_ready
     adb_do push "$Z" "$REMOTE_DIR/$base"
     r=0; adb_sh "hmgapid engine install $REMOTE_DIR/$base" || r=$?
     adb_sh "rm -f $REMOTE_DIR/$base" || true
     [ $r = 0 ] || die "engine install failed (exit $r)"
+    if [ $# -gt 0 ] && [ -n "$allowc" ]; then
+        # as the owner would in the app (CommandOk.set): the other answer off, this one on
+        for c in "$@"; do
+            adb_sh "hmgapid allow nocmd.$PID.$c off >/dev/null && hmgapid allow cmd.$PID.$c on >/dev/null" \
+                || die "couldn't allow $c for $PID (hmgapid allow)"
+        done
+        echo "allowed $PID's car commands: $*"
+    elif [ $# -gt 0 ]; then
+        echo "$PID's car commands ($*) are refused until the owner allows them in the HMG-API app (Mods, $PID), or install again with --allow-commands"
+    fi
     # apply restarts adbd when a mod changes it: the link may drop before the exit code comes back
     r=0; adb_sh "hmgapid engine apply$gok" || r=$?
     adb_wait
@@ -281,6 +304,8 @@ install)
             0|255) echo "the head unit restarts; installed $base" ;;   # 255: adb went with the restart
             75) echo "installed and applied $base, not restarted: the car isn't in P. Shift to P, then restart (hmgapid reboot)" ;;
             76) echo "installed and applied $base, not restarted: HMG-API can't read the gear. With the car in P: hmgapid reboot --gear-unknown-ok" ;;
+            # the next start would run no zygote (#397): a failure, not "restart it yourself"
+            78) die "installed and applied $base, not restarted: Android may not start again as the head unit is now. Don't restart the head unit: ask for help at github.com/Open-HMG/HMG-API first" ;;
             *) echo "installed and applied $base; the restart failed (exit $r): restart the head unit for hooks and file changes" ;;
         esac
     else

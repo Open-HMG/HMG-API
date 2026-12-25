@@ -78,7 +78,7 @@ M=$(mktemp); trap 'rm -f "$M"' EXIT
     echo "**This is a test build, not a release.** It's HMG-API $V plus one change under test (build \`$S\`$( [ -n "$PR" ] && echo ", PR #$PR")). Install it only if you're helping test."
     echo
     [ -n "$NOTE" ] && { echo "$NOTE"; echo; }
-    echo "**Install:** unzip \`hmgapi-$V-$NAME-usb.zip\` onto a USB stick, plug it in, and open HMG-API → Updates: it offers **Reinstall HMG-API** (same version number, new build). The other downloads install the same build: \`-nemesis\` (NEMESIS 1.16+), \`-adb\`, and \`-update\` (only the signed update, for a stick's \`HMGAPI/updates\` folder)."
+    echo "**Install:** unzip \`hmgapi-$V-$NAME.zip\` onto an empty USB stick, plug it in, and open HMG-API → Updates → **Check the USB stick**: it offers **Reinstall HMG-API** (same version number, new build). On a head unit without HMG-API, the same stick installs it, as in [Installing HMG-API](https://github.com/Open-HMG/HMG-API/wiki/Installing-HMG-API). \`-update\` is only the signed update, for a stick's \`HMGAPI/updates\` folder; \`-uninstall\` is the uninstall stick."
     echo
     echo "**Check it's this build:** a Car Report from it says \`HMG-API $V (build $S …)\`."
     echo

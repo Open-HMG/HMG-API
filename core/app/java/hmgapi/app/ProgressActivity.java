@@ -87,24 +87,27 @@ public class ProgressActivity extends Activity {
         LinearLayout outer = Ui.row(this);
         outer.setGravity(Gravity.CENTER);
         outer.setBackground(Ui.glow());
+        outer.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 16));
         LinearLayout panel = Ui.panel(Ui.row(this), 40);
         panel.setGravity(Gravity.TOP);
         mark = new Rail.Mark(this);
         LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(Ui.dp(this, 150), Ui.dp(this, 150));
         ml.rightMargin = Ui.dp(this, 40);
         panel.addView(mark, ml);
-        LinearLayout page = Ui.column(this);
-        panel.addView(page, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        outer.addView(panel, new LinearLayout.LayoutParams(Ui.wide(this, 1240, 0.9f), LinearLayout.LayoutParams.WRAP_CONTENT));
-        // scrolls: six steps, a wrapped result and the buttons are about the screen's height
+        // the panel's right side: a scrolling middle (steps, a wrapped result, the note) with the
+        // buttons pinned below it. Six steps, a wrapped result and a three-line note are about a
+        // 720-pixel screen's height: the middle scrolls and the buttons stay on screen.
+        // the full-screen parent already limits the height (outer, panel): no more taken off here
+        Ui.FitColumn side = new Ui.FitColumn(this, 0);
+        panel.addView(side, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         scroll = new android.widget.ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackground(Ui.glow());
-        outer.setBackground(null);
-        outer.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 16));
-        scroll.addView(outer, new android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT));
-        setContentView(scroll);
+        scroll.setVerticalFadingEdgeEnabled(false);
+        scroll.setScrollbarFadingEnabled(false);
+        LinearLayout page = Ui.column(this);
+        scroll.addView(page);
+        side.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        outer.addView(panel, new LinearLayout.LayoutParams(Ui.wide(this, 1240, 0.9f), LinearLayout.LayoutParams.WRAP_CONTENT));
+        setContentView(outer);
         Ui.text(page, "HMG-API", 18, true, Ui.GREY).setPadding(0, 0, 0, 0);
         title = Ui.text(page, "", 34, true, Ui.TEXT);
         Ui.gap(page, 12);
@@ -124,9 +127,13 @@ public class ProgressActivity extends Activity {
         Ui.gap(page, 8);
         result = Ui.text(page, "", 22, true, Ui.TEXT);
         note = Ui.text(page, "", 20, false, Ui.WARN);
-        Ui.gap(page, 8);
+        // the buttons are pinned below the scroll (side), not in the scrolling page, so a tall
+        // panel or a re-layout can't push them off the screen
         buttons = Ui.row(this);
-        page.addView(buttons);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        bl.topMargin = Ui.dp(this, 8);
+        side.addView(buttons, bl);
+        show(read());   // filled in at once, not first at the next poll
     }
 
     /**
@@ -174,17 +181,23 @@ public class ProgressActivity extends Activity {
         setIntent(i);
         since = i.getLongExtra(SINCE, 0);
         shownEnd = "";
+        show(read());
     }
 
+    // polled while it can be seen, not only while it's in front: the car's popups (an agent's
+    // message, the car's own update program reading a stick) pause it while it still shows, and a
+    // screen rebuilt under one (its process restarted) then showed only its frame and HMG-API's
+    // mark, which draws itself: no title, bar, steps or restart buttons (alpha.1, a US Ioniq 5)
     @Override
-    protected void onResume() {
-        super.onResume();
+    protected void onStart() {
+        super.onStart();
+        tick.removeCallbacks(poll);
         tick.post(poll);
     }
 
     @Override
-    protected void onPause() {
-        super.onPause();
+    protected void onStop() {
+        super.onStop();
         tick.removeCallbacks(poll);
     }
 
@@ -298,6 +311,14 @@ public class ProgressActivity extends Activity {
             result.setTextColor(Ui.GREEN);
             result.setText(get(m, "result"));
             String restart = get(m, "restart");
+            if (!get(m, "lost").isEmpty()) {
+                // the next start would run no zygote (lib.sh progress_end, zygote_lost: #397's window):
+                // a restart is what would lose the unit, so no restart button here
+                note.setTextColor(Ui.WARN);
+                note.setText(Park.LOST_TEXT);
+                end("done", "no");
+                return;
+            }
             if ("armed".equals(get(m, "recovery"))) {
                 // the next restart would go into a recovery someone else set and look like HMG-API's
                 // doing: the agent's toast says the same, so no restart button here
@@ -374,7 +395,8 @@ public class ProgressActivity extends Activity {
                 }
             });
         }
-        // the result and its buttons in view (the page may be taller than the screen)
+        // the buttons are pinned below the scroll; the middle shows its end, the result and what to
+        // do next (put the stick back in, restart), which sit at the bottom of a tall page
         scroll.post(new Runnable() {
             @Override
             public void run() {
@@ -393,7 +415,10 @@ public class ProgressActivity extends Activity {
 
             @Override
             void done(Hmgapid.Result r, Exception e) {
-                if (e != null || r.code != 0) {
+                if (e == null && r.code == Park.LOST) {   // hmgapid's own check (#397): never "restart it yourself"
+                    note.setTextColor(Ui.WARN);
+                    note.setText(Park.LOST_TEXT);
+                } else if (e != null || r.code != 0) {
                     note.setText("Couldn't restart: " + (e != null ? e.getMessage() : r.output.trim())
                             + ". Restart the head unit yourself.");
                 }

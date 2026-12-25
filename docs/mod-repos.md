@@ -1,13 +1,14 @@
 # Mods in their own repositories
 
-The mods HMG-API ships (`tools/release-mods.txt`: `wireless-carplay-aa`, `adb`) and `adbd`
-live in their own repositories in the Open-HMG org, one repo per mod (section 1). The
+The mods HMG-API shipped until 1.1.0 (`wireless-carplay-aa`, `adb`; 2.0 releases bundle no
+mods) and `adbd` live in their own repositories in the Open-HMG org, one repo per mod (section 1). The
 other `mods/examples` stay in core as API examples and test fixtures. Hook points and maps
 stay in core. Sections 2 to 11 are the plan the split followed.
 
 **From 2.0, nothing is made for NEMESIS:** no NEMESIS package of HMG-API or of a mod, and
-`nemesis-shortcut` (NEMESIS Manager in the app menu) is out of the catalogue and the
-release. The NEMESIS parts of the plan below (`mknemesismod.sh`, `conflicts.txt`,
+`nemesis-shortcut` (NEMESIS Manager in the app menu) is out of the release, and its
+catalogue entry is for 1.x only (`"hmgapi": ">=0.1.0 <1.2.0"`): every release reads `main`'s
+catalogue, and 2.x doesn't list an entry only for older releases. The NEMESIS parts of the plan below (`mknemesismod.sh`, `conflicts.txt`,
 `"nemesis_conflicts"`) describe 1.x.
 
 **The release this page calls 1.0.3 came out as 1.1.0** (it adds features: `docs/releasing.md`).
@@ -173,6 +174,11 @@ New Open-HMG mods (Phone Turn-by-Turn is the first) start with their own key and
 no handover.
 
 ## 6. Core release bundling
+
+**Superseded in 2.0:** core releases bundle no mods, and `tools/release-mods.txt` is gone.
+Owners get mods from Get mods (the catalogue) or the mods' own releases; the release still
+checks every catalogue mod against its engine (`tools/mod-compat.sh`). `tools/catalog.py fetch`
+stays, for a test unit's mods (`docs/car-test.md`). What follows is how 1.x did it.
 
 `tools/release-mods.txt` becomes a list of catalogue ids (`wireless-carplay-aa`, `adb`,
 `nemesis-shortcut`). The release workflow, for each id: fetch `catalog/<id>.json`'s

@@ -67,7 +67,7 @@ F fetch $T/pk4 hello; check "fetch: signed by another key than the entry's refus
 G checkout -q -- .
 cp $T/h1.zip $T/dl/hello.zip
 
-# fetch --list (tools/release-mods.txt): ids, and a HMG-API pre-release's pins of mod pre-releases
+# fetch --list <file>: ids, and a HMG-API pre-release's pins of mod pre-releases (messages name the file)
 PB=https://github.com/example/hello/releases/download/v1.1.0-beta.1
 pkg hp 1.1.0-beta.1 $T/a.key $T/dl/hello-1.1.0-beta.1.zip
 SP=$(sha256sum $T/dl/hello-1.1.0-beta.1.zip | cut -d' ' -f1)
@@ -80,8 +80,8 @@ core 1.0.2
 L "hello 1.1.0-beta.1 $PB/hello-1.1.0-beta.1.zip $SP"
 F fetch $T/pl2 --list $T/list.txt; check "pin: refused for a final HMG-API" 1 $rc; has "says why" "HMG-API 1.0.2 is a final release" "$out"
 core 1.1.0-beta.1
-F fetch $T/pl3 --list $T/list.txt; check "pin: a HMG-API pre-release bundles the mod pre-release" 0 $rc
-has "says it's pinned outside the catalogue" "hello 1.1.0-beta.1: pinned by tools/release-mods.txt, not the catalogue (1.0.0)" "$out"
+F fetch $T/pl3 --list $T/list.txt; check "pin: a HMG-API pre-release takes the mod pre-release" 0 $rc
+has "says it's pinned outside the catalogue" "hello 1.1.0-beta.1: pinned by $T/list.txt, not the catalogue (1.0.0)" "$out"
 check "... the pinned bytes, named <id>-<version>.zip" "$(sha256sum < $T/dl/hello-1.1.0-beta.1.zip)" "$(sha256sum < $T/pl3/hello-1.1.0-beta.1.zip)"
 check "... the catalogue unchanged" "" "$(G status --porcelain catalog)"
 L "hello 1.1.0 $PB/hello-1.1.0-beta.1.zip $SP"
@@ -91,7 +91,7 @@ F fetch $T/pl4 --list $T/list.txt; check "pin: not newer than the entry refused"
 L "hello 1.1.0-beta.1 https://github.com/example/hello-fork/releases/download/v1/hello-1.1.0-beta.1.zip $SP"
 F fetch $T/pl4 --list $T/list.txt; check "pin: a download outside the entry's repo releases refused" 1 $rc; has "says why" "a release of the mod's own repo" "$out"
 L "hello 1.1.0-beta.1 $PB/hello-1.1.0-beta.1.zip $(sha256sum < $T/h1.zip | cut -d' ' -f1)"
-F fetch $T/pl4 --list $T/list.txt; check "pin: other bytes than the pin's refused" 1 $rc; has "says why" "tools/release-mods.txt: hello: the download's SHA-256 is" "$out"
+F fetch $T/pl4 --list $T/list.txt; check "pin: other bytes than the pin's refused" 1 $rc; has "says why" "$T/list.txt: hello: the download's SHA-256 is" "$out"
 L "hello 1.1.0-beta.2 $PB/hello-1.1.0-beta.1.zip $SP"
 F fetch $T/pl4 --list $T/list.txt; check "pin: a zip of another version refused" 1 $rc; has "says why" "the download is hello 1.1.0-beta.1" "$out"
 pkg hq 1.1.0-beta.1 $T/b.key $T/dl/hello-1.1.0-beta.1.zip

@@ -181,7 +181,10 @@ final class CatalogTab {
             card(line, m, n % 3);
             n++;
         }
-        for (; n % 3 != 0; n++) line.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));   // keep the last row's columns
+        // Keep the columns without making the spacer determine the row height.
+        for (; n % 3 != 0; n++) {
+            line.addView(new View(a), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        }
         if (rows.getChildCount() == 0 && mods.length() > 0) {
             Ui.text(rows, query.isEmpty() ? "None here: try another filter." : "No mod matches \"" + query + "\".", 19, false, Ui.GREY);
         }

@@ -7,20 +7,27 @@ stock bytes, and removes the mods' apps.
   mods and settings" deletes HMG-API's data too: mods, settings, backups). The steps show
   on the progress screen; at the last one the app removes itself. It only starts with the
   car in P. On a car where HMG-API can't read the gear, use adb (`adb shell hmgapid engine
-  uninstall-hmgapi --gear-unknown-ok`, with the car in P) or the USB stick below.
-- **USB stick:** add an empty file named `UNINSTALL` to the `HMGAPI` folder of the
-  install stick and use the Engineering Mode route (`UNINSTALL-PURGE` also deletes
-  HMG-API's data: mods, settings, backups).
-- **NEMESIS** (HMG-API 1.x installed through it): uninstall "HMG-API" in NEMESIS
-  Manager, or use the USB stick.
-- **adb:** `./hmgapi-adb.sh uninstall` (`--purge` also deletes HMG-API's data).
+  uninstall-hmgapi --gear-unknown-ok`, with the car in P).
+- **The uninstall stick**, when the app won't open and adb isn't on:
+  `hmgapi-<version>-uninstall.zip` from the [Releases](https://github.com/Open-HMG/HMG-API/releases)
+  page. Unzip it onto an empty stick and follow its `README.txt`: the same steps as
+  [installing](Installing-HMG-API) (stick in, restart, stick out, restart), and HMG-API says when
+  it's uninstalled. HMG-API's data (mods, settings, backups) stays. It does nothing on a head
+  unit with NEMESIS.
+- **NEMESIS** (HMG-API 1.x installed through it): if it's older than 1.1.0, update it to
+  [1.1.0](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0) first: before 1.1.0,
+  HMG-API's uninstall under NEMESIS can leave a head unit that doesn't start Android
+  ([#397](https://github.com/Open-HMG/HMG-API/issues/397)). Then uninstall "HMG-API" in
+  NEMESIS Manager, or Wipe NEMESIS, which uninstalls it too.
+- **adb:** `adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"` (add `--purge` after
+  `uninstall.sh` to also delete HMG-API's data: mods, settings, backups).
 
 Restart the head unit afterwards.
 
-**No screen** (stuck on the boot animation, no home screen): the USB and NEMESIS routes
-need the car's screen, adb doesn't. With adb on (turn it on while things work: the
-[adb mod](Community-mods) or NEMESIS's Enable ADB), `./hmgapi-adb.sh uninstall` from the
-adb zip works with Android down, or run the uninstaller it uses directly:
+**No screen** (stuck on the boot animation, no home screen): the app, the uninstall stick and
+NEMESIS need Android to start, adb doesn't. With adb on (turn it on while things work: the
+[adb mod](Community-mods)), run HMG-API's uninstaller over adb, which works with Android
+down:
 
 ```
 adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"

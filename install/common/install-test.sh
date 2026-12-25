@@ -1,4 +1,7 @@
 #!/bin/sh
+# EH: a printf format for the smallest ARM ELF32 binary in one piece (lib.sh is_runnable): the
+# 52-byte header and one 84-byte loaded segment. The stand-ins' own text follows it.
+EH='\177ELF\001\001\001\000\000\000\000\000\000\000\000\000\002\000\050\000\001\000\000\000\000\000\000\000\064\000\000\000\000\000\000\000\000\000\000\000\064\000\040\000\001\000\000\000\000\000\000\000\001\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\124\000\000\000\124\000\000\000\005\000\000\000\000\020\000\000'
 # Off-car test of install.sh / uninstall.sh against a fake head unit: install,
 # update, uninstall must leave /system byte-identical; refusals change nothing.
 # UNIT_SH: the shell to run them with (busybox ash is closest to the unit's mksh).
@@ -40,7 +43,7 @@ tree() { (cd $R/system && find . -type f | sort | while read f; do echo "$(md5su
 mkdir -p $R/system/bin $R/system/lib $R/system/framework $R/system/etc $R/data/dalvik-cache $R/dev
 # a car's own app_process when tools/cars.py runs this on its stock tree (HMGAPI_CAR, docs/car-trees.md)
 STOCK=${HMGAPI_CAR:+$HMGAPI_CAR/bin/app_process}
-if [ -f "$STOCK" ]; then cp $STOCK $R/system/bin/app_process; else { printf '\177ELF'; head -c 9000 /dev/urandom; } > $R/system/bin/app_process; fi   # a binary: nothing else is taken for stock
+if [ -f "$STOCK" ]; then cp $STOCK $R/system/bin/app_process; else { printf "$EH"''; head -c 9000 /dev/urandom; } > $R/system/bin/app_process; fi   # a binary: nothing else is taken for stock
 chmod 755 $R/system/bin/app_process
 printf '#!/system/bin/sh\n# NEMESIS\nnemesis watchdog\nexit 0\n' > $R/system/etc/install-recovery.sh; chmod 755 $R/system/etc/install-recovery.sh
 printf 'RED="\\x1b[1;31m"\necho qb stock\n# NEMESIS_QB_HOOK\nnemesis watchdog' > $R/system/etc/qb_runtime.sh   # backslashes and no newline at the end: the uninstall still gives these bytes back
@@ -86,12 +89,20 @@ rm $R/system/app/NEMESIS.apk; rmdir $R/system/app 2>/dev/null || true
 # nemesis_leftover): refused too, each named, nothing changed. /data/nemesis is still here (the
 # fake NEMESIS's packages): the stops come first, and the folder alone is only a warning (below)
 NB4=$(tree)
+# app_process.real left with NEMESIS gone (a wipe leaves it when LivePatch's script wasn't at
+# app_process): nothing runs it, so a warning, not a stop. The install checks it like app_process,
+# puts the wrapper in both, and the uninstall gives both their stock bytes back. On a copy of the
+# unit, so the refusals below still start from stock
+cp -a $R $T/root.keep
 cp $R/system/bin/app_process $R/system/bin/app_process.real
 run $P/install.sh $P
-check "NEMESIS gone, app_process.real left: refused" 1 $rc
-has "... naming it" "/system/bin/app_process.real is still there (NEMESIS LivePatch's" "$out"
-check "... not the folder (only a warning, and the last check)" "" "$(echo "$out" | grep '/data/nemesis' || true)"
-rm $R/system/bin/app_process.real
+check "NEMESIS gone, app_process.real left: installed" 0 $rc
+has "... with a warning naming it" "warning: /system/bin/app_process.real is still there (NEMESIS LivePatch's; a Wipe NEMESIS leaves it" "$out"
+check "... the wrapper in app_process and in .real" "$(md5sum < $P/app_process)|$(md5sum < $P/app_process)" "$(md5sum < $R/system/bin/app_process)|$(md5sum < $R/system/bin/app_process.real)"
+run $R/data/hmgapi/uninstall.sh
+RL=$(md5sum < $R/system/bin/app_process.real 2>/dev/null || echo none); rm -f $R/system/bin/app_process.real
+check "... the uninstall: .real stock again, and the rest of /system as before the install" "0|$(md5sum < $T/root.keep/system/bin/app_process)|$NB4" "$rc|$RL|$(tree)"
+rm -rf $R; mv $T/root.keep $R
 ln -s toolbox $R/system/bin/ls; ln -s /data/nemesis/livepatch/stock/system/lib/libc.so $R/system/lib/libm.so
 run $P/install.sh $P
 has "... a link from /system into /data (LivePatch's farm) left: refused, the stock-style link not counted" "1 files in /system are links into /data, as NEMESIS LivePatch makes them (the first: /system/lib/libm.so)" "$out"
@@ -336,7 +347,7 @@ firmware_update() {
     printf '#!/system/bin/sh\n# NEMESIS\nnemesis watchdog\nexit 0\n' > $R/system/etc/install-recovery.sh
     printf 'echo qb stock\n# NEMESIS_QB_HOOK\nnemesis watchdog\n' > $R/system/etc/qb_runtime.sh
 }
-{ printf '\177ELF'; head -c 9000 /dev/urandom; } > $T/newfw; chmod 755 $T/newfw
+{ printf "$EH"''; head -c 9000 /dev/urandom; } > $T/newfw; chmod 755 $T/newfw
 echo "$(md5sum < $T/newfw | cut -c1-32) test new firmware" >> $P/stock.txt
 (cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
 export HMGAPI_TEST_ENGINE=$T/bin/engine
@@ -680,7 +691,7 @@ for boot in no yes; do
     check "... and the zygote still starts" "$STK" "$(chain)"
 done
 # the same on a build stock.txt doesn't know (the Korean K5's): refused unless forced, then from .real
-{ printf '\177ELF'; head -c 9000 /dev/urandom; } > $T/kfw; chmod 755 $T/kfw; KST=$(md5sum < $T/kfw)
+{ printf "$EH"''; head -c 9000 /dev/urandom; } > $T/kfw; chmod 755 $T/kfw; KST=$(md5sum < $T/kfw)
 forced_old $T/kfw; nemesis_boot
 B4=$(tree)
 run $P/install.sh $P
@@ -991,7 +1002,7 @@ for bad in missing script truncated unknown; do
         missing) rm $R/data/hmgapi/stock/system/bin/app_process ;;
         script) printf '%s\n' "$NLP" > $R/data/hmgapi/stock/system/bin/app_process; cp $P/app_process $R/system/bin/app_process.real ;;
         truncated) head -c 16 $T/newfw > $R/data/hmgapi/stock/system/bin/app_process ;;
-        unknown) printf '\177ELFunknown' > $R/data/hmgapi/stock/system/bin/app_process ;;
+        unknown) printf "$EH"'unknown' > $R/data/hmgapi/stock/system/bin/app_process ;;
     esac
     B4=$(tree); preuninstall
     check "partial recovery with $bad backup: fails (package must stay)" 1 $rc

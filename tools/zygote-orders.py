@@ -37,7 +37,7 @@ usage: tools/zygote-orders.py [--depth N] [--scripts DIR] [--releases TAG,TAG] [
                               [--order "event event ..."]
 Exit 0: nothing these scripts do ends dead. 1: something does (listed). 3: a release's tag isn't in this clone.
 """
-import argparse, hashlib, os, shutil, subprocess, sys, tempfile
+import argparse, hashlib, os, shutil, struct, subprocess, sys, tempfile
 from multiprocessing import Pool
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -59,7 +59,10 @@ def blob(tag, n=3000):
     return out
 
 
-ELF = b'\x7fELF\x01\x01\x01\x00'
+# the smallest ARM ELF32 binary in one piece (lib.sh is_runnable): the 52-byte header and one loaded
+# segment over its 84 bytes; the made-up contents follow
+ELF = (b'\x7fELF\x01\x01\x01' + bytes(9) + struct.pack('<HHIIIIIHHHHHH', 2, 40, 1, 0, 52, 0, 0, 52, 32, 1, 0, 0, 0)
+       + struct.pack('<IIIIIIII', 1, 0, 0, 0, 84, 84, 5, 0x1000))
 STOCK, STOCK2 = ELF + blob('stock'), ELF + blob('stock, a newer firmware')
 # every HMG-API wrapper names the stock copy it runs; 1.0.x's bytes differ from 1.1.0-rc.7's on
 WRAP_OLD = ELF + blob('wrapper 1.0') + b'/system/bin/app_process.hmgapi-stock\0'
@@ -135,7 +138,10 @@ def payload(work, name, scripts, wrapper, known):
     for f in ('hmgapid', 'lpatch', 'libhmgapi_hook.so', 'libhmgapi_fetch.so', 'libhmgapi_fxprobe.so', 'hmgapi-hook.jar', 'HmgApi.apk'):
         wr(os.path.join(P, f), blob(name + f, 500))
     wr(os.path.join(P, 'app_process'), wrapper)
-    for f, b in (('VERSION', name.encode()), ('BUILD', b'test'), ('MAPS.md5', b'')):
+    # a release's own VERSION is its version without the tag's v (Engine.HMGAPI_VERSION): the
+    # install record keeps it, and this tree's NEMESIS stop reads it back (lib.sh, before_110)
+    version = name[1:] if name[:1] == 'v' and name[1:2].isdigit() else name
+    for f, b in (('VERSION', version.encode()), ('BUILD', b'test'), ('MAPS.md5', b'')):
         wr(os.path.join(P, f), b)
     lines = ['%s test stock\n' % hashlib.md5(b).hexdigest() for b in (STOCK, STOCK2)] if known else ['0 no build\n']
     wr(os.path.join(P, 'stock.txt'), ''.join(lines).encode())

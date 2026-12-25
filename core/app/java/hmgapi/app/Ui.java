@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -103,6 +104,59 @@ final class Ui {
         return l;
     }
 
+    /**
+     * A column no taller than the screen allows (fitHeight, less "less": the padding of what it's
+     * in): when its content is taller, its weighted child (a ScrollView added with weight 1) gives
+     * up the difference and scrolls, so the rows above and below it (a title, the buttons) always
+     * show. For a dialog, whose window is as tall as its content. The limit is worked out at the
+     * first measure after the column is attached (the window's size is known then), and again after
+     * a configuration change.
+     */
+    static final class FitColumn extends LinearLayout {
+        private final int less;
+        private int max = -1;   // worked out once per attach (a call to the window manager), not each layout
+
+        FitColumn(Context c, int less) {
+            super(c);
+            setOrientation(VERTICAL);
+            this.less = less;
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            max = -1;
+        }
+
+        @Override
+        protected void onConfigurationChanged(android.content.res.Configuration c) {
+            super.onConfigurationChanged(c);
+            max = -1;
+            requestLayout();
+        }
+
+        @Override
+        protected void onMeasure(int w, int h) {
+            if (max < 0) max = fitHeight(getContext()) - less;
+            int mode = MeasureSpec.getMode(h), size = MeasureSpec.getSize(h);
+            if (max > 0 && (mode == MeasureSpec.UNSPECIFIED || size > max)) {
+                h = MeasureSpec.makeMeasureSpec(max, mode == MeasureSpec.EXACTLY ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST);
+            }
+            super.onMeasure(w, h);
+        }
+    }
+
+    /**
+     * The most a dialog may take on c's screen: the window's visible part (the head unit's status
+     * bar takes some of it), less a margin above and below
+     */
+    static int fitHeight(Context c) {
+        android.graphics.Rect win = new android.graphics.Rect();
+        if (c instanceof Activity) ((Activity) c).getWindow().getDecorView().getWindowVisibleDisplayFrame(win);
+        int tall = win.height() > 0 ? win.height() : c.getResources().getDisplayMetrics().heightPixels;
+        return Math.max(dp(c, 200), tall - 2 * dp(c, 24));
+    }
+
     /** a scrolling column inside a parent, filling it */
     static LinearLayout scrolling(LinearLayout parent, float weight, int width) {
         ScrollView s = new ScrollView(parent.getContext());
@@ -200,7 +254,7 @@ final class Ui {
                 new int[] { Color.argb(235, 28, 42, 34), Color.argb(235, 15, 23, 19) });
         d.setCornerRadius(dp(c, 20));
         d.setStroke(Math.max(1, dp(c, 2)), EDGE);
-        return d;
+        return new Snapshot(d);   // drawn once per size: see Snapshot
     }
 
     /** a card inside a panel (a mod's row, a stat, a group of settings) */
@@ -250,34 +304,158 @@ final class Ui {
 
     /** the app's background: a soft green glow low in the middle, fading to near black */
     static Drawable glow() {
-        return new Drawable() {
-            private final Paint p = new Paint();
-            private Rect last;
+        return new Glow();
+    }
 
-            @Override
-            public void draw(Canvas cv) {
-                Rect b = getBounds();
-                if (!b.equals(last)) {
-                    last = new Rect(b);
-                    float cx = b.left + b.width() * 0.52f, cy = b.top + b.height() * 0.62f;
-                    float r = Math.max(b.width() * 0.42f, b.height() * 0.8f);
-                    p.setShader(new RadialGradient(cx, cy, r, new int[] { Color.rgb(21, 47, 25), BG, Color.rgb(8, 13, 10) },
-                            new float[] { 0f, 0.62f, 1f }, Shader.TileMode.CLAMP));
+    /**
+     * The glow, drawn once into a picture at its size and then copied. In software drawing (the
+     * app's from 3319c353 until the GPU came back) the radial gradient worked out every pixel of
+     * the screen again on each frame of a scroll: most of a frame's time; with the GPU the picture
+     * is one texture. Glows of one size share a picture
+     * while one shows it; each holds its own, so two sizes on screen don't redraw each other's.
+     */
+    static final class Glow extends Drawable {
+        private Bitmap bmp;
+
+        @Override
+        public void draw(Canvas cv) {
+            Rect b = getBounds();
+            if (b.width() <= 0 || b.height() <= 0) return;
+            if (bmp == null || bmp.getWidth() != b.width() || bmp.getHeight() != b.height()) bmp = glowPicture(b.width(), b.height());
+            if (bmp != null) cv.drawBitmap(bmp, b.left, b.top, null);
+            else glowPaint(cv, b);   // no memory for the picture: drawn directly, as before
+        }
+
+        @Override
+        public void setAlpha(int alpha) {}
+
+        @Override
+        public void setColorFilter(ColorFilter cf) {}
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.OPAQUE;
+        }
+
+        @Override
+        public ConstantState getConstantState() {
+            return new ConstantState() {
+                @Override
+                public Drawable newDrawable() {
+                    return new Glow();
                 }
-                cv.drawRect(b, p);
+
+                @Override
+                public int getChangingConfigurations() {
+                    return 0;
+                }
+            };
+        }
+    }
+
+    /** glows' pictures, shared while one still shows each (weak: a closed screen's goes with it) */
+    private static final java.util.ArrayList<java.lang.ref.WeakReference<Bitmap>> GLOWS = new java.util.ArrayList<java.lang.ref.WeakReference<Bitmap>>();
+
+    /** the glow at w x h: one already drawn at that size, else drawn now (null: no memory for it) */
+    static Bitmap glowPicture(int w, int h) {
+        synchronized (GLOWS) {
+            for (java.util.Iterator<java.lang.ref.WeakReference<Bitmap>> it = GLOWS.iterator(); it.hasNext();) {
+                Bitmap g = it.next().get();
+                if (g == null) it.remove();
+                else if (g.getWidth() == w && g.getHeight() == h) return g;
             }
-
-            @Override
-            public void setAlpha(int alpha) {}
-
-            @Override
-            public void setColorFilter(ColorFilter cf) {}
-
-            @Override
-            public int getOpacity() {
-                return PixelFormat.OPAQUE;
+            Bitmap g;
+            try {
+                g = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            } catch (OutOfMemoryError e) {
+                return null;
             }
-        };
+            glowPaint(new Canvas(g), new Rect(0, 0, w, h));
+            GLOWS.add(new java.lang.ref.WeakReference<Bitmap>(g));
+            return g;
+        }
+    }
+
+    /** the glow itself: a radial gradient, lighter green a little below the middle */
+    static void glowPaint(Canvas cv, Rect b) {
+        float cx = b.left + b.width() * 0.52f, cy = b.top + b.height() * 0.62f;
+        float r = Math.max(b.width() * 0.42f, b.height() * 0.8f);
+        Paint p = new Paint();
+        p.setShader(new RadialGradient(cx, cy, r, new int[] { Color.rgb(21, 47, 25), BG, Color.rgb(8, 13, 10) },
+                new float[] { 0f, 0.62f, 1f }, Shader.TileMode.CLAMP));
+        cv.drawRect(b, p);
+    }
+
+    /**
+     * A drawable drawn once into a picture at its size, then copied: for the panels' gradient
+     * backgrounds, which in software drawing were worked out again on every frame of a scroll
+     * (and stay cheap if the app is ever drawn in software again).
+     * Drawn again only when its size changes.
+     */
+    static final class Snapshot extends Drawable {
+        private final Drawable inner;
+        private Bitmap bmp;
+
+        Snapshot(Drawable inner) {
+            this.inner = inner;
+        }
+
+        @Override
+        public void draw(Canvas cv) {
+            Rect b = getBounds();
+            int w = b.width(), h = b.height();
+            if (w <= 0 || h <= 0) return;
+            if (bmp == null || bmp.getWidth() != w || bmp.getHeight() != h) {
+                try {
+                    bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                } catch (OutOfMemoryError e) {
+                    bmp = null;
+                }
+                if (bmp != null) {
+                    inner.setBounds(0, 0, w, h);
+                    inner.draw(new Canvas(bmp));
+                }
+            }
+            if (bmp != null) {
+                cv.drawBitmap(bmp, b.left, b.top, null);
+            } else {
+                inner.setBounds(b);
+                inner.draw(cv);
+            }
+        }
+
+        @Override
+        public boolean getPadding(Rect padding) {
+            return inner.getPadding(padding);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {}
+
+        @Override
+        public void setColorFilter(ColorFilter cf) {}
+
+        @Override
+        public int getOpacity() {
+            return inner.getOpacity();
+        }
+
+        @Override
+        public ConstantState getConstantState() {
+            final ConstantState s = inner.getConstantState();
+            if (s == null) return null;
+            return new ConstantState() {
+                @Override
+                public Drawable newDrawable() {
+                    return new Snapshot(s.newDrawable());
+                }
+
+                @Override
+                public int getChangingConfigurations() {
+                    return s.getChangingConfigurations();
+                }
+            };
+        }
     }
 
     /** a square status dot, like the logo's cells */
@@ -580,7 +758,8 @@ final class Ui {
         Dialog show() {
             final Dialog d = new Dialog(c, android.R.style.Theme_Holo_Dialog_NoActionBar);
             d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            LinearLayout box = panel(column(c), 32);
+            // no taller than the screen: the title and the buttons stay, the middle scrolls
+            LinearLayout box = panel(new FitColumn(c, 0), 32);
             if (lead != null) {
                 LinearLayout top = row(c);
                 top.addView(lead);
@@ -593,17 +772,9 @@ final class Ui {
             } else if (title != null) {
                 title(box, String.valueOf(title));
             }
-            // of the window, not the screen: the head unit's status bar takes part of it
-            android.graphics.Rect win = new android.graphics.Rect();
-            if (c instanceof Activity) ((Activity) c).getWindow().getDecorView().getWindowVisibleDisplayFrame(win);
-            int tall = win.height() > 0 ? win.height() : c.getResources().getDisplayMetrics().heightPixels;
-            final int max = Math.round(tall * 0.58f);
-            ScrollView sv = new ScrollView(c) {
-                @Override
-                protected void onMeasure(int w, int h) {
-                    super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(max, View.MeasureSpec.AT_MOST));
-                }
-            };
+            ScrollView sv = new ScrollView(c);
+            sv.setVerticalFadingEdgeEnabled(false);
+            sv.setScrollbarFadingEnabled(false);   // a bar that stays: there's more below
             LinearLayout body = column(c);
             sv.addView(body);
             if (message != null) {
@@ -628,7 +799,10 @@ final class Ui {
                 if (view.getParent() != null) ((ViewGroup) view.getParent()).removeView(view);
                 body.addView(view);
             }
-            box.addView(sv);
+            // weight 1: the part that shrinks (FitColumn) when the whole is taller than the screen
+            final LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+            box.addView(sv, fill);
             boolean any = labels[POS] != null || labels[NEG] != null || labels[NEU] != null;
             if (!any) {
                 // "please wait": HMG-API's mark with its cells going round (as the rail while an install runs)
@@ -641,7 +815,7 @@ final class Ui {
                 ml.rightMargin = dp(c, 22);
                 wait.addView(mark, ml);
                 wait.addView(sv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-                box.addView(wait);
+                box.addView(wait, fill);
             } else {
                 LinearLayout buttons = row(c);
                 buttons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);

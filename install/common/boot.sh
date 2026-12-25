@@ -25,7 +25,7 @@ fi
 D=$ROOT/data/hmgapi
 H=$ROOT/system/bin/hmgapid
 echo "$(date) boot"
-rm -f $D/public/restart-needed   # a restart the last boot was waiting for: this start is it
+rm -f $D/public/restart-needed $D/public/restart-lost   # a restart the last boot was waiting for (or refused): this start is it
 
 # An install, update or uninstall cut off (a power cut, a restart) leaves the progress file at
 # "running" until the next one rewrites it, and the app's progress screen would show it as still
@@ -65,9 +65,11 @@ fi
 # or the car didn't answer), no restart: the notice stays, and the app's Restart asks
 # the owner (the warning plus override). A QuickBoot suspend doesn't end the wait. While the
 # car reads as not in P there's no time limit, on purpose: the restart happens the next time
-# the car is parked, however long that takes (don't "fix" it with a timeout).
+# the car is parked, however long that takes (don't "fix" it with a timeout). hmgapid refusing
+# because the next start would run no zygote (78, #397's window) ends the wait: no retry, and
+# public/restart-lost in place of restart-needed, so the app says not to restart.
 restart_when_parked() {
-    local poll=${HMGAPI_PARK_POLL:-10} tries=${HMGAPI_PARK_TRIES:-60} hold=${HMGAPI_PARK_HOLD:-120} unread=0 inp=0 g p k
+    local poll=${HMGAPI_PARK_POLL:-10} tries=${HMGAPI_PARK_TRIES:-60} hold=${HMGAPI_PARK_HOLD:-120} unread=0 inp=0 g p k r why
     echo "rolled back at $(date): restart once the car is parked" > $D/public/restart-needed
     chmod 644 $D/public/restart-needed
     while :; do
@@ -90,7 +92,15 @@ restart_when_parked() {
         if [ "$k" = 1 ] || { [ "$g" = 1 ] && [ "$p" != on ] && [ "$p" != - ]; } \
             || { [ "$g" = 1 ] && [ "$p" = - ] && [ $((inp * poll)) -ge $hold ]; }; then
             echo "$(date) parked (gear.park $g, power $p, parked $k): restarting"
-            $H reboot && return 0
+            r=0; why=$($H reboot 2>&1) || r=$?
+            [ $r = 0 ] && return 0
+            if [ $r = 78 ]; then
+                echo "$(date) $why"
+                echo "$why" > $D/public/restart-lost
+                chmod 644 $D/public/restart-lost
+                rm -f $D/public/restart-needed
+                return 0
+            fi
             echo "$(date) hmgapid didn't restart: waiting again"
         fi
         sleep $poll
