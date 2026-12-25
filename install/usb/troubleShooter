@@ -160,15 +160,17 @@ sleep 8
 rm -rf /storage/upgrade/*
 sync
 if [ -f /data/local/tmp/hmgapi-ota-norestart ]; then rm -f /data/local/tmp/hmgapi-ota-norestart; exit 0; fi
-while :; do
+held() {   # another install or uninstall is running (lib.sh, lock_live)
     p=$(cat /dev/.hmgapi-install/pid 2>/dev/null)
-    if [ -z "$p" ] || ! grep -q install.sh /proc/$p/cmdline 2>/dev/null; then   # lib.sh, lock_live
-        [ -x /system/bin/hmgapid ] || break
-        set -- $(/system/bin/hmgapid vehicle gear.park 2>/dev/null)
-        [ "$1 $2" = "gear.park 0" ] || break
-    fi
-    sleep 5
-done
+    [ -n "$p" ] && grep -q install.sh /proc/$p/cmdline 2>/dev/null
+}
+out_of_p() {
+    [ -x /system/bin/hmgapid ] || return 1
+    set -- $(/system/bin/hmgapid vehicle gear.park 2>/dev/null)
+    [ "$1 $2" = "gear.park 0" ]
+}
+# held again after the gear: its answer can take seconds, and one may have started since
+while held || out_of_p || held; do sleep 5; done
 reboot
 END
     chmod 755 /data/local/tmp/hmgapi-ota-finish.sh

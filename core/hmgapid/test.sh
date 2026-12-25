@@ -486,18 +486,21 @@ cp "$T/mod/root/state/usb.txt" "$S/state/usb.txt"
 check "root: every mod's" "demo /storage/usb1/Dashcam other /storage/usb0/Other" "$(run root usb | sort | tr '\n' ' ' | sed 's/ $//')"
 # --- vehicle readings: relayed to HMG-API's vehicle service, only what the mod declared
 check "vehicle: service not running" 69 "$(code root vehicle speed)"
-python3 - "hmgapi-vehicle-test-$$" "$T/vehicle.req" "$T/gear" <<'PY' &
+python3 - "hmgapi-vehicle-test-$$" "$T/vehicle.req" "$T/gear" "$T/app/install-lock" <<'PY' &
 import os, socket, sys
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.bind("\0" + sys.argv[1]); s.listen(4); s.settimeout(30)
 held = []
-for _ in range(23):   # every request the tests below make, with room
+for _ in range(26):   # every request the tests below make, with room
     try: c, _ = s.accept()
     except socket.timeout: break
     line = c.makefile().readline()
     open(sys.argv[2], "a").write(line)
     if line.startswith("do "): c.sendall(("ok %s\n" % line.strip()).encode()); c.close(); continue
     gear = open(sys.argv[3]).read().strip() if os.path.exists(sys.argv[3]) else "42"
+    if gear.startswith("lock "):   # "lock <pid> <gear>": an install takes the lock while the gear is read
+        _, pid, gear = gear.split()
+        os.mkdir(sys.argv[4]); open(sys.argv[4] + "/pid", "w").write(pid + "\n")
     c.sendall("".join("%s %s\n" % (n, gear if n == "gear.park" else "42") for n in line.split()[1:]).encode())
     if "speed.held" in line: held.append(c); continue   # the car's service: its close never reached hmgapid (#145)
     c.close()
@@ -543,6 +546,16 @@ done
 rm "$IL/pid"
 check "reboot: a lock with no pid (cut off right after it was taken): restarts" 0 "$(code app reboot)"
 rmdir "$IL"
+# one that takes the lock while the gear is being read (the answer can take seconds): refused too
+sh -c "$SLEEP 60; :" x-install.sh & HOLDER=$!
+echo "lock $HOLDER 1" > "$T/gear"
+check "reboot: an install that starts during the gear's reading, refused" 77 "$(code app reboot)"
+check "... (it did start then)" "$HOLDER" "$(cat "$IL/pid" 2>/dev/null)"
+rm -rf "$IL"; echo "lock $HOLDER 42" > "$T/gear"
+check "... with no reading and --gear-unknown-ok too" 77 "$(code app reboot --gear-unknown-ok)"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true
+rm -rf "$IL"; echo 1 > "$T/gear"
+check "... and once it's gone: restarts" 0 "$(code app reboot)"
 # never when the next start would run no zygote (#397): lib.sh's zygote_lost, in hmgapid
 Z=$T/app/system
 zy() {   # zy <app_process> [.real] [nemesis] [/data stock]: a fresh /system/bin
@@ -644,7 +657,7 @@ check "park-rule: a mod's app can't" 13 "$(code mod park-rule closed)"
 check "park-rule: the HMG-API app can" closed "$(run app park-rule closed)"
 check "park-rule: back to door" door "$(run root park-rule door)"
 kill $VP 2>/dev/null || true; wait $VP 2>/dev/null || true
-check "vehicle: nothing reached the service for refused asks (5, and the 15 restarts' gear: none for a restart refused as 78)" 20 "$(wc -l < "$T/vehicle.req" | tr -d ' ')"
+check "vehicle: nothing reached the service for refused asks (5, and the 18 restarts' gear: none for a restart refused as 78)" 23 "$(wc -l < "$T/vehicle.req" | tr -d ' ')"
 
 : > "$T/mod/root/state/apps.txt"
 check "mod turned off: its app is anyone again" 13 "$(code mod whoami)"

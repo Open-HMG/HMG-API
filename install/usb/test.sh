@@ -243,6 +243,10 @@ rm -r $F/dev/.hmgapi-install
 check "... nor does no lock" "sleep 8|restarted|" "$(fin)"
 printf '#!/bin/sh\n[ "$(grep -c sleep %s/calls)" -lt 3 ] && echo "gear.park 0" || echo "gear.park 1"\n' $F > $F/system/bin/hmgapid; chmod +x $F/system/bin/hmgapid
 check "... and out of P it still waits for P" "sleep 8|sleep 5|sleep 5|restarted|" "$(fin)"
+# one that starts while the gear is being read (its answer can take seconds): not cut off either
+printf '#!/bin/sh\n[ -e %s/once ] || { : > %s/once; mkdir -p %s/dev/.hmgapi-install; echo 4242 > %s/dev/.hmgapi-install/pid; printf "sh /data/hmgapi/uninstall.sh" > %s/proc/4242/cmdline; }\necho "gear.park 1"\n' $F $F $F $F $F > $F/system/bin/hmgapid
+check "... nor does it cut off an uninstall that started while the gear was read" "sleep 8|sleep 5|sleep 5|restarted|" "$(fin)"
+check "... (it did start then)" yes "$([ -e $F/once ] && echo yes || echo no)"
 # a success that leaves a unit which wouldn't start again: the don't-restart toast alone, never
 # "installed, restarting" before it (AwsomeFox on #590)
 cp $P/install.sh $T/install.real; cp $R/system/bin/app_process $T/ap.keep
