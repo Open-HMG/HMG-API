@@ -5,7 +5,8 @@
 # driver profile switch while the form is open saves nothing into the other profile, and the
 # form draws itself again for the new one (Apply waiting on it is told, then can go on), also
 # with a field that keeps the focus while it redraws; a switch the engine catches mid-save
-# (exit 3) does the same; "schema": 1 is drawn as schema 1 (#591).
+# (exit 3) does the same; "schema": 1 is drawn as schema 1 (#591); a choice's options go under its
+# title on a 1280 px screen when they'd leave it no room (#495).
 set -e
 cd "$(dirname "$0")/../.."
 CP=$(mktemp -d); trap 'rm -rf "$CP"' EXIT
