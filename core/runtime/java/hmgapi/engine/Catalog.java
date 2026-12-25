@@ -1951,6 +1951,7 @@ final class Catalog {
             File pend = new File(e.data, "pending/" + id);
             Engine.rm(pend);
             pend.getParentFile().mkdirs();
+            Packages.flush(e, s.dir);   // an apply moves it into mods/ as it is
             if (!s.dir.renameTo(pend)) throw new IOException("can't put the staged " + id + " in " + pend);
             return null;
         } finally {

@@ -271,8 +271,14 @@ check "update-check" 0 $rc
 has "... logged" "checked: 1 update(s)" "$(cat $D/logs/hmgapi/updates.log)"
 check "... nothing staged without the owner's switch" 1.0.0 "$(installed helper)"
 mkdir -p "$D/settings/allow"; : > "$D/settings/allow/auto_stage_updates"
-eng update-check
+mkdir -p $T/bin; cat > $T/bin/sync <<EOF
+#!/bin/sh
+[ -d "$D/pending/helper" ] && echo pending >> "$T/sync.log" || ls "$D/catalog/downloads" >> "$T/sync.log"
+EOF
+chmod +x $T/bin/sync
+PATH=$T/bin:$PATH; eng update-check; PATH=${PATH#*:}
 check "update-check, staging allowed" 0 $rc
+check "... its files on disk before it's put in pending/ (a power cut, #627)" "helper-1.1.0" "$(cat $T/sync.log)"
 has "... logged" "staged: helper 1.0.0 -> 1.1.0 (it goes in when you apply)" "$(cat $D/logs/hmgapi/updates.log)"
 check "... staged aside, not installed: nothing loads it before an apply" "1.0.0 1.1.0" "$(installed helper) $(python3 -c "import json; print(json.load(open('$D/pending/helper/mod.json'))['version'])")"
 eng updates
