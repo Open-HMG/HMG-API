@@ -622,6 +622,9 @@ eng catalog --refresh
 has "GitHub not answering: said, the old catalogue kept" "no connection" "$out"
 has "... in HMG-API's log (on-car: shown in the app and catalog.json only)" "W/HMG-API: catalogue: not checked (catalog --refresh): " "$(cat $T/hmgapi.log)"
 has "... with why" "no connection" "$(hlog)"
+check "... the report's notes: none as this check's" "False" "$(j '"notes" in d')"
+has "... the last good check's kept apart" "nohttps: left out" "$(j '" ".join(d.get("last_check_notes", []))')"
+check "... its time is still the last good check's" "$(python3 -c "import json; print(json.load(open('$D/catalog/catalog.json'))['checked'])")" "$(j 'd["checked"]')"
 eng updates --refresh
 has "the same from the Updates tab: in HMG-API's log" "W/HMG-API: catalogue: not checked (updates --refresh): " "$(hlog)"
 rm "$W/raw.githubusercontent.com.down"

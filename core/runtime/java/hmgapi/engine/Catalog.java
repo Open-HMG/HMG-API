@@ -127,7 +127,12 @@ final class Catalog {
         if ("catalog".equals(cmd) || "updates".equals(cmd)) {
             String err = refresh ? c.check(cmd + " --refresh") : null;
             Map<String, Object> rep = "catalog".equals(cmd) ? c.report() : c.updates();
-            if (err != null) rep.put("error", err);
+            if (err != null) {
+                rep.put("error", err);
+                // the rest is the last check that worked ("checked"), its notes too: not this one's
+                Object old = rep.remove("notes");
+                if (old != null) rep.put("last_check_notes", old);
+            }
             e.out.add(Json.write(rep));
             return 0;
         }

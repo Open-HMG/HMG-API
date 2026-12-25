@@ -286,10 +286,12 @@ final class CatalogFlow {
 
     /** "checked …" for a time the engine saved, when the unit's clock was plausible */
     static String checked(JSONObject d) {
-        long t = d.optLong("checked", 0);
-        if (t <= 0) return "Not checked yet.";
-        if (t < 1735689600000L) return "Checked since the head unit started.";   // the clock before GPS time: 2015
-        return "Checked " + new java.text.SimpleDateFormat("MMM d, HH:mm", java.util.Locale.US).format(new java.util.Date(t)) + ".";
+        return CheckLine.checked(d.optLong("checked", 0));
+    }
+
+    /** a check that failed ("error"): why, and that what's shown is the last check that worked */
+    static String failed(JSONObject d) {
+        return CheckLine.failed(d.optString("error"), d.optLong("checked", 0));
     }
 
     /** Home Wi-Fi for a while (the car in P), so a check can run now: hmgapid wifi now 15 */

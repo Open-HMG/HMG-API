@@ -137,7 +137,7 @@ final class CatalogTab {
                 connect.setVisibility(online ? View.GONE : View.VISIBLE);
                 when.setText(CatalogFlow.checked(d));
                 mods = d.optJSONArray("mods");
-                if (d.has("error")) message.setText("Not checked: " + d.optString("error"));
+                if (d.has("error")) message.setText(CatalogFlow.failed(d));
                 else if (mods == null || mods.length() == 0) message.setText(online ? "Tap Check now to get the catalogue."
                         : "Not checked yet. " + d.optString("offline", "") + ". Tap Connect to home Wi-Fi, in P, to check now.");
                 else message.setText(online ? "" : "Offline (" + d.optString("offline") + "): showing the last check.");
