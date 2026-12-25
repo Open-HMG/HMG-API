@@ -5,7 +5,8 @@
 # then shows error 684: expected, nothing is undone). Works on the HMGAPI folder of
 # the same stick:
 #   HMGAPI/install/payload/   install, or update an installed HMG-API
-#   HMGAPI/UNINSTALL          uninstall instead (HMGAPI/UNINSTALL-PURGE: also /data/hmgapi)
+#   HMGAPI/UNINSTALL          uninstall instead (HMGAPI/UNINSTALL-PURGE: also /data/hmgapi;
+#                             HMGAPI/KEEP-NOTHING next to it: uninstall.sh's --keep-nothing)
 # Copies its log to HMGAPI/install.log, shows the result, and restarts the unit.
 # Toolbox and mksh only: the unit has no busybox. ROOT and HMGAPI_USB_DIRS: off-car tests.
 # ROOT is an off-car test tree: keep its tool stand-ins ahead of the host tools.
@@ -238,7 +239,10 @@ if [ -f "$U/HMGAPI/UNINSTALL" ] || [ -f "$U/HMGAPI/UNINSTALL-PURGE" ]; then
     if [ "$G" = 0 ]; then toast "HMG-API: uninstalling, though the car doesn't read as in P. Shift to P and keep it there."
     else toast "HMG-API: uninstalling. Keep the car in P until the head unit restarts."; fi
     PURGE=
-    [ -f "$U/HMGAPI/UNINSTALL-PURGE" ] && PURGE=--purge
+    if [ -f "$U/HMGAPI/UNINSTALL-PURGE" ]; then
+        PURGE=--purge
+        [ -f "$U/HMGAPI/KEEP-NOTHING" ] && PURGE="--purge --keep-nothing"
+    fi
     sh "$UNINSTALL" $PURGE > "$STAGE.log" 2>&1
     rc=$?
     cp "$STAGE.log" "$U/HMGAPI/install.log" 2>/dev/null

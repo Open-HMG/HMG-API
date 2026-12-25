@@ -28,6 +28,9 @@ C. HMG-API is installed: the HMG-API app offers the update from HMGAPI/updates
 Uninstall with the stick (route A): add an empty file named UNINSTALL to the
 HMGAPI folder (UNINSTALL-PURGE also deletes HMG-API's data: mods, settings,
 backups). Every change HMG-API or its mods made goes back to stock.
+If install.log says the data was kept because a file may still be changed, add
+an empty file named KEEP-NOTHING next to UNINSTALL-PURGE to delete it anyway.
+The last stock copies on the head unit go with it.
 
 If installation stopped partway, installing the fixed package again (route A
 or B) completes the installation and keeps HMG-API installed. To remove it

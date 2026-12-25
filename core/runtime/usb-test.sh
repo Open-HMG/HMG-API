@@ -134,6 +134,10 @@ has "... with the engine lock free for its own engine commands" "its own engine 
 check "... it ran" yes "$([ -e $R/uninstalled ] && echo yes)"
 eng uninstall-hmgapi --purge
 has "uninstall-hmgapi --purge: passed on" "ran with [--purge]" "$out"
+eng uninstall-hmgapi --purge --keep-nothing
+has "... --keep-nothing too" "ran with [--purge --keep-nothing]" "$out"
+rm -f $R/uninstalled; eng uninstall-hmgapi --keep-nothing
+check "... but not without --purge: usage, the uninstaller never ran" "2 no" "$rc $([ -e $R/uninstalled ] && echo yes || echo no)"
 # only in P, from the app (the stick and adb only warn): a gear stand-in through HMGAPI_HMGAPID
 printf '#!/bin/sh\necho "gear.park $(cat %s/gear)"\n' "$T" > $T/hmgapid; chmod +x $T/hmgapid
 rm -f $R/uninstalled

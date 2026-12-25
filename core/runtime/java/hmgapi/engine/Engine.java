@@ -87,7 +87,7 @@ public final class Engine {
         "boot-guard [reset]",
         "usb-scan",
         "update-hmgapi <zip>",
-        "uninstall-hmgapi [--purge] [--gear-unknown-ok]",
+        "uninstall-hmgapi [--purge [--keep-nothing]] [--gear-unknown-ok]",
         "publish-state",
         "apps",
         "sites",
@@ -658,7 +658,36 @@ public final class Engine {
             out.add("not all back to stock: " + p.held.size() + " file(s) left as they are (`engine status`)");
             return 4;
         }
+        if (rc == 0 && restoreAll) dropSettled();
         return rc;
+    }
+
+    /**
+     * /data was wiped (a factory reset) while HMG-API was on /system: install.sh found its wrapper
+     * there with no record and no stock copies (lib.sh, hmgapi_record_lost). What /system holds may
+     * be HMG-API's or a mod's from before, so it isn't taken for stock.
+     */
+    boolean recordLost() {
+        return new File(stateDir, "record-lost").isFile();
+    }
+
+    /** said of a file that goes back as HMG-API found it, when that may not be the stock file (uninstall.sh looks for it) */
+    static final String NOT_VOUCHED = "as found, maybe not stock";
+
+    static final String FIRMWARE_BACK = "installing the head unit's own firmware again (the same version, by USB) puts every /system file back";
+
+    /**
+     * One of the base state's two Wi-Fi feature files with exactly the bytes HMG-API writes
+     * (featureXml). HMG-API's own if it was here before (recordLost); else a firmware may ship the
+     * same bytes, and then it's kept. Never another feature's file: stock builds do ship some of
+     * those with these very bytes (com.hkmc.hardware.ev), and deleting one would take the feature
+     * from the car. The same two as lib.sh's hmgapi_own_features.
+     */
+    static boolean ownFeature(String path, File f) throws IOException {
+        for (String name : new String[] { HOTSPOT, "android.hardware.wifi" }) {
+            if (path.equals("/system/etc/permissions/" + name + ".xml")) return f.isFile() && read(f).equals(featureXml(name));
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ mods
@@ -1126,6 +1155,7 @@ public final class Engine {
         boolean restore;         // no mod wants it any more: back to stock
         String held;             // its stock backup is damaged and no NEMESIS copy fits: left as it is, and why
         String fix;              // held: what the owner can do about it
+        boolean unvouched;       // "stock" is only what HMG-API found: it may not be the firmware's (NOT_VOUCHED)
         Map<String, Object> stockMeta;   // path (and an app's odex) -> FileMeta's map, as before HMG-API's first write
     }
 
@@ -1197,7 +1227,7 @@ public final class Engine {
             for (Target t : targets.values()) {
                 String now = owned(t.path);
                 if (t.result == null && !t.restore) e.out.add("problem  " + t.path + " " + t.mods);
-                else if (t.restore) e.out.add("restore  " + t.path + " (stock)");
+                else if (t.restore) e.out.add("restore  " + t.path + (t.unvouched ? " (" + NOT_VOUCHED + ": " + FIRMWARE_BACK + ")" : " (stock)"));
                 else if (t.result.equals(now)) e.out.add("same     " + t.path + " " + t.mods);
                 else e.out.add((now == null ? "change   " : "update   ") + t.path + " " + t.mods + " -> " + t.result
                         + "   [" + restart(t.path) + "]");
@@ -1432,6 +1462,8 @@ public final class Engine {
             t.baseline = stockCopy(t, t.path, t.stock);
             if (t.baseline == null) return;
         }
+        // its own bytes recorded as stock: the firmware's, or left by an HMG-API whose record was wiped
+        t.unvouched = Boolean.TRUE.equals(f.get("unvouched")) || (t.baseline != null && ownFeature(t.path, t.baseline));
         if (t.app) {
             String odex = t.path.replaceAll("\\.apk$", ".odex");
             t.odexStock = (String) f.get("odex");
@@ -1698,6 +1730,18 @@ public final class Engine {
         return null;
     }
 
+    /** whether every change to it adds a file, and all the same bytes */
+    static boolean sameAdds(Target t) throws IOException {
+        String md5 = null;
+        for (Ch ch : t.changes) {
+            if (!"add".equals(ch.type)) return false;
+            String m = md5(new File(ch.src("src")));
+            if (md5 != null && !m.equals(md5)) return false;
+            md5 = m;
+        }
+        return true;
+    }
+
     /** the "mode" a target's changes give it (the first that gives one), or null */
     static String modeOf(Target t) {
         for (Ch ch : t.changes) if (ch.c.get("mode") != null) return String.valueOf(ch.c.get("mode"));
@@ -1734,6 +1778,7 @@ public final class Engine {
         if (owned != null) {
             t.stock = (String) owned.get("stock");
             t.stockMeta = owned.get("stockMeta") instanceof Map ? (Map<String, Object>) owned.get("stockMeta") : null;
+            t.unvouched = Boolean.TRUE.equals(owned.get("unvouched"));
             if (!"absent".equals(t.stock)) {
                 // rebuilt from the backup only if it's still the stock file recorded (a NEMESIS copy that is stands in)
                 t.baseline = stockCopy(t, t.path, t.stock);
@@ -1750,10 +1795,16 @@ public final class Engine {
                     return;
                 }
                 t.stock = "absent";
+            } else if (recordLost() && ownFeature(t.path, live)) {
+                t.stock = "absent";   // HMG-API's own, from before /data was wiped: not there without it
+                out.add("note     " + t.path + ": HMG-API's own feature file from before /data was wiped; an uninstall removes it");
             } else if (any || accepted.contains(m) || m.equals(rebaseAccept.get(t.path)) || overrideAccepts(t.path, m)) {
                 t.stock = m;
                 t.baseline = live;
                 t.newBackup = true;
+                t.unvouched = recordLost() && !accepted.contains(m);
+                if (t.unvouched) out.add("WARNING: " + t.path + ": /data was wiped while HMG-API was on /system, so this file may still have"
+                        + " changes from before. HMG-API builds on it as found; " + FIRMWARE_BACK);
             } else {
                 File nem = nemesisStock(t.path, accepted);
                 if (nem != null) {
@@ -1778,6 +1829,14 @@ public final class Engine {
                     String pkg = nemesisPackageOf(t.path);
                     String from = pkg != null ? "the NEMESIS package " + pkg + " changed it: uninstall " + pkg + " in NEMESIS Manager first"
                             : "if a NEMESIS package put it there, uninstall that package first";
+                    // /data wiped since: most likely the mods' own change from before, whose stock file is gone with it
+                    if (pkg == null && recordLost()) {
+                        problems.add(t.path + (allAdd ? ": already on the head unit (" + m + "), but " + t.mods + " add it"
+                                : ": not the stock file " + t.mods + " expect (found " + m + ", accepted " + accepted + ")")
+                                + "; /data was wiped (a factory reset?) while HMG-API was on /system, so a mod may have left it there: "
+                                + FIRMWARE_BACK + ", then install HMG-API again. Or turn " + t.mods + " off so the other mods apply.");
+                        return;
+                    }
                     if (allAdd) {
                         problems.add(t.path + ": already on the head unit (" + m + "), but " + t.mods + " add it; " + from
                                 + ", or turn " + t.mods + " off so the other mods apply.");
@@ -1795,10 +1854,11 @@ public final class Engine {
             problems.add(t.path + ": " + t.changes.get(0).mod.id + ": a new file in /system/bin or /system/xbin needs a \"mode\" (\"755\" for a program)");
             return;
         }
-        // what may be combined
+        // what may be combined: adds of the same bytes always (two mods asking the same feature), whatever is there now
         List<Ch> excl = new ArrayList<Ch>();
+        boolean same = sameAdds(t);
         for (Ch ch : t.changes) {
-            boolean replace = "add".equals(ch.type) && !"absent".equals(t.stock);
+            boolean replace = "add".equals(ch.type) && !"absent".equals(t.stock) && !same;
             if ("delta".equals(ch.type) || "app".equals(ch.type) || replace) excl.add(ch);
         }
         if (!excl.isEmpty()) {
@@ -2455,6 +2515,7 @@ public final class Engine {
                 if (t.app) f.put("app", true);
                 if (t.app && t.odexStock != null) f.put("odex", t.odexStock);
                 if (t.stockMeta != null) f.put("stockMeta", t.stockMeta);
+                if (t.unvouched) f.put("unvouched", true);
                 files.put(t.path, f);
             }
             for (Map.Entry<String, Object> e : files.entrySet()) {   // left as it is: named until it can be built or put back
@@ -2657,9 +2718,10 @@ public final class Engine {
      * Puts the journaled files back as they were, last changed first, with their modes, owners
      * and labels, and the state with them. A file already as it was is left alone, so a run
      * cut off before the swap writes nothing. Each saved copy is checked first: one that's gone
-     * or isn't what was saved is never written back (it's added to lost, and the file left as
-     * it is). A cut-off write's leftover copy beside a file goes first, for its room. Returns
-     * what couldn't be put back (then the journal must stay).
+     * or isn't what was saved is never written back. HMG-API's stock backup goes back instead when
+     * it's the very bytes the journal names (a file's first change); else the file is added to
+     * lost and left as it is. A cut-off write's leftover copy beside a file goes first, for its
+     * room. Returns what couldn't be put back (then the journal must stay).
      */
     @SuppressWarnings("unchecked")
     List<String> rollback(Map<String, Object> j, List<String> lost) throws Exception {
@@ -2668,6 +2730,7 @@ public final class Engine {
         List<Map<String, Object>> todo = new ArrayList<Map<String, Object>>();
         List<File> strays = new ArrayList<File>();
         Set<String> apks = new LinkedHashSet<String>();
+        Map<String, File> from = new LinkedHashMap<String, File>();   // what each file goes back from, checked
         for (Object o : entries) {
             Map<String, Object> e = (Map<String, Object>) o;
             String path = (String) e.get("path");
@@ -2676,11 +2739,19 @@ public final class Engine {
             if (stray.exists()) strays.add(stray);
             if (prev != null) {
                 String have = md5(prev);
-                if ("absent".equals(have) || (e.get("md5") != null && !have.equals(e.get("md5")))) {
-                    lost.add(path);
-                    out.add("can't put back " + path + ": its saved copy is " + ("absent".equals(have) ? "gone" : "damaged") + "; left as it is");
-                    continue;
+                Object want = e.get("md5");
+                if ("absent".equals(have) || (want != null && !have.equals(want))) {
+                    String bad = "its saved copy is " + ("absent".equals(have) ? "gone" : "damaged");
+                    if (want != null && md5(dst).equals(want) && FileMeta.read(this, dst).same(journalMeta(e, path))) continue;   // never changed
+                    if (want == null || !md5(backup(path)).equals(want)) {
+                        lost.add(path);
+                        out.add("can't put back " + path + ": " + bad + "; left as it is");
+                        continue;
+                    }
+                    out.add("note     " + path + ": " + bad + "; HMG-API's stock backup has the same bytes, so that goes back");
+                    prev = backup(path);
                 }
+                from.put(path, prev);
             }
             boolean same = prev == null ? !dst.exists()
                     : dst.isFile() && md5(dst).equals(md5(prev)) && FileMeta.read(this, dst).same(journalMeta(e, path));
@@ -2693,7 +2764,8 @@ public final class Engine {
         for (Object o : entries) {
             Map<String, Object> e = (Map<String, Object>) o;
             String path = (String) e.get("path");
-            if (path.endsWith(".odex") && apks.contains(path.replaceAll("\\.odex$", ".apk")) && !todo.contains(e)) todo.add(e);
+            if (path.endsWith(".odex") && apks.contains(path.replaceAll("\\.odex$", ".apk"))
+                    && !todo.contains(e) && !lost.contains(path)) todo.add(e);
         }
         List<String> left = new ArrayList<String>();
         if (!todo.isEmpty() || !strays.isEmpty()) {
@@ -2713,8 +2785,8 @@ public final class Engine {
                         if (e.get("prev") == null) {
                             if (dst.exists() && !dst.delete()) throw new IOException("delete " + dst);
                             FileMeta.gone(this, dst);
-                        } else {
-                            putBack(new File((String) e.get("prev")), dst, journalMeta(e, path));
+                        } else if (from.containsKey(path)) {   // else it's as it was already
+                            putBack(from.get(path), dst, journalMeta(e, path));
                         }
                         if (path.endsWith(".odex")) dalvik(path.replaceAll("\\.odex$", ".apk"), dst, false);
                         out.add("rolled back " + path);
@@ -3055,7 +3127,8 @@ public final class Engine {
             String live = md5(sys(e.getKey()));
             boolean ok = live.equals(f.get("result")) && f.get("held") == null;
             if (!ok) bad++;
-            out.add((ok ? "ok       " : "CHANGED  ") + e.getKey() + " " + f.get("mods") + " stock " + f.get("stock") + ", expected "
+            out.add((ok ? "ok       " : "CHANGED  ") + e.getKey() + " " + f.get("mods") + " stock " + f.get("stock")
+                    + (Boolean.TRUE.equals(f.get("unvouched")) ? " (" + NOT_VOUCHED + ")" : "") + ", expected "
                     + f.get("result") + (live.equals(f.get("result")) ? "" : ", found " + live)
                     + (f.get("held") == null ? "" : "; left as it is: " + f.get("held")));
             if (f.get("held") != null) out.add("         to fix: " + f.get("fix"));
@@ -3080,10 +3153,12 @@ public final class Engine {
     }
 
     /** the journal, or null if it can't be read or isn't whole (entries, each with a path, and the state) */
+    Map<String, Object> journal() { return journal(journalFile); }
+
     @SuppressWarnings("unchecked")
-    Map<String, Object> journal() {
+    static Map<String, Object> journal(File f) {
         try {
-            Map<String, Object> j = Json.object(read(journalFile));
+            Map<String, Object> j = Json.object(read(f));
             if (!(j.get("entries") instanceof List) || !(j.get("state") instanceof Map)) return null;
             for (Object o : (List<Object>) j.get("entries")) {
                 if (!(o instanceof Map) || !(((Map<String, Object>) o).get("path") instanceof String)) return null;
@@ -3111,6 +3186,34 @@ public final class Engine {
         if (prevDir.exists() && !prevDir.renameTo(prevBad)) rm(prevDir);
         out.add("journal  " + why + "; set aside as state/" + (moved ? bad.getName() : "(deleted: couldn't be moved)")
                 + (prevBad.exists() ? ", its saved copies in state/" + prevBad.getName() + "/" : ""));
+    }
+
+    /**
+     * After a restore: a journal set aside earlier goes once every file it names is stock again
+     * (as recorded, or as it was before that apply when HMG-API hadn't changed it yet). Else it
+     * stays, and uninstall.sh doesn't call that uninstall clean or delete the stock backups.
+     */
+    @SuppressWarnings("unchecked")
+    void dropSettled() throws IOException {
+        File bad = new File(stateDir, "journal.bad.json");
+        if (!bad.isFile()) return;
+        Map<String, Object> j = journal(bad);
+        if (j == null) return;   // no telling what it changed
+        Object files = ((Map<String, Object>) j.get("state")).get("files");
+        for (Object o : (List<Object>) j.get("entries")) {
+            Map<String, Object> e = (Map<String, Object>) o;
+            String path = (String) e.get("path"), live = md5(sys(path));
+            boolean odex = path.endsWith(".odex");
+            Object f = files instanceof Map ? ((Map<String, Object>) files).get(odex ? path.replaceAll("\\.odex$", ".apk") : path) : null;
+            Object stock = f instanceof Map ? ((Map<String, Object>) f).get(odex ? "odex" : "stock") : e.get("prev") == null ? "absent" : e.get("md5");
+            if (odex && f != null && stock == null) continue;   // a record from before the odex md5 was kept: the restore checked it
+            if (!live.equals(stock)) {
+                out.add("WARNING: " + path + " may not be stock: an apply that didn't finish changed it, and its saved copy was lost; " + FIRMWARE_BACK);
+                return;
+            }
+        }
+        bad.delete();
+        rm(new File(stateDir, "prev.bad"));
     }
 
     /**
@@ -3231,9 +3334,18 @@ public final class Engine {
             rm(prevDir);
         } else {
             setAside(lost.size() + " file(s) couldn't be put back");
-            out.add("`engine status` shows them (CHANGED); `engine apply --force` builds them again");
+            // with a record (changed by an earlier apply too) the engine can still rebuild it; without one nothing knows it
+            Object files = ((Map<String, Object>) j.get("state")).get("files");
+            List<String> unknown = new ArrayList<String>();
+            for (String path : lost) {
+                if (!(files instanceof Map) || !((Map<String, Object>) files).containsKey(path.replaceAll("\\.odex$", ".apk"))) unknown.add(path);
+            }
+            if (unknown.size() < lost.size()) out.add("`engine status` shows them (CHANGED); `engine apply --force` builds them again");
+            if (!unknown.isEmpty()) out.add("WARNING: " + unknown + " may stay changed: HMG-API has no good copy of the stock bytes; " + FIRMWARE_BACK);
         }
-        if (Boolean.TRUE.equals(j.get("trial"))) out.add(any ? "trial undone" : "trial dropped: its files were as before it already");
+        boolean trial = Boolean.TRUE.equals(j.get("trial"));
+        if (!any && !lost.isEmpty()) out.add((trial ? "trial" : "unfinished apply") + " dropped: nothing put back, " + lost + " left as they are");
+        else if (trial) out.add(any ? "trial undone" : "trial dropped: its files were as before it already");
         else out.add(any ? "unfinished apply rolled back" : "unfinished apply dropped: no file had changed yet");
         Set<String> held = readHeld();
         if (j.get("held") instanceof List) for (Object o : (List<Object>) j.get("held")) held.add(String.valueOf(o));
@@ -3299,6 +3411,8 @@ public final class Engine {
             out.add("dropped an unfinished apply or trial from before the firmware update");
         }
         rm(prevDir);
+        new File(stateDir, "journal.bad.json").delete();   // one set aside: its files are the new firmware's too
+        rm(new File(stateDir, "prev.bad"));
         Map<String, Object> state = loadState();
         Map<String, Object> files = (Map<String, Object>) state.get("files");
         int n = 0;

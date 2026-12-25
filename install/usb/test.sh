@@ -264,7 +264,14 @@ check "UNINSTALL, the car not in P: uninstalled all the same" "0|no" "$rc|$(inst
 has "... saying it isn't restarting" "the head unit isn't restarting: with the car in P, restart it to finish" "$out"
 has "... and the log warns" "warning: the car doesn't read as in P; going on, since the uninstall goes back to stock" "$(cat $S/HMGAPI/install.log)"
 check "... /system byte-identical to stock" "$BEFORE" "$(tree)"
-rm -r $R/data/hmgapi
+# HMG-API gone, its data kept over a cut-off apply's damaged record: KEEP-NOTHING is the way past it
+mv $S/HMGAPI/UNINSTALL $S/HMGAPI/UNINSTALL-PURGE; mkdir -p $R/data/hmgapi/state; echo '{"trial": fal' > $R/data/hmgapi/state/journal.bad.json
+run $TS
+check "UNINSTALL-PURGE, a damaged apply record: the data stays" "0 yes" "$rc $([ -e $R/data/hmgapi ] && echo yes || echo no)"
+has "... and the log names the way out" "uninstall with --purge --keep-nothing" "$(cat $S/HMGAPI/install.log)"
+: > $S/HMGAPI/KEEP-NOTHING; run $TS; rm $S/HMGAPI/KEEP-NOTHING
+check "... with KEEP-NOTHING next to it: gone" "0 no" "$rc $([ -e $R/data/hmgapi ] && echo yes || echo no)"
+mv $S/HMGAPI/UNINSTALL-PURGE $S/HMGAPI/UNINSTALL; rm -rf $R/data/hmgapi
 run $TS
 has "UNINSTALL with nothing installed: says so" "HMG-API isn't installed. Nothing was changed" "$out"
 rm $S/HMGAPI/UNINSTALL
