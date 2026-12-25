@@ -337,8 +337,8 @@ final class ModsTab {
         }.start(a);
     }
 
-    /** a box for something the owner should read first (an error, a conflict, a withdrawal) */
-    TextView notice(String head, String text, int color) {
+    /** adds a box to the page for something the owner should read first (an error, a conflict, a withdrawal) */
+    private void notice(String head, String text, int color) {
         TextView box = Ui.text(detail, head + "\n" + text, 19, false, Ui.TEXT);
         android.text.SpannableString sp = new android.text.SpannableString(box.getText());
         sp.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, head.length(), 0);
@@ -352,7 +352,6 @@ final class ModsTab {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, Ui.dp(a, 8), 0, Ui.dp(a, 8));
         box.setLayoutParams(lp);
-        return box;
     }
 
     void show(final Mod m) {
@@ -389,7 +388,7 @@ final class ModsTab {
         detail.addView(stats);
         Ui.gap(detail, 8);
         if (m.enabled && m.color() != Ui.ACCENT && m.error != null) {
-            detail.addView(notice(m.color() == Ui.WARN ? "Conflict" : "Not running", m.error, m.color()));
+            notice(m.color() == Ui.WARN ? "Conflict" : "Not running", m.error, m.color());
             if (m.color() == Ui.ERROR) {
                 Ui.button(detail, "Make a Car Report", new View.OnClickListener() {
                     @Override
@@ -400,13 +399,13 @@ final class ModsTab {
             }
         }
         if (off > 0 && m.enabled) {
-            detail.addView(notice("Limited on this car", "This car's map lets mods use " + (off == 1 ? "one of its hook points" : off + " of its hook points")
-                    + " only partly or not at all, so " + (off == 1 ? "that hook stays" : "those hooks stay") + " off. Its other hooks work.", Ui.WARN));
+            notice("Limited on this car", "This car's map lets mods use " + (off == 1 ? "one of its hook points" : off + " of its hook points")
+                    + " only partly or not at all, so " + (off == 1 ? "that hook stays" : "those hooks stay") + " off. Its other hooks work.", Ui.WARN);
         }
         if (!m.description.isEmpty()) Ui.text(detail, m.description, 19, false, Ui.TEXT);
         if (m.withdrawn != null) {
-            detail.addView(notice("Withdrawn", "HMG-API's maintainers withdrew " + m.name + " " + m.version + ": " + m.withdrawn
-                    + ". Update it, or turn it off until there's a fixed version.", Ui.WARN));
+            notice("Withdrawn", "HMG-API's maintainers withdrew " + m.name + " " + m.version + ": " + m.withdrawn
+                    + ". Update it, or turn it off until there's a fixed version.", Ui.WARN);
         }
         if (m.update != null) {
             Ui.text(detail, m.updateRepo != null ? "Version " + m.update + " is in " + m.updateRepo + "'s releases (signed by the same author; "
