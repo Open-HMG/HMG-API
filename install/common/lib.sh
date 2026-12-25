@@ -299,6 +299,51 @@ hmgapi_half_install() {
     done
     return 1
 }
+# hmgapi_record_lost: HMG-API's wrapper is on /system (its stock copy is there), but /data was wiped
+# since (a factory reset): no install record, no stock backup, no record of the files the engine
+# changed. An install that stopped part-way has the backup, which goes down first. Kept as
+# state/record-lost (install.sh, uninstall.sh), for the engine and later runs, until HMG-API is off
+# /system.
+hmgapi_record_lost() {
+    local d=$ROOT/data/hmgapi
+    [ -f "$d/state/record-lost" ] && return 0
+    [ -f "$ROOT/system/bin/app_process.hmgapi-stock" ] || return 1
+    [ ! -f "$d/installed.txt" ] && [ ! -f "$d/state/files.json" ] && [ ! -f "$d/stock/system/bin/app_process" ]
+}
+# half_uninstalled MD5: MD5, the live app_process's, is the stock backup's and HMG-API's own files are
+# still on /system: an uninstall that stopped or was cut off, not a firmware update (which takes those
+# files away too), so its records and stock copies are still good
+half_uninstalled() {
+    [ -n "$1" ] && [ -f "$ROOT/system/bin/hmgapid" ] && [ -f "$ROOT/system/framework/hmgapi-hook.jar" ] \
+        && [ "$(sum "$ROOT/data/hmgapi/stock/system/bin/app_process")" = "$1" ]
+}
+RECORD_LOST="/data was wiped (a factory reset?) while HMG-API was on /system, and with it the stock copies and the record of the /system files HMG-API and mods changed. HMG-API can't tell those files from stock ones, so they stay as they are, except HMG-API's own Wi-Fi feature files"
+FIRMWARE_BACK="Installing the head unit's own firmware again (the same version, by USB) puts every /system file back."
+# hmgapi_own_features: the base state's two Wi-Fi feature files, when they have exactly the bytes
+# HMG-API writes (the engine's featureXml, ownFeature), one path per line. They count as HMG-API's
+# only when hmgapi_record_lost says it was here before. Never another feature's file: stock builds
+# ship some with these very bytes (com.hkmc.hardware.ev), and those must stay
+hmgapi_own_features() {
+    local f n
+    for n in com.hkmc.software.wifihotspot android.hardware.wifi; do
+        f=/system/etc/permissions/$n.xml
+        # the "." keeps the last newline, which $(...) would drop
+        [ "$(cat "$ROOT$f" 2>/dev/null; echo .)" = "<permissions>
+    <feature name=\"$n\" />
+</permissions>
+." ] && echo "$f"
+    done
+    return 0
+}
+# hmgapi_commented_features: this car's featurexml.cfg when feature lines in it are commented out, or
+# 1. HMG-API and mods comment them out just like that, but the firmware may have had some that way,
+# so it's only named, never edited
+hmgapi_commented_features() {
+    local o f
+    o=$(getprop ro.mobis.onebindir 2>/dev/null)
+    f=/system/onebin/$o/featurexml.cfg
+    [ -n "$o" ] && grep -q '^#-/system/etc/permissions/' "$ROOT$f" 2>/dev/null && echo "$f"
+}
 # The boot scripts: what's in them besides the stock lines and HMG-API's block, as one line, or 1.
 # Only a warning: another tool's boot steps still run at every start, next to HMG-API's.
 # install-recovery.sh: no stock build has one (NEMESIS made it, HMG-API makes it when it's

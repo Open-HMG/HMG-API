@@ -1,7 +1,8 @@
 # Uninstalling
 
 Uninstalling puts every file and setting HMG-API or its mods changed back to the
-stock bytes, and removes the mods' apps.
+stock bytes, and removes the mods' apps. After a factory reset it can't do all of that:
+[see below](#after-a-factory-reset).
 
 - **The HMG-API app:** Settings → Uninstall → **Uninstall HMG-API…** ("Also delete my
   mods and settings" deletes HMG-API's data too: mods, settings, backups). The steps show
@@ -33,9 +34,10 @@ down:
 adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"
 ```
 
-then `adb shell "hmgapid reboot"`. The files go back to stock either way; the steps that
-need Android (removing the HMG-API app and turning the mods' apps off, the ★ keys back to
-None) are skipped while it's down. Before uninstalling, try safe mode, which turns every
+then, in P, `adb shell "hmgapid reboot --gear-unknown-ok"` (with Android down it can't read the
+gear). The steps that need Android (removing the HMG-API app and turning the mods' apps off, the
+★ keys back to None) are skipped while it's down. If it stops with a FAIL line, see
+[below](#when-the-uninstall-stops). Before uninstalling, try safe mode, which turns every
 mod off without removing anything: [Troubleshooting](Troubleshooting#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing).
 
 **After a firmware update:** the update already put the system files back to stock,
@@ -43,3 +45,67 @@ and the uninstall leaves the new firmware's files as they are. Settings mods cha
 stay as they are then; to put those back too, install HMG-API again first, then
 uninstall it. See [Troubleshooting](Troubleshooting#after-a-firmware-update-hmg-apis-system-files-are-gone-or-uninstall-fails).
 To take an over-the-air update, see [Updating the head unit software](Updating-the-head-unit-software).
+
+## When the uninstall stops
+
+The uninstall first puts back what your mods changed, also when an Apply was cut off (the power
+went, for example). If that doesn't work, it stops with a line that starts with FAIL and says
+why, and HMG-API stays installed, because it has the stock copies:
+
+- **With Android up,** nothing of HMG-API is removed. Do what the line says, usually restart
+  and uninstall again.
+- **With Android down,** the file Android starts from (`app_process`) goes back to stock all
+  the same, and HMG-API's hooks are off. Restart, in P
+  (`adb shell "hmgapid reboot --gear-unknown-ok"`): at every start HMG-API tries
+  again to undo an Apply that was cut off. Then uninstall again.
+
+"Also delete my mods and settings" (`--purge`) keeps HMG-API's data while something in it is
+still needed: a changed file or a stopped app that isn't back yet. The uninstall says so.
+
+**Android still doesn't start?** Put the stock copies back yourself, over adb. This lists them:
+
+```
+adb shell "hmgapid sh 'ls -R /data/hmgapi/stock/system'"
+```
+
+Leave `bin/app_process` (already stock), `etc/install-recovery.sh` and `etc/qb_runtime.sh`
+(they start HMG-API, which you need for these commands). For each of the others, here
+`lib/example.so`:
+
+```
+adb shell "hmgapid remount rw"
+adb shell "hmgapid sh 'cd /system/lib && cp /data/hmgapi/stock/system/lib/example.so example.so.new && chmod 644 example.so.new && sync && mv example.so.new example.so'"
+```
+
+Use `chmod 755` instead of `644` for a file in `bin` or `xbin`. Then, in P,
+`adb shell "hmgapid reboot --gear-unknown-ok"`.
+
+**A warning that a file may still be changed** means its stock copy was damaged too. Installing
+the head unit's own software again, the same version, puts it back
+([how](Updating-the-head-unit-software#the-way-through), step 3).
+
+## After a factory reset
+
+**Uninstall HMG-API before a factory reset** (before selling the car, for example). A
+factory reset deletes HMG-API's data, and with it the stock copies and the list of system
+files that HMG-API and your mods changed. It doesn't touch the system files themselves, so
+HMG-API and those changes are still there, and the head unit still starts.
+
+If the reset is already done:
+
+1. **Uninstall with the uninstall stick**, or install HMG-API again and uninstall it. (The
+   adb command above needs a file that the reset deleted, so it only works after installing
+   again. If the stick says there's no stock `app_process` backup, install and uninstall too.)
+   The file Android starts from (`app_process`) goes back to stock, and HMG-API's own
+   files go, its two Wi-Fi feature files too (it knows them by their content).
+2. **Install the head unit's own software again**, the same version, with the Navigation
+   Updater's USB stick
+   ([how](Updating-the-head-unit-software#the-way-through), step 3). That puts back every
+   system file, also those that mods changed before the reset. HMG-API can't tell those from
+   stock ones any more, so it leaves them as they are. The uninstall says so, and names
+   `featurexml.cfg` when it has lines commented out (some may be the firmware's own).
+
+**To keep using HMG-API**, install it again. It works, but a mod that you had before the reset
+can be refused with "/data was wiped (a factory reset?)": its files are still on the head
+unit, and their stock copies are gone. Install the head unit's own software again (step 2),
+then HMG-API and your mods.
