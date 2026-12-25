@@ -13,3 +13,12 @@ CP=$(mktemp -d); trap 'rm -rf "$CP"' EXIT
 javac -encoding UTF-8 --release 8 -Xlint:-options -nowarn -d "$CP" \
     $(find core/app/form-test -name '*.java' | LC_ALL=C sort) core/app/java/hmgapi/app/SettingsForm.java
 java -cp "$CP" hmgapi.app.FormTest
+
+# ModsTab.notice() puts its box on the mod's page itself: adding it again throws, and the app closes
+if grep -q 'notice("Limited on this car"' core/app/java/hmgapi/app/ModsTab.java \
+    && ! grep -q 'addView(notice(' core/app/java/hmgapi/app/ModsTab.java; then
+    echo "ok    a mod's notice (limited, conflict, withdrawn) is added to its page once"
+else
+    echo "FAIL  ModsTab: notice() adds its box to the page: addView(notice(...)) adds it twice and crashes the app"
+    exit 1
+fi
