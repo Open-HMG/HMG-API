@@ -259,6 +259,7 @@ chmod +x "$F/bin/"*
 mkdir -p "$F/fw/props" "$X/data/hmgapi/state"
 echo 2 > "$F/fw/ap"   # the projection hotspot is up
 : > "$F/fw/wifisvc"   # Android's Wi-Fi service is up
+echo 1 > "$F/fw/props/sys.boot_completed"   # Android has finished booting (its Wi-Fi service's driver check is over)
 cp "$D/state/wifi.txt" "$X/data/hmgapi/state/wifi.txt"
 check "the keeper's asks: home Wi-Fi only" "home" "$(cat "$X/data/hmgapi/state/wifi.txt")"
 # the keeper's loop replaced by N keeps
@@ -513,13 +514,39 @@ caron() { echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; }
 # a start that fails: the mode is owed, and the next switch brings it back
 echo 2 > "$F/fw/ap"; park; wk >/dev/null
 : > "$F/fw/start.fail"; caron
-has "the hotspot doesn't come back: said, tried again at the next switch" "the hotspot didn't come back" "$(wk)"
+has "the hotspot doesn't come back: said, tried again shortly" "the hotspot didn't come back" "$(wk)"
 check "... owed: mode 2" 2 "$(cat "$WS/apowed" 2>/dev/null)"
 rm -f "$F/fw/start.fail"; park; wk >/dev/null
 check "... parked again, the hotspot still off: the owed mode saved, not 0" 2 "$(cat "$WS/apmode")"
 caron
 has "... the car on: back" "the hotspot back" "$(wk)"
 check "... in mode 2, nothing owed now" "2 no" "$(cat "$F/fw/ap") $([ -f "$WS/apowed" ] && echo yes || echo no)"
+# a failed start retried with the car on, every 30 s, a stop first (Android can sit at "starting" with no hostapd)
+park; wk >/dev/null
+: > "$F/fw/start.fail"; caron; wk >/dev/null
+check "a failed start with the car on: owed" 2 "$(cat "$WS/apowed" 2>/dev/null)"
+echo "3000.00 2000.00" > "$X/proc/uptime"
+has "... the next check: tried again" "the hotspot still didn't come back, try 1 of 10" "$(wk)"
+hasnt "... not again within 30 s" "try 2" "$(wk)"
+echo "3031.00 2000.00" > "$X/proc/uptime"
+has "... 30 s later: again" "try 2 of 10" "$(wk)"
+rm -f "$F/fw/start.fail"; : > "$F/fw/apps.log"; echo "3062.00 2000.00" > "$X/proc/uptime"
+has "... and back" "the hotspot back, try 3" "$(wk)"
+check "... a stop before the start" "stop start" "$(grep -o -E '(stop|start) ?[12]?$' "$F/fw/apps.log" | sed 's/ [12]$//' | tr '\n' ' ' | sed 's/ $//')"
+check "... in mode 2, nothing owed, the count gone" "2 no no" "$(cat "$F/fw/ap") $([ -f "$WS/apowed" ] && echo yes || echo no) $([ -f "$WS/apretry" ] && echo yes || echo no)"
+: > "$F/fw/start.fail"; park; wk >/dev/null; caron; wk >/dev/null
+for u in 4000 4031 4062 4093 4124 4155 4186 4217 4248 4279 4310; do echo "$u.00 2000.00" > "$X/proc/uptime"; wk >/dev/null; done
+check "... 10 tries a boot, then it waits for the next switch" "10" "$(cut -d' ' -f2 "$WS/apretry")"
+park; wk >/dev/null; echo boot-2b > "$X/proc/sys/kernel/random/boot_id"; rm -f "$F/fw/start.fail" "$WS/apretry"
+# a restart: nothing switched until Android has finished booting (its Wi-Fi service loads and unloads the driver once then)
+caron; rm -f "$F/fw/props/sys.boot_completed"
+hasnt "a restart before Android finished booting: nothing switched" "after a restart" "$(wk)"
+check "... HMG-API's client left on for now" yes "$([ -f "$F/fw/client" ] && echo yes || echo no)"
+echo 1 > "$F/fw/props/sys.boot_completed"; echo "20.00 10.00" > "$X/proc/uptime"
+hasnt "... booted, but under 30 s up: still nothing" "after a restart" "$(wk)"
+echo "35.00 20.00" > "$X/proc/uptime"
+has "... then: the hotspot back" "after a restart while home Wi-Fi was on: the car's Wi-Fi client off, the hotspot back" "$(wk)"
+echo "2400.00 2000.00" > "$X/proc/uptime"
 # the car's own Wi-Fi service stopped the hotspot first (EV6 260903 at ACC OFF), wireless Android Auto on the car
 rm -f "$F/fw/ap"; mkdir -p "$X/system/etc/permissions"; : > "$X/system/etc/permissions/com.hkmc.software.connectivity.androidauto_wireless.xml"
 park; wk >/dev/null
