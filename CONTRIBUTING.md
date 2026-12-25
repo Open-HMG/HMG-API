@@ -25,9 +25,8 @@ run-through, which remaps every car.
 - Mod scripts: only commands the head unit has (`tools/check-scripts.sh <mod>`).
 - The mods HMG-API ships each have their own repo (Wireless CarPlay + Android Auto:
   [hmgapi-wireless-cp-aa](https://github.com/Open-HMG/hmgapi-wireless-cp-aa);
-  [hmgapi-adb](https://github.com/Open-HMG/hmgapi-adb),
-  [hmgapi-adbd](https://github.com/Open-HMG/hmgapi-adbd),
-  [hmgapi-nemesis-shortcut](https://github.com/Open-HMG/hmgapi-nemesis-shortcut)): changes
+  [hmgapi-adb](https://github.com/Open-HMG/hmgapi-adb) and
+  [hmgapi-adbd](https://github.com/Open-HMG/hmgapi-adbd)): changes
   to a mod go there. A new hook point a mod needs starts here ([docs/mod-repos.md](docs/mod-repos.md), section 4).
 - Versions, release candidates and hotfixes (core and mods): [docs/releasing.md](docs/releasing.md).
   Don't change `HMGAPI_VERSION` or a mod's `"version"` in a feature PR: the release PR sets it.
