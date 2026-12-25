@@ -9,7 +9,7 @@ the parts that change the car's own apps stay off, and the app says which.
 |---|---|---|---|
 | Kia EV6 | USA | 260507 | ✅ checked on a car (325 of 325 hook points) |
 | Kia EV6 | USA | 260903 | 393 of 393 hook points found in stock files; an owner's car on 260903 has the same files and found the same 393 itself; waiting for a check on a car |
-| Kia EV6 | India | 260430 | 351 of 351 points mapped from stock files and two reports from one car; original 283 checked on-car; expanded map check pending |
+| Kia EV6 | India | 260430 | 631 of 632 hook points found in stock files (the other is a USB point this build doesn't have); the first 283 checked on a car, the rest waiting for a check on a car |
 | Kia EV6 | Canada | 260206 | 325 of 325 hook points found in stock files; waiting for a check on a car |
 | Hyundai Ioniq 5 | Canada | 260206 | 325 of 325 hook points found in stock files; waiting for a check on a car |
 | Hyundai Ioniq 5 (all trims, incl. SE) | USA | 260507 | 325 of 325 hook points found in stock files, same files as 3 Car Reports; waiting for a check on a car |
@@ -30,6 +30,7 @@ the parts that change the car's own apps stay off, and the app says which.
 | Kia K5 (and Hybrid), Sorento, Stinger, Seltos, Soul, Niro, Mohave The Master, K7, Morning, Ray | Korea | 260902 | 351 of 351 hook points found in stock files (the K5 Hybrid's files from a Car Report are the same); waiting for a check on a car |
 | Hyundai Ioniq 5 | Korea | 260902 | 351 of 351 hook points found in stock files; waiting for a check on a car |
 | Hyundai Sonata (and Hybrid), Santa Fe, Palisade, Avante (`CN7`) | Korea | 260902 | made on owners' cars by HMG-API's own mapper (351 of 351 hook points: 5 reports from 3 models agree, and an rc.3 Car Report from a Santa Fe, #276, maps the newest; the Avante's 18 stock files are the same, #275); waiting for a check on a car |
+| Hyundai Tucson (and Hybrid), Palisade, Staria, Casper, Venue, Avante N, Kona N, Porter II EV | Korea | 261103 | 630 of 632 hook points found in stock files (the other two aren't in this build); waiting for a check on a car |
 | Kia Niro (EV, Hybrid, Plug-in Hybrid), Sportage (and Hybrid, Plug-in Hybrid), Carnival, Telluride, Forte, Soul (and EV), Seltos 2024 | Canada | 260206 | made on an owner's Niro EV by HMG-API's own mapper (347 of 351 hook points); the others run the same software; waiting for a check on a car |
 | Genesis G70 | USA | 260507 | made on an owner's car by HMG-API's own mapper (351 of 391 hook points, from an rc.4 Car Report, #2: the 40 newest need a Car Report from 1.1.0-rc.5 or newer); waiting for a check on a car |
 | Genesis G70 | Korea | 260902 | made on an owner's car by HMG-API's own mapper (341 of 351 hook points: the 9 newest, and the panel's test switch, need a Car Report from a newer HMG-API); waiting for a check on a car |
