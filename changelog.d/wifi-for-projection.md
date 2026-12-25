@@ -9,6 +9,6 @@
   that's using the car's Wi-Fi, for up to 30 minutes. A mod can also ask for the car's Wi-Fi back
   when you tap its button (the Wireless mod's Reconnect): home Wi-Fi lets go, usually within
   seconds, and stays away for up to 30 minutes, less if you get out, the screen goes off or you
-  tap Connect now. If HMG-API is downloading, the mod is told so and can ask you first. The Wi-Fi page says
-  when the car's Wi-Fi is kept for them. For mod authors: `hmgapi.hook.Wifi.takeForProjection`.
-  Off-car only.
+  tap Connect now. If HMG-API is downloading, the mod is told so and can ask you first; a plain
+  check for updates doesn't count, and is left for later. The Wi-Fi page says when the car's
+  Wi-Fi is kept for them. For mod authors: `hmgapi.hook.Wifi.takeForProjection`. Off-car only.

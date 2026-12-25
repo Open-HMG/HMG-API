@@ -708,10 +708,12 @@ held; check "projection off: let go" "not held" "$(verb projection off)"
 wk >/dev/null; check "... home Wi-Fi again" "off searching" "$(ap) $(state)"
 # HMG-API's own downloads over home Wi-Fi
 home; mkdir -p "$X/proc/77"
-for c in update-check update catalog-install; do echo "$c 77" > "$X/data/hmgapi/state/engine.lock"
+STAGE=$X/data/hmgapi/settings/allow/auto_stage_updates; mkdir -p "${STAGE%/*}"
+for c in update-check update catalog-install; do rm -f "$STAGE"; [ $c != update-check ] || : > "$STAGE"; echo "$c 77" > "$X/data/hmgapi/state/engine.lock"
     r=0; out=$(verb projection) || r=$?; check "a download running ($c): asked first" "3 busy: HMG-API is downloading" "$r $out"; done
 wk >/dev/null; check "... nothing switched" off "$(ap)"
 check "... anyway" "switching from home Wi-Fi" "$(verb projection anyway)"
+home; echo "update-check 77" > "$X/data/hmgapi/state/engine.lock"; check "an update check that doesn't fetch mods isn't a download" "switching from home Wi-Fi" "$(verb projection)"
 home; echo "apply 77" > "$X/data/hmgapi/state/engine.lock"; check "an apply isn't a download" "switching from home Wi-Fi" "$(verb projection)"
 home; echo "update 77" > "$X/data/hmgapi/state/engine.lock"; rmdir "$X/proc/77"; check "a run that ended isn't one either" "switching from home Wi-Fi" "$(verb projection)"
 r=0; out=$(verb projection now) || r=$?; check "another word: refused" "2 projection [anyway | off]" "$r $out"
@@ -743,6 +745,15 @@ searching" "$asked"
     check "... the hotspot back at the next check" "2 projection" "$(ap) $(state)"
     [ "$c" = "client on" ] || check "... the client not started for nothing" 0 "$n"
 done
+# asked while the hotspot is on its way back: mods can't start it yet (WifiAp.attachProjection goes by wifi.json)
+home; echo on > "$F/fw/veh.power"; during app_process "/system/bin hmgapi.engine.WifiAp start 2"
+check "the car just on, asked while the hotspot comes back: switching, not held" "switching from home Wi-Fi
+searching" "$asked"
+check "... then held" "2 waiting held" "$(ap) $(state) $(verb projection)"
+home; verb projection >/dev/null; during app_process "/system/bin hmgapi.engine.WifiAp start 2"
+check "the car off, asked again meanwhile: the same" "switching from home Wi-Fi
+searching" "$asked"
+check "... then held" "2 projection held" "$(ap) $(state) $(verb projection)"
 off; wk >/dev/null; at_s 10031; : > "$F/fw/apps.log"; during ip "neigh show dev wlan0"
 check "asked just before it takes the radio: held" "held
 waiting" "$asked"

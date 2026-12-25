@@ -50,9 +50,11 @@ public final class Wifi {
      * something the owner did: home Wi-Fi is how HMG-API gets online. Returns
      *   "switching"  home Wi-Fi is letting go: call projectionAp() until it returns true (it doesn't
      *                while home Wi-Fi has the radio), some seconds, up to about 40; up to about a
-     *                minute when home Wi-Fi was only just taking the radio
+     *                minute when home Wi-Fi was only just taking the radio. Also while the hotspot
+     *                is on its way back by itself (the car just switched on)
      *   "held"       home Wi-Fi didn't have the radio, and won't take it: projectionAp(), then attach
-     *   "busy"       HMG-API is downloading over home Wi-Fi: ask the owner, then again with anyway
+     *   "busy"       HMG-API is downloading over home Wi-Fi, or checking for updates and may fetch
+     *                them: ask the owner, then again with anyway
      *   "no: ..."    nothing changed: home Wi-Fi is off, the car's screen is off, or an hmgapid from
      *                before this call (it runs until the restart after an update). Carry on with
      *                projectionAp(), which says whether the AP can be up

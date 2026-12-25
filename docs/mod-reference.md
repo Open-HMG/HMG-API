@@ -890,8 +890,9 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   with no phone in use, the owner taps "Connect now", or the car is switched on (then nothing
   takes it anyway). It returns `switching` (then call `projectionAp` until it's true), `held`
   (home Wi-Fi didn't have it, and won't take it: `projectionAp`, then attach), `busy` (HMG-API is
-  downloading over home Wi-Fi: ask the owner, then again with `anyway` true) or `no: <why>` (home
-  Wi-Fi is off, say: carry on with `projectionAp`); not on the main thread. Only for something the
+  downloading over home Wi-Fi, or checking for updates with "Download mod updates when checking"
+  on: ask the owner, then again with `anyway` true) or `no: <why>` (home Wi-Fi is off, say:
+  carry on with `projectionAp`); not on the main thread. Only for something the
   owner did, never by itself: home Wi-Fi is how HMG-API gets its updates. It's `hmgapid wifi projection
   [anyway | off]`, which hmgapid answers for apps running as the system user (the CarPlay app
   does), mods that ask for `"projection"`, HMG-API's app and root; no other `wifi` command is a
