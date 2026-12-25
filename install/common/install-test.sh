@@ -1045,4 +1045,56 @@ rm $R/data/hmgapi/uninstall.sh
 preuninstall
 check "package older but on-unit script missing: payload recovery selected" payload-uninstaller "$out"
 mv $T/uninstall.real $P/uninstall.sh; mv $T/version.real $P/VERSION
+
+# The install record and the on-unit uninstaller: a /data that can't take them fails the install,
+# never "installed" with HMG-API's files on /system and nothing to uninstall them with. A full
+# /data (a stand-in cp that runs out of room copying the uninstaller): before /system changes
+rm -rf $R/data/hmgapi
+B4=$(tree)
+printf '#!/bin/sh\nif [ "$FAKE_CP_FULL" = 1 ]; then case "$*" in *uninstall.sh*/data/hmgapi*) echo "cp: write error: No space left on device" >&2; exit 1 ;; esac; fi\nexec %s "$@"\n' "$(command -v cp)" > $T/bin/cp
+chmod +x $T/bin/cp
+FAKE_CP_FULL=1; export FAKE_CP_FULL
+run $P/install.sh $P
+unset FAKE_CP_FULL
+check "/data can't take the uninstaller: install fails" 1 $rc
+has "... saying so, and that /system wasn't changed" "can't save HMG-API's install record and uninstaller in $R/data/hmgapi (is /data full or read-only?), so nothing on /system was changed" "$out"
+check "... /system unchanged" "$B4" "$(tree)"
+check "... no install record, nothing staged left" no "$([ -e $R/data/hmgapi/installed.txt ] || [ -e $R/data/hmgapi/record.new ] && echo yes || echo no)"
+check "... the progress screen says failed" failed "$(pv state)"
+rm -f $T/bin/cp
+# /data read-only once /system changed (a stand-in sync makes /data/hmgapi unwritable once the
+# wrapper is in): failed, the hooks off, and the two ways out it names both work
+mv $T/bin/sync $T/bin/sync.real
+printf '#!/bin/sh\nif [ "$FAKE_RO_DATA" = 1 ] && [ "$(md5sum < %s/system/bin/app_process)" = "$(md5sum < %s/app_process)" ]; then chmod a-w %s/data/hmgapi; fi\nexec %s/bin/sync.real\n' "$R" "$P" "$R" "$T" > $T/bin/sync
+chmod +x $T/bin/sync
+mkdir -p $T/rocheck; chmod a-w $T/rocheck
+if [ ! -w $T/rocheck ]; then
+    rm -rf $R/data/hmgapi
+    FAKE_RO_DATA=1; export FAKE_RO_DATA
+    run $P/install.sh $P
+    unset FAKE_RO_DATA
+    chmod u+w $R/data/hmgapi
+    check "/data read-only after the swap: install fails" 1 $rc
+    has "... names the ways out" "couldn't be saved in $R/data/hmgapi (is /data full or read-only?); HMG-API's hooks weren't turned on. Run the install again once /data takes files, or uninstall with the HMG-API USB stick (HMGAPI/UNINSTALL)." "$out"
+    check "... the hooks stay off" no "$([ -e $R/data/hmgapi/hook/enable ] && echo yes || echo no)"
+    check "... no record" no "$([ -e $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
+    check "... the progress screen says failed" failed "$(pv state)"
+    cp -a $R $T/root.ro
+    run $P/install.sh $P
+    check "... the install again: installed" 0 $rc
+    check "... with its record and uninstaller" yes "$([ -s $R/data/hmgapi/installed.txt ] && [ -x $R/data/hmgapi/uninstall.sh ] && echo yes || echo no)"
+    check "... the record's md5s are the files on /system" "$(md5sum < $P/hmgapid | cut -c1-32)|$(md5sum < $P/app_process | cut -c1-32)" "$(while read k m f; do [ "$k $f" = "file /system/bin/hmgapid" ] && echo "$m"; done < $R/data/hmgapi/installed.txt)|$(while read k m f; do [ "$k $f" = "file /system/bin/app_process" ] && echo "$m"; done < $R/data/hmgapi/installed.txt)"
+    check "... nothing left staged" no "$([ -e $R/data/hmgapi/record.new ] && echo yes || echo no)"
+    run $R/data/hmgapi/uninstall.sh
+    check "... then the uninstall: /system as before" "0|$B4" "$rc|$(tree)"
+    # ... or, from the failed one, the USB stick's way: the payload's uninstaller, none on the unit
+    rm -rf $R; mv $T/root.ro $R
+    check "... (the failed install left no uninstaller on the unit)" no "$([ -e $R/data/hmgapi/uninstall.sh ] && echo yes || echo no)"
+    run $P/uninstall.sh
+    check "... the payload's uninstall: /system as before" "0|$B4" "$rc|$(tree)"
+else
+    echo "skip  /data read-only after the swap (root ignores directory mode bits)"
+fi
+chmod u+w $T/rocheck
+mv $T/bin/sync.real $T/bin/sync
 exit $fail
