@@ -142,6 +142,26 @@ jobs:
     if: github.event_name != 'pull_request'
     uses: ./.github/workflows/macos.yml
 
+  # Every order of installs, updates, uninstalls and firmware updates, seven events deep
+  # (install/common/orders-test.sh; a PR runs it three deep). On demand only: over an hour on
+  # these runners. Before a rc.1: Actions > CI > Run workflow, on the release branch
+  # (docs/releasing.md).
+  orders-full:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # the older releases' tags
+          persist-credentials: false
+
+      - name: Every order, 7 deep
+        shell: bash
+        run: |
+          ORDERS_FULL=1 sh install/common/orders-test.sh | tee "$RUNNER_TEMP/orders.txt"
+          if grep -q '^skip' "$RUNNER_TEMP/orders.txt"; then echo "skipped: no release tags"; exit 1; fi
+
   # The reusable mod workflow (mod.yml), as a mod repo calls it, on mods/examples/hello,
   # with the SDK built from this commit (the {"ref": ...} form of a mod repo's pin; the other form is a release's SDK zip)
   mod-workflow:

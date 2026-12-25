@@ -128,7 +128,7 @@ bad bad-scope2 '{"key": "a", "type": "toggle", "title": "A", "default": false, "
 for m in mods/examples/*/; do
     [ -f "$m/settings.json" ] || continue
     eng settings-check "$m"
-    check "$(basename "$m"): schema 2 and passes" "0 yes" "$rc $(case $out in *"schema 2"*) echo yes ;; esac)"
+    check "$(basename "$m"): schema 2 and passes" "0 yes" "$rc $(case $out in (*"schema 2"*) echo yes ;; esac)"
 done
 
 # --- the command, on an installed mod
