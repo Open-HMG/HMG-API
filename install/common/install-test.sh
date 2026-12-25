@@ -262,7 +262,7 @@ check "progress: from the USB stick, the unit restarts by itself" "usb auto" "$(
 rm -f $R/data/hmgapi/public/HmgApi.apk; calls >/dev/null
 # export, then unset: VAR=1 run (a function) leaves VAR set after it in bash 3.2's sh (macOS)
 export FAKE_BOOT=1 FAKE_PM='Failure [INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES]' HMGAPI_TEST_ANDROID=1; run $P/install.sh $P; unset FAKE_BOOT FAKE_PM HMGAPI_TEST_ANDROID
-has "app install failed: said, with the ways to fix it" "WARNING: the HMG-API app didn't install (what pm said is below). It's tried again at the next restart; or NEMESIS Manager > HMG-API > Launch" "$out"
+has "app install failed: said, with the ways to fix it" "WARNING: the HMG-API app didn't install (what pm said is in install.log). It's tried again at the next restart; or NEMESIS Manager > HMG-API > Launch" "$out"
 has "... and what pm said, on the line after it" "Launch, or over adb: hmgapid sh 'sh /data/hmgapi/open.sh'
 Failure [INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES]" "$out"
 check "... kept waiting, so the next restart tries again" yes "$([ -f $R/data/hmgapi/public/HmgApi.apk ] && echo yes)"
@@ -438,7 +438,7 @@ printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1" = firmware-reset ]
 : > $R/data/hmgapi/firmware-reset; : > $T/logcat.txt; NOW=$(tree)
 run $P/install.sh $P
 check "engine firmware-reset fails: the install stops" 1 $rc
-has "... the FAIL with its exit code" "FAIL: engine firmware-reset didn't finish (exit 1; what it said is above). Nothing on /system was changed." "$out"
+has "... the FAIL with its exit code" "FAIL: engine firmware-reset didn't finish (exit 1; what it said is in install.log). Nothing on /system was changed." "$out"
 has "... what it said, above it" "can't drop a record" "$out"
 has "... the FAIL in HMG-API's log" "installer: FAIL: engine firmware-reset didn't finish (exit 1" "$(cat $T/logcat.txt)"
 hasnt "... but not what the engine printed" "my-secret-setting" "$(cat $T/logcat.txt)"

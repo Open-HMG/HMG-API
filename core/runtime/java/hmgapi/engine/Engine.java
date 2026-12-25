@@ -3402,11 +3402,27 @@ public final class Engine {
     static Run exec(String... cmd) throws IOException, InterruptedException {
         ProcessBuilder pb = child(new ProcessBuilder(cmd));
         pb.redirectErrorStream(true);
-        Process pr = pb.start();
+        Process pr;
+        try {
+            pr = pb.start();
+        } catch (IOException e) {
+            throw startFailed(cmd[0], e);
+        }
         Run r = new Run();
         r.text = new String(readAll(pr.getInputStream()), "UTF-8");
         r.code = pr.waitFor();
         return r;
+    }
+
+    /** A process that couldn't start at all (no memory, too many open files): Android 4.4's message
+     *  quotes the whole command (Error running exec(). Command: [/system/bin/settings, put, global,
+     *  key, value] ...), so this names only the program and the cause underneath, and keeps no link
+     *  to the original, whose message would reach engine-error.txt and the Car Report. */
+    static IOException startFailed(String program, IOException e) {
+        Throwable c = e.getCause() != null ? e.getCause() : e;
+        String why = c.getMessage();
+        if (why == null || why.contains("Command:") || why.contains("Cannot run program")) why = c.getClass().getSimpleName();
+        return new IOException("couldn't start " + program + ": " + why);
     }
 
     static String md5(File f) throws IOException {

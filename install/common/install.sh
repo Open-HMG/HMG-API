@@ -260,9 +260,9 @@ if [ -z "$UPDATE" ] && [ -z "$LPFIX" ] && { [ -f "$D/installed.txt" ] || [ -f "$
     r=
     if [ -z "$ROOT" ]; then
         r=$(CLASSPATH=$P/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine firmware-reset 2>&1) \
-            || { rc=$?; log_text "$r"; fail "engine firmware-reset didn't finish (exit $rc; what it said is above). Nothing on /system was changed."; }
+            || { rc=$?; log_text "$r"; fail "engine firmware-reset didn't finish (exit $rc; what it said is in install.log). Nothing on /system was changed."; }
     elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
-        r=$($HMGAPI_TEST_ENGINE firmware-reset 2>&1) || { rc=$?; log_text "$r"; fail "engine firmware-reset didn't finish (exit $rc; what it said is above). Nothing on /system was changed."; }
+        r=$($HMGAPI_TEST_ENGINE firmware-reset 2>&1) || { rc=$?; log_text "$r"; fail "engine firmware-reset didn't finish (exit $rc; what it said is in install.log). Nothing on /system was changed."; }
     fi
     [ -n "$r" ] && log_text "$r"
     for f in /system/bin/app_process /system/etc/install-recovery.sh /system/etc/qb_runtime.sh; do
@@ -469,7 +469,7 @@ if { [ -z "$ROOT" ] || [ "$HMGAPI_TEST_ANDROID" = 1 ]; } && [ "$(getprop sys.boo
         *Success*) rm -f "$D/public/HmgApi.apk"; log "installed the HMG-API app"
             progress_show ;;   # now there's an app to show it (an update's install closed the old one)
         *)
-            log "WARNING: the HMG-API app didn't install (what pm said is below). It's tried again at the next restart; or NEMESIS Manager > HMG-API > Launch, or over adb: hmgapid sh 'sh /data/hmgapi/open.sh'"
+            log "WARNING: the HMG-API app didn't install (what pm said is in install.log). It's tried again at the next restart; or NEMESIS Manager > HMG-API > Launch, or over adb: hmgapid sh 'sh /data/hmgapi/open.sh'"
             log_text "$r"
             t="HMG-API: the app didn't install. Restart the head unit to try again, or use Launch in NEMESIS Manager."
             am broadcast -a com.hkmc.intent.action.TOAST -e com.hkmc.intent.extra.TOAST_MESSAGE "$t" --ez com.hkmc.intent.extra.TOAST_POPUPSHOWING true >/dev/null 2>&1 ;;
