@@ -222,6 +222,7 @@ public class MainActivity extends Activity {
         final int run = ++statusRun;   // an older check finishing later doesn't add its pill too
         pills.removeAllViews();
         changesPill = null;
+        usbPortPill = null;
         hooksDown = false;
         hooksOff = false;
         hooksPill(run);
@@ -247,6 +248,7 @@ public class MainActivity extends Activity {
                 if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) lastPlan = r.output;   // a problem's plan still has the hook lines
                 pendingChanges = e == null && r.code == 0 && changes(r.output);
                 changesPill();
+                usbPortPill();
                 mark();
                 if (modsTab != null) modsTab.planArrived();
             }
@@ -265,6 +267,59 @@ public class MainActivity extends Activity {
         // first: the one to act on stays in view when the row is full (it doesn't wrap)
         pills.removeView(changesPill);
         pills.addView(changesPill, 0);
+    }
+
+    private TextView usbPortPill;
+
+    /** the USB port left in computer mode (hmgapi.engine.UsbPort), from the last plan: said, with the way back */
+    private void usbPortPill() {
+        if (usbPortPill != null) pills.removeView(usbPortPill);
+        usbPortPill = null;
+        final int port = PlanLines.usbPort(lastPlan);
+        if (port == 0) return;
+        usbPortPill = Ui.pill(pills, "USB port in computer mode", Ui.WARN);
+        pills.removeView(usbPortPill);
+        pills.addView(usbPortPill, Math.min(1, pills.getChildCount()));   // near the front: the row doesn't wrap
+        usbPortPill.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String what = "The USB port is in computer mode: adb over USB is on, and the ADB mod isn't what turned it on. "
+                        + "Until it's set back, the car reads no USB stick (HMG-API's sticks too) and no phone plugged into it, "
+                        + "so wired CarPlay and Android Auto don't start.\n\n";
+                if (port == 1) {
+                    message("The USB port reads no sticks or phones", what + "Turn adb over USB off where it was turned on: NEMESIS Manager or Engineering Mode.");
+                    return;
+                }
+                new Ui.Ask(MainActivity.this).setTitle("The USB port reads no sticks or phones")
+                        .setMessage(what + "Set it back returns it to the car's own setting. A computer connected with adb loses its connection.")
+                        .setNegativeButton("Leave it", null)
+                        .setPositiveButton("Set it back", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int which) {
+                                resetUsbPort();
+                            }
+                        }).show();
+            }
+        });
+    }
+
+    private void resetUsbPort() {
+        new Ui.Job<Hmgapid.Result>() {
+            @Override
+            Hmgapid.Result work() throws Exception {
+                return Hmgapid.call("engine", "usb-port", "reset");
+            }
+
+            @Override
+            void done(Hmgapid.Result r, Exception e) {
+                if (e == null && r.code == 0) {
+                    message("The USB port reads sticks and phones again", "Unplug what's in it and plug it in again. If the car still doesn't read it, restart the head unit.");
+                    refreshStatus();
+                } else {
+                    message("Couldn't set the USB port back", e != null ? Hmgapid.unreachable(e) : r.output.trim());
+                }
+            }
+        }.start(this);
     }
 
     /** how many mods the plan's changes are for (a mod patching 5 files counts once) */
@@ -662,6 +717,7 @@ public class MainActivity extends Activity {
                 if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) lastPlan = r.output;
                 pendingChanges = changed;
                 changesPill();
+                usbPortPill();
                 mark();
                 if (modsTab != null) modsTab.planArrived();
                 if (e != null) {

@@ -85,6 +85,7 @@ public final class Engine {
         "rescue-stick",
         "install-check [--usb]",
         "boot-guard [reset]",
+        "usb-port [reset]",
         "usb-scan",
         "update-hmgapi <zip>",
         "uninstall-hmgapi [--purge] [--gear-unknown-ok]",
@@ -192,6 +193,7 @@ public final class Engine {
      * up saying who holds it. The engine's own child processes (the installer's engine
      * firmware-reset, NEMESIS scripts) run inside the holder's run: HMGAPI_ENGINE_LOCKED=1
      * passes them through. status and map only read, for the app's screens: never wait.
+     * usb-port neither: it reads, or puts back one property no mod holds.
      * problem neither: it only reads, and writes its own file in public/reports and its stop
      * flag; a recording lasts up to 30 minutes and its "problem stop" must get through.
      */
@@ -203,7 +205,7 @@ public final class Engine {
     boolean settingsLocked;
 
     boolean lock(String cmd) throws IOException, InterruptedException {
-        if ("status".equals(cmd) || "map".equals(cmd) || "problem".equals(cmd) || "boot-guard".equals(cmd) || "1".equals(env(LOCKED_ENV, null))) return true;
+        if ("status".equals(cmd) || "map".equals(cmd) || "problem".equals(cmd) || "boot-guard".equals(cmd) || "usb-port".equals(cmd) || "1".equals(env(LOCKED_ENV, null))) return true;
         // the catalogue's reads (and refreshes: written whole, each in its own temporary folder) don't wait for an apply
         if ("catalog".equals(cmd) || "updates".equals(cmd) || "catalog-plan".equals(cmd)) return true;
         // the app's Uninstall button waits on its progress screen: with an apply or an install
@@ -498,6 +500,7 @@ public final class Engine {
         if ("report-options".equals(cmd) && args.length > 1) return Report.fillOptions(this, args[1]);
         if ("problem".equals(cmd)) return ProblemLog.run(this, args);
         if ("boot-guard".equals(cmd)) return BootGuard.run(this, args);
+        if ("usb-port".equals(cmd)) return UsbPort.run(this, args);
         if ("usb-scan".equals(cmd)) return UsbUpdates.scan(this);
         if ("catalog".equals(cmd) || "catalog-plan".equals(cmd) || "catalog-install".equals(cmd) || "updates".equals(cmd)
                 || "update".equals(cmd) || "update-check".equals(cmd) || "update-source".equals(cmd)) return Catalog.run(this, args);
@@ -613,6 +616,7 @@ public final class Engine {
             out.addAll(ModRuntime.describe(this, all, on));
             out.addAll(HomeWifi.describe(this, all, on));
             adbTcpWarning(all, on);
+            UsbPort.warning(this, on);
         }
         if (!problems.isEmpty()) {
             out.add("nothing changed: " + problems.size() + " problem(s)");
@@ -3066,6 +3070,7 @@ public final class Engine {
         }
         Set<String> on = new LinkedHashSet<String>();
         adbTcpWarning(LiveState.mods(this, on), on);
+        UsbPort.warning(this, on);
         if (Safe.on(data)) out.add("safe mode on (" + Safe.describe(data) + "): " + Safe.WHAT);
         if (journalFile.exists()) {
             Map<String, Object> j = journal();

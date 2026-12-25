@@ -290,6 +290,50 @@ has "the car's ADB TCP switch on with wireless projection: warned" "WARNING: the
 export HMGAPI_PROPS="persist.service.adb.tcp.enable=0"; eng plan
 hasnt "... off: no warning" "ADB TCP switch" "$out"
 unset HMGAPI_PROPS
+# the USB port left in computer mode (persist.sys.usb.config=adb): no stick and no phone is read
+UP=prop/persist.sys.usb.config
+port() { grep -v "^$UP=" $R/settings.txt > $T/s 2>/dev/null || true; [ -z "$1" ] || echo "$UP=$1" >> $T/s; cp $T/s $R/settings.txt; }
+cp $R/settings.txt $T/settings.before 2>/dev/null || : > $T/settings.before
+printf 'ro.secure=1\npersist.sys.usb.config=host,adb\n' > $R/default.prop
+W="WARNING: the USB port is in computer mode"
+for v in host,adb host ""; do
+    port "$v"; eng plan; hasnt "USB port at '$v': plan says nothing" "USB port" "$out"
+done
+port adb; eng plan
+check "USB port left at adb: the plan is still fine" 0 $rc
+has "... and says the port reads nothing" "$W (persist.sys.usb.config=adb" "$out"
+has "... with the way back" '`engine usb-port reset` puts the car'"'"'s own setting back (host,adb)' "$out"
+eng status; has "... status says it too" "$W" "$out"
+eng usb-port; has "engine usb-port: the setting and the car's own" "usb port setting: adb
+usb port now: unset
+usb port stock: host,adb
+usb port reads_sticks_and_phones: false" "$out"
+rm -f $R/default.prop; eng plan
+has "the car's own value unknown: still said" "$W" "$out"
+hasnt "... with no way back offered" "usb-port reset" "$out"
+eng usb-port reset; check "... and the reset changes nothing" "1 $UP=adb" "$rc $(grep "^$UP=" $R/settings.txt)"
+printf 'persist.sys.usb.config=adb\n' > $R/default.prop; eng plan
+hasnt "a unit whose own value is adb: nothing said" "$W" "$out"
+printf 'persist.sys.usb.config=host,adb\n' > $R/default.prop
+# the ADB mod on (its patches.json's USB part): the port is its choice, in safe mode too
+mkdir -p $R/data/hmgapi/mods/adb
+printf '{"id": "adb", "version": "1.0.0"}\n' > $R/data/hmgapi/mods/adb/mod.json
+printf '{"changes": [{"type": "prop", "key": "persist.sys.usb.config", "value": "adb", "mirror": "sys.usb.config"}]}\n' > $R/data/hmgapi/mods/adb/patches.json
+eng plan; hasnt "the ADB mod on: nothing said" "$W" "$out"
+port host,adb; eng apply; check "... applied: adb" "$UP=adb" "$(grep "^$UP=" $R/settings.txt)"
+eng status; hasnt "... nothing said" "$W" "$out"
+touch $R/data/hmgapi/SAFE; eng status; hasnt "... nor in safe mode" "$W" "$out"; rm $R/data/hmgapi/SAFE
+eng usb-port reset; check "... the reset leaves the mod's setting alone" "1 $UP=adb" "$rc $(grep "^$UP=" $R/settings.txt)"
+has "... and names the mod" "refused: the adb mod has the USB port in computer mode" "$out"
+rm -r $R/data/hmgapi/mods/adb; eng apply; check "... the mod removed: back as it was" "$UP=host,adb" "$(grep "^$UP=" $R/settings.txt)"
+port adb; : > $R/actions.log
+eng usb-port reset; check "engine usb-port reset: host,adb" "0 $UP=host,adb" "$rc $(grep "^$UP=" $R/settings.txt)"
+check "... the live port too" "live/sys.usb.config=host,adb" "$(cat $R/actions.log)"
+eng plan; hasnt "... nothing said any more" "$W" "$out"
+: > $R/actions.log; eng usb-port reset; check "... again: nothing to do, the port not touched" "0 " "$rc $(cat $R/actions.log)"
+port host; eng usb-port reset; check "... nor from host (Engineering Mode's off)" "0 $UP=host" "$rc $(grep "^$UP=" $R/settings.txt)"
+eng usb-port on; check "... another word: refused" 2 $rc
+cp $T/settings.before $R/settings.txt; rm -f $R/default.prop $R/actions.log
 touch $R/data/hmgapi/mods/fa/.disabled
 eng apply
 check "one mod off: the other still has it" yes "$([ -f $R/system/etc/permissions/com.hkmc.software.connectivity.carplay_wireless.xml ] && echo yes || echo no)"

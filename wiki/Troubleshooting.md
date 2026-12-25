@@ -6,7 +6,8 @@ Most of what follows works without the car's screen, over adb. **Turn adb on bef
 need it**, while everything works: the [adb mod](Community-mods) (or NEMESIS's Enable ADB),
 then check from a computer that `adb shell hmgapid ping` answers `ok`. adb keeps working
 when Android doesn't start (adbd runs before it), and it doesn't ask for keys. While adb
-over USB is on, the USB port is in computer mode and doesn't read sticks.
+over USB is on, the USB port is in computer mode and
+[doesn't read sticks or phones](#the-car-reads-no-usb-stick-and-no-phone).
 
 **1. Safe mode: every mod off, nothing removed.** No mod's hooks, services (the ones that
 start at boot too), apps or network rules; HMG-API and its app stay on, so you can turn
@@ -179,6 +180,25 @@ Releases before 1.1.0 have no safe mode: reset the counter by reinstalling HMG-A
 A stick in the port can make the head unit start wired Android Auto and refuse
 wireless until it times out. Take the stick out; if it stays stuck, restart the head
 unit.
+
+## The car reads no USB stick and no phone
+
+With adb over USB on, the USB port is in computer mode: the car reads no USB stick and no
+phone plugged into it, so no HMG-API stick works and wired CarPlay and Android Auto don't
+start. The setting stays until something puts it back, also after the program that turned
+it on is gone.
+
+- **With the ADB mod on:** turn off its **ADB over USB**, then apply.
+- **With HMG-API, and not the ADB mod's doing:** the app's header says **USB port in
+  computer mode**. Tap it, then **Set it back**. Over adb: `adb shell hmgapid engine usb-port`
+  shows the setting (`host,adb` is the car's own, `adb` is computer mode), and `adb shell hmgapid
+  engine usb-port reset` puts it back; an adb connection ends with it.
+- **With NEMESIS:** turn off **ADB over USB** in NEMESIS Manager. Do it before a Wipe NEMESIS.
+- **With neither on the head unit any more:** turn adb over USB off in Engineering Mode's ADB
+  settings. Some cars don't show them.
+
+Unplug the stick or phone and plug it in again afterwards, and restart the head unit if it
+still isn't read. A [Car Report](Car-Report) has the setting too, on its **USB port** line.
 
 ## NEMESIS Manager shows hmgapi/boot as "stopped" (HMG-API 1.x)
 

@@ -756,6 +756,7 @@ static const char *const ENGINE_OPS[] = {
     "problem record [--no-log] [--crash-dumps] [--crash-reports] [--kernel] [--usb] [--seconds N]",
     "problem stop",
     "boot-guard [reset]",
+    "usb-port [reset]",
     "sites",
     "catalog [--refresh]",
     "catalog-plan <id>... [--update]",

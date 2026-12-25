@@ -24,7 +24,9 @@ Then, with the car in P:
      switch it on again). Wait about three minutes. A message that no update
      files were found is expected. The head unit writes
      HMGAPI-usbentry-ready.txt onto the stick; if that file isn't there, leave
-     the stick in and restart once more.
+     the stick in and restart once more. Still nothing? With ADB over USB on, the
+     USB port reads no stick: turn it off where it was turned on (HMG-API's ADB
+     mod, NEMESIS Manager or Engineering Mode).
 
   3. Take the stick out. Leave it out.
 

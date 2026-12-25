@@ -59,6 +59,17 @@ else
     exit 1
 fi
 
+# the USB port left in computer mode: the engine's own words (UsbPort.java) are what the app looks for
+up() { java -cp "$CP" hmgapi.app.PlanLines --usb-port | grep '^usb port'; }
+said=$(sed -n 's/.*SAID = "\([^"]*\)", RESET = "\([^"]*\)".*/WARNING: \1 (x), so: `\2` puts it back/p' core/runtime/java/hmgapi/engine/UsbPort.java)
+got="$(echo "$said" | up) | $(echo "${said%%\`*}" | up) | $(echo 'note     the USB port is fine' | up)"
+if [ "$got" = "usb port: 2 | usb port: 1 | usb port: 0" ]; then
+    echo "ok    the USB port in computer mode: seen in a plan, with the button only when the engine can put it back"
+else
+    echo "FAIL  the USB port's warning in a plan: got [$got] for [$said]"
+    exit 1
+fi
+
 # one mod's facts on the Mods screen (ModFacts): its lines (not another mod's, not a path holding its
 # id), its files and settings, and a row per hook point it asks for with its state from the hooks lines
 got=$(ALIASES=core/hookpoints-aliases.json java -cp "$CP" hmgapi.app.ModFacts dmm framework.Gear.state=change framework.ModeManager.currentMode=observe \
