@@ -12,8 +12,7 @@
 # engine nemesis-sync, so NEMESIS lists what HMG-API has installed. If an engine apply
 # was cut off (or a trial is waiting), roll it back, and restart once if anything was
 # rolled back (apps may already have loaded the files): in the background, once the car
-# is parked (restart_when_parked), never right after power-on. The app opened once after an
-# install, and once when the boot guard has turned the hooks off.
+# is parked (restart_when_parked), never right after power-on.
 # ROOT prefixes every path, for off-car tests only (HMGAPI_PARK_POLL, _TRIES and _HOLD too).
 umask 077
 ROOT=${ROOT:-}
