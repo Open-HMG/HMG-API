@@ -8,12 +8,17 @@ public final class WifiApTest {
         boolean iface = true, tried, broken;
         String home, homeLater;
         int looks, hostapdAt = -1, stops;
+        Runnable meanwhile;   // what happens during the first wait
 
         @Override public String home() { return stops > 0 && homeLater != null ? homeLater : home; }
         @Override boolean iface() { return iface; }
         @Override Boolean serving() { return looks++ == hostapdAt ? Boolean.TRUE : hostapd; }
         @Override Boolean phone() { return phone; }
-        @Override void nap(long ms) { }
+        @Override void nap(long ms) {
+            Runnable r = meanwhile;
+            meanwhile = null;
+            if (r != null) r.run();
+        }
         @Override boolean tried() { return tried; }
         @Override void tried(boolean on) { tried = on; }
         void stopped() { stops++; hostapd = false; }
@@ -173,6 +178,16 @@ public final class WifiApTest {
         m = deadAp();
         m.look.homeLater = "searching";
         attach("attach: home Wi-Fi taking the radio meanwhile keeps it", m, "not started", "", 0, 1);
+        final Manager h = deadAp();
+        h.look.meanwhile = new Runnable() {
+            @Override public void run() { h.look.home = "searching"; h.on = false; }
+        };
+        attach("attach: ... during the looks too, and the AP isn't touched", h, "not started", "", 0, 0);
+        final Manager off = deadAp();
+        off.look.meanwhile = new Runnable() {
+            @Override public void run() { off.on = false; }
+        };
+        attach("attach: the AP going off during the looks is only started", off, "started in mode 2", "was on=false", 1, 0);
 
         Wifi w = deadWifi(2);
         check("keeper: on without hostapd is turned off and on", w, 0, 1, 1);
@@ -184,6 +199,11 @@ public final class WifiApTest {
         w = deadWifi(2);
         w.seen.phone = true;
         check("keeper: never under a phone in use", w, 0, 0, 0);
+        final Wifi own = deadWifi(2);
+        own.seen.meanwhile = new Runnable() {
+            @Override public void run() { own.mode = 1; }
+        };
+        check("keeper: ... nor one the owner turns on during the looks", own, 1, 0, 0);
         w = deadWifi(2);
         w.clientAfterStop = 2;
         check("keeper: a Wi-Fi client that comes on meanwhile keeps the radio", w, 1, 0, 1);
@@ -211,6 +231,9 @@ public final class WifiApTest {
         proc(d, "1", "/init\0");
         proc(d, "2", "");   // a kernel thread
         proc(d, "900", "com.example.hostapd\0");
+        StringBuilder far = new StringBuilder("/system/bin/app_process");
+        while (far.length() < 9000) far.append("/hostapd");
+        proc(d, "899", far + "x\0hostapd\0");   // longer than one read
         proc(d, "901", "sh\0-c\0/system/bin/hostapd\0");
         saw("hostapd: without netd in sight, not known", null, WifiAp.hostapd(d));
         proc(d, "160", "/system/bin/netd\0");
@@ -220,6 +243,11 @@ public final class WifiApTest {
         proc(d, "1385", "/system/bin/hostapd\0-e\0/data/misc/wifi/entropy.bin\0/data/misc/wifi/hostapd.conf\0");
         saw("hostapd: running", true, WifiAp.hostapd(d));
         saw("hostapd: no /proc, not known", null, WifiAp.hostapd(new java.io.File(d, "none")));
+        WifiAp.Look one = new WifiAp.Look(), other = new WifiAp.Look();   // no system properties here: the process remembers
+        one.tried(true);
+        saw("restarted once: remembered for the next attach", true, other.tried());
+        other.tried(false);
+        saw("... until hostapd is seen", false, one.tried());
         String mac = " lladdr 02:00:00:00:00:02 ";
         saw("phone: talking", true, WifiAp.talking("192.168.0.229" + mac + "STALE\nfe80::1" + mac + "REACHABLE\n"));
         saw("phone: being checked", true, WifiAp.talking("192.168.0.229" + mac + "DELAY\n"));

@@ -3138,7 +3138,7 @@ public final class Engine {
             String a = eth0InHotspot();
             if (a != null) {
                 out.add("WARNING: the internal eth0 has the address " + a.replaceFirst("/.*", "") + ", in the hotspot's range, so phones get no "
-                        + "address and wireless CarPlay/Android Auto (" + id + ") can't connect. The car's ADB TCP switch puts it there, "
+                        + "address and wireless CarPlay/Android Auto (" + id + ") can't connect. The car's ADB TCP switch puts 192.168.0.123 there, "
                         + "and it stays after that switch is off: restart the head unit to clear it. Without a restart: "
                         + "hmgapid sh 'ip addr del " + a + " dev eth0' (this ends adb over that address)");
             }

@@ -2,6 +2,7 @@ package hmgapi.engine;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.lang.reflect.Method;
 
 /**
@@ -34,7 +35,7 @@ public final class WifiAp {
         }
 
         boolean iface() {
-            return new File("/sys/class/net/wlan0").exists();
+            return new File("/sys/class/net/" + HomeWifi.IFACE).exists();
         }
 
         Boolean serving() {
@@ -43,7 +44,7 @@ public final class WifiAp {
 
         Boolean phone() {
             try {
-                Engine.Run r = Engine.exec("/system/bin/ip", "neigh", "show", "dev", "wlan0");
+                Engine.Run r = Engine.exec("/system/bin/ip", "neigh", "show", "dev", HomeWifi.IFACE);
                 return r.code == 0 ? talking(r.text) : null;
             } catch (Exception e) {
                 return null;
@@ -87,17 +88,23 @@ public final class WifiAp {
         String[] pids = proc.list();
         if (pids == null) return null;
         boolean netd = false, hidden = false;
+        byte[] b = new byte[256];   // one for all of them: this runs in the CarPlay app at every attach
         for (String p : pids) {
-            if (!p.matches("[0-9]+")) continue;
-            String c;
+            if (p.charAt(0) < '0' || p.charAt(0) > '9') continue;
+            int z = 0;
             try {
-                c = new String(Engine.readAll(new FileInputStream(new File(proc, p + "/cmdline"))), "UTF-8");
-            } catch (Exception e) {
+                FileInputStream in = new FileInputStream(new File(proc, p + "/cmdline"));
+                try {
+                    int n = in.read(b);
+                    while (z < n && b[z] != 0) z++;
+                } finally {
+                    in.close();
+                }
+            } catch (IOException e) {
                 if (new File(proc, p).exists()) hidden = true;   // else it ended meanwhile
                 continue;
             }
-            int z = c.indexOf('\0');
-            String name = z < 0 ? c : c.substring(0, z);
+            String name = new String(b, 0, z);
             name = name.substring(name.lastIndexOf('/') + 1);
             if (name.startsWith("hostapd")) return true;
             if (name.equals("netd")) netd = true;
@@ -201,7 +208,7 @@ public final class WifiAp {
      * over, because a phone is connecting right now. Only home Wi-Fi's client (parked; home is
      * wifi.json's state, "up" or "searching") keeps the radio: its keeper brings the AP back when
      * the car is on. A projection AP that's on without hostapd is turned off and on, once (leave):
-     * that takes some seconds, so not on the main thread.
+     * that takes up to 12 seconds, so not on the main thread.
      * Returns what happened; "not started: ..." when it left the radio alone.
      */
     public static String attachProjection(Object wm, Class<?> config, Look look) throws ReflectiveOperationException, InterruptedException {
