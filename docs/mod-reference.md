@@ -803,7 +803,8 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
 
 - Check before a download: `HmgApi.homeWifiUp()`, or `HmgApi.homeWifi()`
   (`{"state": "up", "rssi": -61, "freq": 2437}`; `state` up, waiting (the car is on),
-  searching, nonetworks, stock (the car's own Wi-Fi settings have the Wi-Fi), off). It never
+  searching, failed (joined, but its routes or DNS couldn't be set up: no internet), nonetworks,
+  stock (the car's own Wi-Fi settings have the Wi-Fi), off). It never
   gives the network's name. Car events' `parked` is a good moment to start one; switching the
   car on ends it (the client goes off).
 - On request: the HMG-API app's "Connect now" (`hmgapid wifi now [minutes]`, `wifi back`)

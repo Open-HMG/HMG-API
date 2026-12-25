@@ -50,11 +50,12 @@ public final class WifiAp {
      * WifiManager): the AP in mode 2 now, as the Wireless mod's ensureHotspot() did before HMG-API
      * had the keeper. Unlike the boot keeper it switches a plain hotspot or the car's own client
      * over, because a phone is connecting right now. Only home Wi-Fi's client (parked; home is
-     * wifi.json's state, "up" or "searching") keeps the radio: its keeper brings the AP back when
-     * the car is on. Returns what happened; "not started: ..." when it left the radio alone.
+     * wifi.json's state, "up", "searching" or "failed": joined, a route or DNS step refused) keeps
+     * the radio: its keeper brings the AP back when the car is on. Returns what happened; "not
+     * started: ..." when it left the radio alone.
      */
     public static String attachProjection(Object wm, Class<?> config, String home) throws ReflectiveOperationException {
-        if ("up".equals(home) || "searching".equals(home)) {
+        if ("up".equals(home) || "searching".equals(home) || "failed".equals(home)) {
             return "not started: home Wi-Fi has the radio while parked (it brings the AP back itself)";
         }
         Class<?> k = wm.getClass();

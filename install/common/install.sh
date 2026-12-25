@@ -340,6 +340,35 @@ if [ -f "$P/libhmgapi_fxprobe.so" ]; then
     mkdir -p "$D/lib" && cp "$P/libhmgapi_fxprobe.so" "$D/lib/libhmgapi_fxprobe.so.new" && chmod 644 "$D/lib/libhmgapi_fxprobe.so.new" \
         && mv "$D/lib/libhmgapi_fxprobe.so.new" "$D/lib/libhmgapi_fxprobe.so" || fail "keep the audio effects test-load library in $D/lib, so nothing on /system was changed"
 fi
+# The install record (installed.txt: what's installed, for uninstall.sh, the app and the USB
+# routes) and the on-unit uninstaller with the scripts it needs, written in full now, beside
+# their places (record.new), before anything on /system changes: a full or read-only /data
+# then stops the install with /system untouched. After the swap they only move into place
+# (renames in /data, which need no room), before the hooks are turned on; the record goes last,
+# so a record on the unit always has its uninstaller. The record's md5s are the payload's: put
+# below checks each file it writes against them, and fails otherwise.
+REC=$D/record.new
+REC_FILES="uninstall.sh lib.sh stock.txt app-pending.sh hook-check.sh after-nemesis.sh boot.sh"
+rec_stage() {
+    local f
+    rm -rf "$REC" && mkdir -p "$REC" || return 1
+    for f in $REC_FILES; do
+        cp "$P/$f" "$REC/$f" && [ "$(sum "$REC/$f")" = "$(sum "$P/$f")" ] || return 1
+    done
+    chmod 700 "$REC/uninstall.sh" "$REC/app-pending.sh" "$REC/hook-check.sh" "$REC/after-nemesis.sh" "$REC/boot.sh" || return 1
+    {
+        echo "version $VERSION"
+        echo "build $(cat "$P/BUILD" 2>/dev/null)"
+        echo "date $(date)"
+        for f in hmgapid:/system/bin/hmgapid lpatch:/system/bin/lpatch libhmgapi_hook.so:/system/lib/libhmgapi_hook.so hmgapi-hook.jar:/system/framework/hmgapi-hook.jar; do
+            echo "file $(sum "$P/${f%%:*}") ${f#*:}"
+        done
+        echo "file $WRAP /system/bin/app_process"   # the wrapper, wherever it goes ($ZS)
+    } > "$REC/installed.txt" || return 1
+    # whole: the last line is there (a write that ran out of room stops short)
+    grep -q "^file $WRAP /system/bin/app_process\$" "$REC/installed.txt"
+}
+rec_stage || { rm -rf "$REC"; fail "can't save HMG-API's install record and uninstaller in $D (is /data full or read-only?), so nothing on /system was changed. Free some space and run the install again."; }
 
 progress 3 "Putting HMG-API's files on /system"
 # NEMESIS may take farms down before its underlying remount fails. fail()
@@ -395,22 +424,25 @@ sync
 remount ro || log "note: /system stays rw until the next restart (it's busy; NEMESIS also mounts it rw at boot)"
 REMOUNTED=
 
+# the uninstaller, then the record (staged above), into place before the hooks go on. A rename
+# that fails here (/data went read-only during the install) leaves HMG-API's files on /system
+# with the previous record, or none: the hooks of a new install stay off (the wrapper only runs
+# the stock app_process without hook/enable), and the owner is told the two ways out, both of
+# which work with no record on the unit: the install again (it writes every file again), or the
+# USB stick's uninstall (the payload's own uninstaller when the unit has none, #477)
+for f in $REC_FILES installed.txt; do
+    mv "$REC/$f" "$D/$f" || {
+        if [ -n "$UPDATE" ]; then w="the previous release's install record and uninstaller stay"
+        else w="HMG-API's hooks weren't turned on"; fi
+        fail "HMG-API's files are on /system, but its install record and uninstaller couldn't be saved in $D (is /data full or read-only?); $w. Run the install again once /data takes files, or uninstall with the HMG-API USB stick (HMGAPI/UNINSTALL)."
+    }
+done
+rmdir "$REC" 2>/dev/null
+
 # hooks on at the next restart (the zygote wrapper's boot guard counts from 0)
 echo 0 > "$D/hook/starts"
 rm -f "$D/hook/boot" "$D/hook/tripped" "$D/hook/disable"
 : > "$D/hook/enable"
-
-# what's installed, for uninstall.sh and the app
-{
-    echo "version $VERSION"
-    echo "build $(cat "$P/BUILD" 2>/dev/null)"
-    echo "date $(date)"
-    for f in /system/bin/hmgapid /system/bin/lpatch /system/lib/libhmgapi_hook.so /system/framework/hmgapi-hook.jar; do
-        echo "file $(sum "$ROOT$f") $f"
-    done
-    echo "file $(sum "$B") /system/bin/app_process"   # the wrapper, wherever it is ($Z)
-} > "$D/installed.txt"
-cp "$P/uninstall.sh" "$P/lib.sh" "$P/stock.txt" "$P/app-pending.sh" "$P/hook-check.sh" "$P/after-nemesis.sh" "$P/boot.sh" "$D/" && chmod 700 "$D/uninstall.sh" "$D/app-pending.sh" "$D/hook-check.sh" "$D/after-nemesis.sh" "$D/boot.sh"
 # NEMESIS on the unit now (an update of a unit that has both): after-nemesis.sh checks HMG-API once
 # it's gone
 { [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; } && mkdir -p "$D/state" && : > "$D/state/nemesis.seen"

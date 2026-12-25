@@ -223,7 +223,8 @@ public final class HmgApi {
     /**
      * Home Wi-Fi as this mod sees it (mod.json "wifi": {"home": true}): {"state": "up", "rssi": -61,
      * "freq": 2437}. state: up, waiting (the car isn't parked: home Wi-Fi is only on while it is),
-     * searching, nonetworks, stock (the car's own Wi-Fi settings have the Wi-Fi), or off. Mods never use
+     * searching, failed (joined, but its routes or DNS couldn't be set up: no internet), nonetworks,
+     * stock (the car's own Wi-Fi settings have the Wi-Fi), or off. Mods never use
      * the car's mobile data, so without home Wi-Fi up a mod has no internet; check this before a
      * download (the car events' "parked" is the moment). No network name: that's the owner's.
      */
