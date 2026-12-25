@@ -55,7 +55,9 @@ import java.util.TreeMap;
  * unset. "mirror": a live (non-persist) property set to the same value, for init
  * triggers such as sys.usb.config; "restart": services restarted after the
  * change (ctl.stop + ctl.start). Both run after the result is printed, since
- * they may cut the adb link that asked (hmgapid lets the engine finish).
+ * they may cut the adb link that asked (hmgapid lets the engine finish). Neither
+ * may restart Android or the unit (afterRefused), and an apply that restarts any
+ * other service than adbd starts only in P (restartsNow).
  *
  * Plain Java 7 and java.io only (Android 4.4 has no java.nio.file), so it runs
  * on a desktop JVM for tests: HMGAPI_ROOT puts / under a folder, HMGAPI_HOST=1
@@ -385,13 +387,74 @@ public final class Engine {
     final Map<String, String> mirrors = new LinkedHashMap<String, String>();
     final Set<String> restarts = new LinkedHashSet<String>();
 
-    @SuppressWarnings("unchecked")
     void after(Map<String, Object> s, String value) {
+        // refused at the plan; still here from a record or journal an older engine wrote
+        String why = afterRefused(s);
+        if (why != null) {
+            out.add("note     left out: " + why + "; the change is used from the next restart of the head unit");
+            return;
+        }
         Object m = s.get("mirror");
         if (m != null) mirrors.put(String.valueOf(m), value);
-        Object r = s.get("restart");
-        if (r instanceof List) for (Object x : (List<Object>) r) restarts.add(String.valueOf(x));
-        else if (r != null) restarts.add(String.valueOf(r));
+        restarts.addAll(services(s.get("restart")));
+    }
+
+    /** a change's "restart": one service or a list */
+    @SuppressWarnings("unchecked")
+    static List<String> services(Object restart) {
+        List<String> l = new ArrayList<String>();
+        if (restart instanceof List) for (Object x : (List<Object>) restart) l.add(String.valueOf(x));
+        else if (restart != null) l.add(String.valueOf(restart));
+        return l;
+    }
+
+    /**
+     * Init services that take Android down with them (servicemanager and surfaceflinger restart the
+     * zygote) or that init restarts the unit for (ueventd, healthd: "critical"). A restart of the unit
+     * takes the reverse camera's picture away for about a minute, so it's the owner's step, in P.
+     */
+    static final Set<String> CORE_SERVICES = new LinkedHashSet<String>(java.util.Arrays.asList(
+            "zygote", "surfaceflinger", "servicemanager", "ueventd", "healthd"));
+
+    /** why a change's "restart" or "mirror" can't be done, or null: it would restart Android or the unit, or start and stop services past "restart" */
+    static String afterRefused(Map<String, Object> c) {
+        for (String svc : services(c.get("restart"))) {
+            if (CORE_SERVICES.contains(svc)) return "\"restart\" of " + svc + " restarts Android";
+        }
+        String m = c.get("mirror") == null ? "" : String.valueOf(c.get("mirror"));
+        if ("sys.powerctl".equals(m)) return "\"mirror\" to " + m + " restarts the head unit or turns it off";
+        if (m.startsWith("ctl.") || "vold.decrypt".equals(m)) return "\"mirror\" to " + m + " starts and stops services";
+        return null;
+    }
+
+    /**
+     * The services this apply restarts right away, for ParkGate: the changed settings' and binds', but
+     * adbd's (the adb mods' own: only the adb link drops).
+     */
+    @SuppressWarnings("unchecked")
+    Set<String> restartsNow(Plan p) throws Exception {
+        Set<String> now = new LinkedHashSet<String>();
+        Map<String, Object> st = (Map<String, Object>) p.state.get("settings");
+        for (Map.Entry<String, Object[]> e : p.settings.entrySet()) {
+            List<String> l = services(((Map<String, Object>) e.getValue()[2]).get("restart"));
+            if (l.isEmpty()) continue;
+            Map<String, Object> s = (Map<String, Object>) st.get(e.getKey());
+            Object was = s != null ? s.get("value") : settingGet(e.getKey());
+            if (!e.getValue()[0].equals(was == null ? "" : String.valueOf(was))) now.addAll(l);
+        }
+        for (String k : p.settingsRestore) {
+            Map<String, Object> s = (Map<String, Object>) st.get(k);
+            String back = s.get("stock") == null ? "" : String.valueOf(s.get("stock"));
+            if (!back.equals(String.valueOf(s.get("value"))) && afterRefused(s) == null) now.addAll(services(s.get("restart")));
+        }
+        if (!p.keepBinds) {
+            Set<String> had = new LinkedHashSet<String>(java.util.Arrays.asList(currentBinds().split("\n")));
+            had.remove("");
+            for (String b : p.binds.keySet()) if (!had.remove(b)) now.add(b.split(" ")[2]);
+            for (String b : had) if (b.split(" ").length > 2) now.add(b.split(" ")[2]);   // no longer wanted: stock's back
+        }
+        now.remove("adbd");
+        return now;
     }
 
     String describeAfter() {
@@ -450,6 +513,7 @@ public final class Engine {
         }
         if (!target.matches("/(sbin|system/bin)/[A-Za-z0-9._-]+")) return "target must be in /sbin or /system/bin";
         if (!svc.matches("[a-z0-9_]+")) return "service must be an init service name";
+        if (CORE_SERVICES.contains(svc)) return "restarting " + svc + " restarts Android";
         for (String x : HMGAPI_OWNED) if (x.equals(target) || x.equals(src)) return target + " belongs to HMG-API's own install";
         if (critical(target) && !allowedCritical(target)) {
             return "the unit needs " + target + " to boot (hmgapi.json overrides.allow_critical lists it to allow, at your own risk)";
@@ -632,6 +696,13 @@ public final class Engine {
             // and the staged updates go back to staged
             if (p.filesChange()) {
                 int g = restoreAll ? ParkGate.check(this, "the restore", gearUnknownOk, true) : ParkGate.check(this, "the apply", gearUnknownOk);
+                if (g != 0) {
+                    Catalog.stagedBack(this, stagedNow);
+                    return g;
+                }
+            } else if (!restoreAll) {
+                Set<String> now = restartsNow(p);
+                int g = now.isEmpty() ? 0 : ParkGate.check(this, "this apply, which restarts " + now + ",", gearUnknownOk);
                 if (g != 0) {
                     Catalog.stagedBack(this, stagedNow);
                     return g;
@@ -1281,6 +1352,14 @@ public final class Engine {
                             continue;
                         }
                         out.add("WARNING: prop " + key + " can keep the unit from booting; setting it because overrides.allow_critical lists it");
+                    }
+                }
+                if ("setting".equals(ch.type) || "prop".equals(ch.type)) {
+                    String why = afterRefused(c);
+                    if (why != null) {
+                        problems.add(m.id + ": " + ch.type + " " + c.get("key") + ": " + why + ", and only the owner does that, in P."
+                                + " Without it the change is used from the next restart of the head unit");
+                        continue;
                     }
                 }
                 if ("setting".equals(ch.type) && c.get("add") instanceof List) {

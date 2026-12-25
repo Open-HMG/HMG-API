@@ -893,6 +893,13 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   "key": "enabled_input_methods", "add": ["org.pocketworkstation.pckeyboard/.LatinIME"]}`
   (separator `:` by default). Every mod's entries on top of the stock list; the stock
   list comes back when none wants any.
+- **What a change restarts** (patches.json): a `setting` or `prop` change can name an init
+  service to restart when its value changes (`"restart": "adbd"`, or a list), and a live
+  property to set to the same value (`"mirror": "sys.usb.config"`). Neither may restart
+  Android or the head unit: `restart` of `zygote`, `surfaceflinger`, `servicemanager`,
+  `ueventd` or `healthd`, a `mirror` to `sys.powerctl`, `ctl.*` or `vold.decrypt`, and a
+  `bind` whose `service` is one of those are refused. Leave them out: the change is used from
+  the next restart. An apply that restarts any other service than `adbd` starts only in P.
 - **Decided on the unit:** `"probe": {"script": "probe.sh"}` (or a jar and class)
   prints `{"changes": [...]}` (`codecs` changes, `add`s of the mod's own files). It
   runs once per mod version and firmware, against the unit as it was, and its
