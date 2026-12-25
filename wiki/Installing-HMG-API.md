@@ -137,9 +137,9 @@ doesn't update it while NEMESIS is there. Wipe NEMESIS and restart first. The wi
 uninstalls HMG-API 1.x too, and the stick then installs HMG-API 2.0 fresh. Afterwards,
 check **HMG-API → Mods** and get any mod that's missing again from **Get mods**.
 
-**NEMESIS installed after HMG-API 2.0:** at the next start the app's header says **NEMESIS is
-installed too**. HMG-API changes nothing by itself, but it can't be updated until one of the
-two is gone. To keep HMG-API: **NEMESIS Manager → Wipe NEMESIS**. To keep NEMESIS: **HMG-API →
+**NEMESIS installed after HMG-API 2.0:** from the next start on, a banner under the app's
+header says **NEMESIS is installed too**; tap **What to do** for the two ways out. HMG-API
+changes nothing by itself, but it can't be updated until one of the two is gone. To keep HMG-API: **NEMESIS Manager → Wipe NEMESIS**. To keep NEMESIS: **HMG-API →
 Settings → Uninstall**. Restart the head unit afterwards.
 
 > [!WARNING]

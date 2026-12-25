@@ -120,10 +120,25 @@ final class UsbPort {
         return m;
     }
 
-    /** engine plan, apply and status: said when the port is left in computer mode and no mod holds it there */
+    /** the port left in computer mode: no mod holds it there, and it isn't this unit's own setting */
+    static boolean left(Engine e, Set<String> on) {
+        String v = setting(e);
+        return computerMode(v) && !v.equals(stock(e)) && heldBy(e, on) == null;
+    }
+
+    /** a scan found no stick (UsbUpdates): what to do when it's the port. The app has its banner only when left() */
+    static String noStick(Engine e) {
+        Set<String> on = new LinkedHashSet<String>();
+        LiveState.mods(e, on);
+        return left(e, on) ? "The USB port is in computer mode and can't read one: go back to HMG-API's main screen, "
+                + "where the banner \"USB port in computer mode\" has the way out."
+                : "If ADB over USB is on, the port is in computer mode and can't read a stick: turn it off in HMG-API (ADB mod) first.";
+    }
+
+    /** engine plan, apply and status: said when the port is left in computer mode */
     static void warning(Engine e, Set<String> on) {
         String v = setting(e);
-        if (!computerMode(v) || v.equals(stock(e)) || heldBy(e, on) != null) return;
+        if (!left(e, on)) return;
         e.out.add("WARNING: " + SAID + " (" + KEY + "=" + v + ", adb over USB), so the car reads no USB stick and no phone "
                 + "plugged into it: no HMG-API stick, no wired CarPlay or Android Auto. No mod asked for that, so something else left it that way. "
                 + (STOCK.equals(stock(e)) ? "`" + RESET + "` puts the car's own setting back (" + STOCK + ")"

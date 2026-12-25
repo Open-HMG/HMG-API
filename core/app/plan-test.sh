@@ -229,15 +229,43 @@ else
     exit 1
 fi
 
-# NEMESIS on the unit too (after-nemesis.sh's "result present"): a pill of its own, ahead of the
-# "after removing NEMESIS" one and its "Hide this"
+# the USB port in computer mode and NEMESIS on the unit too (after-nemesis.sh's "result present"):
+# banners under the header, not pills (a 1280 px header has no room for those), with a button each,
+# in a column of their own: safe mode's and the boot guard's banner empty theirs, and come later
 M=core/app/java/hmgapi/app/MainActivity.java
-at() { grep -n "$1" $M | head -1 | cut -d: -f1; }
-p=$(at '"present".equals(result)') q=$(at '"NEMESIS is installed too", Ui.WARN') h=$(at 'final boolean hideable')
-if [ -n "$p" ] && [ -n "$q" ] && [ "$p" -lt "$q" ] && [ "$q" -lt "$h" ] && grep -q '^    publish present ' install/common/after-nemesis.sh; then
-    echo "ok    NEMESIS installed next to HMG-API: the header says so, and it can't be hidden"
+part() { sed -n "/^    $1/,/^    }/p" $M; }   # part <a method's first line, from its start>: the method
+n=$(part 'private void notices()') a=$(part 'private void afterNemesisPill()')
+r=$(part 'void refreshStatus()') b="$(part 'private void banner(')$(part 'private void guardBanner(')"
+why=
+printf '%s\n' "$n" | sed -n 2p | grep -q 'notices\.removeAllViews();' || why="$why; notices() must empty its column first"
+printf '%s\n' "$n" | grep -q 'alert(notices, "USB port in computer mode",' || why="$why; no USB port banner in notices()"
+printf '%s\n' "$n" | grep -q 'usbPort == 2 ? "Set it back" : "What to do"' || why="$why; the USB port banner's button: Set it back only when the engine can"
+printf '%s\n' "$n" | grep -q 'alert(notices, "NEMESIS is installed too",.*"What to do"' || why="$why; no NEMESIS banner in notices()"
+if grep 'Ui\.pill(' $M | grep -q -e 'computer mode' -e 'NEMESIS is installed too'; then why="$why; one of the two is a pill"; fi
+if printf '%s\n' "$b" | grep -q 'notices'; then why="$why; banner() and guardBanner() must leave notices alone"; fi
+[ "$(grep -c 'notices\.removeAllViews();' $M)" = 1 ] || why="$why; notices must be emptied in notices() only"
+grep -q 'main\.addView(notices);' $M || why="$why; notices isn't on the screen"
+printf '%s\n' "$r" | grep -A1 'afterNemesisPill();' | grep -q 'notices();' || why="$why; refreshStatus() must draw them after reading after-nemesis"
+[ "$(grep -A9 'lastPlan = r\.output;' $M | grep -c 'usbPortSeen();')" = 2 ] || why="$why; a new plan (refreshStatus, Apply) must redraw them"
+if [ -z "$why" ]; then
+    echo "ok    the USB port in computer mode, NEMESIS installed too: banners with a button, in a column of their own"
 else
-    echo "FAIL  the app must show after-nemesis.sh's \"result present\" as its own pill, with no Hide"
+    echo "FAIL  MainActivity: ${why#; }"
+    exit 1
+fi
+# NEMESIS's comes from "result present", ahead of the "after removing NEMESIS" pill and its "Hide this"
+if printf '%s\n' "$a" | sed -n '/"present"\.equals(result)/,/^        }/p' | grep -q 'nemesisPresent = own' \
+    && printf '%s\n' "$a" | sed -n 2p | grep -q 'nemesisPresent = null;' && grep -q '^    publish present ' install/common/after-nemesis.sh; then
+    echo "ok    NEMESIS installed next to HMG-API: said while it's there, and it can't be hidden"
+else
+    echo "FAIL  the app must show after-nemesis.sh's \"result present\" as a banner, with no Hide"
+    exit 1
+fi
+# the USB stick screen, no stick found because of the port: it names that banner as the banner names itself
+if grep -q 'the banner \\"USB port in computer mode\\"' core/runtime/java/hmgapi/engine/UsbPort.java; then
+    echo "ok    no stick because of the port: the stick screen points to the banner"
+else
+    echo "FAIL  UsbPort.noStick must point to the app's banner \"USB port in computer mode\""
     exit 1
 fi
 
