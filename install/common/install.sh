@@ -272,6 +272,18 @@ if [ -z "$UPDATE" ] && [ -z "$LPFIX" ] && { [ -f "$D/installed.txt" ] || [ -f "$
     log "the old firmware's backups of app_process and the boot scripts dropped; new ones are taken now"
 fi
 
+# /data wiped while HMG-API was on /system (lib.sh, hmgapi_record_lost): said, with what's known by
+# name, and kept for the engine (it doesn't take what it finds for stock) and the uninstall. Before
+# the new backups go down, which would hide it. No wrapper here: /system is stock, or as an
+# uninstall left it, and this install starts from that
+if [ -z "$UPDATE" ] && [ -z "$LPFIX" ]; then rm -f "$D/state/record-lost"
+elif hmgapi_record_lost; then
+    mkdir -p "$D/state" && echo "found $(date)" > "$D/state/record-lost" || fail "make $D/state, so nothing on /system was changed"
+    log "warning: $RECORD_LOST. $FIRMWARE_BACK"
+    for f in $(hmgapi_own_features); do log "warning: $f: HMG-API's own Wi-Fi feature file (known by its bytes); an uninstall removes it"; done
+    f=$(hmgapi_commented_features) && log "warning: $f: has feature lines commented out, as HMG-API and mods do; it can't be told which the firmware had that way"
+fi
+
 # this boot's boot steps are done: an install does what they would (the app, the NEMESIS
 # sync). NEMESIS starts HMG-API's boot service after an install, and after each listing
 # the sync makes; on a unit that started with an older hmgapid there's no marker yet, and
