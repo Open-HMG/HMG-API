@@ -914,9 +914,9 @@ yours again.
 
 Every HMG-API release reads the same catalogue (`main`'s `catalog/`). An entry's
 `"hmgapi"` range decides who's offered it: a release below the range sees the mod
-with "can't install" and is told to update HMG-API; a release past an upper bound
-(`"<1.2.0"`, or a `"~"`/`"^"` range it's past) isn't offered it at all, unless it's
-installed there already. That keeps a mod retired with a major release in the
+with "Can't install: needs HMG-API …" and its own version; a release past an upper
+bound (`"<1.2.0"`, or a `"~"`/`"^"` range or an exact version it's past) isn't
+offered it at all, unless it's installed there already. That keeps a mod retired with a major release in the
 catalogue for the older releases only: the NEMESIS shortcut is `">=0.1.0 <1.2.0"`,
 1.x only. A bound under 2.0.0 is needed for that: 2.x keeps 1.x's mod API, so
 `"<2.0.0"` still includes it.
