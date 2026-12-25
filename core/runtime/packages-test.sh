@@ -207,11 +207,18 @@ eng install $T/p0.zip; check "an empty mod.json, an older version: still refused
 has "... from the version its manifest names" "demo 0.9.0 is older than the installed 1.0.0" "$out"
 eng install $T/p1.zip; check "an empty mod.json: the same mod installs again" 0 $rc
 eng apply; check "... and applies" 0 $rc
+cp $D/settings/demo.json $T/demo-settings.keep; : > $D/settings/demo.json; eng plan
+check "the owner's saved settings for it empty: refused" 3 $rc
+has "... named, and not told to install the mod again (they stay through that)" "demo: its saved settings (settings/demo.json) can't be read (JSON: unexpected end at offset 0): turn it off" "$out"
+cp $T/demo-settings.keep $D/settings/demo.json
 for f in settings.json patches.json; do
     : > $D/mods/demo/$f; eng plan
     check "an empty $f: refused" 3 $rc; has "... named" "demo: its $f can't be read" "$out"
     rm $D/mods/demo/$f
 done
+dd if=/dev/zero of=$D/mods/demo/mod.json bs=64 count=1 2>/dev/null
+eng install $T/p0.zip; check "a mod.json of zeros (#470), an older version: still refused" 3 $rc
+eng install $T/p1.zip; check "... the same mod installs again" 0 $rc
 (cd $D/mods/demo && for f in mod.json META-HMGAPI/manifest.json META-HMGAPI/signature; do : > $f; done)
 eng install $T/p1.zip; check "its manifest empty too: whose it was isn't known, refused" 3 $rc
 has "... says so, and what to do" "the installed demo's files are damaged" "$out"
@@ -227,18 +234,24 @@ eng remove demo > /dev/null; eng remove base > /dev/null
 
 # an added file that came out empty never goes on /system, unless the mod's signed manifest has it empty
 mkdir -p $R/system/lib
-mk 1.0.0; echo lib > $T/m/libx.so; : > $T/m/none.txt
-printf '{"changes": [{"type": "add", "path": "/system/lib/libx.so", "src": "libx.so"}, {"type": "add", "path": "/system/etc/none.txt", "src": "none.txt"}]}\n' > $T/m/patches.json
+mk 1.0.0; echo lib > $T/m/libx.so; : > $T/m/none.txt; printf '\0\0\0\0' > $T/m/zero.bin
+printf '{"changes": [{"type": "add", "path": "/system/lib/libx.so", "src": "libx.so"}, {"type": "add", "path": "/system/etc/none.txt", "src": "./none.txt"}, {"type": "add", "path": "/system/etc/zero.bin", "src": "zero.bin"}]}\n' > $T/m/patches.json
 sig sign $T/m $T/author.key > /dev/null; pkg $T/m $T/add.zip
 eng install $T/add.zip; cp $D/mods/demo/libx.so $T/libx.keep
 : > $D/mods/demo/libx.so; eng apply
 check "an added file that's empty: apply refused" 3 $rc
 has "... names the mod, the file and the way out" "/system/lib/libx.so: demo's libx.so is empty (a power cut after its install can do that): install the mod again" "$out"
 hasnt "... not the one that's meant to be empty" "none.txt is empty" "$out"
+hasnt "... or the one that's meant to be zeros" "zero.bin is" "$out"
+check "... nothing written" no "$([ -e $R/system/lib/libx.so ] && echo yes || echo no)"
+dd if=/dev/zero of=$D/mods/demo/libx.so bs=70000 count=1 2>/dev/null; eng apply
+check "an added file that's all zeros (as #470's maps): apply refused" 3 $rc
+has "... named" "/system/lib/libx.so: demo's libx.so is all zeros" "$out"
 check "... nothing written" no "$([ -e $R/system/lib/libx.so ] && echo yes || echo no)"
 eng install $T/add.zip; eng apply
 check "installed again: applies" "0 lib" "$rc $(cat $R/system/lib/libx.so)"
 check "... with the file meant to be empty" "yes 0" "$([ -f $R/system/etc/none.txt ] && echo yes) $(wc -c < $R/system/etc/none.txt | tr -d ' ')"
+check "... and the one meant to be zeros" 4 "$(wc -c < $R/system/etc/zero.bin | tr -d ' ')"
 eng remove demo > /dev/null; eng apply
 check "removed: both gone" no "$([ -e $R/system/lib/libx.so ] || [ -e $R/system/etc/none.txt ] && echo yes || echo no)"
 exit $fail

@@ -361,12 +361,27 @@ final class Packages {
         }
     }
 
-    /** is this file of the mod in dir meant to be empty (its signed manifest lists it so)? */
+    /** what a power cut leaves of a file that wasn't on disk yet: "empty" or "all zeros" (#470); null: it has something in it */
+    static String blank(File f) throws IOException {
+        if (f.length() == 0) return "empty";
+        FileInputStream in = new FileInputStream(f);
+        try {
+            byte[] b = new byte[65536];
+            int n;
+            while ((n = in.read(b)) > 0) for (int i = 0; i < n; i++) if (b[i] != 0) return null;
+        } finally {
+            in.close();
+        }
+        return "all zeros";
+    }
+
+    /** is this file of the mod in dir as its signed manifest lists it (so meant to be empty, if it is)? */
     @SuppressWarnings("unchecked")
-    static boolean meantEmpty(File dir, File f) {
+    static boolean asSigned(File dir, File f) {
         try {
             Object files = Json.object(Engine.read(new File(dir, Signing.DIR + "/manifest.json"))).get("files");
-            return Signing.sha256(f).equals(((Map<String, Object>) files).get(f.getPath().substring(dir.getPath().length() + 1)));
+            String rel = f.getCanonicalPath().substring(dir.getCanonicalPath().length() + 1);   // a src may say "./x"
+            return Signing.sha256(f).equals(((Map<String, Object>) files).get(rel));
         } catch (Exception x) {
             return false;
         }
@@ -416,7 +431,7 @@ final class Packages {
 
     /**
      * A mod's folder whole on disk, before it's renamed into place: /data writes files out up to half
-     * a minute after the rename, so a power cut in between left them empty (as the hook maps, #470).
+     * a minute after the rename, so a power cut in between left them empty or all zeros (as the hook maps, #470).
      */
     static void flush(Engine e, File dir) throws IOException {
         flushFiles(e, dir);

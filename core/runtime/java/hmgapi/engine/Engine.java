@@ -1051,7 +1051,14 @@ public final class Engine {
             }
         }
         File own = new File(data, "settings/" + id + ".json");
-        if (own.isFile()) out.putAll(Json.object(read(own)));
+        if (own.isFile()) {
+            try {
+                out.putAll(Json.object(read(own)));
+            } catch (IllegalArgumentException e) {   // kept over a reinstall and a remove, so neither helps
+                throw new IllegalArgumentException("its saved settings (settings/" + own.getName() + ") can't be read (" + e.getMessage()
+                        + "): turn it off so the other mods apply, or delete that file (its settings go back to their defaults)");
+            }
+        }
         return out;
     }
 
@@ -1831,8 +1838,9 @@ public final class Engine {
             String type = ch.type;
             if ("add".equals(type)) {
                 File src = new File(ch.src("src"));
-                if (src.isFile() && src.length() == 0 && !Packages.meantEmpty(ch.mod.dir, src)) {
-                    problems.add(t.path + ": " + ch.mod.id + "'s " + src.getName() + " is empty (a power cut after its install can do that):"
+                String blank = src.isFile() ? Packages.blank(src) : null;
+                if (blank != null && !Packages.asSigned(ch.mod.dir, src)) {
+                    problems.add(t.path + ": " + ch.mod.id + "'s " + src.getName() + " is " + blank + " (a power cut after its install can do that):"
                             + " install the mod again, or turn it off or remove it so the other mods apply");
                     return;
                 }

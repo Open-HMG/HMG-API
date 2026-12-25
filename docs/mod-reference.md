@@ -881,9 +881,9 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   A **new** file under `/system/bin` or `/system/xbin` must give a `"mode"` (`"755"`
   for a program), or it's refused. Restore and rollback put back each file's own
   mode, owner and label.
-- **Empty files** (patches.json): an `add` whose file is empty is refused, since a power cut
-  can leave a mod's files that way. To add an empty file on purpose, sign the mod: its
-  manifest then says the file is meant to be empty.
+- **Empty files** (patches.json): an `add` whose file is empty or all zero bytes is refused,
+  since a power cut can leave a mod's files that way. To add one on purpose, sign the mod:
+  its manifest then says the file is meant to be so.
 - **List settings** (enabled keyboards): `{"type": "setting", "namespace": "secure",
   "key": "enabled_input_methods", "add": ["org.pocketworkstation.pckeyboard/.LatinIME"]}`
   (separator `:` by default). Every mod's entries on top of the stock list; the stock
