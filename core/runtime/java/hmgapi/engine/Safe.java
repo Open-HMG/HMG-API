@@ -130,6 +130,7 @@ public final class Safe {
         }
         if (f.exists() && !f.delete()) return false;
         if (new File(e.data, "hook").isDirectory()) BootGuard.reset(e);   // tripped too (#429), as the owner's reset
+        new File(e.data, Undo.NOTICE).delete();   // the owner goes on as normal: what was undone needs no banner any more
         return true;
     }
 

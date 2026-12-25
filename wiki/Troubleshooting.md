@@ -11,7 +11,8 @@ over USB is on, the USB port is in computer mode and doesn't read sticks.
 **1. Safe mode: every mod off, nothing removed.** No mod's hooks, services (the ones that
 start at boot too), apps or network rules; HMG-API and its app stay on, so you can turn
 it off again. adb stays reachable: the adb mod's rule for adb over the hotspot is the one
-network rule kept. The mods' changes to system files stay as they are.
+network rule kept. The mods' changes to system files stay as they are when you turn it on
+(when the boot guard does, see [below](#the-last-change-is-undone)).
 
 ```
 adb shell "hmgapid engine safe on"
@@ -35,6 +36,17 @@ adb shell "hmgapid engine safe off"
 ```
 
 Turning it off also resets the boot guard's counters, so HMG-API's hooks get another try.
+
+**If the last change to system files is the cause** and HMG-API hasn't undone it yet (see
+[below](#the-last-change-is-undone)), this puts the files back as they were at the last good
+start and turns off the mods that changed them. It works when nothing of Android runs:
+
+```
+adb shell "hmgapid sh 'sh /data/hmgapi/boot.sh undo'"
+```
+
+then, in P, `adb shell "hmgapid reboot --gear-unknown-ok"` (with Android down it can't read the
+gear).
 
 **2. Only the hooks off** (HMG-API's own too: no tile, no ★ choice, no update block):
 
@@ -82,13 +94,14 @@ before 2.0; 2.0 keeps it at 256 KB (and a `.1`), and empties one that grew past 
 `adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"`.
 Every file HMG-API or its mods changed goes back to the stock bytes. A few steps need
 Android up (the HMG-API app and the mods' apps out, the ★ keys back); with Android down
-those are skipped. See [Uninstalling](Uninstalling).
+those are skipped. If it stops with a FAIL line:
+[When the uninstall stops](Uninstalling#when-the-uninstall-stops).
 
 ## The HMG-API app isn't there, or there's no tile for it
 
 - **No tile, no ★ choice:** those come from HMG-API's hooks, which need your car's hook
-  map. After an install or update the app opens once by itself at the first restart
-  (with the car in P), so installing the same release again with the USB stick opens it
+  map, and which the boot guard can turn off ([The hooks are off](#the-hooks-are-off)). After
+  an install or update the app opens once by itself at the first restart (with the car in P), so installing the same release again with the USB stick opens it
   (your mods stay). Over adb: `adb shell "hmgapid sh 'sh /data/hmgapi/open.sh'"`.
 - **The app didn't install** (a message says so; `/data/hmgapi/install.log` has the
   reason): restart the head unit and HMG-API tries again. The adb command above also
@@ -109,6 +122,11 @@ system: see [Updating the head unit software](Updating-the-head-unit-software).)
 1.0.2 and 1.1.0-beta.1 can't uninstall after a firmware update (NEMESIS says
 "Operation failed"): install HMG-API 1.1.0 or newer over it first, then uninstall
 it if you want to.
+
+## After a factory reset: a mod won't apply, or "maybe not stock"
+
+A factory reset deletes HMG-API's stock copies and its list of changed system files, but not
+the changes themselves. What to do: [Uninstalling](Uninstalling#after-a-factory-reset).
 
 ## The top bar says "Hooks off for this car"
 
@@ -153,6 +171,37 @@ Turn off or remove the mod you added or changed last, then turn safe mode off
 ```
 adb shell "hmgapid engine safe off"
 ```
+
+### The last change is undone
+
+Safe mode turns mods off but doesn't touch system files. So when the boot guard steps in and
+mods changed system files since the last good start, HMG-API also puts those files back as
+they were then, and turns off the mods that changed them. It restarts once more when the car
+is parked. After that restart the app opens by itself, once, with the car in P. A banner in it
+says which mods, until you turn safe mode off or apply a change; `adb shell "hmgapid engine
+status"` says it too. Several applies since the last good start are undone together, as Android
+never started with any of them.
+
+If HMG-API can't read the car's gear, it doesn't restart by itself. After 10 minutes the app
+opens without the restart if the car's own system says P; restart the head unit from it. If
+nothing says P, no message comes up: restart the head unit yourself with the car parked. The app
+then opens at the first start that can read P.
+
+Something else may have been the cause. To try a mod again, turn it on in Mods and apply. If
+Android fails again, that change is undone again, also when you left safe mode on: the undo sets
+the boot guard's counters back to 0.
+
+HMG-API keeps the files it replaced until Android has started and stayed up for two minutes,
+in a start after the one you applied in. It doesn't undo by itself:
+
+- a crash that begins later than that: turn the mod off yourself
+- a file the unit needs before Android begins to start: nothing counts failed starts then
+- mods' Android settings: these stay until your next apply
+- anything while HMG-API's hooks are off, as nothing counts failed starts then (an apply warns
+  about it): use the adb command [above](#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing)
+- anything after a firmware update, which already replaced the system files
+
+### The hooks are off
 
 If Android still fails in safe mode, the guard turns HMG-API's hooks off too, and
 they stay off through restarts until you reset it. The app says "Hooks off: boot

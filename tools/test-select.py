@@ -21,6 +21,8 @@ ENGINE = [
     'core/runtime/system-test.sh',
     'core/runtime/safety-test.sh',
     'core/runtime/journal-test.sh',
+    'core/runtime/wiped-test.sh',
+    'core/runtime/undo-test.sh',
     'core/runtime/packages-test.sh',
     'core/runtime/map-test.sh',
     'core/runtime/local-map-test.sh',
@@ -48,6 +50,7 @@ ENGINE = [
 INSTALL = [
     'install/common/test.sh',
     'install/common/install-test.sh',
+    'install/common/unfinished-test.sh',
     'install/common/orders-test.sh',
     'install/usb/test.sh',
     'install/usbentry/test.sh',
@@ -83,6 +86,7 @@ RULES = [
     (['tools/cartrees.py', 'tools/cars.py', 'tools/cars-test.sh'], ['tools/cars-test.sh'] + HOOKS),
     (['core/app/*'], ['core/app/qr-test.sh', 'core/app/steps-test.sh', 'core/app/plan-test.sh', 'core/app/check-line-test.sh', 'core/app/stick-test.sh', 'core/app/form-test.sh']),
     (['install/common/install.sh', 'install/common/uninstall.sh'], ['core/app/steps-test.sh']),
+    (['install/common/boot.sh'], ['core/runtime/undo-test.sh']),   # the undo of a change Android doesn't start with
     # lib.sh's log (HMG-API's log), and what install.sh and uninstall.sh may put in it
     (['install/common/lib.sh', 'install/common/install.sh', 'install/common/uninstall.sh'], ['core/runtime/enginelog-test.sh']),
     (['mods/examples/*'], ['core/runtime/signing-test.sh', 'tools/check-scripts.sh'] + SDK),   # hello: its test.sh runs in sdk-test

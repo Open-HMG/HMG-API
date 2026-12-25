@@ -374,11 +374,34 @@ public class MainActivity extends Activity {
         if (focus && rail != null) mark();   // back from a dialog or the progress screen
     }
 
-    /** safe mode on: a banner under the header, on every screen, with the way out */
+    /**
+     * boot.sh put back what the last change did to /system, as Android didn't start with it: its words (which
+     * mods it turned off), until an apply changes something or safe mode goes off. Null: nothing undone.
+     */
+    static String undone() {
+        try {
+            String s = SettingsTab.read(new java.io.File("/data/hmgapi/public/undone")).trim();
+            return s.isEmpty() ? null : s;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** the advice to turn a mod off, or what HMG-API undid when it has turned it off already */
+    static String suspect(String advice) {
+        String undone = undone();
+        return undone != null ? undone : advice;
+    }
+
+    /** safe mode on, or a change undone: a banner under the header, on every screen, with the way out */
     private void banner(boolean safe) {
         banner.removeAllViews();
-        if (!safe) return;
-        alert("Safe mode is on: no mod runs", "HMG-API's own hooks run, your mods don't. Nothing was removed: turn it off in Settings, Safety, then restart.", Ui.WARN, "Safety settings",
+        String undone = undone();
+        if (!safe && undone == null) return;
+        String how = "turn it off in Settings, Safety, then restart.";
+        alert(undone != null ? "HMG-API undid the last change" : "Safe mode is on: no mod runs",
+                undone != null ? undone + (safe ? " Safe mode is on too: " + how : "")
+                        : "HMG-API's own hooks run, your mods don't. Nothing was removed: " + how, Ui.WARN, "Safety settings",
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -395,8 +418,9 @@ public class MainActivity extends Activity {
 
     private void guardBanner(final String out) {
         banner.removeAllViews();
+        String undone = undone();
         alert("The boot guard turned HMG-API's hooks off", "Android didn't finish starting several times in a row. Mods with code "
-                + "don't run until you reset it.", Ui.ERROR, "What happened", new View.OnClickListener() {
+                + "don't run until you reset it." + (undone != null ? " Before that: " + undone : ""), Ui.ERROR, "What happened", new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         bootGuard(out, true);
@@ -553,8 +577,8 @@ public class MainActivity extends Activity {
         Ui.Ask d = new Ui.Ask(this).setTitle(tripped ? "HMG-API's boot guard turned its hooks off" : "Hooks not running");
         if (tripped) {
             d.setMessage((why != null ? why + "\n\n" : "")
-                    + "Mods with code don't run until you reset it. Turn off or remove the mod you added or changed last, "
-                    + "then reset: hooks are back on after the restart. If Android fails again, the guard turns them off again.\n\n"
+                    + "Mods with code don't run until you reset it. " + suspect("Turn off or remove the mod you added or changed last, then reset.")
+                    + " Hooks are back on after the reset and restart. If Android fails again, the guard turns them off again.\n\n"
                     + counts.toString().trim())
                     .setNegativeButton("Not now", null)
                     .setPositiveButton("Reset and restart", new DialogInterface.OnClickListener() {
