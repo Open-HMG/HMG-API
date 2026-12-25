@@ -801,7 +801,7 @@ echo '{"id": "cpev", "name": "CarPlay EV", "version": "0.5.2"}' > "$D/mods/cpev/
 sig sign "$D/mods/cpev" $T/other.key > /dev/null   # another author's mod
 echo '{"id": "needscp", "version": "1.0.0", "requires": ["cpev"]}' > "$D/mods/needscp/mod.json"
 echo '{"precond": false, "units": "km", "speed": "warp", "level": "high", "gone": 1}' > "$D/settings/cpev.json"
-CPSET='{"settings": [{"key": "precond", "type": "toggle", "default": true}, {"key": "units", "type": "choice", "default": "mi", "options": [{"value": "mi"}, {"value": "km"}]}, {"key": "speed", "type": "choice", "default": "slow", "options": [{"value": "slow"}, {"value": "fast"}]}, {"key": "level", "type": "number", "default": 3}]}'
+CPSET='{"settings": [{"key": "precond", "type": "toggle", "default": true}, {"key": "units", "type": "choice", "default": "mi", "options": [{"value": "mi"}, {"value": "km"}]}, {"key": "speed", "type": "choice", "default": "slow", "options": [{"value": "slow"}, {"value": "fast"}]}, {"key": "level", "type": "number", "default": 3}, {"key": "seat", "type": "choice", "default": "low", "scope": "profile", "options": [{"value": "low"}, {"value": "high"}]}]}'
 # without the old mod's author agreeing (review #543): not offered in its place, and installed it leaves cpev alone
 SETTINGS=$CPSET ENTRY=', "replaces": ["cpev <1.0.0", "elsewhere"]'; pkg unified 1.0.0 ', "replaces": ["cpev <1.0.0"]'
 listing
@@ -849,12 +849,19 @@ unset HMGAPI_TEST_FAIL
 check "the old mod's removal fails" 1 $rc
 has "... said, with what to do" "turned off; remove cpev yourself (engine remove cpev), then turn unified on" "$out"
 check "... both installed, the new one off" "1.0.0 yes 0.5.2" "$(installed unified) $([ -f $D/mods/unified/.disabled ] && echo yes || echo no) $(installed cpev)"
-eng remove unified; rm -f "$D/settings/unified.json"
+eng remove unified; rm -f "$D/settings/unified.json" "$D/settings/profile/"*/unified.json
+# per-profile values go profile by profile, for the new mod's "profile" settings only (#591 follow-ups)
+mkdir -p "$D/settings/profile/1" "$D/settings/profile/2"
+echo '{"seat": "high", "units": "mi"}' > "$D/settings/profile/1/cpev.json"
+echo '{"seat": "mid"}' > "$D/settings/profile/2/cpev.json"
 eng catalog-install unified
 check "installed" 0 $rc
 check "... the new mod in and on, the old one out" "1.0.0 no none" "$(installed unified) $([ -f $D/mods/unified/.disabled ] && echo yes || echo no) $(installed cpev)"
-has "... said" "replacing cpev 0.5.2 with unified: its settings carried over (precond, units)" "$out"
+has "... said" "replacing cpev 0.5.2 with unified: its settings carried over (precond, units, seat)" "$out"
 check "... the settings the new mod has, of the same kind, a choice only if it's one of the new mod's" "{'precond': False, 'units': 'km'}" "$(python3 -c "import json; print(json.load(open('$D/settings/unified.json')))")"
+check "... Profile 1's: its per-profile setting (units is global in the new mod)" "{'seat': 'high'}" "$(python3 -c "import json; print(json.load(open('$D/settings/profile/1/unified.json')))")"
+check "... Profile 2's: not one of the new mod's choices, nothing carried" no "$([ -e "$D/settings/profile/2/unified.json" ] && echo yes || echo no)"
+rm -rf "$D/settings/profile"
 check "... the old mod's own settings stay where they were" 1 "$(python3 -c "import json; print(json.load(open('$D/settings/cpev.json'))['gone'])")"
 eng updates
 check "... no longer offered" "" "$(j '" ".join(m["id"] for m in d["mods"] if m.get("replaces"))')"

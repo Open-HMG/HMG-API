@@ -144,8 +144,13 @@ public final class Profiles {
      * Like setting-set before, each file is replaced, not merged. While the car hasn't said its
      * profile, the values of "profile" settings already in settings/<id>.json stay there, for
      * migrate() to move once it does.
+     *
+     * expect: the profile the values were read for (hmgapid profile, just before the caller's
+     * setting-get), or null. Checked here, under state/settings.lock, so a save that crosses a
+     * profile switch is refused (exit 3) instead of putting one profile's values into another's
+     * (AwsomeFox, #591). The app sends it; mods' own apps and older callers don't.
      */
-    static int store(Engine e, String id, String name) throws Exception {
+    static int store(Engine e, String id, String name, Integer expect) throws Exception {
         if (!id.matches("[a-z0-9][a-z0-9-]{0,63}")) {
             e.out.add("bad mod id");
             return 2;
@@ -176,9 +181,18 @@ public final class Profiles {
             return 2;
         }
         int p = current(e.data);
+        if (expect != null && expect != p) {
+            in.delete();
+            e.out.add("not saved: the car's driver profile is " + name(p) + " now, not " + name(expect)
+                    + " as when these values were read");
+            return 3;
+        }
         File dir = new File(e.data, "mods/" + id);
         Settings.Schema schema = Settings.of(dir);
         Set<String> keys = schema.profileKeys();
+        // a mod update that made a setting per profile: its value moves first, so this save (one
+        // profile's) doesn't take it from the others before the next publish would have moved it
+        if (real(p) && !keys.isEmpty()) migrate(e, id, keys);
         Map<String, Object> global = new LinkedHashMap<String, Object>(), mine = new LinkedHashMap<String, Object>();
         Map<String, Object> was = owner(e.data, dir, id, p);
         for (Map.Entry<String, Object> v : values.entrySet()) {

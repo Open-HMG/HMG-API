@@ -404,7 +404,17 @@ final class SettingsForm {
                     String k = ks.next();
                     send.put(k, out.get(k));
                 }
-                return Hmgapid.call("setting-set", id, send.toString());
+                // with the profile those were read for: a switch since then is refused under the
+                // engine's lock (3), not saved into the new profile
+                Hmgapid.Result r = Hmgapid.call("setting-set", id, send.toString(), String.valueOf(now));
+                if (r.code == 3) {
+                    String to = profileName(profileNow());
+                    throw new Moved(to != null
+                            ? "the car switched to " + to + " while this was being saved. " + to
+                              + "'s settings are shown now; make the change again if you still want it."
+                            : r.output.trim());
+                }
+                return r;
             }
 
             @Override

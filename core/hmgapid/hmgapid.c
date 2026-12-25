@@ -16,7 +16,7 @@
  *   anyone else                     ping, version
  *
  * HMG-API ops: mods, enable <id>, disable <id>, setting-get <id>,
- * setting-set <id> <json>, setting list|get|set|reset (one setting by key, docs/settings.md),
+ * setting-set <id> <json> [<profile>], setting list|get|set|reset (one setting by key, docs/settings.md),
  * log, reboot [--gear-unknown-ok] (only in P, never when the next start would run no zygote),
  * engine <plan|apply|keep|restore|
  * status|recover> (the patch engine, run as root with app_process and the
@@ -605,7 +605,15 @@ static void setting_tmp(line_t *l, const char *id, const char *end)
     lput(l, ROOTDIR "/settings/."); lput(l, id); lput(l, "."); lnum(l, x_getpid()); lput(l, end);
 }
 
-static int op_setting_set(int fd, const char *id, const char *json)
+/* setting-set's optional profile: the one the values were read for (hmgapid profile's answer) */
+static int profile_arg(const char *s)
+{
+    return seq(s, "-2") || seq(s, "-1") || seq(s, "0") || seq(s, "1") || seq(s, "2");
+}
+
+/* prof: null, or the driver profile the caller read the values for; a mod with per-profile
+   settings refuses the save (3) once the car is on another (the engine checks, under its lock) */
+static int op_setting_set(int fd, const char *id, const char *json, const char *prof)
 {
     char p[256];
     line_t t;
@@ -613,12 +621,13 @@ static int op_setting_set(int fd, const char *id, const char *json)
     sl f;
     int rc;
     if (!valid_id(id) && !seq(id, "hmgapi")) { say(fd, "bad id\n"); return 2; }
+    if (prof && !profile_arg(prof)) { say(fd, "bad profile (-2 to 2)\n"); return 2; }
     while (n && (json[n - 1] == '\n' || json[n - 1] == ' ')) n--;
     if (n < 2 || json[0] != '{' || json[n - 1] != '}') { say(fd, "settings must be a JSON object\n"); return 2; }
     x_mkdir(ROOTDIR "/settings", 0700);
     if (profile_mod(id)) {   /* the engine splits them: global, and the current driver profile's */
         static char *extra[] = { "CLASSPATH=" ENGINE_JAR, "ANDROID_ROOT=/system", "ANDROID_DATA=/data", 0 };
-        char *a[] = { APP_PROCESS, "/system/bin", "hmgapi.engine.Engine", "settings-store", (char *)id, t.b, 0 };
+        char *a[] = { APP_PROCESS, "/system/bin", "hmgapi.engine.Engine", "settings-store", (char *)id, t.b, (char *)prof, 0 };
         setting_tmp(&t, id, ".json.in");
         f = x_open(t.b, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
         if (f < 0) { say(fd, "can't write settings\n"); return 1; }
@@ -2349,7 +2358,7 @@ static int handle_mod(int fd, int argc, char **argv)
     if (seq(op, "whoami") && argc == 1) { say(fd, g_mod); say(fd, "\n"); return 0; }
     if (seq(op, "profile") && argc == 1) return op_profile(fd);
     if (seq(op, "setting-get") && (argc == 1 || (argc == 2 && seq(argv[1], g_mod)))) return op_setting_get(fd, g_mod);
-    if (seq(op, "setting-set") && argc == 2) return op_setting_set(fd, g_mod, argv[1]);
+    if (seq(op, "setting-set") && (argc == 2 || argc == 3)) return op_setting_set(fd, g_mod, argv[1], argc == 3 ? argv[2] : 0);
     if (seq(op, "setting") && argc >= 2 && argc <= 5) return op_setting(fd, argc, argv, g_mod);
     if (seq(op, "services") && argc == 1) return op_services(fd, g_mod);
     if ((seq(op, "service-restart") || seq(op, "service-stop") || seq(op, "service-start")) && argc == 2)
@@ -2378,7 +2387,7 @@ static int handle(int fd, int whoami, int argc, char **argv)
     if (seq(op, "disable") && argc == 2) return op_toggle(fd, argv[1], 0);
     if (seq(op, "setting-get") && argc == 2) return op_setting_get(fd, argv[1]);
     if (seq(op, "mod-file") && argc == 3) return op_mod_file(fd, argv[1], argv[2]);
-    if (seq(op, "setting-set") && argc == 3) return op_setting_set(fd, argv[1], argv[2]);
+    if (seq(op, "setting-set") && (argc == 3 || argc == 4)) return op_setting_set(fd, argv[1], argv[2], argc == 4 ? argv[3] : 0);
     if (seq(op, "setting") && argc >= 2 && argc <= 5) return op_setting(fd, argc, argv, 0);
     if (seq(op, "log") && argc == 1) {   /* the log keeper's file (the end of it); logcat until it has one */
         char *a[] = { LOGCAT, "-d", "-v", "time", "-s", "HMG-API:V", 0 };
@@ -2710,11 +2719,11 @@ int main(int argc, char **argv, char **envp)
     if (argc < 2) {
         out(2, "usage: hmgapid daemon | hmgapid boot | hmgapid <op> [args...]\n"
                "ops: ping, version, mods, enable <id>, disable <id>, setting-get <id>,\n"
-               "     setting-set <id> <json>, setting list [<id>] [--json]|get <id> <key>|set <id> <key> <value>|reset <id> <key>,\n"
+               "     setting-set <id> <json> [<profile>], setting list [<id>] [--json]|get <id> <key>|set <id> <key> <value>|reset <id> <key>,\n"
                "     mod-file <id> mod.json|settings.json, log, reboot [--gear-unknown-ok], engine <plan|apply|keep|restore|status|recover|safe [on|off]>,\n"
                "     services [mod], service-restart|service-stop|service-start <mod> <name>, service-log <mod> <name>,\n"
                "     usb [mod], profile, profile-event 0|1|2|guest-off|guest-to-1, sh <command>, remount rw|ro, binds\n"
-               "a mod's own app: whoami, profile, setting-get, setting-set <json>, setting ... (its own), services, service-restart|stop|start <name>,\n"
+               "a mod's own app: whoami, profile, setting-get, setting-set <json> [<profile>], setting ... (its own), services, service-restart|stop|start <name>,\n"
                "     service-log <name>, usb\n");
         return 2;
     }

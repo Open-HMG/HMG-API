@@ -140,6 +140,11 @@ check "... and the file is gone after it (the engine busy or failing leaves none
 o=$(run root setting-set prof '{"p": 4}'); in2=${o#*settings-store prof }; in2=${in2%% *}
 check "... another call, another file" "yes IN={\"p\": 4}" "$([ "$in1" != "$in2" ] && echo yes) $(printf '%s\n' "$o" | grep '^IN=')"
 check "... none left in settings/" "" "$(ls -a "$T/root/root/settings" | grep '\.json\.in$' || true)"
+# the profile the values were read for (the app sends it): passed on to the engine, which refuses a
+# save once the car is on another; a mod without per-profile settings doesn't need it (#591 follow-ups)
+has "... with the profile they were read for: passed to settings-store" ".json.in 2 CLASSPATH=" "$(run root setting-set prof '{"p": 5}' 2)"
+check "... -2 to 2 only" "2" "$(code root setting-set prof '{"p": 5}' 7)"
+check "... not a profile mod: taken, not needed" "saved (live settings change now; apply for file changes)" "$(run root setting-set demo '{"a": 1}' 1)"
 rm -f "$in1" "$in2"
 check "... and the global file as it was (the engine writes it)" '{"g": 1}' "$(cat "$T/root/root/settings/prof.json")"
 check "... not an object: refused before the engine" "2" "$(code root setting-set prof 'nope')"
@@ -412,6 +417,7 @@ pkill -f "$T/logs/" 2>/dev/null || true
 # --- a mod's own app (its uid is an app an enabled mod declared)
 check "mod app: whoami" demo "$(run mod whoami)"
 check "mod app: own settings" 0 "$(code mod setting-set '{"x": 2}')"
+check "mod app: own settings, with the profile" 0 "$(code mod setting-set '{"x": 2}' -1)"
 check "mod app: reads them" '{"x": 2}' "$(run mod setting-get)"
 check "mod app: not another mod's" 13 "$(code mod setting-get other)"
 check "mod app: profile" "-1" "$(run mod profile)"

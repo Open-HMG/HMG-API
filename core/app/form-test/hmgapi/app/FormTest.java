@@ -5,13 +5,18 @@ public class FormTest {
     static JSONObject global = new JSONObject(); static JSONObject[] prof = { new JSONObject(), new JSONObject(), new JSONObject() };
     static List<String> sets = new ArrayList<String>();
     static int fails;
+    /** >= -2: the car switches to it right after the next setting-get (a switch mid-save) */
+    static int switchAfterGet = -9;
     static Hmgapid.Result engine(String... a) {
         try {
             if (a[0].equals("mod-file")) return new Hmgapid.Result(0, schema);
             if (a[0].equals("profile")) return new Hmgapid.Result(0, String.valueOf(profile));
             if (a[0].equals("setting-get")) { JSONObject o = new JSONObject(global.toString());
                 if (profile >= 0) for (Iterator<String> k = prof[profile].keys(); k.hasNext();) { String x = k.next(); o.put(x, prof[profile].get(x)); }
+                if (switchAfterGet >= -2) { profile = switchAfterGet; switchAfterGet = -9; }
                 return new Hmgapid.Result(0, o.toString()); }
+            if (a[0].equals("setting-set") && a.length > 3 && !perKeys.isEmpty() && Integer.parseInt(a[3]) != profile)
+                return new Hmgapid.Result(3, "not saved: the car's driver profile changed");   // the engine, under its lock
             if (a[0].equals("setting-set")) { sets.add(a[2]); JSONObject v = new JSONObject(a[2]), g = new JSONObject(), p = new JSONObject();
                 for (Iterator<String> k = v.keys(); k.hasNext();) { String x = k.next(); (perKeys.contains(x) && profile >= 0 ? p : g).put(x, v.get(x)); }
                 global = g; if (profile >= 0) prof[profile] = p; return new Hmgapid.Result(0, "saved"); }
@@ -72,6 +77,18 @@ public class FormTest {
         check("nothing unsaved after the reload", !f.unsaved());
         f.flush(next);
         check("Apply again goes on", ran[0] == 1);
+
+        // 2c: the switch lands between setting-get and setting-set: the engine refuses, the form redraws
+        reset(); profile = 1; perKeys.add("vol");
+        prof[1].put("vol", 20); prof[2].put("vol", 30);
+        list = new LinearLayout(null); f = new SettingsForm(a, list, "m", null); f.load();
+        switchAfterGet = 2;
+        nth(list, Switch.class, 0).setChecked(true);
+        check("mid-save switch: nothing saved", sets.isEmpty() && prof[2].optInt("vol", 0) == 30 && !global.optBoolean("theme"));
+        check("... profile 2's value shown now", "30".equals(nth(list, EditText.class, 0).getText().toString()));
+        check("... says it: " + last(list), last(list).startsWith("Not saved: the car switched to Profile 2 while this was being saved"));
+        nth(list, Switch.class, 0).setChecked(true);
+        check("... a change after it saves, for profile 2", sets.size() == 1 && global.optBoolean("theme") && prof[2].optInt("vol", 0) == 30);
 
         // 3: opened before the car said its profile, then it says one
         reset(); profile = -1; perKeys.add("vol");

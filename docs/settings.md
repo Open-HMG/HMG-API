@@ -161,11 +161,12 @@ mod uses the old format:
 
 | Field | Schema 1 reads it as |
 |---|---|
-| `scope` | as given, else `global` |
+| `scope` | `global`, or `profile` if it says so; none, or any other word, is `global` |
 | `applies` | from the old `"apply"` field (`live`, `restart`; `rebuild` becomes `apply`), else `apply` if a `"when"` uses it, else `live` |
-| `ui` | `false` if `private`, else `true` |
+| `ui` | `false` if `private`, else `true`. A `list`, `object` or `json` is always `false` (the command only: the 1.x app drew it as text, and a save turned the value into a string) |
 | `title` | the key, if there's none |
-| `type` | `int` and `integer` become `number`, `boolean` and `bool` become `toggle`; no type, or any other, is `text` (as the app drew it) |
+| `type` | `int` and `integer` become `number`, `boolean` and `bool` become `toggle`; no type, or any other, is `text` (as the app drew it). A `choice` with no options is `text` too |
+| `options` | a plain value (`"low"`) is `{"value": "low", "title": "low"}`; an option with no `"value"` is left out |
 | `default` | as given. With none, the value stays missing, as before (your code had its own fallback). |
 
 To move a mod over:
