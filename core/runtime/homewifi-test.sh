@@ -313,6 +313,20 @@ check "forget" "forgotten: Cafe" "$(verb forget Cafe)"
 check "... gone, the others kept" "Cascadia
 Willows" "$(verb saved | sort)"
 check "seen: nothing before home Wi-Fi was on" "" "$(verb seen)"
+# no key for a network home Wi-Fi saw with a password: refused (it would be saved as open, never joined)
+mkdir -p "$X/data/hmgapi/wifi"
+printf '5745\t-68\t[WPA2-PSK-CCMP][ESS]\tLocked\n2437\t-60\t[ESS]\tOpenCafe\n' > "$X/data/hmgapi/wifi/seen"
+out=$(HMGAPI_WIFI_PSK= verb join Locked || true)
+check "join: no key for a network seen with a password: refused" "Locked has a password (home Wi-Fi saw it secured): give its key" "$out"
+hasnt "... nothing saved" 'ssid="Locked"' "$(cat "$NET")"
+check "... an open one it saw: saved open" "saved: OpenCafe" "$(HMGAPI_WIFI_PSK= verb join OpenCafe)"
+verb forget OpenCafe >/dev/null
+# the key from a file, taken as it is ($ and the like intact; no newline needed)
+printf '%s' 'pa$$w0rd$HOME!' > "$T/keyfile"
+check "join: the key from HMGAPI_WIFI_PSK_FILE" "saved: Locked" "$(HMGAPI_WIFI_PSK_FILE=$T/keyfile verb join Locked)"
+has "... byte for byte" 'psk="pa$$w0rd$HOME!"' "$(cat "$NET")"
+check "... a key file that can't be read: refused" "the key file can't be read" "$(HMGAPI_WIFI_PSK_FILE=$T/nofile verb join Locked || true)"
+verb forget Locked >/dev/null; rm -f "$X/data/hmgapi/wifi/seen" "$T/keyfile"
 : > "$F/fw/crc.fail"
 out=$(HMGAPI_WIFI_PSK= verb join Cafe)
 has "join: a checksum that can't be written is said" "the car's Wi-Fi checksum not updated, so its Wi-Fi client may not start: checksum not written: chown" "$out"
