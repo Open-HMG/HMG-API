@@ -67,7 +67,8 @@ adb shell "hmgapid sh 'ls -R /data/hmgapi/stock/system'"
 ```
 
 Leave `bin/app_process` (already stock), `etc/install-recovery.sh` and `etc/qb_runtime.sh`
-(they start HMG-API, which you need for these commands). For each of the others, here
+(they start HMG-API, which you need for these commands), and anything with `.old-` in its name
+(from an earlier install, maybe an older firmware's). For each of the others, here
 `lib/example.so`:
 
 ```

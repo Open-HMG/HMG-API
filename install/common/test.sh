@@ -123,6 +123,25 @@ check "hook_restore: a backup that has the block itself is never put back" "1" "
 : > "$T/bak/absent"; : > "$T/bak/absent.absent"
 LM hook_restore /system/etc/qb_runtime.sh "$T/bak/absent" && r=0 || r=$?
 check "hook_restore: the file wasn't there at install: not restored (hook_remove deletes it)" "1" "$r"
+# boot_backup_stale (the install, #511): is the kept backup of a boot script still this file's?
+SQ=$T/data/hmgapi/stock/system/etc/qb_runtime.sh; mkdir -p "${SQ%/*}"
+stale() { LM "$1 boot_backup_stale /system/etc/qb_runtime.sh" && echo stale || echo keep; }
+rm -f "$SQ"*; printf 'echo new\nexit 0' > "$Q"
+check "boot_backup_stale: no backup yet: nothing to replace" keep "$(stale)"
+cp "$Q" "$SQ"; check "... the file's own bytes: kept" keep "$(stale)"
+printf 'echo old\nexit 0' > "$SQ"; check "... another version: stale" stale "$(stale)"
+L hook_add /system/etc/qb_runtime.sh end
+check "... another version, HMG-API's block in the file: kept (maybe the only stock copy)" keep "$(stale)"
+cp "$Q" "$SQ"; printf 'echo new\nexit 0' > "$Q"
+check "... a backup with the block in it, the file without: stale" stale "$(stale)"
+printf 'echo new\nexit 0' > "$SQ"; printf 'echo new\nexit 0\n' > "$Q"
+check "... only a last newline more in the file: kept" keep "$(stale)"
+check "... unless the file is a stock version: stale" stale "$(stale "QB_STOCK=$(md5sum < "$Q" | cut -c1-32);")"
+check "... no work files left" "qb_runtime.sh" "$(ls "${SQ%/*}" | grep qb | xargs)"
+: > "$SQ"; : > "$SQ.absent"; check "... marked as not there, and it is there: stale" stale "$(stale)"
+rm -f "$Q"; check "... marked as not there, and it isn't: kept" keep "$(stale)"
+rm -f "$SQ.absent"; echo old > "$SQ"; check "... a backup, and the file is gone: stale" stale "$(stale)"
+rm -rf "$T/data/hmgapi/stock"
 printf 'echo qb stock\n# NEMESIS_QB_HOOK\nnemesis watchdog\n' > "$Q"
 
 # hook-check.sh at boot: a NEMESIS install or update rewrites install-recovery.sh as a whole

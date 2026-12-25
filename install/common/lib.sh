@@ -955,6 +955,27 @@ hook_restore() {
     mv "$_f.hmgapi-new" "$_f"
 }
 
+# boot_backup_stale <file>: 0 when the kept backup of this boot script is from another time (#511): an
+# uninstall keeps the backups, and a firmware update after it can change the boot scripts and leave
+# app_process the same, so nothing else tells. Without HMG-API's block in it, the file is what the
+# unit has now, and what the next uninstall has to give back: a backup of anything else is stale,
+# whatever build or release it came from. With the block in (an update, an install that was cut off)
+# the backup may be the only exact copy: never stale. Nor when only a last newline differs (an older
+# release's uninstall added one): the backup is the exact one then, unless the file is a stock version.
+boot_backup_stale() {
+    local f=$ROOT$1 b=$ROOT/data/hmgapi/stock$1 m a c
+    [ -f "$b" ] || return 1
+    if [ ! -f "$f" ]; then [ ! -f "$b.absent" ]; return; fi
+    grep -q -e "^$HOOK_BEGIN" -e "^# HMGAPI_CREATED" "$f" && return 1
+    [ -f "$b.absent" ] || grep -q "^$HOOK_BEGIN" "$b" && return 0   # hook_restore puts neither back
+    hook_same "$f" "$b" && return 1
+    a=$(sum "$f")
+    for m in $QB_STOCK; do [ "$m" = "$a" ] && return 0; done
+    hook_settle "$f" "$b.now" && hook_settle "$b" "$b.then" && a=$(sum "$b.now") && c=$(sum "$b.then")
+    rm -f "$b.now" "$b.then"
+    [ -z "$c" ] || [ "$a" != "$c" ]
+}
+
 # hook_remove <file>: take the block out; delete the file if HMG-API created it
 hook_remove() {
     _f=$ROOT$1

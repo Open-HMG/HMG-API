@@ -99,6 +99,22 @@ backup() {
     fi
 }
 
+# boot_backup <path>: a boot script's backup, taken again when the one kept from an earlier install is
+# of another version of the file (lib.sh, boot_backup_stale). That one is set aside, never deleted.
+# /system isn't changed yet: cut off anywhere in here, the next install finds the same and does it again
+boot_backup() {
+    local b=$D/stock$1 s
+    if boot_backup_stale "$1"; then
+        if [ -s "$b" ]; then
+            s=$(sum "$b")
+            mv "$b" "$b.old-$s" || fail "set the old backup of $1 aside, so nothing on /system was changed"
+            log "$1: the backup from an earlier install is another version (a firmware update since?): taking a new one, the old one stays as ${b#$ROOT}.old-$s"
+        fi
+        rm -f "$b" "$b.absent"
+    fi
+    backup "$1"
+}
+
 capcheck
 install_lock
 log "HMG-API $VERSION install $(date)"
@@ -341,8 +357,8 @@ fi
 # the zygote wrapper falls back to the backup for every app_process caller, the shell user's
 # am and pm too: anyone may reach and run it (folders traversable, not listable), as on /system
 [ -s "$BAK" ] && { chmod 711 "$D/stock" "$D/stock/system" "$D/stock/system/bin"; chmod 755 "$BAK"; }
-backup /system/etc/install-recovery.sh
-backup /system/etc/qb_runtime.sh
+boot_backup /system/etc/install-recovery.sh
+boot_backup /system/etc/qb_runtime.sh
 # the engine's HTTPS (the catalogue and updates over home Wi-Fi, Catalog): in /data, nothing on
 # /system for it. Before /system changes: a failure here would otherwise stop the install with
 # the wrapper and boot hook in but the maps, the app and the records after it skipped

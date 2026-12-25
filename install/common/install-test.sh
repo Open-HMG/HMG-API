@@ -411,6 +411,84 @@ run $P/install.sh $P
 check "uninstalled, then a firmware update: the stale backup found, reset" "engine firmware-reset" "$(calls | grep '^engine firmware' || true)"
 check "... new backup" "$(md5sum < $T/newfw)" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
 
+# (d) the same, with the same app_process in both builds (#511): nothing says "a firmware update", so
+# the boot scripts' own backups have to tell. Old build: NEMESIS's install-recovery.sh, an older
+# qb_runtime.sh. New one: no install-recovery.sh, and a qb_runtime.sh with no newline at its end
+IR=$R/system/etc/install-recovery.sh; QB=$R/system/etc/qb_runtime.sh; SB=$R/data/hmgapi/stock/system/etc
+IRO='#!/system/bin/sh\n# NEMESIS\nnemesis watchdog\nexit 0\n'; QBO='echo qb old build\n'; QBN='echo "qb \\x1b new build"\nexit 0'
+# what the boot scripts' backups are: "absent" or the md5, each
+baks() { for f in install-recovery.sh qb_runtime.sh; do if [ -f $SB/$f.absent ]; then [ -s $SB/$f ] && echo "$f both" || echo "$f absent"; elif [ -f $SB/$f ]; then echo "$f $(md5sum < $SB/$f | cut -c1-32)"; else echo "$f none"; fi; done | xargs; }
+m5() { printf "$1" | md5sum | cut -c1-32; }
+old_scripts() { printf "$IRO" > $IR; printf "$QBO" > $QB; }
+new_scripts() { rm -f $IR; printf "$QBN" > $QB; }
+OLDB="install-recovery.sh $(m5 "$IRO") qb_runtime.sh $(m5 "$QBO")"; NEWB="install-recovery.sh absent qb_runtime.sh $(m5 "$QBN")"
+run $R/data/hmgapi/uninstall.sh --purge
+old_scripts
+run $P/install.sh $P
+check "same app_process in the next build: the old build's backups taken" "0 $OLDB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+run $P/install.sh $P
+check "... uninstalled and installed again, same build: the backups kept, none set aside" "0 $OLDB 0" "$rc $(baks) $(ls $SB | grep -c '\.old-' || true)"
+run $R/data/hmgapi/uninstall.sh
+new_scripts; NEW=$(tree); cp -a $R $T/root.d; calls >/dev/null
+run $P/install.sh $P
+check "... uninstalled, new build, installed: the backups are the new build's" "0 $NEWB" "$rc $(baks)"
+check "... app_process alone couldn't tell" "" "$(calls | grep '^engine firmware' || true)"
+has "... said" "/system/etc/qb_runtime.sh: the backup from an earlier install is another version" "$out"
+check "... the old ones set aside, not deleted" "$(m5 "$IRO") $(m5 "$QBO")" "$(md5sum < $SB/install-recovery.sh.old-$(m5 "$IRO") | cut -c1-32) $(md5sum < $SB/qb_runtime.sh.old-$(m5 "$QBO") | cut -c1-32)"
+run $P/install.sh $P
+check "... an update keeps them (HMG-API's block is in the scripts now)" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: /system is the new build's, byte for byte" "0|$NEW" "$rc|$(tree)"
+# and back: a script that wasn't there is there now
+old_scripts; OLD=$(tree)
+run $P/install.sh $P
+check "a boot script the backup says wasn't there: a real backup now" "0 $OLDB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: byte for byte" "0|$OLD" "$rc|$(tree)"
+
+# power cut at each step of taking the new backup (every mv and rm in the backup folder): /system
+# isn't changed yet, and the next install ends with the new build's backups all the same
+printf '#!/bin/sh\ncase "$*" in *hmgapi/stock/system/etc/*) echo x >> "$CUT.n"; [ $(($(wc -l < "$CUT.n"))) = "$(cat "$CUT")" ] && kill -9 $PPID ;; esac\nexec /bin/%s "$@"\n' mv > $T/cut.mv
+sed 's,/bin/mv,/bin/rm,' $T/cut.mv > $T/cut.rm; chmod +x $T/cut.mv $T/cut.rm
+CUT=$T/cut; export CUT
+n=0; cutok=; done=
+while [ -z "$done" ] && [ $n -lt 20 ]; do
+    n=$((n + 1))
+    rm -rf $R; cp -a $T/root.d $R; echo $n > $CUT; : > $CUT.n
+    cp $T/cut.mv $T/bin/mv; cp $T/cut.rm $T/bin/rm
+    run $P/install.sh $P
+    /bin/rm -f $T/bin/mv $T/bin/rm
+    if [ $rc = 0 ]; then done=1; break; fi   # past the last step: this install wasn't cut
+    a=$(tree)
+    run $P/install.sh $P
+    b="$rc $(baks)"; o=$(ls $SB/*.old-* | wc -l | xargs)
+    run $R/data/hmgapi/uninstall.sh
+    [ "$a" = "$NEW" ] && [ "$b" = "0 $NEWB" ] && [ $o = 2 ] && [ "$(tree)" = "$NEW" ] || cutok="$cutok $n:[$b][$o old]"
+done
+unset CUT
+check "a power cut at any of the $((n - 1)) steps of taking new backups: the next install puts it right" "yes|" "$([ $n -gt 4 ] && [ -n "$done" ] && echo yes)|$cutok"
+rm -rf $R; mv $T/root.d $R
+
+# a unit where an earlier release already installed on the new build with the old build's backups
+run $P/install.sh $P
+rm -f $SB/*; printf "$IRO" > $SB/install-recovery.sh; printf "$QBO" > $SB/qb_runtime.sh
+run $P/install.sh $P
+check "stale backups, HMG-API's block already in: an update leaves them (they may be the only stock copy)" "0 $OLDB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall never writes them" "no|$(m5 "$QBN\n")" "$([ -e $IR ] && echo yes || echo no)|$(md5sum < $QB | cut -c1-32)"
+run $P/install.sh $P
+check "... and the next install takes new ones" "0 install-recovery.sh absent qb_runtime.sh $(m5 "$QBN\n")" "$rc $(baks)"
+# an older release's uninstall wrote the lines back through the shell (a newline more at the end):
+# the exact stock copy is the backup, and stays it
+run $R/data/hmgapi/uninstall.sh
+printf "$QBN" > $SB/qb_runtime.sh; printf "$QBN\n" > $QB
+run $P/install.sh $P
+check "only a last newline differs: the exact backup kept" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... and put back" "$(m5 "$QBN")" "$(md5sum < $QB | cut -c1-32)"
+firmware_update   # the boot scripts the rest of these tests start from
+
 # ---- the base state (#528) and the mods' changes: an engine apply before the restart the install asks for
 run $R/data/hmgapi/uninstall.sh --purge
 calls >/dev/null
