@@ -346,13 +346,15 @@ has "... with the way back" '`engine usb-port reset` puts' "$out"
 eng usb-port; has "... engine usb-port says it reads nothing" "usb port reads_sticks_and_phones: false" "$out"
 eng usb-scan; has "... and a stick's scan points to it" "The USB port is in computer mode" "$out"
 : > $R/actions.log; eng usb-port reset; check "... the reset sets the live port" "0 live/sys.usb.config=host,adb" "$rc $(cat $R/actions.log)"
+has "... and says so" "reset: the USB port goes back to host,adb" "$out"
+hasnt "... without the mode from before it" "reads_sticks_and_phones: false" "$out"
 port adb; export HMGAPI_PROPS="sys.usb.config=host,adb"; eng plan
 hasnt "host,adb now, adb saved: nothing said" "$W" "$out"
 eng usb-port reset; check "... the reset still puts the saved one back" "0 $UP=host,adb" "$rc $(grep "^$UP=" $R/settings.txt)"
-for v in carplay carplay_connect digital_audio carplay_w_ea; do
+port adb   # saved, so that only the live mode keeps it quiet
+for v in carplay carplay_connect digital_audio carplay_w_ea digital_audio_w_ea; do
     export HMGAPI_PROPS="sys.usb.config=$v"; eng plan; hasnt "wired CarPlay ($v): nothing said" "$W" "$out"
 done
-port adb
 for v in none ""; do
     export HMGAPI_PROPS="sys.usb.config=$v"; eng plan; has "live mode '$v': the saved setting counts" "$W (persist.sys.usb.config=adb" "$out"
 done

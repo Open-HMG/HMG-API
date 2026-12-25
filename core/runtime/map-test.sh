@@ -134,6 +134,11 @@ eng report; check "report runs" 0 $rc
 REP=$(ls $R/data/hmgapi/public/reports/*.json)
 check "report: the USB port's setting, the live one and the car's own" "adb unset host,adb False" "$(python3 -I -c 'import json,sys; u=json.load(open(sys.argv[1]))["usb_port"]; print(u["setting"], u["now"], u["stock"], u["reads_sticks_and_phones"])' "$REP")"
 has "... and in words" 'USB port: `adb` (now `unset`, the car'"'"'s own `host,adb`): computer mode, reads no USB stick and no phone' "$(cat ${REP%.json}.md)"
+# the mode now goes before the saved one
+echo "prop/persist.sys.usb.config=host,adb" > $R/settings.txt; rm -rf $R/data/hmgapi/public/reports
+export HMGAPI_PROPS="sys.usb.config=adb"; eng report; unset HMGAPI_PROPS
+REP=$(ls $R/data/hmgapi/public/reports/*.json)
+has "report: host,adb saved, adb now: computer mode" 'USB port: `host,adb` (now `adb`, the car'"'"'s own `host,adb`): computer mode, reads no USB stick and no phone' "$(cat ${REP%.json}.md)"
 rm -f $R/settings.txt $R/default.prop
 check "report: verify_map has the map's stock files and the product" "$S TEST.USA.0000.V015.012.260507" "$(python3 -I -c 'import json,sys; v=json.load(open(sys.argv[1]))["verify_map"]; print(v["files"]["/system/app/Test.odex"], v["product"])' "$REP")"
 cp -r $R/data/hmgapi/maps $T/mv

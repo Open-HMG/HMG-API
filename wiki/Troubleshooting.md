@@ -192,8 +192,8 @@ it on is gone.
 - **With HMG-API, and not the ADB mod's doing:** a banner under the app's header
   says **USB port in computer mode**. Tap **Set it back** there, and once more to confirm. With
   **What to do** instead, HMG-API can't put it back on your car: tap it to see where you can.
-  Over adb: `adb shell hmgapid engine usb-port` shows the setting (`host,adb` is the car's own,
-  `adb` is computer mode), and `adb shell hmgapid engine usb-port reset` puts it back; an adb
+  Over adb: `adb shell hmgapid engine usb-port` shows the port's mode on its `now` line (`host,adb`
+  is the car's own, `adb` is computer mode), and `adb shell hmgapid engine usb-port reset` puts it back; an adb
   connection ends with it.
 - **With NEMESIS:** turn off **ADB over USB** in NEMESIS Manager. Do it before a Wipe NEMESIS.
 - **With neither on the head unit any more:** turn adb over USB off in Engineering Mode's ADB

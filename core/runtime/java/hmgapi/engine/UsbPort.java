@@ -58,7 +58,9 @@ final class UsbPort {
                     return 1;
                 }
                 e.mirrors.put(LIVE, STOCK);   // after the output, as an apply does: it ends adb over USB
-                e.out.add("reset: the USB port reads sticks and phones again. Unplug what's in it and plug it in again");
+                // no "usb port ..." lines here: the port switches after this output, so "now" would be the old mode
+                e.out.add("reset: the USB port goes back to " + STOCK + " and reads sticks and phones again. Unplug what's in it and plug it in again");
+                return 0;
             }
         }
         for (Map.Entry<String, Object> x : describe(e).entrySet()) e.out.add("usb port " + x.getKey() + ": " + x.getValue());
