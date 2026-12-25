@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
     private Rail rail;
     private TextView heading;
     private LinearLayout banner;
+    private LinearLayout notices;   // under the banner: the USB port in computer mode, NEMESIS installed too (notices())
     int current;   // the tab shown (ProblemPage redraws only its own)
     private boolean pendingChanges;
     private boolean planning;   // plan() is running: the status pill comes from its answer
@@ -49,7 +50,7 @@ public class MainActivity extends Activity {
     SettingsForm form;
     private int statusRun;
     /** the last engine plan's output (the Mods screen shows a mod's hook point limits from it), or null */
-    static String lastPlan;   // the newest plan; written on the UI thread only (status() and plan(), in done())
+    static String lastPlan;   // the newest plan; written on the UI thread only (planned())
 
     @Override
     protected void onCreate(Bundle state) {
@@ -110,6 +111,8 @@ public class MainActivity extends Activity {
         // safe mode or the boot guard: said under the header on every screen, with the way out
         banner = Ui.column(this);
         main.addView(banner);
+        notices = Ui.column(this);
+        main.addView(notices);
         content = new FrameLayout(this);
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1);
         cl.topMargin = Ui.dp(this, 18);
@@ -217,6 +220,7 @@ public class MainActivity extends Activity {
         hooksPill(run);
         gearPill(run);
         afterNemesisPill();
+        notices();
         boolean safe = safeMode();
         if (safe) Ui.pill(pills, "Safe mode: mods off", Ui.WARN);
         lost = restartLost();
@@ -240,7 +244,7 @@ public class MainActivity extends Activity {
             void done(Hmgapid.Result r, Exception e) {
                 if (run != statusRun) return;   // an older check that finished late: a newer plan stands
                 // here, after that check and on the UI thread: lastPlan is only ever the newest plan
-                if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) lastPlan = r.output;   // a problem's plan still has the hook lines
+                if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) planned(r.output);   // a problem's plan still has the hook lines
                 pendingChanges = e == null && r.code == 0 && changes(r.output);
                 changesPill();
                 mark();
@@ -262,6 +266,85 @@ public class MainActivity extends Activity {
         // first (after "Don't restart"): the one to act on stays in view when the row is full (it doesn't wrap)
         pills.removeView(changesPill);
         pills.addView(changesPill, lost ? 1 : 0);
+    }
+
+    private static int usbPort;     // PlanLines.usbPort of the last plan; 0 once the app set the port back
+    private String nemesisPresent;  // NEMESIS is on the unit too: the ways out (afterNemesisPill), or null
+
+    /** a new plan. A check that failed brings none: a port set back since the last one stays so */
+    private void planned(String out) {
+        lastPlan = out;
+        usbPort = PlanLines.usbPort(out);
+        notices();
+    }
+
+    /**
+     * What stays true until the owner acts, each a banner under the header on every screen: not
+     * pills, which a narrow screen hides. A column of their own, drawn whole each time: banner()
+     * and guardBanner() empty theirs.
+     */
+    private void notices() {
+        notices.removeAllViews();
+        if (usbPort != 0) {
+            alert(notices, "USB port in computer mode", "The car reads no USB stick and no phone plugged into it: no wired CarPlay or Android Auto.",
+                    Ui.WARN, usbPort == 2 ? "Set it back" : "What to do", new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            usbPortAsk();
+                        }
+                    });
+        }
+        if (nemesisPresent != null) {
+            final String text = nemesisPresent;
+            alert(notices, "NEMESIS is installed too", "HMG-API can't be updated until one of the two is removed.", Ui.WARN, "What to do",
+                    new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            message("NEMESIS is installed too", text);
+                        }
+                    });
+        }
+    }
+
+    /** the USB port left in computer mode (hmgapi.engine.UsbPort): what it means, and the way back */
+    private void usbPortAsk() {
+        String what = "The USB port is in computer mode: adb over USB is on, and the ADB mod isn't what turned it on. "
+                + "Until it's set back, the car reads no USB stick (HMG-API's sticks too) and no phone plugged into it, "
+                + "so wired CarPlay and Android Auto don't start.\n\n";
+        if (usbPort != 2) {
+            message("The USB port reads no sticks or phones", what + "Turn adb over USB off where it was turned on: NEMESIS Manager or Engineering Mode.\n\n"
+                    + "If neither has it, make a Car Report here in HMG-API and ask for help at github.com/Open-HMG/HMG-API/issues.");
+            return;
+        }
+        new Ui.Ask(this).setTitle("The USB port reads no sticks or phones")
+                .setMessage(what + "Set it back returns it to the car's own setting. A computer connected with adb loses its connection.")
+                .setNegativeButton("Leave it", null)
+                .setPositiveButton("Set it back", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        resetUsbPort();
+                    }
+                }).show();
+    }
+
+    private void resetUsbPort() {
+        new Ui.Job<Hmgapid.Result>() {
+            @Override
+            Hmgapid.Result work() throws Exception {
+                return Hmgapid.call("engine", "usb-port", "reset");
+            }
+
+            @Override
+            void done(Hmgapid.Result r, Exception e) {
+                if (e == null && r.code == 0) {
+                    message("The USB port reads sticks and phones again", "Unplug what's in it and plug it in again. If the car still doesn't read it, restart the head unit.");
+                    usbPort = 0;   // the banner goes now, not once the next plan is in
+                    refreshStatus();
+                } else {
+                    message("Couldn't set the USB port back", e != null ? Hmgapid.unreachable(e) : r.output.trim());
+                }
+            }
+        }.start(this);
     }
 
     /** how many mods the plan's changes are for (a mod patching 5 files counts once) */
@@ -402,6 +485,10 @@ public class MainActivity extends Activity {
     }
 
     private void alert(String head, String text, int color, String button, View.OnClickListener click) {
+        alert(banner, head, text, color, button, click);
+    }
+
+    private void alert(LinearLayout in, String head, String text, int color, String button, View.OnClickListener click) {
         LinearLayout row = Ui.row(this);
         row.setBackground(Ui.box(this, android.graphics.Color.argb(28, android.graphics.Color.red(color), android.graphics.Color.green(color),
                 android.graphics.Color.blue(color)), android.graphics.Color.argb(120, android.graphics.Color.red(color),
@@ -416,7 +503,7 @@ public class MainActivity extends Activity {
         Ui.button(row, button, click);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = Ui.dp(this, 16);
-        banner.addView(row, lp);
+        in.addView(row, lp);
     }
 
     /** the public state (state.json, written by the engine), or an empty one */
@@ -440,17 +527,20 @@ public class MainActivity extends Activity {
      * hidden; HMG-API's own problems stay until a later start finds them gone. The script checks
      * again at each start while anything is off, and rewrites the file (a new "when", so a hidden
      * notice shows again) only when what it found changes.
+     * While NEMESIS is on the unit the file says "result present" with the two ways out: a banner
+     * (notices()) that can't be hidden, and no pill. HMG-API changes nothing for it.
      */
     static final String AFTER_NEMESIS = "/data/hmgapi/public/after-nemesis";
 
     private void afterNemesisPill() {
+        nemesisPresent = null;
         final java.util.List<String> lines = new java.util.ArrayList<String>();
         java.io.BufferedReader r = null;
         try {
             r = new java.io.BufferedReader(new java.io.InputStreamReader(new java.io.FileInputStream(AFTER_NEMESIS), "UTF-8"));
             for (String l; (l = r.readLine()) != null; ) lines.add(l);
         } catch (Exception e) {
-            return;   // no file: NEMESIS never left this unit (or never was on it)
+            return;   // no file: NEMESIS never was on this unit
         } finally {
             try {
                 if (r != null) r.close();
@@ -469,6 +559,12 @@ public class MainActivity extends Activity {
             else if ("problem".equals(k)) { own.append("✗ ").append(v).append('\n'); n++; }
             else if ("leftover".equals(k)) { left.append("• ").append(v).append('\n'); n++; }
             else if ("note".equals(k)) notes.append("• ").append(v).append('\n');
+        }
+        if ("present".equals(result)) {
+            // wiped since the last start: the next start checks HMG-API's state and rewrites the file
+            if (!new java.io.File("/system/xbin/nemesis").exists() && !new java.io.File("/system/app/NEMESIS.apk").exists()) return;
+            nemesisPresent = own.append('\n').append(notes).toString().trim();
+            return;
         }
         final boolean ok = "ok".equals(result);
         final boolean hideable = !"problems".equals(result);   // only what NEMESIS left, or nothing: the owner may hide it
@@ -642,7 +738,7 @@ public class MainActivity extends Activity {
                 planning = false;
                 statusRun++;   // this answer is newer than any check still running
                 boolean changed = e == null && r.code == 0 && changes(r.output);
-                if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) lastPlan = r.output;
+                if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) planned(r.output);
                 pendingChanges = changed;
                 changesPill();
                 mark();

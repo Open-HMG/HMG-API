@@ -159,8 +159,8 @@ has "log runs logcat" "fake logcat -d -v time -s HMG-API:V" "$(run root log)"
 check "unknown op" "2" "$(code root frobnicate)"
 check "engine runs app_process" "app_process /system/bin hmgapi.engine.Engine apply --trial CLASSPATH=/system/framework/hmgapi-hook.jar ROOT=/system KEEP=yes PRELOAD=none" "$(run root engine apply --trial)"
 check "engine refuses other subcommands" "2" "$(code root engine rm -rf)"
-check "... and says which it takes (ENGINE_OPS, the same text as before it was a table)" \
-  "usage: engine plan | apply [--trial] [--force] [--gear-unknown-ok] | keep | restore | status | recover | install <zip> | remove <id> | safe [on | off] | nemesis-sync | map | map-car [--local | --write | --forget] | verify-map | report [--usb] | rescue-stick | problem record [--no-log] [--crash-dumps] [--crash-reports] [--kernel] [--usb] [--seconds N] | problem stop | boot-guard [reset] | sites | catalog [--refresh] | catalog-plan <id>... [--update] | catalog-install <id>... [--any-car[=<id>,...]] [--any-author=<id>,...] | updates [--refresh] | update <id>... | --all | hmgapi [--force] | update-check | update-source <id> catalogue | releases | off | default | audio-effects [on | off]" \
+check "... and says which it takes (ENGINE_OPS, one line each)" \
+  "usage: engine plan | apply [--trial] [--force] [--gear-unknown-ok] | keep | restore | status | recover | install <zip> | remove <id> | safe [on | off] | nemesis-sync | map | map-car [--local | --write | --forget] | verify-map | report [--usb] | rescue-stick | problem record [--no-log] [--crash-dumps] [--crash-reports] [--kernel] [--usb] [--seconds N] | problem stop | boot-guard [reset] | usb-port [reset] | sites | catalog [--refresh] | catalog-plan <id>... [--update] | catalog-install <id>... [--any-car[=<id>,...]] [--any-author=<id>,...] | updates [--refresh] | update <id>... | --all | hmgapi [--force] | update-check | update-source <id> catalogue | releases | off | default | audio-effects [on | off]" \
   "$(run root engine rm -rf 2>&1)"
 check "engine: audio-effects (the guard's step and the owner's way back) runs" "0" "$(code root engine audio-effects off)"
 check "engine: report-options (a Car Report's late options) runs" "0" "$(code root engine report-options car-report-x)"
@@ -169,6 +169,7 @@ check "engine: a command with its arguments (map-car --local) runs" "0" "$(code 
 check "engine: a longer name than a listed one (map-carx) is refused" "2" "$(code root engine map-carx)"
 check "engine: the table's hidden mark isn't part of a name (-probe)" "2" "$(code root engine -probe)"
 check "engine: no command is refused" "2" "$(code root engine)"
+has "engine usb-port reset: passed to the engine" "hmgapi.engine.Engine usb-port reset" "$(run root engine usb-port reset)"
 has "engine safe: passed to the engine" "hmgapi.engine.Engine safe on" "$(run root engine safe on)"
 check "root dir mode (traverse only for apps)" "drwx--x--x" "$(ls -ld "$T/root/root" | cut -c1-10)"
 check "stock dir mode (traverse only: the zygote wrapper's fallback runs for am and pm too)" "drwx--x--x" "$(ls -ld "$T/root/root/stock" | cut -c1-10)"

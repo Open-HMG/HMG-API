@@ -37,6 +37,11 @@ Over each screen, the header:
 With safe mode on, or after the boot guard turned the hooks off, a banner under the header
 says so on every screen, with the way out.
 
+Two more have a banner there, until they're sorted out: **USB port in computer mode** (the car
+[reads no USB stick and no phone](Troubleshooting#the-car-reads-no-usb-stick-and-no-phone); its
+button is **Set it back**) and **NEMESIS is installed too**
+([keep one of the two](Installing-HMG-API#if-the-head-unit-has-nemesis-on-it)).
+
 HMG-API's tile in the app menu shows the same H. While something waits for you (safe mode
 on, updates found) its centre is hollow.
 

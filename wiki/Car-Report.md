@@ -45,6 +45,7 @@ computer mode and doesn't read sticks.
 ## What's in it
 
 - What the head unit is: model, region, software version, platform.
+- The USB port's mode: whether it reads USB sticks and phones, or is set for a computer.
 - Your car's hook map, checked against your car.
 - Your car mapped from its own software: the names of the places HMG-API hooks, found
   on the spot. Names only, no code.

@@ -439,13 +439,21 @@ AR() { env ROOT="$AN" PATH="$AN/bin:$PATH" $SH "$AD/after-nemesis.sh" > /dev/nul
 ao() { cat "$AD/public/after-nemesis" 2>/dev/null; }
 an_setup; : > "$AN/system/xbin/nemesis"
 AR
-check "after-nemesis: NEMESIS still there: remembered, nothing checked" "yes no" "$([ -f "$AD/state/nemesis.seen" ] && echo yes) $([ -f "$AD/public/after-nemesis" ] && echo yes || echo no)"
+check "after-nemesis: NEMESIS still there: remembered, and the app is told" "yes|result present" "$([ -f "$AD/state/nemesis.seen" ] && echo yes)|$(ao | grep '^result')"
+check "... with the two ways out, nothing checked" "1 1 1 0" "$(ao | grep -c '^problem NEMESIS is on this head unit too') $(ao | grep -c 'Wipe NEMESIS') $(ao | grep -c 'HMG-API > Settings > Uninstall') $(ao | grep -c '^ok ')"
+check "... the app can read it" "-rw-r--r--" "$(ls -l "$AD/public/after-nemesis" | cut -c1-10)"
+check "... NEMESIS itself not touched" yes "$([ -f "$AN/system/xbin/nemesis" ] && echo yes)"
+w1=$(ao | grep '^when'); sleep 1; AR
+check "... still there at the next start: the file as it was, one line in install.log" "$w1|1" "$(ao | grep '^when')|$(grep -c 'NEMESIS is on the unit too' "$AD/install.log")"
 rm "$AN/system/xbin/nemesis"; AR
 check "... NEMESIS gone: everything checks out" "result ok" "$(ao | grep '^result')"
 check "... each check listed (wrapper, stock copy, 2 boot lines, files, hooks)" "6" "$(ao | grep -c '^ok ')"
 check "... the app can read it" "-rw-r--r--" "$(ls -l "$AD/public/after-nemesis" | cut -c1-10)"
+check "... nothing left of the notice that NEMESIS is there" 0 "$(ao | grep -c 'on this head unit too' || true)"
 check "... and it runs no more (the mark gone)" "no" "$([ -f "$AD/state/nemesis.seen" ] && echo yes || echo no)"
 check "... the result in install.log" "yes" "$(grep -q 'after NEMESIS: ok' "$AD/install.log" && echo yes)"
+: > "$AN/system/app/NEMESIS.apk"; AR
+check "... NEMESIS installed again later (its app alone): said again, checked again once it's gone" "result present|yes" "$(ao | grep '^result')|$([ -f "$AD/state/nemesis.seen" ] && echo yes)"
 an_setup; AR
 check "after-nemesis: never had NEMESIS: nothing" "no" "$([ -f "$AD/public/after-nemesis" ] && echo yes || echo no)"
 # NEMESIS's LivePatch script left at app_process, HMG-API's wrapper in .real
