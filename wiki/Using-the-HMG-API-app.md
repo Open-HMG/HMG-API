@@ -30,7 +30,8 @@ Over each screen, the header:
   as HMG-API's P check reads it; nothing on a car that gives no reading), **Safe mode: mods
   off**, **N changes not applied** (switches or settings saved but not applied yet) and
   **Restart needed** (a mod with code was turned on or off, or a setting that takes effect at
-  the next start). Ones that don't fit on a narrow screen are left out, never the first.
+  the next start). Ones that don't fit on a narrow screen are left out, never the first;
+  **Don't restart: ask for help first** comes before all others.
 - **Restart unit** and **Apply changes** (shows what will change, then applies it).
 
 With safe mode on, or after the boot guard turned the hooks off, a banner under the header

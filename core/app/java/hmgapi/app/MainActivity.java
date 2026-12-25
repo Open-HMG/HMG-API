@@ -86,7 +86,7 @@ public class MainActivity extends Activity {
         LinearLayout title = Ui.column(this);
         heading = Ui.title(title, "");
         Ui.text(title, subtitle(), 18, false, Ui.GREY).setPadding(0, 0, 0, 0);
-        pills = new FitRow(this);   // only pills that fit whole: the first ("changes not applied") is kept
+        pills = new FitRow(this);   // only pills that fit whole: the first ("Don't restart", "changes not applied") is kept
         pills.setPadding(Ui.dp(this, 28), 0, Ui.dp(this, 12), 0);
         LinearLayout actions = Ui.row(this);
         Ui.button(actions, "Restart unit", new View.OnClickListener() {
@@ -219,7 +219,13 @@ public class MainActivity extends Activity {
         afterNemesisPill();
         boolean safe = safeMode();
         if (safe) Ui.pill(pills, "Safe mode: mods off", Ui.WARN);
-        if (restartLost()) Ui.pill(pills, "Don't restart: ask for help first", Ui.ERROR);
+        lost = restartLost();
+        if (lost) {
+            // first, before the changes too: the first always shows, and this one must (a 1280 px screen has room for one)
+            TextView p = Ui.pill(pills, "Don't restart: ask for help first", Ui.ERROR);
+            pills.removeView(p);
+            pills.addView(p, 0);
+        }
         else if (restartNeeded()) Ui.pill(pills, "Restart needed", Ui.WARN);
         banner(safe);
         mark();
@@ -244,6 +250,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView changesPill;
+    private boolean lost;   // "Don't restart" is the first pill
 
     /** "N changes not applied", from the last plan (one pill, replaced) */
     private void changesPill() {
@@ -252,9 +259,9 @@ public class MainActivity extends Activity {
         if (!pendingChanges) return;
         int n = changeCount(lastPlan);
         changesPill = Ui.pill(pills, n == 1 ? "1 mod's changes not applied" : n > 1 ? n + " mods' changes not applied" : "Changes not applied", Ui.WARN);
-        // first: the one to act on stays in view when the row is full (it doesn't wrap)
+        // first (after "Don't restart"): the one to act on stays in view when the row is full (it doesn't wrap)
         pills.removeView(changesPill);
-        pills.addView(changesPill, 0);
+        pills.addView(changesPill, lost ? 1 : 0);
     }
 
     /** how many mods the plan's changes are for (a mod patching 5 files counts once) */

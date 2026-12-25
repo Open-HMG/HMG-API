@@ -20,6 +20,14 @@ else
     echo "FAIL  MainActivity must build its header with HeaderRow and FitRow (a plain row lets a long text take the buttons' room)"
     exit 1
 fi
+# "Don't restart" (the next start would run no zygote, #397) is the first status, so it always shows
+if grep -A6 'if (lost) {' $J/MainActivity.java | grep -q 'pills.addView(p, 0)' \
+    && grep -q 'pills.addView(changesPill, lost ? 1 : 0)' $J/MainActivity.java; then
+    echo "ok    \"Don't restart\" comes before every other status"
+else
+    echo "FAIL  MainActivity: put \"Don't restart: ask for help first\" first in the pills (only the first shows on a narrow screen)"
+    exit 1
+fi
 # notice() puts its box on the mod's page itself: adding it again throws, and the app closes
 if grep -q 'notice("Limited on this car"' $J/ModsTab.java && ! grep -q 'addView(notice(' $J/ModsTab.java; then
     echo "ok    a mod's notice (limited, conflict, withdrawn) is added to its page once"
