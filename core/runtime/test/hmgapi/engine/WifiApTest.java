@@ -119,8 +119,67 @@ public final class WifiApTest {
         System.out.println("ok    WifiAp crc: a chown that fails is said, nothing left behind");
     }
 
+    /** the projection network file: 0600, name=value lines, a key with a backslash and a $ kept, nothing printed */
+    static final class Conf {
+        String ConnectivitySSID = "Kia_Ab3d", ConnectivityPSK = "k\\ey$HOME12", SSID = "Kia_Hotspot_1", preSharedKey = "plain-key-1";
+        boolean is24GHzBand;
+        int channel = 149, channel24GHzBand = 6;
+        String vendorSpecific = "0000020021";
+    }
+
+    static final class Svc {
+        Object conf;
+        Svc(Object c) { conf = c; }
+        public Object getWifiApConfiguration() { return conf; }
+    }
+
+    private static void projectionChecks() throws Exception {
+        java.io.File d = java.nio.file.Files.createTempDirectory("projconf").toFile();
+        java.io.File f = new java.io.File(d, "projection");
+        java.io.ByteArrayOutputStream so = new java.io.ByteArrayOutputStream();
+        java.io.PrintStream old = System.out;
+        System.setOut(new java.io.PrintStream(so, true));
+        int rc = WifiAp.projectionConfig(Svc.class, new Svc(new Conf()), f);
+        System.setOut(old);
+        String text = new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8");
+        String perms = java.nio.file.attribute.PosixFilePermissions.toString(java.nio.file.Files.getPosixFilePermissions(f.toPath()));
+        same("projection-config: written", 0, rc);
+        same("... the connectivity name and key, the band and channel, Apple's element", "ssid=Kia_Ab3d\nkey=k\\ey$HOME12\nband=5\nchannel=149\nsource=connectivity\nie=0000020021\n", text);
+        same("... owner-only (rw-------)", "rw-------", perms);
+        same("... the key never printed", false, so.toString().contains("ey$HOME"));
+        Conf two = new Conf();
+        two.is24GHzBand = true;
+        WifiAp.projectionConfig(Svc.class, new Svc(two), f);
+        same("... a 2.4 GHz projection AP: its 2.4 GHz channel", true, new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8").contains("band=2.4\nchannel=6\n"));
+        Conf old2 = new Conf();
+        old2.ConnectivitySSID = null;
+        WifiAp.projectionConfig(Svc.class, new Svc(old2), f);
+        same("... no connectivity fields (older builds): the hotspot's own", true, new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8").startsWith("ssid=Kia_Hotspot_1\nkey=plain-key-1\n"));
+        Conf bad = new Conf();
+        bad.ConnectivityPSK = "two\nlines";
+        f.delete();
+        System.setOut(new java.io.PrintStream(new java.io.ByteArrayOutputStream(), true));
+        rc = WifiAp.projectionConfig(Svc.class, new Svc(bad), f);
+        System.setOut(old);
+        same("... a key that can't be one line: refused, nothing written", "1 false", rc + " " + f.exists());
+        same("... no settings at all: refused", 1, quiet(() -> WifiAp.projectionConfig(Svc.class, new Svc(null), f)));
+    }
+
+    interface Call { int run() throws Exception; }
+    private static int quiet(Call c) throws Exception {
+        java.io.PrintStream old = System.out;
+        System.setOut(new java.io.PrintStream(new java.io.ByteArrayOutputStream(), true));
+        try { return c.run(); } finally { System.setOut(old); }
+    }
+
+    private static void same(String name, Object want, Object got) {
+        if (!want.equals(got)) throw new AssertionError(name + ": wanted [" + want + "], got [" + got + "]");
+        System.out.println("ok    " + name);
+    }
+
     public static void main(String[] args) throws Exception {
         crcChecks();
+        projectionChecks();
         attach("attach: projection AP already up is left alone", new Manager(true, 2), null, "already up", 0);
         attach("attach: AP off is started in mode 2", new Manager(false, 0), "off", "started in mode 2", 1);
         attach("attach: plain hotspot is switched to mode 2 (as ensureHotspot did)", new Manager(true, 1), null, "started in mode 2", 1);

@@ -16,3 +16,15 @@
   `client5` moves the car's client to its network's 5 GHz side (at least -70 dBm, not a radar
   channel), in memory only, and goes back when the gateway doesn't answer; `client24` lifts that
   again. The saved networks are never touched. Not reachable from the app. Off-car only.
+- **The second hotspot runs with the network wireless CarPlay and Android Auto give the phone.**
+  `WifiAp projection-config <file>` writes the projection network's name, key, band, channel and
+  Apple's element from Android's own hotspot settings to an owner-only file (never printed), by the
+  map's names on that build; `ap2 up` uses it, and falls back to the car's last hotspot settings
+  with a warning. hostapd's config is written as the values are (a `$` or backslash in a key stays).
+- **ap2 mode: the projection hotspot only on wlan1.** While it's in use the stock wlan0 hotspot is
+  never started, and the car's client stays on (wlan1 needs it), idle when home Wi-Fi isn't wanted
+  and joined again when it is; turning home Wi-Fi off leaves wlan1 alone. Without ap2, nothing
+  changes. `ap2 up` follows the client's real channel width, read with the new read-only
+  `hmgapid wifi wl get chanspec [interface]` (root and shell only).
+- `client24` puts the network's own band limit back after `client5` (none: cleared), and falls back
+  to every channel only if an empty list is refused. Off-car only.

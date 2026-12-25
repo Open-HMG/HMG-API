@@ -2267,7 +2267,8 @@ static int forget_answers(int fd)
  * driver's proptx flow control, which has to be off for that hotspot's WPA handshake to get through.
  * Root and shell only:
  *   wifi iface list | add <parent> <name> | del <name>   (nl80211; MACs shown as their last 2 bytes)
- *   wifi dhd get <name> | set proptx|ptxmode <n>       (the driver's own variables, on wlan0) */
+ *   wifi dhd get <name> | set proptx|ptxmode <n>       (the driver's own variables, on wlan0)
+ *   wifi wl get chanspec [interface] | decode <hex>     (the chip's channel and width, read only) */
 #define NLA_ALIGN4(n) (((n) + 3) & ~3)
 struct nlh { u32 len; u16 type; u16 flags; u32 seq; u32 pid; };
 struct nla { u16 len; u16 type; };
@@ -2518,8 +2519,66 @@ static int wifi_dhd(int fd, int argc, char **argv)
     return 0;
 }
 
+/* a chanspec as channel and width: the control channel (the lowest 20 MHz one isn't always it), 20/40/80 MHz */
+static void wl_chanspec(line_t *l, u32 v)
+{
+    static const char hx[] = "0123456789abcdef";
+    u32 c = v & 0xff, bw = v & 0x3800, sb = (v & 0x0700) >> 8, ctl = c, band = v & 0xc000;
+    const char *w = "?";
+    char h[7] = "0x0000";
+    int i;
+    if (bw == 0x1000) w = "20";
+    else if (bw == 0x1800) { w = "40"; ctl = c - 2 + 4 * sb; }
+    else if (bw == 0x2000) { w = "80"; ctl = c - 6 + 4 * sb; }
+    for (i = 0; i < 4; i++) h[5 - i] = hx[(v >> (4 * i)) & 15];
+    lput(l, "chanspec "); lput(l, h); lput(l, " channel "); lnum(l, (sl)ctl); lput(l, " width "); lput(l, w);
+    lput(l, " band "); lput(l, band == 0xc000 ? "5" : band == 0 ? "2.4" : "?"); lput(l, "\n");
+}
+
+/* the chip's own variables, read only (WLC_GET_VAR 262 through the driver's private ioctl): chanspec */
+static int wifi_wl(int fd, int argc, char **argv)
+{
+    struct { char name[16]; void *data; char pad[12]; } ifr;
+    struct { u32 cmd; void *buf; u32 len; u8 set; u8 p[3]; u32 used; u32 needed; u32 driver; } ioc;
+    static u8 b[64];
+    const char *ifn = argc == 5 ? argv[4] : "wlan0";
+    int s, n;
+    sl r;
+    line_t l;
+    l.n = 0; l.b[0] = 0;
+    if (argc == 4 && seq(argv[2], "decode")) {   /* the decoding alone (tests): a hex chanspec */
+        const char *p = argv[3];
+        u32 v = 0;
+        if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) p += 2;
+        if (!*p) { say(fd, "a hex number, please\n"); return 2; }
+        for (; *p; p++) {
+            u32 d = (*p >= '0' && *p <= '9') ? (u32)(*p - '0') : (*p >= 'a' && *p <= 'f') ? (u32)(*p - 'a' + 10) : (*p >= 'A' && *p <= 'F') ? (u32)(*p - 'A' + 10) : 99;
+            if (d > 15 || v > 0xfffff) { say(fd, "a hex number, please\n"); return 2; }
+            v = v * 16 + d;
+        }
+        wl_chanspec(&l, v & 0xffff); say(fd, l.b);
+        return 0;
+    }
+    if (!((argc == 4 || argc == 5) && seq(argv[2], "get"))) { say(fd, "usage: wifi wl get chanspec [interface] | decode <hex>\n"); return 2; }
+    if (!seq(argv[3], "chanspec")) { say(fd, "only chanspec may be read\n"); return 2; }
+    n = slen(ifn);
+    if (n < 1 || n > 15) { say(fd, "an interface name is 1 to 15 characters\n"); return 2; }
+    s = (int)x_socket(2, 2 | O_CLOEXEC, 0);
+    if (s < 0) return w_err(fd, "wl", s);
+    mset(b, 0, sizeof b); mcpy(b, "chanspec", 8);
+    mset(&ioc, 0, sizeof ioc); mset(&ifr, 0, sizeof ifr);
+    ioc.cmd = 262; ioc.buf = b; ioc.len = sizeof b; ioc.set = 0; ioc.driver = 0;
+    mcpy(ifr.name, ifn, (ul)n); ifr.data = &ioc;
+    r = x_ioctl(s, 0x89F0 /* SIOCDEVPRIVATE */, &ifr);
+    x_close(s);
+    if (r < 0) return w_err(fd, "wl", r);
+    wl_chanspec(&l, *(u32 *)b & 0xffff); say(fd, l.b);
+    return 0;
+}
+
 static int op_wifi_dev(int fd, int argc, char **argv)
 {
+    if (seq(argv[1], "wl")) return wifi_wl(fd, argc, argv);
     return seq(argv[1], "iface") ? wifi_iface(fd, argc, argv) : wifi_dhd(fd, argc, argv);
 }
 
@@ -2673,7 +2732,7 @@ static int handle(int fd, int whoami, int argc, char **argv)
     if (seq(op, "vehicle") && argc >= 2) return op_vehicle(fd, 0, argc, argv);
     if (seq(op, "vehicle-do") && argc >= 2 && argc <= 5) return op_vehicle_do(fd, 0, argc, argv);
     if (seq(op, "allow") && (argc == 2 || argc == 3)) return op_allow(fd, argc, argv);
-    if (seq(op, "wifi") && argc >= 2 && (seq(argv[1], "iface") || seq(argv[1], "dhd"))) {   /* root and shell only */
+    if (seq(op, "wifi") && argc >= 2 && (seq(argv[1], "iface") || seq(argv[1], "dhd") || seq(argv[1], "wl"))) {   /* root and shell only */
         if (whoami != WHO_ROOT) { say(fd, "not allowed\n"); return 13; }
         return op_wifi_dev(fd, argc, argv);
     }
