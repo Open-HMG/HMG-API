@@ -189,6 +189,8 @@ if [ -s $D/state/held.txt ] || [ -s $D/state/settings-pending.json ]; then
      sleep ${HMGAPI_HELD_RETRY:-60}
      $H engine release-held && { rm -f $D/public/held-failed; exit 0; }
      rc=$? left=
+     # only settings waiting (the engine was busy): no app is off, so no notice
+     [ -s $D/state/held.txt ] || { rm -f $D/public/held-failed; hlog w "a mod's Android settings aren't back yet (exit $rc, see $D/held.log): tried again at the next start"; exit 0; }
      [ -f $D/state/held.txt ] && while read -r p rest; do [ -n "$p" ] && left="$left $p"; done < $D/state/held.txt
      m="apps HMG-API stopped while their files changed are still off:${left:- (see held.log)}. Starting them again failed twice (exit $rc; $D/held.log says why); the next start tries again"
      { echo "$m" > $D/public/held-failed.new && chmod 644 $D/public/held-failed.new && mv $D/public/held-failed.new $D/public/held-failed; } 2>/dev/null \
