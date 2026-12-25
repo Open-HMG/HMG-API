@@ -111,7 +111,7 @@ A='{"type": "add", "path": "/system/lib/libtest.so", "src": "files/lib", "stock"
 mod_a() { mod a "$A"; cp "$T/m/lib.${1:-a}" "$D/mods/a/files/lib"; echo "tool a" > "$D/mods/a/files/tool"; }
 mod_b() { mod b '{"type": "add", "path": "/system/etc/zz.xml", "src": "files/zz", "stock": "any"}'; echo "xml b" > "$D/mods/b/files/zz"; }
 guard() { echo "boot guard" > "$D/SAFE"; }
-BOOT() { : > "$T/hmgapid.calls"; env PATH="$T/bin:$PATH" ROOT="$R" HMGAPI_PARK_POLL=1 HMGAPI_UNDO_POLL=1 HMGAPI_UNDO_GOOD=3 HMGAPI_UNDO_IDLE=1 $SH "$D/boot.sh" > "$T/boot.out" 2>&1; }
+BOOT() { : > "$T/hmgapid.calls"; env PATH="$T/bin:$PATH" ROOT="$R" HMGAPI_PARK_POLL=1 HMGAPI_UNDO_POLL=1 HMGAPI_UNDO_GOOD=3 HMGAPI_UNDO_IDLE=1 HMGAPI_TEST_STEP=1 HMGAPI_TEST_WATCH=1 $SH "$D/boot.sh" > "$T/boot.out" 2>&1; }
 U() { set +e; out=$(env PATH="$T/bin:$PATH" ROOT="$R" $SH "$D/boot.sh" undo "$@" 2>&1); rc=$?; set -e; }
 until_() { n=0; until eval "$1" || [ $n -ge 200 ]; do sleep 0.1; n=$((n + 1)); done; }
 calls() { grep -c "^$1" "$T/hmgapid.calls" || :; }
@@ -201,7 +201,7 @@ check "a good start in the apply's own boot: the undo stays" yes "$(yes_no "$D/s
 mod_b; eng apply; guard
 until_ '[ -d "$D/state/undone" ]'
 check "... and is still watched: a second apply, then a crash loop: undone" "$BEFORE" "$(SYS)"
-until_ 'grep -q ^reboot "$T/hmgapid.calls"'; rm "$D/boot.sh"; until_ '! pgrep -f "$D/boot.sh" > /dev/null'
+until_ 'grep -q ^reboot "$T/hmgapid.calls"'; rm -f "$D/boot.sh" "$D/hook/enable"; until_ '! pgrep -f "$D/boot.sh" > /dev/null'
 check "... it ends when HMG-API is uninstalled" "" "$(pgrep -f "$D/boot.sh" || :)"
 
 # ---- a good start: the undo goes, only after a later kernel boot
