@@ -346,10 +346,13 @@ if [ "$ME" = 0 ]; then RUNAS=env; elif [ -n "${CI:-}" ]; then RUNAS="sudo -n"; f
 if [ -z "$RUNAS" ]; then
     echo "skip  services' users and groups (needs root: CI runs them)"
 else
-    build grp "$ME" "com.example.demo 10099 0 /data/data/com.example.demo default none"
+    build grp "$ME" "com.example.demo2 10098 0 /data/data/com.example.demo2 default 3002
+com.example.demo 10099 0 /data/data/com.example.demo default 3003,1015
+com.example.none 10100 0 /data/data/com.example.none default none
+com.example.old 10101 0 /data/data/com.example.old default"
     G=$T/grp/root
     mkdir -p "$G/state"
-    for m in asroot assys asapp home; do mkdir -p "$G/mods/$m"; done
+    for m in asroot assys asapp asnone asold cell home; do mkdir -p "$G/mods/$m"; done
     cat > "$G/mods/asroot/ids.sh" <<EOS
 me=\$("\$1" whoami); : > made
 while read -r k v; do case "\$k" in Uid:) u=\$v ;; Gid:) g=\$v ;; Groups:) s=\$v ;; esac; done < /proc/self/status
@@ -357,13 +360,14 @@ set -- \$u; u="\$*"; set -- \$g; g="\$*"; set -- \$s; s="\$*"
 set -- \$($(command -v ls) -n made)
 echo "mod=\$me uid=\$u gid=\$g groups=\$s made=\$4 ld=\$LD_LIBRARY_PATH."
 EOS
-    for m in assys asapp home; do cp "$G/mods/asroot/ids.sh" "$G/mods/$m/"; done
-    printf 'home 2951\n' > "$G/state/service-gids.txt"   # (not listed: 2950)
+    for m in assys asapp asnone asold cell home; do cp "$G/mods/asroot/ids.sh" "$G/mods/$m/"; done
+    printf 'home 2951\ncell 0\n' > "$G/state/service-gids.txt"   # (not listed: 2950; 0: mobile data allowed)
     printf '%s script ids.sh - '"$T/grp/hmgapid"'\n' "asroot ids root boot no" "assys ids system boot no" \
-        "asapp ids app:com.example.demo boot no" "home ids root boot no" > "$G/state/services.txt"
+        "asapp ids app:com.example.demo boot no" "asnone ids app:com.example.none boot no" \
+        "asold ids app:com.example.old boot no" "cell ids app:com.example.demo boot no" "home ids root boot no" > "$G/state/services.txt"
     chmod 711 "$T" "$T/grp" "$G"; chmod -R a+rX "$G/mods" "$T/grp/hmgapid"   # the services' users pass through
     check "daemon as root starts" "hmgapid: started" "$($RUNAS "$T/grp/hmgapid" daemon 2>&1 || true)"
-    for m in asroot assys asapp home; do
+    for m in asroot assys asapp asnone asold cell home; do
         waitfor 'case "$(run grp service-log $m ids)" in *ld=*) true ;; *) false ;; esac' || true
     done
     libs=/vendor/lib:/system/lib.
@@ -371,8 +375,16 @@ EOS
         "mod=asroot uid=0 0 0 0 gid=2950 2950 2950 2950 groups= made=2950 ld=$libs" "$(run grp service-log asroot ids)"
     has "a system service: the same, its own group a supplementary one" \
         "mod=assys uid=1000 1000 1000 1000 gid=2950 2950 2950 2950 groups=1000 1000 1007 1015 1023 1028 3001 3002 3003 made=2950 ld=$libs" "$(run grp service-log assys ids)"
-    has "a service as the mod's app: the same" \
-        "mod=asapp uid=10099 10099 10099 10099 gid=2950 2950 2950 2950 groups=10099 made=2950 ld=$libs" "$(run grp service-log asapp ids)"
+    # its app's groups (packages.list; 3003: the internet) only as supplementary ones: the firewall
+    # goes by the effective group, so they don't get it onto mobile data
+    has "a service as the mod's app: the same, with its app's groups" \
+        "mod=asapp uid=10099 10099 10099 10099 gid=2950 2950 2950 2950 groups=1015 3003 10099 made=2950 ld=$libs" "$(run grp service-log asapp ids)"
+    has "... an app with no groups: only its own" \
+        "mod=asnone uid=10100 10100 10100 10100 gid=2950 2950 2950 2950 groups=10100 made=2950 ld=$libs" "$(run grp service-log asnone ids)"
+    has "... a packages.list line without the groups: the same" \
+        "mod=asold uid=10101 10101 10101 10101 gid=2950 2950 2950 2950 groups=10101 made=2950 ld=$libs" "$(run grp service-log asold ids)"
+    has "... mobile data allowed by the owner: the app's own group, and its groups" \
+        "mod=cell uid=10099 10099 10099 10099 gid=10099 10099 10099 10099 groups=1015 3003 10099 made=10099 ld=$libs" "$(run grp service-log cell ids)"
     has "a mod with home Wi-Fi: its group" \
         "mod=home uid=0 0 0 0 gid=2951 2951 2951 2951 groups= made=2951 ld=$libs" "$(run grp service-log home ids)"
     grp_end
