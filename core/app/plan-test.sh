@@ -218,6 +218,18 @@ else
     exit 1
 fi
 
+# NEMESIS on the unit too (after-nemesis.sh's "result present"): a pill of its own, ahead of the
+# "after removing NEMESIS" one and its "Hide this"
+M=core/app/java/hmgapi/app/MainActivity.java
+at() { grep -n "$1" $M | head -1 | cut -d: -f1; }
+p=$(at '"present".equals(result)') q=$(at '"NEMESIS is installed too", Ui.WARN') h=$(at 'final boolean hideable')
+if [ -n "$p" ] && [ -n "$q" ] && [ "$p" -lt "$q" ] && [ "$q" -lt "$h" ] && grep -q '^    publish present ' install/common/after-nemesis.sh; then
+    echo "ok    NEMESIS installed next to HMG-API: the header says so, and it can't be hidden"
+else
+    echo "FAIL  the app must show after-nemesis.sh's \"result present\" as its own pill, with no Hide"
+    exit 1
+fi
+
 # hmgapid reboot refuses when the next start would run no zygote (#397): the app's code for it is
 # hmgapid's, every restart path says "don't restart" for it, and none says "restart it yourself"
 J=core/app/java/hmgapi/app

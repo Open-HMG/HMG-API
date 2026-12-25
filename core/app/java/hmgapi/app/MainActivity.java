@@ -443,6 +443,8 @@ public class MainActivity extends Activity {
      * hidden; HMG-API's own problems stay until a later start finds them gone. The script checks
      * again at each start while anything is off, and rewrites the file (a new "when", so a hidden
      * notice shows again) only when what it found changes.
+     * While NEMESIS is on the unit the file says "result present" with the two ways out: a pill
+     * that can't be hidden. HMG-API changes nothing for it.
      */
     static final String AFTER_NEMESIS = "/data/hmgapi/public/after-nemesis";
 
@@ -453,7 +455,7 @@ public class MainActivity extends Activity {
             r = new java.io.BufferedReader(new java.io.InputStreamReader(new java.io.FileInputStream(AFTER_NEMESIS), "UTF-8"));
             for (String l; (l = r.readLine()) != null; ) lines.add(l);
         } catch (Exception e) {
-            return;   // no file: NEMESIS never left this unit (or never was on it)
+            return;   // no file: NEMESIS never was on this unit
         } finally {
             try {
                 if (r != null) r.close();
@@ -472,6 +474,18 @@ public class MainActivity extends Activity {
             else if ("problem".equals(k)) { own.append("✗ ").append(v).append('\n'); n++; }
             else if ("leftover".equals(k)) { left.append("• ").append(v).append('\n'); n++; }
             else if ("note".equals(k)) notes.append("• ").append(v).append('\n');
+        }
+        if ("present".equals(result)) {
+            // wiped since the last start: the next start checks HMG-API's state and rewrites the file
+            if (!new java.io.File("/system/xbin/nemesis").exists() && !new java.io.File("/system/app/NEMESIS.apk").exists()) return;
+            final String text = own.append('\n').append(notes).toString().trim();
+            Ui.pill(pills, "NEMESIS is installed too", Ui.WARN).setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    message("NEMESIS is installed too", text);
+                }
+            });
+            return;
         }
         final boolean ok = "ok".equals(result);
         final boolean hideable = !"problems".equals(result);   // only what NEMESIS left, or nothing: the owner may hide it
