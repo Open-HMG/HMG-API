@@ -2,9 +2,35 @@ package hmgapi.engine;
 
 /** Exercises the boot keeper's radio checks without depending on interface addresses. */
 public final class WifiApTest {
+    /** what the process sees: hostapd once the AP is turned on again (unless broken), one phone or none */
+    static final class Seen extends WifiAp.Look {
+        Boolean hostapd = true, phone = false;
+        boolean iface = true, tried, broken;
+        String home, homeLater;
+        int looks, hostapdAt = -1, stops;
+
+        @Override public String home() { return stops > 0 && homeLater != null ? homeLater : home; }
+        @Override boolean iface() { return iface; }
+        @Override Boolean serving() { return looks++ == hostapdAt ? Boolean.TRUE : hostapd; }
+        @Override Boolean phone() { return phone; }
+        @Override void nap(long ms) { }
+        @Override boolean tried() { return tried; }
+        @Override void tried(boolean on) { tried = on; }
+        void stopped() { stops++; hostapd = false; }
+        void started() { if (stops > 0 && !broken) hostapd = true; }
+    }
+
+    static Seen dead() {
+        Seen s = new Seen();
+        s.hostapd = false;
+        return s;
+    }
+
     public static final class Wifi {
         int ap, client, mode, starts;
-        int nextAp = -1, startMode = 2;
+        int nextAp = -1, startMode = 2, stops, clientAfterStop = -1;
+        boolean stuck;
+        Seen seen = new Seen();
         boolean savedClient;
 
         Wifi(int ap, int client, int mode) {
@@ -27,17 +53,28 @@ public final class WifiApTest {
         public boolean getPersistedWifiEnabled() { return savedClient; }
 
         public void setWifiApEnabledForConnectivity(Object config, boolean enabled) {
-            if (!enabled) throw new AssertionError("boot keeper stopped an AP");
+            if (!enabled) {
+                stops++;
+                seen.stopped();
+                if (!stuck) ap = 11;
+                if (clientAfterStop != -1) client = clientAfterStop;
+                return;
+            }
             starts++;
+            seen.started();
             ap = 13;
             mode = startMode;
         }
     }
 
     private static void check(String name, Wifi wifi, int status, int starts) throws Exception {
-        int result = WifiAp.ensureProjection(Wifi.class, wifi, Object.class);
-        if (result != status || wifi.starts != starts) {
-            throw new AssertionError(name + ": status " + result + ", starts " + wifi.starts);
+        check(name, wifi, status, starts, 0);
+    }
+
+    private static void check(String name, Wifi wifi, int status, int starts, int stops) throws Exception {
+        int result = WifiAp.ensureProjection(Wifi.class, wifi, Object.class, wifi.seen);
+        if (result != status || wifi.starts != starts || wifi.stops != stops) {
+            throw new AssertionError(name + ": status " + result + ", starts " + wifi.starts + ", stops " + wifi.stops);
         }
         System.out.println("ok    " + name);
     }
@@ -48,6 +85,9 @@ public final class WifiApTest {
         int mode, starts;
         Object startedWith;
         final Object saved = new Object();
+        int stops;
+
+        Seen look = new Seen();
 
         Manager(boolean on, int mode) {
             this.on = on;
@@ -59,8 +99,14 @@ public final class WifiApTest {
         public Object getWifiApConfiguration() { return saved; }
 
         public boolean setWifiApEnabledForConnectivity(Object config, boolean enabled) {
-            if (!enabled) throw new AssertionError("attach stopped an AP");
+            if (!enabled) {
+                stops++;
+                look.stopped();
+                on = false;
+                return true;
+            }
             starts++;
+            look.started();
             startedWith = config;
             on = true;
             mode = 2;
@@ -69,12 +115,116 @@ public final class WifiApTest {
     }
 
     private static void attach(String name, Manager m, String home, String says, int starts) throws Exception {
-        String r = WifiAp.attachProjection(m, Object.class, home);
-        if (!r.startsWith(says) || m.starts != starts) {
-            throw new AssertionError(name + ": \"" + r + "\", starts " + m.starts);
+        m.look.home = home;
+        attach(name, m, says, "", starts, 0);
+    }
+
+    private static void attach(String name, Manager m, String says, String also, int starts, int stops) throws Exception {
+        String r = WifiAp.attachProjection(m, Object.class, m.look);
+        if (!r.startsWith(says) || !r.contains(also) || m.starts != starts || m.stops != stops) {
+            throw new AssertionError(name + ": \"" + r + "\", starts " + m.starts + ", stops " + m.stops);
         }
         if (starts > 0 && m.startedWith != m.saved) throw new AssertionError(name + ": not started with the saved config");
         System.out.println("ok    " + name);
+    }
+
+    private static Manager deadAp() {
+        Manager m = new Manager(true, 2);
+        m.look = dead();
+        return m;
+    }
+
+    private static Wifi deadWifi(int mode) {
+        Wifi w = new Wifi(13, 1, mode);
+        w.seen = dead();
+        return w;
+    }
+
+    /** Android says the projection AP is on, but no hostapd runs (#386) */
+    private static void deadApChecks() throws Exception {
+        Manager m = deadAp();
+        attach("attach: on without hostapd is turned off and on", m, "started in mode 2", "now it is", 1, 1);
+        if (m.look.tried) throw new AssertionError("attach: a restart that helped is forgotten");
+        m = deadAp();
+        m.look.broken = true;
+        attach("attach: ... one that doesn't help is said", m, "started in mode 2", "still isn't", 1, 1);
+        attach("attach: ... and not done again", m, "already up", "didn't help: left alone", 1, 1);
+        m.look.hostapd = true;
+        attach("attach: ... hostapd seen since", m, "already up (mode 2)", "", 1, 1);
+        m.look.hostapd = m.look.broken = false;
+        attach("attach: ... so the next time it's turned off and on again", m, "started in mode 2", "now it is", 2, 2);
+        for (int at = 1; at < 3; at++) {
+            m = deadAp();
+            m.look.hostapdAt = at;
+            attach("attach: hostapd starting (look " + (at + 1) + ") is waited for", m, "already up (mode 2)", "", 0, 0);
+        }
+        m = deadAp();
+        m.look.phone = true;
+        attach("attach: never under a phone in use", m, "already up", "a phone is using it", 0, 0);
+        m = deadAp();
+        m.look.phone = null;
+        attach("attach: ... nor when that can't be told", m, "already up", "can't tell", 0, 0);
+        m = deadAp();
+        m.look.hostapd = null;
+        attach("attach: processes that can't be read are not \"no hostapd\"", m, "already up", "can't tell", 0, 0);
+        m = deadAp();
+        m.look.iface = false;
+        attach("attach: no wlan0, nothing to restart", m, "already up", "no wlan0", 0, 0);
+        m = deadAp();
+        m.look.homeLater = "searching";
+        attach("attach: home Wi-Fi taking the radio meanwhile keeps it", m, "not started", "", 0, 1);
+
+        Wifi w = deadWifi(2);
+        check("keeper: on without hostapd is turned off and on", w, 0, 1, 1);
+        w = deadWifi(2);
+        w.seen.broken = true;
+        check("keeper: ... done once when it doesn't help", w, 0, 1, 1);
+        check("keeper: ... and not again", w, 0, 1, 1);
+        check("keeper: the owner's own hotspot is never touched", deadWifi(1), 0, 0, 0);
+        w = deadWifi(2);
+        w.seen.phone = true;
+        check("keeper: never under a phone in use", w, 0, 0, 0);
+        w = deadWifi(2);
+        w.clientAfterStop = 2;
+        check("keeper: a Wi-Fi client that comes on meanwhile keeps the radio", w, 1, 0, 1);
+        w = deadWifi(2);
+        w.stuck = true;
+        check("keeper: an AP that doesn't go off isn't started over", w, 1, 0, 1);
+        check("keeper: ... nor turned off again", w, 0, 0, 1);
+    }
+
+    private static void proc(java.io.File d, String pid, String cmdline) throws Exception {
+        java.io.File p = new java.io.File(d, pid);
+        p.mkdirs();
+        if (cmdline != null) java.nio.file.Files.write(new java.io.File(p, "cmdline").toPath(), cmdline.getBytes("US-ASCII"));
+    }
+
+    private static void saw(String name, Object want, Object got) {
+        if (want == null ? got != null : !want.equals(got)) throw new AssertionError(name + ": " + got);
+        System.out.println("ok    " + name);
+    }
+
+    /** WifiAp.hostapd on /proc as the unit has it, and the phones ip neigh lists */
+    private static void lookChecks() throws Exception {
+        java.io.File d = java.nio.file.Files.createTempDirectory("proc").toFile();
+        proc(d, "self", "hostapd\0");
+        proc(d, "1", "/init\0");
+        proc(d, "2", "");   // a kernel thread
+        proc(d, "900", "com.example.hostapd\0");
+        proc(d, "901", "sh\0-c\0/system/bin/hostapd\0");
+        saw("hostapd: without netd in sight, not known", null, WifiAp.hostapd(d));
+        proc(d, "160", "/system/bin/netd\0");
+        saw("hostapd: not running", false, WifiAp.hostapd(d));
+        proc(d, "170", null);
+        saw("hostapd: a process that can't be read, not known", null, WifiAp.hostapd(d));
+        proc(d, "1385", "/system/bin/hostapd\0-e\0/data/misc/wifi/entropy.bin\0/data/misc/wifi/hostapd.conf\0");
+        saw("hostapd: running", true, WifiAp.hostapd(d));
+        saw("hostapd: no /proc, not known", null, WifiAp.hostapd(new java.io.File(d, "none")));
+        String mac = " lladdr 02:00:00:00:00:02 ";
+        saw("phone: talking", true, WifiAp.talking("192.168.0.229" + mac + "STALE\nfe80::1" + mac + "REACHABLE\n"));
+        saw("phone: being checked", true, WifiAp.talking("192.168.0.229" + mac + "DELAY\n"));
+        saw("phone: one that left", false, WifiAp.talking("192.168.0.229" + mac + "STALE\n192.168.0.230  FAILED\n"));
+        saw("phone: none", false, WifiAp.talking(""));
     }
 
     /** WifiAp.crc: the checksum file the car's Wi-Fi library checks (Ioniq 5 US 260507: its own pair below). */
@@ -121,6 +271,8 @@ public final class WifiApTest {
 
     public static void main(String[] args) throws Exception {
         crcChecks();
+        lookChecks();
+        deadApChecks();
         attach("attach: projection AP already up is left alone", new Manager(true, 2), null, "already up", 0);
         attach("attach: AP off is started in mode 2", new Manager(false, 0), "off", "started in mode 2", 1);
         attach("attach: plain hotspot is switched to mode 2 (as ensureHotspot did)", new Manager(true, 1), null, "started in mode 2", 1);
