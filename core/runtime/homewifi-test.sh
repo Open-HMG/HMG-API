@@ -674,6 +674,48 @@ home; echo "update 77" > "$X/data/hmgapi/state/engine.lock"; rmdir "$X/proc/77";
 r=0; out=$(verb projection now) || r=$?; check "another word: refused" "2 projection [anyway | off]" "$r $out"
 printf 'projection aa\n' > "$X/data/hmgapi/state/wifi.txt"; r=0; out=$(verb projection) || r=$?; check "home Wi-Fi turned off: said" "1 home Wi-Fi is off" "$r $out"
 printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
+# asked before home Wi-Fi has the radio, the phone still connecting: not taken at 30 s
+off; wk >/dev/null; at_s 10010
+check "asked 10 s after the car went off: held" held "$(verb projection)"
+at_s 10031; wk >/dev/null; at_s 10080; wk >/dev/null
+check "... no phone in use yet at 30 s: the hotspot stays up" "2 projection" "$(ap) $(state)"
+# a Connect now the keeper hasn't acted on yet
+off; echo on > "$F/fw/veh.power"; wk >/dev/null; verb now 5 >/dev/null
+check "Connect now, then projection before the keeper's next check: held" held "$(verb projection)"
+wk >/dev/null; check "... the hotspot stays" "2 waiting" "$(ap) $(state)"
+# asked while the keeper is switching to home Wi-Fi: during <tool> $1's call $2, the answer and wifi.json in $FW/asked
+during() {
+    mv "$F/bin/$1" "$F/bin/$1.ok"; rm -f "$F/fw/asked"
+    printf '#!/bin/bash\n[ "$*" = "%s" ] && [ ! -f "$FW/asked" ] && { : > "$FW/asked"; { "%s" "%s" projection; cat "%s"; } > "$FW/asked" 2>&1; }\nexec "$0.ok" "$@"\n' \
+        "$2" "$UNIT_SH" "$D/state/wifi.sh" "$X/data/hmgapi/public/wifi.json" > "$F/bin/$1"; chmod +x "$F/bin/$1"
+    log=$(wk); mv "$F/bin/$1.ok" "$F/bin/$1"
+    asked=$(sed 's/.*"state": "\([a-z]*\)".*/\1/' "$F/fw/asked")
+}
+for c in stop "client on"; do
+    off; wk >/dev/null; at_s 10031; : > "$F/fw/apps.log"
+    during app_process "/system/bin hmgapi.engine.WifiAp $c"
+    check "asked while home Wi-Fi takes the radio (WifiAp $c): switching, and wifi.json keeps mods off it" "switching from home Wi-Fi
+searching" "$asked"
+    n=$(grep -c "client on" "$F/fw/apps.log" || true); wk >/dev/null
+    check "... the hotspot back at the next check" "2 projection" "$(ap) $(state)"
+    [ "$c" = "client on" ] || check "... the client not started for nothing" 0 "$n"
+done
+off; wk >/dev/null; at_s 10031; : > "$F/fw/apps.log"; during ip "neigh show dev wlan0"
+check "asked just before it takes the radio: held" "held
+waiting" "$asked"
+check "... and it doesn't take it" "2 no" "$(ap) $(grep -q 'WifiAp stop' "$F/fw/apps.log" && echo yes || echo no)"
+wk >/dev/null; check "... nor later" "2 projection" "$(ap) $(state)"
+off; echo on > "$F/fw/veh.power"; wk >/dev/null; verb now 5 >/dev/null; : > "$F/fw/apps.log"; during hmgapid "vehicle gear.park"
+check "the car on, asked just before Connect now takes it: held" "held
+waiting" "$asked"
+check "... and it doesn't take it" "2 no" "$(ap) $(grep -q 'WifiAp stop' "$F/fw/apps.log" && echo yes || echo no)"
+wk >/dev/null; check "... nor later" "2 waiting" "$(ap) $(state)"
+# the hotspot doesn't come back at the first try: the projection AP's own check tries again
+home; verb projection >/dev/null; mv "$F/bin/app_process" "$F/bin/app_process.ok"
+printf '#!/bin/bash\n[ "$3" = start ] && { echo "projection AP didn\x27t come on"; exit 1; }\nexec "$0.ok" "$@"\n' > "$F/bin/app_process"; chmod +x "$F/bin/app_process"
+wk >/dev/null; mv "$F/bin/app_process.ok" "$F/bin/app_process"
+check "asked for, but the hotspot doesn't start: off for now" off "$(ap)"
+has "... up at the next check" "projection AP: up in mode 2 (requested by aa)" "$(wk)"; check "... held" "2 projection" "$(ap) $(state)"
 # a phone in use, the car off with its screen on (adm): not taken at all
 off; phone "fe80::1 lladdr aa router DELAY"; wk >/dev/null; at_s 10600
 has "a phone in use: home Wi-Fi waits, said" "a phone is using the car's Wi-Fi: home Wi-Fi waits" "$(wk)"

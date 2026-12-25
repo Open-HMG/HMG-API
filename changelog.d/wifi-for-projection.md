@@ -7,8 +7,8 @@
   you get home and stay in the car, home Wi-Fi took the car's Wi-Fi after 30 seconds and
   CarPlay or Android Auto ended. While the car's screen is still on, it now waits for a phone
   that's using the car's Wi-Fi, for up to 30 minutes. A mod can also ask for the car's Wi-Fi back
-  when you tap its button (the Wireless mod's Reconnect): home Wi-Fi lets go within seconds and
-  stays away for up to 30 minutes, less if you get out, the screen goes off or you tap Connect
-  now. If HMG-API is downloading, the mod is told so and can ask you first. The Wi-Fi page says
+  when you tap its button (the Wireless mod's Reconnect): home Wi-Fi lets go, usually within
+  seconds, and stays away for up to 30 minutes, less if you get out, the screen goes off or you
+  tap Connect now. If HMG-API is downloading, the mod is told so and can ask you first. The Wi-Fi page says
   when the car's Wi-Fi is kept for them. For mod authors: `hmgapi.hook.Wifi.takeForProjection`.
   Off-car only.

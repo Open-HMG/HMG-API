@@ -44,15 +44,18 @@ public final class Wifi {
 
     /**
      * The owner asked for wireless CarPlay or Android Auto (tapped Reconnect): take the radio back
-     * from home Wi-Fi and keep it for projection, for up to 30 minutes with the car off. Only for
+     * from home Wi-Fi and keep it for projection, for up to 30 minutes with the car off. Call it each
+     * time the owner asks, before projectionAp(), also when home Wi-Fi doesn't have the radio: with the
+     * car just off it would take it a few seconds later, while the phone is still connecting. Only for
      * something the owner did: home Wi-Fi is how HMG-API gets online. Returns
      *   "switching"  home Wi-Fi is letting go: call projectionAp() until it returns true (it doesn't
-     *                while home Wi-Fi has the radio), some seconds, up to about 40
+     *                while home Wi-Fi has the radio), some seconds, up to about 40; up to about a
+     *                minute when home Wi-Fi was only just taking the radio
      *   "held"       home Wi-Fi didn't have the radio, and won't take it: projectionAp(), then attach
      *   "busy"       HMG-API is downloading over home Wi-Fi: ask the owner, then again with anyway
      *   "no: ..."    nothing changed: home Wi-Fi is off, the car's screen is off, or an hmgapid from
-     *                before this call (it runs until the restart after an update). projectionAp() still
-     *                says whether the AP can be up
+     *                before this call (it runs until the restart after an update). Carry on with
+     *                projectionAp(), which says whether the AP can be up
      * Blocks for up to 10 s: not on the main thread.
      */
     public static String takeForProjection(String who, boolean anyway) {

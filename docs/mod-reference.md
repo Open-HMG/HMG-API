@@ -873,15 +873,18 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   do, even over a plain hotspot or the car's own Wi-Fi client, since a phone is connecting;
   only home Wi-Fi keeps the radio while parked. It returns false when it left the radio
   alone or failed, and logs either way.
-  When the owner asks for projection while home Wi-Fi has the radio (a Reconnect button, say),
-  `hmgapi.hook.Wifi.takeForProjection("<mod>", anyway)` takes it back: home Wi-Fi lets go
-  within seconds, the AP comes up in mode 2, and with the car off it's kept for projection for up
-  to 30 minutes. That ends sooner when the car's screen goes off, a door opened and closed with
-  no phone in use, the owner taps "Connect now", or the car is switched on (then nothing takes
-  it anyway). It returns `switching` (then call `projectionAp` until it's true), `held` (home
-  Wi-Fi didn't have it), `busy` (HMG-API is downloading over home Wi-Fi: ask the owner, then
-  again with `anyway` true) or `no: <why>`; not on the main thread. Only for something the owner
-  did, never by itself: home Wi-Fi is how HMG-API gets its updates. It's `hmgapid wifi projection
+  When the owner asks for projection (a Reconnect button, say), call
+  `hmgapi.hook.Wifi.takeForProjection("<mod>", anyway)` first, every time, also when home Wi-Fi
+  doesn't have the radio: with the car just off it would take it a few seconds later, while the
+  phone is still connecting. If home Wi-Fi has the radio, it lets go (some seconds, at most about
+  a minute) and the AP comes up in mode 2. With the car off the radio is then kept for projection
+  for up to 30 minutes. That ends sooner when the car's screen goes off, a door opened and closed
+  with no phone in use, the owner taps "Connect now", or the car is switched on (then nothing
+  takes it anyway). It returns `switching` (then call `projectionAp` until it's true), `held`
+  (home Wi-Fi didn't have it, and won't take it: `projectionAp`, then attach), `busy` (HMG-API is
+  downloading over home Wi-Fi: ask the owner, then again with `anyway` true) or `no: <why>` (home
+  Wi-Fi is off, say: carry on with `projectionAp`); not on the main thread. Only for something the
+  owner did, never by itself: home Wi-Fi is how HMG-API gets its updates. It's `hmgapid wifi projection
   [anyway | off]`, which hmgapid answers for apps running as the system user (the CarPlay app
   does), mods that ask for `"projection"`, HMG-API's app and root; no other `wifi` command is a
   mod's.
