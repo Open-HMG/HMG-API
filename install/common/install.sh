@@ -512,9 +512,9 @@ case $rc in
             log "the base state (the car's Wi-Fi, for mods) isn't in yet: it waits for Apply changes in the HMG-API app, with the car in P"
         fi
         if [ -z "$ROOT" ]; then
-            r=$(HMGAPI_LOCK_WAIT=30 CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine publish-state 2>&1) || log "WARNING: engine publish-state: $r"
+            r=$(HMGAPI_LOCK_WAIT=30 CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine publish-state 2>&1) || { log "WARNING: engine publish-state didn't finish; what it said is in install.log"; log_text "$r"; }
         else
-            r=$($HMGAPI_TEST_ENGINE publish-state 2>&1) || log "WARNING: engine publish-state: $r"
+            r=$($HMGAPI_TEST_ENGINE publish-state 2>&1) || { log "WARNING: engine publish-state didn't finish; what it said is in install.log"; log_text "$r"; }
         fi ;;
 esac
 # the hook map, checked on this car now if it isn't yet (hooks run only with a checked map, and
