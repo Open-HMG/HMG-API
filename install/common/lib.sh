@@ -609,8 +609,14 @@ fail() {
 # reading from either: a warning to keep the car in P, and on: these routes (USB stick,
 # NEMESIS, adb) have no one to ask, and the owner who started it is the override. HMGAPI_HMGAPID: a stand-in, for off-car
 # tests (with ROOT and none, no check).
+# GEAR_OK: its go-ahead for the engine's own check (ParkGate), which reads the gear only through
+# hmgapid: --gear-unknown-ok once it read P, or warned with no reading and went on; else empty.
+# Not with Android down either (adb on a unit that doesn't start, say): an apply there reads
+# Android's settings wrong and would record that as stock. It waits for Apply changes.
+# The engine still refuses when hmgapid reads "not in P".
 gear_gate() {
     local what=$1 mode=${2:-} h=${HMGAPI_HMGAPID:-} g=
+    GEAR_OK=
     if [ -z "$h" ]; then
         [ -n "$ROOT" ] && return 0
         h=/system/bin/hmgapid
@@ -618,7 +624,7 @@ gear_gate() {
     [ -x "$h" ] && set -- $("$h" vehicle gear.park 2>/dev/null) && [ "$1" = gear.park ] && g=$2
     case "$g" in 0|1) ;; *) if type stock_gear_park >/dev/null 2>&1; then g=$(stock_gear_park); fi ;; esac
     case "$g" in
-        1) log "in P: keep the car in P until $what is done" ;;
+        1) log "in P: keep the car in P until $what is done"; GEAR_OK=--gear-unknown-ok ;;
         0) if [ "$mode" = warn ]; then
                log "warning: the car doesn't read as in P; going on, since $what goes back to stock (a wrong reading mustn't keep a car from stock). Shift to P and keep it there until $what is done."
                return 0
@@ -626,8 +632,16 @@ gear_gate() {
            log "FAIL: the car isn't in P, and $what only starts in P (shifting into reverse while it runs can cut it off half done). Shift to P, stay there, and start again. Nothing was changed."
            progress_end failed "The car isn't in P: shift to P and start again. Nothing was changed."
            exit 75 ;;
-        *) log "warning: the gear can't be read, so HMG-API can't check that the car is in P: keep it in P until $what is done" ;;
+        *) log "warning: the gear can't be read, so HMG-API can't check that the car is in P: keep it in P until $what is done"
+           if [ "$(getprop sys.boot_completed 2>/dev/null)" = 1 ]; then GEAR_OK=--gear-unknown-ok; fi ;;
     esac
+}
+# gear_still <what>: before a later step that takes GEAR_OK (minutes after gear_gate): the car's
+# own system service reading "not in P" by now takes the go-ahead back
+gear_still() {
+    [ -n "$GEAR_OK" ] && [ "$(stock_gear_park)" = 0 ] || return 0
+    GEAR_OK=
+    log "warning: the car doesn't read as in P any more: shift to P and keep it there until $1 is done"
 }
 
 # ---- Progress: what the HMG-API app's progress screen (ProgressActivity) shows, for

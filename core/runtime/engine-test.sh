@@ -519,6 +519,20 @@ mkdir -p $R/data/hmgapi/settings/allow; touch $R/data/hmgapi/settings/allow/no_b
 eng plan
 has "base off (app switch): warned" "WARNING: base state off" "$out"
 rm -f $R/data/hmgapi/settings/allow/no_base_state
+# a first install's apply with no gear reading (#626): refused before anything is published; the
+# installer then publishes, so the vehicle service is there from the next start, and says the base
+# state waits when its own lines are in the plan (install.sh reads them: keep the two alike)
+printf '#!/bin/sh\nexit 69\n' > $T/hmgapid; chmod +x $T/hmgapid; export HMGAPI_HMGAPID=$T/hmgapid
+rm -f $R/data/hmgapi/state/services.txt
+eng apply
+check "base state, no gear reading: refused" "76 absent" "$rc $(md5 $HS)"
+has "... its own file in the plan" "change   /system/etc/permissions/com.hkmc.software.wifihotspot.xml [hmgapi] -> " "$out"
+has "... its setting too" "setting  prop/persist.wifi.state = 3 [hmgapi]" "$out"
+check "... nothing published" no "$([ -e $R/data/hmgapi/state/services.txt ] && echo yes || echo no)"
+eng publish-state
+check "... engine publish-state after it: works" 0 $rc
+has "... the vehicle service listed" "hmgapi vehicle " "$(cat $R/data/hmgapi/state/services.txt)"
+unset HMGAPI_HMGAPID
 eng apply
 check "base back on: applies" 0 $rc
 check "... the same hotspot file again" "$HSB" "$(md5 $HS)"
