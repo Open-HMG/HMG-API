@@ -178,7 +178,13 @@ final class Undo {
         List<String> paths = new ArrayList<String>();
         if (u.read(new File(d, "list"), false)) paths.addAll(u.files.keySet());
         if (lost.isFile()) for (String l : Engine.read(lost).split("\n")) paths.remove(l);   // couldn't go back: still the later apply's
-        Map<String, Object> was = base.isFile() ? Json.object(Engine.read(base)) : new LinkedHashMap<String, Object>();
+        Map<String, Object> was = new LinkedHashMap<String, Object>();
+        if (!paths.isEmpty()) try {
+            was = Json.object(Engine.read(base));
+        } catch (Exception x) {   // the records then stay as they are (status: CHANGED); it never stops an engine command for good
+            paths.clear();
+            e.out.add("WARNING: the record from the last good start can't be read (" + x.getClass().getSimpleName() + "); `engine status` shows the files that went back");
+        }
         Map<String, Object> state = e.loadState();
         back(state, was, paths);
         Map<String, Object> j = e.journalFile.exists() ? e.journal() : null;
@@ -192,6 +198,7 @@ final class Undo {
             Engine.write(e.journalFile, Json.write(j));
         }
         Engine.write(e.stateFile, Json.write(state));
+        new File(d, "list").delete();   // first, as in drop(): a cut in rm must not leave the list without the record it needs
         Engine.rm(d);
         e.out.add("undone   the boot guard's undo of what changed since the last good start is on record; the mods it turned off stay off until you turn them on");
         try {

@@ -54,7 +54,8 @@ guard_acted() {
     [ "$why" = "boot guard" ] && [ ! -f $U/was-safe ]
 }
 # the undo's lock, on tmpfs. Never while an engine runs (state/engine.lock: "<command> <pid>"): it
-# may be changing the same files. The engine waits for this one in turn (Undo.settle), after taking its own
+# may be changing the same files. The engine waits for this one in turn (Undo.settle), after taking its own.
+# Nor while an install or uninstall does: /system going ro here would cut it off
 undo_lock() {
     local c= p=
     if ! mkdir $UL 2>/dev/null; then
@@ -63,6 +64,8 @@ undo_lock() {
         rm -r $UL; mkdir $UL 2>/dev/null || return 1
     fi
     echo $$ > $UL/pid
+    p=$(cat $ROOT/dev/.hmgapi-install/pid 2>/dev/null)
+    ! running "$p" install.sh || return 1
     p=
     [ -f $D/state/engine.lock ] && read -r c p < $D/state/engine.lock
     ! running "$p" hmgapi.engine
@@ -87,15 +90,30 @@ undo_mod() {   # each of a comma list's mods once, in $mods
     for i in $1; do case " $mods " in *" $i "*) ;; *) [ "$i" = - ] || mods="$mods $i" ;; esac; done
     IFS=$o
 }
-# the copy <file> put at <path>, whole: beside it, checked, synced, renamed. 1: couldn't
+# the copy <file> put at <path>, whole: beside it, checked, synced, renamed. 1: couldn't, and the
+# file there stays as it was
 undo_put() {   # <file> <md5> <mode> <uid> <gid> <label|-> <path>
-    local new="$ROOT$7.hmgapi-new"
+    local new="$ROOT$7.hmgapi-new" now=$U/now was
     cp "$1" "$new" 2>/dev/null
     if [ "$(sum "$new")" != "$2" ]; then
-        # /system full: the file Android can't start with goes first (the copy stays until this is done)
-        rm -f "$new" "$ROOT$7"
+        # /system full: the file there makes room first. Only once a copy of it is on /data: something
+        # else may be wrong with /system, and a missing file can be worse than a changed one
+        rm -f "$new"
+        was=$(sum "$ROOT$7")
+        if [ "$was" != absent ]; then
+            cp "$ROOT$7" "$now" 2>/dev/null
+            [ "$(sum "$now")" = "$was" ] || { rm -f "$now"; return 1; }
+            sync
+            rm -f "$ROOT$7"
+        fi
         cp "$1" "$new" 2>/dev/null
-        [ "$(sum "$new")" = "$2" ] || { rm -f "$new"; return 1; }
+        if [ "$(sum "$new")" != "$2" ]; then
+            rm -f "$new"
+            [ "$was" = absent ] || [ -e "$ROOT$7" ] || { cp "$now" "$ROOT$7"; chown $4:$5 "$ROOT$7"; chmod $3 "$ROOT$7"; [ "$6" = - ] || chcon $6 "$ROOT$7"; } 2>/dev/null
+            rm -f "$now"
+            return 1
+        fi
+        rm -f "$now"
     fi
     chown $4:$5 "$new" 2>/dev/null || [ -n "$ROOT" ] || { rm -f "$new"; return 1; }
     chmod $3 "$new" || { rm -f "$new"; return 1; }   # after chown, which clears setuid bits
@@ -117,12 +135,13 @@ undo_cache() {
 # it again, and a file that's back already is left alone. state/undo/changed (written first) keeps what
 # was found changed, so the second try still knows which mods.
 undo_files() {
-    local why=$1 k v pass src c m bad= lost= mods= changed= fw binds=
+    local why=$1 k v pass src c m bad= lost= mods= off= own= changed= fw binds=
     [ -s $U/list ] || return 1
     undo_lock || return 2
     [ -s $U/list ] || return 1
     [ "$(sum $U/list)" != absent ] || { echo "$(date) undo: md5 doesn't work here"; return 2; }   # nothing could be told apart
     fw=$(getprop ro.build.fingerprint 2>/dev/null)
+    [ -n "$fw" ] || { echo "$(date) undo: can't read which firmware this is"; return 2; }
     set -f
     [ -f $U/changed ] && while read -r k v; do
         case $k in mod) undo_mod "$v" ;; *) changed=1 ;; esac
@@ -131,7 +150,7 @@ undo_files() {
     while read -r k v; do
         case $k in
             firmware)
-                if [ "$v" != "${fw:--}" ]; then
+                if [ "$v" != "$fw" ]; then
                     echo "$(date) undo: the head unit's firmware changed since ($v): nothing put back"
                     undo_drop
                     return 1
@@ -148,6 +167,7 @@ undo_files() {
         return 1
     fi
     { echo "found"; for v in $mods; do echo "mod $v"; done; } > $U/changed.new && sync && mv $U/changed.new $U/changed || return 2
+    sync   # the name too, before /system (its own filesystem) changes
     $H remount rw || { echo "$(date) undo: can't remount /system rw"; return 2; }
     for pass in absent copy; do   # added files go first: room for the others
         while read -r k v; do
@@ -181,12 +201,17 @@ undo_files() {
     fi
     # off, not removed: nothing applies them again until the owner turns them on. Their code may be
     # newer than the files that went back, so it doesn't load either
-    for v in $mods; do [ ! -d $D/mods/$v ] || cat /dev/null > $D/mods/$v/.disabled || return 2; done
+    for v in $mods; do
+        if [ -d $D/mods/$v ]; then cat /dev/null > $D/mods/$v/.disabled || return 2; off="$off $v"
+        elif [ $v = hmgapi ]; then own=1; fi   # HMG-API's own change set (engine BaseState)
+    done
     for v in $lost; do echo "$v"; done > $U/lost
     m="HMG-API put the files mods changed on /system back as they were at the last good start"
     [ "$why" = guard ] && m="Android failed to start several times in a row after a change, so $m"
-    [ -z "$mods" ] || m="$m, and turned off:$mods"
-    [ "$why" = guard ] && m="$m. Something else may have stopped it: to try a mod again, turn it on in Mods and apply"
+    [ -z "$off" ] || m="$m, and turned off:$off"
+    [ -z "$own" ] || m="$m. HMG-API's own Wi-Fi change went back too, and the next apply puts it in again (Settings, Wi-Fi turns it off)"
+    [ "$why" = guard ] && m="$m. Something else may have stopped it"
+    [ -z "$off" ] || m="$m. To try a mod again, turn it on in Mods and apply"
     [ -z "$lost" ] || m="$m. Not put back (the saved copy is gone or damaged):$lost"
     echo "$m." > $D/public/undone && chmod 644 $D/public/undone
     # done: the engine makes its record match from here (Undo.settle)
@@ -393,7 +418,8 @@ undo_watch() {
             [ -f $D/hook/starts ] && read -r s < $D/hook/starts
             [ -f $D/hook/enable ] && [ ! -f $D/hook/disable ] && [ ! -f $D/hook/tripped ] || s=0
             if [ "${s:-0}" = 0 ]; then good=$((good + poll)); else good=0; fi
-            if [ $good -ge $need ] && sh "$0" undo proven; then return; fi
+            # (files rolled back at this start, a restart to come: that start is the one that counts)
+            if [ $good -ge $need ] && [ -z "$UNDONE" ] && sh "$0" undo proven; then return; fi
         else
             good=0
         fi

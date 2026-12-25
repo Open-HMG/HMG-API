@@ -45,7 +45,8 @@ start and turns off the mods that changed them. It works when nothing of Android
 adb shell "hmgapid sh 'sh /data/hmgapi/boot.sh undo'"
 ```
 
-then `adb shell "hmgapid reboot"`.
+then, in P, `adb shell "hmgapid reboot --gear-unknown-ok"` (with Android down it can't read the
+gear).
 
 **2. Only the hooks off** (HMG-API's own too: no tile, no ★ choice, no update block):
 
@@ -181,6 +182,7 @@ HMG-API keeps the files it replaced until Android has started and stayed up for 
 in a start after the one you applied in. It doesn't undo by itself:
 
 - a crash that begins later than that: turn the mod off yourself
+- a file the unit needs before Android begins to start: nothing counts failed starts then
 - mods' Android settings: these stay until your next apply
 - anything while HMG-API's hooks are off, as nothing counts failed starts then: use the adb
   command above

@@ -33,7 +33,7 @@ down:
 adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"
 ```
 
-then `adb shell "hmgapid reboot"`. The files go back to stock either way; the steps that
+then `adb shell "hmgapid reboot"` (with Android down, in P: `hmgapid reboot --gear-unknown-ok`). The files go back to stock either way; the steps that
 need Android (removing the HMG-API app and turning the mods' apps off, the ★ keys back to
 None) are skipped while it's down. If the uninstall can't run because a changed system file
 stops every app from starting, undo the last change first:

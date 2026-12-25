@@ -210,7 +210,12 @@ U guard
 check "an engine at work: not now" "2 $AFTER no" "$rc $(SYS) $(yes_no "$R/dev/.hmgapi-undo")"
 rm "$R/proc/77/cmdline"; : > "$T/no-remount"; U guard
 check "/system won't remount: not now" "2 $AFTER" "$rc $(SYS)"
-rm "$T/no-remount"; mkdir -p "$R/dev/.hmgapi-undo" "$R/proc/88"; echo 88 > "$R/dev/.hmgapi-undo/pid"; echo "sh /data/hmgapi/boot.sh undo guard" > "$R/proc/88/cmdline"
+rm "$T/no-remount"; mkdir -p "$R/dev/.hmgapi-install"; echo 77 > "$R/dev/.hmgapi-install/pid"
+echo "sh /data/hmgapi/uninstall.sh" > "$R/proc/77/cmdline"; : > "$T/hmgapid.calls"; U guard
+check "an install or uninstall at work: not now, and /system isn't touched" "2 $AFTER 0" "$rc $(SYS) $(calls remount)"
+rm -r "$R/dev/.hmgapi-install" "$R/proc/77/cmdline"; : > "$T/fw"; U guard
+check "the firmware can't be read: not now, and the undo stays" "2 $AFTER yes" "$rc $(SYS) $(yes_no "$D/state/undo/list")"
+echo "$FW" > "$T/fw"; mkdir -p "$R/dev/.hmgapi-undo" "$R/proc/88"; echo 88 > "$R/dev/.hmgapi-undo/pid"; echo "sh /data/hmgapi/boot.sh undo guard" > "$R/proc/88/cmdline"
 U; check "another undo at work: not now" 2 $rc
 (sleep 3; rm "$R/proc/88/cmdline") & s=$(date +%s); eng recover
 check "... and the engine waits for it" "0 yes" "$rc $([ $(($(date +%s) - s)) -ge 2 ] && echo yes || echo no)"
@@ -236,6 +241,26 @@ E
 chmod +x "$T/bin/cp"
 U guard; rm "$T/bin/cp"
 check "/system full: the changed file goes first" "0 $BEFORE" "$rc $(SYS)"
+unit; mod_a; eng apply; AFTER=$(cat "$R/system/lib/libtest.so" "$R/system/bin/tool")
+cat > "$T/bin/cp" <<'E'
+#!/bin/sh
+case $2 in *.hmgapi-new) echo short > "$2"; exit 1 ;; esac
+exec /bin/cp "$@"
+E
+chmod +x "$T/bin/cp"
+U guard; rm "$T/bin/cp"
+check "no copy goes on /system at all: the files there stay, none missing" "2 $AFTER" "$rc $(cat "$R/system/lib/libtest.so" "$R/system/bin/tool")"
+U guard; check "... tried again" "0 $BEFORE" "$rc $(SYS)"
+
+# ---- HMG-API's own change set (the base state, home Wi-Fi) isn't a mod: said as what it is
+unit; mod_a; eng apply; sed 's/ a \(.*libtest\)/ a,hmgapi \1/' "$D/state/undo/list" > "$T/list"; cp "$T/list" "$D/state/undo/list"; U guard
+has "HMG-API's own change went back too: not called a mod that's off" "turned off: a. HMG-API's own Wi-Fi change went back too" "$(cat "$D/public/undone")"
+
+# ---- the engine's record of an undo, cut off or damaged: never in the way of every later command
+unit; mod_a; eng apply; U guard; echo '{"files": {' > "$D/state/undone/files.json"; eng restore
+check "the good start's record damaged: engine commands go on" "0 no $BEFORE" "$rc $(yes_no "$D/state/undone") $(SYS)"
+unit; mod_a; eng apply; boot 2; U proven; AFTER=$(SYS); mod_a a2; eng apply; U guard; rm "$D/state/undone/files.json"; eng recover
+check "... or gone (a cut while it was removed): a proven mod's files stay on the record" "0 3 $AFTER" "$rc $(rec "$D/state/files.json" 'len(s["files"])') $(SYS)"
 
 # ---- the power goes at each step of the undo, then once more in the next try: always the same end
 unit; mod_a; mod_b; eng apply; cp -Rp "$R" "$T/keep"
@@ -281,4 +306,7 @@ check "a trial apply: not proven either" "0 yes" "$rc $(yes_no "$D/state/undo/li
 boot 3; BOOT; sleep 1
 check "... undone at the next start, the mod left on" "$AFTER no" "$(SYS) $(yes_no "$D/mods/a/.disabled")"
 check "... one restart" 1 "$(calls reboot)"
+echo 0 > "$D/hook/starts"; echo 1 > "$T/booted"; sleep 6
+check "... and that start isn't a good one of what went back: the undo waits for the next" yes "$(yes_no "$D/state/undo/list")"
+rm -rf "$D/state/undo"   # ends its watch
 exit $fail
