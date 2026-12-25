@@ -877,6 +877,8 @@ final class Catalog {
             String unfit = unfit(en);
             if (unfit != null) m.put("unfit", unfit);
             if (unfit != null && unfit.startsWith("car: ") && carChosen(id)) m.put("any_car", true);
+            List<String> setups = unfit != null && unfit.startsWith("car: ") ? SystemCheck.setups(en.get("system")) : null;
+            if (setups != null && setups.size() > 1) m.put("setups", setups);   // the app's "Which cars"
             List<Object> req = new ArrayList<Object>();
             for (Version.Dep d : deps(en.get("requires"))) req.add(d.toString());
             if (!req.isEmpty()) m.put("requires", req);

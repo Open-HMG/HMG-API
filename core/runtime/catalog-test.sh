@@ -523,9 +523,15 @@ check "... its dependency not installed on its own" none "$(installed dep)"
 
 # ---- the owner's any-car choice: per mod, and kept (without the harness's HMGAPI_TEST_ANY_CAR)
 ENTRY=', "system": {"model": ["ZZEV"]}'; pkg othercar 1.0.0 ', "system": {"model": ["ZZEV"]}'
+ENTRY=', "system": [{"model": "ZZEV", "region": "USA"}, {"model": ["YYEV", "CVEV"], "firmware": "999999"}]'; pkg manycars 1.0.0 ''
 pkg plain 1.0.0
 listing; eng0 catalog --refresh
 has "othercar: not for this head unit" "car: " "$(j '[m for m in d["mods"] if m["id"]=="othercar"][0]["unfit"]')"
+check "... one setup: no list for Which cars" None "$(j '[m for m in d["mods"] if m["id"]=="othercar"][0].get("setups")')"
+has "a mod with several setups, none this car's: one line" "car: not listed for this head unit" "$(j '[m for m in d["mods"] if m["id"]=="manycars"][0]["unfit"]')"
+has "... how many the author lists" "; the author lists 2 other setups" "$(j '[m for m in d["mods"] if m["id"]=="manycars"][0]["unfit"]')"
+check "... the setups, for the app's Which cars" "ZZEV: USA|Kia EV6 (CVEV), YYEV: 999999" "$(j '"|".join([m for m in d["mods"] if m["id"]=="manycars"][0]["setups"])')"
+rm -f "$CAT/manycars.json"
 eng0 catalog-plan othercar plain
 check "... the plan isn't ok" False "$(j 'd["ok"]')"
 check "... the owner may say yes, for that mod" "othercar car" "$(j '" ".join(o["id"]+" "+o["kind"] for o in d["overrides"])')"
