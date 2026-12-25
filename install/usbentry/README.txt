@@ -93,8 +93,7 @@ If the install fails at step 5, HMG-API says so on the screen. Put the stick
 back in within ten minutes: HMG-API copies its log onto it as
 HMGAPI-usbentry.log. Send that file with a report at
 github.com/Open-HMG/HMG-API/issues. The log is also at
-/data/hmgapi/usbentry.log on the head unit, and in HMG-API's own Logs once the
-app is there.
+/data/hmgapi/usbentry.log on the head unit (HMG-API's Logs tab doesn't show it).
 
 If nothing shows at all at step 5, the install didn't start, and nothing was
 changed. If the stick was still in, take it out and restart the head unit: the

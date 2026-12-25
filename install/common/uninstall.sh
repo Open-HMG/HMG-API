@@ -164,12 +164,12 @@ elif { [ -z "$ROOT" ] || [ -n "$HMGAPI_TEST_ENGINE" ]; } && [ -f "$D/state/files
     # --gear-unknown-ok: gear_gate above warned when it couldn't read the gear (the restore, back
     # to stock, warns out of P and goes on, like gear_gate)
     if ! r=$(engine restore --gear-unknown-ok 2>&1); then
-        echo "$r"
+        log_text "$r"   # in install.log too: the FAIL below points at these lines
         fail "engine restore didn't put every file back to stock, so HMG-API stays installed (mods' files must go back first). See the lines above."
     fi
     # files the engine found already changed go back as found: it names them (Engine.NOT_VOUCHED)
     case "$r" in
-        *"maybe not stock"*) log "$r"; log "mods' changes undone, but the files named above may not be stock" ;;
+        *"maybe not stock"*) log_text "$r"; log "mods' changes undone, but the files named above may not be stock" ;;
         *) [ -n "$LOST" ] || log "mods' changes back to stock" ;;
     esac
 fi

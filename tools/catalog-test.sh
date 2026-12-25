@@ -183,6 +183,15 @@ check "... its wifi.hotspot in the entry" "{'hotspot': True}" "$(python3 -c 'imp
 J $R/catalog/hello.json "d['wifi']={'hotspot': 'yes'}"
 C check; check "check: another wifi shape refused" 1 $rc
 G checkout -q -- .
+# "projection" only: the hotspot comes with it, so the entry says hotspot too
+python3 - $T/h1/mod.json <<'P'
+import json, sys
+m = json.load(open(sys.argv[1])); m['wifi'] = {'projection': True}; json.dump(m, open(sys.argv[1], 'w'))
+P
+S sign $T/h1 $T/a.key >/dev/null; (cd $T/h1 && rm -f $T/hw.zip && zip -qr $T/hw.zip .)
+C add $T/hw.zip --download $DL; check "add: a projection-only mod" 0 $rc
+check "... the hotspot in the entry (it comes with the projection AP)" "{'hotspot': True}" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("wifi"))' $R/catalog/hello.json)"
+G checkout -q -- .
 
 # index.json, once the repo keeps one: add writes it again, check refuses a stale one
 C index; check "index" 0 $rc
