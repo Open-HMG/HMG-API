@@ -92,7 +92,7 @@ feature (every build we have the permissions files of, except the Japanese AX1 E
   and the AP off.
 
 **The older generic Hyundai and Kia software** (the `HMC` and `KMC` builds: US, Canada, Korea;
-the Elantra, Telluride and K5 rows on the supported cars page):
+on the supported cars page, the rows that start "Hyundai Elantra (and Hybrid), Sonata" and "Kia K5, Sorento", not the newer cars with their own builds such as the `CN7PE` Elantra):
 
 - No module check outside factory mode (`skip to load driver in user mode`).
 - At `BOOT_COMPLETED` it turns Android's Wi-Fi client back on if it was still on before the
