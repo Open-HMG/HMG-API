@@ -109,29 +109,35 @@ jobs:
         env:
           APP_TOKEN: ${{ steps.app.outputs.token }}
         run: |
+          hub="https://x-access-token:${APP_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          export GH_TOKEN=$APP_TOKEN
+          failed=0   # one that fails doesn't stop the others; the run ends red
           while read -r id old new url <&3; do
             branch="catalog-update/$id-$new"
-            git push -q "https://x-access-token:${APP_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/heads/$branch:refs/heads/$branch"
-            # this mod's older version PRs: catalog-update/<this id>-<x.y.z> exactly (not <id>-2's)
-            GH_TOKEN=$APP_TOKEN gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main --json number,headRefName \
-                --jq '.[] | "\(.number) \(.headRefName)"' | while read -r n ref; do
+            git push -q "$hub" "refs/heads/$branch:refs/heads/$branch" || { echo "$id $new: branch not pushed"; failed=1; continue; }
+            printf '%s\n' "$id $old to $new, from its own repo's release: $url" "" \
+              "Opened by the Catalogue updates workflow (\`tools/catalog.py updates\`). If it only bumps the version, the Catalogue auto-merge merges it once the Catalogue check passes; otherwise it waits for a maintainer." \
+              > "$RUNNER_TEMP/body.md"
+            if ! gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+                --title "Catalogue: $id $new" --body-file "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/pr.txt"; then
+              # no pull request: the branch goes too, or the next run would take this version for opened
+              echo "$id $new: pull request not opened"; failed=1
+              git push -q "$hub" --delete "refs/heads/$branch" || echo "$id $new: delete the branch $branch by hand, or it isn't tried again"
+              continue
+            fi
+            cat "$RUNNER_TEMP/pr.txt"
+            # a bump has no changelog.d/ entry (the Changelog check); the auto-merge doesn't wait for the label
+            n=$(tail -n 1 "$RUNNER_TEMP/pr.txt")
+            gh api --silent "repos/$GITHUB_REPOSITORY/issues/${n##*/}/labels" -f "labels[]=no-changelog" || echo "$id $new: not labelled no-changelog"
+            # only now this mod's older version PRs: catalog-update/<this id>-<x.y.z> exactly (not <id>-2's)
+            gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main --json number,headRefName \
+                --jq '.[] | "\(.number) \(.headRefName)"' > "$RUNNER_TEMP/open.txt" || { echo "$id $new: older pull requests not looked for"; failed=1; continue; }
+            while read -r n ref <&4; do
               [ "$ref" != "$branch" ] || continue
               v=${ref#catalog-update/$id-}
               [ "$v" != "$ref" ] || continue
               case "$v" in *[!0-9.]*|.*|*.|*..*) continue ;; *.*.*) ;; *) continue ;; esac
-              GH_TOKEN=$APP_TOKEN gh pr close "$n" --repo "$GITHUB_REPOSITORY" --delete-branch --comment "Replaced by $id $new."
-            done
-            printf '%s\n' "$id $old to $new, from its own repo's release: $url" "" \
-              "Opened by the Catalogue updates workflow (\`tools/catalog.py updates\`). If it only bumps the version, the Catalogue auto-merge merges it once the Catalogue check passes; otherwise it waits for a maintainer." \
-              > "$RUNNER_TEMP/body.md"
-            GH_TOKEN=$APP_TOKEN gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
-              --title "Catalogue: $id $new" --body-file "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/pr.txt" || {
-                # no pull request: the branch goes too, or the next run would take this version for opened
-                git push -q "https://x-access-token:${APP_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" --delete "refs/heads/$branch"
-                exit 1
-              }
-            cat "$RUNNER_TEMP/pr.txt"
-            # a bump has no changelog.d/ entry (the Changelog check); the auto-merge doesn't wait for the label
-            n=$(tail -n 1 "$RUNNER_TEMP/pr.txt")
-            GH_TOKEN=$APP_TOKEN gh api --silent "repos/$GITHUB_REPOSITORY/issues/${n##*/}/labels" -f "labels[]=no-changelog" || echo "$id $new: not labelled no-changelog"
+              gh pr close "$n" --repo "$GITHUB_REPOSITORY" --delete-branch --comment "Replaced by $id $new." || { echo "$id $new: #$n not closed"; failed=1; }
+            done 4< "$RUNNER_TEMP/open.txt"
           done 3< "$RUNNER_TEMP/written.txt"
+          exit $failed

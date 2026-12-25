@@ -189,7 +189,9 @@ on merge. For each later final release, `catalog-update.yml` opens that PR (hour
 `CATALOG_APP_CLIENT_ID` variable and the `CATALOG_APP_PRIVATE_KEY` secret that
 `catalog-automerge.yml` uses, with Contents and Pull requests write. Without them the run
 says so and opens nothing. Closing such a PR and leaving its branch
-(`catalog-update/<id>-<version>`) keeps that version from being opened again. A PR that is only a version bump of an existing entry (`tools/catalog.py bump`:
+(`catalog-update/<id>-<version>`) keeps that version from being opened again.
+
+A PR that is only a version bump of an existing entry (`tools/catalog.py bump`:
 same author key, newer final version, a signed release of the entry's repo; only
 `version`, `download`, `sha256` and the package's own `description`, `requires`,
 `conflicts` and `wifi` change) merges itself

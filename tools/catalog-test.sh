@@ -435,6 +435,42 @@ check("updates workflow: a token GitHub doesn't give isn't a failure", True, 'co
 check('updates workflow: ... and no pull request without one', 'steps.app.outputs.token', cond(step('gh pr create')))
 check('updates workflow: the key only in the app-token step', ['app'],
       [re.search(r'id: (\w+)', s)[1] for s in steps if re.search(r'secrets\.\w+ *}}', s)])
+
+# ... and its last step, with a local repository for GitHub's and a gh that fails where told to
+prs = textwrap.dedent(step('gh pr create').split('run: |\n', 1)[1])
+def opened(fail):
+    d = tempfile.mkdtemp(); j = lambda *x: os.path.join(d, *x)
+    os.mkdir(j('bin')); open(j('log'), 'w').close()
+    with open(j('bin', 'gh'), 'w') as f:
+        f.write("""#!/bin/sh
+echo "$*" >> "$LOG"
+case "$*" in FAIL) exit 1 ;; esac
+case "$1 $2" in
+    "pr list") printf '%s\\n' "7 catalog-update/aa-1.0.0" "8 catalog-update/aa-2-1.0.0" ;;
+    "pr create") echo https://github.com/o/r/pull/9 ;;
+esac
+""".replace('FAIL', fail))
+    os.chmod(j('bin', 'gh'), 0o755)
+    with open(j('gitconfig'), 'w') as f:
+        f.write('[user]\n\tname = t\n\temail = t@example.org\n[url "%s"]\n\tinsteadOf = https://x-access-token:tok@github.com/o/r.git\n' % j('hub'))
+    env = dict(os.environ, PATH=j('bin') + ':' + os.environ['PATH'], LOG=j('log'), APP_TOKEN='tok', GITHUB_REPOSITORY='o/r',
+               RUNNER_TEMP=d, GIT_CONFIG_GLOBAL=j('gitconfig'), GIT_CONFIG_NOSYSTEM='1')
+    git = lambda *x: subprocess.run(['git'] + list(x), cwd=j('w'), env=env, check=True, stdout=subprocess.PIPE, universal_newlines=True).stdout
+    os.mkdir(j('w')); git('init', '-q', '--bare', j('hub')); git('init', '-q'); git('commit', '-q', '--allow-empty', '-m', 'x')
+    git('branch', 'catalog-update/aa-1.1.0'); git('branch', 'catalog-update/bb-2.0.0')
+    with open(j('written.txt'), 'w') as f:
+        f.write('aa 1.0.0 1.1.0 https://github.com/a/a/a.zip\nbb 1.0.0 2.0.0 https://github.com/b/b/b.zip\n')
+    p = subprocess.run(['bash', '-e', '-c', prs], cwd=j('w'), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    log = open(j('log')).read().split('\n')
+    return (p.returncode, git('ls-remote', '--heads', j('hub')).replace('\t', ' ').split()[1::2],
+            [re.search(r'--head (\S+)', x)[1] for x in log if x.startswith('pr create')], [x.split()[2] for x in log if x.startswith('pr close')])
+A, B = 'catalog-update/aa-1.1.0', 'catalog-update/bb-2.0.0'
+H = ['refs/heads/' + A, 'refs/heads/' + B]
+check("updates workflow: one opened for each, the mod's older one closed (not aa-2's)", (0, H, [A, B], ['7']), opened('none'))
+check("updates workflow: one that can't be opened leaves no branch, the next one still opens, the run fails",
+      (1, H[1:], [A, B], []), opened('*"--head %s "*' % A))
+check("updates workflow: an older one that can't be closed doesn't stop the new ones, the run fails", (1, H, [A, B], ['7']), opened('"pr close"*'))
+check("updates workflow: nor does a missing label", (0, H, [A, B], ['7']), opened('api*'))
 sys.exit(bad)
 P
 
