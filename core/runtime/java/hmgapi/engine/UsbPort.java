@@ -18,7 +18,7 @@ import java.util.Set;
  *   engine usb-port reset    the car's own host,adb again, as the ADB mod's "ADB over USB" off does
  *
  * The reset only writes host,adb, and only when this unit's /default.prop says that's its own
- * value. While the ADB mod is on, or a mod's applied change holds the setting, it's that mod's.
+ * value. Computer mode that the ADB mod or another mod asked for is that mod's: left alone.
  */
 final class UsbPort {
     static final String KEY = "persist.sys.usb.config", LIVE = "sys.usb.config", STOCK = "host,adb";
@@ -89,12 +89,20 @@ final class UsbPort {
         return null;
     }
 
-    /** the mod the setting belongs to: one whose applied change holds it (also in safe mode), or the ADB mod while it's on */
+    /**
+     * The mod that has the port in computer mode: one whose applied change says so (also in safe
+     * mode), or the ADB mod while it's on and not applied yet. A mod that applied host,adb (the ADB
+     * mod with its adb over USB off) doesn't: something else set adb since, and an apply doesn't
+     * put it back (the plan goes by what was applied).
+     */
     @SuppressWarnings("unchecked")
     static String heldBy(Engine e, Set<String> on) {
         try {
             Object s = ((Map<String, Object>) e.loadState().get("settings")).get("prop/" + KEY);
-            if (s instanceof Map) return String.valueOf(((Map<String, Object>) s).get("mod"));
+            if (s instanceof Map) {
+                Map<String, Object> m = (Map<String, Object>) s;
+                return computerMode(String.valueOf(m.get("value"))) ? String.valueOf(m.get("mod")) : null;
+            }
         } catch (Exception x) {
             // an unreadable state: the mods that are on still count
         }
@@ -117,7 +125,7 @@ final class UsbPort {
         String v = setting(e);
         if (!computerMode(v) || v.equals(stock(e)) || heldBy(e, on) != null) return;
         e.out.add("WARNING: " + SAID + " (" + KEY + "=" + v + ", adb over USB), so the car reads no USB stick and no phone "
-                + "plugged into it: no HMG-API stick, no wired CarPlay or Android Auto. The ADB mod isn't on, so something else left it that way. "
+                + "plugged into it: no HMG-API stick, no wired CarPlay or Android Auto. No mod asked for that, so something else left it that way. "
                 + (STOCK.equals(stock(e)) ? "`" + RESET + "` puts the car's own setting back (" + STOCK + ")"
                         : "Turn adb over USB off where it was turned on (NEMESIS Manager or Engineering Mode)"));
     }

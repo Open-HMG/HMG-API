@@ -325,6 +325,11 @@ eng status; hasnt "... nothing said" "$W" "$out"
 touch $R/data/hmgapi/SAFE; eng status; hasnt "... nor in safe mode" "$W" "$out"; rm $R/data/hmgapi/SAFE
 eng usb-port reset; check "... the reset leaves the mod's setting alone" "1 $UP=adb" "$rc $(grep "^$UP=" $R/settings.txt)"
 has "... and names the mod" "refused: the adb mod has the USB port in computer mode" "$out"
+# its adb over USB off (host,adb applied), then something else sets adb: an apply sees no change, so the reset is the way back
+sed -i.bak 's/"value": "adb"/"value": "host,adb"/' $R/data/hmgapi/mods/adb/patches.json; eng apply
+check "the ADB mod's USB part off: host,adb" "$UP=host,adb" "$(grep "^$UP=" $R/settings.txt)"
+port adb; eng plan; has "... then set to adb by something else: said, with the way back" '`engine usb-port reset` puts' "$out"
+eng usb-port reset; check "... and put back" "0 $UP=host,adb" "$rc $(grep "^$UP=" $R/settings.txt)"
 rm -r $R/data/hmgapi/mods/adb; eng apply; check "... the mod removed: back as it was" "$UP=host,adb" "$(grep "^$UP=" $R/settings.txt)"
 port adb; : > $R/actions.log
 eng usb-port reset; check "engine usb-port reset: host,adb" "0 $UP=host,adb" "$rc $(grep "^$UP=" $R/settings.txt)"
