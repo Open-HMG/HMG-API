@@ -280,11 +280,22 @@ public final class Engine {
             e.failedAt(t, args);
             rc = 1;
             // HMG-API's log: where, not the message (it may hold a value the command was given)
-            StackTraceElement[] st = t.getStackTrace();
-            EngineLog.e("engine " + opName(args) + ": " + t.getClass().getName() + (t instanceof IOException ? ": " + t.getMessage() : "")
-                    + (st.length > 0 ? " at " + st[0] : "") + " (the whole trace: state/engine-error.txt)");
+            StackTraceElement at = null;   // HMG-API's own frame nearest the error, else the first
+            for (StackTraceElement f : t.getStackTrace()) {
+                if (at == null) at = f;
+                if (f.getClassName().startsWith("hmgapi.")) {
+                    at = f;
+                    break;
+                }
+            }
+            EngineLog.e("engine " + opName(args) + ": " + t.getClass().getName() + (t instanceof IOException ? EngineLog.message(t) : "")
+                    + (at != null ? " at " + at : "") + " (the whole trace: state/engine-error.txt)");
         }
-        if (rc != 0) EngineLog.w("engine " + opName(args) + " -> " + rc);   // the code only: the output may hold setting values, Wi-Fi names
+        // the code only: the output may hold setting values, Wi-Fi names. plan's 3 (a mod has a problem) is
+        // its answer, asked at every refresh while the problem lasts: info, so it doesn't push real warnings
+        // out of the Car Report's last 60
+        if (rc == 3 && "plan".equals(opName(args))) EngineLog.i("engine plan -> 3 (a problem in the plan)");
+        else if (rc != 0) EngineLog.w("engine " + opName(args) + " -> " + rc);
         if (!e.mirrors.isEmpty() || !e.restarts.isEmpty()) e.out.add("then    " + e.describeAfter());
         if (e.bindsChanged) e.out.add("then    binds (service restarts; adb may drop for a few seconds)");
         for (String l : e.out) System.out.println(l);

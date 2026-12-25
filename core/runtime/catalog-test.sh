@@ -609,6 +609,11 @@ P
 eng catalog --refresh
 check "index.json: its mods" base "$(j '" ".join(m["id"] for m in d["mods"])')"
 hasnt "... no API call" "api.github.com/repos/Open-HMG/HMG-API/contents" "$(cat $W/requests.log)"
+printf '%s\n' '{"mods": [{"id": "evil\nE/HMG-API: a line that looks like HMG-API'"'"'s own"}]}' > "$CAT/index.json"
+hlog > /dev/null
+eng catalog --refresh
+check "a note with a line break: one line in HMG-API's log" 1 "$(grep -c . $T/hmgapi.log)"
+has "... the break shown, not made" 'evil\nE/HMG-API: a line' "$(hlog)"
 echo '{"mods": [{"id": "Bad Id"}, {"id": "nohttps", "version": "1.0.0", "download": "http://x/y.zip", "sha256": "'"$(printf '%064d' 0)"'", "uuid": "x"}]}' > "$CAT/index.json"
 eng catalog --refresh
 check "bad entries left out" 0 "$(j 'len(d["mods"])')"

@@ -31,7 +31,23 @@ public final class EngineLog {
         put(6, msg);
     }
 
+    /** the most of one line kept: a whole engine answer never goes in by accident */
+    static final int MAX = 500;
+
+    /** one line, at most MAX characters: a line break (a catalogue entry's id, a reason) would start a line that reads as another of HMG-API's own */
+    static String oneLine(String msg) {
+        String s = msg.replace("\r", "\\r").replace("\n", "\\n").replaceAll("[\\x00-\\x1f\\x7f]", " ");
+        return s.length() > MAX ? s.substring(0, MAX - 3) + "..." : s;
+    }
+
+    /** an exception's message for the log: none for a file that can't be opened (its path can be what the command was given), paths taken out of the rest */
+    static String message(Throwable t) {
+        if (t instanceof java.io.FileNotFoundException || t.getMessage() == null) return "";
+        return ": " + t.getMessage().replaceAll("/[^\\s:,;)\"']*", "<path>");
+    }
+
     static synchronized void put(int priority, String msg) {
+        msg = oneLine(String.valueOf(msg));
         try {
             if (!looked) {
                 looked = true;

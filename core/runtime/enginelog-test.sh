@@ -1,8 +1,11 @@
 #!/bin/sh
 # Off-car test of the engine's lines in HMG-API's log (EngineLog; on the unit logcat's HMG-API tag,
 # here the file HMGAPI_TEST_LOG names): an engine error says where (the whole trace stays in
-# state/engine-error.txt), a failed op its exit code, neither what the command was given or printed;
-# the installers' FAIL and warning lines (install/common/lib.sh log) go there too, other lines don't.
+# state/engine-error.txt), a failed op its exit code, neither what the command was given or printed
+# (no exception's message that quotes a value, no path of a file it couldn't open); every line one
+# line, of limited length; plan's 3 (a problem) as info. The installers' FAIL and warning lines
+# (install/common/lib.sh log) go there too, their first line only, other lines and what a command
+# printed (log_text) don't, and install.sh and uninstall.sh never put a command's output in them.
 set -e
 cd "$(dirname "$0")/../.."
 CP=$(mktemp -d)
@@ -37,6 +40,33 @@ has "... its exit code" "W/HMG-API: engine status -> 1" "$(cat "$L")"
 hasnt "... never what it read" "my-secret-value" "$(cat "$L")"
 has "... the whole trace kept" "engine status" "$(cat "$D/state/engine-error.txt")"
 rm "$D/settings/hmgapi.json"
+# an exception whose message quotes the value (Long.parseLong: For input string: "..."): not logged
+: > "$L"; set +e; out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_LOCK_WAIT=my-secret-wait HMGAPI_TEST_LOG=$L java -cp "$CP" hmgapi.engine.Engine plan 2>&1); set -e
+has "an error whose message quotes a value: the owner sees it" "my-secret-wait" "$out"
+has "... HMG-API's log has the error" "E/HMG-API: engine plan: java.lang.NumberFormatException at " "$(cat "$L")"
+hasnt "... never the value" "my-secret-wait" "$(cat "$L")"
+: > "$L"
+
+# ---- a zip that can't be read (not missing): its path is what the command was given, folders included
+mkdir -p "$T/owner-folder"; echo x > "$T/owner-folder/my-mod.zip"; chmod 000 "$T/owner-folder/my-mod.zip"
+if [ -r "$T/owner-folder/my-mod.zip" ]; then
+    echo "ok    an unreadable zip: skipped (root reads it anyway)"
+else
+    eng install "$T/owner-folder/my-mod.zip"
+    has "an unreadable zip: the error in HMG-API's log" "E/HMG-API: engine install: java.io.FileNotFoundException at hmgapi.engine." "$(cat "$L")"
+    hasnt "... not its path" "owner-folder" "$(cat "$L")"
+fi
+chmod 644 "$T/owner-folder/my-mod.zip"
+
+# ---- plan's 3 (a mod has a problem) is its answer, asked at every refresh: info, not a warning
+mkdir -p "$D/mods/broken"; echo '{"id": "notbroken", "version": "1.0.0"}' > "$D/mods/broken/mod.json"; echo '{"changes": []}' > "$D/mods/broken/patches.json"
+eng plan
+check "plan with a problem: 3" 3 $rc
+has "... in HMG-API's log as info" "I/HMG-API: engine plan -> 3" "$(cat "$L")"
+hasnt "... not as a warning" "W/HMG-API" "$(cat "$L")"
+eng apply
+has "an apply with a problem: a warning" "W/HMG-API: engine apply -> 3" "$(cat "$L")"
+rm -r "$D/mods/broken"
 
 # ---- a refused op: its code, never its arguments or output
 eng install /nonexistent/my-secret-arg.zip
@@ -59,6 +89,19 @@ check "... FAIL and warnings to HMG-API's log" "-t HMG-API -p w installer: warni
 rm "$R/system/bin/log"
 set +e; env ROOT="$R" LOG="$T/install.log" sh -c "set -e; . install/common/lib.sh; log 'FAIL: no log command'; echo went on" > "$T/o" 2>&1; r=$?; set -e
 check "... no log command (off the unit): goes on, nothing on stderr" "0|FAIL: no log command|went on" "$r|$(paste -sd'|' "$T/o")"
+# a message of several lines (an engine answer after a warning): its first line only, all of it in install.log
+printf '#!/bin/sh\necho "$*" >> %s\n' "$T/logcat.txt" > "$R/system/bin/log"; chmod +x "$R/system/bin/log"; : > "$T/logcat.txt"; : > "$T/install.log"
+env ROOT="$R" LOG="$T/install.log" sh -c '. install/common/lib.sh; log "WARNING: a mod: overrides.ignore_system is set
+setting  persist.my.key = my-secret-setting [mod]"; log_text "FAIL: engine output
+setting  persist.my.key = my-secret-setting [mod]"' > /dev/null 2>&1 || :
+check "a warning of several lines: its first line to HMG-API's log" "-t HMG-API -p w installer: WARNING: a mod: overrides.ignore_system is set" "$(cat "$T/logcat.txt")"
+hasnt "... never the value on a later line" "my-secret-setting" "$(cat "$T/logcat.txt")"
+check "... all of both in install.log" 4 "$(grep -c . "$T/install.log")"
+rm "$R/system/bin/log"
+# install.sh and uninstall.sh: a command's output ($r: the engine's, pm's) only through log_text, never
+# in a FAIL or warning line (engine apply's WARNING printed all of it, with its setting lines; firmware-reset's FAIL too)
+bad=$(grep -nE 'log "(FAIL|WARNING|warning)[^"]*\$r\b|fail "[^"]*\$r\b|^[^#]*\blog "\$r"' install/common/install.sh install/common/uninstall.sh || true)
+check "installers: no command output in a logged line" "" "$bad"
 
 [ $fail = 0 ] && echo "all engine log checks passed"
 exit $fail
