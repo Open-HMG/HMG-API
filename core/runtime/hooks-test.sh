@@ -100,10 +100,8 @@ for i in 1 2 3 4 5 6; do
     for x in json md; do echo old > $P/car-report-zzev-usa-260507-2026010$i-1200.$x; touch -t 2026010${i}1200 $P/car-report-zzev-usa-260507-2026010$i-1200.$x; done
 done
 echo mine > $P/problem-zzev-usa-260507-20260101-1200.txt; touch -t 202601010000 $P/problem-zzev-usa-260507-20260101-1200.txt
-echo "apps HMG-API stopped while their files changed are still off: com.example.gpm. Starting them again failed twice" > $R/data/hmgapi/public/held-failed
 eng report; check "report again" 0 $rc
 has "report: hmgapid's errors from its .1 too" "bind failed, stock restored" "$(cat $P/*.json)"
-has "report: apps boot.sh couldn't start again (public/held-failed)" "boot: apps HMG-API stopped while their files changed are still off: com.example.gpm" "$(cat $P/*.json)"
 check "report: the newest 5 Car Reports kept" 5 "$(ls $P/car-report-*.json | wc -l | tr -d ' ')"
 check "... each whole (json and md)" 5 "$(ls $P/car-report-*.md | wc -l | tr -d ' ')"
 check "... the oldest two went" "no no" "$([ -e $P/car-report-zzev-usa-260507-20260101-1200.json ] && echo yes || echo no) $([ -e $P/car-report-zzev-usa-260507-20260102-1200.md ] && echo yes || echo no)"

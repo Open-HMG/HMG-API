@@ -447,13 +447,6 @@ final class Report {
                 // unreadable: left out
             }
         }
-        // boot.sh: apps an apply stopped that two tries at this start couldn't start again (public/held-failed)
-        try {
-            File held = new File(e.data, "public/held-failed");
-            if (held.isFile()) lines.add("boot: " + Engine.read(held).trim());
-        } catch (Exception ignored) {
-            // unreadable: left out
-        }
         List<Object> out = new ArrayList<Object>();
         for (int i = Math.max(0, lines.size() - 60); i < lines.size(); i++) out.add(scrub(lines.get(i)));
         // the engine's last error, where it happened (Engine.failedAt): first 30 lines
