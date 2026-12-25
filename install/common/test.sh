@@ -886,6 +886,23 @@ UNREAD=3 GB; check "... not again at the next start" "0 0" "$(opened) $(toasts)"
 rm -f "$D/state/guard-told"; echo "gear.park 1" > "$T/gear"; mv "$D/open.sh" "$T/open.keep"; echo 'exit 1' > "$D/open.sh"
 GB "couldn't be opened"; check "guard: open.sh fails: one toast" "1 yes" "$(toasts) $(told)"; GEND
 mv "$T/open.keep" "$D/open.sh"
+# Android down again when open.sh fails (a crash loop): no one would see the toast, so not counted as told
+rm -f "$D/state/guard-told" "$T/pm_up"; mv "$D/open.sh" "$T/open.keep"; echo 'exit 1' > "$D/open.sh"
+GB "open.sh failed"; check "guard: open.sh fails with Android on its way back up: no toast yet" "0 no" "$(toasts) $(told)"
+mv "$T/open.keep" "$D/open.sh"; : > "$T/pm_up"; glog "open-once: opened"; check "... opened once it's back" "1 yes" "$(opened) $(told)"; GEND
+# "told" can't be written (/data full or read-only; a folder in its place here): still once a boot
+rm -f "$D/state/guard-told"; mkdir "$D/state/guard-told"
+GB "open-once: opened"; sleep 1; check "guard: told can't be written: opened once in this boot, not every minute" "1" "$(opened)"; GEND
+rm -f "$T/gear"; UNREAD=3 GB "couldn't be opened"; sleep 1; check "... and the toast still shows, once" "1" "$(toasts)"; GEND 3
+rmdir "$D/state/guard-told"
+# reset by an install while it waits for P: that install's own open is for after the restart
+echo "gear.park 0" > "$T/gear"; TRIES=60 GB; rm -f "$D/hook/tripped"; : > "$D/state/open-once"; sleep 0.5; echo "gear.park 1" > "$T/gear"; sleep 1
+check "guard: reset by an install while waiting for P: not opened, the install's open kept" "0 yes" "$(opened) $([ -f "$D/state/open-once" ] && echo yes || echo no)"; GEND
+# told of an earlier trip, reset, and restarted before the job looked: the next one is new, even in the
+# boot whose first job is the open after an install
+rm -f "$T/gear"; : > "$D/state/open-once"; : > "$D/state/guard-told"; TRIES=60 UNREAD=3 GB; echo "boot 3 3" > "$D/hook/tripped"
+glog "couldn't be opened"; check "guard: told of an earlier trip, reset, tripped again in this start: one toast" "1" "$(toasts)"
+echo "gear.park 1" > "$T/gear"; glog "open-once: opened"; GEND; rm -f "$D/state/open-once"
 # a count of starts the wrapper can't read keeps the hooks off the same way, with nothing tripped
 rm -f "$D/state/guard-told" "$D/hook/tripped"; : > "$D/hook/starts"
 GB "open-once: opened"; check "guard: an empty hook/starts: opened, once" "1 yes" "$(opened) $(told)"; GEND

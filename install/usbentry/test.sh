@@ -375,6 +375,19 @@ samever; echo "boot 3 3" > "$HK/tripped"; md5sum < "$M/payload.tgz" | cut -c1-32
 run
 check "tripped, with the recovery copy's mark still there (a build that never read the stick again): install.sh runs" 1 "$(calls)"
 teardown
+# on a build that did read it again, the run right after the install: a guard that tripped in this
+# boot, after the files were staged, isn't what the owner put the stick in for
+samever; echo "boot 3 3" > "$HK/tripped"; echo "this-boot 4" > "$HK/boot"; md5sum < "$M/payload.tgz" | cut -c1-32 > "$R/data/hmgapi/usbentry.restaged"
+mkdir -p "$R/proc/sys/kernel/random"; echo this-boot > "$R/proc/sys/kernel/random/boot_id"
+run
+check "tripped in this boot, files staged again for the recovery copy: the guard isn't reset" 0 "$(calls)"
+check "... the staged files are cleaned up" no "$(staged)"
+newboot; mkdir -p "$M"; (cd "$T/payload" && tar -cf - . | gzip -9 > "$M/payload.tgz"); PMD5=$(md5sum < "$M/payload.tgz" | cut -c1-32)
+sed -e "s/@VERSION@/1.1.0-test/" -e "s/@PAYLOAD_MD5@/$PMD5/" -e "s/@MODE@/install/" "$AGENT" > "$T/matagent"
+echo next-boot > "$R/proc/sys/kernel/random/boot_id"
+run
+check "... the owner puts the stick in after it: install.sh runs" 1 "$(calls)"
+teardown
 samever; echo "owner" > "$R/data/hmgapi/SAFE"; echo 2 > "$HK/starts"
 run
 check "safe mode on, hooks on: nothing to do" 0 "$(calls)"

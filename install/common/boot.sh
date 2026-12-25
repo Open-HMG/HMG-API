@@ -168,20 +168,31 @@ if [ -f $D/state/open-once ] || [ -f $D/hook/enable ]; then (
         case "$n" in [0-9]*) return 1 ;; esac
         why="keeps its hooks off because its count of failed starts can't be read"
     }
-    guard_new() { [ ! -f $D/state/guard-told ] && guard_off; }
-    guard_told() { mkdir -p $D/state && : > $D/state/guard-told; }
+    # told: the same as the file, for this boot: a /data that can't be written mustn't open the app
+    # every minute (echo, not ":": a redirection that fails on ":" ends the shell)
+    told=
+    guard_new() { [ -z "$told" ] && [ ! -f $D/state/guard-told ] && guard_off; }
+    guard_told() { told=1; { mkdir -p $D/state && echo told > $D/state/guard-told; } 2>/dev/null; }
+    guard_reset() { told=; [ ! -f $D/state/guard-told ] || rm -f $D/state/guard-told; }
+    # sys.boot_completed stays 1 while a crashed Android starts again: it's back once its package
+    # manager answers
+    android_back() { case "$(pm path android 2>/dev/null)" in package:*) return 0 ;; esac; return 1; }
     guard_toast() {
-        guard_new || return 0
+        guard_new && android_back || return 0
         guard_told
         hlog w "HMG-API $why, and the app couldn't be opened to say so ($1)"
         am broadcast -a com.hkmc.intent.action.TOAST -e com.hkmc.intent.extra.TOAST_MESSAGE \
             "HMG-API $why. Your mods don't run and its tile is gone. To turn them back on, install the same HMG-API release again with the USB stick." \
             --ez com.hkmc.intent.extra.TOAST_POPUPSHOWING true >/dev/null 2>&1
     }
-    # open_app <seconds>: once Android, the app and P are there; <seconds> for the apps to start
+    # open_app <seconds>: once Android, the app and P are there; <seconds> for the apps to start.
+    # For the guard alone it stops when the guard is reset meanwhile: an install that did it has
+    # its own open waiting, for after the restart
     open_app() {
-        n=0 settled= noread=0
+        n=0 settled= noread=0 once=
+        [ ! -f $D/state/open-once ] || once=1
         while [ $n -lt $tries ]; do
+            [ -n "$once" ] || guard_off || return 0
             if [ "$(getprop sys.boot_completed)" = 1 ] && [ ! -f $D/public/HmgApi.apk ]; then
                 [ -n "$settled" ] || { sleep $1; settled=1; }
                 in_p && break
@@ -201,14 +212,11 @@ if [ -f $D/state/open-once ] || [ -f $D/hook/enable ]; then (
             guard_toast "open.sh failed"
         fi
     }
+    guard_off || guard_reset
     if [ -f $D/state/open-once ] || guard_new; then open_app ${HMGAPI_TEST_SETTLE:-20}; fi
     while [ -f $D/hook/enable ]; do
-        if ! guard_off; then
-            [ ! -f $D/state/guard-told ] || rm -f $D/state/guard-told
-        elif guard_new; then
-            # sys.boot_completed stays 1 from before the crash: Android is back once its package
-            # manager answers, and its home screen a while after that
-            case "$(pm path android 2>/dev/null)" in package:*) open_app ${HMGAPI_TEST_SETTLE:-60} ;; esac
+        if ! guard_off; then guard_reset
+        elif guard_new && android_back; then open_app ${HMGAPI_TEST_SETTLE:-60}   # its home screen a while after
         fi
         sleep ${HMGAPI_TEST_WATCH:-60}
     done

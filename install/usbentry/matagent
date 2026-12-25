@@ -121,6 +121,15 @@ hooks_off() {
     else return 1; fi
 }
 
+# the boot guard tripped in this very boot: hook/boot keeps the boot_id of the start that tripped it
+tripped_now() {
+    local id= b= n
+    [ -e "$ROOT/data/hmgapi/hook/tripped" ] || return 1
+    read id 2>/dev/null < "$ROOT/proc/sys/kernel/random/boot_id"
+    read b n 2>/dev/null < "$ROOT/data/hmgapi/hook/boot"
+    [ -n "$id" ] && [ "$b" = "$id" ]
+}
+
 # the trigger again, for the next boot: as init takes a persistent property file (root:root,
 # 0600, one link, the value with no newline; property_set writes it the same way)
 rearm() {
@@ -529,12 +538,16 @@ fi
 # then install.sh puts HMG-API back. Nor when the hooks are off: installing again is the owner's
 # way to turn them back on with no tile and no adb, as on every other route (a hook/disable made
 # by hand goes too). Before the "files staged again" case: on builds that don't read the stick
-# again, that mark waits for the next time the owner uses it, which can be for this.
+# again, that mark waits for the next time the owner uses it, which can be for this. But files
+# staged again for the recovery copy, with the guard tripped in this boot, came before the trip:
+# no one asked for its reset (the first start after an install that Android can't take), so
+# they're only cleaned up, and boot.sh opens the app to say what happened.
 if [ -f "$ROOT/data/hmgapi/installed.txt" ]; then
     while read k v; do [ "$k" = version ] && break; done < "$ROOT/data/hmgapi/installed.txt"
     if [ "$k" = version ] && [ "$v" = "$VERSION" ] && ! installed_whole; then
         log "HMG-API $VERSION is installed, but /system isn't as the install left it (a firmware update?): installing again"
-    elif [ "$k" = version ] && [ "$v" = "$VERSION" ] && off=$(hooks_off); then
+    elif [ "$k" = version ] && [ "$v" = "$VERSION" ] \
+        && ! { [ "$restaged" = "$PAYLOAD_MD5" ] && tripped_now; } && off=$(hooks_off); then
         log "HMG-API $VERSION is installed, but its hooks are off ($off): installing again turns them on"
     elif [ "$k" = version ] && [ "$v" = "$VERSION" ] && [ "$restaged" = "$PAYLOAD_MD5" ]; then
         # nothing for the owner to see: they did what the install asked
