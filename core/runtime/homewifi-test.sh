@@ -145,7 +145,8 @@ cat > "$F/bin/setprop" <<'S'
 #!/bin/sh
 mkdir -p "$FW/props"; printf '%s' "$2" > "$FW/props/$1"
 S
-printf '#!/bin/sh\necho "$*" >> "$FW/ndc.log"\n' > "$F/bin/ndc"
+# ndc: netd's answer, exit 0 either way as the real one; $FW/ndc.fail: netd refuses setifdns
+printf '#!/bin/sh\necho "$*" >> "$FW/ndc.log"\ncase "$*" in *setifdns*) [ -f "$FW/ndc.fail" ] && echo "500 0 Resolver command failed" ;; esac\nexit 0\n' > "$F/bin/ndc"
 cat > "$F/bin/service" <<'S'
 #!/bin/sh
 # toolbox's service: Android's Wi-Fi service is there once $FW/wifisvc is
@@ -311,6 +312,25 @@ check "forget" "forgotten: Cafe" "$(verb forget Cafe)"
 check "... gone, the others kept" "Cascadia
 Willows" "$(verb saved | sort)"
 check "seen: nothing before home Wi-Fi was on" "" "$(verb seen)"
+# /data full: the new config can't be written (its copy beside it leads to /dev/full)
+keep=$(cat "$NET")
+ln -s /dev/full "$NET.hmgapi"
+rc=0; out=$(HMGAPI_WIFI_PSK=full-disk-key verb join Full) || rc=$?
+has "join with /data full: not saved, and said" "not saved: the car's Wi-Fi config couldn't be written (is /data full?), so nothing changed" "$out"
+check "... exit 1 (the app shows the answer)" 1 $rc
+hasnt "... never \"saved\"" "saved: Full" "$out"
+hasnt "... the key never in the answer" "full-disk-key" "$out"
+# (never cat it as a link: one to /dev/full reads forever)
+netnow() { if [ -L "$NET" ]; then echo "a link"; rm -f "$NET"; printf '%s\n' "$keep" > "$NET"; else cat "$NET"; fi; }
+check "... the config as it was, a file still" "$keep" "$(netnow)"
+check "... nothing left beside it" no "$([ -e "$NET.hmgapi" ] || [ -L "$NET.hmgapi" ] && echo yes || echo no)"
+rm -f "$NET.hmgapi"
+ln -s /dev/full "$NET.hmgapi"
+rc=0; out=$(verb forget Cascadia) || rc=$?
+has "forget with /data full: not forgotten, and said" "not forgotten: the car's Wi-Fi config couldn't be written (is /data full?), so nothing changed" "$out"
+check "... exit 1" 1 $rc
+check "... the config as it was" "$keep" "$(netnow)"
+rm -f "$NET.hmgapi"
 : > "$F/fw/crc.fail"
 out=$(HMGAPI_WIFI_PSK= verb join Cafe)
 has "join: a checksum that can't be written is said" "the car's Wi-Fi checksum not updated, so its Wi-Fi client may not start: checksum not written: chown" "$out"
@@ -402,6 +422,40 @@ hasnt "the key never in the log" "secret" "$log"
 FW=$F/fw PATH=$F/bin:$PATH ip route replace default via 10.4.0.1 dev wlan0   # Android puts it back (a renewal)
 wk >/dev/null
 hasnt "... taken out again" "default via 10.4.0.1 dev wlan0 table main" "$(cat "$F/fw/ip4.route")"
+
+# a step that fails while joined: wifi.json says failed, never up; said once; nothing half set up
+mv "$F/bin/iptables" "$F/bin/iptables.real"
+printf '#!/bin/bash\ncase "$*" in *"-j DNAT"*) echo "iptables: No chain/target/match by that name." >&2; exit 1 ;; esac\nexec "$(dirname "$0")/iptables.real" "$@"\n' > "$F/bin/iptables"; chmod +x "$F/bin/iptables"
+was=$(cat "$F/fw/props/dhcp.wlan0.dns1"); printf 10.10.10.102 > "$F/fw/props/dhcp.wlan0.dns1"   # a new lease: the DNS steps again
+log=$(wk)
+check "the mods' DNS redirect refused: failed, not up" failed "$(state)"
+has "... said why" "home Wi-Fi joined, but the mods' services' DNS redirect (iptables nat) can't be put in: the mods that asked have no internet through it" "$log"
+hasnt "... never said up" "home Wi-Fi up" "$log"
+check "... nothing half set up: table 95 unreachable" "unreachable default table 95" "$(grep 'table 95' "$F/fw/ip4.route" || true)"
+check "... route_localnet off" 0 "$(cat "$X/proc/sys/net/ipv4/conf/wlan0/route_localnet")"
+log=$(wk)
+check "... still failed at the next check" failed "$(state)"
+hasnt "... said once" "home Wi-Fi joined, but" "$log"
+mv "$F/bin/iptables.real" "$F/bin/iptables"
+log=$(wk)
+has "... up once it can (the gateway kept for the next try)" "home Wi-Fi up" "$log"
+check "... wifi.json up" up "$(state)"
+check "... the redirect to the new server" 2 "$(grep -c 'to-destination 10.10.10.102' "$F/fw/4/nat/HMGAPI_HOMEDNS")"
+mv "$F/bin/ip" "$F/bin/ip.real"
+printf '#!/bin/bash\ncase "$*" in "route replace default via"*) echo "RTNETLINK answers: Network is unreachable" >&2; exit 2 ;; esac\nexec "$(dirname "$0")/ip.real" "$@"\n' > "$F/bin/ip"; chmod +x "$F/bin/ip"
+log=$(wk)
+mv "$F/bin/ip.real" "$F/bin/ip"
+check "its route refused: failed" failed "$(state)"
+has "... said why" "home Wi-Fi joined, but its default route (table 95) can't be put in" "$log"
+has "... up again once it can" "home Wi-Fi up" "$(wk)"
+: > "$F/fw/ndc.fail"
+log=$(wk)
+rm "$F/fw/ndc.fail"
+check "netd refuses the mods' DNS servers (ndc says so with exit 0): failed" failed "$(state)"
+has "... said why" "home Wi-Fi joined, but the mods' DNS servers can't be set (ndc)" "$log"
+check "... up again once it can" up "$(wk >/dev/null; state)"
+printf '%s' "$was" > "$F/fw/props/dhcp.wlan0.dns1"; wk >/dev/null
+check "... and up on the old server again" up "$(state)"
 
 # the car on again
 echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"

@@ -126,6 +126,7 @@ public final class WifiApTest {
         attach("attach: plain hotspot is switched to mode 2 (as ensureHotspot did)", new Manager(true, 1), null, "started in mode 2", 1);
         attach("attach: home Wi-Fi joined while parked keeps the radio", new Manager(false, 0), "up", "not started", 0);
         attach("attach: home Wi-Fi searching while parked keeps the radio", new Manager(false, 0), "searching", "not started", 0);
+        attach("attach: home Wi-Fi joined but its routes refused keeps the radio", new Manager(false, 0), "failed", "not started", 0);
         attach("attach: home Wi-Fi waiting (car on) doesn't block", new Manager(false, 0), "waiting", "started in mode 2", 1);
         check("personal hotspot with no IP address is left alone", new Wifi(13, 1, 1), 0, 0);
         check("projection AP already on is left alone", new Wifi(13, 1, 2), 0, 0);

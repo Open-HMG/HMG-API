@@ -206,6 +206,7 @@ final class HomeWifiPage {
             if ("searching".equals(s)) return "the car is off: looking for a saved network";
             if ("nonetworks".equals(s)) return "no saved networks yet";
             if ("nolease".equals(s)) return "joined, waiting for an address";
+            if ("failed".equals(s)) return "joined, but its routes or DNS couldn't be set up, so mods have no internet through it (tried again at every check)";
             if ("stock".equals(s)) return "the car's own Wi-Fi settings have the Wi-Fi";
             if ("clash".equals(s)) return "a network uses 192.168.0.x, the car Wi-Fi's own addresses: it can't be used";
             if ("off".equals(s)) return "off";
