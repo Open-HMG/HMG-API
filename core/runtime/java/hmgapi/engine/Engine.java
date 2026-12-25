@@ -92,7 +92,7 @@ public final class Engine {
         "apps",
         "sites",
         "audio-effects [on|off]",
-        "settings-store <id> [<file>]",
+        "settings-store <id> [<file> [<profile>]]",
         "profile <0|1|2|none|guest-off|guest-to-1>",
         "setting <list [<id>] [--json], get <id> <key>, set <id> <key> <value>, reset <id> <key>>",
         "settings-upgrade <mod folder> [--write]",
@@ -481,8 +481,10 @@ public final class Engine {
         if ("publish-state".equals(cmd)) return LiveState.publish(this);
         if ("sites".equals(cmd)) return SiteRecipes.run(this);
         if ("settings-store".equals(cmd)) {   // hmgapid setting-set, for a mod with per-profile settings
-            if (args.length != 2 && args.length != 3) { out.add("usage: settings-store <id> [<file>]"); return 2; }
-            return Profiles.store(this, args[1], args.length == 3 ? args[2] : null);
+            if (args.length < 2 || args.length > 4 || (args.length == 4 && !args[3].matches("-?[0-2]")))
+                { out.add("usage: settings-store <id> [<file> [<profile -2..2>]]"); return 2; }
+            return Profiles.store(this, args[1], args.length >= 3 ? args[2] : null,
+                    args.length == 4 ? Integer.valueOf(args[3]) : null);
         }
         if ("setting".equals(cmd)) return SettingCommand.run(this, args);   // hmgapid setting: one setting by key (docs/settings.md)
         if ("profile".equals(cmd)) {   // hmgapid profile-event: what the car just did (hook.ProfileWatch)

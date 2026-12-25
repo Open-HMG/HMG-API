@@ -61,6 +61,17 @@ eng profile 1
 check "back to Profile 1: its values again" "mid True" "$(q "d['mods']['prof']['settings']['seat']+' '+str(d['mods']['prof']['settings']['music'])")"
 eng profile 1
 has "the same profile again: nothing changes" "profile: still Profile 1" "$out"
+# a switch writes the new profile's values before state/profile: a save that read the old profile
+# then sees the new values, and its check refuses it (the other order let the new profile take the
+# old values). Shown by the values failing to be written: the profile doesn't move either
+if [ "$(id -u)" != 0 ]; then
+    chmod 555 "$D/state/settings"
+    eng profile 2
+    chmod 755 "$D/state/settings"
+    check "values not written: the switch fails" yes "$([ $rc != 0 ] && echo yes || echo no)"
+    check "... and state/profile still says Profile 1" 1 "$(cat "$D/state/profile")"
+    eng profile 1
+fi
 
 # --- a setting that was global before its mod's update: the owner's value moves to Profile 1 and 2
 printf '{"colour": "red", "volume": 7}' > "$D/settings/prof.json"
@@ -182,6 +193,35 @@ printf '{}' > "$T/.vol.1.json.in"
 eng settings-store vol "$T/.vol.1.json.in"; check "a file outside settings/: refused" 2 $rc
 eng settings-store vol "$D/settings/.prof.7.json.in"; check "another mod's: refused" 2 $rc
 eng settings-store vol; check "the old shared name still works" 0 $rc
+# the profile the values were read for (hmgapid setting-set's third argument): a save that
+# crosses a switch is refused under the lock, not put into the new profile (#591 follow-ups)
+st() { printf '%s' "$2" > "$D/settings/.$1.77.json.in"; eng settings-store "$1" "$D/settings/.$1.77.json.in" "$3"; }
+st vol '{"g": "w", "server": "https://x", "volume": 31}' 1
+check "read for Profile 1, still Profile 1: saved" 0 $rc
+check "... Profile 1's" '{"volume": 31}' "$(js "$D/settings/profile/1/vol.json")"
+eng profile 2
+p2=$(js "$D/settings/profile/2/vol.json")
+st vol '{"g": "w", "server": "https://x", "volume": 32}' 1
+check "read for Profile 1, the car on Profile 2 now: refused" 3 $rc
+has "... says why" "not saved: the car's driver profile is Profile 2 now, not Profile 1" "$out"
+check "... Profile 2 untouched" "$p2" "$(js "$D/settings/profile/2/vol.json")"
+check "... Profile 1 untouched" '{"volume": 31}' "$(js "$D/settings/profile/1/vol.json")"
+check "... its file gone" no "$([ -e "$D/settings/.vol.77.json.in" ] && echo yes || echo no)"
+st vol '{"g": "w", "volume": 33}' -1; check "read before the car said one: refused once it has" 3 $rc
+st vol '{"g": "w", "volume": 33}' 5; check "not a profile: usage" 2 $rc
+rm -f "$D/settings/.vol.77.json.in"
+# a mod update makes a setting per profile, and a save lands before the publish that moves its
+# value: the value goes to Profile 1 and Profile 2 first, so this profile's save doesn't take it
+# from the other (#591 follow-ups)
+mkdir -p "$D/mods/upd"
+printf '{"id": "upd", "version": "1.0.0"}\n' > "$D/mods/upd/mod.json"
+printf '%s\n' '{"schema": 2, "settings": [{"key": "level", "type": "number", "title": "Level", "default": 1, "scope": "global", "applies": "live", "ui": true}]}' > "$D/mods/upd/settings.json"
+printf '{"level": 20}' > "$D/settings/upd.json"
+printf '%s\n' '{"schema": 2, "settings": [{"key": "level", "type": "number", "title": "Level", "default": 1, "scope": "profile", "applies": "live", "ui": true}]}' > "$D/mods/upd/settings.json"
+st upd '{"level": 25}' 2; check "save on Profile 2 before the move: saved" 0 $rc
+check "... Profile 2's is the save" '{"level": 25}' "$(js "$D/settings/profile/2/upd.json")"
+check "... Profile 1 kept the owner's value" '{"level": 20}' "$(js "$D/settings/profile/1/upd.json")"
+check "... out of the global file" '{}' "$(js "$D/settings/upd.json")"
 R=$R0; D=$R/data/hmgapi
 
 # --- packages: what a "profile" setting may not be

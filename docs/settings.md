@@ -152,6 +152,13 @@ doesn't apply or restart by itself.
 Who may use it: the owner (adb as the shell user, the HMG-API app) for any id; a mod's own app
 only for its own mod (`setting list` with no id lists its own). The older `setting-get` and
 `setting-set` (the whole object at once) still work for mods' apps and the client library.
+`setting-set` takes an optional last word, the driver profile the values were read for (`-2`
+to `2`, as `hmgapid profile` says): for a mod with per-profile settings, a save whose profile
+isn't the car's any more (a switch while the form was open, or during the save) is refused with
+exit 3 and nothing saved, so it can't put one profile's values into another; read the values
+again and save those. Without it the save goes to the profile the car is on now. The HMG-API app
+sends it only for mods with per-profile settings, and saves without it when an hmgapid from
+before this (still running after an update, until the restart) refuses the word.
 
 ## Moving an older mod over
 
@@ -161,11 +168,12 @@ mod uses the old format:
 
 | Field | Schema 1 reads it as |
 |---|---|
-| `scope` | as given, else `global` |
+| `scope` | `global`, or `profile` if it says so; none, or any other word, is `global` |
 | `applies` | from the old `"apply"` field (`live`, `restart`; `rebuild` becomes `apply`), else `apply` if a `"when"` uses it, else `live` |
-| `ui` | `false` if `private`, else `true` |
+| `ui` | `false` if `private`, else `true`. A `list`, `object` or `json` is always `false` (the command only: the 1.x app drew it as text, and a save turned the value into a string) |
 | `title` | the key, if there's none |
-| `type` | `int` and `integer` become `number`, `boolean` and `bool` become `toggle`; no type, or any other, is `text` (as the app drew it) |
+| `type` | `int` and `integer` become `number`, `boolean` and `bool` become `toggle`; no type, or any other, is `text` (as the app drew it). A `choice` with no options is `text` too |
+| `options` | a plain value (`"low"`) is `{"value": "low", "title": "low"}`; an option with no `"value"` is left out |
 | `default` | as given. With none, the value stays missing, as before (your code had its own fallback). |
 
 To move a mod over:
