@@ -92,10 +92,11 @@ has "report: the undeclared hook, once" "Direct hooks outside a mod's declared p
   - egmp-aa-ev hooked X.shutdown in com.google.android.projection.sink directly" "$md"
 has "report json: the rules" '"process com.hkmc.system.app.rearcamera: the rear camera' "$(cat $R/data/hmgapi/public/reports/*.json)"
 # hmgapid's log: LOG_MAX, then .1; the report reads both. public/reports keeps the newest 5 Car Reports
-# (the one above has this run's name and minute: rewritten, so 7 with the 6 old ones)
+# (the one above goes first: its name has the minute, so it would count as one more after a full minute)
 echo "1765000000 bind failed, stock restored" > $R/data/hmgapi/hmgapid.log.1
 echo "1765000100 hmgapid 2.0 started, pid 400" > $R/data/hmgapi/hmgapid.log
 P=$R/data/hmgapi/public/reports
+rm -f $P/car-report-*
 for i in 1 2 3 4 5 6; do
     for x in json md; do echo old > $P/car-report-zzev-usa-260507-2026010$i-1200.$x; touch -t 2026010${i}1200 $P/car-report-zzev-usa-260507-2026010$i-1200.$x; done
 done
