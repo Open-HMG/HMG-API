@@ -589,6 +589,20 @@ has "it doesn't come on: said once" "projection AP: not up yet, trying again" "$
 hasnt "... and not again" "not up yet" "$(wk)"
 mv "$F/bin/app_process.ok" "$F/bin/app_process"
 has "... tried again, up" "projection AP: up in mode 2 (requested by aa)" "$(wk)"
+# Android says it's on, but there's no wlan0 yet (a USB Wi-Fi adapter plugged in after the start, #386)
+echo boot-6a > "$X/proc/sys/kernel/random/boot_id"; rm -f "$F/fw/ap"
+mv "$F/bin/app_process" "$F/bin/app_process.ok"
+printf '#!/bin/sh\necho "app_process $*" >> "$FW/apps.log"; echo "already up, but there\x27s no wlan0"; exit 3\n' > "$F/bin/app_process"; chmod +x "$F/bin/app_process"
+has "on without wlan0: said" "projection AP: already up, but there's no wlan0; looked at again once there is" "$(wk)"
+mv "$F/bin/app_process.ok" "$F/bin/app_process"
+: > "$F/fw/apps.log"
+check "... no wlan0 still: nothing said" "" "$(wk | grep "projection AP")"
+check "... and no Dalvik start for it" "" "$(cat "$F/fw/apps.log")"
+mkdir -p "$X/sys/class/net/wlan0"
+has "... looked at again once it's there" "projection AP: up in mode 2 (requested by aa)" "$(wk)"
+: > "$F/fw/apps.log"; wk >/dev/null
+check "... and then done for this boot" "" "$(cat "$F/fw/apps.log")"
+rm -r "$X/sys/class/net/wlan0"
 # QuickBoot: the same boot resumes; the keeper's sleep took far longer than asked (/proc/uptime counts
 # the suspend). A fake sleep moves the clock: by what it was asked, or by 400 s more (a suspend).
 mkdir -p "$F/sleepbin"
