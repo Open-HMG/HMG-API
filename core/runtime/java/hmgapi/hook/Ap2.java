@@ -240,6 +240,12 @@ final class Ap2 {
             @Override
             public void run() {
                 boolean said = false;
+                try {   // the keeper runs ap2 mode only once the hooks have said they're in, this boot
+                    Daemon.Result r = Daemon.call(10000, "ap2", "hooks");
+                    HmgApi.i("projection hotspot on wlan1: the Wi-Fi hooks are in, told the keeper (" + r.code + ")");
+                } catch (Throwable x) {
+                    HmgApi.e("projection hotspot on wlan1: telling the keeper the hooks are in", x);
+                }
                 while (true) {
                     long nap = 1000;
                     try {

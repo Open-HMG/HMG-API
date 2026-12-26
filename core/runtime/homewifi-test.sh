@@ -786,6 +786,7 @@ check "ap2 up again while up: already up (the hooks' and the keeper's requests m
 check "ap2 status" "client COMPLETED 2437 MHz | hotspot ENABLED channel 6, phones 1 | subnet 192.168.77 | mobile data off: local only" "$(verb ap2 status)"
 # ap2 mode: the keeper never starts the stock wlan0 hotspot, and keeps the client on (idle when home Wi-Fi isn't wanted)
 mkdir -p "$X/data/hmgapi/settings/allow"; : > "$X/data/hmgapi/settings/allow/wifi_ap2"   # (ap2 mode on for this part)
+mkdir -p "$A2"; bootnow > "$A2/hooks"   # (HMG-API's Wi-Fi hooks said they're in, as system_server does: hmgapid ap2 hooks)
 printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt.a2"; cp "$X/data/hmgapi/state/wifi.txt" "$X/data/hmgapi/state/wifi.txt.keep"; cp "$X/data/hmgapi/state/wifi.txt.a2" "$X/data/hmgapi/state/wifi.txt"
 echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; rm -f "$X/data/hmgapi/wifi/manual"
 : > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"
@@ -880,7 +881,7 @@ printf 'bssid / frequency / signal level / flags / ssid\naa:04\t5745\t-62\t[WPA2
 has "client5: joined but the gateway doesn't answer: back to both bands" "5 GHz didn't work" "$(verb client5 || true)"
 check "... the limit taken off again" '""' "$(cat "$F/fw/freqlist")"
 # ---- ap2 mode (hmgapid allow wifi_ap2 on): automatic, for HMG-API's Wi-Fi hooks and the mods that ask
-AL=$X/data/hmgapi/settings/allow; mkdir -p "$AL"; : > "$AL/wifi_ap2"; PUB2=$X/data/hmgapi/public/ap2.json
+AL=$X/data/hmgapi/settings/allow; mkdir -p "$AL"; : > "$AL/wifi_ap2"; PUB2=$X/data/hmgapi/public/ap2.json; bootnow > "$A2/hooks"
 cp "$X/data/hmgapi/state/wifi.txt" "$X/data/hmgapi/state/wifi.txt.ap2keep"; echo home > "$X/data/hmgapi/state/wifi.txt"   # no mod asks yet
 : > "$F/fw/model_disc"; rm -f "$F/fw/scan5" "$F/fw/freqlist" "$F/fw/ping.fail" "$A2/freqlist.orig" "$A2/failed" "$A2/failed.t" "$A2/nosearch" "$A2/paused"
 printf 'ssid=Kia_Ab3d\nkey=projkey12345\nband=5\nchannel=149\nsource=connectivity\n' > "$F/fw/projconf"
@@ -1220,9 +1221,18 @@ check "published ready once Android's Wi-Fi is up (the hooks may ask for a start
 # from the keeper's start, before Android's Wi-Fi is up: said for this boot at once, not ready
 bk=$(bootnow); echo boot-early > "$X/proc/sys/kernel/random/boot_id"; rm -f "$F/fw/wifisvc"; wk >/dev/null
 check "a new boot, Android's Wi-Fi not up yet: ap2.json for this boot at once, not ready (the hooks hold the car's own start)" "on boot-early false" "$(sed 's/.*"mode": "\([a-z]*\)", "boot": "\([^"]*\)".*"ready": \([a-z]*\).*/\1 \2 \3/' "$PUB2")"
-: > "$F/fw/wifisvc"; wk >/dev/null
-check "... ready once it's up" true "$(sed 's/.*"ready": \([a-z]*\).*/\1/' "$PUB2")"
+: > "$F/fw/wifisvc"; echo boot-early > "$A2/hooks"; wk >/dev/null
+check "... ready once it's up (and the hooks said they're in)" true "$(sed 's/.*"ready": \([a-z]*\).*/\1/' "$PUB2")"
 echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; wk >/dev/null
+# the hooks not heard from this boot (a map without one of their points, the hooks off): waited for, then not ap2
+echo boot-nohooks > "$X/proc/sys/kernel/random/boot_id"; printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
+rm -f "$F/fw/ap"; echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; rm -f "$F/fw/client" "$WS/mode"; echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"
+: > "$F/fw/apps.log"; echo "20000.00 0" > "$X/proc/uptime"; wk >/dev/null
+check "no word from the hooks yet: neither hotspot started, ap2 said (not ready)" "|on false" "$(grep -E 'ensure-projection|client on' "$F/fw/apps.log" || true)|$(sed 's/.*"mode": "\([a-z]*\)".*"ready": \([a-z]*\).*/\1 \2/' "$PUB2")"
+echo "20031.00 0" > "$X/proc/uptime"; out=$(wk)
+has "... 30 s on: not this boot, said" "HMG-API's Wi-Fi hooks aren't running this boot" "$out"
+check "... ap2 mode off for the hooks' sake, the car's own projection hotspot up" "off 2" "$(sed 's/.*"mode": "\([a-z]*\)".*/\1/' "$PUB2") $(cat "$F/fw/ap" 2>/dev/null)"
+echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/nohooks" "$A2/hookwait"; printf 'home\n' > "$X/data/hmgapi/state/wifi.txt"; park; wk >/dev/null
 # wlan1 doesn't start 3 times in a row: the car's own hotspot for the rest of the boot
 : > "$F/fw/dhd.fail"; rm -f "$A2/failn" "$A2/fallback" "$WS/mode" "$F/fw/ap"; printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
 echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; rm -f "$F/fw/client"; bootnow > "$WS/ap.boot"   # (the client off; the stock start already counted this boot)
