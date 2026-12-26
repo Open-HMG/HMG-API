@@ -1224,12 +1224,16 @@ check "a new boot, Android's Wi-Fi not up yet: ap2.json for this boot at once, n
 check "... ready once it's up" true "$(sed 's/.*"ready": \([a-z]*\).*/\1/' "$PUB2")"
 echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; wk >/dev/null
 # wlan1 doesn't start 3 times in a row: the car's own hotspot for the rest of the boot
-: > "$F/fw/dhd.fail"; rm -f "$A2/failn" "$A2/fallback"
+: > "$F/fw/dhd.fail"; rm -f "$A2/failn" "$A2/fallback" "$WS/mode" "$F/fw/ap"; printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
+echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; rm -f "$F/fw/client"; bootnow > "$WS/ap.boot"   # (the client off; the stock start already counted this boot)
 verb ap2 up projection >/dev/null || true; verb ap2 up projection >/dev/null || true
 hasnt "two failures: not fallen back yet" "fallback" "$(cat "$PUB2")"
 out=$(verb ap2 up projection || true)
 check "the third: fallen back (ap2.json says so; the hooks stand aside)" fallback "$(mode2)"
 has "... said once" "ap2: couldn't start the hotspot on wlan1, using the car's own hotspot until the next restart" "$out"
+check "... the client ap2 turned on is off again (the car's own hotspot can't start next to it)" stopped "$(cat "$F/fw/props/init.svc.wpa_supplicant")"
+: > "$F/fw/apps.log"; echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; wk >/dev/null   # (the car on: home Wi-Fi does not take the radio)
+check "... the next check starts the car's own projection hotspot on wlan0 (really on)" "2 yes" "$(cat "$F/fw/ap" 2>/dev/null) $(grep -q 'ensure-projection' "$F/fw/apps.log" && echo yes || echo no)"
 r=0; out=$(verb ap2 up projection) || r=$?
 check "... ap2 up refused for the rest of the boot" "1 yes" "$r $(echo "$out" | grep -q "fell back to the car's own hotspot" && echo yes || echo no)"
 echo boot-next > "$X/proc/sys/kernel/random/boot_id"; rm -f "$F/fw/dhd.fail"; wk >/dev/null
