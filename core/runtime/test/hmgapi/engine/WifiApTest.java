@@ -493,7 +493,7 @@ public final class WifiApTest {
         Conf nullKey = new Conf();
         nullKey.preSharedKey = null;
         f.delete();
-        same("... WPA2 with no key at all (null): the same", "0 true", quiet(() -> WifiAp.plainConfig(Svc.class, new Svc(nullKey), f)) + " "
+        same("... WPA2 with no key at all (null): the same", "0 true", quiet(() -> WifiAp.plainConfig(PSvc.class, new PSvc(nullKey), f)) + " "
                 + (f.exists() && new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8").contains("\nkey=\nband=5")));
         java.io.File k = new java.io.File(d, "plain.key");
         java.io.ByteArrayOutputStream ko = new java.io.ByteArrayOutputStream();
