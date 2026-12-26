@@ -10,6 +10,12 @@ public final class Ap2StateTest {
         if (!ok) fail = 1;
     }
 
+    static String s(int[][] steps) {
+        StringBuilder b = new StringBuilder();
+        for (int[] x : steps) b.append(b.length() == 0 ? "" : " ").append(x[0]).append('/').append(x[1]);
+        return b.toString();
+    }
+
     public static void main(String[] a) {
         Object[] r = Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\", \"state\": 13, \"iface\": \"wlan1\", \"channel\": 149}", "b-1");
         check("ap2 on, up: on", true, r[0]);
@@ -29,6 +35,43 @@ public final class Ap2StateTest {
         check("... the car's own client answers wlan0-client", "wlan0-client", Ap2State.displayName("wlan0", true));
         check("... others their own", null, Ap2State.displayName("rmnet0", true));
         check("ap2 mode off: every interface its own", null, Ap2State.displayName("wlan1", false));
+        r = Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\", \"state\": 13, \"gen\": 7}", "b-1");
+        check("the keeper's start count", "7", r[2]);
+        check("... none in an older file", null, Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\", \"state\": 13}", "b-1")[2]);
+
+        // the broadcasts for the keeper's own changes, in the stock Wi-Fi service's order ({state, previous})
+        check("off to on: enabling, enabled", "12/11 13/12", s(Ap2State.steps(11, 13, false)));
+        check("off to starting: enabling", "12/11", s(Ap2State.steps(11, 12, false)));
+        check("starting to on: enabled", "13/12", s(Ap2State.steps(12, 13, false)));
+        check("starting to failed: failed", "14/12", s(Ap2State.steps(12, 14, false)));
+        check("off to failed (the start not seen): enabling, failed", "12/11 14/12", s(Ap2State.steps(11, 14, false)));
+        check("on to off: disabling, disabled", "10/13 11/10", s(Ap2State.steps(13, 11, false)));
+        check("on to starting (a restart): disabling, disabled, enabling", "10/13 11/10 12/11", s(Ap2State.steps(13, 12, true)));
+        check("on to on, started again in between: the whole restart", "10/13 11/10 12/11 13/12", s(Ap2State.steps(13, 13, true)));
+        check("on to on, same start: nothing", "", s(Ap2State.steps(13, 13, false)));
+        check("on to failed (a restart that failed)", "10/13 11/10 12/11 14/12", s(Ap2State.steps(13, 14, true)));
+        check("failed, tried again, failed again: enabling, failed", "12/14 14/12", s(Ap2State.steps(14, 14, true)));
+        check("failed, then up: enabling, enabled", "12/14 13/12", s(Ap2State.steps(14, 13, true)));
+        check("failed to off: disabled", "11/14", s(Ap2State.steps(14, 11, false)));
+        check("off to off: nothing", "", s(Ap2State.steps(11, 11, false)));
+
+        // told once: the keeper's own changes, and the ones the apps asked for
+        Ap2State.Teller t = new Ap2State.Teller();
+        check("watcher: off at first, nothing to tell", "", s(t.keeper(true, 11, "4")));
+        check("the keeper starts it: told", "12/11", s(t.keeper(true, 12, "5")));
+        check("... and it's on: told", "13/12", s(t.keeper(true, 13, "5")));
+        check("... looked at again: nothing", "", s(t.keeper(true, 13, "5")));
+        check("an app asks it off: disabling, as the stock service", "10/13", s(new int[][] { t.askBegins(10) }));
+        check("... the keeper's file meanwhile: not told twice", "", s(t.keeper(true, 11, "5")));
+        check("... done: disabled", "11/10", s(new int[][] { t.askEnds(11, "5") }));
+        check("... the watcher after it: nothing", "", s(t.keeper(true, 11, "5")));
+        t.askBegins(12);
+        check("an app asks it on: the keeper's start not told by the watcher", "", s(t.keeper(true, 12, "6")));
+        t.askEnds(13, "6");
+        check("... nor after it (the same start)", "", s(t.keeper(true, 13, "6")));
+        check("the keeper restarts it (home Wi-Fi moved): the whole restart", "10/13 11/10 12/11 13/12", s(t.keeper(true, 13, "7")));
+        check("ap2 mode off: nothing (the stock service speaks)", "", s(t.keeper(false, 11, null)));
+        check("... on again with the hotspot up: told from off", "12/11 13/12", s(t.keeper(true, 13, "7")));
         System.exit(fail);
     }
 }

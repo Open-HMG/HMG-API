@@ -56,3 +56,10 @@
   then). Cars without that firewall get no rules of their own. The keeper also waits for the stock
   firewall by the name its service has on these cars, and no longer swaps places with home Wi-Fi's
   127.x guard every 10 s. Off-car only.
+- **ap2 mode: the projection apps hear of the keeper's own changes too.** When the keeper starts, stops
+  or restarts the hotspot on wlan1 by itself (a mod's projection ask, home Wi-Fi moving to another
+  channel, a failed start and its retry), system_server sends the apps the same Wi-Fi hotspot broadcasts
+  Android's own Wi-Fi service sends (starting then on or failed, stopping then off, a restart as both),
+  sticky as the stock ones are. A start or stop the apps asked for themselves is still told once.
+  `public/ap2.json` gains `gen`, the count of hotspot starts, so a restart between two looks is told
+  too. Off-car only.
