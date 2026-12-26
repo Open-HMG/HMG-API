@@ -1467,8 +1467,10 @@ park
 DEF=$X/data/hmgapi/state/ap2.default; mode2() { if [ -f "$PUB2" ]; then sed 's/.*"mode": "\([a-z]*\)".*/\1/' "$PUB2"; else echo none; fi; }
 rm -f "$AL/wifi_ap2" "$AL/no_wifi_ap2"; echo on > "$DEF"; wk >/dev/null
 check "default on (tcc803x), no switch: ap2 mode on" on "$(mode2)"
+has "... wifi.json says home Wi-Fi is beside the hotspot (it doesn't hold the radio)" '"beside": true' "$(cat "$X/data/hmgapi/public/wifi.json")"
 : > "$AL/no_wifi_ap2"; wk >/dev/null
 check "... the owner's off switch: off (said once for the hooks)" off "$(mode2)"
+hasnt "... wifi.json without beside" 'beside' "$(cat "$X/data/hmgapi/public/wifi.json")"
 wk >/dev/null; check "... then no file, so the next boot's hooks don't wait for the keeper" none "$(mode2)"
 rm -f "$AL/no_wifi_ap2"; : > "$AL/wifi_ap2"; wk >/dev/null
 check "... a leftover on switch: just on" on "$(mode2)"
