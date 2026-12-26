@@ -708,10 +708,10 @@ echo "ifconfig $*" >> "$FW/a2.log"
 S
 cat > "$F/bin/hostapd" <<'S'
 #!/bin/bash
-c=$1; trap 'rm -f "$FW/hapd.up"; exit 0' TERM
+c=$1; trap '[ "$(cat "$FW/hapd.up" 2>/dev/null)" = $$ ] && rm -f "$FW/hapd.up"; exit 0' TERM   # its own only (a restart's new one may be up)
 ch=$(grep '^channel=' "$c" | cut -d= -f2); echo "$ch" > "$FW/hapd.ch"
 if [ "$ch" -le 14 ]; then echo $((2407 + 5 * ch)) > "$FW/hapd.freq"; else echo $((5000 + 5 * ch)) > "$FW/hapd.freq"; fi
-cp "$c" "$FW/hostapd.conf.seen"; stat -c %a "$c" > "$FW/hostapd.conf.mode"; echo "hostapd" >> "$FW/a2.log"; : > "$FW/hapd.up"
+cp "$c" "$FW/hostapd.conf.seen"; stat -c %a "$c" > "$FW/hostapd.conf.mode"; echo "hostapd" >> "$FW/a2.log"; echo $$ > "$FW/hapd.up"
 while :; do sleep 0.2; done
 S
 cat > "$F/bin/dnsmasq" <<'S'
@@ -933,6 +933,27 @@ hasnt "no width kept (an older keeper's start): the channel only" "follows" "$(w
 echo "chanspec 0xd826 channel 36 band 5" > "$F/fw/chanspec"; echo 20 > "$A2/width"
 hasnt "no width in the chanspec: the channel only" "follows" "$(wk)"
 echo "chanspec 0xd826 channel 36 width 40 band 5" > "$F/fw/chanspec"; echo 40 > "$A2/width"
+# the Wi-Fi driver reloaded anyway (an ACC change can do it): wlan1 gone, proptx back to 1: rebuilt
+pubst() { sed 's/.*"state": \([0-9]*\).*"gen": \([0-9]*\).*/\2 \1/' "$PUB2"; }
+g1=$(cat "$A2/gen"); hp=$(cat "$A2/hostapd.pid"); rm -f "$A2/heal.t"
+rm -rf "$X/sys/class/net/wlan1"; echo 1 > "$F/fw/proptx"; : > "$F/fw/a2.log"
+out=$(wk)
+has "the driver reloaded (wlan1 gone): said" "the hotspot on wlan1 needs rebuilding: wlan1 is gone (the Wi-Fi driver reloaded?)" "$out"
+has "... rebuilt" "the hotspot on wlan1 rebuilt: up: wlan1" "$out"
+check "... wlan1 back, with its MAC; proptx 0; a new hostapd" "yes 02:90:4c:11:22:33 0 yes" "$([ -d "$X/sys/class/net/wlan1" ] && echo yes) $(cat "$X/sys/class/net/wlan1/address") $(cat "$F/fw/proptx") $([ "$(cat "$A2/hostapd.pid")" != "$hp" ] && kill -0 "$(cat "$A2/hostapd.pid")" && echo yes)"
+check "... in order: proptx off, wlan1 added, hostapd, DHCP" "dhd set proptx 0|iface add wlan0 wlan1|hostapd|dnsmasq" "$(grep -o -E '^(dhd set proptx 0|iface add wlan0 wlan1|hostapd|dnsmasq)' "$F/fw/a2.log" | paste -sd'|')"
+check "... the apps told of a new start, on again" "$((g1 + 1)) 13" "$(pubst)"
+hasnt "... the next check: nothing more" "rebuild" "$(wk)"
+echo 1 > "$F/fw/proptx"
+hasnt "proptx back to 1 again within the minute: not again yet (once a minute at most)" "rebuild" "$(wk)"
+rm -f "$A2/heal.t"
+has "... a minute on: rebuilt" "needs rebuilding: the driver's proptx is back to 1" "$(wk)"
+check "... proptx 0 again" 0 "$(cat "$F/fw/proptx")"
+kill "$(cat "$A2/hostapd.pid")"; sleep 0.3; rm -f "$A2/heal.t"
+has "hostapd gone: rebuilt" "needs rebuilding: hostapd isn't running" "$(wk)"
+rm -f "$A2/heal.t"; echo 1 > "$F/fw/proptx"; mkdir "$A2/lock"; : > "$A2/lock/held"   # (a held lock the keeper's start-up can't clear)
+hasnt "another ap2 change running (its lock): left to it" "rebuild" "$(wk)"
+rm -rf "$A2/lock"; rm -f "$A2/heal.t"; wk >/dev/null
 verb ap2 down >/dev/null
 # the stock whitelist firewall: wlan1's rules go in with ap2 up, before hostapd starts, and out with ap2 down
 NS=$X/data/hmgapi/state/net.sh NL=$X/data/hmgapi/logs/hmgapi/net.log
@@ -1060,6 +1081,16 @@ rm -f "$A2/failed" "$A2/apmode"; bootnow > "$WS/mode"; echo running > "$F/fw/pro
 verb ap2 up projection >/dev/null
 check "a projection start after it: apMode 2 again" 2 "$(sed 's/.*"apmode": \([0-9]*\).*/\1/' "$PUB2")"
 verb ap2 down >/dev/null
+# ap2 mode: the client is never turned off (that can reload the driver), nor the wlan0 hotspot started
+: > "$F/fw/apps.log"; bootnow > "$WS/mode"; echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"
+verb ap2 up projection >/dev/null; : > "$F/fw/apps.log"
+has "ap2 mode, the hotspot going down: the client stays on" "ap2 mode: the car's client stays on" "$(verb ap2 down)"
+check "... not turned off" "" "$(grep 'client off' "$F/fw/apps.log" || true)"
+echo old-boot > "$WS/mode"; : > "$F/fw/apps.log"; echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"
+has "after a restart with home Wi-Fi on, ap2 mode, the hotspot not up: the client idle, not off" "the client idle" "$(wk)"
+check "... no client off, no wlan0 hotspot" "" "$(grep -E 'client off|start [12]' "$F/fw/apps.log" || true)"
+hasnt "... the idle client isn't taken for the owner's own" "stock" "$(state)"
+verb ap2 down >/dev/null; park
 # a mod's projection ask in ap2 mode: up on wlan1 (never the stock wlan0 hotspot)
 printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
 sed -i 's/^wpa_state=.*/wpa_state=COMPLETED/;s/^freq=.*/freq=5745/' "$F/fw/wpa.status"; echo "chanspec 0xd897 channel 149 width 40 band 5" > "$F/fw/chanspec"; : > "$F/fw/apps.log"

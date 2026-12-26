@@ -85,3 +85,9 @@
   Your own password is always used as it is. You can start and stop it from the app or with
   `hmgapid ap2 plain` / `ap2 down`, also on cars where Settings hides it. Off-car only; mobile data
   needs a car with a hotspot plan to check.
+- **ap2 mode: the car's Wi-Fi stays on, and the hotspot comes back after a driver reload.** In ap2 mode
+  HMG-API never turns the car's Wi-Fi client off (turning it off can reload the Wi-Fi driver and take
+  wlan1 with it): not when the hotspot stops, not after a restart with home Wi-Fi on, and it never starts
+  the wlan0 hotspot then. If the driver reloads anyway (wlan1 gone, its flow-control setting back, or
+  hostapd gone while the hotspot should be up), the keeper says so and rebuilds it, at most once a
+  minute, and the apps are told as for a restart. Off-car only.
