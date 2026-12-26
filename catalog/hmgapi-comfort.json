@@ -6,10 +6,10 @@
     "lemoyneiv"
   ],
   "license": "AGPL-3.0",
-  "uuid": "28ad71e0-07c0-8e61-8bf3-380cc71f9280",
-  "version": "1.1.8",
+  "uuid": "5aa22839-7070-8177-9660-14941b7463c5",
+  "version": "1.2.1",
   "repo": "https://github.com/lemoyneiv/hmgapi-comfort",
-  "download": "https://github.com/lemoyneiv/hmgapi-comfort/releases/download/v1.1.8/hmgapi-comfort-v1.1.8.zip",
-  "sha256": "80496cd34e42f43577f07498442e7e287f85bd407cf5e5cf867d930a63fa2e05",
+  "download": "https://github.com/lemoyneiv/hmgapi-comfort/releases/download/v1.2.1/hmgapi-comfort-v1.2.1.zip",
+  "sha256": "b8a674ffdbe418ca5f9d698269fed1848f55c212b439ad13f7a9055a18db4e15",
   "hmgapi": ">=1.0.0"
 }
