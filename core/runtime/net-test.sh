@@ -275,6 +275,10 @@ has "the mods' hotspot rules: wlan1 and its subnet" "-A HMGAPI_IN -i wlan1 -s 19
 has "... in nat too" "-A HMGAPI_POST -o rmnet+ -s 192.168.77.0/24 -j MASQUERADE" "$(ipt -t nat -S HMGAPI_POST)"
 check "... still none on wlan0" 0 "$(ipt -S HMGAPI_IN | grep -c -- '-i wlan0')"
 check "all there: a check is quiet" "" "$(keeper once)"
+check "... no lock left after a pass" no "$([ -d "$D/state/.net.lock" ] && echo yes || echo no)"
+sh -c 'exit 0' & dead=$!; wait $dead; mkdir "$D/state/.net.lock"; echo $dead > "$D/state/.net.lock/pid"
+check "a pass that died holding the lock: taken over" "" "$(keeper once)"
+check "... and let go" no "$([ -d "$D/state/.net.lock" ] && echo yes || echo no)"
 ipt -N HMGAPI_HOMELO; ipt -A HMGAPI_HOMELO -i wlan0 -d 127.0.0.0/8 -j DROP; ipt -I INPUT 1 -j HMGAPI_HOMELO
 check "home Wi-Fi's 127.x guard first in INPUT: left there, nothing redone" "" "$(keeper once)"
 ipt -D INPUT -j HMGAPI_HOMELO; ipt -X HMGAPI_HOMELO

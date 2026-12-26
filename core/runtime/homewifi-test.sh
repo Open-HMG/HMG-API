@@ -1197,6 +1197,37 @@ echo "chanspec 0xd826 channel 36 band 5" > "$F/fw/chanspec"; echo 20 > "$A2/widt
 hasnt "no width in the chanspec: the channel only" "follows" "$(wk)"
 echo "chanspec 0xd826 channel 36 width 40 band 5" > "$F/fw/chanspec"; echo 40 > "$A2/width"
 verb ap2 down >/dev/null
+# the stock whitelist firewall: wlan1's rules go in with ap2 up, before hostapd starts, and out with ap2 down
+NS=$X/data/hmgapi/state/net.sh NL=$X/data/hmgapi/logs/hmgapi/net.log
+cp "$D/state/net.sh" "$NS"; mkdir -p "${NL%/*}"; : > "$NL"
+wl=; ipt -S WLIST_IN >/dev/null 2>&1 || { ipt -N WLIST_IN; wl=1; }
+mv "$F/bin/hostapd" "$F/bin/hostapd.real"
+printf '#!/bin/bash\n[ -s "$FW/4/filter/HMGAPI_A2IN" ] && echo "wlan1 rules before hostapd" >> "$FW/a2.log"\nexec "$FW/../bin/hostapd.real" "$@"\n' > "$F/bin/hostapd"; chmod +x "$F/bin/hostapd"
+export HMGAPI_TEST_SH=$UNIT_SH
+bootnow > "$WS/mode"; : > "$F/fw/a2.log"
+has "stock firewall: ap2 up" "up: wlan1" "$(verb ap2 up projection)"
+check "... wlan1's rules in before hostapd started" "wlan1 rules before hostapd" "$(grep 'before hostapd' "$F/fw/a2.log")"
+check "... all of them" 35 "$(grep -c . "$F/fw/4/filter/HMGAPI_A2IN")"
+has "... on its subnet" "-i wlan1 -s $(cat "$A2/subnet").0/24 -p tcp --dport 7000 -j ACCEPT" "$(cat "$F/fw/4/filter/HMGAPI_A2IN")"
+check "... jumped to once" 1 "$(grep -c -x -- '-j HMGAPI_A2IN' "$F/fw/4/filter/INPUT")"
+has "... the network keeper's pass in its own log" "wlan1's own (the projection hotspot" "$(cat "$NL")"
+nkeep() { HMGAPI_PROCSYS=$X/proc/sys PATH=$F/bin:$PATH $UNIT_SH "$NS" once 2>&1; }
+: > "$F/fw/order.log"
+check "the keeper's next pass right after: nothing to do" "" "$(nkeep)"
+check "... nothing added or taken out" "" "$(grep -E ' (-A|-I|-D|-F|-X) ' "$F/fw/order.log" || true)"
+check "... still one jump, every rule once" "1 35" "$(grep -c -x -- '-j HMGAPI_A2IN' "$F/fw/4/filter/INPUT") $(grep -c . "$F/fw/4/filter/HMGAPI_A2IN")"
+check "... no lock left" no "$([ -d "$X/data/hmgapi/state/.net.lock" ] && echo yes || echo no)"
+verb ap2 down >/dev/null
+check "ap2 down: wlan1's rules out" "no 0" "$([ -f "$F/fw/4/filter/HMGAPI_A2IN" ] && echo yes || echo no) $(grep -c -x -- '-j HMGAPI_A2IN' "$F/fw/4/filter/INPUT")"
+check "... and out of IPv4 OUTPUT" 0 "$(grep -c -x -- '-j HMGAPI_A2OUT' "$F/fw/4/filter/OUTPUT" 2>/dev/null)"
+: > "$F/fw/order.log"
+check "... the next pass: nothing to do" "" "$(nkeep)$(grep -E ' (-A|-I|-D|-F|-X) ' "$F/fw/order.log" || true)"
+for v in 4 6; do [ -f "$F/fw/$v/filter/WLIST_IN" ] && mv "$F/fw/$v/filter/WLIST_IN" "$F/fw/$v/WLIST_IN.aside"; done
+check "no stock firewall: ap2 up leaves it to the keeper's next pass" "" "$(verb ap2 up projection >/dev/null; [ -f "$F/fw/4/filter/HMGAPI_A2IN" ] && echo in || true)"
+verb ap2 down >/dev/null
+for v in 4 6; do [ -f "$F/fw/$v/WLIST_IN.aside" ] && mv "$F/fw/$v/WLIST_IN.aside" "$F/fw/$v/filter/WLIST_IN"; done
+[ -n "$wl" ] && ipt -X WLIST_IN
+mv "$F/bin/hostapd.real" "$F/bin/hostapd"; rm -f "$NS" "$X/data/hmgapi/state/net.applied"; unset HMGAPI_TEST_SH
 # driving: home Wi-Fi may stay up; once it's lost, no searching until parked
 bootnow > "$WS/mode"; sed -i 's/^wpa_state=.*/wpa_state=COMPLETED/' "$F/fw/wpa.status"; caron; : > "$F/fw/wpa.cmds"; : > "$F/fw/apps.log"
 out=$(wk)
