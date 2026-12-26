@@ -2628,6 +2628,29 @@ static int say_hotspot_key(int fd)
     return 0;
 }
 
+#ifndef SYSTEM_SERVER_CMD
+#define SYSTEM_SERVER_CMD "system_server"   /* its /proc/<pid>/cmdline (argv[0]) */
+#endif
+static int g_peer;   /* the caller's pid (SO_PEERCRED), for the checks that need more than its uid */
+
+/* the caller is system_server itself (uid 1000 alone is every system app too) */
+static int peer_is_system_server(void)
+{
+    char p[48], c[96];
+    line_t l;
+    int n;
+    l.n = 0; l.b[0] = 0;
+    lput(&l, "/proc/"); lnum(&l, g_peer); lput(&l, "/cmdline");
+    mcpy(p, l.b, l.n + 1);
+    n = read_small(p, c, sizeof c);
+    if (n <= 0) return 0;
+#ifdef PEER_CMD_PAST_QEMU
+    /* off-car tests only: an ARM client run by qemu through binfmt_misc shows qemu first */
+    if (sstr(c, "qemu")) { int k = (int)slen(c) + 1; return k < n && seq(c + k, SYSTEM_SERVER_CMD); }
+#endif
+    return seq(c, SYSTEM_SERVER_CMD);   /* argv[0] ends at its NUL */
+}
+
 static int op_ap2(int fd, const char *v, int whoami)
 {
     unsigned long long st[16];
@@ -2637,8 +2660,18 @@ static int op_ap2(int fd, const char *v, int whoami)
     char *a[] = { SH, ROOTDIR "/state/wifi.sh", "ap2", seq(v, "plain") ? "up" : (char *)v,
                   seq(v, "up") ? "projection" : seq(v, "plain") ? "plain" : 0, 0 };
     if (!seq(v, "up") && !seq(v, "plain") && !seq(v, "down") && !seq(v, "status")) { say(fd, "usage: ap2 up | plain | down | status\n"); return 2; }
+    /* uid 1000: system_server only (the Wi-Fi hooks); the app: the owner's hotspot, stop and status, never the
+       projection hotspot (that's the projection apps', through the hooks) */
+    if (whoami == WHO_SYSTEM && !peer_is_system_server()) { say(fd, "not allowed\n"); return 13; }
+    if (whoami == WHO_APP && seq(v, "up")) { say(fd, "not allowed (the app may start the owner's hotspot: ap2 plain)\n"); return 13; }
     if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "the Wi-Fi keeper isn't set up (HMG-API settings)\n"); return 1; }
-    rc = run(fd, a);
+    if ((seq(v, "up") || seq(v, "plain")) && x_stat64(ROOTDIR "/settings/allow/wifi_ap2", st) != 0) {
+        say(fd, "ap2 mode is off (hmgapid allow wifi_ap2 on): the hotspot on wlan1 isn't started\n");
+        return 1;
+    }
+    /* finished even when the caller goes away (a timeout, a killed client): a script cut off halfway would
+       leave the hotspot half up and its lock behind */
+    rc = run_env(fd, a, 0, 1);
     if (seq(v, "status") && whoami != WHO_SYSTEM) say_hotspot_key(fd);
     return rc;
 }
@@ -2825,6 +2858,7 @@ static void serve(int fd)
     }
     argv[argc] = 0;
     x_alarm(0);
+    g_peer = cr.pid;
     whoami = who(cr.uid, cr.pid);
     code = handle(fd, whoami, (int)argc, argv);
     if (!quiet_op(argv[0], code)) {   /* "<time> uid <n> (<who>) <op> -> <code>" */

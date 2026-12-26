@@ -46,6 +46,16 @@ public final class Ap2StateTest {
         check("... or starting", true, Ap2State.ignoreStart(12));
         check("... off or failed: started", "false false", Ap2State.ignoreStart(11) + " " + Ap2State.ignoreStart(14));
 
+        // the hooks' choice for a start or stop
+        check("the keeper's own tool (root): Android's own service", Ap2State.STOCK, Ap2State.route(true, 0, true, false, 13));
+        check("... a start from it too (the stock hotspot it stops and starts)", Ap2State.STOCK, Ap2State.route(true, 0, true, true, 11));
+        check("ap2 mode off: Android's own", Ap2State.STOCK, Ap2State.route(false, 10050, true, true, 11));
+        check("no CHANGE_WIFI_STATE: Android's own (its check refuses it)", Ap2State.STOCK, Ap2State.route(true, 10050, false, true, 11));
+        check("a stop with nothing of ours up (a stock hotspot from before): Android's own", Ap2State.STOCK, Ap2State.route(true, 10050, true, false, 11));
+        check("a stop of ours: the keeper's", Ap2State.ASK, Ap2State.route(true, 10050, true, false, 13));
+        check("a start while ours is up: ignored, as stock", Ap2State.IGNORE, Ap2State.route(true, 10050, true, true, 13));
+        check("a start: the keeper's", Ap2State.ASK, Ap2State.route(true, 10050, true, true, 11));
+
         // the broadcasts for the keeper's own changes, in the stock Wi-Fi service's order ({state, previous})
         check("off to on: enabling, enabled", "12/11 13/12", s(Ap2State.steps(11, 13, false)));
         check("off to starting: enabling", "12/11", s(Ap2State.steps(11, 12, false)));
@@ -77,7 +87,8 @@ public final class Ap2StateTest {
         t.askEnds(13, "6");
         check("... nor after it (the same start)", "", s(t.keeper(true, 13, "6")));
         check("the keeper restarts it (home Wi-Fi moved): the whole restart", "10/13 11/10 12/11 13/12", s(t.keeper(true, 13, "7")));
-        check("ap2 mode off: nothing (the stock service speaks)", "", s(t.keeper(false, 11, null)));
+        check("ap2 mode off with the hotspot on: told off, so the apps' sticky \"enabled\" doesn't stay", "10/13 11/10", s(t.keeper(false, 11, null)));
+        check("... then nothing (the stock service speaks)", "", s(t.keeper(false, 11, null)));
         check("... on again with the hotspot up: told from off", "12/11 13/12", s(t.keeper(true, 13, "7")));
         System.exit(fail);
     }

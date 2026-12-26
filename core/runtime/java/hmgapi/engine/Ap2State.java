@@ -57,8 +57,10 @@ public final class Ap2State {
     /**
      * What the projection apps have been told, so every change of the hotspot on wlan1 is told once, whoever
      * made it: a start or stop they asked for (Ap2.request tells them of it itself, as it runs) or the
-     * keeper's own (its file read; ignored while an asked one runs). Outside ap2 mode nothing is told
-     * (Android's own Wi-Fi service speaks for its own hotspot then): it starts again from "off".
+     * keeper's own (its file read; ignored while an asked one runs). When ap2 mode goes off (switched off,
+     * a file from before a restart) a hotspot the apps were told is on is told off (disabling, disabled), so
+     * their sticky "enabled" doesn't stay; after that nothing is told (Android's own Wi-Fi service speaks for
+     * its own hotspot then), and it starts again from "off".
      */
     public static final class Teller {
         int told = DISABLED, asked;
@@ -85,9 +87,10 @@ public final class Ap2State {
         public synchronized int[][] keeper(boolean on, int now, String g) {
             if (asked > 0) return NONE;
             if (!on) {
+                int[][] s = steps(told, DISABLED, false);
                 told = DISABLED;
                 gen = null;
-                return NONE;
+                return s;
             }
             boolean restarted = g != null && gen != null && !g.equals(gen);
             int[][] s = steps(told, now, restarted);
@@ -105,6 +108,22 @@ public final class Ap2State {
      * A stop from either call stops whichever is up, as stock.
      */
     public static boolean ignoreStart(int state) { return state == ENABLED || state == ENABLING; }
+
+    public static final int STOCK = 0, IGNORE = 1, ASK = 2;
+
+    /**
+     * What the Wi-Fi hooks do with a start or stop of the hotspot (setWifiApEnabled, ...ForConnectivity):
+     * STOCK, Android's own service as it is: outside ap2 mode; from root (the keeper's own WifiAp tool: it stops
+     * the stock wlan0 hotspot itself); from a caller without CHANGE_WIFI_STATE (the stock check refuses it, as
+     * without HMG-API); a stop with nothing of ours up (Android's own hotspot, if any). IGNORE: a start while ours
+     * is up or starting (as stock). ASK: the keeper's ap2 up or down.
+     */
+    public static int route(boolean on, int callingUid, boolean permitted, boolean up, int state) {
+        if (callingUid == 0 || !on || !permitted) return STOCK;
+        if (!up && state == DISABLED) return STOCK;
+        if (up && ignoreStart(state)) return IGNORE;
+        return ASK;
+    }
 
     /** "12 13" for the log */
     public static String describe(int[][] s) {
