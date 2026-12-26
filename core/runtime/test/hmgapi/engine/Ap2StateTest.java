@@ -126,7 +126,11 @@ public final class Ap2StateTest {
         // the car's own Settings, with ap2 mode's hotspot up
         check("an app turns the client off, the hotspot on wlan1 up: kept on", true, Ap2State.keepClient(true, 1000, false, 13));
         check("... starting: kept on", true, Ap2State.keepClient(true, 1000, false, 12));
-        check("... the hotspot off: as asked", false, Ap2State.keepClient(true, 1000, false, 11));
+        check("... the hotspot off too (Enable Hotspot turns it off just before its own start): kept on", true, Ap2State.keepClient(true, 1000, false, 11));
+        check("the owner's own hotspot asked for while projection's is up: replaces it", Ap2State.ASK, Ap2State.route(true, 1000, true, true, 13, 1, 2));
+        check("... while projection's is starting: replaces it", Ap2State.ASK, Ap2State.route(true, 1000, true, true, 12, 1, 2));
+        check("projection asked for while the owner's own is up: ignored, as stock", Ap2State.IGNORE, Ap2State.route(true, 1000, true, true, 13, 2, 1));
+        check("the owner's own asked for again while it's up: ignored", Ap2State.IGNORE, Ap2State.route(true, 1000, true, true, 13, 1, 1));
         check("... turning it on: as asked", false, Ap2State.keepClient(true, 1000, true, 13));
         check("... root (the keeper's own tool): as asked", false, Ap2State.keepClient(true, 0, false, 13));
         check("... outside ap2 mode: as asked", false, Ap2State.keepClient(false, 1000, false, 13));
