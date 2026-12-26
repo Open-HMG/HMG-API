@@ -14,6 +14,11 @@ import java.io.File;
  * address and MAC from the interface named wlan0, so in its process wlan1 answers to that name (and the
  * car's own client, the real wlan0, to wlan0-client). Outside ap2 mode nothing changes: the stock hotspot.
  *
+ * In ap2 mode the owner's own hotspot (Settings, Enable Hotspot: setWifiApEnabled, apMode 1) is on wlan1 too,
+ * with its own name and key (the keeper's ap2 up plain), never on wlan0, which is the car's client then. As
+ * with the stock service there's one hotspot at a time: a start while one is up or starting is ignored, a stop
+ * from either call stops whichever is up, and getWifiApMode and the broadcasts' ap_mode say which it is.
+ *
  * The keeper also starts, stops and restarts the hotspot by itself (a mod's projection ask, home Wi-Fi moving
  * to another channel, a failed start tried again): system_server reads its file once a second and sends the
  * apps the same broadcasts Android's Wi-Fi service would for each change (watch). Sent from here, not by the
@@ -37,7 +42,7 @@ final class Ap2 {
     static final int DISABLING = 10, DISABLED = 11, ENABLING = 12, ENABLED = 13, FAILED = 14;
 
     /** this process's own state while a start or stop it asked for runs; -1: the keeper's file says */
-    static volatile int pending = -1;
+    static volatile int pending = -1, pendingMode = 2;
     private static long readAt;
     private static Object[] cached;   // {on, state, gen}
     static final hmgapi.engine.Ap2State.Teller TELL = new hmgapi.engine.Ap2State.Teller();
@@ -49,7 +54,7 @@ final class Ap2 {
         long t = android.os.SystemClock.elapsedRealtime();
         if (cached != null && t - readAt < 1000) return cached;
         readAt = t;
-        Object[] r = { Boolean.FALSE, DISABLED, null };
+        Object[] r = { Boolean.FALSE, DISABLED, null, 2 };
         try {
             if (bootId == null) bootId = Mods.read(BOOT).trim();
             if (PUB.isFile()) r = parse(Mods.read(PUB), bootId);
@@ -68,12 +73,14 @@ final class Ap2 {
         return p >= 0 ? p : (Integer) keeper()[1];
     }
 
-    static void announce(Context c, int now, int before) throws Exception {
+    static void announce(Context c, int now, int before, int apMode) throws Exception {
         if (c == null) return;
         Intent i = new Intent(ACTION);
         i.addFlags(0x04000000);   // Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT, as Android's own
         i.putExtra("wifi_state", now);
         i.putExtra("previous_wifi_state", before);
+        // the stock service adds the hotspot's apMode; PhoneProjection acts on "enabled" only with ap_mode 2
+        i.putExtra("ap_mode", apMode);
         // UserHandle.ALL is hidden from the SDK: by reflection, as system_server's own code reaches it
         c.sendStickyBroadcastAsUser(i, (android.os.UserHandle) android.os.UserHandle.class.getField("ALL").get(null));
     }
@@ -94,7 +101,7 @@ final class Ap2 {
     }
 
     /** start (on) or stop the hotspot through the keeper, on a worker thread; the apps see each step */
-    static void request(final Context c, final boolean up) {
+    static void request(final Context c, final boolean up, final int apMode) {
         watch(c);
         new Thread("hmgapi-ap2") {
             @Override
@@ -102,13 +109,14 @@ final class Ap2 {
                 int step = up ? ENABLING : DISABLING, end;
                 try {
                     synchronized (TELL) {
+                        pendingMode = up ? apMode : (Integer) keeper()[3];
                         pending = step;
                         int[] b = TELL.askBegins(step);
-                        announce(c, b[0], b[1]);
+                        announce(c, b[0], b[1], up ? apMode : (Integer) keeper()[3]);
                     }
-                    Daemon.Result r = Daemon.call(up ? 90000 : 60000, "ap2", up ? "up" : "down");
+                    Daemon.Result r = Daemon.call(up ? 90000 : 60000, "ap2", up ? (apMode == 1 ? "plain" : "up") : "down");
                     end = up ? (r.code == 0 ? ENABLED : FAILED) : DISABLED;
-                    HmgApi.i("projection hotspot on wlan1: " + (up ? "up" : "down") + " asked by the projection apps: "
+                    HmgApi.i((apMode == 1 ? "the owner's hotspot" : "projection hotspot") + " on wlan1: " + (up ? "up" : "down") + " asked by the apps: "
                             + r.text.trim() + " (" + r.code + ")");
                 } catch (Throwable t) {
                     end = up ? FAILED : DISABLED;
@@ -117,8 +125,9 @@ final class Ap2 {
                 synchronized (Ap2.class) { cached = null; }
                 synchronized (TELL) {
                     try {
-                        int[] e = TELL.askEnds(end, (String) keeper()[2]);   // the keeper's start count now: not told again
-                        announce(c, e[0], e[1]);
+                        Object[] k = keeper();
+                        int[] e = TELL.askEnds(end, (String) k[2]);   // the keeper's start count now: not told again
+                        announce(c, e[0], e[1], up ? apMode : (Integer) k[3]);
                     } catch (Throwable t) {
                         HmgApi.e("projection hotspot state", t);
                     }
@@ -134,7 +143,7 @@ final class Ap2 {
         synchronized (TELL) {
             int before = TELL.told();
             int[][] s = TELL.keeper((Boolean) k[0], (Integer) k[1], (String) k[2]);
-            for (int[] x : s) announce(c, x[0], x[1]);
+            for (int[] x : s) announce(c, x[0], x[1], (Integer) k[3]);
             if (s.length > 0) HmgApi.i("projection hotspot on wlan1: the keeper's own change (" + before + " to " + k[1] + "), told to the apps: " + hmgapi.engine.Ap2State.describe(s));
         }
     }
@@ -189,8 +198,10 @@ final class Ap2 {
             protected void beforeHookedMethod(Param p) {
                 try {
                     if (!on()) return;
-                    request(context(p.thisObject), Boolean.TRUE.equals(p.args[1]));
+                    boolean up = Boolean.TRUE.equals(p.args[1]);
                     p.setResult(null);
+                    if (up && hmgapi.engine.Ap2State.ignoreStart(state())) return;   // one up or starting: ignored, as stock
+                    request(context(p.thisObject), up, 2);
                 } catch (Throwable t) {
                     HmgApi.e("projection hotspot start", t);
                 }
@@ -202,14 +213,16 @@ final class Ap2 {
                 try {
                     if (!on()) return;
                     boolean up = Boolean.TRUE.equals(p.args[1]);
-                    if (up) {   // the projection AP (apMode 2) only: the owner's own hotspot stays stock
+                    int apMode = 1;   // the owner's own hotspot (Settings), unless the config says projection
+                    if (up) {
                         Object mode = p.args[0] == null ? null : Points.get(null, APMODE, p.args[0]);
-                        if (!(mode instanceof Integer) || (Integer) mode != 2) return;
+                        if (mode instanceof Integer && (Integer) mode == 2) apMode = 2;
                     } else if (state() == DISABLED) {
                         return;   // nothing of ours to stop: Android's own hotspot, if any, as stock
                     }
-                    request(context(p.thisObject), up);
-                    p.setResult(null);
+                    p.setResult(null);   // in ap2 mode never Android's own, on wlan0
+                    if (up && hmgapi.engine.Ap2State.ignoreStart(state())) return;   // one up or starting: ignored, as stock
+                    request(context(p.thisObject), up, apMode);
                 } catch (Throwable t) {
                     HmgApi.e("projection hotspot on/off", t);
                 }
@@ -233,7 +246,7 @@ final class Ap2 {
             @Override
             protected void afterHookedMethod(Param p) {
                 try {
-                    if (on() && !p.hasThrowable() && state() == ENABLED) p.setResult(2);
+                    if (on() && !p.hasThrowable() && state() == ENABLED) p.setResult(pending >= 0 ? pendingMode : (Integer) keeper()[3]);
                 } catch (Throwable t) {
                     HmgApi.e("projection hotspot mode", t);
                 }

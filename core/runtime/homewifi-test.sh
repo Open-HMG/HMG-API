@@ -679,6 +679,10 @@ case "$3" in projection-config)
     echo "app_process $*" >> "$FW/apps.log"
     [ -f "$FW/projconf" ] || { echo "no hotspot settings in Android's Wi-Fi service"; exit 1; }
     (umask 077; cp "$FW/projconf" "$4"); echo "written: $4"; exit 0 ;;
+plain-config)
+    echo "app_process $*" >> "$FW/apps.log"
+    [ -f "$FW/plainconf" ] || { echo "no usable hotspot in Android's hotspot settings (hotspot fields)"; exit 1; }
+    (umask 077; cp "$FW/plainconf" "$4"); echo "written: $4"; exit 0 ;;
 esac
 exec "$FW/../bin/app_process.base" "$@"
 S
@@ -863,7 +867,7 @@ printf 'ssid=Kia_Ab3d\nkey=projkey12345\nband=5\nchannel=149\nsource=connectivit
 printf 'bssid=aa:aa\nfreq=2437\nssid=Willows\nid=0\nwpa_state=COMPLETED\n' > "$F/fw/wpa.status"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
 echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"; bootnow > "$WS/mode"; echo 1 > "$F/fw/proptx"
 park; wk >/dev/null
-check "ap2 mode: published for the Wi-Fi hooks (on, this boot, the hotspot off, its start count)" "{\"mode\": \"on\", \"boot\": \"$(bootnow)\", \"state\": 11, \"iface\": \"wlan1\", \"channel\": 0, \"gen\": $(cat "$A2/gen")}" "$(cat "$PUB2")"
+check "ap2 mode: published for the Wi-Fi hooks (on, this boot, the hotspot off, its start count)" "{\"mode\": \"on\", \"boot\": \"$(bootnow)\", \"state\": 11, \"iface\": \"wlan1\", \"channel\": 0, \"gen\": $(cat "$A2/gen"), \"apmode\": 2}" "$(cat "$PUB2")"
 check "... readable by system_server and the apps (644)" 644 "$(stat -c %a "$PUB2")"
 # a projection start with home Wi-Fi on 2.4 GHz: moved to its 5 GHz side, the hotspot there
 printf 'bssid / frequency / signal level / flags / ssid\naa:01\t2437\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:04\t5745\t-62\t[WPA2-PSK-CCMP][ESS]\tWillows\n' > "$F/fw/scan5"
@@ -969,6 +973,34 @@ check "... not again at the next check" "" "$(grep -x DISCONNECT "$F/fw/wpa.cmds
 park; : > "$F/fw/wpa.cmds"
 has "parked: searching again" "parked: home Wi-Fi searching again" "$(wk)"
 check "... reconnected" RECONNECT "$(grep -x RECONNECT "$F/fw/wpa.cmds" | head -1)"
+# the owner's own hotspot (Settings, Enable Hotspot) in ap2 mode: on wlan1 too, with its own name and key
+printf 'home\n' > "$X/data/hmgapi/state/wifi.txt"
+sed -i 's/^wpa_state=.*/wpa_state=COMPLETED/;s/^freq=.*/freq=5745/' "$F/fw/wpa.status"; echo "chanspec 0xd897 channel 149 width 40 band 5" > "$F/fw/chanspec"; bootnow > "$WS/mode"
+printf 'ssid=Kia_Hotspot_1\nkey=plain-key-1\nband=5\nchannel=149\nsource=hotspot\nsecurity=wpa2\n' > "$F/fw/plainconf"
+: > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"
+out=$(verb ap2 up plain)
+has "the owner's hotspot in ap2 mode: up on wlan1" "up (the owner's own hotspot): wlan1 on the car's client's channel, channel 149" "$out"
+check "... its own settings read, not the projection ones" "plain-config|" "$(grep -o -E 'plain-config|projection-config' "$F/fw/apps.log" | paste -sd'|')|"
+check "... its own name and key (WPA2), no Apple element" "ssid=Kia_Hotspot_1|wpa=2|wpa_passphrase=plain-key-1" "$(grep -E '^(ssid|wpa|wpa_passphrase|apple_device_ie)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
+check "... published as apMode 1 (the plain hotspot), on" "13 1" "$(sed 's/.*"state": \([0-9]*\).*"apmode": \([0-9]*\).*/\1 \2/' "$PUB2")"
+check "... home Wi-Fi left where it is (only projection wants 5 GHz)" "" "$(grep -E 'SET_NETWORK|DISCONNECT' "$F/fw/wpa.cmds" || true)"
+sed -i 's/^freq=.*/freq=5180/' "$F/fw/wpa.status"; echo "chanspec 0xd826 channel 36 width 40 band 5" > "$F/fw/chanspec"; park
+has "home Wi-Fi moves: the owner's hotspot follows" "the projection hotspot follows from channel 149" "$(wk)"
+check "... still the owner's own (name, apMode 1)" "ssid=Kia_Hotspot_1 1" "$(grep '^ssid=' "$F/fw/hostapd.conf.seen") $(sed 's/.*"apmode": \([0-9]*\).*/\1/' "$PUB2")"
+verb ap2 down >/dev/null
+check "... down: off, still said to be apMode 1 (as the stock service's last mode)" "11 1" "$(sed 's/.*"state": \([0-9]*\).*"apmode": \([0-9]*\).*/\1 \2/' "$PUB2")"
+printf 'ssid=Kia_Hotspot_1\nkey=\nband=2.4\nchannel=6\nsource=hotspot\nsecurity=open\n' > "$F/fw/plainconf"; rm -f "$WS/mode"
+out=$(verb ap2 up plain)
+has "an open hotspot, home Wi-Fi not joined: its own 2.4 GHz channel" "up (the owner's own hotspot): wlan1 on its own channel (home Wi-Fi isn't joined), channel 6 (20 MHz)" "$out"
+check "... no WPA in it" "ssid=Kia_Hotspot_1|" "$(grep -E '^(ssid|wpa|wpa_passphrase)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')|"
+verb ap2 down >/dev/null; rm -f "$F/fw/plainconf"; : > "$F/fw/a2.log"
+has "its settings unreadable: refused" "the hotspot's settings: no usable hotspot" "$(verb ap2 up plain || true)"
+check "... no hostapd started" "" "$(grep '^hostapd' "$F/fw/a2.log" || true)"
+check "... published failed" 14 "$(sed 's/.*"state": \([0-9]*\).*/\1/' "$PUB2")"
+rm -f "$A2/failed" "$A2/apmode"; bootnow > "$WS/mode"; echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"
+verb ap2 up projection >/dev/null
+check "a projection start after it: apMode 2 again" 2 "$(sed 's/.*"apmode": \([0-9]*\).*/\1/' "$PUB2")"
+verb ap2 down >/dev/null
 # a mod's projection ask in ap2 mode: up on wlan1 (never the stock wlan0 hotspot)
 printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
 sed -i 's/^wpa_state=.*/wpa_state=COMPLETED/;s/^freq=.*/freq=5745/' "$F/fw/wpa.status"; echo "chanspec 0xd897 channel 149 width 40 band 5" > "$F/fw/chanspec"; : > "$F/fw/apps.log"

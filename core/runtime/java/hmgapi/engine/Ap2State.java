@@ -13,16 +13,18 @@ public final class Ap2State {
 
     public static final int DISABLING = 10, DISABLED = 11, ENABLING = 12, ENABLED = 13, FAILED = 14;
 
-    /** {on, state, gen}: on only in ap2 mode and for this boot (a file from before a restart is off); a state
-     *  outside WifiManager's WIFI_AP_STATE_* reads as off; gen: the keeper's count of hotspot starts (null: none) */
+    /** {on, state, gen, apMode}: on only in ap2 mode and for this boot (a file from before a restart is off); a state
+     *  outside WifiManager's WIFI_AP_STATE_* reads as off; gen: the keeper's count of hotspot starts (null: none);
+     *  apMode: WifiManager's, 1 the owner's own hotspot, 2 the projection AP (none or anything else: 2) */
     public static Object[] parse(String json, String boot) {
         Map<String, Object> m = Json.object(json);
         boolean on = "on".equals(m.get("mode")) && boot != null && boot.equals(m.get("boot"));
         Object s = m.get("state");
         int st = s instanceof Number ? ((Number) s).intValue() : DISABLED;
         if (st < DISABLING || st > FAILED) st = DISABLED;
-        Object g = m.get("gen");
-        return new Object[] { on, on ? st : DISABLED, g instanceof Number ? String.valueOf(((Number) g).longValue()) : null };
+        Object g = m.get("gen"), am = m.get("apmode");
+        int mode = am instanceof Number && ((Number) am).intValue() == 1 ? 1 : 2;
+        return new Object[] { on, on ? st : DISABLED, g instanceof Number ? String.valueOf(((Number) g).longValue()) : null, mode };
     }
 
     static final int[][] NONE = new int[0][];
@@ -96,6 +98,13 @@ public final class Ap2State {
 
         public synchronized int told() { return told; }
     }
+
+    /**
+     * A hotspot start asked for while one is already up or starting: ignored, as the stock Wi-Fi service
+     * ignores it (one hotspot at a time; the plain one and the projection AP don't take each other over).
+     * A stop from either call stops whichever is up, as stock.
+     */
+    public static boolean ignoreStart(int state) { return state == ENABLED || state == ENABLING; }
 
     /** "12 13" for the log */
     public static String describe(int[][] s) {

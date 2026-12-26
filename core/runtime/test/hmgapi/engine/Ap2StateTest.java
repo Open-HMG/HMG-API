@@ -39,6 +39,13 @@ public final class Ap2StateTest {
         check("the keeper's start count", "7", r[2]);
         check("... none in an older file", null, Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\", \"state\": 13}", "b-1")[2]);
 
+        check("the owner's own hotspot: apMode 1", 1, Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\", \"state\": 13, \"apmode\": 1}", "b-1")[3]);
+        check("... the projection AP, or an older file: 2", "2 2", Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\", \"apmode\": 2}", "b-1")[3] + " "
+                + Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\"}", "b-1")[3]);
+        check("a start while one is up: ignored, as stock", true, Ap2State.ignoreStart(13));
+        check("... or starting", true, Ap2State.ignoreStart(12));
+        check("... off or failed: started", "false false", Ap2State.ignoreStart(11) + " " + Ap2State.ignoreStart(14));
+
         // the broadcasts for the keeper's own changes, in the stock Wi-Fi service's order ({state, previous})
         check("off to on: enabling, enabled", "12/11 13/12", s(Ap2State.steps(11, 13, false)));
         check("off to starting: enabling", "12/11", s(Ap2State.steps(11, 12, false)));
