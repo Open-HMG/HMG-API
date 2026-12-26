@@ -2624,15 +2624,26 @@ static int op_wifi(int fd, int argc, char **argv)
     return n;
 }
 
+/* the projection hotspot on wlan1 (state/wifi.sh ap2 up | down | status): for HMG-API's Wi-Fi hooks in
+ * system_server, while the keeper's ap2 mode is on, and root. Nothing else of the keeper. */
+static int op_ap2(int fd, const char *v)
+{
+    unsigned long long st[16];
+    char *a[] = { SH, ROOTDIR "/state/wifi.sh", "ap2", (char *)v, 0 };
+    if (!seq(v, "up") && !seq(v, "down") && !seq(v, "status")) { say(fd, "usage: ap2 up | down | status\n"); return 2; }
+    if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "the Wi-Fi keeper isn't set up (HMG-API settings)\n"); return 1; }
+    return run(fd, a);
+}
+
 static int op_allow(int fd, int argc, char **argv)
 {
     char p[160];
     unsigned long long st[16];
     if (seq(argv[1], "commands_reset") && argc == 3 && seq(argv[2], "on")) return forget_answers(fd);
     if (!seq(argv[1], "startup_notice") && !seq(argv[1], "block_ambient_light") && !seq(argv[1], "trust_commands")
-        && !seq(argv[1], "ota_updates") && !seq(argv[1], "home_wifi") && !seq(argv[1], "testing_maps") && !seq(argv[1], "no_local_points") && !seq(argv[1], "no_base_state")
+        && !seq(argv[1], "ota_updates") && !seq(argv[1], "home_wifi") && !seq(argv[1], "wifi_ap2") && !seq(argv[1], "testing_maps") && !seq(argv[1], "no_local_points") && !seq(argv[1], "no_base_state")
         && !seq(argv[1], "no_update_check") && !seq(argv[1], "auto_stage_updates") && !answer_name(argv[1])) {
-        say(fd, "unknown switch (startup_notice, block_ambient_light, trust_commands, ota_updates, home_wifi, testing_maps, no_local_points, no_base_state, "
+        say(fd, "unknown switch (startup_notice, block_ambient_light, trust_commands, ota_updates, home_wifi, wifi_ap2, testing_maps, no_local_points, no_base_state, "
                 "no_update_check, auto_stage_updates, cmd.<mod>.<command>, "
                 "nocmd.<mod>.<command>, commands_reset)\n");
         return 2;
@@ -2729,6 +2740,7 @@ static int handle(int fd, int whoami, int argc, char **argv)
     if (seq(op, "profile") && argc == 1) return op_profile(fd);
     if (seq(op, "profile-event") && argc == 2 && (whoami == WHO_SYSTEM || whoami == WHO_ROOT)) return op_profile_event(fd, argv[1]);
     if (seq(op, "wifi") && argc >= 2 && seq(argv[1], "projection") && whoami == WHO_SYSTEM) return op_wifi(fd, argc, argv);   /* the CarPlay app runs as system */
+    if (seq(op, "ap2") && argc == 2 && (whoami == WHO_SYSTEM || whoami == WHO_ROOT)) return op_ap2(fd, argv[1]);
     if (whoami == WHO_SYSTEM) { say(fd, "not allowed\n"); return 13; }
 
     if (seq(op, "mods") && argc == 1) return op_mods(fd);

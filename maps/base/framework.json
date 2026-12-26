@@ -1978,5 +1978,47 @@
     ],
     "ret": "void",
     "static": false
+  },
+  "framework.WifiService": {
+    "class": "com.android.server.wifi.WifiService"
+  },
+  "framework.WifiService.setWifiApEnabledForConnectivity": {
+    "method": "setWifiApEnabledForConnectivity",
+    "params": [
+      "android.net.wifi.WifiConfiguration",
+      "boolean"
+    ],
+    "ret": "void",
+    "static": false
+  },
+  "framework.WifiService.setWifiApEnabled": {
+    "method": "setWifiApEnabled",
+    "params": [
+      "android.net.wifi.WifiConfiguration",
+      "boolean"
+    ],
+    "ret": "void",
+    "static": false
+  },
+  "framework.WifiService.getWifiApEnabledState": {
+    "method": "getWifiApEnabledState",
+    "params": [],
+    "ret": "int",
+    "static": false
+  },
+  "framework.WifiService.getWifiApMode": {
+    "method": "getWifiApMode",
+    "params": [],
+    "ret": "int",
+    "static": false
+  },
+  "framework.NetworkInterface": {
+    "class": "java.net.NetworkInterface"
+  },
+  "framework.NetworkInterface.getDisplayName": {
+    "method": "getDisplayName",
+    "params": [],
+    "ret": "java.lang.String",
+    "static": false
   }
 }
