@@ -46,3 +46,13 @@
   while driving; once it's lost on the road, the client stops searching until the car parks.
   Off-car only: CarPlay's own session code may still look for wlan0, which is the Wireless mod's to
   handle.
+- **ap2 mode: the car's firewall opened for the hotspot on wlan1.** On cars with the stock whitelist
+  firewall (the Ioniq 6), which drops everything new on an interface it doesn't know, wlan1 gets what
+  the stock hotspot gets on wlan0 while the hotspot is up there (DHCP, DNS and Bonjour in, everything
+  out) and the ports wireless CarPlay and Android Auto use (IPv4 from the hotspot's own subnet, IPv6
+  link-local). HMG-API's network keeper keeps them in memory like the mods' rules, puts them back
+  after the stock firewall loads, and takes them out when the hotspot goes down. In ap2 mode a mod's
+  `"network"` rules for `"hotspot"` mean wlan1 and its subnet, never wlan0 (the car's Wi-Fi client
+  then). Cars without that firewall get no rules of their own. The keeper also waits for the stock
+  firewall by the name its service has on these cars, and no longer swaps places with home Wi-Fi's
+  127.x guard every 10 s. Off-car only.

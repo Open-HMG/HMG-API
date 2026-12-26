@@ -734,7 +734,9 @@ sysctl comes back).
   output, forward (filter), prerouting, postrouting, output (nat and mangle); `in` /
   `out` an interface (`rmnet+` for all of them) or `hotspot` (wlan0, from/to the
   hotspot's own addresses only: 192.168.0.0/24 and link-local fe80::/10; iPhones use
-  IPv6 link-local for CarPlay); `from` / `to` `hotspot` or an address/prefix; `ip` 4, 6
+  IPv6 link-local for CarPlay; with the projection hotspot on wlan1, HMG-API's ap2 mode,
+  it is wlan1 and that hotspot's own subnet instead, never wlan0, which is the car's
+  Wi-Fi client then); `from` / `to` `hotspot` or an address/prefix; `ip` 4, 6
   or both (default); `proto` tcp, udp, tcp+udp, icmp, icmpv6 or all; `ports`
   (destination) and `source_ports`, numbers or `"a-b"`; `both_ways` (the ports as
   source too, as the stock wired CarPlay rules do); `icmp_type`; `state` (new,
