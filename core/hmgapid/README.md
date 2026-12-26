@@ -10,11 +10,27 @@ hmgapid <op> [args...]    # any user: asks the daemon, prints its output, exits 
 
 | Caller (SO_PEERCRED) | Ops |
 |---|---|
-| root (0), shell (2000: adb) | everything: `sh <command>`, `remount rw\|ro`, plus the HMG-API ops |
-| the `hmgapi.app` uid (from `/data/system/packages.list`) | `mods`, `enable <id>`, `disable <id>`, `setting-get <id>`, `setting-set <id> <json> [<profile>]` (3: the car's profile isn't `<profile>` any more, nothing saved; `docs/settings.md`), `log`, `reboot [--gear-unknown-ok]` (only in P: 75 not in P; 76 no gear reading, unless told to go on; 78 the next start would run no zygote, #397, checked first, no override), `allow`, `park-rule`, `services [mod]`, `service-restart\|stop\|start <mod> <name>`, `service-log <mod> <name>`, `usb [mod]`, `vehicle <reading>…` |
+| root (0), shell (2000: adb) | everything: `sh <command>`, `remount rw\|ro`, `wifi iface\|dhd\|wl ...` (below), plus the HMG-API ops |
+| the `hmgapi.app` uid (from `/data/system/packages.list`) | `ap2 up\|plain\|down\|status`, `hotspot-key` (below), `mods`, `enable <id>`, `disable <id>`, `setting-get <id>`, `setting-set <id> <json> [<profile>]` (3: the car's profile isn't `<profile>` any more, nothing saved; `docs/settings.md`), `log`, `reboot [--gear-unknown-ok]` (only in P: 75 not in P; 76 no gear reading, unless told to go on; 78 the next start would run no zygote, #397, checked first, no override), `allow`, `park-rule`, `services [mod]`, `service-restart\|stop\|start <mod> <name>`, `service-log <mod> <name>`, `usb [mod]`, `vehicle <reading>…` |
 | an enabled mod's app (its `apps`, `state/apps.txt`) or service (by session) | its own mod only: `whoami`, `setting-get`, `setting-set <json> [<profile>]`, `services`, `service-restart\|stop\|start <name>`, `service-log <name>`, `usb`, `vehicle <reading>…` (the readings its mod.json lists), and with `"wifi": {"projection": true}` `wifi projection [anyway\|off]` |
-| the system user (1000: `system_server`, the CarPlay app) | `ping`, `version`, `profile`, `profile-event <event>`, `wifi projection [anyway\|off]` (the car's Wi-Fi back from home Wi-Fi: `hmgapi.hook.Wifi.takeForProjection`) |
+| the system user (1000: `system_server`, the CarPlay app) | `ping`, `version`, `profile`, `profile-event <event>`, `ap2 up\|plain\|down\|status` (the status without the key line), `wifi projection [anyway\|off]` (the car's Wi-Fi back from home Wi-Fi: `hmgapi.hook.Wifi.takeForProjection`) |
 | anyone else | `ping`, `version` |
+
+**Wi-Fi: a hotspot next to the car's client** (ap2 mode, [docs/wifi-ap2.md](../../docs/wifi-ap2.md)).
+
+| Op | Who | What |
+|---|---|---|
+| `wifi iface list` | root, shell | the wireless interfaces: name, index, type, radio, MAC as its last two bytes only |
+| `wifi iface add <parent> <name>` | root, shell | adds an interface on `<parent>`'s radio, always as a station (hostapd switches it to AP), with the parent's MAC, locally administered; says so when the driver leaves its MAC all zero |
+| `wifi iface del <name>` | root, shell | removes it ("not there" is no error) |
+| `wifi dhd get <name>` | root, shell | reads one of the Wi-Fi driver's own variables, on `wlan0` |
+| `wifi dhd set proptx\|ptxmode <n>` | root, shell | sets the driver's flow control, then reads it back; nothing else may be set |
+| `wifi wl get chanspec [interface]` | root, shell | read only: the chip's channel, width and band (`chanspec 0x.... channel C width W band B`; default `wlan0`). `wifi wl decode <hex>` decodes a value (for tests) |
+| `ap2 up\|plain\|down\|status` | root, shell, the HMG-API app, the system uid | runs the Wi-Fi keeper's `ap2` verb (`state/wifi.sh`): `up` the projection hotspot, `plain` the owner's own, `down`, `status`. 1 when the keeper isn't set up. `status` ends with the `hotspot-key` line, except for the system uid |
+| `hotspot-key` | root, shell, the HMG-API app | `hotspot key: <key>`, the WPA2 key HMG-API made for the owner's hotspot when its settings have none; 1 when none was made. Never for system_server or a mod |
+
+Other callers are refused. The switches `wifi_ap2`, `hotspot_data` and `hotspot_open` are
+`allow` switches, like the others.
 
 **Services.** The daemon runs the enabled mods' services (`state/services.txt`, written by the engine from `mod.json`): as root, system or the mod's app uid, each in its own session, with its own folder (`run/<mod>/<name>`) and log (`logs/<mod>/<name>.log`), started at boot or once `sys.boot_completed` is 1, restarted with backoff, stopped (TERM, then KILL) when the mod is turned off. It also runs `engine apps` once Android is up and whenever `state/apps.txt` changes.
 
