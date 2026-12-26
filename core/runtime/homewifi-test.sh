@@ -239,6 +239,9 @@ case "$3 $4" in
         if [ -f "$FW/ap" ]; then cat "$FW/ap"; rm "$FW/ap"; else echo 0; fi ;;
     "start "*) [ -f "$FW/start.fail" ] && { echo "hotspot didn't come on"; exit 1; }
         echo "$4" > "$FW/ap"; echo "hotspot on" ;;
+    "retry "*) [ -f "$FW/ap" ] && { echo "already on"; exit 3; }
+        [ -f "$FW/start.fail" ] && { echo "hotspot didn't come on"; exit 1; }
+        echo "$4" > "$FW/ap"; echo "hotspot on" ;;
     "ensure-projection ")
         if [ "$(cat "$FW/props/init.svc.wpa_supplicant")" = running ]; then
             echo "the car's own Wi-Fi client is on or set to restore, left alone"
@@ -248,7 +251,8 @@ case "$3 $4" in
             echo 2 > "$FW/ap"; echo "up in mode 2"
         fi ;;
     "client on") : > "$FW/client"; echo running > "$FW/props/init.svc.wpa_supplicant"; echo "client on" ;;
-    "client off") rm -f "$FW/client"; echo stopped > "$FW/props/init.svc.wpa_supplicant"; echo "client off" ;;
+    "client off") [ -f "$FW/clientoff.fail" ] && { echo "client state 0"; exit 1; }
+        rm -f "$FW/client"; echo stopped > "$FW/props/init.svc.wpa_supplicant"; echo "client off" ;;
     "crc "*) echo crc >> "$FW/crc.log"
         [ -f "$FW/crc.fail" ] && { echo "checksum not written: chown system:wifi: exit 1"; exit 1; }
         echo 01234567 ;;
@@ -532,11 +536,37 @@ echo "3031.00 2000.00" > "$X/proc/uptime"
 has "... 30 s later: again" "try 2 of 10" "$(wk)"
 rm -f "$F/fw/start.fail"; : > "$F/fw/apps.log"; echo "3062.00 2000.00" > "$X/proc/uptime"
 has "... and back" "the hotspot back, try 3" "$(wk)"
-check "... a stop before the start" "stop start" "$(grep -o -E '(stop|start) ?[12]?$' "$F/fw/apps.log" | sed 's/ [12]$//' | tr '\n' ' ' | sed 's/ $//')"
+check "... one call that looks first (no stop of its own)" "retry" "$(grep -o -E '(stop|start|retry) ?[12]?$' "$F/fw/apps.log" | sed 's/ [12]$//' | tr '\n' ' ' | sed 's/ $//')"
 check "... in mode 2, nothing owed, the count gone" "2 no no" "$(cat "$F/fw/ap") $([ -f "$WS/apowed" ] && echo yes || echo no) $([ -f "$WS/apretry" ] && echo yes || echo no)"
 : > "$F/fw/start.fail"; park; wk >/dev/null; caron; wk >/dev/null
 for u in 4000 4031 4062 4093 4124 4155 4186 4217 4248 4279 4310; do echo "$u.00 2000.00" > "$X/proc/uptime"; wk >/dev/null; done
-check "... 10 tries a boot, then it waits for the next switch" "10" "$(cut -d' ' -f2 "$WS/apretry")"
+check "... 10 tries a failure, then it waits for the next switch" "10" "$(cut -d' ' -f2 "$WS/apretry")"
+echo "4341.00 2000.00" > "$X/proc/uptime"
+hasnt "... no 11th" "try 11" "$(wk)"
+park; wk >/dev/null; caron; wk >/dev/null
+check "... the switch back starts the count again" no "$([ -f "$WS/apretry" ] && echo yes || echo no)"
+echo "4400.00 2000.00" > "$X/proc/uptime"
+has "... the next failure: 10 more tries, in the same boot" "try 1 of 10" "$(wk)"
+# a hotspot that came up some other way while owed (a slow start, the car's own service, the owner's own
+# hotspot): left as it is, not stopped and started in mode 2
+echo 1 > "$F/fw/ap"; : > "$F/fw/apps.log"; echo "4431.00 2000.00" > "$X/proc/uptime"
+has "owed, but the owner's hotspot is up (mode 1): left as it is" "left as it is" "$(wk)"
+check "... still mode 1, nothing stopped or started" "1 " "$(cat "$F/fw/ap") $(grep -o -E '(stop|start [12])$' "$F/fw/apps.log" || true)"
+check "... nothing owed, the count gone" "no no" "$([ -f "$WS/apowed" ] && echo yes || echo no) $([ -f "$WS/apretry" ] && echo yes || echo no)"
+echo "4462.00 2000.00" > "$X/proc/uptime"
+hasnt "... and not tried again" "try " "$(wk)"
+rm -f "$F/fw/start.fail"
+# the client doesn't go off with the car on: still HMG-API's (not taken for the car's own), no hotspot
+# start while it runs, tried again
+rm -f "$F/fw/ap"; echo 2 > "$F/fw/ap"; park; wk >/dev/null
+: > "$F/fw/clientoff.fail"; : > "$F/fw/apps.log"; caron
+has "the client doesn't go off: said, tried again" "the car's Wi-Fi client didn't go off (client state 0): tried again shortly" "$(wk)"
+check "... no hotspot start while it runs" "" "$(grep -o -E 'start [12]$' "$F/fw/apps.log" || true)"
+check "... still HMG-API's client (not the car's own)" yes "$([ -f "$WS/mode" ] && echo yes || echo no)"
+has "... the next check: tried again" "didn't go off" "$(wk)"
+rm -f "$F/fw/clientoff.fail"
+has "... then it goes off, the hotspot back" "the car's Wi-Fi client off, the hotspot back" "$(wk)"
+check "... in mode 2" 2 "$(cat "$F/fw/ap")"
 park; wk >/dev/null; echo boot-2b > "$X/proc/sys/kernel/random/boot_id"; rm -f "$F/fw/start.fail" "$WS/apretry"
 # a restart: nothing switched until Android has finished booting (its Wi-Fi service loads and unloads the driver once then)
 caron; rm -f "$F/fw/props/sys.boot_completed"
@@ -546,6 +576,14 @@ echo 1 > "$F/fw/props/sys.boot_completed"; echo "20.00 10.00" > "$X/proc/uptime"
 hasnt "... booted, but under 30 s up: still nothing" "after a restart" "$(wk)"
 echo "35.00 20.00" > "$X/proc/uptime"
 has "... then: the hotspot back" "after a restart while home Wi-Fi was on: the car's Wi-Fi client off, the hotspot back" "$(wk)"
+echo 0 > "$F/fw/props/sys.boot_completed"   # an app install, for a moment
+park
+has "... settled once this boot: an app install's moment doesn't pause it" "the car off: the hotspot off, the car's Wi-Fi client on" "$(wk)"
+: > "$F/fw/start.fail"
+out=$(verb down)
+has "wifi.sh down, the hotspot doesn't come back: not promised again" "not tried again" "$out"
+hasnt "... no \"tried again shortly\"" "tried again shortly" "$out"
+rm -f "$F/fw/start.fail" "$WS/apowed"; echo 1 > "$F/fw/props/sys.boot_completed"; echo 2 > "$F/fw/ap"; caron; wk >/dev/null
 echo "2400.00 2000.00" > "$X/proc/uptime"
 # the car's own Wi-Fi service stopped the hotspot first (EV6 260903 at ACC OFF), wireless Android Auto on the car
 rm -f "$F/fw/ap"; mkdir -p "$X/system/etc/permissions"; : > "$X/system/etc/permissions/com.hkmc.software.connectivity.androidauto_wireless.xml"
@@ -627,7 +665,9 @@ rm "$F/fw/ap"; : > "$F/fw/apps.log"
 log=$(wt)
 hasnt "a plain sleep, the AP off since: still the car's choice" "projection AP" "$log"
 check "... not started" no "$([ -f "$F/fw/ap" ] && echo yes || echo no)"
+rm -f "$WS/apowed"; echo "$(cat "$X/proc/sys/kernel/random/boot_id") 10 0" > "$WS/apretry"
 SUSPEND=400; log=$(wt); SUSPEND=0
+check "... a suspend starts the hotspot's 10 tries again" no "$([ -f "$WS/apretry" ] && echo yes || echo no)"
 has "back from a QuickBoot suspend: said" "back from a suspend" "$log"
 has "... the projection AP up again" "projection AP: up in mode 2 (requested by aa)" "$log"
 check "... in mode 2" 2 "$(cat "$F/fw/ap")"
