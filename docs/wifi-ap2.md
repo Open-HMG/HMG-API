@@ -258,6 +258,12 @@ don't count phones on `wlan1`.
 
 The parts, for testing and Car Reports:
 
+- **For mods: does home Wi-Fi hold the radio?** `/data/hmgapi/public/wifi.json` (readable by
+  apps) has home Wi-Fi's `"state"`. Without ap2 mode, `"up"` or `"searching"` means home Wi-Fi
+  has the radio and the projection hotspot is off. In ap2 mode it also has `"beside": true`: the
+  projection hotspot runs beside home Wi-Fi, so neither state holds the radio. HMG-API's
+  `Wifi.projectionAp` reads it the same way.
+
 - **The keeper's verbs**: `hmgapid ap2 up | plain | down | status` run the Wi-Fi keeper's
   `ap2` verbs (`state/wifi.sh`). `up` is the projection hotspot, `plain` your own. Root and
   shell may run all four, system_server (its own process, not every uid-1000 app) too, and
