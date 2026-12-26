@@ -28,3 +28,21 @@
   `hmgapid wifi wl get chanspec [interface]` (root and shell only).
 - `client24` puts the network's own band limit back after `client5` (none: cleared), and falls back
   to every channel only if an empty list is refused. Off-car only.
+- **Wireless CarPlay and Android Auto on the hotspot on wlan1 (behind a switch, off by default).**
+  With `hmgapid allow wifi_ap2 on`, the projection apps' start and stop of their access point become
+  the home Wi-Fi keeper's `ap2 up` and `ap2 down` (new hook points on Android's Wi-Fi service:
+  `framework.WifiService.setWifiApEnabledForConnectivity`, `setWifiApEnabled`,
+  `getWifiApEnabledState`, `getWifiApMode`; mapped on every build). What they read back is that
+  hotspot's own state, from the keeper's `public/ap2.json`: starting, then on, or failed when it
+  didn't come up, with Android's hotspot broadcast for each step; never on without the hotspot.
+  Android Auto takes the hotspot's address and MAC from the interface named wlan0, so in its process
+  wlan1 answers to that name (`framework.NetworkInterface.getDisplayName`). `hmgapid ap2 up|down|status`
+  is what system_server may run for this, nothing more. Without the switch, everything stays stock.
+- **The keeper runs it by itself in ap2 mode.** A mod's projection ask brings the hotspot up on wlan1
+  (tried again each minute if it fails). A projection start with home Wi-Fi on 2.4 GHz or a radar
+  (DFS) channel moves home Wi-Fi to its network's 5 GHz side, or pauses it so the hotspot takes its
+  own 5 GHz channel; both are undone when projection ends or the car parks. When home Wi-Fi moves to
+  another channel, the hotspot follows (a phone on it drops for a moment). Home Wi-Fi may stay up
+  while driving; once it's lost on the road, the client stops searching until the car parks.
+  Off-car only: CarPlay's own session code may still look for wlan0, which is the Wireless mod's to
+  handle.
