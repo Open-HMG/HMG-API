@@ -135,6 +135,11 @@ public final class Ap2StateTest {
         check("... another app (projection's own): stopped", false, Ap2State.ignoreSettingsStop(true, "com.daudio.app.phoneprojection", 2, 13));
         check("... nothing up: as stock", false, Ap2State.ignoreSettingsStop(true, Ap2State.WIFI_SETTINGS, 2, 11));
         check("... outside ap2 mode: as stock", false, Ap2State.ignoreSettingsStop(false, Ap2State.WIFI_SETTINGS, 2, 13));
+        check("the client's tab in English: Wi-Fi Client", "Wi-Fi Client", Ap2State.clientLabel("en"));
+        check("... French", "Client Wi-Fi", Ap2State.clientLabel("fr"));
+        check("... Spanish", "Cliente Wi-Fi", Ap2State.clientLabel("es"));
+        check("... another language: the stock text", null, Ap2State.clientLabel("de"));
+        check("... no locale: the stock text", null, Ap2State.clientLabel(null));
         System.exit(fail);
     }
 }

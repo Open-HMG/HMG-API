@@ -232,6 +232,10 @@ The car's Settings assume the client and the hotspot never run at the same time.
   Wi-Fi driver, which takes `wlan1` with it. The same goes for the Wi-Fi switch turned off while
   the hotspot is up. HMG-API's log says so each time.
 
+- **The client's tab** in the car's Wi-Fi settings, which the stock calls "Wi-Fi Hotspot" (it joins
+  a phone's hotspot), reads "Wi-Fi Client" (in English, French, Spanish and Korean; other
+  languages keep the stock name), next to the car's own hotspot tab.
+
 Not yet handled: the hotspot's connected-devices list and the status bar's hotspot icon
 don't count phones on `wlan1`.
 
