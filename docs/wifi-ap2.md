@@ -46,12 +46,16 @@ checked yet, so a restart afterwards is the safe way.
 hmgapid allow wifi_ap2 off
 ```
 
-Then restart the head unit. Turning it off doesn't take down a hotspot already on `wlan1` this
-boot; `hmgapid ap2 down` does that by hand. After the restart everything is stock again: the
-hotspot on `wlan0`, and home Wi-Fi switching as it did before.
+No restart needed: at its next look (within about 10 s) the keeper takes the hotspot on `wlan1`
+down, puts the driver's settings back, and the projection apps are told it's off. From then on
+everything is stock again: the hotspot on `wlan0`, and home Wi-Fi switching as it did before.
+The same happens when the keeper stops or HMG-API is uninstalled.
 
 Nothing else changes when ap2 mode is off. HMG-API's Wi-Fi hooks pass every call through to
-Android's own Wi-Fi service.
+Android's own Wi-Fi service. "On" means what the keeper last said for this boot
+(`public/ap2.json`): the switch alone doesn't move anything, so early in a boot, or with no
+keeper running, the stock hotspot and its firewall rules stay on `wlan0`. `hmgapid ap2 up` and
+`ap2 plain` are refused while the switch is off.
 
 ## Which band: 5 GHz or 2.4 GHz
 
@@ -164,8 +168,9 @@ Settings will replace them, and the app will show them there.
 Some cars run a whitelist firewall (the Ioniq 6) that drops everything new on an interface it
 doesn't know, so a phone on `wlan1` wouldn't even get an address. On those cars, while the
 hotspot is up on `wlan1`, HMG-API's network keeper opens for it what the stock hotspot gets on
-`wlan0` (DHCP, DNS and Bonjour in, everything out), plus the ports wireless CarPlay and Android
-Auto use (IPv4 from the hotspot's own subnet, IPv6 link-local). With mobile data shared, it also
+`wlan0` (DHCP, DNS and Bonjour in, everything out), plus, for the projection hotspot only, the
+ports wireless CarPlay and Android Auto use (IPv4 from the hotspot's own subnet, IPv6
+link-local). With mobile data shared, it also
 lets the phones' traffic through to the car's hotspot connection. The rules go in as the hotspot
 starts, before a phone can ask for an address, come out when it stops, and are put back after
 the stock firewall reloads. They're in memory only. Cars without that firewall get none.
@@ -192,8 +197,13 @@ Mods' `"network"` rules for `"hotspot"` mean `wlan1` and its subnet in ap2 mode
 
 The parts, for testing and Car Reports:
 
-- **The keeper's verbs** (root): `hmgapid ap2 up | plain | down | status` run the Wi-Fi keeper's
-  `ap2` verbs (`state/wifi.sh`). `up` is the projection hotspot, `plain` your own. `status` gives
+- **The keeper's verbs**: `hmgapid ap2 up | plain | down | status` run the Wi-Fi keeper's
+  `ap2` verbs (`state/wifi.sh`). `up` is the projection hotspot, `plain` your own. Root and
+  shell may run all four, system_server (its own process, not every uid-1000 app) too, and
+  HMG-API's app `plain`, `down` and `status`. `up` and `plain` need ap2 mode on. The keeper's
+  script finishes even if the caller goes away. One ap2 change runs at a time (a lock holding
+  its holder's pid, taken over when that holder is gone); a stop wins over a start that's
+  running, and waits up to 2 minutes for it. `status` gives
   one line: the client's state and frequency, the hotspot's state, channel and phones, the
   subnet and mobile data, then the hotspot key line (not for system_server). By hand, with a
   channel and width for when the client isn't joined:
@@ -205,11 +215,16 @@ The parts, for testing and Car Reports:
   an extra interface created as a station and switched to AP by hostapd comes up, one created
   directly as an AP doesn't; the hotspot's WPA handshake fails unless the driver's `proptx` is
   off; the driver leaves the new interface's MAC all zero (HMG-API gives it `wlan0`'s, locally
-  administered). `ap2 up` sets `proptx` to 0 and `ap2 down` puts back what it was.
+  administered and with one more byte changed, since `p2p0` already has the locally administered
+  one; never one another interface has). `ap2 up` sets `proptx` to 0 and `ap2 down` puts back
+  what it was. hostapd drops to the wifi user before it reads its config, so its config and
+  control socket live in `/data/misc/wifi/hmgapi-ap2/` (root:wifi), not under `/data/hmgapi`.
 - **The hooks** (system_server): `framework.WifiService.setWifiApEnabledForConnectivity`,
   `setWifiApEnabled`, `getWifiApEnabledState`, `getWifiApMode`. The projection apps' start and
   stop become `ap2 up` and `ap2 down` (Settings' hotspot: `ap2 plain`), and what they read back
-  is ap2's own state. system_server sends the stock hotspot broadcast for each change, the
+  is ap2's own state. Calls from root (the keeper's own tool, which stops the stock `wlan0`
+  hotspot itself) and calls without `CHANGE_WIFI_STATE` go to Android's own service as they are,
+  so does a stop with nothing of ap2's up. system_server sends the stock hotspot broadcast for each change, the
   keeper's own ones included, with `ap_mode` (1 your hotspot, 2 projection); the projection apps
   start projection only on `ap_mode` 2. In Android Auto's process `wlan1` answers to the name
   `wlan0` (`framework.NetworkInterface.getDisplayName`), since it takes the hotspot's address

@@ -243,7 +243,14 @@ stockfw6() { ipt6 -N WLIST_IN; ipt6 -A INPUT -j WLIST_IN; }
 stockfw6
 mkdir -p "$F/proc/kernel/random" "$D/settings/allow" "$D/wifi/ap2"
 echo boot-1 > "$F/proc/kernel/random/boot_id"
+# ap2 mode as the keeper publishes it for this boot (public/ap2.json): the switch alone isn't it
+a2on() { mkdir -p "$D/public"; echo "{\"mode\": \"on\", \"boot\": \"${1:-boot-1}\", \"state\": 13, \"iface\": \"wlan1\", \"channel\": 6, \"gen\": 1, \"apmode\": 2}" > "$D/public/ap2.json"; }
 : > "$D/settings/allow/wifi_ap2"
+keeper once >/dev/null
+check "the switch alone (no keeper's word for this boot): the hotspot rules stay on wlan0" 0 "$(ipt -S HMGAPI_IN | grep -c -- '-i wlan1')"
+a2on boot-0; keeper once >/dev/null
+check "... nor the keeper's from before a restart" 0 "$(ipt -S HMGAPI_IN | grep -c -- '-i wlan1')"
+a2on
 log=$(keeper once)
 hasnt "ap2 mode, its hotspot not up yet: nothing of wlan1's own" "wlan1's own" "$log"
 check "... the mods' hotspot rules never on wlan0 (the client now)" 0 "$(ipt -S HMGAPI_IN | grep -c -- '-i wlan0')"
@@ -275,6 +282,11 @@ has "the mods' hotspot rules: wlan1 and its subnet" "-A HMGAPI_IN -i wlan1 -s 19
 has "... in nat too" "-A HMGAPI_POST -o rmnet+ -s 192.168.77.0/24 -j MASQUERADE" "$(ipt -t nat -S HMGAPI_POST)"
 check "... still none on wlan0" 0 "$(ipt -S HMGAPI_IN | grep -c -- '-i wlan0')"
 check "all there: a check is quiet" "" "$(keeper once)"
+echo 1 > "$D/wifi/ap2/apmode"; keeper once >/dev/null
+check "the owner's own hotspot on wlan1 (apMode 1): DHCP, DNS and Bonjour, no projection ports" "6 3" "$(ipt -S HMGAPI_A2IN | grep -c '^-A') $(ipt6 -S HMGAPI_A2IN | grep -c '^-A')"
+hasnt "... CarPlay's and Android Auto's ports not opened" "7000" "$(ipt -S HMGAPI_A2IN; ipt6 -S HMGAPI_A2IN)"
+echo 2 > "$D/wifi/ap2/apmode"; keeper once >/dev/null
+check "the projection hotspot again: its ports back" "35 35" "$(ipt -S HMGAPI_A2IN | grep -c '^-A') $(ipt6 -S HMGAPI_A2IN | grep -c '^-A')"
 check "... no lock left after a pass" no "$([ -d "$D/state/.net.lock" ] && echo yes || echo no)"
 sh -c 'exit 0' & dead=$!; wait $dead; mkdir "$D/state/.net.lock"; echo $dead > "$D/state/.net.lock/pid"
 check "a pass that died holding the lock: taken over" "" "$(keeper once)"
@@ -325,13 +337,13 @@ check "... wlan1's own chains gone" "" "$(ls "$F/fw/4/filter" "$F/fw/6/filter" |
 check "... the stock chains as they were" "-A INPUT -j HMGAPI_IN
 -A INPUT -j WLIST_IN" "$(ipt -S INPUT | grep -- '^-A')"
 has "... the mods' hotspot rules stay on wlan1 (ap2 mode)" "-A HMGAPI_IN -i wlan1 -s 192.168.0.0/24" "$(ipt -S HMGAPI_IN)"
-rm -f "$D/settings/allow/wifi_ap2"
+rm -f "$D/settings/allow/wifi_ap2"; echo '{"mode": "off"}' > "$D/public/ap2.json"
 keeper once >/dev/null
 has "ap2 mode off: the hotspot on wlan0 again" "-A HMGAPI_IN -i wlan0 -s 192.168.0.0/24 -p tcp --dport 7000 -j DROP" "$(ipt -S HMGAPI_IN)"
 check "... none on wlan1" 0 "$(ipt -S HMGAPI_IN | grep -c -- '-i wlan1')"
 # a car without the stock whitelist firewall: nothing of wlan1's own, the mods' hotspot rules on wlan1
 keeper down >/dev/null; rm -rf "$F/fw/4" "$F/fw/6"
-: > "$D/settings/allow/wifi_ap2"; echo boot-1 > "$D/wifi/ap2/active"; echo 192.168.77 > "$D/wifi/ap2/subnet"
+: > "$D/settings/allow/wifi_ap2"; a2on; echo boot-1 > "$D/wifi/ap2/active"; echo 192.168.77 > "$D/wifi/ap2/subnet"
 log=$(keeper once)
 hasnt "no stock firewall: no rules of wlan1's own" "wlan1's own" "$log"
 check "... no chains of its own" "" "$(ls "$F/fw/4/filter" "$F/fw/6/filter" | grep A2 || true)"
@@ -340,7 +352,7 @@ stockfw; stockfw6
 has "the stock firewall loaded later: wlan1's rules in then" "71 of them wlan1's own" "$(keeper once)"
 keeper down >/dev/null
 check "down: no HMG-API chains, wlan1's included" "" "$(ls "$F/fw/4/filter" "$F/fw/4/nat" "$F/fw/6/filter" | grep HMGAPI || true)"
-rm -rf "$D/settings/allow/wifi_ap2" "$D/wifi"
+rm -rf "$D/settings/allow/wifi_ap2" "$D/wifi" "$D/public/ap2.json"
 
 # ---- the Car Report's network section (canned tool output; the stock firewall from the car's init)
 B=$F/rbin
