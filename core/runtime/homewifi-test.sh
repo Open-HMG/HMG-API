@@ -904,7 +904,8 @@ check "ap2 up while up: not a start (no count, no starting step for the apps)" "
 out=$(verb ap2 down)
 check "projection over: home Wi-Fi's band limit taken off again" '""' "$(cat "$F/fw/freqlist")"
 check "... published: off (11)" "11" "$(sed 's/.*"state": \([0-9]*\).*/\1/' "$PUB2")"
-# no usable 5 GHz side: home Wi-Fi paused, the hotspot on its own 5 GHz channel, back afterwards
+# no usable 5 GHz side, while driving: home Wi-Fi paused, the hotspot on its own 5 GHz channel, back afterwards
+echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"
 sed -i 's/^freq=.*/freq=2437/' "$F/fw/wpa.status"; rm -f "$F/fw/freqlist"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
 printf 'bssid / frequency / signal level / flags / ssid\naa:01\t2437\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:02\t5500\t-50\t[WPA2-PSK-CCMP][ESS]\tWillows\n' > "$F/fw/scan5"
 : > "$F/fw/wpa.cmds"; out=$(verb ap2 up projection)
@@ -914,6 +915,17 @@ check "... paused" "$(bootnow)" "$(cat "$A2/paused" 2>/dev/null)"
 : > "$F/fw/wpa.cmds"; verb ap2 down >/dev/null
 check "projection over: home Wi-Fi joins again" RECONNECT "$(grep -x RECONNECT "$F/fw/wpa.cmds")"
 check "... no longer paused" no "$([ -f "$A2/paused" ] && echo yes || echo no)"
+park
+# parked on a home network with no usable 5 GHz side: never paused, the hotspot shares its 2.4 GHz channel, and stays
+sed -i 's/^freq=.*/freq=2437/;s/^wpa_state=.*/wpa_state=COMPLETED/' "$F/fw/wpa.status"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
+printf 'bssid / frequency / signal level / flags / ssid\naa:01\t2437\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\n' > "$F/fw/scan5"
+bootnow > "$WS/mode"; park; : > "$F/fw/wpa.cmds"; out=$(verb ap2 up projection)
+has "parked, no 5 GHz side: home Wi-Fi stays, the hotspot on its channel" "parked, so home Wi-Fi stays and the hotspot shares its channel" "$out"
+has "... on channel 6" "channel 6 (20 MHz)" "$out"
+check "... not paused" "no " "$([ -f "$A2/paused" ] && echo yes || echo no) $(grep -x DISCONNECT "$F/fw/wpa.cmds" || true)"
+g0=$(cat "$A2/gen"); wk >/dev/null; wk >/dev/null; wk >/dev/null
+check "... three checks later: not restarted (no pause lifted, nothing to follow)" "$g0" "$(cat "$A2/gen")"
+verb ap2 down >/dev/null
 # a hand-started ap2 up (a channel given) keeps home Wi-Fi where it is
 : > "$F/fw/wpa.cmds"; out=$(verb ap2 up 6 20)
 hasnt "a hand-started ap2 up: home Wi-Fi left as it is" "projection:" "$out"
