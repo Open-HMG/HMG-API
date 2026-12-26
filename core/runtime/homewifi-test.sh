@@ -731,6 +731,8 @@ while :; do sleep 0.2; done
 S
 cat > "$F/bin/dnsmasq" <<'S'
 #!/bin/bash
+# as on the unit: no /var/run, so without --pid-file (no path) it exits at once
+case " $* " in *" --pid-file "*) ;; *) echo "dnsmasq: failed to open pidfile /var/run/dnsmasq.pid: No such file or directory" >&2; exit 5 ;; esac
 echo "dnsmasq $*" >> "$FW/a2.log"; trap 'exit 0' TERM; while :; do sleep 0.2; done
 S
 cat > "$F/bin/ping" <<'S'
@@ -776,7 +778,7 @@ check "... hostapd's config readable by its wifi user only (640)" 640 "$(cat "$F
 check "... the projection network as it is (a backslash and a \$ kept), WPA2, Apple's element from Android's settings" "apple_device_ie=00000200aa|rsn_pairwise=CCMP|ssid=Kia_Ab3d|wpa=2|wpa_key_mgmt=WPA-PSK|wpa_passphrase=k\\ey\$HOME12" "$(grep -E '^(ssid|wpa_passphrase|apple_device_ie|wpa|wpa_key_mgmt|rsn_pairwise)=' "$F/fw/hostapd.conf.seen" | LC_ALL=C sort | paste -sd'|')"
 check "... interface, control socket and radio ours (2.4 GHz, 20 MHz)" "interface=wlan1|ctrl_interface=$X/data/misc/wifi/hmgapi-ap2/ctrl|hw_mode=g|channel=6|ht_capab=[SHORT-GI-20]" "$(grep -E '^(interface|ctrl_interface|channel|hw_mode|ht_capab)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
 hasnt "... nothing of the stock hotspot's own name or key" "Car_AP" "$(cat "$F/fw/hostapd.conf.seen")"
-has "... DHCP only, on wlan1, the chosen subnet" "--port=0 --bind-interfaces --interface=wlan1" "$(grep '^dnsmasq' "$F/fw/a2.log")"
+has "... DHCP only, on wlan1, the chosen subnet, no pidfile (no /var/run on the unit)" "--port=0 --pid-file --bind-interfaces --interface=wlan1" "$(grep '^dnsmasq' "$F/fw/a2.log")"
 has "... its range" "--dhcp-range=192.168.77.10,192.168.77.30,1h" "$(grep '^dnsmasq' "$F/fw/a2.log")"
 has "... wlan1 addressed" "ifconfig wlan1 192.168.77.1 netmask 255.255.255.0 up" "$(cat "$F/fw/a2.log")"
 check "... ap2 mode, this boot" "$(bootnow)" "$(cat "$A2/active")"
@@ -1151,6 +1153,23 @@ has "... it fails: said, tried again in a minute" "projection hotspot on wlan1: 
 check "... published: failed (14)" "14" "$(sed 's/.*"state": \([0-9]*\).*/\1/' "$PUB2")"
 hasnt "... not again within the minute" "projection hotspot on wlan1" "$(wk)"
 rm -f "$F/fw/dhd.fail"; echo home > "$X/data/hmgapi/state/wifi.txt"
+# the car's idle client while the hotspot is up: it scans only the hotspot's channel (full scans broke up the
+# projection audio); DHCP on wlan1 kept running
+rm -f "$WS/mode"; : > "$F/fw/wpa.cmds"; out=$(verb ap2 up projection)
+hasnt "ap2 up: DHCP started (no pidfile asked for)" "DHCP didn't start" "$out"
+check "... DHCP running" yes "$(kill -0 "$(cat "$A2/dnsmasq.pid")" 2>/dev/null && echo yes || echo no)"
+has "... said in its answer" "scans only the hotspot's channel" "$out"
+check "... the client idle: its scans on the hotspot's channel only" "SET freq_list $(cat "$F/fw/hapd.freq")" "$(grep '^SET freq_list' "$F/fw/wpa.cmds" | tail -1)"
+kill "$(cat "$A2/dnsmasq.pid")"; sleep 0.3; rm -f "$A2/heal.t"; : > "$F/fw/wpa.cmds"; echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"   # (driving: home Wi-Fi not joining)
+out=$(wk)
+has "DHCP on wlan1 gone, hostapd fine: started again at the next check" "DHCP on wlan1 wasn't running: started again" "$out"
+check "... running again" yes "$(kill -0 "$(cat "$A2/dnsmasq.pid")" 2>/dev/null && echo yes || echo no)"
+check "... the scan limit set again at the check (a restarted wpa_supplicant forgets it)" yes "$(grep -q -x "SET freq_list $(cat "$F/fw/hapd.freq")" "$F/fw/wpa.cmds" && echo yes || echo no)"
+: > "$F/fw/wpa.cmds"; verb ap2 down >/dev/null
+check "ap2 down: the client scans every channel again" yes "$(grep -q '^SET freq_list 2412 .* 5825$' "$F/fw/wpa.cmds" && echo yes || echo no)"
+check "... no limit kept" no "$([ -f "$A2/scanlimit" ] && echo yes || echo no)"
+park
+park
 # ap2 mode switched off with the hotspot up: taken down at the next tick (no restart needed), told off
 verb ap2 up projection >/dev/null; hp=$(cat "$A2/hostapd.pid")
 rm -f "$AL/wifi_ap2"; out=$(wk)
