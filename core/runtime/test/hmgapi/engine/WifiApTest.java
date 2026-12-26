@@ -9,6 +9,7 @@ public final class WifiApTest {
         String home, homeLater;
         int looks, hostapdAt = -1, stops;
         Runnable meanwhile;   // what happens during the first wait
+        Runnable each;        // ... and during every one
 
         @Override public String home() { return stops > 0 && homeLater != null ? homeLater : home; }
         @Override boolean iface() { return iface; }
@@ -18,6 +19,7 @@ public final class WifiApTest {
             Runnable r = meanwhile;
             meanwhile = null;
             if (r != null) r.run();
+            if (each != null) each.run();
         }
         @Override boolean tried() { return tried; }
         @Override void tried(boolean on) { tried = on; }
@@ -91,6 +93,10 @@ public final class WifiApTest {
         Object startedWith;
         final Object saved = new Object();
         int stops;
+        int state = -1;      // while it's going off, or stays on
+        int refuses;         // how many starts Android says no to
+        boolean fails;       // it says yes, and the AP doesn't come on
+        int afterStop = -1;  // the state a stop leads to first
 
         Seen look = new Seen();
 
@@ -100,6 +106,7 @@ public final class WifiApTest {
         }
 
         public boolean isWifiApEnabled() { return on; }
+        public int getWifiApState() { return state != -1 ? state : on ? 13 : 11; }
         public int getWifiApMode() { return mode; }
         public Object getWifiApConfiguration() { return saved; }
 
@@ -107,12 +114,20 @@ public final class WifiApTest {
             if (!enabled) {
                 stops++;
                 look.stopped();
-                on = false;
+                state = afterStop;
+                on = state == 13;
                 return true;
             }
+            if (getWifiApState() == 10) throw new AssertionError("started while it's still going off");
+            if (refuses > 0) {
+                refuses--;
+                return false;
+            }
             starts++;
-            look.started();
             startedWith = config;
+            if (fails) return true;
+            look.started();
+            state = -1;
             on = true;
             mode = 2;
             return true;
@@ -175,6 +190,7 @@ public final class WifiApTest {
         m = deadAp();
         m.look.iface = false;
         attach("attach: no wlan0, nothing to restart", m, "already up", "no wlan0", 0, 0);
+        goingOff();
         m = deadAp();
         m.look.homeLater = "searching";
         attach("attach: home Wi-Fi taking the radio meanwhile keeps it", m, "not started", "", 0, 1);
@@ -211,6 +227,55 @@ public final class WifiApTest {
         w.stuck = true;
         check("keeper: an AP that doesn't go off isn't started over", w, 1, 0, 1);
         check("keeper: ... nor turned off again", w, 0, 0, 1);
+    }
+
+    /** the AP takes a while to go off, doesn't go off, or Android won't start it again */
+    private static void goingOff() throws Exception {
+        final Manager slow = deadAp();
+        slow.afterStop = 10;
+        slow.look.each = new Runnable() {
+            int n;
+            @Override public void run() { if (slow.stops > 0 && ++n == 8) slow.state = 11; }
+        };
+        attach("attach: still going off is waited out before the start", slow, "started in mode 2", "now it is", 1, 1);
+        Manager m = deadAp();
+        m.afterStop = 10;
+        attach("attach: ... not started when it never gets there", m, "not started", "still going off", 0, 1);
+        if (m.look.tried) throw new AssertionError("attach: a restart that never started is not tried again");
+        m.state = -1;
+        attach("attach: ... the next attach starts it", m, "started in mode 2", "was on=false", 1, 1);
+        m = deadAp();
+        m.afterStop = 13;
+        attach("attach: one that doesn't go off is not called started", m, "not started", "didn't go off", 0, 1);
+        attach("attach: ... and not turned off again", m, "already up", "left alone", 0, 1);
+        m = deadAp();
+        m.refuses = 3;
+        attach("attach: a start Android refuses is asked again", m, "started in mode 2", "now it is", 1, 1);
+        m = deadAp();
+        m.refuses = 1000;
+        attach("attach: ... for a while, then it's not called started", m, "not started", "Android refused", 0, 1);
+        if (m.look.tried) throw new AssertionError("attach: a refused restart is not tried again");
+        m = deadAp();
+        m.fails = true;
+        attach("attach: accepted, but it doesn't come on", m, "not started", "didn't come back on", 1, 1);
+        if (m.look.tried) throw new AssertionError("attach: a restart that left it off is not tried again");
+        m = new Manager(false, 0);
+        m.refuses = 1;
+        attach("attach: a plain start Android refuses", m, "not started", "Android refused", 0, 0);
+        final Manager other = new Manager(false, 2);
+        other.state = 10;
+        other.look.each = new Runnable() {
+            @Override public void run() { other.state = -1; }
+        };
+        attach("attach: going off for another reason is waited out too", other, "started in mode 2", "was on=false", 1, 0);
+        Wifi w = deadWifi(2);
+        w.seen.iface = false;
+        check("keeper: no wlan0 is not a finished look", w, WifiAp.NO_IFACE, 0, 0);
+        w.seen.iface = true;
+        check("keeper: ... once it's there, without hostapd, off and on", w, 0, 1, 1);
+        w = deadWifi(1);
+        w.seen.iface = false;
+        check("keeper: the owner's own hotspot has no such look", w, 0, 0, 0);
     }
 
     private static void proc(java.io.File d, String pid, String cmdline) throws Exception {

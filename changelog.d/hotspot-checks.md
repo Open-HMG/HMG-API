@@ -8,5 +8,5 @@
   for wireless CarPlay and Android Auto is on while the program that runs it (`hostapd`) isn't
   there, so the phone finds no network (#386: a USB Wi-Fi adapter plugged in after the start).
   HMG-API left it alone; it now turns it off and on, once, at the start and when a mod attaches a
-  phone. Never while a phone is using it, never the owner's own hotspot, never while home Wi-Fi
+  phone. If the adapter comes later, it looks again then. Never while a phone is using it, never the owner's own hotspot, never while home Wi-Fi
   has the radio. Off-car only.

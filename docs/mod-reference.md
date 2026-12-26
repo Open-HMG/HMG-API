@@ -867,8 +867,10 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   One case isn't left alone: Android says the projection AP is on (mode 2), but no `hostapd` runs,
   so there's no network to join (seen when a USB Wi-Fi adapter is plugged in after boot). It's then
   turned off and on, once, and not again until `hostapd` has been seen; never while a phone is
-  using it, and never when `/proc` can't tell. `projectionAp` below does the same, so it can take
-  up to 12 seconds then: call it off the main thread.
+  using it, and never when `/proc` can't tell. With no `wlan0` at all it's looked at again once
+  there is one. `projectionAp` below does the same, so it can take a few seconds then, up to 25
+  when Android doesn't answer: call it off the main thread. It returns false when the hotspot
+  didn't go off, or didn't come back on.
   The keeper checks Android's Wi-Fi state, waits out transitions, and lets a saved Wi-Fi
   client restore at boot.
   The name and key are the ones the phone is told (HMG-API's projection AP hook, rc.5).

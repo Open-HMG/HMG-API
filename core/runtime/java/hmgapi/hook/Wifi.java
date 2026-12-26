@@ -26,9 +26,9 @@ public final class Wifi {
 
     /**
      * The projection AP up for a phone attaching now. True when it's up or was started, false
-     * when HMG-API left the radio alone (home Wi-Fi parked) or the call failed. Logs what it did.
+     * when HMG-API left the radio alone (home Wi-Fi parked), Android refused or it didn't come on. Logs what it did.
      * Not on the main thread: an AP Android says is on but that nothing runs (no hostapd) is turned
-     * off and on, once, which takes up to 12 seconds.
+     * off and on, once, which takes a few seconds, up to 25 when Android doesn't answer.
      */
     public static boolean projectionAp(Context c, String who) {
         if (c == null) return false;

@@ -17,8 +17,10 @@ import java.lang.reflect.Method;
 public final class WifiAp {
     private WifiAp() {}
 
-    static final int AP_DISABLED = 11, AP_ENABLED = 13, AP_FAILED = 14;
+    static final int AP_DISABLING = 10, AP_DISABLED = 11, AP_ENABLED = 13, AP_FAILED = 14;
     static final int CLIENT_DISABLED = 1, CLIENT_ENABLED = 3;
+    /** ensure-projection's exit when Android says the AP is on and there's no wlan0: the keeper looks again once there is */
+    static final int NO_IFACE = 3;
 
     /**
      * What tells a projection AP that works from one Android only says is on: no hostapd runs, so
@@ -174,10 +176,11 @@ public final class WifiAp {
         boolean again = false;
         if (ap == AP_ENABLED) {
             // mode 1 is the owner's own hotspot: never touched
-            String left = (Integer) apMode.invoke(wifi) == 2 ? leave(look) : "";
+            boolean projection = (Integer) apMode.invoke(wifi) == 2;
+            String left = projection ? leave(look) : "";
             if (left != null) {
                 System.out.println("already up" + left);
-                return 0;
+                return projection && !look.iface() ? NO_IFACE : 0;
             }
             if ((Integer) apState.invoke(wifi) != AP_ENABLED || (Integer) apMode.invoke(wifi) != 2) {
                 System.out.println("Wi-Fi is changing mode");
@@ -208,7 +211,8 @@ public final class WifiAp {
      * over, because a phone is connecting right now. Only home Wi-Fi's client (parked; home is
      * wifi.json's state, "up" or "searching") keeps the radio: its keeper brings the AP back when
      * the car is on. A projection AP that's on without hostapd is turned off and on, once (leave):
-     * that takes up to 12 seconds, so not on the main thread.
+     * that takes a few seconds, up to 25 when Android doesn't answer, so not on the main thread.
+     * It's only started once it's really off: isWifiApEnabled is false while it's still going off.
      * Returns what happened; "not started: ..." when it left the radio alone.
      */
     public static String attachProjection(Object wm, Class<?> config, Look look) throws ReflectiveOperationException, InterruptedException {
@@ -229,11 +233,44 @@ public final class WifiAp {
         if (again) {
             look.tried(true);
             set.invoke(wm, conf, false);
-            for (int t = 0; t < 20 && apOn(k, wm); t++) look.nap(250);
-            if (homeHas(look)) return HOME_HAS;
+        }
+        int st = apState(k, wm);
+        for (int t = 0; t < 40 && (st == AP_DISABLING || again && !off(st)); t++) {
+            look.nap(250);
+            st = apState(k, wm);
+        }
+        if (homeHas(look)) return HOME_HAS;   // it may have taken the radio meanwhile
+        if (st == AP_DISABLING || again && !off(st)) {
+            if (st != AP_ENABLED) look.tried(false);   // not started again yet: the next attach may
+            return "not started: " + (again ? "hostapd wasn't running, and the AP " : "the AP ") + (st == AP_ENABLED ? "didn't go off" : "is still going off");
         }
         Object r = set.invoke(wm, conf, true);
-        return "started in mode 2 (" + r + "; was on=" + on + " mode=" + mode + (again ? "; " + helped(look) : "") + ")";
+        for (int t = 0; again && t < 20 && refused(r, k, wm); t++) {   // it was turned off for this: not given up at the first no
+            look.nap(250);
+            if (homeHas(look)) return HOME_HAS;
+            r = set.invoke(wm, conf, true);
+        }
+        String was = " (" + r + "; was on=" + on + " mode=" + mode;
+        if (refused(r, k, wm)) {
+            if (again) look.tried(false);
+            return "not started: Android refused" + was + ")";
+        }
+        if (!again) return "started in mode 2" + was + ")";
+        String helped = helped(look);
+        if (off(apState(k, wm))) {
+            look.tried(false);
+            return "not started: hostapd wasn't running, and once turned off the AP didn't come back on" + was + ")";
+        }
+        return "started in mode 2" + was + "; " + helped + ")";
+    }
+
+    private static boolean off(int state) {
+        return state == AP_DISABLED || state == AP_FAILED;
+    }
+
+    /** Android said no to starting the AP, and it isn't coming up either */
+    private static boolean refused(Object r, Class<?> k, Object wm) throws ReflectiveOperationException {
+        return Boolean.FALSE.equals(r) && off(apState(k, wm));
     }
 
     private static final String HOME_HAS = "not started: home Wi-Fi has the radio while parked (it brings the AP back itself)";
@@ -248,6 +285,14 @@ public final class WifiAp {
             return (Boolean) k.getMethod("isWifiApEnabled").invoke(wm);
         } catch (NoSuchMethodException e) {
             return false;   // no such call on this build: treat as off
+        }
+    }
+
+    private static int apState(Class<?> k, Object wm) throws ReflectiveOperationException {
+        try {
+            return (Integer) k.getMethod("getWifiApState").invoke(wm);
+        } catch (NoSuchMethodException e) {
+            return apOn(k, wm) ? AP_ENABLED : AP_DISABLED;   // not on this build: all it tells is on or not
         }
     }
 
