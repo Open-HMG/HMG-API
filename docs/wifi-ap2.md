@@ -20,6 +20,7 @@ see [What's still to be checked on a car](#whats-still-to-be-checked-on-a-car).
 - [Your own hotspot](#your-own-hotspot)
 - [The temporary switches](#the-temporary-switches)
 - [The car's firewall](#the-cars-firewall)
+- [The car's own Wi-Fi settings](#the-cars-own-wi-fi-settings)
 - [Limits](#limits)
 - [For maintainers](#for-maintainers)
 - [What's still to be checked on a car](#whats-still-to-be-checked-on-a-car)
@@ -217,6 +218,22 @@ the stock firewall reloads. They're in memory only. Cars without that firewall g
 
 Mods' `"network"` rules for `"hotspot"` mean `wlan1` and its subnet in ap2 mode
 ([mod-reference.md](mod-reference.md#network)).
+
+## The car's own Wi-Fi settings
+
+The car's Settings assume the client and the hotspot never run at the same time. In ap2 mode:
+
+- **Opening Settings > Wi-Fi, or turning its Wi-Fi switch on,** used to stop the hotspot to make
+  room for the client. That stop is ignored for the projection hotspot, so wireless CarPlay and
+  Android Auto keep running. Your own hotspot still stops from there, as on a stock car.
+- **Enable Hotspot** (in Settings, by voice or from a shortcut) turns the car's Wi-Fi client off
+  before starting your hotspot. While the hotspot on `wlan1` is up or starting, an app's request
+  to turn the client off is kept back and the client stays on: turning it off can reload the
+  Wi-Fi driver, which takes `wlan1` with it. The same goes for the Wi-Fi switch turned off while
+  the hotspot is up. HMG-API's log says so each time.
+
+Not yet handled: the hotspot's connected-devices list and the status bar's hotspot icon
+don't count phones on `wlan1`.
 
 ## Limits
 

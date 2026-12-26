@@ -35,6 +35,7 @@ final class Ap2 {
     static final String SET = "framework.WifiService.setWifiApEnabled";
     static final String STATE = "framework.WifiService.getWifiApEnabledState";
     static final String MODE = "framework.WifiService.getWifiApMode";
+    static final String ENABLE = "framework.WifiService.setWifiEnabled";   // optional: the client kept on (Ap2State.keepClient)
     static final String APMODE = "framework.WifiConfiguration.apMode";
     static final String NAME = "framework.NetworkInterface.getDisplayName";
     static final String ACTION = "android.net.wifi.WIFI_AP_STATE_CHANGED";
@@ -73,6 +74,22 @@ final class Ap2 {
     static Object[] parse(String json, String boot) { return hmgapi.engine.Ap2State.parse(json, boot); }
 
     static boolean on() { return (Boolean) keeper()[0]; }
+
+    /** the calling process's name (/proc/<pid>/cmdline up to its NUL), or null */
+    static String caller() {
+        try {
+            byte[] b = new byte[128];
+            int n;
+            try (java.io.FileInputStream in = new java.io.FileInputStream("/proc/" + android.os.Binder.getCallingPid() + "/cmdline")) {
+                n = in.read(b);
+            }
+            int e = 0;
+            while (e < n && b[e] != 0) e++;
+            return n > 0 ? new String(b, 0, e, "UTF-8") : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
 
     /**
      * A start the hooks hold at boot (Ap2State.hold) instead of letting the stock wlan0 hotspot come up and then
@@ -294,6 +311,14 @@ final class Ap2 {
             protected void beforeHookedMethod(Param p) {
                 try {
                     boolean up = Boolean.TRUE.equals(p.args[1]);
+                    if (!up && android.os.Binder.getCallingUid() != 0) {
+                        String who = caller();
+                        if (hmgapi.engine.Ap2State.ignoreSettingsStop(on(), who, (Integer) keeper()[3], state())) {
+                            p.setResult(null);
+                            HmgApi.i("projection hotspot on wlan1: the car's Wi-Fi settings asked it off (one hotspot or client at a time, as stock): left on for projection");
+                            return;
+                        }
+                    }
                     int apMode = 1;   // the owner's own hotspot (Settings), unless the config says projection
                     if (up) {
                         Object mode = p.args[0] == null ? null : Points.get(null, APMODE, p.args[0]);
@@ -325,6 +350,21 @@ final class Ap2 {
                 }
             }
         });
+        if (Points.has(ENABLE)) {
+            Points.hook(null, ENABLE, new MethodHook() {
+                @Override
+                protected void beforeHookedMethod(Param p) {
+                    try {
+                        boolean enable = Boolean.TRUE.equals(p.args[0]);
+                        if (!hmgapi.engine.Ap2State.keepClient(on(), android.os.Binder.getCallingUid(), enable, state())) return;
+                        p.setResult(Boolean.TRUE);
+                        HmgApi.i("the car's Wi-Fi client kept on (" + caller() + " asked it off): the hotspot on wlan1 needs it");
+                    } catch (Throwable t) {
+                        HmgApi.e("the car's Wi-Fi client", t);
+                    }
+                }
+            });
+        }
         Points.hook(null, MODE, new MethodHook() {
             @Override
             protected void afterHookedMethod(Param p) {

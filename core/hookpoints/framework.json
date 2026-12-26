@@ -4056,6 +4056,20 @@
       },
       "allow": "observe",
       "about": "an interface's display name: Android Auto picks the hotspot's address and MAC by this name being wlan0"
+    },
+    {
+      "id": "framework.WifiService.setWifiEnabled",
+      "kind": "method",
+      "of": "framework.WifiService",
+      "find": {
+        "name": "setWifiEnabled",
+        "params": [
+          "boolean"
+        ],
+        "ret": "boolean"
+      },
+      "allow": "observe",
+      "about": "the car's Wi-Fi client turned on or off (on): what WifiManager.setWifiEnabled reaches. While HMG-API's hotspot runs on its second interface the client has to stay on, so an app's turning it off is kept back"
     }
   ]
 }

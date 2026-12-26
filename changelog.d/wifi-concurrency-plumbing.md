@@ -6,8 +6,10 @@
   on other units it's off by default and turning it on asks to confirm (not yet tested there).
   Over adb: `hmgapid allow wifi_ap2 on|off`. At a restart the car's own start of its hotspot is
   held until the second one is up, so a phone connects once; if the second hotspot fails to start
-  3 times in a row, the car's own is used until the next restart. Comes from extensive on-car
-  testing. The radio has one channel, so the
+  3 times in a row, the car's own is used until the next restart. The car's own Wi-Fi settings no
+  longer stop the projection hotspot when their page opens, and their Enable Hotspot no longer
+  turns the car's Wi-Fi client off while the hotspot on wlan1 needs it. Comes from extensive
+  on-car testing. The radio has one channel, so the
   hotspot shares home Wi-Fi's; projection wants 5 GHz, so at its start home Wi-Fi moves to its
   network's 5 GHz side or pauses. Your own hotspot gets no mobile data unless you turn that on,
   and a password made for you if it has none; those two switches are temporary until settings land.
