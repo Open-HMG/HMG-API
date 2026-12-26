@@ -1069,8 +1069,8 @@ hasnt "... the client isn't taken for the owner's own" "stock" "$(state)"
 : > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"; hp=$(cat "$A2/hostapd.pid")
 out=$(verb down)
 has "the keeper stopped (or HMG-API uninstalled): the hotspot on wlan1 down too" "the hotspot on wlan1 down" "$out"
-sleep 0.3; check "... hostapd stopped, proptx back, told off" "no 1 11" "$(kill -0 "$hp" 2>/dev/null && echo yes || echo no) $(cat "$F/fw/proptx") $(sed 's/.*"state": \([0-9]*\).*/\1/' "$X/data/hmgapi/public/ap2.json")"
-check "... the client idle, not off; no wlan0 hotspot" "DISCONNECT|" "$(grep -x DISCONNECT "$F/fw/wpa.cmds")|$(grep -E 'client off|start [12]' "$F/fw/apps.log" || true)"
+sleep 0.3; check "... hostapd stopped, proptx back, no ap2.json left (later boots' hooks don't wait on it), no hostapd config" "no 1 gone gone" "$(kill -0 "$hp" 2>/dev/null && echo yes || echo no) $(cat "$F/fw/proptx") $([ -f "$X/data/hmgapi/public/ap2.json" ] && echo there || echo gone) $([ -d "$X/data/misc/wifi/hmgapi-ap2" ] && echo there || echo gone)"
+check "... handed back as without ap2: the client ap2 kept on goes off (the car's own hotspot can start)" yes "$(grep -q 'client off' "$F/fw/apps.log" && echo yes || echo no)"
 bootnow > "$WS/mode"; verb ap2 up >/dev/null; rm -f "$WS/mode"   # (home Wi-Fi not wanted now)
 rm -f "$X/data/hmgapi/settings/allow/wifi_ap2"; echo old-boot > "$A2/active.keep"; cp "$A2/active" "$A2/active.now"; echo old-boot > "$A2/active"
 echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"
@@ -1543,10 +1543,17 @@ echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/failn" "$A2/fallbac
 verb ap2 up projection >/dev/null || true; verb ap2 up projection >/dev/null || true; rm -f "$F/fw/dhd.fail"; verb ap2 up projection >/dev/null
 check "two failures, then a start that works: the count starts again" no "$([ -f "$A2/failn" ] && echo yes || echo no)"
 verb ap2 down >/dev/null; rm -f "$DEF"; : > "$AL/wifi_ap2"; wk >/dev/null
+# ap2 mode switched off with wlan1 already down, the stock start already counted this boot: still handed back
+printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"; : > "$AL/wifi_ap2"; bootnow > "$A2/hooks"; rm -f "$WS/mode" "$F/fw/ap"
+echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; wk >/dev/null; verb ap2 down >/dev/null; bootnow > "$WS/ap.boot"
+echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"; : > "$F/fw/apps.log"
+rm -f "$AL/wifi_ap2"; wk >/dev/null; wk >/dev/null
+check "switched off with wlan1 down: the client off and the car's own projection hotspot up" "yes 2" "$(grep -q 'client off' "$F/fw/apps.log" && echo yes || echo no) $(cat "$F/fw/ap" 2>/dev/null)"
+: > "$AL/wifi_ap2"; echo home > "$X/data/hmgapi/state/wifi.txt"; park; wk >/dev/null
 # ap2 mode switched off with the hotspot up: taken down at the next tick (no restart needed), told off
 verb ap2 up projection >/dev/null; hp=$(cat "$A2/hostapd.pid")
 rm -f "$AL/wifi_ap2"; out=$(wk)
-has "ap2 mode switched off, the hotspot up: taken down" "ap2 mode off: the hotspot on wlan1 down" "$out"
+has "ap2 mode switched off, the hotspot up: taken down, the car's own hotspot again" "ap2 mode off: the car's own hotspot again" "$out"
 sleep 0.3; check "... hostapd gone, published off and stopped" "no off 11" "$(kill -0 "$hp" 2>/dev/null && echo yes || echo no) $(sed 's/.*"mode": "\([a-z]*\)".*"state": \([0-9]*\).*/\1 \2/' "$PUB2")"
 # ap2 mode off: published off (the hooks stand aside)
 wk >/dev/null
