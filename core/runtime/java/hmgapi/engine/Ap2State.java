@@ -165,9 +165,18 @@ public final class Ap2State {
      * is up or starting (as stock). ASK: the keeper's ap2 up or down.
      */
     public static int route(boolean on, int callingUid, boolean permitted, boolean up, int state) {
+        return route(on, callingUid, permitted, up, state, 2, 2);
+    }
+
+    /**
+     * ... with the hotspot asked for (apMode: 1 the owner's own, 2 projection) and the one up now: the owner's own
+     * started while projection's is up or starting replaces it (ASK: the keeper's ap2 plain takes projection down
+     * first), as the owner asked for it; any other start while one is up or starting is ignored, as stock.
+     */
+    public static int route(boolean on, int callingUid, boolean permitted, boolean up, int state, int asked, int current) {
         if (callingUid == 0 || !on || !permitted) return STOCK;
         if (!up && state == DISABLED) return STOCK;
-        if (up && ignoreStart(state)) return IGNORE;
+        if (up && ignoreStart(state)) return asked == 1 && current == 2 ? ASK : IGNORE;
         return ASK;
     }
 
@@ -181,8 +190,9 @@ public final class Ap2State {
      * can reload the Wi-Fi driver, which takes wlan1 with it. Root (the keeper's own tool) and turning it on pass.
      */
     public static boolean keepClient(boolean on, int callingUid, boolean enable, int state) {
-        if (!on || enable || callingUid == 0) return false;
-        return state == ENABLED || state == ENABLING;
+        // in ap2 mode whatever the hotspot's state: Enable Hotspot turns the client off just before its own start,
+        // while the hotspot still reads off, and the next projection start needs the client too
+        return on && !enable && callingUid != 0;
     }
 
     /**

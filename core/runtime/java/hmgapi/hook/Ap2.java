@@ -180,13 +180,20 @@ final class Ap2 {
         return null;
     }
 
-    /** start (on) or stop the hotspot through the keeper, on a worker thread; the apps see each step */
+    /** the apps' starts and stops, one at a time and in the order asked (a stop then a start keeps its order) */
+    static final java.util.concurrent.ExecutorService WORKER = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    /** start (on) or stop the hotspot through the keeper, on the worker; the apps see each step. The step is set
+     *  here, in the caller's call, so the next call (a start right after a stop) already reads it */
     static void request(final Context c, final boolean up, final int apMode) {
         watch(c);
-        new Thread("hmgapi-ap2") {
+        final int step = up ? ENABLING : DISABLING;
+        pendingMode = up ? apMode : (Integer) keeper()[3];
+        pending = step;
+        WORKER.execute(new Runnable() {
             @Override
             public void run() {
-                int step = up ? ENABLING : DISABLING, end;
+                int end;
                 try {
                     synchronized (TELL) {
                         pendingMode = up ? apMode : (Integer) keeper()[3];
@@ -218,7 +225,7 @@ final class Ap2 {
                     pending = -1;
                 }
             }
-        }.start();
+        });
     }
 
     /** the keeper's own changes, told to the apps as Android's Wi-Fi service would (once per change) */
@@ -274,12 +281,31 @@ final class Ap2 {
      * own WifiAp tool, app_process as root: it stops the stock wlan0 hotspot and reads its state); or from a
      * caller without CHANGE_WIFI_STATE (the stock check then refuses it, as it would without HMG-API).
      */
-    static int route(MethodHook.Param p, boolean up) {
+    static int route(MethodHook.Param p, boolean up, int apMode) {
         int uid = android.os.Binder.getCallingUid();
         if (uid == 0 || !on()) return hmgapi.engine.Ap2State.STOCK;
         Context c = context(p.thisObject);
         boolean permitted = c == null || c.checkCallingOrSelfPermission("android.permission.CHANGE_WIFI_STATE") == 0;   // PERMISSION_GRANTED
-        return hmgapi.engine.Ap2State.route(true, uid, permitted, up, state());
+        int current = pending >= 0 ? pendingMode : (Integer) keeper()[3];
+        return hmgapi.engine.Ap2State.route(true, uid, permitted, up, state(), apMode, current);
+    }
+
+    /** a stop while the car's boot-time start is held: that start is dropped, and the apps told it's off */
+    static boolean cancelHold(MethodHook.Param p) {
+        if (!held || android.os.Binder.getCallingUid() == 0) return false;
+        held = false;
+        holdOver = true;
+        p.setResult(null);
+        try {
+            synchronized (TELL) {
+                int[] e = TELL.askEnds(DISABLED, null);
+                announce(context(p.thisObject), e[0], e[1], heldMode);
+            }
+        } catch (Throwable t) {
+            HmgApi.e("projection hotspot: the held start, stopped", t);
+        }
+        HmgApi.i("projection hotspot: the held start stopped before the keeper said (asked off)");
+        return true;
     }
 
     /** In the zygote: inherited by system_server, where the Wi-Fi service runs. */
@@ -303,7 +329,8 @@ final class Ap2 {
                 try {
                     boolean up = Boolean.TRUE.equals(p.args[1]);
                     if (up && holdStart(p, 2)) return;   // at boot: held until the keeper says
-                    int r = route(p, up);
+                    if (!up && cancelHold(p)) return;
+                    int r = route(p, up, 2);
                     if (r == hmgapi.engine.Ap2State.STOCK) return;
                     p.setResult(null);
                     if (r == hmgapi.engine.Ap2State.ASK) request(context(p.thisObject), up, 2);   // IGNORE: one up or starting, as stock
@@ -325,13 +352,12 @@ final class Ap2 {
                             return;
                         }
                     }
-                    int apMode = 1;   // the owner's own hotspot (Settings), unless the config says projection
-                    if (up) {
-                        Object mode = p.args[0] == null ? null : Points.get(null, APMODE, p.args[0]);
-                        if (mode instanceof Integer && (Integer) mode == 2) apMode = 2;
-                        if (holdStart(p, apMode)) return;   // at boot: held until the keeper says
-                    }
-                    int r = route(p, up);
+                    // the owner's own hotspot, always, as the stock service treats this call: the saved config can still
+                    // carry apMode 2 from a projection start, and Settings restarts the hotspot with it
+                    int apMode = 1;
+                    if (up && holdStart(p, apMode)) return;   // at boot: held until the keeper says
+                    if (!up && cancelHold(p)) return;
+                    int r = route(p, up, apMode);
                     if (r == hmgapi.engine.Ap2State.STOCK) return;
                     p.setResult(null);   // in ap2 mode never Android's own, on wlan0
                     if (r == hmgapi.engine.Ap2State.ASK) request(context(p.thisObject), up, apMode);   // IGNORE: as stock

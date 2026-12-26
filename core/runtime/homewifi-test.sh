@@ -1543,6 +1543,13 @@ echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/failn" "$A2/fallbac
 verb ap2 up projection >/dev/null || true; verb ap2 up projection >/dev/null || true; rm -f "$F/fw/dhd.fail"; verb ap2 up projection >/dev/null
 check "two failures, then a start that works: the count starts again" no "$([ -f "$A2/failn" ] && echo yes || echo no)"
 verb ap2 down >/dev/null; rm -f "$DEF"; : > "$AL/wifi_ap2"; wk >/dev/null
+# the owner's own hotspot asked for while projection's is up: projection gives way; HMG-API's key only while it's used
+printf 'ssid=MyCar\nkey=ownpassword1\nsecurity=wpa2\nband=2\nchannel=6\n' > "$F/fw/plainconf"; echo made > "$A2/plain.key"
+verb ap2 up projection >/dev/null; out=$(verb ap2 up plain)
+has "the owner's own while projection's is up: projection gives way" "the projection hotspot gave way to your own" "$out"
+check "... the owner's own up (apMode 1)" 1 "$(cat "$A2/apmode")"
+check "... it has its own key: the one HMG-API made is gone (Show key)" no "$([ -f "$A2/plain.key" ] && echo yes || echo no)"
+verb ap2 down >/dev/null; rm -f "$F/fw/plainconf"
 # ap2 mode switched off with wlan1 already down, the stock start already counted this boot: still handed back
 printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"; : > "$AL/wifi_ap2"; bootnow > "$A2/hooks"; rm -f "$WS/mode" "$F/fw/ap"
 echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; wk >/dev/null; verb ap2 down >/dev/null; bootnow > "$WS/ap.boot"
