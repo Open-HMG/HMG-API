@@ -2665,6 +2665,27 @@ static int peer_is_system_server(void)
     return seq(c, SYSTEM_SERVER_CMD);   /* argv[0] ends at its NUL */
 }
 
+/* ap2 mode's default on this unit, as the engine wrote it (state/ap2.default): 'y' on (tcc803x), 'n' off (the
+   others, an unreadable platform, none written), '-' no Wi-Fi */
+static char ap2_default(void)
+{
+    char d[8];
+    int n = read_small(ROOTDIR "/state/ap2.default", d, sizeof d);
+    if (n >= 2 && d[0] == 'o' && d[1] == 'n') return 'y';
+    if (n >= 4 && d[0] == 'n' && d[1] == 'o' && d[2] == 'n' && d[3] == 'e') return '-';
+    return 'n';
+}
+
+/* ap2 mode as the keeper's a2rule reads it (HomeWifi): the default, then the owner's switch: settings/allow/
+   no_wifi_ap2 off, settings/allow/wifi_ap2 on (where the default is on, a leftover one just means on) */
+static int ap2_on(void)
+{
+    unsigned long long st[16];
+    char d = ap2_default();
+    if (d == '-' || x_stat64(ROOTDIR "/settings/allow/no_wifi_ap2", st) == 0) return 0;
+    return d == 'y' || x_stat64(ROOTDIR "/settings/allow/wifi_ap2", st) == 0;
+}
+
 static int op_ap2(int fd, const char *v, int whoami)
 {
     unsigned long long st[16];
@@ -2673,13 +2694,18 @@ static int op_ap2(int fd, const char *v, int whoami)
        plain: the owner's own hotspot (Settings), on wlan1 with its own name and key */
     char *a[] = { SH, ROOTDIR "/state/wifi.sh", "ap2", seq(v, "plain") ? "up" : (char *)v,
                   seq(v, "up") ? "projection" : seq(v, "plain") ? "plain" : 0, 0 };
-    if (!seq(v, "up") && !seq(v, "plain") && !seq(v, "down") && !seq(v, "status")) { say(fd, "usage: ap2 up | plain | down | status\n"); return 2; }
+    if (seq(v, "default")) {   /* this unit's default, for the app's switch: on, off (its warning), none (no switch) */
+        char d = ap2_default();
+        say(fd, d == 'y' ? "on\n" : d == '-' ? "none\n" : "off\n");
+        return 0;
+    }
+    if (!seq(v, "up") && !seq(v, "plain") && !seq(v, "down") && !seq(v, "status")) { say(fd, "usage: ap2 up | plain | down | status | default\n"); return 2; }
     /* uid 1000: system_server only (the Wi-Fi hooks); the app: the owner's hotspot, stop and status, never the
        projection hotspot (that's the projection apps', through the hooks) */
     if (whoami == WHO_SYSTEM && !peer_is_system_server()) { say(fd, "not allowed\n"); return 13; }
     if (whoami == WHO_APP && seq(v, "up")) { say(fd, "not allowed (the app may start the owner's hotspot: ap2 plain)\n"); return 13; }
     if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "the Wi-Fi keeper isn't set up (HMG-API settings)\n"); return 1; }
-    if ((seq(v, "up") || seq(v, "plain")) && x_stat64(ROOTDIR "/settings/allow/wifi_ap2", st) != 0) {
+    if ((seq(v, "up") || seq(v, "plain")) && !ap2_on()) {
         say(fd, "ap2 mode is off (hmgapid allow wifi_ap2 on): the hotspot on wlan1 isn't started\n");
         return 1;
     }
@@ -2688,6 +2714,29 @@ static int op_ap2(int fd, const char *v, int whoami)
     rc = run_env(fd, a, 0, 1);
     if (seq(v, "status") && whoami != WHO_SYSTEM) say_hotspot_key(fd);
     return rc;
+}
+
+/* allow wifi_ap2 [on|off]: ap2 mode now (ap2_on), and the owner's switch over the unit's default: on drops
+   no_wifi_ap2 and writes wifi_ap2, off the other way round. Where the default is off (not tcc803x) on says so */
+static int allow_ap2(int fd, int argc, char **argv)
+{
+    sl f;
+    const char *on = ROOTDIR "/settings/allow/wifi_ap2", *off = ROOTDIR "/settings/allow/no_wifi_ap2";
+    if (argc == 2) { say(fd, ap2_on() ? "on\n" : "off\n"); return 0; }
+    if (!seq(argv[2], "on") && !seq(argv[2], "off")) { say(fd, "allow <what> on|off\n"); return 2; }
+    if (seq(argv[2], "on") && ap2_default() == '-') { say(fd, "this head unit has no Wi-Fi: the second hotspot stays off\n"); return 1; }
+    x_mkdir(ROOTDIR "/settings", 0700);
+    x_mkdir(ROOTDIR "/settings/allow", 0700);
+    x_unlink(seq(argv[2], "on") ? off : on);
+    f = x_open(seq(argv[2], "on") ? on : off, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+    if (f < 0) { say(fd, "can't save it\n"); return 1; }
+    x_close(f);
+    logline(seq(argv[2], "on") ? "owner allowed" : "owner disallowed", "wifi_ap2", -1, 0);
+    say(fd, argv[2]);
+    say(fd, "\n");
+    if (seq(argv[2], "on") && ap2_default() == 'n')
+        say(fd, "warning: not yet tested on this head unit type. If the second hotspot can't start, the car's own hotspot is used until the next restart.\n");
+    return 0;
 }
 
 static int op_allow(int fd, int argc, char **argv)
@@ -2703,6 +2752,7 @@ static int op_allow(int fd, int argc, char **argv)
                 "nocmd.<mod>.<command>, commands_reset)\n");
         return 2;
     }
+    if (seq(argv[1], "wifi_ap2")) return allow_ap2(fd, argc, argv);
     path3(p, sizeof p, ROOTDIR "/settings/allow/", argv[1], "");
     if (argc == 2) { say(fd, x_stat64(p, st) == 0 ? "on\n" : "off\n"); return 0; }
     if (seq(argv[2], "on")) {

@@ -27,10 +27,13 @@ hmgapid <op> [args...]    # any user: asks the daemon, prints its output, exits 
 | `wifi dhd set proptx\|ptxmode <n>` | root, shell | sets the driver's flow control, then reads it back; nothing else may be set |
 | `wifi wl get chanspec [interface]` | root, shell | read only: the chip's channel, width and band (`chanspec 0x.... channel C width W band B`; default `wlan0`). `wifi wl decode <hex>` decodes a value (for tests) |
 | `ap2 up\|plain\|down\|status` | root, shell, the HMG-API app, the system uid | runs the Wi-Fi keeper's `ap2` verb (`state/wifi.sh`): `up` the projection hotspot, `plain` the owner's own, `down`, `status`. 1 when the keeper isn't set up. `status` ends with the `hotspot-key` line, except for the system uid |
+| `ap2 default` | root, shell, the HMG-API app, the system uid | this head unit's ap2 default as the engine wrote it (`state/ap2.default`): `on` (tcc803x), `off` (the others, an unreadable platform), `none` (no Wi-Fi: no switch) |
 | `hotspot-key` | root, shell, the HMG-API app | `hotspot key: <key>`, the WPA2 key HMG-API made for the owner's hotspot when its settings have none; 1 when none was made. Never for system_server or a mod |
 
-Other callers are refused. The switches `wifi_ap2`, `hotspot_data` and `hotspot_open` are
-`allow` switches, like the others.
+Other callers are refused. `hotspot_data` and `hotspot_open` are `allow` switches, like the
+others. `allow wifi_ap2` is ap2 mode now (the head unit's default, then the owner's switch);
+`on` and `off` write `settings/allow/wifi_ap2` or `settings/allow/no_wifi_ap2` and remove the
+other, and `on` where the default is off adds a warning line (not yet tested there).
 
 **Services.** The daemon runs the enabled mods' services (`state/services.txt`, written by the engine from `mod.json`): as root, system or the mod's app uid, each in its own session, with its own folder (`run/<mod>/<name>`) and log (`logs/<mod>/<name>.log`), started at boot or once `sys.boot_completed` is 1, restarted with backoff, stopped (TERM, then KILL) when the mod is turned off. It also runs `engine apps` once Android is up and whenever `state/apps.txt` changes.
 

@@ -48,13 +48,19 @@ final class Ap2 {
     static final hmgapi.engine.Ap2State.Teller TELL = new hmgapi.engine.Ap2State.Teller();
     private static volatile boolean watching;
     private static String bootId;
+    /** the car's own boot-time start, held until the keeper says what this boot is (Ap2State.hold): the call to
+     *  replay ({Method, this, args}), when, and in which mode; holdOver: done for this boot, never held again */
+    private static volatile Object[] heldCall;
+    private static volatile long heldAt;
+    private static volatile int heldMode = 2;
+    private static volatile boolean held, holdOver;
 
     /** {on (ap2 mode for this boot), state, gen} from the keeper's file; read at most once a second */
     static synchronized Object[] keeper() {
         long t = android.os.SystemClock.elapsedRealtime();
         if (cached != null && t - readAt < 1000) return cached;
         readAt = t;
-        Object[] r = { Boolean.FALSE, DISABLED, null, 2 };
+        Object[] r = { Boolean.FALSE, DISABLED, null, 2, Boolean.FALSE, Boolean.FALSE };
         try {
             if (bootId == null) bootId = Mods.read(BOOT).trim();
             if (PUB.isFile()) r = parse(Mods.read(PUB), bootId);
@@ -67,6 +73,63 @@ final class Ap2 {
     static Object[] parse(String json, String boot) { return hmgapi.engine.Ap2State.parse(json, boot); }
 
     static boolean on() { return (Boolean) keeper()[0]; }
+
+    /**
+     * A start the hooks hold at boot (Ap2State.hold) instead of letting the stock wlan0 hotspot come up and then
+     * moving to wlan1: the apps are told it's starting, and the watcher hands it on once the keeper says (release).
+     * True: held (p's result set; the caller returns).
+     */
+    static boolean holdStart(MethodHook.Param p, int apMode) {
+        if (holdOver || android.os.Binder.getCallingUid() == 0) return false;
+        Context c = context(p.thisObject);
+        if (c != null && c.checkCallingOrSelfPermission("android.permission.CHANGE_WIFI_STATE") != 0) return false;
+        Object[] k = keeper();
+        if (!held && !hmgapi.engine.Ap2State.hold(PUB.isFile(), (Boolean) k[4], (Boolean) k[0], (Boolean) k[5])) return false;
+        p.setResult(null);
+        if (held) return true;   // one already held: the same start, asked again
+        heldCall = new Object[] { p.method, p.thisObject, p.args.clone() };
+        heldAt = android.os.SystemClock.elapsedRealtime();
+        heldMode = apMode;
+        held = true;
+        try {
+            synchronized (TELL) {
+                int[] b = TELL.held();
+                announce(c, b[0], b[1], apMode);
+            }
+        } catch (Throwable t) {
+            HmgApi.e("projection hotspot: held start", t);
+        }
+        HmgApi.i("projection hotspot: the car's own start held until HMG-API's Wi-Fi keeper says what this boot is (ap2 mode)");
+        watch(c);
+        return true;
+    }
+
+    /** the held start, at each look: on to the keeper, on to Android's own service as it was asked, or still held */
+    static void release(Context c) {
+        Object[] k = keeper();
+        long t = android.os.SystemClock.elapsedRealtime() - heldAt;
+        int r = hmgapi.engine.Ap2State.release((Boolean) k[4], (Boolean) k[0], (Boolean) k[5], t);
+        if (r == hmgapi.engine.Ap2State.WAIT) return;
+        held = false;
+        holdOver = true;
+        if (r == hmgapi.engine.Ap2State.KEEPER) {
+            int st = (Integer) k[1];
+            HmgApi.i("projection hotspot: the held start goes to the keeper (ap2 mode, after " + t / 1000 + " s)");
+            if (st == DISABLED || st == FAILED) request(c, true, heldMode);   // else it's starting or up: told by tell()
+            return;
+        }
+        synchronized (TELL) { TELL.forget(); }   // Android's own service tells the apps from here
+        HmgApi.i("projection hotspot: the held start goes to Android's own hotspot after " + t / 1000 + " s ("
+                + ((Boolean) k[4] ? "ap2 mode is off this boot" : "no word from HMG-API's Wi-Fi keeper") + ")");
+        try {
+            Object[] h = heldCall;
+            java.lang.reflect.Method m = (java.lang.reflect.Method) h[0];
+            m.setAccessible(true);
+            m.invoke(h[1], (Object[]) h[2]);   // through the hooks again: outside ap2 mode, Android's own
+        } catch (Throwable x) {
+            HmgApi.e("projection hotspot: the held start, to Android's own service", x);
+        }
+    }
 
     static int state() {
         int p = pending;
@@ -163,7 +226,8 @@ final class Ap2 {
                 while (true) {
                     long nap = 1000;
                     try {
-                        if (PUB.isFile()) tell(c);
+                        if (held) release(c);
+                        else if (PUB.isFile()) tell(c);
                         else nap = 10000;
                     } catch (Throwable x) {
                         if (!said) HmgApi.e("projection hotspot on wlan1: the keeper's state", x);
@@ -215,6 +279,7 @@ final class Ap2 {
             protected void beforeHookedMethod(Param p) {
                 try {
                     boolean up = Boolean.TRUE.equals(p.args[1]);
+                    if (up && holdStart(p, 2)) return;   // at boot: held until the keeper says
                     int r = route(p, up);
                     if (r == hmgapi.engine.Ap2State.STOCK) return;
                     p.setResult(null);
@@ -229,13 +294,14 @@ final class Ap2 {
             protected void beforeHookedMethod(Param p) {
                 try {
                     boolean up = Boolean.TRUE.equals(p.args[1]);
-                    int r = route(p, up);
-                    if (r == hmgapi.engine.Ap2State.STOCK) return;
                     int apMode = 1;   // the owner's own hotspot (Settings), unless the config says projection
                     if (up) {
                         Object mode = p.args[0] == null ? null : Points.get(null, APMODE, p.args[0]);
                         if (mode instanceof Integer && (Integer) mode == 2) apMode = 2;
+                        if (holdStart(p, apMode)) return;   // at boot: held until the keeper says
                     }
+                    int r = route(p, up);
+                    if (r == hmgapi.engine.Ap2State.STOCK) return;
                     p.setResult(null);   // in ap2 mode never Android's own, on wlan0
                     if (r == hmgapi.engine.Ap2State.ASK) request(context(p.thisObject), up, apMode);   // IGNORE: as stock
                 } catch (Throwable t) {
@@ -249,6 +315,7 @@ final class Ap2 {
                 try {
                     if (!watching) watch(context(p.thisObject));
                     if (android.os.Binder.getCallingUid() == 0) return;   // the keeper's own tool: Android's own state
+                    if (held && !p.hasThrowable()) { p.setResult(ENABLING); return; }   // a held start: starting
                     if (on() && !p.hasThrowable()) {
                         int s = state();
                         if (s != DISABLED || pending >= 0) p.setResult(s);   // ours is off: Android's own answer stands

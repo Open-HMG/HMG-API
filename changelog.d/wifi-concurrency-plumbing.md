@@ -1,11 +1,18 @@
-- **Wi-Fi ap2 mode, for testing: home Wi-Fi and the hotspot at the same time (off by
-  default).** With `hmgapid allow wifi_ap2 on`, the car's Wi-Fi client stays on and the hotspot
-  (wireless CarPlay and Android Auto, or your own) runs next to it on a second interface, so home
-  Wi-Fi can stay joined during projection and while driving. The radio has one channel, so the
+- **Wi-Fi ap2 mode: home Wi-Fi and the hotspot at the same time, on by default on tcc803x
+  units, off in the app; other units keep the car's own hotspot.** The car's Wi-Fi client stays
+  on and the hotspot (wireless CarPlay and Android Auto, or your own) runs next to it on a second
+  interface, so home Wi-Fi can stay joined during projection and while driving. The switch is in
+  HMG-API's app (Settings > Wi-Fi, "Second hotspot for wireless CarPlay and Android Auto"), live;
+  on other units it's off by default and turning it on asks to confirm (not yet tested there).
+  Over adb: `hmgapid allow wifi_ap2 on|off`. At a restart the car's own start of its hotspot is
+  held until the second one is up, so a phone connects once; if the second hotspot fails to start
+  3 times in a row, the car's own is used until the next restart. Comes from extensive on-car
+  testing. The radio has one channel, so the
   hotspot shares home Wi-Fi's; projection wants 5 GHz, so at its start home Wi-Fi moves to its
   network's 5 GHz side or pauses. Your own hotspot gets no mobile data unless you turn that on,
-  and a password made for you if it has none. The switches are temporary until settings land.
-  What it does, how to turn it on and off, and its limits: `docs/wifi-ap2.md`. Off-car only.
+  and a password made for you if it has none; those two switches are temporary until settings land.
+  What it does, how to turn it on and off, and its limits: `docs/wifi-ap2.md`. Wireless Android
+  Auto checked on a US EV6; the rest off-car only.
 - **hmgapid: Wi-Fi interface and flow-control ops, for a hotspot next to the car's own Wi-Fi
   client.** `hmgapid wifi iface list | add <parent> <name> | del <name>` lists, adds and removes
   wireless interfaces (MAC addresses shown by their last two bytes only); an added interface is

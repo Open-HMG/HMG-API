@@ -18,6 +18,8 @@ import java.util.Map;
  *   file:<name>    settings/<name> holds the value (hmgapid park-rule)
  *   json:<path>    settings/hmgapi.json at a dotted path (the owner's file; overrides)
  *   safe           /data/hmgapi/SAFE (safe mode: Safe.set, as hmgapid engine safe on|off)
+ *   ap2            ap2 mode: the unit's default (state/ap2.default) unless settings/allow/no_wifi_ap2 (off) or
+ *                  settings/allow/wifi_ap2 (on); as hmgapid allow wifi_ap2 and the keeper's a2rule read it
  * An allow switch can also be on through an older hmgapi.json key ("also": "updates" is on
  * when true, "!base" when false); turning it off clears that too.
  *
@@ -81,9 +83,13 @@ public final class CoreSettings {
         add("home_wifi", "toggle", false, "restart", true, "allow:home_wifi", "Use home Wi-Fi",
                 "Joins your home Wi-Fi while the car is off, for HMG-API and the mods that ask. Also on with hmgapi.json \"home_wifi\": true.");
         ALSO.put("home_wifi", "home_wifi");
-        // the hotspot on wlan1 next to the car's Wi-Fi client (docs/wifi-ap2.md): commands only for now
-        add("wifi_ap2", "toggle", false, "live", false, "allow:wifi_ap2", "Hotspot on wlan1 (ap2 mode)",
-                "The projection hotspot, and your own, on a second interface next to the car's Wi-Fi client. Off: the stock hotspot.");
+        // the hotspot on wlan1 next to the car's Wi-Fi client (docs/wifi-ap2.md). Its default is the unit's
+        // (state/ap2.default): on on tcc803x head units, off on the others; never on with no Wi-Fi
+        add("wifi_ap2", "toggle", true, "live", true, "ap2", "Second hotspot for wireless CarPlay and Android Auto",
+                "Wireless CarPlay and Android Auto use a second hotspot (wlan1), so home Wi-Fi can stay connected; your own "
+                + "hotspot uses it too. Off: the car's own hotspot. On by default on tcc803x head units; off on the others, "
+                + "where turning it on is at your own risk (not yet tested there). Never on a head unit with no Wi-Fi. If the "
+                + "second hotspot can't start, the car's own is used until the next restart.");
         add("hotspot_data", "toggle", false, "live", false, "allow:hotspot_data", "Share mobile data on your hotspot",
                 "In ap2 mode, your own hotspot shares the car's hotspot connection, on cars with a hotspot plan. Off: local only.");
         add("hotspot_open", "toggle", false, "live", false, "allow:hotspot_open", "Allow an open hotspot",
@@ -136,6 +142,28 @@ public final class CoreSettings {
         return new File(e.data, "settings/allow/" + name);
     }
 
+    /** this unit's ap2 default: state/ap2.default as the engine wrote it, else worked out now (HomeWifi.ap2Default) */
+    static String ap2Default(Engine e) {
+        File f = new File(e.data, "state/" + HomeWifi.AP2_DEFAULT);
+        try {
+            if (f.isFile()) {
+                String d = Engine.read(f).trim();
+                if (d.equals("on") || d.equals("off") || d.equals("none")) return d;
+            }
+        } catch (IOException ignored) {
+        }
+        return HomeWifi.ap2Default(e.facts);
+    }
+
+    /** ap2 mode as the keeper's a2rule (and hmgapid's ap2_on) read it: the unit's default, then the owner's switch
+     *  (settings/allow/no_wifi_ap2 off; settings/allow/wifi_ap2 on where the default is off). The keeper's fall
+     *  back for one boot isn't the setting: it says so itself */
+    static boolean ap2On(Engine e) {
+        String d = ap2Default(e);
+        if (d.equals("none") || allow(e, "no_wifi_ap2").isFile()) return false;
+        return allow(e, "wifi_ap2").isFile() || d.equals("on");
+    }
+
     @SuppressWarnings("unchecked")
     static Object value(Engine e, Settings.Spec s) {
         int c = s.store.indexOf(':');
@@ -147,6 +175,7 @@ public final class CoreSettings {
             return also.startsWith("!") ? Boolean.FALSE.equals(e.hmgapi.get(also.substring(1))) : Boolean.TRUE.equals(e.hmgapi.get(also));
         }
         if ("safe".equals(s.store)) return Safe.on(e.data);
+        if ("ap2".equals(s.store)) return ap2On(e);
         if ("file".equals(kind)) {
             try {
                 File f = new File(e.data, "settings/" + name);
@@ -170,6 +199,25 @@ public final class CoreSettings {
         String kind = c < 0 ? s.store : s.store.substring(0, c), name = s.store.substring(c + 1);
         if ("safe".equals(kind)) {
             if (!Safe.set(e, Boolean.TRUE.equals(v))) throw new IOException("can't turn safe mode off: " + Safe.file(e.data) + " stays");
+            return;
+        }
+        if ("ap2".equals(kind)) {   // as hmgapid allow wifi_ap2: one of the two files, or neither (the unit's default)
+            String d = ap2Default(e);
+            if (v != null && Boolean.TRUE.equals(v) && d.equals("none")) throw new IOException("this head unit has no Wi-Fi: the second hotspot stays off");
+            File on = allow(e, "wifi_ap2"), off = allow(e, "no_wifi_ap2");
+            on.getParentFile().mkdirs();
+            if (v == null) {
+                on.delete();
+                off.delete();
+            } else if (Boolean.TRUE.equals(v)) {
+                off.delete();
+                if (!on.isFile()) Engine.write(on, "");
+                if (d.equals("off")) e.out.add("warning  not yet tested on this head unit type. If the second hotspot can't start, "
+                        + "the car's own hotspot is used until the next restart.");
+            } else {
+                on.delete();
+                if (!off.isFile()) Engine.write(off, "");
+            }
             return;
         }
         if ("allow".equals(kind)) {

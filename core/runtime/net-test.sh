@@ -341,6 +341,11 @@ rm -f "$D/settings/allow/wifi_ap2"; echo '{"mode": "off"}' > "$D/public/ap2.json
 keeper once >/dev/null
 has "ap2 mode off: the hotspot on wlan0 again" "-A HMGAPI_IN -i wlan0 -s 192.168.0.0/24 -p tcp --dport 7000 -j DROP" "$(ipt -S HMGAPI_IN)"
 check "... none on wlan1" 0 "$(ipt -S HMGAPI_IN | grep -c -- '-i wlan1')"
+: > "$D/settings/allow/wifi_ap2"; echo '{"mode": "fallback", "boot": "boot-1", "state": 11, "iface": "wlan1", "channel": 0, "gen": 3, "apmode": 2, "ready": true}' > "$D/public/ap2.json"
+keeper once >/dev/null
+has "fallen back to the car's own hotspot this boot (switch on): the hotspot rules on wlan0" "-A HMGAPI_IN -i wlan0 -s 192.168.0.0/24 -p tcp --dport 7000 -j DROP" "$(ipt -S HMGAPI_IN)"
+check "... none on wlan1" 0 "$(ipt -S HMGAPI_IN | grep -c -- '-i wlan1')"
+rm -f "$D/settings/allow/wifi_ap2"
 # a car without the stock whitelist firewall: nothing of wlan1's own, the mods' hotspot rules on wlan1
 keeper down >/dev/null; rm -rf "$F/fw/4" "$F/fw/6"
 : > "$D/settings/allow/wifi_ap2"; a2on; echo boot-1 > "$D/wifi/ap2/active"; echo 192.168.77 > "$D/wifi/ap2/subnet"

@@ -90,6 +90,39 @@ public final class Ap2StateTest {
         check("ap2 mode off with the hotspot on: told off, so the apps' sticky \"enabled\" doesn't stay", "10/13 11/10", s(t.keeper(false, 11, null)));
         check("... then nothing (the stock service speaks)", "", s(t.keeper(false, 11, null)));
         check("... on again with the hotspot up: told from off", "12/11 13/12", s(t.keeper(true, 13, "7")));
+
+        // the keeper's word for this boot (fresh) and whether a start may be asked for yet (ready)
+        Object[] f = Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\", \"state\": 11, \"ready\": false}", "b-1");
+        check("this boot, not ready: fresh", true, f[4]);
+        check("... not ready", false, f[5]);
+        f = Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\", \"state\": 11, \"ready\": true}", "b-1");
+        check("... ready", true, f[5]);
+        f = Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-0\", \"state\": 13, \"ready\": true}", "b-1");
+        check("a file from before a restart: not fresh, not ready", "false false", f[4] + " " + f[5]);
+        f = Ap2State.parse("{\"mode\": \"fallback\", \"boot\": \"b-1\", \"state\": 11, \"ready\": true}", "b-1");
+        check("fallen back this boot: off, but fresh (the hooks stand aside at once)", "false true", f[0] + " " + f[4]);
+        f = Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\", \"state\": 13}", "b-1");
+        check("an older keeper's file (no ready field): not ready", false, f[5]);
+
+        // the car's own boot-time start: held until the keeper says what this boot is
+        check("no file at all (this unit never had ap2 mode): never held", false, Ap2State.hold(false, false, false, false));
+        check("a file from an earlier boot, nothing this boot yet: held", true, Ap2State.hold(true, false, false, false));
+        check("ap2 mode this boot, not ready: held", true, Ap2State.hold(true, true, true, false));
+        check("ap2 mode, ready: not held (asked for as any start)", false, Ap2State.hold(true, true, true, true));
+        check("ap2 mode off this boot: not held", false, Ap2State.hold(true, true, false, false));
+        check("held, nothing from the keeper yet: wait", Ap2State.WAIT, Ap2State.release(false, false, false, 5000));
+        check("... ap2 mode, not ready: wait", Ap2State.WAIT, Ap2State.release(true, true, false, 5000));
+        check("... ready: to the keeper", Ap2State.KEEPER, Ap2State.release(true, true, true, 5000));
+        check("... off or fallen back this boot: Android's own hotspot", Ap2State.STOCK_NOW, Ap2State.release(true, false, false, 5000));
+        check("... no word within 90 s: Android's own hotspot", Ap2State.STOCK_NOW, Ap2State.release(false, false, false, Ap2State.HOLD_MS));
+        check("... ap2 mode but never ready within 90 s: Android's own hotspot", Ap2State.STOCK_NOW, Ap2State.release(true, true, false, Ap2State.HOLD_MS));
+        Ap2State.Teller h = new Ap2State.Teller();
+        check("a held start: the apps told it's starting", "12/11", s(new int[][] { h.held() }));
+        check("... the keeper has it up: told on", "13/12", s(h.keeper(true, 13, "1")));
+        h = new Ap2State.Teller();
+        h.held();
+        h.forget();
+        check("a held start handed to Android's own service: nothing said by the hooks (Android tells them)", "", s(h.keeper(false, 11, null)));
         System.exit(fail);
     }
 }

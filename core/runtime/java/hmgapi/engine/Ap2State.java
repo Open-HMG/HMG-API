@@ -13,18 +13,51 @@ public final class Ap2State {
 
     public static final int DISABLING = 10, DISABLED = 11, ENABLING = 12, ENABLED = 13, FAILED = 14;
 
-    /** {on, state, gen, apMode}: on only in ap2 mode and for this boot (a file from before a restart is off); a state
-     *  outside WifiManager's WIFI_AP_STATE_* reads as off; gen: the keeper's count of hotspot starts (null: none);
-     *  apMode: WifiManager's, 1 the owner's own hotspot, 2 the projection AP (none or anything else: 2) */
+    /** {on, state, gen, apMode, fresh, ready}: on only in ap2 mode and for this boot (a file from before a restart is
+     *  off; "fallback": the keeper went back to the car's own hotspot this boot, off too); a state outside WifiManager's
+     *  WIFI_AP_STATE_* reads as off; gen: the keeper's count of hotspot starts (null: none); apMode: WifiManager's, 1
+     *  the owner's own hotspot, 2 the projection AP (none or anything else: 2); fresh: the keeper has said something
+     *  this boot; ready: it's past the start of Android's Wi-Fi this boot (a start may be asked for now) */
     public static Object[] parse(String json, String boot) {
         Map<String, Object> m = Json.object(json);
-        boolean on = "on".equals(m.get("mode")) && boot != null && boot.equals(m.get("boot"));
+        boolean fresh = boot != null && boot.equals(m.get("boot"));
+        boolean on = "on".equals(m.get("mode")) && fresh;
         Object s = m.get("state");
         int st = s instanceof Number ? ((Number) s).intValue() : DISABLED;
         if (st < DISABLING || st > FAILED) st = DISABLED;
         Object g = m.get("gen"), am = m.get("apmode");
         int mode = am instanceof Number && ((Number) am).intValue() == 1 ? 1 : 2;
-        return new Object[] { on, on ? st : DISABLED, g instanceof Number ? String.valueOf(((Number) g).longValue()) : null, mode };
+        return new Object[] { on, on ? st : DISABLED, g instanceof Number ? String.valueOf(((Number) g).longValue()) : null, mode,
+                fresh, fresh && Boolean.TRUE.equals(m.get("ready")) };
+    }
+
+    /** how long a held boot-time start waits for the keeper's word before it goes to Android's own hotspot */
+    public static final long HOLD_MS = 90000;
+
+    /**
+     * Whether a hotspot start (from a caller the stock check lets through, not root) is held: kept back, with the
+     * apps told it's starting, until the keeper says what this boot is. Only at boot: the car's Wi-Fi service
+     * starts the projection hotspot itself seconds after boot, before the keeper is up. Held while the keeper has
+     * a file from an earlier boot (this unit has had ap2 mode) and hasn't said anything this boot yet, or has said
+     * ap2 mode but isn't ready (Android's Wi-Fi still starting). A unit that never had ap2 mode has no file: never held.
+     */
+    public static boolean hold(boolean fileThere, boolean fresh, boolean on, boolean ready) {
+        if (!fileThere) return false;
+        if (!fresh) return true;
+        return on && !ready;
+    }
+
+    public static final int WAIT = 0, KEEPER = 1, STOCK_NOW = 2;
+
+    /**
+     * A held start, at each look at the keeper's file: WAIT; KEEPER, the keeper's ap2 up now (ap2 mode, ready; a
+     * hotspot it's already starting or has up is just told); STOCK_NOW, passed to Android's own service as it was
+     * asked (ap2 mode off or fallen back this boot, or no word from the keeper within HOLD_MS).
+     */
+    public static int release(boolean fresh, boolean on, boolean ready, long heldMs) {
+        if (fresh && !on) return STOCK_NOW;
+        if (fresh && ready) return KEEPER;
+        return heldMs >= HOLD_MS ? STOCK_NOW : WAIT;
     }
 
     static final int[][] NONE = new int[0][];
@@ -100,6 +133,19 @@ public final class Ap2State {
         }
 
         public synchronized int told() { return told; }
+
+        /** a held boot-time start: {starting, previous} to tell, as Android's own service would at a start */
+        public synchronized int[] held() {
+            int[] r = { ENABLING, told };
+            told = ENABLING;
+            return r;
+        }
+
+        /** a held start handed to Android's own service: it tells the apps itself from here, so nothing is said */
+        public synchronized void forget() {
+            told = DISABLED;
+            gen = null;
+        }
     }
 
     /**

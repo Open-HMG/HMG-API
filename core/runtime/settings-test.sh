@@ -216,6 +216,28 @@ for n in $(sed -n '/^static int op_allow/,/^}/p' core/hmgapid/hmgapid.c | grep -
     check "on the list: $n (allow:$n)" yes "$(python3 -c "import json,sys; d=json.load(open('$T/core.json')); print('yes' if any(s['key']=='$n' for s in d['settings']) else 'no')")"
 done
 check "every one global" yes "$(python3 -c "import json; d=json.load(open('$T/core.json')); print('yes' if all(s['scope']=='global' for s in d['settings']) else 'no')")"
+# wifi_ap2: its value follows the unit's default (state/ap2.default, the engine's), then the owner's switch
+mkdir -p "$D/state" "$D/settings/allow"; rm -f "$D/settings/allow/wifi_ap2" "$D/settings/allow/no_wifi_ap2"
+echo on > "$D/state/ap2.default"; eng setting get hmgapi wifi_ap2; check "wifi_ap2: default on (tcc803x), no switch: on" on "$out"
+eng setting set hmgapi wifi_ap2 off; check "... off: the off file" "yes no" "$([ -f "$D/settings/allow/no_wifi_ap2" ] && echo yes || echo no) $([ -f "$D/settings/allow/wifi_ap2" ] && echo yes || echo no)"
+eng setting get hmgapi wifi_ap2; check "... reads off" off "$out"
+echo off > "$D/state/ap2.default"; rm -f "$D/settings/allow/no_wifi_ap2"; eng setting get hmgapi wifi_ap2; check "default off (other head units): off" off "$out"
+eng setting set hmgapi wifi_ap2 on; has "... on: with the warning" "not yet tested on this head unit type" "$out"
+check "... the engine wrote this unit's default again (the test unit has no Wi-Fi chip: none)" none "$(cat "$D/state/ap2.default")"
+echo off > "$D/state/ap2.default"; eng setting get hmgapi wifi_ap2; check "... on (the default off, the on switch)" on "$out"
+echo none > "$D/state/ap2.default"; eng setting get hmgapi wifi_ap2; check "no Wi-Fi: off, even with the on switch" off "$out"
+eng setting set hmgapi wifi_ap2 on; check "... on refused" yes "$([ $rc != 0 ] && echo yes || echo no)"
+rm -f "$D/state/ap2.default" "$D/settings/allow/wifi_ap2" "$D/settings/allow/no_wifi_ap2"
+# the engine's default from the platform, as mods' "system": {"platform"} reads it (ro.board.platform), with a Wi-Fi chip
+R0=$R D0=$D
+for c in "tcc803x sdio on" "tcc897x sdio off" "- sdio off" "tcc803x - none"; do
+    set -- $c; R=$T/plat-$1-$2; D=$R/data/hmgapi; mkdir -p "$D/settings" "$R/system"
+    [ "$1" = - ] && : > "$R/props.txt" || printf 'ro.board.platform=%s\n' "$1" > "$R/props.txt"
+    [ "$2" = sdio ] && mkdir -p "$R/sys/bus/sdio/devices/mmc1:0001:1"
+    eng setting set hmgapi wifi_ap2 off
+    check "the engine's ap2 default: platform $1, Wi-Fi chip $2: $3" "$3" "$(cat "$D/state/ap2.default" 2>/dev/null || echo missing)"
+done
+R=$R0 D=$D0
 check "docs/settings.md's table is current" 0 "$(python3 tools/settings-doc.py --check >/dev/null 2>&1; echo $?)"
 
 # --- install: a broken schema 2 package refused, a schema 1 one installed with a note
