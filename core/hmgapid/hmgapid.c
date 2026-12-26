@@ -2629,9 +2629,11 @@ static int op_wifi(int fd, int argc, char **argv)
 static int op_ap2(int fd, const char *v)
 {
     unsigned long long st[16];
-    /* up from the hooks is for projection: the keeper moves home Wi-Fi to 5 GHz, or pauses it, first */
-    char *a[] = { SH, ROOTDIR "/state/wifi.sh", "ap2", (char *)v, seq(v, "up") ? "projection" : 0, 0 };
-    if (!seq(v, "up") && !seq(v, "down") && !seq(v, "status")) { say(fd, "usage: ap2 up | down | status\n"); return 2; }
+    /* up from the hooks is for projection: the keeper moves home Wi-Fi to 5 GHz, or pauses it, first;
+       plain: the owner's own hotspot (Settings), on wlan1 with its own name and key */
+    char *a[] = { SH, ROOTDIR "/state/wifi.sh", "ap2", seq(v, "plain") ? "up" : (char *)v,
+                  seq(v, "up") ? "projection" : seq(v, "plain") ? "plain" : 0, 0 };
+    if (!seq(v, "up") && !seq(v, "plain") && !seq(v, "down") && !seq(v, "status")) { say(fd, "usage: ap2 up | plain | down | status\n"); return 2; }
     if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "the Wi-Fi keeper isn't set up (HMG-API settings)\n"); return 1; }
     return run(fd, a);
 }

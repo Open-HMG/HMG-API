@@ -68,3 +68,11 @@
   channel (149 at 80 MHz to 149 at 40 MHz, say), the hotspot on wlan1 is started again at the new width,
   as it already was for a new channel; the keeper keeps the width each start used and compares the
   client's against it (2.4 GHz is always 20 MHz, so a width change there moves nothing). Off-car only.
+- **ap2 mode: the owner's own hotspot on wlan1 too.** In ap2 mode, Settings' Enable Hotspot starts the
+  hotspot on wlan1 with its own name, key and security (never the projection network's, and no Apple
+  element), never on wlan0, which stays the car's Wi-Fi client; it follows home Wi-Fi's channel like the
+  projection hotspot. As on a stock car there is one hotspot at a time: asking for one while one is up or
+  starting does nothing, and turning either off turns off whichever is up. Android's hotspot mode and the
+  hotspot broadcasts now say which one it is (`ap_mode`, as the stock ones do; the projection apps only
+  start projection when it says the projection hotspot), and `ap2.json` gains `apmode`. It doesn't share
+  the car's mobile data yet, as the stock one does on cars with a hotspot plan. Off-car only.

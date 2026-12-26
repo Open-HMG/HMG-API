@@ -8,7 +8,7 @@ import java.lang.reflect.Method;
 /**
  * The projection hotspot, through Android's own Wi-Fi service, as the projection apps start it:
  * app_process /system/bin hmgapi.engine.WifiAp restart | stop | start <mode> | client on|off | ensure-projection
- * | projection-config <file> (root;
+ * | projection-config <file> | plain-config <file> (root;
  * CLASSPATH hmgapi-hook.jar). Home Wi-Fi's keeper turns the hotspot off and the car's own Wi-Fi
  * client on while the car is parked, and back when it's on: the stock path, the one this driver
  * handles well (a second interface next to the hotspot didn't hold up: US EV6, 2026-11-18).
@@ -351,10 +351,50 @@ public final class WifiAp {
         return writeProjectionConfig(out, ssid, key, b24 ? "2.4" : "5", ch instanceof Integer ? (Integer) ch : 0, source, ie);
     }
 
+    /**
+     * plain-config <file>: the owner's own hotspot (Settings, Enable Hotspot: setWifiApEnabled, apMode 1),
+     * as the stock service starts it: the hotspot's own name and key (SSID, preSharedKey, never the
+     * connectivity ones), its security as the stock one picks it (getAuthType: 4 wpa2, 1 wpa, else open),
+     * and its channel (channel24GHzBand when is24GHzBand, else channel). No Apple element (only the
+     * projection AP carries it). The same file shape as projection-config, plus security=.
+     */
+    static int plainConfig(Class<?> type, Object wifi, java.io.File out) throws ReflectiveOperationException {
+        Object c = type.getMethod("getWifiApConfiguration").invoke(wifi);
+        if (c == null) {
+            System.out.println("no hotspot settings in Android's Wi-Fi service");
+            return 1;
+        }
+        CarMap m = null;
+        try {
+            m = CarMap.load("", new SystemCheck.Facts("", null), null);
+        } catch (Throwable t) {
+            // no map here: the fields go by their stock names
+        }
+        int auth = 0;
+        try {
+            Object a = c.getClass().getMethod("getAuthType").invoke(c);
+            if (a instanceof Integer) auth = (Integer) a;
+        } catch (NoSuchMethodException e) {
+            auth = 4;   // no such method: WPA2, the only one the stock Settings offers
+        }
+        String sec = auth == 4 ? "wpa2" : auth == 1 ? "wpa" : "open";
+        boolean b24 = Boolean.TRUE.equals(read(c, fieldName(m, "framework.WifiConfiguration.is24GhzBand", "is24GHzBand")));
+        Object ch = read(c, b24 ? "channel24GHzBand" : "channel");
+        String key = str(c, "preSharedKey");
+        if ("open".equals(sec)) key = "";
+        return writeConfig(out, str(c, "SSID"), key, b24 ? "2.4" : "5", ch instanceof Integer ? (Integer) ch : 0, "hotspot", null, sec);
+    }
+
     /** the projection network as name=value lines, 0600 from the start; refused when a value can't be one line */
     static int writeProjectionConfig(java.io.File out, String ssid, String key, String band, int channel, String source, String ie) {
-        if (ssid == null || ssid.length() == 0 || ssid.length() > 32 || oneLine(ssid) || key == null || oneLine(key)) {
-            System.out.println("no usable projection network in Android's hotspot settings (" + source + " fields)");
+        return writeConfig(out, ssid, key, band, channel, source, ie, null);
+    }
+
+    static int writeConfig(java.io.File out, String ssid, String key, String band, int channel, String source, String ie, String sec) {
+        boolean open = "open".equals(sec);
+        if (ssid == null || ssid.length() == 0 || ssid.length() > 32 || oneLine(ssid) || key == null || oneLine(key)
+                || (!open && (key.length() < 8 || key.length() > 63) && sec != null)) {
+            System.out.println("no usable " + (sec != null ? "hotspot" : "projection network") + " in Android's hotspot settings (" + source + " fields)");
             return 1;
         }
         java.io.File tmp = new java.io.File(out.getPath() + ".tmp");
@@ -366,7 +406,8 @@ public final class WifiAp {
             java.io.FileOutputStream o = new java.io.FileOutputStream(tmp);
             try {
                 o.write(("ssid=" + ssid + "\nkey=" + key + "\nband=" + band + "\nchannel=" + channel + "\nsource=" + source + "\n"
-                        + (ie != null && ie.matches("[0-9a-fA-F]{2,510}") ? "ie=" + ie + "\n" : "")).getBytes("UTF-8"));
+                        + (ie != null && ie.matches("[0-9a-fA-F]{2,510}") ? "ie=" + ie + "\n" : "")
+                        + (sec != null ? "security=" + sec + "\n" : "")).getBytes("UTF-8"));
             } finally {
                 o.close();
             }
@@ -496,8 +537,9 @@ public final class WifiAp {
         boolean client = "client".equals(v) && args.length == 2 && ("on".equals(args[1]) || "off".equals(args[1]));
         boolean ensure = "ensure-projection".equals(v) && args.length == 1;
         boolean projection = "projection-config".equals(v) && args.length == 2;
-        if (!(("restart".equals(v) || "stop".equals(v)) && args.length == 1) && !(("start".equals(v) || "retry".equals(v)) && args.length == 2) && !client && !ensure && !projection) {
-            System.out.println("usage: WifiAp restart | stop | start <1|2> | retry <1|2> | client on|off | ensure-projection | projection-config <file>");
+        boolean plain = "plain-config".equals(v) && args.length == 2;
+        if (!(("restart".equals(v) || "stop".equals(v)) && args.length == 1) && !(("start".equals(v) || "retry".equals(v)) && args.length == 2) && !client && !ensure && !projection && !plain) {
+            System.out.println("usage: WifiAp restart | stop | start <1|2> | retry <1|2> | client on|off | ensure-projection | projection-config <file> | plain-config <file>");
             System.exit(2);
         }
         Object b = Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "wifi");
@@ -510,6 +552,7 @@ public final class WifiAp {
         Class<?> conf = Class.forName("android.net.wifi.WifiConfiguration");
         if (ensure) System.exit(ensureProjection(i, wifi, conf));
         if (projection) System.exit(projectionConfig(i, wifi, new java.io.File(args[1])));
+        if (plain) System.exit(plainConfig(i, wifi, new java.io.File(args[1])));
         if (client) {   // the stock Wi-Fi client (home Wi-Fi while parked); the hotspot must be off first
             boolean on = "on".equals(args[1]);
             i.getMethod("setWifiEnabled", boolean.class).invoke(wifi, on);

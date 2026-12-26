@@ -431,6 +431,8 @@ public final class WifiApTest {
         boolean is24GHzBand;
         int channel = 149, channel24GHzBand = 6;
         String vendorSpecific = "0000020021";
+        int auth = 4;
+        public int getAuthType() { return auth; }
     }
 
     /** Android's Wi-Fi service for projection-config: only its hotspot settings */
@@ -470,6 +472,20 @@ public final class WifiApTest {
         System.setOut(old);
         same("... a key that can't be one line: refused, nothing written", "1 false", rc + " " + f.exists());
         same("... no settings at all: refused", 1, quiet(() -> WifiAp.projectionConfig(PSvc.class, new PSvc(null), f)));
+        // the owner's own hotspot: its own name and key, never the connectivity ones, no Apple element
+        rc = quiet(() -> WifiAp.plainConfig(PSvc.class, new PSvc(new Conf()), f));
+        same("plain-config: the hotspot's own name, key, band, channel and security (WPA2)", "0 ssid=Kia_Hotspot_1\nkey=plain-key-1\nband=5\nchannel=149\nsource=hotspot\nsecurity=wpa2\n",
+                rc + " " + new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8"));
+        Conf open = new Conf();
+        open.auth = 0;
+        open.is24GHzBand = true;
+        quiet(() -> WifiAp.plainConfig(PSvc.class, new PSvc(open), f));
+        same("... open (as the stock Settings may set it): no key, its 2.4 GHz channel", "ssid=Kia_Hotspot_1\nkey=\nband=2.4\nchannel=6\nsource=hotspot\nsecurity=open\n",
+                new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8"));
+        Conf shortKey = new Conf();
+        shortKey.preSharedKey = "short";
+        f.delete();
+        same("... a WPA2 key shorter than 8: refused", "1 false", quiet(() -> WifiAp.plainConfig(PSvc.class, new PSvc(shortKey), f)) + " " + f.exists());
     }
 
     interface Call { int run() throws Exception; }
