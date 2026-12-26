@@ -948,7 +948,7 @@ static int op_remount(int fd, const char *mode)
  *                               counts as failed. Not after one: a power cut in those few
  *                               seconds leaves it too
  * Safe mode (SAFEFILE): none but /sbin/adbd's, the way to mend a unit with no screen; one
- * that's mounted already stays until the restart. */
+ * that's mounted already stays until the restart. A skipped one keeps its lines in binds.trying. */
 #define BIND_TRIES 2
 
 static void sleep_ms(long ms)
@@ -1159,14 +1159,14 @@ static int bind_try(int fd, char *trying, ul cap, const char *line, char **f)
 
 static int op_binds(int fd)
 {
-    static char want[4096], active[4096], failed[4096], next[4096], nfail[4096], tried[4096], trying[4096], line[512];
+    static char want[4096], active[4096], failed[4096], next[4096], nfail[4096], tried[4096], trying[4096], kept[4096], line[512];
     char *p;
     int rc = 0;
     if (read_small(ROOTDIR "/state/binds.txt", want, sizeof want) < 0) want[0] = 0;
     if (read_small(ROOTDIR "/state/binds.active", active, sizeof active) < 0) active[0] = 0;
     if (read_small(ROOTDIR "/state/binds.failed", failed, sizeof failed) < 0) failed[0] = 0;
     if (read_small(ROOTDIR "/state/binds.trying", tried, sizeof tried) < 0) tried[0] = 0;
-    next[0] = 0; nfail[0] = 0; trying[0] = 0;
+    next[0] = 0; nfail[0] = 0; trying[0] = 0; kept[0] = 0;
     /* the cut-off tries of the lines still wanted */
     for (p = tried; *p; ) {
         char *e = p; ul n;
@@ -1218,6 +1218,7 @@ static int op_binds(int fd)
                 apnd(nfail, sizeof nfail, line);
             } else if (k0 == 3 && exists(SAFEFILE) && !seq(g[1], "/sbin/adbd")) {
                 say(fd, "skip (safe mode): "); say(fd, line); say(fd, "\n");
+                for (k = count_line(trying, line); k > 0; k--) apnd(kept, sizeof kept, line);   /* its cut-off tries still count after safe mode */
             } else if (count_line(trying, line) >= BIND_TRIES) {
                 say(fd, "bind: given up, the unit went down during its last tries: "); say(fd, line); say(fd, "\n");
                 logline("bind given up: the unit went down during its last tries", 0, 0, 0);
@@ -1238,7 +1239,8 @@ static int op_binds(int fd)
     }
     write_small(ROOTDIR "/state/binds.active", next);
     write_small(ROOTDIR "/state/binds.failed", nfail);
-    x_unlink(ROOTDIR "/state/binds.trying");
+    if (kept[0]) write_small(ROOTDIR "/state/binds.trying", kept);
+    else x_unlink(ROOTDIR "/state/binds.trying");
     if (!want[0] && !active[0]) say(fd, "no binds\n");
     return rc;
 }

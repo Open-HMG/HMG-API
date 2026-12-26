@@ -232,6 +232,15 @@ eng plan; has "bind over a boot daemon refused" "the unit needs /system/bin/netd
 mod a '{"type": "bind", "src": "files/x", "target": "/system/bin/foo", "service": "zygote"}'
 mkdir -p $R/data/hmgapi/mods/a/files; echo bin > $R/data/hmgapi/mods/a/files/x
 eng plan; has "bind that would restart the zygote refused" "restarting zygote restarts Android" "$out"
+for x in media netd vold installd; do
+    mod a '{"type": "bind", "src": "files/x", "target": "/system/bin/foo", "service": "'$x'"}'
+    mkdir -p $R/data/hmgapi/mods/a/files; echo bin > $R/data/hmgapi/mods/a/files/x
+    eng plan; has "bind that restarts $x at every start refused" "restarting $x at every start can hang Android" "$out"; check "... refusal exit" 3 $rc
+done
+has "... naming the override" "overrides.allow_critical lists /system/bin/foo" "$out"
+printf '{"overrides": {"allow_critical": ["/system/bin/foo"]}}\n' > $R/data/hmgapi/settings/hmgapi.json
+eng plan; check "... allowed by override" 0 $rc
+rm $R/data/hmgapi/settings/hmgapi.json
 mod a '{"type": "add", "path": "/system/etc/permissions/b.xml", "src": "a.xml"}'
 eng apply; has "binds dropped with the mod: unbind planned" "binds" "$(cat $R/actions.log)"
 check "binds.txt empty again" "" "$(cat $R/data/hmgapi/state/binds.txt)"

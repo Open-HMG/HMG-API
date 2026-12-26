@@ -431,6 +431,13 @@ public final class Engine {
     static final Set<String> CORE_SERVICES = new LinkedHashSet<String>(java.util.Arrays.asList(
             "zygote", "surfaceflinger", "servicemanager", "ueventd", "healthd"));
 
+    /**
+     * Services Android can't go on without (CRITICAL says why): a setting's restart of one waits for P,
+     * but a bind restarts its service at every start, in whatever gear.
+     */
+    static final Set<String> NEEDED_SERVICES = new LinkedHashSet<String>(java.util.Arrays.asList(
+            "media", "netd", "vold", "installd"));
+
     /** why a change's "restart" or "mirror" can't be done, or null: it would restart Android or the unit, or start and stop services past "restart" */
     static String afterRefused(Map<String, Object> c) {
         for (String svc : services(c.get("restart"))) {
@@ -532,6 +539,9 @@ public final class Engine {
         for (String x : HMGAPI_OWNED) if (x.equals(target) || x.equals(src)) return target + " belongs to HMG-API's own install";
         if (critical(target) && !allowedCritical(target)) {
             return "the unit needs " + target + " to boot (hmgapi.json overrides.allow_critical lists it to allow, at your own risk)";
+        }
+        if (NEEDED_SERVICES.contains(svc) && !allowedCritical(target)) {
+            return "restarting " + svc + " at every start can hang Android (hmgapi.json overrides.allow_critical lists " + target + " to allow, at your own risk)";
         }
         if ("/sbin/ueventd".equals(target) || "/sbin/healthd".equals(target) || target.equals("/init")) return target + " can't be swapped";
         return null;

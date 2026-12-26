@@ -901,7 +901,8 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   property to set to the same value (`"mirror": "sys.usb.config"`). Neither may restart
   Android or the head unit: `restart` of `zygote`, `surfaceflinger`, `servicemanager`,
   `ueventd` or `healthd`, a `mirror` to `sys.powerctl`, `ctl.*` or `vold.decrypt`, and a
-  `bind` whose `service` is one of those are refused. Leave them out: the change is used from
+  `bind` whose `service` is one of those, or `media`, `netd`, `vold` or `installd` (a bind restarts
+  its service at every start, in any gear), are refused. Leave them out: the change is used from
   the next restart. An apply that restarts any other service than `adbd` starts only in P;
   what a cut-off apply's rollback puts back restarts it only in P too, else at the next restart.
 - **A `bind` that doesn't come up** goes back to the stock program and isn't tried again until

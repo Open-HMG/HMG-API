@@ -138,11 +138,16 @@ KEEPME=yes LD_PRELOAD= "$T/root/hmgapid" daemon > /dev/null; sleep 0.5
 # safe mode: no bind but adbd's
 { echo "$L"; printf '%s/root/mods/x/files/nope /sbin/adbd adbd\n' "$T/root"; } > "$T/root/root/state/binds.txt"
 rm -f "$T/root/root/state/binds.failed"; : > "$T/root/root/SAFE"
+printf '%s\n%s\n' "$L" "$L" > "$T/root/root/state/binds.trying"
 out=$(run root binds || true)
 has "binds: safe mode skips a mod's" "skip (safe mode): $L" "$out"
 has "... but tries adbd's" "bind: no $T/root/root/mods/x/files/nope" "$out"
 check "... and the skipped one isn't marked failed" "0" "$(grep -cx "$L" "$T/root/root/state/binds.failed")"
-rm -f "$T/root/root/SAFE" "$T/root/root/state/binds.failed"; rm -r "$T/root/root/mods/x"
+check "... its cut-off tries still counted" 2 "$(grep -cx "$L" "$T/root/root/state/binds.trying")"
+rm -f "$T/root/root/SAFE"
+has "... so it's given up once safe mode is off" "bind: given up, the unit went down during its last tries: $L" "$(run root binds || true)"
+check "... and then they're gone" no "$([ -e "$T/root/root/state/binds.trying" ] && echo yes || echo no)"
+rm -f "$T/root/root/state/binds.failed"; rm -r "$T/root/root/mods/x"
 check "binds: app may not" "13" "$(code app binds)"
 rm -f "$T/root/root/state/binds.txt" "$T/root/root/state/binds.failed"
 # a client that goes away: sh is stopped, an engine command finishes
