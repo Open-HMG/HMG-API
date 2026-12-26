@@ -1,0 +1,235 @@
+# Wi-Fi ap2 mode: a hotspot next to the car's Wi-Fi client
+
+Without ap2 mode, the car's Wi-Fi does one thing at a time: either the hotspot (wireless CarPlay
+and Android Auto, or your own) or the car's Wi-Fi client (home Wi-Fi). Home Wi-Fi switches
+between them while the car is parked.
+
+ap2 mode keeps the car's Wi-Fi client on `wlan0` all the time and runs the hotspot on a second
+interface, `wlan1`. Home Wi-Fi can stay joined while a phone uses wireless CarPlay or Android
+Auto, and while you drive.
+
+**It's new, off by default, and checked off-car only.** Turn it on only to test it, and see
+[What's still to be checked on a car](#whats-still-to-be-checked-on-a-car).
+
+- [What it needs](#what-it-needs)
+- [Turning it on and off](#turning-it-on-and-off)
+- [Which band: 5 GHz or 2.4 GHz](#which-band-5-ghz-or-24-ghz)
+- [At projection start, while driving, when parked](#at-projection-start-while-driving-when-parked)
+- [Your own hotspot](#your-own-hotspot)
+- [The temporary switches](#the-temporary-switches)
+- [The car's firewall](#the-cars-firewall)
+- [Limits](#limits)
+- [For maintainers](#for-maintainers)
+- [What's still to be checked on a car](#whats-still-to-be-checked-on-a-car)
+
+## What it needs
+
+- HMG-API's Wi-Fi keeper running: home Wi-Fi on (HMG-API app, Settings > Wi-Fi), or a mod that
+  asks for the projection hotspot (the Wireless CarPlay + Android Auto mod does). Without either,
+  `hmgapid ap2 ...` says the Wi-Fi keeper isn't set up.
+- The car's map with the Wi-Fi service hook points (`framework.WifiService.*` and
+  `framework.WifiConfiguration.apMode`, [hook-points.md](hook-points.md)). Every build mapped from
+  stock files has them; the Korean EV6 260902 map lacks `apMode`, so leave ap2 mode off there.
+
+## Turning it on and off
+
+```
+hmgapid allow wifi_ap2 on
+```
+
+From adb (`adb shell hmgapid allow wifi_ap2 on`) or a root shell. `hmgapid allow wifi_ap2` alone
+says whether it's on. The keeper picks it up at its next look, within about 10 s. Turn it on
+with no phone connected; whether a projection session already running carries over hasn't been
+checked yet, so a restart afterwards is the safe way.
+
+```
+hmgapid allow wifi_ap2 off
+```
+
+Then restart the head unit. Turning it off doesn't take down a hotspot already on `wlan1` this
+boot; `hmgapid ap2 down` does that by hand. After the restart everything is stock again: the
+hotspot on `wlan0`, and home Wi-Fi switching as it did before.
+
+Nothing else changes when ap2 mode is off. HMG-API's Wi-Fi hooks pass every call through to
+Android's own Wi-Fi service.
+
+## Which band: 5 GHz or 2.4 GHz
+
+The radio has one channel. The hotspot on `wlan1` always runs on the channel the car's client is
+on (on-car testing showed the hotspot ends up there whatever it asks for), at the client's
+width. When the client isn't joined to anything, the hotspot picks its own channel.
+
+**5 GHz is recommended.** Wireless CarPlay and Android Auto expect a 5 GHz hotspot on a channel
+that isn't a radar (DFS) channel. So when projection starts, HMG-API moves home Wi-Fi to 5 GHz
+if it can (see below).
+
+**2.4 GHz is allowed**, and it's home Wi-Fi's default: HMG-API joins your network on whatever
+band it finds and never changes your saved networks. Your own hotspot runs on 2.4 GHz with home
+Wi-Fi when that's where home Wi-Fi is (always 20 MHz wide there). Only projection moves it.
+
+## At projection start, while driving, when parked
+
+**At projection start.** The phone's projection app asks for its hotspot, and HMG-API starts it
+on `wlan1` with the network wireless CarPlay and Android Auto give the phone (its name, key and
+Apple's element, from the car's own settings). If home Wi-Fi is on 2.4 GHz or on a radar channel:
+
+1. HMG-API looks for your network's 5 GHz side: the same network name, not a radar channel, at
+   least -70 dBm. If it finds one, the car's client moves there (in memory only; your saved
+   network isn't changed) and checks that your router still answers.
+2. If there's no usable 5 GHz side, or the router doesn't answer there, the client goes back to
+   both bands, home Wi-Fi pauses, and the hotspot takes its own 5 GHz channel (36, 40 MHz wide).
+
+Both are undone when the projection hotspot stops. A paused home Wi-Fi also joins again when
+the car parks.
+
+The projection apps see the hotspot's real state: starting, then on, or failed when it didn't
+come up. A failed start is tried again each minute. If home Wi-Fi moves to another channel or
+width, the hotspot follows: a phone on it drops for a moment and joins again.
+
+**While driving.** Home Wi-Fi may stay joined (without ap2 mode it goes off when the car is
+switched on). Once it's lost on the road, the car's client stops searching until the car parks.
+Mods that ask for home Wi-Fi keep using it while it's joined.
+
+**When parked.** Home Wi-Fi searches and joins again, as it does without ap2 mode. When home
+Wi-Fi isn't wanted, the car's client stays on but idle: it neither joins nor scans.
+
+**The car's client is never turned off in ap2 mode.** Turning it off can reload the Wi-Fi driver
+(seen on a car), which takes `wlan1` with it. If the driver reloads anyway (`wlan1` gone, or the
+hotspot's program gone while the hotspot should be up), HMG-API says so in its log and builds the
+hotspot again, at most once a minute, and tells the projection apps as for a restart.
+
+## Your own hotspot
+
+In ap2 mode, your own hotspot (Settings > Enable Hotspot) also runs on `wlan1`, never on `wlan0`.
+It uses its own name, password and security from the car's hotspot settings, never the projection
+network's. It follows home Wi-Fi's channel like the projection hotspot, but home Wi-Fi isn't moved
+to 5 GHz for it. Up to 5 phones can join.
+
+There's one hotspot at a time, as on a stock car: starting one while one is up or starting does
+nothing, and **stopping either stops whichever is up**, the projection hotspot included.
+
+You can also start and stop it from HMG-API's app (Settings > Wi-Fi, "Your hotspot (ap2
+mode)": Start, Stop, Show key) or with `hmgapid ap2 plain` and `hmgapid ap2 down`. Both work on
+cars where the car's Settings hide the hotspot.
+
+**No mobile data by default.** Your hotspot is local only: no internet, and no DNS server is
+given to the phones on it. To share the car's mobile
+data through it:
+
+```
+hmgapid allow hotspot_data on
+```
+
+Then stop and start your hotspot. It shares the car's hotspot connection the way the stock
+hotspot does, and only for your own hotspot, never the projection one. A car without a hotspot
+data plan says so, and the hotspot stays local only; so does one whose connection doesn't come
+up or goes away (`hmgapid ap2 status` says which). Mods still can't use mobile data through it.
+Turning the switch off takes effect within about 10 s.
+
+**A key made for you.** If your hotspot's settings have no password (open, or none set),
+HMG-API makes a 16-character WPA2 key for it, keeps it (the same after a restart) and uses it.
+Your own password, when there is one, is always used as it is. The car's hotspot settings aren't
+changed. To see the key:
+
+- HMG-API's app: Settings > Wi-Fi, "Your hotspot (ap2 mode)", **Show key**;
+- `hmgapid hotspot-key`, or the last line of `hmgapid ap2 status`.
+
+The key is never in a log or HMG-API's public state, and system_server and mods can't read
+it. To use your own key instead, set a password in the car's hotspot settings.
+
+**Open only by choice.** An open hotspot (no password) runs only after:
+
+```
+hmgapid allow hotspot_open on
+```
+
+Anyone in range can join an open hotspot. With mobile data shared, they use your data.
+
+## The temporary switches
+
+Until ap2 mode is part of HMG-API's settings ([settings.md](settings.md)), it has three
+command-only switches. Each is `hmgapid allow <name> on|off`, from adb, a root shell or
+HMG-API's app; `hmgapid allow <name>` says which it is now. All are off by default.
+
+| Switch | What it does |
+|---|---|
+| `wifi_ap2` | ap2 mode: the hotspots on `wlan1`, the car's client kept on `wlan0` |
+| `hotspot_data` | your own hotspot shares the car's mobile data (needs a hotspot data plan) |
+| `hotspot_open` | your own hotspot may run open when its settings have no password |
+
+Settings will replace them, and the app will show them there.
+
+## The car's firewall
+
+Some cars run a whitelist firewall (the Ioniq 6) that drops everything new on an interface it
+doesn't know, so a phone on `wlan1` wouldn't even get an address. On those cars, while the
+hotspot is up on `wlan1`, HMG-API's network keeper opens for it what the stock hotspot gets on
+`wlan0` (DHCP, DNS and Bonjour in, everything out), plus the ports wireless CarPlay and Android
+Auto use (IPv4 from the hotspot's own subnet, IPv6 link-local). With mobile data shared, it also
+lets the phones' traffic through to the car's hotspot connection. The rules go in as the hotspot
+starts, before a phone can ask for an address, come out when it stops, and are put back after
+the stock firewall reloads. They're in memory only. Cars without that firewall get none.
+
+Mods' `"network"` rules for `"hotspot"` mean `wlan1` and its subnet in ap2 mode
+([mod-reference.md](mod-reference.md#network)).
+
+## Limits
+
+- **One channel.** The hotspot always shares the car's client's channel and width. When home
+  Wi-Fi moves, the hotspot moves with it, and phones on it drop for a moment.
+- **Radar (DFS) channels can't be shared.** On a network that's on one, projection moves home
+  Wi-Fi off it or pauses it; your own hotspot still follows the client there.
+- **5 GHz reaches less far.** On-car testing showed the car's 5 GHz signal is the weak side,
+  which is why HMG-API only moves home Wi-Fi to a 5 GHz side at -70 dBm or better. Parked far
+  from the router, home Wi-Fi may pause during projection instead.
+- **One hotspot at a time**, as on a stock car.
+- **The hotspot's subnet.** It's the stock 192.168.0.0/24 unless something on the unit already
+  uses addresses there (home Wi-Fi's own network, for one); then 192.168.77.0/24, 172.20.77.0/24
+  or 10.247.77.0/24, the first one free.
+- Mobile data sharing needs a car with a hotspot data plan.
+
+## For maintainers
+
+The parts, for testing and Car Reports:
+
+- **The keeper's verbs** (root): `hmgapid ap2 up | plain | down | status` run the Wi-Fi keeper's
+  `ap2` verbs (`state/wifi.sh`). `up` is the projection hotspot, `plain` your own. `status` gives
+  one line: the client's state and frequency, the hotspot's state, channel and phones, the
+  subnet and mobile data, then the hotspot key line (not for system_server). By hand, with a
+  channel and width for when the client isn't joined:
+  `hmgapid sh 'sh /data/hmgapi/state/wifi.sh ap2 up 149 80'`.
+  `wifi.sh client5` moves the client to its network's 5 GHz side, `client24` puts it back.
+- **hmgapid's Wi-Fi ops** (root and shell): `wifi iface list | add <parent> <name> | del <name>`,
+  `wifi dhd get <name> | set proptx|ptxmode <n>`, `wifi wl get chanspec [interface]`. Who may call
+  each: [core/hmgapid/README.md](../core/hmgapid/README.md). What on-car testing showed:
+  an extra interface created as a station and switched to AP by hostapd comes up, one created
+  directly as an AP doesn't; the hotspot's WPA handshake fails unless the driver's `proptx` is
+  off; the driver leaves the new interface's MAC all zero (HMG-API gives it `wlan0`'s, locally
+  administered). `ap2 up` sets `proptx` to 0 and `ap2 down` puts back what it was.
+- **The hooks** (system_server): `framework.WifiService.setWifiApEnabledForConnectivity`,
+  `setWifiApEnabled`, `getWifiApEnabledState`, `getWifiApMode`. The projection apps' start and
+  stop become `ap2 up` and `ap2 down` (Settings' hotspot: `ap2 plain`), and what they read back
+  is ap2's own state. system_server sends the stock hotspot broadcast for each change, the
+  keeper's own ones included, with `ap_mode` (1 your hotspot, 2 projection); the projection apps
+  start projection only on `ap_mode` 2. In Android Auto's process `wlan1` answers to the name
+  `wlan0` (`framework.NetworkInterface.getDisplayName`), since it takes the hotspot's address
+  and MAC from the interface by that name.
+- **Public state**: `/data/hmgapi/public/ap2.json`: `mode`, `boot`, `state` (11 off, 12 starting,
+  13 on, 14 failed), `iface`, `channel`, `gen` (the count of hotspot starts) and `apmode`. No
+  name or key.
+- **Logs**: `/data/hmgapi/logs/hmgapi/wifi.log` (the keeper), `net.log` (the firewall rules),
+  and HMG-API's log for the hooks. hostapd logs to logcat (`-s hostapd`).
+
+## What's still to be checked on a car
+
+All of ap2 mode is tested off-car only. On a car, still to check:
+
+- wireless CarPlay and Android Auto on `wlan1`, start to end, with home Wi-Fi joined and not
+  (CarPlay's own session code may still look for `wlan0`; that's the Wireless mod's to handle);
+- the move to 5 GHz and the pause at projection start, and both undone after;
+- the hotspot following home Wi-Fi to another channel or width with a phone on it;
+- home Wi-Fi staying up while driving, and searching again after parking;
+- the firewall rules for `wlan1` on an Ioniq 6;
+- your own hotspot from Settings and from the app, the key made for it, and an open one;
+- mobile data sharing, on a car with a hotspot data plan;
+- the rebuild after the Wi-Fi driver reloads.
