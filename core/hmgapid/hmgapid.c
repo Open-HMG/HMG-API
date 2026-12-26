@@ -2612,16 +2612,35 @@ static int op_wifi(int fd, int argc, char **argv)
 
 /* the projection hotspot on wlan1 (state/wifi.sh ap2 up | down | status): for HMG-API's Wi-Fi hooks in
  * system_server, while the keeper's ap2 mode is on, and root. Nothing else of the keeper. */
-static int op_ap2(int fd, const char *v)
+/* the WPA2 key HMG-API made for the owner's own hotspot when its settings have none (the keeper's ap2 up
+   plain, wifi/ap2/plain.key, root-only): "key <key>", or that there's none. Printed only to root, shell
+   and HMG-API's app, never to system_server or a mod, never written anywhere public. */
+static int say_hotspot_key(int fd)
+{
+    char k[80];
+    int n = read_small(ROOTDIR "/wifi/ap2/plain.key", k, sizeof k), i;
+    while (n > 0 && (k[n - 1] == '\n' || k[n - 1] == '\r')) k[--n] = 0;
+    for (i = 0; i < n; i++) if (k[i] < 0x21 || k[i] > 0x7e) n = -1;
+    if (n < 8 || n > 63) { say(fd, "hotspot key: none made (the hotspot's own key is used, or it hasn't started yet)\n"); return 1; }
+    say(fd, "hotspot key: ");
+    say(fd, k);
+    say(fd, "\n");
+    return 0;
+}
+
+static int op_ap2(int fd, const char *v, int whoami)
 {
     unsigned long long st[16];
+    int rc;
     /* up from the hooks is for projection: the keeper moves home Wi-Fi to 5 GHz, or pauses it, first;
        plain: the owner's own hotspot (Settings), on wlan1 with its own name and key */
     char *a[] = { SH, ROOTDIR "/state/wifi.sh", "ap2", seq(v, "plain") ? "up" : (char *)v,
                   seq(v, "up") ? "projection" : seq(v, "plain") ? "plain" : 0, 0 };
     if (!seq(v, "up") && !seq(v, "plain") && !seq(v, "down") && !seq(v, "status")) { say(fd, "usage: ap2 up | plain | down | status\n"); return 2; }
     if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "the Wi-Fi keeper isn't set up (HMG-API settings)\n"); return 1; }
-    return run(fd, a);
+    rc = run(fd, a);
+    if (seq(v, "status") && whoami != WHO_SYSTEM) say_hotspot_key(fd);
+    return rc;
 }
 
 static int op_allow(int fd, int argc, char **argv)
@@ -2630,9 +2649,9 @@ static int op_allow(int fd, int argc, char **argv)
     unsigned long long st[16];
     if (seq(argv[1], "commands_reset") && argc == 3 && seq(argv[2], "on")) return forget_answers(fd);
     if (!seq(argv[1], "startup_notice") && !seq(argv[1], "block_ambient_light") && !seq(argv[1], "trust_commands")
-        && !seq(argv[1], "ota_updates") && !seq(argv[1], "home_wifi") && !seq(argv[1], "wifi_ap2") && !seq(argv[1], "testing_maps") && !seq(argv[1], "no_local_points") && !seq(argv[1], "no_base_state")
+        && !seq(argv[1], "ota_updates") && !seq(argv[1], "home_wifi") && !seq(argv[1], "wifi_ap2") && !seq(argv[1], "hotspot_data") && !seq(argv[1], "hotspot_open") && !seq(argv[1], "testing_maps") && !seq(argv[1], "no_local_points") && !seq(argv[1], "no_base_state")
         && !seq(argv[1], "no_update_check") && !seq(argv[1], "auto_stage_updates") && !answer_name(argv[1])) {
-        say(fd, "unknown switch (startup_notice, block_ambient_light, trust_commands, ota_updates, home_wifi, wifi_ap2, testing_maps, no_local_points, no_base_state, "
+        say(fd, "unknown switch (startup_notice, block_ambient_light, trust_commands, ota_updates, home_wifi, wifi_ap2, hotspot_data, hotspot_open, testing_maps, no_local_points, no_base_state, "
                 "no_update_check, auto_stage_updates, cmd.<mod>.<command>, "
                 "nocmd.<mod>.<command>, commands_reset)\n");
         return 2;
@@ -2722,7 +2741,8 @@ static int handle(int fd, int whoami, int argc, char **argv)
     if (whoami == WHO_OTHER) { say(fd, "not allowed\n"); return 13; }
     if (seq(op, "profile") && argc == 1) return op_profile(fd);
     if (seq(op, "profile-event") && argc == 2 && (whoami == WHO_SYSTEM || whoami == WHO_ROOT)) return op_profile_event(fd, argv[1]);
-    if (seq(op, "ap2") && argc == 2 && (whoami == WHO_SYSTEM || whoami == WHO_ROOT)) return op_ap2(fd, argv[1]);
+    if (seq(op, "ap2") && argc == 2 && (whoami == WHO_SYSTEM || whoami == WHO_ROOT || whoami == WHO_APP)) return op_ap2(fd, argv[1], whoami);
+    if (seq(op, "hotspot-key") && argc == 1 && (whoami == WHO_ROOT || whoami == WHO_APP)) return say_hotspot_key(fd);
     if (whoami == WHO_SYSTEM) { say(fd, "not allowed\n"); return 13; }
 
     if (seq(op, "mods") && argc == 1) return op_mods(fd);

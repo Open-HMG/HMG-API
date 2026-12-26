@@ -279,6 +279,26 @@ check "... no lock left after a pass" no "$([ -d "$D/state/.net.lock" ] && echo 
 sh -c 'exit 0' & dead=$!; wait $dead; mkdir "$D/state/.net.lock"; echo $dead > "$D/state/.net.lock/pid"
 check "a pass that died holding the lock: taken over" "" "$(keeper once)"
 check "... and let go" no "$([ -d "$D/state/.net.lock" ] && echo yes || echo no)"
+# the owner's hotspot sharing the car's hotspot connection (wifi.sh: ap2/data.up): FORWARD wlan1 -> it
+cell=$(ipt -S HMGAPI_CELL)
+echo "rmnet1 192.168.77" > "$D/wifi/ap2/data.up"
+keeper once >/dev/null
+check "sharing, no stock FORWARD whitelist: no forward rule of its own" "" "$(ls "$F/fw/4/filter" | grep A2FWD || true)"
+ipt -N WLIST_FW; ipt -A FORWARD -j WLIST_FW
+has "sharing, the stock FORWARD whitelist: wlan1's forward rule in" "everything out" "$(keeper once)"
+check "... the phones' traffic to the hotspot connection only" "-A HMGAPI_A2FWD -i wlan1 -s 192.168.77.0/24 -o rmnet1 -j ACCEPT" "$(ipt -S HMGAPI_A2FWD | grep '^-A')"
+check "... after the mods' own chain, ahead of the stock whitelist" "-A FORWARD -j HMGAPI_FWD|-A FORWARD -j HMGAPI_A2FWD|-A FORWARD -j WLIST_FW" "$(ipt -S FORWARD | grep '^-A' | paste -sd'|')"
+check "... mods still kept off cellular: the block first in OUTPUT, every rule there" "-A OUTPUT -j HMGAPI_CELL|$cell" "$(first -S OUTPUT)|$(ipt -S HMGAPI_CELL)"
+hasnt "... nothing of the sort in OUTPUT" "rmnet1" "$(ipt -S OUTPUT; ipt -S HMGAPI_A2OUT)"
+check "... a pass after: quiet" "" "$(keeper once)"
+echo "rmnet1 10.9.9" > "$D/wifi/ap2/data.up"
+keeper once >/dev/null
+check "a data.up for another subnet: no forward rule" "" "$(ls "$F/fw/4/filter" | grep A2FWD || true)"
+echo "rm;x 192.168.77" > "$D/wifi/ap2/data.up"
+keeper once >/dev/null
+check "an interface that isn't one: no forward rule" "" "$(ls "$F/fw/4/filter" | grep A2FWD || true)"
+rm -f "$D/wifi/ap2/data.up"; keeper once >/dev/null
+check "not shared any more: gone" "" "$(ls "$F/fw/4/filter" | grep A2FWD || true)"
 ipt -N HMGAPI_HOMELO; ipt -A HMGAPI_HOMELO -i wlan0 -d 127.0.0.0/8 -j DROP; ipt -I INPUT 1 -j HMGAPI_HOMELO
 check "home Wi-Fi's 127.x guard first in INPUT: left there, nothing redone" "" "$(keeper once)"
 ipt -D INPUT -j HMGAPI_HOMELO; ipt -X HMGAPI_HOMELO

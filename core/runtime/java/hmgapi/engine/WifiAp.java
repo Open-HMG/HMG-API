@@ -5,7 +5,7 @@ import java.lang.reflect.Method;
 /**
  * The projection hotspot, through Android's own Wi-Fi service, as the projection apps start it:
  * app_process /system/bin hmgapi.engine.WifiAp restart | stop | start <mode> | client on|off | ensure-projection
- * | projection-config <file> | plain-config <file> (root;
+ * | projection-config <file> | plain-config <file> | plain-key <file> | hotspot-data <file> (root;
  * CLASSPATH hmgapi-hook.jar). Home Wi-Fi's keeper turns the hotspot off and the car's own Wi-Fi
  * client on while the car is parked, and back when it's on: the stock path, the one this driver
  * handles well (a second interface next to the hotspot didn't hold up: US EV6, 2026-11-18).
@@ -145,6 +145,120 @@ public final class WifiAp {
         return writeConfig(out, str(c, "SSID"), key, b24 ? "2.4" : "5", ch instanceof Integer ? (Integer) ch : 0, "hotspot", null, sec);
     }
 
+    static final String KEY_CHARS = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // no 0/O, 1/l/I
+
+    /**
+     * plain-key <file>: the WPA2 key for the owner's own hotspot when its settings have none (open, or no
+     * key) and the owner hasn't chosen an open one (hmgapid allow hotspot_open): made once, 16 characters
+     * from SecureRandom, kept in <file> owner-only (0600), and kept after a restart. Prints "made" or
+     * "kept", never the key (hmgapid ap2 status and hotspot-key show it to the owner).
+     */
+    static int plainKey(java.io.File out) {
+        try {
+            if (out.isFile()) {
+                String k = new String(java.nio.file.Files.readAllBytes(out.toPath()), "UTF-8").trim();
+                if (k.matches("[\\x21-\\x7e]{8,63}")) {
+                    System.out.println("kept");
+                    return 0;
+                }
+            }
+            java.security.SecureRandom r = new java.security.SecureRandom();
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < 16; i++) b.append(KEY_CHARS.charAt(r.nextInt(KEY_CHARS.length())));
+            java.io.File tmp = new java.io.File(out.getPath() + ".tmp");
+            tmp.delete();
+            if (!tmp.createNewFile()) throw new java.io.IOException("can't create " + tmp);
+            tmp.setReadable(false, false); tmp.setWritable(false, false); tmp.setExecutable(false, false);
+            tmp.setReadable(true, true); tmp.setWritable(true, true);
+            java.io.FileOutputStream o = new java.io.FileOutputStream(tmp);
+            try {
+                o.write((b + "\n").getBytes("UTF-8"));
+            } finally {
+                o.close();
+            }
+            if (!tmp.renameTo(out)) throw new java.io.IOException("can't move it to " + out);
+            System.out.println("made");
+            return 0;
+        } catch (java.io.IOException x) {
+            System.out.println("no key made: " + x.getMessage());
+            return 1;
+        }
+    }
+
+    /**
+     * hotspot-data <file>: the car's hotspot data connection, asked for as the stock tethering asks for it
+     * (ConnectivityService startUsingNetworkFeature(TYPE_MOBILE, "enableHIPRI1"), network type 15), held
+     * while this process runs (by its Binder: when it ends, the stock service lets the connection go) and
+     * asked again every 40 s as the stock tethering does. <file> says "state=waiting", then
+     * "state=up", "iface=<name>" and "dns=<a> <b>", or "state=failed" / "state=lost" (then it ends).
+     */
+    static int hotspotData(java.io.File out) throws Exception {
+        Object b = Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "connectivity");
+        if (b == null) {
+            dataState(out, "state=failed\nwhy=no connectivity service\n");
+            return 1;
+        }
+        Class<?> ib = Class.forName("android.os.IBinder");
+        Class<?> i = Class.forName("android.net.IConnectivityManager");
+        Object cm = Class.forName("android.net.IConnectivityManager$Stub").getMethod("asInterface", ib).invoke(null, b);
+        Object holder = Class.forName("android.os.Binder").newInstance();
+        Method start = i.getMethod("startUsingNetworkFeature", int.class, String.class, ib);
+        dataState(out, "state=waiting\n");
+        int r = (Integer) start.invoke(cm, 0, "enableHIPRI1", holder);
+        if (r != 0 && r != 1) {   // PhoneConstants APN_ALREADY_ACTIVE 0, APN_REQUEST_STARTED 1
+            dataState(out, "state=failed\nwhy=the car refused the hotspot connection (" + r + ")\n");
+            return 1;
+        }
+        String up = null;
+        for (int t = 0; t < 120 && up == null; t++) {   // a minute
+            up = upIface(i, cm);
+            if (up == null) Thread.sleep(500);
+        }
+        if (up == null) {
+            dataState(out, "state=failed\nwhy=the hotspot connection didn't come up in a minute\n");
+            return 1;
+        }
+        while (true) {
+            dataState(out, "state=up\niface=" + up + "\ndns=" + dns(i, cm) + "\n");
+            Thread.sleep(40000);
+            start.invoke(cm, 0, "enableHIPRI1", holder);
+            String now = upIface(i, cm);
+            if (now == null) {
+                dataState(out, "state=lost\nwhy=the hotspot connection went down\n");
+                return 1;
+            }
+            up = now;
+        }
+    }
+
+    static final int TYPE_MOBILE_HIPRI_1 = 15;
+
+    private static String upIface(Class<?> i, Object cm) throws Exception {
+        Object ni = i.getMethod("getNetworkInfo", int.class).invoke(cm, TYPE_MOBILE_HIPRI_1);
+        if (ni == null || !Boolean.TRUE.equals(ni.getClass().getMethod("isConnected").invoke(ni))) return null;
+        Object lp = i.getMethod("getLinkProperties", int.class).invoke(cm, TYPE_MOBILE_HIPRI_1);
+        Object n = lp == null ? null : lp.getClass().getMethod("getInterfaceName").invoke(lp);
+        return n instanceof String && ((String) n).matches("[a-z][a-z0-9_]{0,14}") ? (String) n : null;
+    }
+
+    private static String dns(Class<?> i, Object cm) throws Exception {
+        Object lp = i.getMethod("getLinkProperties", int.class).invoke(cm, TYPE_MOBILE_HIPRI_1);
+        StringBuilder b = new StringBuilder();
+        if (lp != null) {
+            for (Object a : (java.util.Collection<?>) lp.getClass().getMethod("getDnses").invoke(lp)) {
+                if (a instanceof java.net.Inet4Address) b.append(b.length() == 0 ? "" : " ").append(((java.net.InetAddress) a).getHostAddress());
+            }
+        }
+        return b.toString();
+    }
+
+    private static void dataState(java.io.File out, String text) throws java.io.IOException {
+        java.io.File tmp = new java.io.File(out.getPath() + ".tmp");
+        java.nio.file.Files.write(tmp.toPath(), text.getBytes("UTF-8"));
+        if (!tmp.renameTo(out)) throw new java.io.IOException("can't write " + out);
+        System.out.println(text.replace('\n', ' ').trim());
+    }
+
     /** the projection network as name=value lines, 0600 from the start; refused when a value can't be one line */
     static int writeProjectionConfig(java.io.File out, String ssid, String key, String band, int channel, String source, String ie) {
         return writeConfig(out, ssid, key, band, channel, source, ie, null);
@@ -152,8 +266,9 @@ public final class WifiAp {
 
     static int writeConfig(java.io.File out, String ssid, String key, String band, int channel, String source, String ie, String sec) {
         boolean open = "open".equals(sec);
+        // the owner's own hotspot may have no key (open, or none set): the keeper then uses the key it makes
         if (ssid == null || ssid.length() == 0 || ssid.length() > 32 || oneLine(ssid) || key == null || oneLine(key)
-                || (!open && (key.length() < 8 || key.length() > 63) && sec != null)) {
+                || (!open && sec != null && key.length() > 0 && (key.length() < 8 || key.length() > 63))) {
             System.out.println("no usable " + (sec != null ? "hotspot" : "projection network") + " in Android's hotspot settings (" + source + " fields)");
             return 1;
         }
@@ -297,10 +412,13 @@ public final class WifiAp {
         boolean ensure = "ensure-projection".equals(v) && args.length == 1;
         boolean projection = "projection-config".equals(v) && args.length == 2;
         boolean plain = "plain-config".equals(v) && args.length == 2;
-        if (!(("restart".equals(v) || "stop".equals(v)) && args.length == 1) && !("start".equals(v) && args.length == 2) && !client && !ensure && !projection && !plain) {
-            System.out.println("usage: WifiAp restart | stop | start <1|2> | client on|off | ensure-projection | projection-config <file> | plain-config <file>");
+        if ("plain-key".equals(v) && args.length == 2) System.exit(plainKey(new java.io.File(args[1])));
+        boolean data = "hotspot-data".equals(v) && args.length == 2;
+        if (!(("restart".equals(v) || "stop".equals(v)) && args.length == 1) && !("start".equals(v) && args.length == 2) && !client && !ensure && !projection && !plain && !data) {
+            System.out.println("usage: WifiAp restart | stop | start <1|2> | client on|off | ensure-projection | projection-config <file> | plain-config <file> | plain-key <file> | hotspot-data <file>");
             System.exit(2);
         }
+        if (data) System.exit(hotspotData(new java.io.File(args[1])));
         Object b = Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "wifi");
         if (b == null) {
             System.out.println("no Wi-Fi service");

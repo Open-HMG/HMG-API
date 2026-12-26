@@ -114,6 +114,8 @@ final class HomeWifiPage {
         tab.note(k, "Connect now works in P, until you shift out of P, tap Back, the head unit restarts, or the minutes are up. You can "
                 + "leave this app meanwhile.");
 
+        hotspot();
+
         LinearLayout[] two = tab.pair(page);
         LinearLayout sh = Ui.row(a);
         tab.head(sh, "Saved networks").setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
@@ -214,6 +216,51 @@ final class HomeWifiPage {
         } catch (Exception e) {
             return "off";
         }
+    }
+
+    /**
+     * The owner's own hotspot on wlan1 (ap2 mode, hmgapid allow wifi_ap2): start, stop, and the key HMG-API made
+     * when its settings have none (hmgapid hotspot-key; shown only when asked). Minimal until the settings page.
+     */
+    void hotspot() {
+        LinearLayout h = tab.card(page);
+        tab.head(h, "Your hotspot (ap2 mode)");
+        tab.note(h, "With the hotspot on wlan1 (hmgapid allow wifi_ap2 on): your own hotspot, with its own name. If it has no key, "
+                + "HMG-API makes one and keeps it. It doesn't use the car's mobile data unless you turn that on.");
+        LinearLayout row = Ui.row(a);
+        Ui.button(row, "Start", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hotspotCall("Hotspot", "ap2", "plain");
+            }
+        });
+        Ui.button(row, "Stop", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hotspotCall("Hotspot", "ap2", "down");
+            }
+        });
+        Ui.button(row, "Show key", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hotspotCall("Hotspot key", "hotspot-key");
+            }
+        });
+        h.addView(row);
+    }
+
+    void hotspotCall(final String title, final String... args) {
+        new Ui.Job<Hmgapid.Result>() {
+            @Override
+            Hmgapid.Result work() throws Exception {
+                return Hmgapid.call(120000, args);
+            }
+
+            @Override
+            void done(Hmgapid.Result r, Exception e) {
+                a.message(title, e != null ? "HMG-API isn't answering." : r.output.trim());
+            }
+        }.start(a);
     }
 
     /** hmgapid wifi now [minutes] | back: home Wi-Fi on request (in P; 0 minutes: until out of P), and back */
