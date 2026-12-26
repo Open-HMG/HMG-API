@@ -211,9 +211,9 @@ cp "$T/sys/hmgapid" "$T/sys/other-system-app"
 check "uid 1000 but not system_server (another system app): ap2 refused" "13" "$(set +e; "$T/sys/other-system-app" ap2 down >/dev/null 2>&1; echo $?)"
 rm -f "$T/sys/other-system-app"
 # a caller that goes away (a timeout, a killed client) doesn't cut the keeper's script off halfway
-printf 'sleep 1; : > "%s/ap2.done"; echo done\n' "$T/sys" > "$T/sys/root/state/wifi.sh"
+printf '%s 1; : > "%s/ap2.done"; echo done\n' "$SLEEP" "$T/sys" > "$T/sys/root/state/wifi.sh"   # (the PATH hmgapid gives scripts has no sleep)
 "$T/sys/hmgapid" ap2 down >/dev/null 2>&1 & cl=$!
-sleep 0.3; kill -9 $cl 2>/dev/null; wait $cl 2>/dev/null || true
+sleep 0.3; kill -9 $cl 2>/dev/null || true; wait $cl 2>/dev/null || true
 sleep 1.5
 check "a killed ap2 call: the keeper's script still finishes" yes "$([ -f "$T/sys/ap2.done" ] && echo yes || echo no)"
 printf 'echo "keeper verb=$* args=$#"\n' > "$T/sys/root/state/wifi.sh"
