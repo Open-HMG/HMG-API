@@ -105,7 +105,7 @@ typedef long sl;
 #ifndef SHELL_UID
 #define SHELL_UID 2000
 #endif
-/* mods' services run with this effective group (no Android AID uses it): the firewall keeps
+/* mods' services run with this group (no Android AID uses it): the firewall keeps
  * mods off the car's cellular link by it (state/net.rules, hmgapi.engine.HomeWifi) */
 #define MOD_GID 2950
 #define HOME_GID 2951   /* the same, and home Wi-Fi */
@@ -341,8 +341,9 @@ static int sockaddr(struct sun *a)
 /* ---------------- who is asking ---------------- */
 struct ucred { int pid; u32 uid; u32 gid; };
 
-/* A package's line in packages.list ("<package> <uid> <debug> <data dir> <seinfo> <gids>"):
-   its uid, and its gids (comma list or "none") into gids[] when given; -1 if it's not there. */
+/* A package's line in packages.list ("<package> <uid> <debug> <data dir> <seinfo> <gids>", as
+   Android 4.4 writes it): its uid, and its gids (comma list or "none") into gids[] when given (a
+   line that ends before them: none); -1 if it's not there. */
 static int read_small(const char *p, char *buf, ul cap);
 static int pkg_uid(const char *pkg, u32 *gids, int *ngids)
 {
@@ -364,7 +365,7 @@ static int pkg_uid(const char *pkg, u32 *gids, int *ngids)
             int uid = 0, f;
             char *p = ln + k + 1;
             while (*p >= '0' && *p <= '9') uid = uid * 10 + (*p++ - '0');
-            for (f = 0; f < 4 && *p; f++) { while (*p == ' ') p++; while (*p && *p != ' ') p++; }   /* to the gids */
+            for (f = 0; f < 3 && *p; f++) { while (*p == ' ') p++; while (*p && *p != ' ') p++; }   /* past debug, data dir, seinfo: at the gids */
             while (*p == ' ') p++;
             while (gids && ngids && *p >= '0' && *p <= '9' && *ngids < 16) {
                 u32 g = 0;
@@ -1435,7 +1436,7 @@ static int svc_user(const char *user, u32 *gids, int *ng)
     return -1;
 }
 
-/* a mod's services' effective group (the engine's state/service-gids.txt, "<mod> <gid>"): MOD_GID (no
+/* a mod's services' group (the engine's state/service-gids.txt, "<mod> <gid>"): MOD_GID (no
  * cellular), HOME_GID (no cellular, home Wi-Fi) or 0 (the owner allowed cellular: its own). Not
  * listed: MOD_GID. HMG-API's own services keep their own. */
 static int svc_gid(const char *mod, int uid)
@@ -1482,7 +1483,7 @@ static void svc_start(struct svc *v, long now)
     static char *envp[110];
     char *argv[SVC_FIELDS + 6];
     u32 gids[20];
-    int ng, uid, egid, ne = 0, na = 0, i, go[2], op[2], nice;
+    int ng, uid, gid, ne = 0, na = 0, i, go[2], op[2], nice;
     sl pid, lf;
     const char *mod = v->f[0], *name = v->f[1], *kind = v->f[5], *rel = v->f[6], *cls = v->f[7];
     uid = svc_user(v->f[2], gids, &ng);
@@ -1525,10 +1526,10 @@ static void svc_start(struct svc *v, long now)
     path3(envb[4], sizeof envb[4], "HMGAPI_SERVICE=", name, "");
     path3(envb[5], sizeof envb[5], "CLASSPATH=", path, "");
     for (i = 0; i < 6; i++) if (i < 5 || seq(kind, "jar")) envp[ne++] = envb[i];
-    egid = svc_gid(mod, uid);
+    gid = svc_gid(mod, uid);
     /* a mod's lookups in its own process (bionic, not netd): the firewall sees them by its group, so they
      * go through home Wi-Fi or nowhere, never the car's cellular DNS */
-    if (egid == MOD_GID || egid == HOME_GID) envp[ne++] = "ANDROID_DNS_MODE=local";
+    if (gid == MOD_GID || gid == HOME_GID) envp[ne++] = "ANDROID_DNS_MODE=local";
     for (i = 0; g_env && g_env[i] && ne < 108; i++) {
         if (spre(g_env[i], "PATH=") || spre(g_env[i], "LD_LIBRARY_PATH=") || spre(g_env[i], "LD_PRELOAD=")
             || spre(g_env[i], "ANDROID_DATA=") || spre(g_env[i], "CLASSPATH=") || spre(g_env[i], "ANDROID_DNS_MODE=")) continue;
@@ -1573,12 +1574,16 @@ static void svc_start(struct svc *v, long now)
         }
         x_chdir(data);
         if (x_geteuid() == 0) {   /* off-car tests run unprivileged: no switch */
-            /* A mod's service runs with MOD_GID or HOME_GID as its effective group (svc_gid): the
-             * firewall (net.sh) tells mods' traffic from the car's own by it, as root and system are
-             * shared. Its own group stays a supplementary one. */
+            /* A mod's service runs with MOD_GID or HOME_GID as its group (svc_gid): the firewall
+             * (net.sh) tells mods' traffic from the car's own by it (iptables' owner match reads the
+             * effective group), as root and system are shared. Real, effective and saved alike: with a
+             * real group other than the effective one the kernel marks the exec secure (AT_SECURE), the
+             * linker drops LD_LIBRARY_PATH and no System.loadLibrary finds its library (#378); and a
+             * service that isn't root can't switch back to a group the firewall lets out. File access
+             * goes by the effective and supplementary groups: its own stays a supplementary one. */
             if (uid != 0 && ng < 19) gids[ng++] = (u32)uid;
-            if (uid != 0 || egid != uid) {
-                if (x_setgroups(ng, gids) < 0 || x_setresgid(uid, egid, uid) < 0 || x_setresuid(uid, uid, uid) < 0) x_exit(126);
+            if (uid != 0 || gid != uid) {
+                if (x_setgroups(ng, gids) < 0 || x_setresgid(gid, gid, gid) < 0 || x_setresuid(uid, uid, uid) < 0) x_exit(126);
             }
         }
         x_execve(argv[0], argv, envp);

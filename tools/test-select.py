@@ -13,8 +13,9 @@ REPO = os.path.dirname(HERE)
 
 ALL = 'ALL'
 RUNTIME = ['core/runtime/*-test.sh']
-# the tests that compile hmgapi.engine (tools/engine-classes.sh): the rest of core/runtime's
-# Java (hook, vehicle) is only compiled by the build and the SDK, and its own tests
+# the engine's tests. Every test that compiles it (it names tools/engine-classes.sh) runs for a
+# change to it too, listed here or not: compiling(). The rest of core/runtime's Java (hook,
+# vehicle) is only compiled by the build and the SDK, and its own tests
 ENGINE = [
     'core/runtime/engine-test.sh',
     'core/runtime/signing-test.sh',
@@ -65,11 +66,15 @@ RULES = [
     (['build.sh', 'tools/env.sh', 'tools/test-all.sh', 'tools/test-select.py', 'tools/engine-classes.sh', '.github/workflows/ci.yml', '.github/workflows/macos.yml',
       'core/loader/*', 'core/client/*'], ALL),
     (['core/hmgapid/*'], ['core/hmgapid/test.sh'] + INSTALL),
+    # these read its source: what the app, the settings and home Wi-Fi expect of it
+    (['core/hmgapid/*'], ['core/app/plan-test.sh', 'core/runtime/settings-test.sh', 'core/runtime/homewifi-test.sh']),
+    (['core/app/*'], ['core/runtime/settings-test.sh']),   # it checks the settings the app's own Java reads
     (['core/zygote/*'], ['core/zygote/test.sh'] + INSTALL),
     (['tools/lpatch/*'], ['tools/lpatch/test.sh', 'core/runtime/native-test.sh', 'core/runtime/engine-test.sh'] + INSTALL + SDK),
     (['core/runtime/unit-commands.txt'], ['tools/check-scripts.sh', 'core/runtime/scriptcheck-test.sh'] + SDK),
     # the engine also gives the version the installers and the SDK are named by (Engine.java)
     (['core/runtime/java/hmgapi/engine/*', 'core/runtime/test/hmgapi/engine/*'], ENGINE + INSTALL + SDK),
+    (['core/runtime/java/hmgapi/engine/*'], ['core/app/plan-test.sh']),   # the app finds the engine's words in its answers
     # hooks and the vehicle service: their own tests, and the SDK (mods compile against them)
     (['core/runtime/java/hmgapi/hook/*', 'core/runtime/test/hmgapi/hook/*'], ['core/runtime/hooks-test.sh', 'core/runtime/keys-test.sh', 'core/runtime/mod-dex-test.sh', 'core/runtime/aa-raw-test.sh', 'core/runtime/local-map-test.sh'] + SDK),
     (['core/runtime/java/hmgapi/vehicle/*', 'core/runtime/test/hmgapi/vehicle/*'], ['core/runtime/commands-test.sh'] + SDK),
@@ -81,7 +86,7 @@ RULES = [
     (['tools/maplib.py'], HOOKS + INSTALL),   # every map reader and the payload's maps (build.sh expand)   # MapProbeMethodTest checks Dex.walk against it
     # the stock car trees: the finder every suite above uses, and cars.py
     (['tools/cartrees.py', 'tools/cars.py', 'tools/cars-test.sh'], ['tools/cars-test.sh'] + HOOKS),
-    (['core/app/*'], ['core/app/qr-test.sh', 'core/app/steps-test.sh', 'core/app/plan-test.sh', 'core/app/check-line-test.sh', 'core/app/stick-test.sh', 'core/app/form-test.sh']),
+    (['core/app/*'], ['core/app/qr-test.sh', 'core/app/steps-test.sh', 'core/app/plan-test.sh', 'core/app/check-line-test.sh', 'core/app/stick-test.sh', 'core/app/form-test.sh', 'core/app/header-test.sh']),
     (['install/common/install.sh', 'install/common/uninstall.sh'], ['core/app/steps-test.sh']),
     # lib.sh's log (HMG-API's log), and what install.sh and uninstall.sh may put in it
     (['install/common/lib.sh', 'install/common/install.sh', 'install/common/uninstall.sh'], ['core/runtime/enginelog-test.sh']),
@@ -117,6 +122,16 @@ def every_test():
     return out.split()
 
 
+def compiling(tests):
+    """the tests that compile the engine: a new one is found without being listed"""
+    got = []
+    for t in tests:
+        with open(os.path.join(REPO, t), encoding='utf-8') as f:
+            if 'tools/engine-classes.sh' in f.read():
+                got.append(t)
+    return got
+
+
 def match(path, pats):
     return any(fnmatch.fnmatch(path, p) or (p.endswith('/*') and path.startswith(p[:-1])) for p in pats)
 
@@ -134,6 +149,8 @@ def select(paths):
         if p.startswith('mods/examples/'):   # an example mod: its own tests, if test-all.sh lists any
             d = '/'.join(p.split('/')[:3]) + '/'
             want.update(t for t in tests if t.startswith(d))
+        if match(p, ['core/runtime/java/hmgapi/engine/*', 'core/runtime/test/hmgapi/engine/*']):
+            want.update(compiling(tests))
         for pats, got in RULES:
             if match(p, pats):
                 hit = True
