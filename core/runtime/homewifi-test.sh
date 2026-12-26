@@ -1427,6 +1427,10 @@ has "... it fails: said, tried again in a minute" "projection hotspot on wlan1: 
 check "... published: failed (14)" "14" "$(sed 's/.*"state": \([0-9]*\).*/\1/' "$PUB2")"
 hasnt "... not again within the minute" "projection hotspot on wlan1" "$(wk)"
 rm -f "$F/fw/dhd.fail"; echo home > "$X/data/hmgapi/state/wifi.txt"
+# the owner's Reconnect (wifi projection) in ap2 mode: no hold, home Wi-Fi stays (projection runs beside it)
+echo adm > "$F/fw/veh.power"; r=0; out=$(verb projection) || r=$?
+check "ap2 mode: projection asked with the car off: held at once, no hold written (home Wi-Fi isn't taken)" "0 held: no" "$r $(set -- $out; echo $1) $([ -f "$HOLD" ] && echo yes || echo no)"
+park
 # ap2 mode switched off with the hotspot up: taken down at the next tick (no restart needed), told off
 verb ap2 up projection >/dev/null; hp=$(cat "$A2/hostapd.pid")
 rm -f "$AL/wifi_ap2"; out=$(wk)

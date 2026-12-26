@@ -514,6 +514,7 @@ final class HomeWifi {
         "projection() {",
         "    case $1 in \"\"|anyway) ;; off) rm -f $W/hold; echo \"not held\"; return 0 ;; *) echo \"projection [anyway | off]\"; return 2 ;; esac",
         "    [ -n \"$(wants home)\" ] || { echo \"home Wi-Fi is off\"; return 1; }",
+        "    a2mode && { rm -f $W/hold; echo \"held: ap2 mode, projection runs beside home Wi-Fi on wlan1\"; return 0; }   # nothing to take",
         "    pw=$(reading power)",
         "    case $pw in delay_mode|preparing_off|off) echo \"the car's screen is off\"; return 1 ;; esac",
         "    client_mode && [ \"$1\" != anyway ] && busy && { echo \"busy: HMG-API is downloading\"; return 3; }",
