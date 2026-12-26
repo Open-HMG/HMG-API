@@ -1447,7 +1447,16 @@ has "DHCP on wlan1 gone, hostapd fine: started again at the next check" "DHCP on
 check "... running again" yes "$(kill -0 "$(cat "$A2/dnsmasq.pid")" 2>/dev/null && echo yes || echo no)"
 check "... the scan limit set again at the check (a restarted wpa_supplicant forgets it)" yes "$(grep -q -x "SET freq_list $(cat "$F/fw/hapd.freq")" "$F/fw/wpa.cmds" && echo yes || echo no)"
 : > "$F/fw/wpa.cmds"; verb ap2 down >/dev/null
-check "ap2 down: the client scans every channel again" yes "$(grep -q '^SET freq_list 2412 .* 5825$' "$F/fw/wpa.cmds" && echo yes || echo no)"
+check "ap2 down: the client scans every channel again (no list: a list with a channel the region doesn't allow fails every scan)" yes "$(grep -q -x 'SET freq_list ' "$F/fw/wpa.cmds" && echo yes || echo no)"
+# a "not searching" mark left by an earlier boot doesn't keep the limit on
+echo old-boot > "$A2/nosearch"; bootnow > "$WS/mode"; verb ap2 up projection >/dev/null; : > "$F/fw/wpa.cmds"; park; wk >/dev/null
+check "a nosearch mark from an earlier boot: home Wi-Fi wanted, so no scan limit" "" "$(grep '^SET freq_list [0-9]' "$F/fw/wpa.cmds" || true)"
+verb ap2 down >/dev/null; rm -f "$A2/nosearch" "$WS/mode"
+# lost while driving this boot, then the car switched off without counting as parked (a door still open)
+bootnow > "$A2/nosearch"; bootnow > "$WS/mode"; echo delay_mode > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; : > "$F/fw/wpa.cmds"
+has "switched off, not yet parked: home Wi-Fi searching again" "parked: home Wi-Fi searching again" "$(wk)"
+check "... the mark gone" no "$([ -f "$A2/nosearch" ] && echo yes || echo no)"
+rm -f "$WS/mode"; park
 check "... no limit kept" no "$([ -f "$A2/scanlimit" ] && echo yes || echo no)"
 park
 # the owner's Reconnect (wifi projection) in ap2 mode: no hold, home Wi-Fi stays (projection runs beside it)
