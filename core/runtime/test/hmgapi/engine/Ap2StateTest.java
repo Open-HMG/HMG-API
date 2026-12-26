@@ -123,6 +123,18 @@ public final class Ap2StateTest {
         h.held();
         h.forget();
         check("a held start handed to Android's own service: nothing said by the hooks (Android tells them)", "", s(h.keeper(false, 11, null)));
+        // the car's own Settings, with ap2 mode's hotspot up
+        check("an app turns the client off, the hotspot on wlan1 up: kept on", true, Ap2State.keepClient(true, 1000, false, 13));
+        check("... starting: kept on", true, Ap2State.keepClient(true, 1000, false, 12));
+        check("... the hotspot off: as asked", false, Ap2State.keepClient(true, 1000, false, 11));
+        check("... turning it on: as asked", false, Ap2State.keepClient(true, 1000, true, 13));
+        check("... root (the keeper's own tool): as asked", false, Ap2State.keepClient(true, 0, false, 13));
+        check("... outside ap2 mode: as asked", false, Ap2State.keepClient(false, 1000, false, 13));
+        check("the Wi-Fi settings stop the projection hotspot (their page opened): ignored", true, Ap2State.ignoreSettingsStop(true, Ap2State.WIFI_SETTINGS, 2, 13));
+        check("... the owner's own hotspot: stopped, as stock", false, Ap2State.ignoreSettingsStop(true, Ap2State.WIFI_SETTINGS, 1, 13));
+        check("... another app (projection's own): stopped", false, Ap2State.ignoreSettingsStop(true, "com.daudio.app.phoneprojection", 2, 13));
+        check("... nothing up: as stock", false, Ap2State.ignoreSettingsStop(true, Ap2State.WIFI_SETTINGS, 2, 11));
+        check("... outside ap2 mode: as stock", false, Ap2State.ignoreSettingsStop(false, Ap2State.WIFI_SETTINGS, 2, 13));
         System.exit(fail);
     }
 }

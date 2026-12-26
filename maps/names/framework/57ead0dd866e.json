@@ -2145,6 +2145,14 @@
       "ret": "void",
       "static": false
     },
+    "framework.WifiService.setWifiEnabled": {
+      "method": "setWifiEnabled",
+      "params": [
+        "boolean"
+      ],
+      "ret": "boolean",
+      "static": false
+    },
     "framework.WifiService.setWifiApEnabledForConnectivity": {
       "method": "setWifiApEnabledForConnectivity",
       "params": [

@@ -171,6 +171,31 @@ public final class Ap2State {
         return ASK;
     }
 
+    /** the car's own Wi-Fi settings app (HKMC_WifiSettings): its process name, as /proc/<pid>/cmdline gives it */
+    public static final String WIFI_SETTINGS = "com.hkmc.wifisettings";
+
+    /**
+     * An app turning the car's Wi-Fi client off (WifiService.setWifiEnabled(false)) while ap2 mode's hotspot is up or
+     * starting: kept back, the client stays on. The stock Settings turn the client off before their own hotspot
+     * (Enable Hotspot, by touch, voice or shortcut), as only one could run; on wlan1 both do, and a client turned off
+     * can reload the Wi-Fi driver, which takes wlan1 with it. Root (the keeper's own tool) and turning it on pass.
+     */
+    public static boolean keepClient(boolean on, int callingUid, boolean enable, int state) {
+        if (!on || enable || callingUid == 0) return false;
+        return state == ENABLED || state == ENABLING;
+    }
+
+    /**
+     * A hotspot stop from the car's own Wi-Fi settings app while ap2 mode's projection hotspot (apMode 2) is up or
+     * starting: ignored. Those Settings stop the hotspot by themselves when the client's page opens or its switch is
+     * turned on, since only one could run; the projection hotspot is the projection apps' to stop. The owner's own
+     * hotspot (apMode 1) still stops from there, as stock.
+     */
+    public static boolean ignoreSettingsStop(boolean on, String process, int apMode, int state) {
+        if (!on || !WIFI_SETTINGS.equals(process) || apMode != 2) return false;
+        return state == ENABLED || state == ENABLING;
+    }
+
     /** "12 13" for the log */
     public static String describe(int[][] s) {
         StringBuilder b = new StringBuilder();
