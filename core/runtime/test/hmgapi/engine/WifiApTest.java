@@ -276,6 +276,27 @@ public final class WifiApTest {
         w = deadWifi(1);
         w.seen.iface = false;
         check("keeper: the owner's own hotspot has no such look", w, 0, 0, 0);
+        w = new Wifi(11, 1, 0);
+        w.seen.iface = false;
+        check("keeper: started, but no wlan0: not finished either", w, WifiAp.NO_IFACE, 1, 0);
+        w = new Wifi(11, 1, 0);
+        w.seen = dead();
+        check("keeper: started, but no hostapd: not finished", w, 1, 1, 0);
+        check("keeper: ... the next look turns it off and on", w, 0, 2, 1);
+        check("keeper: ... and then it's done", w, 0, 2, 1);
+        w = new Wifi(11, 1, 0);
+        w.seen = dead();
+        w.seen.hostapdAt = 3;
+        check("keeper: hostapd a moment after the start is waited for", w, 0, 1, 0);
+        w = new Wifi(11, 1, 0);
+        w.seen.hostapd = null;
+        check("keeper: started, /proc can't tell: done", w, 0, 1, 0);
+        final Manager other2 = deadAp();
+        other2.afterStop = 10;
+        other2.look.each = new Runnable() {
+            @Override public void run() { if (other2.stops > 0) { other2.state = 13; other2.look.hostapd = true; } }
+        };
+        attach("attach: something else starts it again first", other2, "already up (mode 2)", "now it is", 0, 1);
     }
 
     private static void proc(java.io.File d, String pid, String cmdline) throws Exception {

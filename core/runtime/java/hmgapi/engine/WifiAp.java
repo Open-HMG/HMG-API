@@ -200,8 +200,16 @@ public final class WifiAp {
         start.invoke(wifi, null, true);
         for (int t = 0; t < 60 && (Integer) apState.invoke(wifi) != AP_ENABLED; t++) Thread.sleep(250);
         boolean up = (Integer) apState.invoke(wifi) == AP_ENABLED && (Integer) apMode.invoke(wifi) == 2;
-        System.out.println((up ? "up in mode 2" : "didn't come on in mode 2") + (up && again ? " (" + helped(look) + ")" : ""));
-        return up ? 0 : 1;
+        String how = up && again ? " (" + helped(look) + ")" : "";
+        boolean none = false;
+        if (up && !look.iface()) {
+            System.out.println("on in mode 2" + how + ", but there's no wlan0");
+            return NO_IFACE;
+        }
+        // Android's word alone isn't enough (#386): without hostapd the next look turns it off and on
+        for (int t = 0; up && !again && t < 20 && (none = Boolean.FALSE.equals(look.serving())); t++) look.nap(250);
+        System.out.println(!up ? "didn't come on in mode 2" : none ? "on in mode 2, but hostapd isn't running" : "up in mode 2" + how);
+        return up && !none ? 0 : 1;
     }
 
     /**
@@ -238,6 +246,10 @@ public final class WifiAp {
         for (int t = 0; t < 40 && (st == AP_DISABLING || again && !off(st)); t++) {
             look.nap(250);
             st = apState(k, wm);
+            if (again && st == AP_ENABLED && apMode(k, wm) == 2 && Boolean.TRUE.equals(look.serving())) {   // the keeper, say, was quicker
+                look.tried(false);
+                return "already up (mode 2): hostapd wasn't running, now it is";
+            }
         }
         if (homeHas(look)) return HOME_HAS;   // it may have taken the radio meanwhile
         if (st == AP_DISABLING || again && !off(st)) {
