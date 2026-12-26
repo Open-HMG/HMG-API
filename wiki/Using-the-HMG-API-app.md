@@ -85,10 +85,12 @@ with the car in P.
   giving back what a mod took never needs it. When the car counts as parked (for mods that tidy
   up when you leave), the startup notice and ambient light switches.
 - **Wi-Fi**: home Wi-Fi (the switch, where it is now, **Connect now** with a time limit),
-  saved networks and those seen last time, and the car's own Wi-Fi switch. **Your hotspot
-  (ap2 mode)** starts and stops your own hotspot and shows the key HMG-API made for it; it
-  works only with ap2 mode on, a test feature that's off by default and not yet checked on a
-  car ([ap2 mode](https://github.com/Open-HMG/HMG-API/blob/main/docs/wifi-ap2.md)).
+  saved networks and those seen last time, and the car's own Wi-Fi switch. **Second hotspot
+  for wireless CarPlay and Android Auto** keeps home Wi-Fi connected next to projection (ap2
+  mode): on by default on tcc803x head units; on others it's off and asks you to confirm before
+  turning on, as it isn't tested there yet. **Your hotspot (ap2 mode)** starts and stops your
+  own hotspot and shows the key HMG-API made for it
+  ([ap2 mode](https://github.com/Open-HMG/HMG-API/blob/main/docs/wifi-ap2.md)).
 - **Phone projection**: what mods change in Android Auto and CarPlay.
 - **Updates**: the automatic check when home Wi-Fi connects, downloading mod updates ahead,
   the car's own over-the-air updates (blocked by default, so an update can't replace what

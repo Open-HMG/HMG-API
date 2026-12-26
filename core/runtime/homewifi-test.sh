@@ -887,7 +887,7 @@ printf 'ssid=Kia_Ab3d\nkey=projkey12345\nband=5\nchannel=149\nsource=connectivit
 printf 'bssid=aa:aa\nfreq=2437\nssid=Willows\nid=0\nwpa_state=COMPLETED\n' > "$F/fw/wpa.status"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
 echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"; bootnow > "$WS/mode"; echo 1 > "$F/fw/proptx"
 park; wk >/dev/null
-check "ap2 mode: published for the Wi-Fi hooks (on, this boot, the hotspot off, its start count)" "{\"mode\": \"on\", \"boot\": \"$(bootnow)\", \"state\": 11, \"iface\": \"wlan1\", \"channel\": 0, \"gen\": $(cat "$A2/gen"), \"apmode\": 2}" "$(cat "$PUB2")"
+check "ap2 mode: published for the Wi-Fi hooks (on, this boot, the hotspot off, its start count)" "{\"mode\": \"on\", \"boot\": \"$(bootnow)\", \"state\": 11, \"iface\": \"wlan1\", \"channel\": 0, \"gen\": $(cat "$A2/gen"), \"apmode\": 2, \"ready\": true}" "$(cat "$PUB2")"
 check "... readable by system_server and the apps (644)" 644 "$(stat -c %a "$PUB2")"
 # a projection start with home Wi-Fi on 2.4 GHz: moved to its 5 GHz side, the hotspot there
 printf 'bssid / frequency / signal level / flags / ssid\naa:01\t2437\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:04\t5745\t-62\t[WPA2-PSK-CCMP][ESS]\tWillows\n' > "$F/fw/scan5"
@@ -1175,6 +1175,48 @@ check "ap2 down: the client scans every channel again" yes "$(grep -q '^SET freq
 check "... no limit kept" no "$([ -f "$A2/scanlimit" ] && echo yes || echo no)"
 park
 park
+# ---- ap2 mode's default is the unit's (state/ap2.default, the engine's: on on tcc803x), then the owner's switch
+DEF=$X/data/hmgapi/state/ap2.default; mode2() { if [ -f "$PUB2" ]; then sed 's/.*"mode": "\([a-z]*\)".*/\1/' "$PUB2"; else echo none; fi; }
+rm -f "$AL/wifi_ap2" "$AL/no_wifi_ap2"; echo on > "$DEF"; wk >/dev/null
+check "default on (tcc803x), no switch: ap2 mode on" on "$(mode2)"
+: > "$AL/no_wifi_ap2"; wk >/dev/null
+check "... the owner's off switch: off (said once for the hooks)" off "$(mode2)"
+wk >/dev/null; check "... then no file, so the next boot's hooks don't wait for the keeper" none "$(mode2)"
+rm -f "$AL/no_wifi_ap2"; : > "$AL/wifi_ap2"; wk >/dev/null
+check "... a leftover on switch: just on" on "$(mode2)"
+echo off > "$DEF"; rm -f "$AL/wifi_ap2"; wk >/dev/null
+check "default off (other head units), no switch: off" off "$(mode2)"
+: > "$AL/wifi_ap2"; wk >/dev/null
+check "... the owner's on switch: on" on "$(mode2)"
+echo none > "$DEF"; wk >/dev/null
+check "no Wi-Fi: off, even with the on switch" off "$(mode2)"
+rm -f "$DEF"; wk >/dev/null
+check "no default written (an older engine): off unless switched on (here: on)" on "$(mode2)"
+rm -f "$AL/wifi_ap2"; wk >/dev/null
+check "... switched off: off" off "$(mode2)"
+echo on > "$DEF"; wk >/dev/null
+check "published ready once Android's Wi-Fi is up (the hooks may ask for a start)" true "$(sed 's/.*"ready": \([a-z]*\).*/\1/' "$PUB2")"
+# from the keeper's start, before Android's Wi-Fi is up: said for this boot at once, not ready
+bk=$(bootnow); echo boot-early > "$X/proc/sys/kernel/random/boot_id"; rm -f "$F/fw/wifisvc"; wk >/dev/null
+check "a new boot, Android's Wi-Fi not up yet: ap2.json for this boot at once, not ready (the hooks hold the car's own start)" "on boot-early false" "$(sed 's/.*"mode": "\([a-z]*\)", "boot": "\([^"]*\)".*"ready": \([a-z]*\).*/\1 \2 \3/' "$PUB2")"
+: > "$F/fw/wifisvc"; wk >/dev/null
+check "... ready once it's up" true "$(sed 's/.*"ready": \([a-z]*\).*/\1/' "$PUB2")"
+echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; wk >/dev/null
+# wlan1 doesn't start 3 times in a row: the car's own hotspot for the rest of the boot
+: > "$F/fw/dhd.fail"; rm -f "$A2/failn" "$A2/fallback"
+verb ap2 up projection >/dev/null || true; verb ap2 up projection >/dev/null || true
+hasnt "two failures: not fallen back yet" "fallback" "$(cat "$PUB2")"
+out=$(verb ap2 up projection || true)
+check "the third: fallen back (ap2.json says so; the hooks stand aside)" fallback "$(mode2)"
+has "... said once" "ap2: couldn't start the hotspot on wlan1, using the car's own hotspot until the next restart" "$out"
+r=0; out=$(verb ap2 up projection) || r=$?
+check "... ap2 up refused for the rest of the boot" "1 yes" "$r $(echo "$out" | grep -q "fell back to the car's own hotspot" && echo yes || echo no)"
+echo boot-next > "$X/proc/sys/kernel/random/boot_id"; rm -f "$F/fw/dhd.fail"; wk >/dev/null
+check "a restart: ap2 mode again" on "$(mode2)"
+echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/failn" "$A2/fallback"; : > "$F/fw/dhd.fail"
+verb ap2 up projection >/dev/null || true; verb ap2 up projection >/dev/null || true; rm -f "$F/fw/dhd.fail"; verb ap2 up projection >/dev/null
+check "two failures, then a start that works: the count starts again" no "$([ -f "$A2/failn" ] && echo yes || echo no)"
+verb ap2 down >/dev/null; rm -f "$DEF"; : > "$AL/wifi_ap2"; wk >/dev/null
 # ap2 mode switched off with the hotspot up: taken down at the next tick (no restart needed), told off
 verb ap2 up projection >/dev/null; hp=$(cat "$A2/hostapd.pid")
 rm -f "$AL/wifi_ap2"; out=$(wk)
@@ -1183,7 +1225,7 @@ sleep 0.3; check "... hostapd gone, published off and stopped" "no off 11" "$(ki
 # ap2 mode off: published off (the hooks stand aside)
 wk >/dev/null
 mv "$X/data/hmgapi/state/wifi.txt.ap2keep" "$X/data/hmgapi/state/wifi.txt"
-check "ap2 mode off: published off" '"mode": "off"' "$(grep -o '"mode": "[a-z]*"' "$PUB2")"
+check "ap2 mode off, said for a check: then no file (the hooks stand aside, the next boot doesn't wait)" gone "$([ -f "$PUB2" ] && cat "$PUB2" || echo gone)"
 rm -f "$F/fw/model_disc" "$A2/failed" "$A2/failed.t" "$A2/freqlist.orig" "$A2/paused" "$A2/nosearch" "$PUB2"
 rm -f "$F/fw/ping.fail" "$F/fw/scan5" "$F/fw/client" "$F/fw/freqlist" "$F/fw/projconf" "$F/fw/chanspec" "$WS/mode"
 mv "$F/bin/hmgapid.base" "$F/bin/hmgapid"; mv "$F/bin/ip.base" "$F/bin/ip"; mv "$F/bin/app_process.base" "$F/bin/app_process"
