@@ -74,5 +74,14 @@
   projection hotspot. As on a stock car there is one hotspot at a time: asking for one while one is up or
   starting does nothing, and turning either off turns off whichever is up. Android's hotspot mode and the
   hotspot broadcasts now say which one it is (`ap_mode`, as the stock ones do; the projection apps only
-  start projection when it says the projection hotspot), and `ap2.json` gains `apmode`. It doesn't share
-  the car's mobile data yet, as the stock one does on cars with a hotspot plan. Off-car only.
+  start projection when it says the projection hotspot), and `ap2.json` gains `apmode`. Off-car only.
+- **Your hotspot in ap2 mode: data off by default, a key made for you, open only if you choose.** It
+  never uses the car's mobile data unless you turn that on (`hmgapid allow hotspot_data on`, for now):
+  then it shares the car's hotspot connection the way the stock one does, only for your hotspot, never
+  the projection one, and mods still can't use mobile data through it. A car without a hotspot plan
+  says so and the hotspot stays local only. If your hotspot's settings have no password, HMG-API makes a
+  WPA2 key, keeps it (the same after a restart) and shows it to you with `hmgapid ap2 status` or in
+  HMG-API's app (Home Wi-Fi page, Show key); an open hotspot only with `hmgapid allow hotspot_open on`.
+  Your own password is always used as it is. You can start and stop it from the app or with
+  `hmgapid ap2 plain` / `ap2 down`, also on cars where Settings hides it. Off-car only; mobile data
+  needs a car with a hotspot plan to check.

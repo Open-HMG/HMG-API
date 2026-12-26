@@ -951,6 +951,11 @@ case "$3" in projection-config)
     echo "app_process $*" >> "$FW/apps.log"
     [ -f "$FW/projconf" ] || { echo "no hotspot settings in Android's Wi-Fi service"; exit 1; }
     (umask 077; cp "$FW/projconf" "$4"); echo "written: $4"; exit 0 ;;
+plain-key) echo "app_process $*" >> "$FW/apps.log"; exec java -cp "$HW_CP" hmgapi.engine.WifiAp plain-key "$4" ;;
+hotspot-data)   # the car's hotspot connection: up on rmnet1 ($FW/data.fail: it doesn't come up)
+    echo "app_process $*" >> "$FW/apps.log"
+    if [ -f "$FW/data.fail" ]; then printf 'state=failed\nwhy=the hotspot connection did not come up in a minute\n' > "$4"; exit 1; fi
+    printf 'state=up\niface=rmnet1\ndns=10.0.0.53 10.0.0.54\n' > "$4"; trap 'exit 0' TERM; while :; do sleep 0.2; done ;;
 plain-config)
     echo "app_process $*" >> "$FW/apps.log"
     [ -f "$FW/plainconf" ] || { echo "no usable hotspot in Android's hotspot settings (hotspot fields)"; exit 1; }
@@ -1033,7 +1038,7 @@ has "... its range" "--dhcp-range=192.168.77.10,192.168.77.30,1h" "$(grep '^dnsm
 has "... wlan1 addressed" "ifconfig wlan1 192.168.77.1 netmask 255.255.255.0 up" "$(cat "$F/fw/a2.log")"
 check "... ap2 mode, this boot" "$(bootnow)" "$(cat "$A2/active")"
 check "ap2 up again while up: already up (the hooks' and the keeper's requests meet here)" "already up, channel 6" "$(verb ap2 up)"
-check "ap2 status" "client COMPLETED 2437 MHz | hotspot ENABLED channel 6, phones 1 | subnet 192.168.77" "$(verb ap2 status)"
+check "ap2 status" "client COMPLETED 2437 MHz | hotspot ENABLED channel 6, phones 1 | subnet 192.168.77 | mobile data off: local only" "$(verb ap2 status)"
 # ap2 mode: the keeper never starts the stock wlan0 hotspot, and keeps the client on (idle when home Wi-Fi isn't wanted)
 printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt.a2"; cp "$X/data/hmgapi/state/wifi.txt" "$X/data/hmgapi/state/wifi.txt.keep"; cp "$X/data/hmgapi/state/wifi.txt.a2" "$X/data/hmgapi/state/wifi.txt"
 echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; rm -f "$X/data/hmgapi/wifi/manual"
@@ -1261,11 +1266,65 @@ has "home Wi-Fi moves: the owner's hotspot follows" "the projection hotspot foll
 check "... still the owner's own (name, apMode 1)" "ssid=Kia_Hotspot_1 1" "$(grep '^ssid=' "$F/fw/hostapd.conf.seen") $(sed 's/.*"apmode": \([0-9]*\).*/\1/' "$PUB2")"
 verb ap2 down >/dev/null
 check "... down: off, still said to be apMode 1 (as the stock service's last mode)" "11 1" "$(sed 's/.*"state": \([0-9]*\).*"apmode": \([0-9]*\).*/\1 \2/' "$PUB2")"
-printf 'ssid=Kia_Hotspot_1\nkey=\nband=2.4\nchannel=6\nsource=hotspot\nsecurity=open\n' > "$F/fw/plainconf"; rm -f "$WS/mode"
+# its settings open (or no key): by default WPA2 with a key HMG-API makes and keeps; open only if chosen
+export HW_CP=$CP
+printf 'ssid=Kia_Hotspot_1\nkey=\nband=2.4\nchannel=6\nsource=hotspot\nsecurity=open\n' > "$F/fw/plainconf"; rm -f "$WS/mode" "$A2/plain.key"
 out=$(verb ap2 up plain)
 has "an open hotspot, home Wi-Fi not joined: its own 2.4 GHz channel" "up (the owner's own hotspot): wlan1 on its own channel (home Wi-Fi isn't joined), channel 6 (20 MHz)" "$out"
+has "... no key in its settings: HMG-API made one (said, not shown)" "HMG-API made a WPA2 key for it" "$out"
+pk=$(cat "$A2/plain.key")
+check "... WPA2 with that key" "ssid=Kia_Hotspot_1|wpa=2|wpa_passphrase=$pk" "$(grep -E '^(ssid|wpa|wpa_passphrase)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
+check "... 16 characters, root-only (600)" "16 600" "${#pk} $(stat -c %a "$A2/plain.key")"
+hasnt "... never in the keeper's answer" "$pk" "$out"
+hasnt "... nor anything public" "$pk" "$(cat "$X/data/hmgapi/public/"* 2>/dev/null)"
+verb ap2 down >/dev/null
+out=$(verb ap2 up plain)
+check "... the same key the next time (kept after a restart), nothing said" "$pk|" "$(grep '^wpa_passphrase=' "$F/fw/hostapd.conf.seen" | cut -d= -f2)|$(echo "$out" | grep 'made a WPA2' || true)"
+verb ap2 down >/dev/null
+printf 'ssid=Kia_Hotspot_1\nkey=\nband=5\nchannel=149\nsource=hotspot\nsecurity=wpa2\n' > "$F/fw/plainconf"
+verb ap2 up plain >/dev/null
+check "... WPA2 set but no key: the made key" "$pk" "$(grep '^wpa_passphrase=' "$F/fw/hostapd.conf.seen" | cut -d= -f2)"
+verb ap2 down >/dev/null
+printf 'ssid=Kia_Hotspot_1\nkey=\nband=2.4\nchannel=6\nsource=hotspot\nsecurity=open\n' > "$F/fw/plainconf"; : > "$AL/hotspot_open"
+has "open, as the owner chose (hmgapid allow hotspot_open)" "open, as you chose" "$(verb ap2 up plain)"
 check "... no WPA in it" "ssid=Kia_Hotspot_1|" "$(grep -E '^(ssid|wpa|wpa_passphrase)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')|"
-verb ap2 down >/dev/null; rm -f "$F/fw/plainconf"; : > "$F/fw/a2.log"
+verb ap2 down >/dev/null; rm -f "$AL/hotspot_open"
+printf 'ssid=Kia_Hotspot_1\nkey=plain-key-1\nband=5\nchannel=149\nsource=hotspot\nsecurity=wpa2\n' > "$F/fw/plainconf"
+# mobile data: off by default (local only: no upstream, no NAT, no DNS given)
+: > "$F/fw/ndc.log"; : > "$F/fw/apps.log"; : > "$F/fw/a2.log"
+out=$(verb ap2 up plain)
+check "the owner's key used as it is" "plain-key-1" "$(grep '^wpa_passphrase=' "$F/fw/hostapd.conf.seen" | cut -d= -f2)"
+hasnt "mobile data off (the default): nothing asked of the car" "hotspot-data" "$(cat "$F/fw/apps.log")"
+wk >/dev/null
+check "... no NAT, no forwarding" "" "$(grep -E 'nat|ipfwd' "$F/fw/ndc.log" || true)"
+hasnt "... no DNS server given to the phones" "dhcp-option=6" "$(grep '^dnsmasq' "$F/fw/a2.log")"
+has "... status: local only" "mobile data off: local only" "$(verb ap2 status)"
+verb ap2 down >/dev/null
+: > "$AL/hotspot_data"; rm -f "$F/fw/props/wifi.hotspot.subscription"
+has "mobile data on, no hotspot plan: said, local only" "this car has no hotspot data plan" "$(verb ap2 up plain)"
+check "... nothing asked of the car" "" "$(grep hotspot-data "$F/fw/apps.log" || true)"
+has "... status says so" "no hotspot plan: local only" "$(verb ap2 status)"
+verb ap2 down >/dev/null
+echo true > "$F/fw/props/wifi.hotspot.subscription"; : > "$F/fw/ndc.log"; : > "$F/fw/a2.log"
+has "mobile data on, a plan: the car's hotspot connection asked for" "asking the car for its hotspot connection" "$(verb ap2 up plain)"
+sleep 0.3
+has "... once it's up: shared through it" "shares the car's hotspot connection (rmnet1)" "$(wk)"
+s2=$(cat "$A2/subnet")
+check "... through netd: forwarding, then NAT wlan1 to rmnet1 for the hotspot's subnet" "ipfwd enable|nat enable wlan1 rmnet1 1 $s2.0/24" "$(paste -sd'|' "$F/fw/ndc.log")"
+has "... the phones get its DNS servers" "--dhcp-option=6,10.0.0.53,10.0.0.54" "$(grep '^dnsmasq' "$F/fw/a2.log" | sed -n '$p')"
+hasnt "the next tick: nothing again" "shares" "$(wk)"
+has "... status" "mobile data shared (rmnet1 $s2)" "$(verb ap2 status)"
+: > "$F/fw/ndc.log"; hp=$(cat "$A2/data.pid")
+verb ap2 down >/dev/null; sleep 0.3
+check "ap2 down: NAT and forwarding off, the connection let go" "nat disable wlan1 rmnet1 1 $s2.0/24|ipfwd disable|no" "$(paste -sd'|' "$F/fw/ndc.log")|$(kill -0 "$hp" 2>/dev/null && echo yes || echo no)"
+: > "$F/fw/data.fail"; : > "$F/fw/ndc.log"
+verb ap2 up plain >/dev/null; sleep 0.3
+has "the connection doesn't come up: said plainly, local only" "did not come up in a minute: the hotspot is local only" "$(wk)"
+check "... no NAT" "" "$(grep nat "$F/fw/ndc.log" || true)"
+verb ap2 down >/dev/null; rm -f "$F/fw/data.fail"; : > "$F/fw/apps.log"
+verb ap2 up projection >/dev/null
+check "the projection hotspot never shares" "" "$(grep hotspot-data "$F/fw/apps.log" || true)"
+verb ap2 down >/dev/null; rm -f "$AL/hotspot_data" "$F/fw/props/wifi.hotspot.subscription" rm -f "$F/fw/plainconf"; : > "$F/fw/a2.log"
 has "its settings unreadable: refused" "the hotspot's settings: no usable hotspot" "$(verb ap2 up plain || true)"
 check "... no hostapd started" "" "$(grep '^hostapd' "$F/fw/a2.log" || true)"
 check "... published failed" 14 "$(sed 's/.*"state": \([0-9]*\).*/\1/' "$PUB2")"

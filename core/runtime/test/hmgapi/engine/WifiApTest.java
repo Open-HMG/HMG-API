@@ -486,9 +486,30 @@ public final class WifiApTest {
         shortKey.preSharedKey = "short";
         f.delete();
         same("... a WPA2 key shorter than 8: refused", "1 false", quiet(() -> WifiAp.plainConfig(PSvc.class, new PSvc(shortKey), f)) + " " + f.exists());
+        Conf noKey = new Conf();
+        noKey.preSharedKey = "";
+        quiet(() -> WifiAp.plainConfig(PSvc.class, new PSvc(noKey), f));
+        same("... WPA2 with no key: written with none (the keeper makes one)", true, new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8").contains("\nkey=\n"));
+        java.io.File k = new java.io.File(d, "plain.key");
+        java.io.ByteArrayOutputStream ko = new java.io.ByteArrayOutputStream();
+        System.setOut(new java.io.PrintStream(ko, true));
+        int kr = WifiAp.plainKey(k);
+        System.setOut(old);
+        String key = new String(java.nio.file.Files.readAllBytes(k.toPath()), "UTF-8").trim();
+        same("plain-key: made, 16 characters, never printed", "0 made 16 false", kr + " " + ko.toString().trim() + " " + key.length() + " " + ko.toString().contains(key));
+        same("... owner-only (rw-------)", "rw-------", java.nio.file.attribute.PosixFilePermissions.toString(java.nio.file.Files.getPosixFilePermissions(k.toPath())));
+        same("... kept the next time (the same after a restart)", "kept " + key, quietOut(() -> WifiAp.plainKey(k)).trim() + " "
+                + new String(java.nio.file.Files.readAllBytes(k.toPath()), "UTF-8").trim());
     }
 
     interface Call { int run() throws Exception; }
+    private static String quietOut(Call c) throws Exception {
+        java.io.PrintStream old = System.out;
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        System.setOut(new java.io.PrintStream(o, true));
+        try { c.run(); } finally { System.setOut(old); }
+        return o.toString();
+    }
     private static int quiet(Call c) throws Exception {
         java.io.PrintStream old = System.out;
         System.setOut(new java.io.PrintStream(new java.io.ByteArrayOutputStream(), true));
