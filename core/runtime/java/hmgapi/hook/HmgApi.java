@@ -189,6 +189,12 @@ final class HmgApi {
                     e("projection hotspot on wlan1 (Android Auto)", t);
                 }
                 ProjectionHooks.gpm(app);   // needs only the points it hooks (ProjectionHooks.GPM_POINTS)
+            } else if (hmgapi.engine.Ap2State.WIFI_SETTINGS.equals(app.packageName)) {
+                try {
+                    Ap2.wifiSettings(app);   // ap2 mode: the client's tab reads "Wi-Fi Client"
+                } catch (Throwable t) {
+                    e("the car's Wi-Fi settings (ap2 mode)", t);
+                }
             } else if ("com.daudio.app.dipo".equals(app.packageName)) {
                 if (Points.need("CarPlay projection", "carplay")) ProjectionHooks.dipo(app);
             }

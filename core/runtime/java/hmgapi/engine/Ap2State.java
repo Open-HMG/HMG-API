@@ -196,6 +196,20 @@ public final class Ap2State {
         return state == ENABLED || state == ENABLING;
     }
 
+    /**
+     * In ap2 mode, the car's Wi-Fi settings' client tab (string tab_menu_wifi_hotspot: the stock calls it "Wi-Fi
+     * Hotspot", for joining a phone's hotspot) reads as what it is next to the car's own hotspot tab: "Wi-Fi
+     * Client", in the languages here; null: the stock text stays (other languages)
+     */
+    public static String clientLabel(String language) {
+        if (language == null) return null;
+        if (language.equals("en")) return "Wi-Fi Client";
+        if (language.equals("fr")) return "Client Wi-Fi";
+        if (language.equals("es")) return "Cliente Wi-Fi";
+        if (language.equals("ko")) return "Wi-Fi \ud074\ub77c\uc774\uc5b8\ud2b8";
+        return null;
+    }
+
     /** "12 13" for the log */
     public static String describe(int[][] s) {
         StringBuilder b = new StringBuilder();

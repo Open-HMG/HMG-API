@@ -380,6 +380,33 @@ final class Ap2 {
 
     static String displayName(String real, boolean on) { return hmgapi.engine.Ap2State.displayName(real, on); }
 
+    /**
+     * In the car's own Wi-Fi settings (com.hkmc.wifisettings), in ap2 mode: the client's tab, which the stock calls
+     * "Wi-Fi Hotspot" (it joins a phone's hotspot), reads "Wi-Fi Client" next to the car's own hotspot tab
+     * (Ap2State.clientLabel). The string by its name, the same on every build.
+     */
+    static void wifiSettings(final LoadedApp app) {
+        if (!Points.needAll("the car's Wi-Fi settings (ap2 mode)", "framework.Resources.getText")) return;
+        Points.hook(null, "framework.Resources.getText", new MethodHook() {
+            private int tab;   // tab_menu_wifi_hotspot's id in this app, once found
+
+            @Override
+            protected void afterHookedMethod(Param p) {
+                try {
+                    if (p.hasThrowable()) return;
+                    android.content.res.Resources r = (android.content.res.Resources) p.thisObject;
+                    if (tab == 0) tab = r.getIdentifier("tab_menu_wifi_hotspot", "string", hmgapi.engine.Ap2State.WIFI_SETTINGS);
+                    if (tab == 0 || (Integer) p.args[0] != tab || !on()) return;
+                    java.util.Locale l = r.getConfiguration().locale;
+                    String t = hmgapi.engine.Ap2State.clientLabel(l == null ? null : l.getLanguage());
+                    if (t != null) p.setResult(t);
+                } catch (Throwable t) {
+                    HmgApi.e("the car's Wi-Fi settings: the client's tab", t);
+                }
+            }
+        });
+    }
+
     /** In Android Auto's process (GPM): it gives the phone the address and MAC of the interface named wlan0. */
     static void gpm(LoadedApp app) {
         if (!Points.needAll("projection hotspot on wlan1 (Android Auto)", NAME)) return;
