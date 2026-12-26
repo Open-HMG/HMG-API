@@ -893,6 +893,12 @@ check "... no longer paused" no "$([ -f "$A2/paused" ] && echo yes || echo no)"
 : > "$F/fw/wpa.cmds"; out=$(verb ap2 up 6 20)
 hasnt "a hand-started ap2 up: home Wi-Fi left as it is" "projection:" "$out"
 check "... no band change, no pause" "" "$(grep -E 'SET_NETWORK|DISCONNECT' "$F/fw/wpa.cmds" || true)"
+echo "chanspec 0x1806 channel 6 width 40 band 2.4" > "$F/fw/chanspec"; park
+hasnt "2.4 GHz at 40 MHz: the hotspot there stays (always 20 MHz on 2.4 GHz)" "follows" "$(wk)"
+check "... its width 20" 20 "$(cat "$A2/width")"
+echo "chanspec 0x100b channel 11 width 20 band 2.4" > "$F/fw/chanspec"
+has "... (the check runs: a move to channel 11 is followed)" "home Wi-Fi moved to channel 11" "$(wk)"
+echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
 verb ap2 down >/dev/null
 # the client moves: the hotspot follows (a phone on it drops for a moment)
 sed -i 's/^freq=.*/freq=5745/' "$F/fw/wpa.status"; echo "chanspec 0xd897 channel 149 width 40 band 5" > "$F/fw/chanspec"; bootnow > "$WS/mode"
@@ -904,6 +910,20 @@ check "... hostapd on 36 now" "channel=36" "$(grep '^channel=' "$F/fw/hostapd.co
 check "... published on 36" "36" "$(sed 's/.*"channel": \([0-9]*\).*/\1/' "$PUB2")"
 check "... counted as a start (the apps are told of the restart)" "$(($(cat "$A2/gen.before") + 1))" "$(sed 's/.*"gen": \([0-9]*\).*/\1/' "$PUB2")"
 hasnt "the next check: nothing moves" "follows" "$(wk)"
+check "... the width it was started with kept" 40 "$(cat "$A2/width")"
+echo "chanspec 0xe02a channel 36 width 80 band 5" > "$F/fw/chanspec"
+has "home Wi-Fi widens to 80 MHz on the same channel: the hotspot follows" "home Wi-Fi went to 80 MHz on channel 36: the projection hotspot follows from 40 MHz (1 phone(s) drop for a moment)" "$(wk)"
+check "... hostapd on 36 at 80 MHz now" "channel=36|ieee80211ac=1|vht_oper_chwidth=1|vht_oper_centr_freq_seg0_idx=42" "$(grep -E '^(channel|ieee80211ac|vht_oper_chwidth|vht_oper_centr_freq_seg0_idx)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
+check "... its width kept" 80 "$(cat "$A2/width")"
+hasnt "... the next check: nothing moves" "follows" "$(wk)"
+echo "chanspec 0x1824 channel 36 width 20 band 5" > "$F/fw/chanspec"
+has "down to 20 MHz: follows" "home Wi-Fi went to 20 MHz on channel 36: the projection hotspot follows from 80 MHz" "$(wk)"
+check "... hostapd at 20 MHz" "channel=36|ht_capab=[SHORT-GI-20]" "$(grep -E '^(channel|ht_capab|ieee80211ac)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
+echo "chanspec 0xd826 channel 36 width 40 band 5" > "$F/fw/chanspec"; rm -f "$A2/width"
+hasnt "no width kept (an older keeper's start): the channel only" "follows" "$(wk)"
+echo "chanspec 0xd826 channel 36 band 5" > "$F/fw/chanspec"; echo 20 > "$A2/width"
+hasnt "no width in the chanspec: the channel only" "follows" "$(wk)"
+echo "chanspec 0xd826 channel 36 width 40 band 5" > "$F/fw/chanspec"; echo 40 > "$A2/width"
 verb ap2 down >/dev/null
 # driving: home Wi-Fi may stay up; once it's lost, no searching until parked
 bootnow > "$WS/mode"; sed -i 's/^wpa_state=.*/wpa_state=COMPLETED/' "$F/fw/wpa.status"; caron; : > "$F/fw/wpa.cmds"; : > "$F/fw/apps.log"

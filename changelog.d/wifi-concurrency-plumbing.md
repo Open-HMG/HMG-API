@@ -63,3 +63,7 @@
   sticky as the stock ones are. A start or stop the apps asked for themselves is still told once.
   `public/ap2.json` gains `gen`, the count of hotspot starts, so a restart between two looks is told
   too. Off-car only.
+- **ap2 mode: the hotspot follows home Wi-Fi's width too.** When home Wi-Fi changes width on the same
+  channel (149 at 80 MHz to 149 at 40 MHz, say), the hotspot on wlan1 is started again at the new width,
+  as it already was for a new channel; the keeper keeps the width each start used and compares the
+  client's against it (2.4 GHz is always 20 MHz, so a width change there moves nothing). Off-car only.
