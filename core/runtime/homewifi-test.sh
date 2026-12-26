@@ -1428,7 +1428,12 @@ verb ap2 down >/dev/null; : > "$F/fw/dhd.fail"
 has "... it fails: said, tried again in a minute" "projection hotspot on wlan1: not up yet, trying again in a minute" "$(wk)"
 check "... published: failed (14)" "14" "$(sed 's/.*"state": \([0-9]*\).*/\1/' "$PUB2")"
 hasnt "... not again within the minute" "projection hotspot on wlan1" "$(wk)"
-rm -f "$F/fw/dhd.fail"; echo home > "$X/data/hmgapi/state/wifi.txt"
+rm -f "$F/fw/dhd.fail"
+# a failed start's mark from before a restart (bare uptime, from a longer boot): never holds off the next boot's start
+echo 99999 > "$A2/failed.t"; has "a failed start's mark from another boot (an older keeper's bare uptime): tried at once" "up: wlan1 on" "$(wk)"
+verb ap2 down >/dev/null; echo "old-boot $(cat "$X/proc/uptime" | cut -d. -f1)" > "$A2/failed.t"
+has "... and one stamped with another boot" "up: wlan1 on" "$(wk)"
+verb ap2 down >/dev/null; echo home > "$X/data/hmgapi/state/wifi.txt"
 # the car's idle client while the hotspot is up: it scans only the hotspot's channel (full scans broke up the
 # projection audio); DHCP on wlan1 kept running
 rm -f "$WS/mode"; : > "$F/fw/wpa.cmds"; out=$(verb ap2 up projection)
