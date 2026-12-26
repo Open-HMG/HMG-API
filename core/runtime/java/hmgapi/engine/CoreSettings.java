@@ -81,6 +81,13 @@ public final class CoreSettings {
         add("home_wifi", "toggle", false, "restart", true, "allow:home_wifi", "Use home Wi-Fi",
                 "Joins your home Wi-Fi while the car is off, for HMG-API and the mods that ask. Also on with hmgapi.json \"home_wifi\": true.");
         ALSO.put("home_wifi", "home_wifi");
+        // the hotspot on wlan1 next to the car's Wi-Fi client (docs/wifi-ap2.md): commands only for now
+        add("wifi_ap2", "toggle", false, "live", false, "allow:wifi_ap2", "Hotspot on wlan1 (ap2 mode)",
+                "The projection hotspot, and your own, on a second interface next to the car's Wi-Fi client. Off: the stock hotspot.");
+        add("hotspot_data", "toggle", false, "live", false, "allow:hotspot_data", "Share mobile data on your hotspot",
+                "In ap2 mode, your own hotspot shares the car's hotspot connection, on cars with a hotspot plan. Off: local only.");
+        add("hotspot_open", "toggle", false, "live", false, "allow:hotspot_open", "Allow an open hotspot",
+                "In ap2 mode, your own hotspot may run with no password when its settings have none. Off: HMG-API makes a key for it.");
         // Settings > Car Wi-Fi
         add("no_base_state", "toggle", false, "restart", true, "allow:no_base_state", "Don't turn on the car's Wi-Fi",
                 "HMG-API's own changes that make the car's Wi-Fi usable stay off. The app shows it the other way round, as "

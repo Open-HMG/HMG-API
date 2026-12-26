@@ -211,7 +211,7 @@ eng setting set hmgapi nope on; check "an unknown key of HMG-API's" 1 $rc
 # --- every switch the app and hmgapid have is on HMG-API's list
 eng setting list hmgapi --json
 printf '%s' "$out" > "$T/core.json"
-for n in $(sed -n '/^static int op_allow/,/^}/p' core/hmgapid/hmgapid.c | grep -o '!seq(argv\[1\], "[a-z_]*")' | sed 's/.*"\([a-z_]*\)".*/\1/' | sort -u) \
+for n in $(sed -n '/^static int op_allow/,/^}/p' core/hmgapid/hmgapid.c | grep -o '!seq(argv\[1\], "[a-z0-9_]*")' | sed 's/.*"\([a-z0-9_]*\)".*/\1/' | sort -u) \
          $(grep -ho 'allowSwitch(a, [a-z]*, "[a-z_]*"\|"[a-z_]*", \(true\|false\), [a-z(]' core/app/java/hmgapi/app/*.java | sed 's/.*"\([a-z_]*\)".*/\1/' | sort -u); do
     check "on the list: $n (allow:$n)" yes "$(python3 -c "import json,sys; d=json.load(open('$T/core.json')); print('yes' if any(s['key']=='$n' for s in d['settings']) else 'no')")"
 done

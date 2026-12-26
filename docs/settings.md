@@ -217,6 +217,9 @@ or `settings/hmgapi.json`), so `hmgapid allow` and editing `hmgapi.json` still w
 | `auto_stage_updates` | toggle | `off` | live | app | Download mod updates when checking. They wait until you apply. |
 | `catalog` | object | `{}` | live | command | The update catalogue. {"base": "https://.../"} for another catalogue (a fork, a test), {"prereleases": true} to be offered every pre-release. |
 | `home_wifi` | toggle | `off` | restart | app | Use home Wi-Fi. Joins your home Wi-Fi while the car is off, for HMG-API and the mods that ask. Also on with hmgapi.json "home_wifi": true. |
+| `wifi_ap2` | toggle | `off` | live | command | Hotspot on wlan1 (ap2 mode). The projection hotspot, and your own, on a second interface next to the car's Wi-Fi client. Off: the stock hotspot. |
+| `hotspot_data` | toggle | `off` | live | command | Share mobile data on your hotspot. In ap2 mode, your own hotspot shares the car's hotspot connection, on cars with a hotspot plan. Off: local only. |
+| `hotspot_open` | toggle | `off` | live | command | Allow an open hotspot. In ap2 mode, your own hotspot may run with no password when its settings have none. Off: HMG-API makes a key for it. |
 | `no_base_state` | toggle | `off` | restart | app | Don't turn on the car's Wi-Fi. HMG-API's own changes that make the car's Wi-Fi usable stay off. The app shows it the other way round, as "Turn on the car's Wi-Fi". Also on with hmgapi.json "base": false. |
 | `no_local_points` | toggle | `off` | restart | app | Don't use points mapped on this car. The app shows it the other way round, as "Use points mapped on this car". |
 | `testing_maps` | toggle | `off` | restart | app | Try unchecked maps. Runs hooks with a map nobody has checked on this car yet (the boot guard still stands). Also on with hmgapi.json "testing_maps": true. |
