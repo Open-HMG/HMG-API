@@ -248,7 +248,7 @@ case "$3 $4" in
         else
             echo 2 > "$FW/ap"; echo "up in mode 2"
         fi ;;
-    "client on") : > "$FW/client"; echo running > "$FW/props/init.svc.wpa_supplicant"; echo "client on" ;;
+    "client on") [ -f "$FW/client.fail" ] && { echo "client state 2"; exit 1; }; : > "$FW/client"; echo running > "$FW/props/init.svc.wpa_supplicant"; echo "client on" ;;
     "client off") rm -f "$FW/client"; echo stopped > "$FW/props/init.svc.wpa_supplicant"; echo "client off" ;;
     "crc "*) echo crc >> "$FW/crc.log"
         [ -f "$FW/crc.fail" ] && { echo "checksum not written: chown system:wifi: exit 1"; exit 1; }
@@ -655,7 +655,7 @@ case "$1 $2" in
         del) echo "iface del $4" >> "$FW/a2.log"; echo "the kernel said yes, but the interface is still listed (the driver may keep it until a restart)" ;;
         esac; exit 0 ;;
     "wifi wl") [ -f "$FW/chanspec" ] || { echo "wl: error -19 (ENODEV)"; exit 1; }; cat "$FW/chanspec"; exit 0 ;;
-    wpa\ */ap2/ctrl/*) echo "$3" >> "$FW/hapd.log"; [ -f "$FW/hapd.up" ] || exit 1
+    wpa\ */hmgapi-ap2/ctrl/*) echo "$3" >> "$FW/hapd.log"; [ -f "$FW/hapd.up" ] || exit 1
         case $3 in STATUS) printf 'state=ENABLED\nfreq=%s\nchannel=%s\nnum_sta[0]=1\n' "$(cat "$FW/hapd.freq")" "$(cat "$FW/hapd.ch")" ;; *) echo OK ;; esac; exit 0 ;;
     wpa\ *) echo "$3" >> "$FW/wpa.cmds"
         case $3 in
@@ -709,6 +709,21 @@ S
 cat > "$F/bin/hostapd" <<'S'
 #!/bin/bash
 c=$1; trap '[ "$(cat "$FW/hapd.up" 2>/dev/null)" = $$ ] && rm -f "$FW/hapd.up"; exit 0' TERM   # its own only (a restart's new one may be up)
+# hostapd drops to the wifi user before it reads its config: every folder on the way must let that user
+# through (others' x; or the group's, under /data/misc/wifi, which is wifi's), the config readable by the
+# group (root:wifi), the control folder the group's (wifi:wifi 770)
+reach() {
+    d=$1
+    while [ -n "$d" ] && [ "$d" != "$HMGAPI_TEST_ROOT" ]; do
+        m=$(stat -c %a "$d"); o=${m#"${m%?}"}; g=${m%?}; g=${g#"${g%?}"}
+        case $d in "$HMGAPI_TEST_ROOT"/data/misc/wifi|"$HMGAPI_TEST_ROOT"/data/misc/wifi/*) x=$(( (g & 1) | (o & 1) )) ;; *) x=$((o & 1)) ;; esac
+        [ $x = 1 ] || { echo "hostapd: $d isn't reachable for the wifi user ($m)" >> "$FW/a2.log"; exit 1; }
+        d=${d%/*}
+    done
+}
+reach "${c%/*}"
+m=$(stat -c %a "$c"); g=${m%?}; g=${g#"${g%?}"}; [ $((g & 4)) = 4 ] || { echo "hostapd: $c isn't readable for the wifi group ($m)" >> "$FW/a2.log"; exit 1; }
+cd=$(grep '^ctrl_interface=' "$c" | cut -d= -f2); [ -d "$cd" ] && reach "$cd" && [ "$(stat -c %a "$cd")" = 770 ] || { echo "hostapd: its control folder isn't wifi's ($cd)" >> "$FW/a2.log"; exit 1; }
 ch=$(grep '^channel=' "$c" | cut -d= -f2); echo "$ch" > "$FW/hapd.ch"
 if [ "$ch" -le 14 ]; then echo $((2407 + 5 * ch)) > "$FW/hapd.freq"; else echo $((5000 + 5 * ch)) > "$FW/hapd.freq"; fi
 cp "$c" "$FW/hostapd.conf.seen"; stat -c %a "$c" > "$FW/hostapd.conf.mode"; echo "hostapd" >> "$FW/a2.log"; echo $$ > "$FW/hapd.up"
@@ -754,12 +769,12 @@ has "ap2 up, home Wi-Fi joined: on the client's channel and width (its chanspec)
 has "... the stock 192.168.0.0/24 skipped (eth0 has 192.168.0.123): 192.168.77.0/24" "subnet 192.168.77.0/24" "$out"
 at2() { grep -n -m1 -- "$1" "$F/fw/a2.log" | cut -d: -f1; }
 check "... in order: proptx off, the interface added, its MAC, hostapd, then DHCP" yes "$([ "$(at2 'dhd set proptx 0')" -lt "$(at2 'iface add wlan0 wlan1')" ] && [ "$(at2 'iface add')" -lt "$(at2 'ip link set wlan1 address')" ] && [ "$(at2 'ip link set wlan1 address')" -lt "$(at2 '^hostapd')" ] && [ "$(at2 '^hostapd')" -lt "$(at2 '^dnsmasq')" ] && echo yes || echo no)"
-check "... the all-zero MAC: wlan0's, locally administered" 02:90:4c:11:22:33 "$(cat "$X/sys/class/net/wlan1/address")"
+check "... the all-zero MAC: wlan0's, locally administered" 02:90:4c:91:22:33 "$(cat "$X/sys/class/net/wlan1/address")"
 check "... proptx off" 0 "$(cat "$F/fw/proptx")"
 check "... the client left joined (home Wi-Fi wanted)" "" "$(grep -x DISCONNECT "$F/fw/wpa.cmds" || true)"
 check "... hostapd's config readable by its wifi user only (640)" 640 "$(cat "$F/fw/hostapd.conf.mode")"
 check "... the projection network as it is (a backslash and a \$ kept), WPA2, Apple's element from Android's settings" "apple_device_ie=00000200aa|rsn_pairwise=CCMP|ssid=Kia_Ab3d|wpa=2|wpa_key_mgmt=WPA-PSK|wpa_passphrase=k\\ey\$HOME12" "$(grep -E '^(ssid|wpa_passphrase|apple_device_ie|wpa|wpa_key_mgmt|rsn_pairwise)=' "$F/fw/hostapd.conf.seen" | LC_ALL=C sort | paste -sd'|')"
-check "... interface, control socket and radio ours (2.4 GHz, 20 MHz)" "interface=wlan1|ctrl_interface=$A2/ctrl|hw_mode=g|channel=6|ht_capab=[SHORT-GI-20]" "$(grep -E '^(interface|ctrl_interface|channel|hw_mode|ht_capab)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
+check "... interface, control socket and radio ours (2.4 GHz, 20 MHz)" "interface=wlan1|ctrl_interface=$X/data/misc/wifi/hmgapi-ap2/ctrl|hw_mode=g|channel=6|ht_capab=[SHORT-GI-20]" "$(grep -E '^(interface|ctrl_interface|channel|hw_mode|ht_capab)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
 hasnt "... nothing of the stock hotspot's own name or key" "Car_AP" "$(cat "$F/fw/hostapd.conf.seen")"
 has "... DHCP only, on wlan1, the chosen subnet" "--port=0 --bind-interfaces --interface=wlan1" "$(grep '^dnsmasq' "$F/fw/a2.log")"
 has "... its range" "--dhcp-range=192.168.77.10,192.168.77.30,1h" "$(grep '^dnsmasq' "$F/fw/a2.log")"
@@ -768,23 +783,21 @@ check "... ap2 mode, this boot" "$(bootnow)" "$(cat "$A2/active")"
 check "ap2 up again while up: already up (the hooks' and the keeper's requests meet here)" "already up, channel 6" "$(verb ap2 up)"
 check "ap2 status" "client COMPLETED 2437 MHz | hotspot ENABLED channel 6, phones 1 | subnet 192.168.77 | mobile data off: local only" "$(verb ap2 status)"
 # ap2 mode: the keeper never starts the stock wlan0 hotspot, and keeps the client on (idle when home Wi-Fi isn't wanted)
+mkdir -p "$X/data/hmgapi/settings/allow"; : > "$X/data/hmgapi/settings/allow/wifi_ap2"   # (ap2 mode on for this part)
 printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt.a2"; cp "$X/data/hmgapi/state/wifi.txt" "$X/data/hmgapi/state/wifi.txt.keep"; cp "$X/data/hmgapi/state/wifi.txt.a2" "$X/data/hmgapi/state/wifi.txt"
 echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; rm -f "$X/data/hmgapi/wifi/manual"
 : > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"
 out=$(wk)
-has "ap2 mode, the car on: home Wi-Fi off, the client idle" "home Wi-Fi off, the client idle (the projection hotspot stays on wlan1" "$out"
-check "... disconnected, not turned off" "DISCONNECT" "$(grep -x DISCONNECT "$F/fw/wpa.cmds")"
-check "... no stock hotspot started, no client off, no projection start" "" "$(grep -E 'start [12]|client off|ensure-projection' "$F/fw/apps.log" || true)"
-check "... home Wi-Fi's mode cleared" no "$([ -f "$WS/mode" ] && echo yes || echo no)"
-hasnt "... the idle client isn't taken for the owner's own" "stock" "$(state)"
-echo delay_mode > "$F/fw/veh.power"; echo 1 > "$F/fw/veh.parked"; : > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"
-has "ap2 mode, parked: the idle client joins again" "home Wi-Fi on: the idle client joins again" "$(wk)"
-check "... reconnected, no hotspot stop, no client on" "RECONNECT|" "$(grep -x RECONNECT "$F/fw/wpa.cmds")|$(grep -E ' stop$|client on' "$F/fw/apps.log" || true)"
-: > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"
-verb down >/dev/null
-check "ap2 mode, home Wi-Fi turned off: the client idle, not off, no wlan0 hotspot" "DISCONNECT|" "$(grep -x DISCONNECT "$F/fw/wpa.cmds")|$(grep -E 'client off|start [12]' "$F/fw/apps.log" || true)"
-check "... wlan1 left alone" yes "$(kill -0 "$(cat "$A2/hostapd.pid")" 2>/dev/null && echo yes || echo no)"
-echo old-boot > "$A2/active.keep"; cp "$A2/active" "$A2/active.now"; echo old-boot > "$A2/active"
+check "ap2 mode, the car on: no stock hotspot started, no client off, no projection start" "" "$(grep -E 'start [12]|client off|ensure-projection' "$F/fw/apps.log" || true)"
+check "... home Wi-Fi stays up (the hotspot is on wlan1)" "$(bootnow)" "$(cat "$WS/mode" 2>/dev/null)"
+hasnt "... the client isn't taken for the owner's own" "stock" "$(state)"
+: > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"; hp=$(cat "$A2/hostapd.pid")
+out=$(verb down)
+has "the keeper stopped (or HMG-API uninstalled): the hotspot on wlan1 down too" "the hotspot on wlan1 down" "$out"
+sleep 0.3; check "... hostapd stopped, proptx back, told off" "no 1 11" "$(kill -0 "$hp" 2>/dev/null && echo yes || echo no) $(cat "$F/fw/proptx") $(sed 's/.*"state": \([0-9]*\).*/\1/' "$X/data/hmgapi/public/ap2.json")"
+check "... the client idle, not off; no wlan0 hotspot" "DISCONNECT|" "$(grep -x DISCONNECT "$F/fw/wpa.cmds")|$(grep -E 'client off|start [12]' "$F/fw/apps.log" || true)"
+bootnow > "$WS/mode"; verb ap2 up >/dev/null; rm -f "$WS/mode"   # (home Wi-Fi not wanted now)
+rm -f "$X/data/hmgapi/settings/allow/wifi_ap2"; echo old-boot > "$A2/active.keep"; cp "$A2/active" "$A2/active.now"; echo old-boot > "$A2/active"
 echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"
 check "ap2 from another boot: not ap2 mode (the client is the owner's own again)" stock "$(wk >/dev/null; state)"
 mv "$A2/active.now" "$A2/active"; rm -f "$A2/active.keep"
@@ -940,7 +953,7 @@ rm -rf "$X/sys/class/net/wlan1"; echo 1 > "$F/fw/proptx"; : > "$F/fw/a2.log"
 out=$(wk)
 has "the driver reloaded (wlan1 gone): said" "the hotspot on wlan1 needs rebuilding: wlan1 is gone (the Wi-Fi driver reloaded?)" "$out"
 has "... rebuilt" "the hotspot on wlan1 rebuilt: up: wlan1" "$out"
-check "... wlan1 back, with its MAC; proptx 0; a new hostapd" "yes 02:90:4c:11:22:33 0 yes" "$([ -d "$X/sys/class/net/wlan1" ] && echo yes) $(cat "$X/sys/class/net/wlan1/address") $(cat "$F/fw/proptx") $([ "$(cat "$A2/hostapd.pid")" != "$hp" ] && kill -0 "$(cat "$A2/hostapd.pid")" && echo yes)"
+check "... wlan1 back, with its MAC; proptx 0; a new hostapd" "yes 02:90:4c:91:22:33 0 yes" "$([ -d "$X/sys/class/net/wlan1" ] && echo yes) $(cat "$X/sys/class/net/wlan1/address") $(cat "$F/fw/proptx") $([ "$(cat "$A2/hostapd.pid")" != "$hp" ] && kill -0 "$(cat "$A2/hostapd.pid")" && echo yes)"
 check "... in order: proptx off, wlan1 added, hostapd, DHCP" "dhd set proptx 0|iface add wlan0 wlan1|hostapd|dnsmasq" "$(grep -o -E '^(dhd set proptx 0|iface add wlan0 wlan1|hostapd|dnsmasq)' "$F/fw/a2.log" | paste -sd'|')"
 check "... the apps told of a new start, on again" "$((g1 + 1)) 13" "$(pubst)"
 hasnt "... the next check: nothing more" "rebuild" "$(wk)"
@@ -951,9 +964,46 @@ has "... a minute on: rebuilt" "needs rebuilding: the driver's proptx is back to
 check "... proptx 0 again" 0 "$(cat "$F/fw/proptx")"
 kill "$(cat "$A2/hostapd.pid")"; sleep 0.3; rm -f "$A2/heal.t"
 has "hostapd gone: rebuilt" "needs rebuilding: hostapd isn't running" "$(wk)"
-rm -f "$A2/heal.t"; echo 1 > "$F/fw/proptx"; mkdir "$A2/lock"; : > "$A2/lock/held"   # (a held lock the keeper's start-up can't clear)
-hasnt "another ap2 change running (its lock): left to it" "rebuild" "$(wk)"
-rm -rf "$A2/lock"; rm -f "$A2/heal.t"; wk >/dev/null
+rm -f "$A2/heal.t"; echo 1 > "$F/fw/proptx"; sleep 30 & holder=$!; mkdir "$A2/lock"; echo $holder > "$A2/lock/pid"   # a live holder
+hasnt "another ap2 change running (its lock, a live holder): left to it" "rebuild" "$(wk)"
+check "... the keeper's start doesn't take a live holder's lock" "$holder" "$(cat "$A2/lock/pid" 2>/dev/null)"
+kill $holder; wait $holder 2>/dev/null || true
+has "the holder gone (killed halfway): its lock taken over, rebuilt" "needs rebuilding" "$(rm -f "$A2/heal.t"; wk)"
+check "... and let go" no "$([ -d "$A2/lock" ] && echo yes || echo no)"
+mkdir "$A2/lock"; rm -f "$A2/heal.t"; echo 1 > "$F/fw/proptx"
+has "a lock with no pid (an older keeper's): taken over after a few tries" "already up" "$(verb ap2 up)"
+check "... and let go" no "$([ -d "$A2/lock" ] && echo yes || echo no)"
+rm -f "$A2/heal.t"; wk >/dev/null
+# the keeper's tick while another ap2 change runs: its states stand (no 11 or 14 in the middle of a start)
+sleep 30 & holder=$!; mkdir "$A2/lock"; echo $holder > "$A2/lock/pid"
+kill "$(cat "$A2/hostapd.pid")"; sleep 0.3; before=$(cat "$PUB2")
+wk >/dev/null
+check "another ap2 change running: the tick doesn't publish over it" "$before" "$(cat "$PUB2")"
+kill $holder; wait $holder 2>/dev/null || true; rm -f "$A2/heal.t"; wk >/dev/null
+# a stop wins over a start that's running: the start gives way before hostapd (and before DHCP)
+sleep 30 & stopper=$!; echo $stopper > "$A2/downwanted"
+check "a stop waiting: a new start isn't begun" "a stop is waiting: not started" "$(verb ap2 up projection)"
+rm -rf "$X/sys/class/net/wlan1"; rm -f "$A2/heal.t"
+has "... a rebuild in the middle gives way to it too" "a stop came in: the hotspot on wlan1 stays off" "$(wk)"
+check "... nothing left up" "no 11" "$([ -f "$A2/active" ] && echo yes || echo no) $(sed 's/.*"state": \([0-9]*\).*/\1/' "$PUB2")"
+kill $stopper; wait $stopper 2>/dev/null || true
+check "a stop's flag from a dead stop: no longer in the way" "up" "$(verb ap2 up projection | grep -o '^up' )"
+rm -f "$A2/downwanted"
+# wlan1's MAC: never one another interface has (p2p0 has wlan0's locally administered one)
+verb ap2 down >/dev/null; rm -rf "$X/sys/class/net/wlan1" "$X/sys/class/net/p2p0"; mkdir -p "$X/sys/class/net/p2p0"; echo 02:90:4c:91:22:33 > "$X/sys/class/net/p2p0/address"
+verb ap2 up projection >/dev/null
+check "wlan1's MAC differs from p2p0's (another byte flipped)" 02:90:4c:11:a2:33 "$(cat "$X/sys/class/net/wlan1/address")"
+verb ap2 down >/dev/null; rm -rf "$X/sys/class/net/p2p0" "$X/sys/class/net/wlan1"
+# the car's client that doesn't come on: said, not started without it
+echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; rm -f "$F/fw/client"; : > "$F/fw/client.fail"
+has "the client doesn't come on: refused (wlan1 needs it)" "the car's client didn't come on" "$(verb ap2 up projection || true)"
+rm -f "$F/fw/client.fail"; echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"
+# hostapd can't reach a config under /data/hmgapi (root-only folders; it drops to the wifi user)
+mkdir -p "$WS/ap2"; cp "$X/data/misc/wifi/hmgapi-ap2/hostapd.conf" "$WS/ap2/hostapd.conf.old"; : > "$F/fw/a2.log"
+HMGAPI_TEST_ROOT=$X FW=$F/fw "$F/bin/hostapd" "$WS/ap2/hostapd.conf.old" >/dev/null 2>&1 || true
+has "hostapd's stand-in: a config under /data/hmgapi is out of the wifi user's reach" "isn't reachable for the wifi user" "$(cat "$F/fw/a2.log")"
+rm -f "$WS/ap2/hostapd.conf.old"
+verb ap2 up projection >/dev/null
 verb ap2 down >/dev/null
 # the stock whitelist firewall: wlan1's rules go in with ap2 up, before hostapd starts, and out with ap2 down
 NS=$X/data/hmgapi/state/net.sh NL=$X/data/hmgapi/logs/hmgapi/net.log
@@ -1101,8 +1151,13 @@ has "... it fails: said, tried again in a minute" "projection hotspot on wlan1: 
 check "... published: failed (14)" "14" "$(sed 's/.*"state": \([0-9]*\).*/\1/' "$PUB2")"
 hasnt "... not again within the minute" "projection hotspot on wlan1" "$(wk)"
 rm -f "$F/fw/dhd.fail"; echo home > "$X/data/hmgapi/state/wifi.txt"
+# ap2 mode switched off with the hotspot up: taken down at the next tick (no restart needed), told off
+verb ap2 up projection >/dev/null; hp=$(cat "$A2/hostapd.pid")
+rm -f "$AL/wifi_ap2"; out=$(wk)
+has "ap2 mode switched off, the hotspot up: taken down" "ap2 mode off: the hotspot on wlan1 down" "$out"
+sleep 0.3; check "... hostapd gone, published off and stopped" "no off 11" "$(kill -0 "$hp" 2>/dev/null && echo yes || echo no) $(sed 's/.*"mode": "\([a-z]*\)".*"state": \([0-9]*\).*/\1 \2/' "$PUB2")"
 # ap2 mode off: published off (the hooks stand aside)
-rm -f "$AL/wifi_ap2"; wk >/dev/null
+wk >/dev/null
 mv "$X/data/hmgapi/state/wifi.txt.ap2keep" "$X/data/hmgapi/state/wifi.txt"
 check "ap2 mode off: published off" '"mode": "off"' "$(grep -o '"mode": "[a-z]*"' "$PUB2")"
 rm -f "$F/fw/model_disc" "$A2/failed" "$A2/failed.t" "$A2/freqlist.orig" "$A2/paused" "$A2/nosearch" "$PUB2"

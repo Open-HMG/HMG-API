@@ -101,3 +101,13 @@
   the wlan0 hotspot then. If the driver reloads anyway (wlan1 gone, its flow-control setting back, or
   hostapd gone while the hotspot should be up), the keeper says so and rebuilds it, at most once a
   minute, and the apps are told as for a restart. Off-car only.
+- **ap2 mode: fixes from a review.** Switching ap2 mode off now takes the hotspot on wlan1 down within
+  about 10 s and tells the apps it's off (no restart needed); so does stopping the keeper or
+  uninstalling. A stop always wins over a start that's still running, and an ap2 change cut off
+  halfway no longer blocks the next ones. The hotspot's config is where hostapd can read it, the
+  car's client is checked to be on before wlan1 is used, wlan1's MAC never matches another
+  interface's, and the owner's own hotspot gets no CarPlay or Android Auto ports. HMG-API's own Wi-Fi
+  tool, and calls without the Wi-Fi permission, go to Android's own service as they are. Only
+  system_server and root may start the projection hotspot; the app may start, stop and look at the
+  owner's own; nothing starts wlan1 while ap2 mode is off. The key file and the hotspot connection no
+  longer use Java file APIs the head unit lacks. Off-car only.
