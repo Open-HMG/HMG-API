@@ -207,6 +207,8 @@ check "system: ap2 up runs the keeper's verb, for projection (HMG-API's Wi-Fi ho
 check "system: ... ap2 down" "keeper verb=ap2 down args=2" "$(run sys ap2 down)"
 check "system: ap2 plain: the owner's own hotspot, through the keeper's ap2 up plain" "keeper verb=ap2 up plain args=3" "$(run sys ap2 plain)"
 check "system: ... ap2 status, never the hotspot key" "keeper verb=ap2 status args=2" "$(run sys ap2 status)"
+check "system: ap2 hooks (the Wi-Fi hooks are in this boot) runs the keeper's verb" "keeper verb=ap2 hooks args=2" "$(run sys ap2 hooks)"
+check "... the app may not say it" 13 "$(code app ap2 hooks)"
 cp "$T/sys/hmgapid" "$T/sys/other-system-app"
 check "uid 1000 but not system_server (another system app): ap2 refused" "13" "$(set +e; "$T/sys/other-system-app" ap2 down >/dev/null 2>&1; echo $?)"
 rm -f "$T/sys/other-system-app"

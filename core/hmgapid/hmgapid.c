@@ -2699,7 +2699,10 @@ static int op_ap2(int fd, const char *v, int whoami)
         say(fd, d == 'y' ? "on\n" : d == '-' ? "none\n" : "off\n");
         return 0;
     }
-    if (!seq(v, "up") && !seq(v, "plain") && !seq(v, "down") && !seq(v, "status")) { say(fd, "usage: ap2 up | plain | down | status | default\n"); return 2; }
+    if (!seq(v, "up") && !seq(v, "plain") && !seq(v, "down") && !seq(v, "status") && !seq(v, "hooks")) { say(fd, "usage: ap2 up | plain | down | status | default | hooks\n"); return 2; }
+    /* hooks: HMG-API's Wi-Fi hooks are in this boot (system_server, or root); without them the keeper keeps
+       the car's own hotspot */
+    if (seq(v, "hooks") && whoami != WHO_SYSTEM && whoami != WHO_ROOT) { say(fd, "not allowed\n"); return 13; }
     /* uid 1000: system_server only (the Wi-Fi hooks); the app: the owner's hotspot, stop and status, never the
        projection hotspot (that's the projection apps', through the hooks) */
     if (whoami == WHO_SYSTEM && !peer_is_system_server()) { say(fd, "not allowed\n"); return 13; }
