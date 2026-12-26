@@ -154,6 +154,54 @@ eng apply; has "persist prop set live" "prop/persist.sys.iap2.wifi=t" "$(cat $R/
 has "unset persist prop set" "prop/persist.iap2.iden.wireless=t" "$(cat $R/settings.txt)"
 eng restore; check "props back: old value, and unset again" "prop/persist.sys.iap2.wifi=f" "$(cat $R/settings.txt)"
 
+# ---- what a change restarts: never Android or the unit; another service than adbd only in P
+for x in '"restart": "zygote"' '"restart": ["media", "surfaceflinger"]' '"restart": "servicemanager"' \
+         '"mirror": "sys.powerctl"' '"mirror": "ctl.restart"' '"mirror": "vold.decrypt"'; do
+    mod a '{"type": "prop", "key": "persist.x", "value": "1", '"$x"'}'
+    eng plan; has "prop with $x refused" "a: prop persist.x: $(echo "$x" | sed 's/": .*/"/') " "$out"; check "... refusal exit" 3 $rc
+done
+has "... saying what to do" "Without it the change is used from the next restart of the head unit" "$out"
+mod a '{"type": "setting", "namespace": "global", "key": "x", "value": "1", "restart": "zygote"}'
+eng plan; has "a setting's restart too" 'a: setting x: "restart" of zygote restarts Android' "$out"
+mod a '{"type": "setting", "namespace": "secure", "key": "l", "add": ["1"], "mirror": "sys.powerctl"}'
+eng plan; has "... and a list setting's mirror" 'a: setting l: "mirror" to sys.powerctl restarts the head unit' "$out"
+
+printf '#!/bin/sh\n[ "$*" = "vehicle gear.park" ] && cat "%s/gear.out"\nexit 0\n' "$T" > $T/hmgapid; chmod +x $T/hmgapid
+export HMGAPI_HMGAPID=$T/hmgapid
+ran() { grep '^live/\|^restart ' $R/actions.log 2>/dev/null | tr '\n' '|'; }
+echo "gear.park 0" > $T/gear.out; rm -f $R/actions.log
+ADB='{"type": "prop", "key": "persist.sys.usb.config", "value": "adb", "mirror": "sys.usb.config"}, {"type": "prop", "key": "persist.adb.tcp.port", "value": "5555", "restart": "adbd"}'
+mod a "$ADB"
+eng apply; check "out of P: the adb mod's own restart and mirror still go" 0 $rc
+check "... both done" "live/sys.usb.config=adb|restart adbd|" "$(ran)"
+mod a "$ADB"', {"type": "prop", "key": "persist.x", "value": "1", "restart": "media"}'
+rm -f $R/actions.log
+eng apply; check "out of P: an apply that restarts another service refused" 75 $rc
+has "... naming it" "this apply, which restarts [media], only starts in P" "$out"
+check "... nothing set, nothing restarted" "|" "$(grep persist.x $R/settings.txt)|$(ran)"
+echo "gear.park -" > $T/gear.out
+eng apply; check "no gear reading: refused" 76 $rc
+eng apply --gear-unknown-ok; check "... until the owner says go on" 0 $rc
+has "... restarted" "restart media" "$(cat $R/actions.log)"
+echo "gear.park 0" > $T/gear.out
+eng apply; check "nothing left to restart: no gear needed" 0 $rc
+mod a "$ADB"
+eng apply; check "taking the change out restarts it too: refused out of P" 75 $rc
+eng restore; check "... but not the way back to stock" 0 $rc
+mod a '{"type": "prop", "key": "persist.x", "value": "1", "restart": "media"}'
+echo 'prop/persist.x=1' > $R/settings.txt
+eng apply; check "already the wanted value: nothing restarts, no gear needed" 0 $rc
+rm -f $R/settings.txt; rm -r $R/data/hmgapi/state
+# a record from before these were refused: put back, without the restart
+mkdir -p $R/data/hmgapi/state; rm -rf $R/data/hmgapi/mods/a; rm -f $R/actions.log
+echo 'global/x=1' > $R/settings.txt
+printf '{"files": {}, "settings": {"global/x": {"stock": "0", "value": "1", "mod": "a", "restart": ["zygote"], "mirror": "sys.powerctl"}}}\n' > $R/data/hmgapi/state/files.json
+eng restore; check "an older record's zygote restart: the setting still goes back" "0|global/x=0" "$rc|$(cat $R/settings.txt)"
+has "... said" 'left out: "restart" of zygote restarts Android' "$out"
+check "... and not done" "" "$(ran)"
+rm -f $R/settings.txt; rm -r $R/data/hmgapi/state
+unset HMGAPI_HMGAPID
+
 # ---- optional changes and delta candidates
 mod a '{"type": "delta", "path": "/system/lib/libx.so", "delta": ["nofit.lpd", "libx.lpd"]}'
 eng apply; check "second delta candidate used" "$(md5 $T/libx.new)" "$(md5 $R/system/lib/libx.so)"
@@ -181,6 +229,18 @@ eng plan; has "bind over a boot-critical binary refused" "the unit needs /system
 mod a '{"type": "bind", "src": "files/x", "target": "/system/bin/netd", "service": "netd"}'
 mkdir -p $R/data/hmgapi/mods/a/files; echo bin > $R/data/hmgapi/mods/a/files/x
 eng plan; has "bind over a boot daemon refused" "the unit needs /system/bin/netd to boot" "$out"
+mod a '{"type": "bind", "src": "files/x", "target": "/system/bin/foo", "service": "zygote"}'
+mkdir -p $R/data/hmgapi/mods/a/files; echo bin > $R/data/hmgapi/mods/a/files/x
+eng plan; has "bind that would restart the zygote refused" "restarting zygote restarts Android" "$out"
+for x in media netd vold installd; do
+    mod a '{"type": "bind", "src": "files/x", "target": "/system/bin/foo", "service": "'$x'"}'
+    mkdir -p $R/data/hmgapi/mods/a/files; echo bin > $R/data/hmgapi/mods/a/files/x
+    eng plan; has "bind that restarts $x at every start refused" "restarting $x at every start can hang Android" "$out"; check "... refusal exit" 3 $rc
+done
+has "... naming the override" "overrides.allow_critical lists /system/bin/foo" "$out"
+printf '{"overrides": {"allow_critical": ["/system/bin/foo"]}}\n' > $R/data/hmgapi/settings/hmgapi.json
+eng plan; check "... allowed by override" 0 $rc
+rm $R/data/hmgapi/settings/hmgapi.json
 mod a '{"type": "add", "path": "/system/etc/permissions/b.xml", "src": "a.xml"}'
 eng apply; has "binds dropped with the mod: unbind planned" "binds" "$(cat $R/actions.log)"
 check "binds.txt empty again" "" "$(cat $R/data/hmgapi/state/binds.txt)"

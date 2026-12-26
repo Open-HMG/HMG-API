@@ -895,6 +895,22 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   "key": "enabled_input_methods", "add": ["org.pocketworkstation.pckeyboard/.LatinIME"]}`
   (separator `:` by default). Every mod's entries on top of the stock list; the stock
   list comes back when none wants any.
+- **Android settings need Android up** (`setting` changes, list ones too): with it down, an
+  apply does the rest and leaves them, with a warning, for the next one. A live property
+  (`prop`) doesn't wait.
+- **What a change restarts** (patches.json): a `setting` or `prop` change can name an init
+  service to restart when its value changes (`"restart": "adbd"`, or a list), and a live
+  property to set to the same value (`"mirror": "sys.usb.config"`). Neither may restart
+  Android or the head unit: `restart` of `zygote`, `surfaceflinger`, `servicemanager`,
+  `ueventd` or `healthd`, a `mirror` to `sys.powerctl`, `ctl.*` or `vold.decrypt`, and a
+  `bind` whose `service` is one of those, or `media`, `netd`, `vold` or `installd` (a bind restarts
+  its service at every start, in any gear), are refused. Leave them out: the change is used from
+  the next restart. An apply that restarts any other service than `adbd` starts only in P;
+  what a cut-off apply's rollback puts back restarts it only in P too, else at the next restart.
+- **A `bind` that doesn't come up** goes back to the stock program and isn't tried again until
+  the mod's binds change (turn the mod off, Apply, on, Apply). One that takes the head unit
+  down with it is given up the same way after two such starts in a row. Safe mode leaves
+  every bind out but `/sbin/adbd`'s.
 - **Decided on the unit:** `"probe": {"script": "probe.sh"}` (or a jar and class)
   prints `{"changes": [...]}` (`codecs` changes, `add`s of the mod's own files). It
   runs once per mod version and firmware, against the unit as it was, and its

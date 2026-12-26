@@ -55,7 +55,9 @@ import java.util.TreeMap;
  * unset. "mirror": a live (non-persist) property set to the same value, for init
  * triggers such as sys.usb.config; "restart": services restarted after the
  * change (ctl.stop + ctl.start). Both run after the result is printed, since
- * they may cut the adb link that asked (hmgapid lets the engine finish).
+ * they may cut the adb link that asked (hmgapid lets the engine finish). Neither
+ * may restart Android or the unit (afterRefused), and an apply that restarts any
+ * other service than adbd starts only in P (restartsNow).
  *
  * Plain Java 7 and java.io only (Android 4.4 has no java.nio.file), so it runs
  * on a desktop JVM for tests: HMGAPI_ROOT puts / under a folder, HMGAPI_HOST=1
@@ -385,13 +387,96 @@ public final class Engine {
     final Map<String, String> mirrors = new LinkedHashMap<String, String>();
     final Set<String> restarts = new LinkedHashSet<String>();
 
-    @SuppressWarnings("unchecked")
     void after(Map<String, Object> s, String value) {
+        // refused at the plan; still here from a record or journal an older engine wrote
+        String why = afterRefused(s);
+        if (why != null) {
+            out.add("note     left out: " + why + "; the change is used from the next restart of the head unit");
+            return;
+        }
         Object m = s.get("mirror");
         if (m != null) mirrors.put(String.valueOf(m), value);
-        Object r = s.get("restart");
-        if (r instanceof List) for (Object x : (List<Object>) r) restarts.add(String.valueOf(x));
-        else if (r != null) restarts.add(String.valueOf(r));
+        restarts.addAll(services(s.get("restart")));
+    }
+
+    /**
+     * after() for what recover puts back, which runs by itself at boot, in any gear: another service
+     * than adbd restarts only in P here too, else it takes the old value at the next restart.
+     */
+    void afterRecover(Map<String, Object> s, String value) {
+        List<String> l = services(s.get("restart"));
+        boolean adbd = l.remove("adbd");
+        if (!l.isEmpty() && afterRefused(s) == null && ParkGate.read(this) != 1) {
+            out.add("note     " + l + " not restarted: the car doesn't read as in P; the change is used from the next restart of the head unit");
+            s = new LinkedHashMap<String, Object>(s);
+            s.put("restart", adbd ? "adbd" : null);
+        }
+        after(s, value);
+    }
+
+    /** a change's "restart": one service or a list */
+    @SuppressWarnings("unchecked")
+    static List<String> services(Object restart) {
+        List<String> l = new ArrayList<String>();
+        if (restart instanceof List) for (Object x : (List<Object>) restart) l.add(String.valueOf(x));
+        else if (restart != null) l.add(String.valueOf(restart));
+        return l;
+    }
+
+    /**
+     * Init services that take Android down with them (servicemanager and surfaceflinger restart the
+     * zygote) or that init restarts the unit for (ueventd, healthd: "critical"). A restart of the unit
+     * takes the reverse camera's picture away for about a minute, so it's the owner's step, in P.
+     */
+    static final Set<String> CORE_SERVICES = new LinkedHashSet<String>(java.util.Arrays.asList(
+            "zygote", "surfaceflinger", "servicemanager", "ueventd", "healthd"));
+
+    /**
+     * Services Android can't go on without (CRITICAL says why): a setting's restart of one waits for P,
+     * but a bind restarts its service at every start, in whatever gear.
+     */
+    static final Set<String> NEEDED_SERVICES = new LinkedHashSet<String>(java.util.Arrays.asList(
+            "media", "netd", "vold", "installd"));
+
+    /** why a change's "restart" or "mirror" can't be done, or null: it would restart Android or the unit, or start and stop services past "restart" */
+    static String afterRefused(Map<String, Object> c) {
+        for (String svc : services(c.get("restart"))) {
+            if (CORE_SERVICES.contains(svc)) return "\"restart\" of " + svc + " restarts Android";
+        }
+        String m = c.get("mirror") == null ? "" : String.valueOf(c.get("mirror"));
+        if ("sys.powerctl".equals(m)) return "\"mirror\" to " + m + " restarts the head unit or turns it off";
+        if (m.startsWith("ctl.") || "vold.decrypt".equals(m)) return "\"mirror\" to " + m + " starts and stops services";
+        return null;
+    }
+
+    /**
+     * The services this apply restarts right away, for ParkGate: the changed settings' and binds', but
+     * adbd's (the adb mods' own: only the adb link drops).
+     */
+    @SuppressWarnings("unchecked")
+    Set<String> restartsNow(Plan p) throws Exception {
+        Set<String> now = new LinkedHashSet<String>();
+        Map<String, Object> st = (Map<String, Object>) p.state.get("settings");
+        for (Map.Entry<String, Object[]> e : p.settings.entrySet()) {
+            List<String> l = services(((Map<String, Object>) e.getValue()[2]).get("restart"));
+            if (l.isEmpty()) continue;
+            Map<String, Object> s = (Map<String, Object>) st.get(e.getKey());
+            Object was = s != null ? s.get("value") : settingGet(e.getKey());
+            if (!e.getValue()[0].equals(was == null ? "" : String.valueOf(was))) now.addAll(l);
+        }
+        for (String k : p.settingsRestore) {
+            Map<String, Object> s = (Map<String, Object>) st.get(k);
+            String back = s.get("stock") == null ? "" : String.valueOf(s.get("stock"));
+            if (!back.equals(String.valueOf(s.get("value"))) && afterRefused(s) == null) now.addAll(services(s.get("restart")));
+        }
+        if (!p.keepBinds) {
+            Set<String> had = new LinkedHashSet<String>(java.util.Arrays.asList(currentBinds().split("\n")));
+            had.remove("");
+            for (String b : p.binds.keySet()) if (!had.remove(b)) now.add(b.split(" ")[2]);
+            for (String b : had) if (b.split(" ").length > 2) now.add(b.split(" ")[2]);   // no longer wanted: stock's back
+        }
+        now.remove("adbd");
+        return now;
     }
 
     String describeAfter() {
@@ -450,9 +535,13 @@ public final class Engine {
         }
         if (!target.matches("/(sbin|system/bin)/[A-Za-z0-9._-]+")) return "target must be in /sbin or /system/bin";
         if (!svc.matches("[a-z0-9_]+")) return "service must be an init service name";
+        if (CORE_SERVICES.contains(svc)) return "restarting " + svc + " restarts Android";
         for (String x : HMGAPI_OWNED) if (x.equals(target) || x.equals(src)) return target + " belongs to HMG-API's own install";
         if (critical(target) && !allowedCritical(target)) {
             return "the unit needs " + target + " to boot (hmgapi.json overrides.allow_critical lists it to allow, at your own risk)";
+        }
+        if (NEEDED_SERVICES.contains(svc) && !allowedCritical(target)) {
+            return "restarting " + svc + " at every start can hang Android (hmgapi.json overrides.allow_critical lists " + target + " to allow, at your own risk)";
         }
         if ("/sbin/ueventd".equals(target) || "/sbin/healthd".equals(target) || target.equals("/init")) return target + " can't be swapped";
         return null;
@@ -596,6 +685,7 @@ public final class Engine {
         // updates the automatic check staged (pending/): in place right before an apply plans, never earlier
         List<String> staged = "apply".equals(cmd) ? Catalog.stagedIn(this) : new ArrayList<String>();
         stagedNow = staged;
+        if (!planOnly) finishSettings();   // what a cut-off apply left changed goes back first, or it'd be taken for stock
         if (planOnly) Catalog.stagedReport(this);
         Plan p;
         try {
@@ -621,6 +711,14 @@ public final class Engine {
             return 3;
         }
         if ("plan".equals(cmd)) return 0;
+        Set<String> now;   // the services it restarts right away, when no file change asks for P already
+        try {
+            leaveUnreadable(p);
+            now = restoreAll || p.filesChange() ? new LinkedHashSet<String>() : restartsNow(p);
+        } catch (Exception x) {
+            Catalog.stagedBack(this, staged);
+            throw x;
+        }
         int rc = 0;
         if (p.isEmpty()) {
             out.add("nothing to do");
@@ -632,6 +730,12 @@ public final class Engine {
             // and the staged updates go back to staged
             if (p.filesChange()) {
                 int g = restoreAll ? ParkGate.check(this, "the restore", gearUnknownOk, true) : ParkGate.check(this, "the apply", gearUnknownOk);
+                if (g != 0) {
+                    Catalog.stagedBack(this, stagedNow);
+                    return g;
+                }
+            } else if (!now.isEmpty()) {
+                int g = ParkGate.check(this, "this apply, which restarts " + now + ",", gearUnknownOk);
                 if (g != 0) {
                     Catalog.stagedBack(this, stagedNow);
                     return g;
@@ -1283,6 +1387,14 @@ public final class Engine {
                         out.add("WARNING: prop " + key + " can keep the unit from booting; setting it because overrides.allow_critical lists it");
                     }
                 }
+                if ("setting".equals(ch.type) || "prop".equals(ch.type)) {
+                    String why = afterRefused(c);
+                    if (why != null) {
+                        problems.add(m.id + ": " + ch.type + " " + c.get("key") + ": " + why + ", and only the owner does that, in P."
+                                + " Without it the change is used from the next restart of the head unit");
+                        continue;
+                    }
+                }
                 if ("setting".equals(ch.type) && c.get("add") instanceof List) {
                     // a list setting (enabled_input_methods "a:b"): every mod's entries on top of the stock value
                     String k = c.get("namespace") + "/" + c.get("key");
@@ -1300,7 +1412,14 @@ public final class Engine {
                     if (prev != null) entries.addAll(java.util.Arrays.asList(String.valueOf(prev[0]).split(java.util.regex.Pattern.quote(sep))));
                     else {
                         Map<String, Object> was = (Map<String, Object>) st.get(k);
-                        String base = was != null ? (was.get("stock") == null ? "" : String.valueOf(was.get("stock"))) : settingGet(k);
+                        String base;
+                        try {
+                            base = was != null ? (was.get("stock") == null ? "" : String.valueOf(was.get("stock"))) : settingGet(k);
+                        } catch (Unreadable x) {
+                            String l = "WARNING: setting " + k + " isn't changed: " + x.getMessage() + ". Apply again once Android is up";
+                            if (!out.contains(l)) out.add(l);
+                            continue;
+                        }
                         if (base != null && !base.isEmpty() && !"null".equals(base)) entries.addAll(java.util.Arrays.asList(base.split(java.util.regex.Pattern.quote(sep))));
                     }
                     for (Object x : (List<Object>) c.get("add")) if (!entries.contains(String.valueOf(x))) entries.add(String.valueOf(x));
@@ -2441,6 +2560,7 @@ public final class Engine {
                 bindsChanged = true;
             }
             cut("binds");
+            testFail("state", "files.json");
 
             // state
             for (Target t : changed) {
@@ -2488,9 +2608,17 @@ public final class Engine {
             }
             mirrors.clear();
             restarts.clear();
+            boolean bindsLeft = false;
             if (bindsChanged) {
-                write(bindsFile, bindsBefore);
                 bindsChanged = false;
+                try {
+                    testFail("undo", "binds.txt");
+                    write(bindsFile, bindsBefore);
+                    if (j.get("binds_failed") != null) write(bindsFailed, (String) j.get("binds_failed"));
+                } catch (Exception x) {   // a full /data, say: the files go back all the same
+                    bindsLeft = true;
+                    out.add("WARNING: couldn't put the binds list back: " + x);
+                }
             }
             if (rw) {
                 rw = false;
@@ -2517,6 +2645,8 @@ public final class Engine {
                     // the journal stays (with their own record): recover puts them back, then lets it go
                 } else if (!lost.isEmpty()) {
                     setAside(lost.size() + " file(s) couldn't be put back");
+                } else if (bindsLeft) {
+                    out.add("the binds list goes back at the next start (`engine recover`); other engine commands wait for it");
                 } else {
                     journalFile.delete();
                     rm(prevDir);
@@ -2851,7 +2981,7 @@ public final class Engine {
 
     /**
      * Off the unit only, for the tests: HMGAPI_TEST_FAIL="<step>:<path> ..." makes that step fail
-     * there (swap, put, dexopt, rollback); "halt:<path>" ends the engine at once in swap,
+     * there (swap, put, dexopt, rollback, state:files.json, undo:binds.txt, pending:settings-pending.json); "halt:<path>" ends the engine at once in swap,
      * as a power cut would (no rollback, no finally).
      */
     void testFail(String step, String path) throws IOException {
@@ -2977,6 +3107,7 @@ public final class Engine {
     /** Held apps left over (a cut-off apply, or a release that failed): started again once Android is up and no apply is waiting. */
     @SuppressWarnings("unchecked")
     int releaseHeld() throws Exception {
+        if (!journalFile.exists()) finishSettings();
         Set<String> held = readHeld();
         if (held.isEmpty()) {
             out.add("no apps held");
@@ -3262,11 +3393,95 @@ public final class Engine {
             if (!(e.getValue() instanceof Map)) continue;
             Map<String, Object> s = (Map<String, Object>) e.getValue();
             String was = s.get("value") == null ? null : String.valueOf(s.get("value"));
-            String now = settingGet(k);
+            String now;
+            try {
+                now = settingGet(k);
+            } catch (Unreadable x) {
+                Map<String, Object> p = settingsPending();
+                p.put(k, s);
+                write(settingsPendingFile, Json.write(p));
+                out.add("setting " + k + " goes back to " + (was == null ? "(unset)" : was) + " once Android is up: " + x.getMessage());
+                continue;
+            }
             if (eq(was == null || was.isEmpty() ? null : was, now == null || now.isEmpty() ? null : now)) continue;
             settingPut(k, was);
-            after(s, was == null ? "" : was);
+            afterRecover(s, was == null ? "" : was);
             out.add("rolled back setting " + k + " = " + (was == null ? "(unset)" : was));
+        }
+    }
+
+    /**
+     * Android settings recover couldn't put back, as at boot (their provider runs in Android, which isn't
+     * up yet then): {key: {value, mirror, restart}}, as in the journal. finishSettings does it: release-held
+     * (boot.sh, once Android is up), or the next apply or restore.
+     */
+    final File settingsPendingFile = new File(stateDir, "settings-pending.json");
+
+    Map<String, Object> settingsPending() {
+        try {
+            if (settingsPendingFile.isFile()) return Json.object(read(settingsPendingFile));
+        } catch (Exception e) {
+            out.add("WARNING: state/settings-pending.json can't be read: " + e.getMessage());
+        }
+        return new LinkedHashMap<String, Object>();
+    }
+
+    /** Never throws: an apply, an uninstall's restore and the held apps' start all go through it. */
+    @SuppressWarnings("unchecked")
+    void finishSettings() {
+        if (!settingsPendingFile.isFile()) return;
+        try {
+            Map<String, Object> p = settingsPending();
+            for (String k : new ArrayList<String>(p.keySet())) {
+                if (p.get(k) instanceof Map) {
+                    Map<String, Object> s = (Map<String, Object>) p.get(k);
+                    String was = s.get("value") == null ? null : String.valueOf(s.get("value"));
+                    try {
+                        if (!eq(was, settingGet(k))) {
+                            settingPut(k, was);
+                            afterRecover(s, was == null ? "" : was);
+                        }
+                    } catch (Unreadable x) {
+                        continue;
+                    }
+                    out.add("setting " + k + " back to " + (was == null ? "(unset)" : was) + ", as before the apply that was cut off or undone");
+                }
+                p.remove(k);
+            }
+            if (p.isEmpty()) settingsPendingFile.delete();
+            else {
+                testFail("pending", "settings-pending.json");
+                write(settingsPendingFile, Json.write(p));
+            }
+        } catch (Exception x) {   // no memory for the command, a full /data: tried again the next time
+            out.add("WARNING: the settings in state/settings-pending.json aren't all back yet: " + x);
+        }
+    }
+
+    /**
+     * The Android settings this plan changes that can't be read now stay as they are, said, and the rest
+     * goes on: one written blind would have no stock value to go back to. Their records stay too, so the
+     * next apply or restore with Android up does them.
+     */
+    @SuppressWarnings("unchecked")
+    void leaveUnreadable(Plan p) throws Exception {
+        Map<String, Object> st = (Map<String, Object>) p.state.get("settings"), pending = settingsPending();
+        Set<String> keys = new LinkedHashSet<String>(p.settings.keySet());
+        keys.addAll(p.settingsRestore);
+        for (String k : keys) {
+            Map<String, Object> s = (Map<String, Object>) st.get(k);
+            Object[] want = p.settings.get(k);
+            if (k.startsWith("prop/") || (want != null && s != null && want[0].equals(String.valueOf(s.get("value"))))) continue;
+            try {
+                if (pending.containsKey(k)) throw new Unreadable();
+                settingGet(k);
+            } catch (Unreadable x) {
+                p.settings.remove(k);
+                p.settingsRestore.remove(k);
+                out.add("WARNING: setting " + k + (want != null ? " isn't changed: " + x.getMessage() + ". Apply again once Android is up"
+                        : " stays " + s.get("value") + " for now, not its stock value (" + (s.get("stock") == null ? "unset" : s.get("stock")) + "): "
+                        + x.getMessage() + ". The next apply or restore with Android up puts it back"));
+            }
         }
     }
 
@@ -3339,16 +3554,29 @@ public final class Engine {
     File backup(String path) { return new File(stockDir, path); }
 
 
+    /** Android's settings can't be read: their provider runs in Android, so not before it's up */
+    static final class Unreadable extends IOException {
+        Unreadable() { super("Android's settings can't be read (Android isn't up?)"); }
+    }
+
+    /** the unit's settings and content commands; off the unit null (settings.txt), unless a test gives stand-ins */
+    final String settingsCmd = env("HMGAPI_SETTINGS", host ? null : "/system/bin/settings"),
+            contentCmd = env("HMGAPI_CONTENT", host ? null : "/system/bin/content");
+
+    /** a setting's or live prop's value, null when it's unset */
     String settingGet(String k) throws Exception {
-        if (host) return hostSettings().get(k);
-        if (k.startsWith("prop/")) return getprop(k.substring(5));
+        if (k.startsWith("prop/") && !host) return getprop(k.substring(5));
+        if (k.startsWith("prop/") || settingsCmd == null) return hostSettings().get(k);
         String[] nk = k.split("/", 2);
-        String v = exec("/system/bin/settings", "get", nk[0], nk[1]).text.trim();
+        // its errors go to stderr, with exit code 0; stdout always has the value's line, or "null"
+        String v = exec(host ? "sh" : "/system/bin/sh", "-c", "exec \"$0\" \"$@\" 2>/dev/null", settingsCmd, "get", nk[0], nk[1]).text;
+        if (v.isEmpty()) throw new Unreadable();
+        v = v.trim();
         return "null".equals(v) ? null : v;
     }
 
     void settingPut(String k, String v) throws Exception {
-        if (host) {
+        if (host && (settingsCmd == null || k.startsWith("prop/"))) {
             Map<String, String> m = hostSettings();
             if (v == null || (k.startsWith("prop/") && v.isEmpty())) m.remove(k);
             else m.put(k, v);
@@ -3371,8 +3599,19 @@ public final class Engine {
             return;
         }
         String[] nk = k.split("/", 2);
-        if (v == null) exec("/system/bin/settings", "delete", nk[0], nk[1]);
-        else exec("/system/bin/settings", "put", nk[0], nk[1], v);
+        if (v != null) {
+            exec(settingsCmd, "put", nk[0], nk[1], v);
+            return;
+        }
+        // Android 4.4's settings command has only get and put
+        exec(contentCmd, "delete", "--uri", "content://settings/" + nk[0], "--where", "name='" + nk[1].replace("'", "''") + "'");
+        String now;
+        try {
+            now = settingGet(k);
+        } catch (Unreadable x) {
+            now = "?";
+        }
+        if (now != null) out.add("WARNING: setting " + k + " wasn't set before, and couldn't be unset: it's still " + now);
     }
 
     Map<String, String> hostSettings() throws IOException {

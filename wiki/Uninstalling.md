@@ -37,6 +37,8 @@ then `adb shell "hmgapid reboot"`. The files go back to stock either way; the st
 need Android (removing the HMG-API app and turning the mods' apps off, the ★ keys back to
 None) are skipped while it's down. Before uninstalling, try safe mode, which turns every
 mod off without removing anything: [Troubleshooting](Troubleshooting#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing).
+An Android setting a mod changed can't go back with Android down either: the uninstall names it,
+with its stock value.
 
 **After a firmware update:** the update already put the system files back to stock,
 and the uninstall leaves the new firmware's files as they are. Settings mods changed

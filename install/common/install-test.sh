@@ -397,6 +397,27 @@ check "... mark gone" no "$([ -f $R/data/hmgapi/firmware-reset ] && echo yes || 
 run $R/data/hmgapi/uninstall.sh --purge
 check "... uninstall: /system is the new firmware's stock" "$NEWFW" "$(tree)"
 
+# Android settings engine restore had to leave (Android down): the uninstall goes on, and says which
+run $P/install.sh $P
+mkdir -p $R/data/hmgapi/state
+printf '{\n  "files": {},\n  "settings": {\n    "global/a": {\n      "stock": "0 1",\n      "value": "1"\n    },\n    "secure/b": {\n      "stock": null,\n      "value": "1"\n    },\n    "prop/persist.x": {\n      "stock": null\n    }\n  }\n}\n' > $R/data/hmgapi/state/files.json
+printf '{\n  "global/a": {\n    "value": "7"\n  },\n  "system/c": {\n    "value": "x"\n  }\n}\n' > $R/data/hmgapi/state/settings-pending.json
+printf '#!/bin/sh\necho "$*" >> "%s/logcat.txt"\n' "$T" > $R/system/bin/log; chmod +x $R/system/bin/log; : > $T/logcat.txt
+run $R/data/hmgapi/uninstall.sh
+rm $R/system/bin/log
+check "settings left with Android down: the uninstall still finishes" "0|$NEWFW" "$rc|$(tree)"
+has "... named, a cut-off apply's too" "still as the mod set them (Android isn't up?): global/a secure/b system/c
+" "$out"
+has "... with their values, the stock one first" '  global/a before the mod: "0 1"
+  secure/b before the mod: null
+  system/c before the mod: "x"' "$out"
+has "... HMG-API's log has the names" "Android settings a mod changed" "$(cat $T/logcat.txt)"
+hasnt "... but no value (the Car Report takes it)" "0 1" "$(cat $T/logcat.txt)"
+rm $R/data/hmgapi/state/settings-pending.json
+echo '{"files": {}, "settings": {}}' > $R/data/hmgapi/state/files.json
+run $P/install.sh $P; run $R/data/hmgapi/uninstall.sh
+hasnt "... none left: not said" "still as the mod set them" "$out"
+
 # (c) a firmware update after an uninstall (only the backup tells): reinstall takes a new one
 run $P/install.sh $P
 run $R/data/hmgapi/uninstall.sh

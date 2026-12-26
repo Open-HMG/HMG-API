@@ -729,6 +729,14 @@ check "boot: release-held fails once, then starts them: tried twice" "engine rel
 check "... the notice gone" no "$([ -f "$D/public/held-failed" ] && echo yes || echo no)"
 check "... nothing in HMG-API's log" "" "$(cat "$T/log.calls" 2>/dev/null)"
 rm -f "$T/held.rc" "$D/state/held.txt"
+# Android settings recover couldn't put back (Android not up yet): the same step, once it is
+echo '{"global/x": {"value": "1"}}' > "$D/state/settings-pending.json"
+BH; until_ 'grep -q release-held "$T/hmgapid.calls" 2>/dev/null'
+check "boot: settings waiting for Android: engine release-held once it's up" "engine release-held|" "$(calls)"
+echo 4 > "$T/held.rc"; BH; until_ '[ -s "$T/log.calls" ]'
+check "... failing: tried twice, a warning, no notice of apps that are off" "engine release-held|engine release-held||no" "$(calls)|$([ -f "$D/public/held-failed" ] && echo yes || echo no)"
+check "... saying what waits" "-p w -t HMG-API boot: a mod's Android settings aren't back yet (exit 4, see $D/held.log): tried again at the next start" "$(cat "$T/log.calls" 2>/dev/null)"
+rm -f "$D/state/settings-pending.json" "$T/held.rc"
 # nothing held at the next start: an old notice goes
 echo old > "$D/public/held-failed"
 env ROOT="$T" $SH "$PWD/boot.sh" > /dev/null 2>&1

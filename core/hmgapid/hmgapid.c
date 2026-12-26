@@ -942,7 +942,15 @@ static int op_remount(int fd, const char *mode)
  *   ROOTDIR/state/binds.txt     wanted, "src target service" per line (the engine writes it)
  *   ROOTDIR/state/binds.active  what's mounted now
  *   ROOTDIR/state/binds.failed  lines that failed their check: not tried again
- *                               until the engine writes binds.txt anew */
+ *                               until the engine writes binds.txt anew
+ *   ROOTDIR/state/binds.trying  a line once for each try in a row that never got to its check's
+ *                               end: on disk before the mount, out after it. A bind that hangs
+ *                               or restarts the unit leaves it there, and after BIND_TRIES it
+ *                               counts as failed. Not after one: a power cut in those few
+ *                               seconds leaves it too
+ * Safe mode (SAFEFILE): none but /sbin/adbd's, the way to mend a unit with no screen; one
+ * that's mounted already stays until the restart. A skipped one keeps its lines in binds.trying. */
+#define BIND_TRIES 2
 
 static void sleep_ms(long ms)
 {
@@ -1095,32 +1103,82 @@ static void apnd(char *buf, ul cap, const char *line)
     buf[n + m + 1] = 0;
 }
 
-static int has_line(const char *text, const char *line)
+/* how many of text's lines are this one */
+static int count_line(const char *text, const char *line)
 {
     ul n = slen(line);
     const char *p = text;
+    int c = 0;
     while (*p) {
         const char *e = p;
         while (*e && *e != '\n') e++;
         if ((ul)(e - p) == n) {
             ul i = 0;
             while (i < n && p[i] == line[i]) i++;
-            if (i == n) return 1;
+            if (i == n) c++;
         }
         p = *e ? e + 1 : e;
     }
-    return 0;
+    return c;
+}
+
+static int has_line(const char *text, const char *line) { return count_line(text, line) > 0; }
+
+/* text without its lines that are this one */
+static void drop_line(char *text, const char *line)
+{
+    ul n = slen(line);
+    char *o = text;
+    const char *p = text;
+    while (*p) {
+        const char *e = p;
+        ul i = 0;
+        while (*e && *e != '\n') e++;
+        while (i < n && p + i < e && p[i] == line[i]) i++;
+        if (i == n && p + n == e) p = *e ? e + 1 : e;
+        else {
+            if (*e) e++;
+            while (p < e) *o++ = *p++;
+        }
+    }
+    *o = 0;
+}
+
+/* the bind on "src target service" (line) with binds.trying around it; trying: that file's text */
+static int bind_try(int fd, char *trying, ul cap, const char *line, char **f)
+{
+    sl d;
+    int rc;
+    apnd(trying, cap, line);
+    write_small(ROOTDIR "/state/binds.trying", trying);
+    d = x_open(ROOTDIR "/state", O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0);   /* its rename too, before a hang */
+    if (d >= 0) { x_fsync(d); x_close(d); }
+    rc = bind_one(fd, f[0], f[1], f[2]);
+    drop_line(trying, line);   /* it came to its end: its cut-off tries before don't count any more */
+    return rc;
 }
 
 static int op_binds(int fd)
 {
-    static char want[4096], active[4096], failed[4096], next[4096], nfail[4096], line[512];
+    static char want[4096], active[4096], failed[4096], next[4096], nfail[4096], tried[4096], trying[4096], kept[4096], line[512];
     char *p;
     int rc = 0;
     if (read_small(ROOTDIR "/state/binds.txt", want, sizeof want) < 0) want[0] = 0;
     if (read_small(ROOTDIR "/state/binds.active", active, sizeof active) < 0) active[0] = 0;
     if (read_small(ROOTDIR "/state/binds.failed", failed, sizeof failed) < 0) failed[0] = 0;
-    next[0] = 0; nfail[0] = 0;
+    if (read_small(ROOTDIR "/state/binds.trying", tried, sizeof tried) < 0) tried[0] = 0;
+    next[0] = 0; nfail[0] = 0; trying[0] = 0; kept[0] = 0;
+    /* the cut-off tries of the lines still wanted */
+    for (p = tried; *p; ) {
+        char *e = p; ul n;
+        while (*e && *e != '\n') e++;
+        n = (ul)(e - p);
+        if (n && n < sizeof line) {
+            mcpy(line, p, n); line[n] = 0;
+            if (has_line(want, line)) apnd(trying, sizeof trying, line);
+        }
+        p = *e ? e + 1 : e;
+    }
     /* no longer wanted: unmount, stock service back */
     for (p = active; *p; ) {
         char *e = p, *f[3]; int k = 0; ul n;
@@ -1159,12 +1217,22 @@ static int op_binds(int fd)
             } else if (has_line(failed, line)) {
                 say(fd, "skip (failed before): "); say(fd, line); say(fd, "\n");
                 apnd(nfail, sizeof nfail, line);
+            } else if (k0 == 3 && exists(SAFEFILE) && !seq(g[1], "/sbin/adbd")) {
+                say(fd, "skip (safe mode): "); say(fd, line); say(fd, "\n");
+                for (k = count_line(trying, line); k > 0; k--) apnd(kept, sizeof kept, line);   /* its cut-off tries still count after safe mode */
+            } else if (count_line(trying, line) >= BIND_TRIES) {
+                say(fd, "bind: given up, the unit went down during its last tries: "); say(fd, line); say(fd, "\n");
+                logline("bind given up: the unit went down during its last tries", 0, 0, 0);
+                apnd(nfail, sizeof nfail, line);
+                apnd(failed, sizeof failed, line);
+                write_small(ROOTDIR "/state/binds.failed", failed);   /* now: the next bind may hang too */
+                rc = 1;
             } else {
                 char copy[512], *q;
                 mcpy(copy, line, n + 1);
                 q = copy;
                 while (k < 3 && *q) { f[k++] = q; while (*q && *q != ' ') q++; if (*q) *q++ = 0; }
-                if (k == 3 && bind_one(fd, f[0], f[1], f[2]) == 0) apnd(next, sizeof next, line);
+                if (k == 3 && bind_try(fd, trying, sizeof trying, line, f) == 0) apnd(next, sizeof next, line);
                 else { apnd(nfail, sizeof nfail, line); rc = 1; }
             }
         }
@@ -1172,6 +1240,8 @@ static int op_binds(int fd)
     }
     write_small(ROOTDIR "/state/binds.active", next);
     write_small(ROOTDIR "/state/binds.failed", nfail);
+    if (kept[0]) write_small(ROOTDIR "/state/binds.trying", kept);
+    else x_unlink(ROOTDIR "/state/binds.trying");
     if (!want[0] && !active[0]) say(fd, "no binds\n");
     return rc;
 }

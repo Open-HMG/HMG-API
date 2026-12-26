@@ -181,6 +181,30 @@ if [ -z "$ROOT" ] && [ "$(getprop sys.boot_completed)" = 1 ]; then
     done
 fi
 
+# Android's settings can't be written with Android down: the ones engine restore had to leave
+# (files.json: the stock value) or a cut-off apply's rollback (settings-pending.json: the value
+# before it). Their names in the warning, their values only here and in install.log: the warning
+# goes to HMG-API's log too, which the Car Report takes
+if [ -z "$RESET" ]; then
+    left= vals=
+    for f in "$D/state/files.json" "$D/state/settings-pending.json"; do
+        [ -f "$f" ] || continue
+        k=
+        while read -r a b; do
+            case "$a" in
+                '"global/'*|'"secure/'*|'"system/'*) k=${a#\"}; k=${k%\":} ;;
+                '"stock":'|'"value":')
+                    [ -n "$k" ] || continue
+                    case "$left " in *" $k "*) ;; *) left="$left $k"; vals="$vals${vals:+$NL}  $k before the mod: ${b%,}" ;; esac
+                    k= ;;
+            esac
+        done < "$f"
+    done
+    if [ -n "$left" ]; then
+        log "warning: Android settings a mod changed, still as the mod set them (Android isn't up?):$left"
+        log_text "$vals"
+    fi
+fi
 # mods' services stop (hmgapid keeps running until the restart; an empty list stops them)
 if [ -f "$D/state/services.txt" ]; then
     : > "$D/state/services.txt"

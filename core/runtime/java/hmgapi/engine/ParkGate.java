@@ -2,7 +2,8 @@ package hmgapi.engine;
 
 /**
  * The gear, for the steps that only start in P: anything that changes /system, holds
- * system apps (pm disable while their files change) or restarts the unit. A restart takes
+ * system apps (pm disable while their files change), restarts a service for a mod's change
+ * (Engine.restartsNow; not adbd) or restarts the unit. A restart takes
  * the reverse camera's picture away for about a minute, and an install or apply cut off by
  * a shift to reverse can leave the unit half changed (2026-11-27: a NEMESIS install, with
  * no HMG-API, was cut off that way and the unit didn't start again).
