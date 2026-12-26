@@ -291,6 +291,13 @@ check "... no lock left after a pass" no "$([ -d "$D/state/.net.lock" ] && echo 
 sh -c 'exit 0' & dead=$!; wait $dead; mkdir "$D/state/.net.lock"; echo $dead > "$D/state/.net.lock/pid"
 check "a pass that died holding the lock: taken over" "" "$(keeper once)"
 check "... and let go" no "$([ -d "$D/state/.net.lock" ] && echo yes || echo no)"
+sleep 60 & live=$!
+mkdir "$D/state/.net.lock"; echo "boot-0 $live" > "$D/state/.net.lock/pid"
+check "a lock from another boot, its pid alive now (another process): taken over" "" "$(keeper once)"
+mkdir "$D/state/.net.lock"; echo "$(cat "$F/proc/kernel/random/boot_id") $live" > "$D/state/.net.lock/pid"
+r=0; out=$(keeper once) || r=$?   # (it waits its 30 s first)
+has "a live pass of this boot holding it: waited for, then said" "another pass is still running" "$out"
+rm -rf "$D/state/.net.lock"; kill $live 2>/dev/null; wait $live 2>/dev/null || true
 # the owner's hotspot sharing the car's hotspot connection (wifi.sh: ap2/data.up): FORWARD wlan1 -> it
 cell=$(ipt -S HMGAPI_CELL)
 echo "rmnet1 192.168.77" > "$D/wifi/ap2/data.up"

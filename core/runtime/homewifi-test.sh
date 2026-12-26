@@ -1463,6 +1463,16 @@ park
 echo adm > "$F/fw/veh.power"; r=0; out=$(verb projection) || r=$?
 check "ap2 mode: projection asked with the car off: held at once, no hold written (home Wi-Fi isn't taken)" "0 held: no" "$r $(set -- $out; echo $1) $([ -f "$HOLD" ] && echo yes || echo no)"
 park
+# pid files from an earlier boot (or a power cut) hold a number another process may have now: never trusted or killed
+sleep 60 & other=$!
+verb ap2 down >/dev/null; echo $other > "$A2/hostapd.pid"; echo $other > "$A2/dnsmasq.pid"
+out=$(verb ap2 up projection)
+hasnt "another program's pid in hostapd.pid: not taken for hostapd (no \"already up\")" "already up" "$out"
+check "... that process left alone (dnsmasq.pid had it too)" yes "$(kill -0 $other 2>/dev/null && echo yes || echo no)"
+verb ap2 down >/dev/null
+mkdir -p "$A2/lock"; echo $other > "$A2/lock/pid"; echo old-boot > "$A2/pids.boot"; wk >/dev/null
+check "a new boot: the last one's lock goes, even with a live process behind its pid" no "$([ -d "$A2/lock" ] && echo yes || echo no)"
+kill $other 2>/dev/null; wait $other 2>/dev/null || true
 # ---- ap2 mode's default is the unit's (state/ap2.default, the engine's: on on tcc803x), then the owner's switch
 DEF=$X/data/hmgapi/state/ap2.default; mode2() { if [ -f "$PUB2" ]; then sed 's/.*"mode": "\([a-z]*\)".*/\1/' "$PUB2"; else echo none; fi; }
 rm -f "$AL/wifi_ap2" "$AL/no_wifi_ap2"; echo on > "$DEF"; wk >/dev/null
