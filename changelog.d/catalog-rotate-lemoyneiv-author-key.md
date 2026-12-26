@@ -5,5 +5,4 @@
   `LocalSocket` and refusing standalone vehicle/settings RPCs under HMG-API) and
   `hmgapi-tile-manager` (1.0.7 → 1.0.8) to releases signed by it. Because the earlier key is
   unrecoverable, no key handover is possible; owners updating from an older release remove
-  the previous install first. `hmgapi-comfort` 1.2.4 off-car tested only; 1.2.3 and
-  `hmgapi-tile-manager` 1.0.8 tested on a US 2023 Ioniq 5 (`NEEV23SE`, 260903).
+  the previous install first. Tested on-car on a US Ioniq 5 (`NEEV`, 260507).
