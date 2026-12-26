@@ -13,6 +13,13 @@ import java.io.File;
  * state: never "on" without the hotspot, "failed" when it didn't come up. Android Auto takes the hotspot's
  * address and MAC from the interface named wlan0, so in its process wlan1 answers to that name (and the
  * car's own client, the real wlan0, to wlan0-client). Outside ap2 mode nothing changes: the stock hotspot.
+ *
+ * The keeper also starts, stops and restarts the hotspot by itself (a mod's projection ask, home Wi-Fi moving
+ * to another channel, a failed start tried again): system_server reads its file once a second and sends the
+ * apps the same broadcasts Android's Wi-Fi service would for each change (watch). Sent from here, not by the
+ * keeper with am broadcast: here they are sticky for every user as the stock ones are, with the stock flags,
+ * from the process that sends them on a stock car, and a change the apps asked for (request) is told once,
+ * in its order: Ap2State.Teller keeps what they were last told.
  */
 final class Ap2 {
     private Ap2() {}
@@ -26,20 +33,23 @@ final class Ap2 {
     static final String APMODE = "framework.WifiConfiguration.apMode";
     static final String NAME = "framework.NetworkInterface.getDisplayName";
     static final String ACTION = "android.net.wifi.WIFI_AP_STATE_CHANGED";
+    static final String LOADER = "framework.HkmcLoader.automotiveService";   // system_server's Context, early
     static final int DISABLING = 10, DISABLED = 11, ENABLING = 12, ENABLED = 13, FAILED = 14;
 
     /** this process's own state while a start or stop it asked for runs; -1: the keeper's file says */
     static volatile int pending = -1;
     private static long readAt;
-    private static Object[] cached;   // {on, state}
+    private static Object[] cached;   // {on, state, gen}
+    static final hmgapi.engine.Ap2State.Teller TELL = new hmgapi.engine.Ap2State.Teller();
+    private static volatile boolean watching;
     private static String bootId;
 
-    /** {on (ap2 mode for this boot), state} from the keeper's file; read at most once a second */
+    /** {on (ap2 mode for this boot), state, gen} from the keeper's file; read at most once a second */
     static synchronized Object[] keeper() {
         long t = android.os.SystemClock.elapsedRealtime();
         if (cached != null && t - readAt < 1000) return cached;
         readAt = t;
-        Object[] r = { Boolean.FALSE, DISABLED };
+        Object[] r = { Boolean.FALSE, DISABLED, null };
         try {
             if (bootId == null) bootId = Mods.read(BOOT).trim();
             if (PUB.isFile()) r = parse(Mods.read(PUB), bootId);
@@ -85,14 +95,17 @@ final class Ap2 {
 
     /** start (on) or stop the hotspot through the keeper, on a worker thread; the apps see each step */
     static void request(final Context c, final boolean up) {
-        final int before = state();
+        watch(c);
         new Thread("hmgapi-ap2") {
             @Override
             public void run() {
                 int step = up ? ENABLING : DISABLING, end;
-                pending = step;
                 try {
-                    announce(c, step, before);
+                    synchronized (TELL) {
+                        pending = step;
+                        int[] b = TELL.askBegins(step);
+                        announce(c, b[0], b[1]);
+                    }
                     Daemon.Result r = Daemon.call(up ? 90000 : 60000, "ap2", up ? "up" : "down");
                     end = up ? (r.code == 0 ? ENABLED : FAILED) : DISABLED;
                     HmgApi.i("projection hotspot on wlan1: " + (up ? "up" : "down") + " asked by the projection apps: "
@@ -101,20 +114,76 @@ final class Ap2 {
                     end = up ? FAILED : DISABLED;
                     HmgApi.e("projection hotspot on wlan1", t);
                 }
-                try {
-                    announce(c, end, step);
-                } catch (Throwable t) {
-                    HmgApi.e("projection hotspot state", t);
-                }
                 synchronized (Ap2.class) { cached = null; }
-                pending = -1;
+                synchronized (TELL) {
+                    try {
+                        int[] e = TELL.askEnds(end, (String) keeper()[2]);   // the keeper's start count now: not told again
+                        announce(c, e[0], e[1]);
+                    } catch (Throwable t) {
+                        HmgApi.e("projection hotspot state", t);
+                    }
+                    pending = -1;
+                }
             }
         }.start();
+    }
+
+    /** the keeper's own changes, told to the apps as Android's Wi-Fi service would (once per change) */
+    static void tell(Context c) throws Exception {
+        Object[] k = keeper();
+        synchronized (TELL) {
+            int before = TELL.told();
+            int[][] s = TELL.keeper((Boolean) k[0], (Integer) k[1], (String) k[2]);
+            for (int[] x : s) announce(c, x[0], x[1]);
+            if (s.length > 0) HmgApi.i("projection hotspot on wlan1: the keeper's own change (" + before + " to " + k[1] + "), told to the apps: " + hmgapi.engine.Ap2State.describe(s));
+        }
+    }
+
+    /** In system_server, once it has a Context: a look at the keeper's file each second (each 10 s while there's none) */
+    static void watch(final Context c) {
+        if (c == null || watching) return;
+        watching = true;
+        Thread t = new Thread("hmgapi-ap2-watch") {
+            @Override
+            public void run() {
+                boolean said = false;
+                while (true) {
+                    long nap = 1000;
+                    try {
+                        if (PUB.isFile()) tell(c);
+                        else nap = 10000;
+                    } catch (Throwable x) {
+                        if (!said) HmgApi.e("projection hotspot on wlan1: the keeper's state", x);
+                        said = true;
+                        nap = 10000;
+                    }
+                    try {
+                        Thread.sleep(nap);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                }
+            }
+        };
+        t.setDaemon(true);
+        t.start();
     }
 
     /** In the zygote: inherited by system_server, where the Wi-Fi service runs. */
     static void zygote() {
         if (!Points.needAll("projection hotspot on wlan1", START, SET, STATE, MODE, APMODE)) return;
+        if (Points.has(LOADER)) {   // else from the first call an app makes (STATE)
+            Points.hook(null, LOADER, new MethodHook() {
+                @Override
+                protected void afterHookedMethod(Param p) {
+                    try {
+                        if (p.getResult() != null && p.args.length > 0 && p.args[0] instanceof Context) watch((Context) p.args[0]);
+                    } catch (Throwable t) {
+                        HmgApi.e("projection hotspot on wlan1: watching the keeper", t);
+                    }
+                }
+            });
+        }
         Points.hook(null, START, new MethodHook() {
             @Override
             protected void beforeHookedMethod(Param p) {
@@ -150,6 +219,7 @@ final class Ap2 {
             @Override
             protected void afterHookedMethod(Param p) {
                 try {
+                    if (!watching) watch(context(p.thisObject));
                     if (on() && !p.hasThrowable()) {
                         int s = state();
                         if (s != DISABLED || pending >= 0) p.setResult(s);   // ours is off: Android's own answer stands

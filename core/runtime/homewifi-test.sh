@@ -863,7 +863,7 @@ printf 'ssid=Kia_Ab3d\nkey=projkey12345\nband=5\nchannel=149\nsource=connectivit
 printf 'bssid=aa:aa\nfreq=2437\nssid=Willows\nid=0\nwpa_state=COMPLETED\n' > "$F/fw/wpa.status"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
 echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"; bootnow > "$WS/mode"; echo 1 > "$F/fw/proptx"
 park; wk >/dev/null
-check "ap2 mode: published for the Wi-Fi hooks (on, this boot, the hotspot off)" "{\"mode\": \"on\", \"boot\": \"$(bootnow)\", \"state\": 11, \"iface\": \"wlan1\", \"channel\": 0}" "$(cat "$PUB2")"
+check "ap2 mode: published for the Wi-Fi hooks (on, this boot, the hotspot off, its start count)" "{\"mode\": \"on\", \"boot\": \"$(bootnow)\", \"state\": 11, \"iface\": \"wlan1\", \"channel\": 0, \"gen\": $(cat "$A2/gen")}" "$(cat "$PUB2")"
 check "... readable by system_server and the apps (644)" 644 "$(stat -c %a "$PUB2")"
 # a projection start with home Wi-Fi on 2.4 GHz: moved to its 5 GHz side, the hotspot there
 printf 'bssid / frequency / signal level / flags / ssid\naa:01\t2437\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:04\t5745\t-62\t[WPA2-PSK-CCMP][ESS]\tWillows\n' > "$F/fw/scan5"
@@ -871,7 +871,11 @@ echo "chanspec 0xd897 channel 149 width 40 band 5" > "$F/fw/chanspec"; : > "$F/f
 out=$(verb ap2 up projection)
 has "projection on 2.4 GHz home Wi-Fi: moved to its 5 GHz side" "projection: home Wi-Fi moved to 5 GHz for the hotspot" "$out"
 has "... the hotspot on the client's new channel" "up: wlan1 on the car's client's channel, channel 149 (40 MHz)" "$out"
-check "... published: on (13) on channel 149" "\"state\": 13, \"iface\": \"wlan1\", \"channel\": 149}" "$(sed 's/.*"boot": "[^"]*", //' "$PUB2" | sed 's/^{"mode": "on", //')"
+check "... published: on (13) on channel 149" "\"state\": 13, \"iface\": \"wlan1\", \"channel\": 149" "$(sed 's/.*"boot": "[^"]*", //;s/, "gen".*//' "$PUB2")"
+g0=$(sed 's/.*"gen": \([0-9]*\).*/\1/' "$PUB2")
+check "... a start counted" "$(cat "$A2/gen")" "$g0"
+verb ap2 up projection >/dev/null
+check "ap2 up while up: not a start (no count, no starting step for the apps)" "$g0" "$(sed 's/.*"gen": \([0-9]*\).*/\1/' "$PUB2")"
 out=$(verb ap2 down)
 check "projection over: home Wi-Fi's band limit taken off again" '""' "$(cat "$F/fw/freqlist")"
 check "... published: off (11)" "11" "$(sed 's/.*"state": \([0-9]*\).*/\1/' "$PUB2")"
@@ -893,11 +897,12 @@ verb ap2 down >/dev/null
 # the client moves: the hotspot follows (a phone on it drops for a moment)
 sed -i 's/^freq=.*/freq=5745/' "$F/fw/wpa.status"; echo "chanspec 0xd897 channel 149 width 40 band 5" > "$F/fw/chanspec"; bootnow > "$WS/mode"
 verb ap2 up projection >/dev/null
-sed -i 's/^freq=.*/freq=5180/' "$F/fw/wpa.status"; echo "chanspec 0xd826 channel 36 width 40 band 5" > "$F/fw/chanspec"; park
+sed -i 's/^freq=.*/freq=5180/' "$F/fw/wpa.status"; echo "chanspec 0xd826 channel 36 width 40 band 5" > "$F/fw/chanspec"; park; cp "$A2/gen" "$A2/gen.before"
 out=$(wk)
 has "the client moved to channel 36: the hotspot follows" "home Wi-Fi moved to channel 36: the projection hotspot follows from channel 149 (1 phone(s) drop for a moment)" "$out"
 check "... hostapd on 36 now" "channel=36" "$(grep '^channel=' "$F/fw/hostapd.conf.seen")"
 check "... published on 36" "36" "$(sed 's/.*"channel": \([0-9]*\).*/\1/' "$PUB2")"
+check "... counted as a start (the apps are told of the restart)" "$(($(cat "$A2/gen.before") + 1))" "$(sed 's/.*"gen": \([0-9]*\).*/\1/' "$PUB2")"
 hasnt "the next check: nothing moves" "follows" "$(wk)"
 verb ap2 down >/dev/null
 # driving: home Wi-Fi may stay up; once it's lost, no searching until parked
