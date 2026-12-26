@@ -7,9 +7,9 @@
   ],
   "license": "MIT",
   "uuid": "f1154a64-b4d2-81b9-b45c-e791b3200a46",
-  "version": "1.2.0",
+  "version": "1.3.2",
   "repo": "https://github.com/DeFlight/hmgapi-gen5w-split-screen-blocker",
-  "download": "https://github.com/DeFlight/hmgapi-gen5w-split-screen-blocker/releases/download/V1.2.0/gen5w-split-screen-blocker-v1.2.0.zip",
-  "sha256": "2f7893a524c6988e0d96a61133f2016739f7412108dec5c475a0cccb5f3e7ea1",
+  "download": "https://github.com/DeFlight/gen5w-split-screen-blocker/releases/download/V1.3.2/gen5w-split-screen-blocker-v1.3.2.zip",
+  "sha256": "e68d9aa400906664b282f82583ea8702a2284ea9f8872eb1d371e9556538e210",
   "hmgapi": ">=1.0.0"
 }
