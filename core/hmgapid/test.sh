@@ -48,7 +48,7 @@ build other 99999 "hmgapi.app 12345 0 /data/data/hmgapi.app default 3003"
 build mod 99999 "hmgapi.app 12345 0 /data/data/hmgapi.app default 3003
 com.example.demo $ME 0 /data/data/com.example.demo default 3003,1015"
 # system_server's uid (HMG-API's driver profile watcher): this test's uid, not shell's
-build sys 99999 "hmgapi.app 12345 0 /data/data/hmgapi.app default 3003" "-DSYSTEM_UID=$ME"
+build sys 99999 "hmgapi.app 12345 0 /data/data/hmgapi.app default 3003" "-DSYSTEM_UID=$ME -DSYSTEM_SERVER_CMD=\"$T/sys/hmgapid\" -DPEER_CMD_PAST_QEMU"
 mkdir -p "$T/mod/root/state" "$T/mod/root/mods/demo"
 printf 'com.example.demo demo\n' > "$T/mod/root/state/apps.txt"
 
@@ -191,10 +191,24 @@ mkdir -p "$T/sys/root/state" && echo none > "$T/sys/root/state/profile"
 check "profile: -2 for a car with no profiles" "-2" "$(run sys profile)"
 rm -f "$T/sys/root/state/profile"
 mkdir -p "$T/sys/root/state"; printf 'echo "keeper verb=$* args=$#"\n' > "$T/sys/root/state/wifi.sh"
+check "system: ap2 up refused while ap2 mode is off" "ap2 mode is off (hmgapid allow wifi_ap2 on): the hotspot on wlan1 isn't started" "$(run sys ap2 up)"
+check "... plain too" "1" "$(code sys ap2 plain)"
+check "... a stop still runs" "keeper verb=ap2 down args=2" "$(run sys ap2 down)"
+for b in sys app root; do mkdir -p "$T/$b/root/settings/allow"; : > "$T/$b/root/settings/allow/wifi_ap2"; done
 check "system: ap2 up runs the keeper's verb, for projection (HMG-API's Wi-Fi hooks)" "keeper verb=ap2 up projection args=3" "$(run sys ap2 up)"
 check "system: ... ap2 down" "keeper verb=ap2 down args=2" "$(run sys ap2 down)"
 check "system: ap2 plain: the owner's own hotspot, through the keeper's ap2 up plain" "keeper verb=ap2 up plain args=3" "$(run sys ap2 plain)"
 check "system: ... ap2 status, never the hotspot key" "keeper verb=ap2 status args=2" "$(run sys ap2 status)"
+cp "$T/sys/hmgapid" "$T/sys/other-system-app"
+check "uid 1000 but not system_server (another system app): ap2 refused" "13" "$(set +e; "$T/sys/other-system-app" ap2 down >/dev/null 2>&1; echo $?)"
+rm -f "$T/sys/other-system-app"
+# a caller that goes away (a timeout, a killed client) doesn't cut the keeper's script off halfway
+printf 'sleep 1; : > "%s/ap2.done"; echo done\n' "$T/sys" > "$T/sys/root/state/wifi.sh"
+"$T/sys/hmgapid" ap2 down >/dev/null 2>&1 & cl=$!
+sleep 0.3; kill -9 $cl 2>/dev/null; wait $cl 2>/dev/null || true
+sleep 1.5
+check "a killed ap2 call: the keeper's script still finishes" yes "$([ -f "$T/sys/ap2.done" ] && echo yes || echo no)"
+printf 'echo "keeper verb=$* args=$#"\n' > "$T/sys/root/state/wifi.sh"
 mkdir -p "$T/sys/root/wifi/ap2" "$T/root/root/wifi/ap2" "$T/app/root/wifi/ap2" "$T/root/root/state" "$T/app/root/state"
 printf 'Ab3dEf6hJk8mNp2q\n' > "$T/sys/root/wifi/ap2/plain.key"
 check "system: hotspot-key refused" "13" "$(code sys hotspot-key)"
@@ -205,6 +219,8 @@ printf 'Ab3dEf6hJk8mNp2q\n' > "$T/root/root/wifi/ap2/plain.key"; printf 'Ab3dEf6
 has "... once there is one" "hotspot key: Ab3dEf6hJk8mNp2q" "$(run root ap2 status)"
 check "the app: hotspot-key" "hotspot key: Ab3dEf6hJk8mNp2q" "$(run app hotspot-key)"
 check "the app: ap2 plain (the owner's hotspot from the app)" "keeper verb=ap2 up plain args=3" "$(run app ap2 plain)"
+check "the app: ap2 down, status" "keeper verb=ap2 down args=2|0" "$(run app ap2 down)|$(code app ap2 status)"
+check "the app: never the projection hotspot (ap2 up)" "13" "$(code app ap2 up)"
 printf 'bad key\n' > "$T/app/root/wifi/ap2/plain.key"
 check "... a key file that isn't one key: not shown" "1" "$(code app hotspot-key)"
 check "a mod: hotspot-key refused" "13" "$(code mod hotspot-key)"
