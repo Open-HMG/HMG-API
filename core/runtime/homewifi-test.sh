@@ -1362,6 +1362,10 @@ echo old-boot > "$WS/mode"; : > "$F/fw/apps.log"; echo on > "$F/fw/veh.power"; e
 has "after a restart with home Wi-Fi on, ap2 mode, the hotspot not up: the client idle, not off" "the client idle" "$(wk)"
 check "... no client off, no wlan0 hotspot" "" "$(grep -E 'client off|start [12]' "$F/fw/apps.log" || true)"
 hasnt "... the idle client isn't taken for the owner's own" "stock" "$(state)"
+echo 2 > "$WS/apowed"; rm -f "$WS/apretry"; : > "$F/fw/apps.log"
+hasnt "ap2 mode, the car on, a hotspot owed from before it: not retried (never the wlan0 hotspot)" "try 1" "$(wk)"
+check "... no wlan0 hotspot retry or start" "" "$(grep -E 'retry|start [12]' "$F/fw/apps.log" || true)"
+rm -f "$WS/apowed"
 verb ap2 down >/dev/null; park
 # a mod's projection ask in ap2 mode: up on wlan1 (never the stock wlan0 hotspot)
 printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"

@@ -424,6 +424,7 @@ final class HomeWifi {
         "# failed start Android can say it's starting with nothing behind it, and only a stop resets that)",
         "ap_retry() {",
         "    o=$(owed); [ -n \"$o\" ] || return 0",
+        "    a2mode && return 0   # ap2 mode: never the wlan0 hotspot (the client stays on for wlan1)",
         "    b=$(boot) t=$(now) n=0 lt=",
         "    [ -f $W/apretry ] && read -r rb rn rt < $W/apretry && [ \"$rb\" = \"$b\" ] && n=${rn:-0} lt=$rt",
         "    [ \"$n\" -lt 10 ] 2>/dev/null || return 0",
