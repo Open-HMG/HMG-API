@@ -141,7 +141,7 @@ public final class WifiAp {
         boolean b24 = Boolean.TRUE.equals(read(c, fieldName(m, "framework.WifiConfiguration.is24GhzBand", "is24GHzBand")));
         Object ch = read(c, b24 ? "channel24GHzBand" : "channel");
         String key = str(c, "preSharedKey");
-        if ("open".equals(sec)) key = "";
+        if (key == null || "open".equals(sec)) key = "";   // none set: the keeper's own key (or open, if chosen)
         return writeConfig(out, str(c, "SSID"), key, b24 ? "2.4" : "5", ch instanceof Integer ? (Integer) ch : 0, "hotspot", null, sec);
     }
 
@@ -156,7 +156,7 @@ public final class WifiAp {
     static int plainKey(java.io.File out) {
         try {
             if (out.isFile()) {
-                String k = new String(java.nio.file.Files.readAllBytes(out.toPath()), "UTF-8").trim();
+                String k = readSmall(out).trim();   // java.io only: Android 4.4 has no java.nio.file
                 if (k.matches("[\\x21-\\x7e]{8,63}")) {
                     System.out.println("kept");
                     return 0;
@@ -252,9 +252,27 @@ public final class WifiAp {
         return b.toString();
     }
 
+    /** a small file's text (up to 4 KiB), java.io only */
+    static String readSmall(java.io.File f) throws java.io.IOException {
+        java.io.FileInputStream in = new java.io.FileInputStream(f);
+        try {
+            byte[] b = new byte[4096];
+            int n = 0, r;
+            while (n < b.length && (r = in.read(b, n, b.length - n)) > 0) n += r;
+            return new String(b, 0, n, "UTF-8");
+        } finally {
+            in.close();
+        }
+    }
+
     private static void dataState(java.io.File out, String text) throws java.io.IOException {
         java.io.File tmp = new java.io.File(out.getPath() + ".tmp");
-        java.nio.file.Files.write(tmp.toPath(), text.getBytes("UTF-8"));
+        java.io.FileOutputStream o = new java.io.FileOutputStream(tmp);
+        try {
+            o.write(text.getBytes("UTF-8"));
+        } finally {
+            o.close();
+        }
         if (!tmp.renameTo(out)) throw new java.io.IOException("can't write " + out);
         System.out.println(text.replace('\n', ' ').trim());
     }
