@@ -119,7 +119,61 @@ public final class WifiApTest {
         System.out.println("ok    WifiAp crc: a chown that fails is said, nothing left behind");
     }
 
+    /** Android's Wi-Fi service for WifiAp's stop/start/retry: every call recorded ("off2", "on1", ...) */
+    public static final class Svc {
+        int ap, mode;
+        boolean comesUp = true, stuck;   // stuck: a start ignored until a stop (the controller left "on")
+        final StringBuilder calls = new StringBuilder();
+
+        Svc(int ap, int mode) {
+            this.ap = ap;
+            this.mode = mode;
+        }
+
+        public int getWifiApEnabledState() { return ap; }
+        public int getWifiApMode() { return mode; }
+        public void setWifiApEnabled(Object c, boolean on) { set(1, on); }
+        public void setWifiApEnabledForConnectivity(Object c, boolean on) { set(2, on); }
+
+        private void set(int m, boolean on) {
+            calls.append(calls.length() == 0 ? "" : " ").append(on ? "on" : "off").append(m);
+            if (!on) {
+                stuck = false;
+                if (ap == 13 || ap == 12) ap = 11;
+                return;
+            }
+            if (stuck || !comesUp) { ap = 14; return; }
+            ap = 13;
+            mode = m;
+        }
+    }
+
+    private static void sw(String name, String v, int want, Svc s, int rc, String calls) throws Exception {
+        java.io.PrintStream out = System.out;
+        System.setOut(new java.io.PrintStream(new java.io.ByteArrayOutputStream()));
+        int r;
+        try {
+            r = WifiAp.apSwitch(v, want, Svc.class, s, Object.class, 0);
+        } finally {
+            System.setOut(out);
+        }
+        if (r != rc || !calls.equals(s.calls.toString())) throw new AssertionError(name + ": rc " + r + ", calls \"" + s.calls + "\"");
+        System.out.println("ok    " + name);
+    }
+
     public static void main(String[] args) throws Exception {
+        sw("retry: the projection AP already on: left alone", "retry", 2, new Svc(13, 2), 3, "");
+        sw("retry: the plain hotspot on, the projection AP owed: left alone (not switched to mode 2)", "retry", 2, new Svc(13, 1), 3, "");
+        sw("retry: stuck starting: a stop, then a start", "retry", 2, new Svc(12, 2), 0, "off2 on2");
+        Svc stuck = new Svc(11, 2);
+        stuck.stuck = true;
+        sw("retry: reads off, but Android's controller still holds it: the stop gets it out, then up", "retry", 2, stuck, 0, "off2 on2");
+        Svc dead = new Svc(14, 2);
+        dead.comesUp = false;
+        sw("retry: failed, and the start fails again: 1", "retry", 2, dead, 1, "off2 on2");
+        sw("stop: on in mode 2: off", "stop", 0, new Svc(13, 2), 0, "off2");
+        sw("stop: reads off: still asked to stop", "stop", 0, new Svc(11, 2), 0, "off2");
+        sw("start: no stop first", "start", 1, new Svc(11, 0), 0, "on1");
         crcChecks();
         attach("attach: projection AP already up is left alone", new Manager(true, 2), null, "already up", 0);
         attach("attach: AP off is started in mode 2", new Manager(false, 0), "off", "started in mode 2", 1);

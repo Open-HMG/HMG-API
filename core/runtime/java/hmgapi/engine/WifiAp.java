@@ -137,7 +137,8 @@ public final class WifiAp {
 
     /**
      * restart: off and on again, the same mode. stop: off, printing the mode it had ("2" the projection
-     * AP, "1" the plain hotspot, "0" it wasn't on). start <mode>: on again in that mode.
+     * AP, "1" the plain hotspot, "0" it wasn't on). start <mode>: on again in that mode. retry <mode>: a
+     * hotspot a failed start still owes, in one call: left alone when it's on (exit 3), else started.
      */
     public static void main(String[] args) throws Exception {
         String v = args.length > 0 ? args[0] : "";
@@ -153,8 +154,8 @@ public final class WifiAp {
         }
         boolean client = "client".equals(v) && args.length == 2 && ("on".equals(args[1]) || "off".equals(args[1]));
         boolean ensure = "ensure-projection".equals(v) && args.length == 1;
-        if (!(("restart".equals(v) || "stop".equals(v)) && args.length == 1) && !("start".equals(v) && args.length == 2) && !client && !ensure) {
-            System.out.println("usage: WifiAp restart | stop | start <1|2> | client on|off | ensure-projection");
+        if (!(("restart".equals(v) || "stop".equals(v)) && args.length == 1) && !(("start".equals(v) || "retry".equals(v)) && args.length == 2) && !client && !ensure) {
+            System.out.println("usage: WifiAp restart | stop | start <1|2> | retry <1|2> | client on|off | ensure-projection");
             System.exit(2);
         }
         Object b = Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "wifi");
@@ -178,37 +179,45 @@ public final class WifiAp {
             System.out.println("client " + (st == 3 ? "on" : st == 1 ? "off" : "state " + st));
             System.exit(st == (on ? 3 : 1) ? 0 : 1);
         }
+        System.exit(apSwitch(v, "start".equals(v) || "retry".equals(v) ? ("2".equals(args[1]) ? 2 : 1) : 0, i, wifi, conf, 250));
+    }
+
+    /**
+     * stop, restart, start and retry, on Android's Wi-Fi service (i its interface, wifi the service, conf
+     * WifiConfiguration; pause the poll step in ms). Every stop asks Android to stop, even when the hotspot
+     * reads off: after a failed start its Wi-Fi controller can stay in its "hotspot on" state with nothing
+     * behind it, which keeps the client from starting, and only a stop gets it out (a stop with the
+     * hotspot off changes nothing else). retry: a working hotspot, in either mode, is left as it is (3);
+     * one stuck starting is stopped and started again; otherwise it's started.
+     */
+    static int apSwitch(String v, int want, Class<?> i, Object wifi, Class<?> conf, long pause) throws Exception {
         int state = (Integer) i.getMethod("getWifiApEnabledState").invoke(wifi);
-        int mode;
-        if ("start".equals(v)) {
-            mode = "2".equals(args[1]) ? 2 : 1;
-        } else {
+        int mode = want;
+        if (mode == 0) {
             try {
                 mode = (Integer) i.getMethod("getWifiApMode").invoke(wifi) == 2 ? 2 : 1;
             } catch (NoSuchMethodException e) {
                 mode = 1;
             }
         }
+        if ("retry".equals(v) && state == AP_ENABLED) {
+            System.out.println("already on");
+            return 3;
+        }
         Method set = mode == 2 ? i.getMethod("setWifiApEnabledForConnectivity", conf, boolean.class) : i.getMethod("setWifiApEnabled", conf, boolean.class);
-        if ("stop".equals(v) || "restart".equals(v)) {
-            if (state != AP_ENABLED && state != 12) {   // 12: enabling
-                if ("stop".equals(v)) {
-                    System.out.println("0");
-                    System.exit(0);
-                }
-            } else {
-                set.invoke(wifi, null, false);
-                for (int t = 0; t < 40 && (Integer) i.getMethod("getWifiApEnabledState").invoke(wifi) != 11; t++) Thread.sleep(250);   // 11: disabled
-            }
+        if (!"start".equals(v)) {
+            boolean was = state == AP_ENABLED || state == 12;   // 12: enabling
+            set.invoke(wifi, null, false);
+            if (was) for (int t = 0; t < 40 && (Integer) i.getMethod("getWifiApEnabledState").invoke(wifi) != AP_DISABLED; t++) Thread.sleep(pause);
             if ("stop".equals(v)) {
-                System.out.println(mode);
-                System.exit(0);
+                System.out.println(was ? mode : 0);
+                return 0;
             }
         }
         set.invoke(wifi, null, true);
-        for (int t = 0; t < 60 && (Integer) i.getMethod("getWifiApEnabledState").invoke(wifi) != AP_ENABLED; t++) Thread.sleep(250);
+        for (int t = 0; t < 60 && (Integer) i.getMethod("getWifiApEnabledState").invoke(wifi) != AP_ENABLED; t++) Thread.sleep(pause);
         boolean up = (Integer) i.getMethod("getWifiApEnabledState").invoke(wifi) == AP_ENABLED;
         System.out.println((mode == 2 ? "projection AP" : "hotspot") + (up ? " on" : " didn't come on"));
-        System.exit(up ? 0 : 1);
+        return up ? 0 : 1;
     }
 }
