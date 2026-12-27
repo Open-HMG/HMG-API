@@ -952,8 +952,9 @@ case "$1 $2" in
                 echo "$v" > "$FW/freqlist"; echo OK; exit 0 ;;
             RECONNECT) nf=2437; fl=" $(cat "$FW/freqlist" 2>/dev/null) "   # limited to 5 GHz: the strongest listed one it sees
                 ns=$(sed -n 's/^ssid=//p' "$FW/wpa.status")   # its own network only, the strongest it may join
-                case $fl in *" 5"[0-9][0-9][0-9]" "*) bs=-999; [ -f "$FW/scan5" ] && while IFS=$(printf '\t') read -r b f sg fg nm; do [ "$nm" = "$ns" ] || continue; case $fl in *" $f "*) [ "$sg" -gt "$bs" ] 2>/dev/null && { bs=$sg; nf=$f; } ;; esac; done < "$FW/scan5" ;; esac
+                case $fl in *" "[25][0-9][0-9][0-9]" "*) bs=-999; [ -f "$FW/scan5" ] && while IFS=$(printf '\t') read -r b f sg fg nm; do [ "$nm" = "$ns" ] || continue; case $fl in *" $f "*) [ "$sg" -gt "$bs" ] 2>/dev/null && { bs=$sg; nf=$f; } ;; esac; done < "$FW/scan5" ;; esac
                 sed -i "s/^freq=.*/freq=$nf/" "$FW/wpa.status"
+                case $fl in *" 5"[0-9][0-9][0-9]" "*) ;; *" 24"[0-9][0-9]" "*) echo "chanspec 0x10$(( (nf - 2407) / 5 )) channel $(( (nf - 2407) / 5 )) width 20 band 2.4" > "$FW/chanspec" ;; esac   # 2.4 GHz only: on that channel
                 [ -f "$FW/model_disc" ] && sed -i "s/^wpa_state=.*/wpa_state=COMPLETED/" "$FW/wpa.status"; echo OK; exit 0 ;;
             DISCONNECT) [ -f "$FW/model_disc" ] && sed -i "s/^wpa_state=.*/wpa_state=DISCONNECTED/" "$FW/wpa.status"; echo OK; exit 0 ;;
         esac ;;
@@ -1240,8 +1241,31 @@ has "parked on a radar channel, no other 5 GHz side: home Wi-Fi paused" "project
 hasnt "... the hotspot not on the radar channel" "channel 100 (" "$out"
 wk >/dev/null; wk >/dev/null
 check "... parked checks later: still paused (no restart loop)" yes "$([ -f "$A2/paused" ] && echo yes || echo no)"
+wk >/dev/null
+check "... wifi.json says paused, not searching" paused "$(sed 's/.*"state": "\([a-z]*\)".*/\1/' "$X/data/hmgapi/public/wifi.json")"
 verb ap2 down >/dev/null
 check "... projection over: no longer paused" no "$([ -f "$A2/paused" ] && echo yes || echo no)"
+# parked on a radar channel, the network's 2.4 GHz side in the scan: home Wi-Fi there, the hotspot shares it (not paused)
+sed -i 's/^freq=.*/freq=5500/;s/^wpa_state=.*/wpa_state=COMPLETED/' "$F/fw/wpa.status"; echo "chanspec 0xd064 channel 100 width 20 band 5" > "$F/fw/chanspec"
+printf 'bssid / frequency / signal level / flags / ssid\naa:01\t5500\t-50\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:02\t2462\t-66\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:03\t2437\t-45\t[WPA2-PSK-CCMP][ESS]\tOther\n' > "$F/fw/scan5"
+park; rm -f "$F/fw/freqlist"; : > "$F/fw/wpa.cmds"; out=$(verb ap2 up projection)
+has "parked on a radar channel with a 2.4 GHz side: home Wi-Fi moved there" "home Wi-Fi on its 2.4 GHz side (on 2.4 GHz: 2462 MHz" "$out"
+hasnt "... not paused" "home Wi-Fi paused" "$out"
+check "... limited to channels 1-11 (allowed in every region)" "2412 2417 2422 2427 2432 2437 2442 2447 2452 2457 2462" "$(cat "$F/fw/freqlist")"
+check "... the hotspot on home Wi-Fi's 2.4 GHz channel" 11 "$(cat "$F/fw/hapd.ch")"
+wk >/dev/null; wk >/dev/null
+check "... checks later: not paused, not moved" "no 11" "$([ -f "$A2/paused" ] && echo yes || echo no) $(cat "$F/fw/hapd.ch")"
+check "... wifi.json not paused" yes "$(grep -q '"paused"' "$X/data/hmgapi/public/wifi.json" && echo no || echo yes)"
+verb ap2 down >/dev/null
+check "... projection over: the band limit lifted" '""' "$(cat "$F/fw/freqlist")"
+# home Wi-Fi onto a radar channel later (a router's move): the projection hotspot doesn't follow it there
+sed -i 's/^freq=.*/freq=2437/' "$F/fw/wpa.status"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
+printf 'bssid / frequency / signal level / flags / ssid\naa:01\t5500\t-50\t[WPA2-PSK-CCMP][ESS]\tWillows\n' > "$F/fw/scan5"
+verb ap2 up projection >/dev/null; c0=$(cat "$F/fw/hapd.ch")
+sed -i 's/^freq=.*/freq=5500/' "$F/fw/wpa.status"; echo "chanspec 0xd064 channel 100 width 20 band 5" > "$F/fw/chanspec"; wk >/dev/null
+check "home Wi-Fi moved onto a radar channel: the hotspot not on 100" yes "$([ "$(cat "$F/fw/hapd.ch")" != 100 ] && echo yes || echo no)"
+check "... home Wi-Fi paused instead (no 2.4 GHz side)" yes "$([ -f "$A2/paused" ] && echo yes || echo no)"
+verb ap2 down >/dev/null
 sed -i 's/^freq=.*/freq=2437/' "$F/fw/wpa.status"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
 # a hand-started ap2 up (a channel given) keeps home Wi-Fi where it is
 : > "$F/fw/wpa.cmds"; out=$(verb ap2 up 6 20)

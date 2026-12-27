@@ -210,6 +210,7 @@ final class HomeWifiPage {
             if ("waiting".equals(s)) return "the car is on: home Wi-Fi waits until it's off";
             if ("projection".equals(s)) return "waiting: the car's Wi-Fi is kept for CarPlay and Android Auto, for up to 30 minutes";
             if ("searching".equals(s)) return "the car is off: looking for a saved network";
+            if ("paused".equals(s)) return "paused: your network's channel can't be shared with the CarPlay and Android Auto hotspot, and the network shows no 2.4 GHz side. It joins again when projection ends";
             if ("nonetworks".equals(s)) return "no saved networks yet";
             if ("nolease".equals(s)) return "joined, waiting for an address";
             if ("stock".equals(s)) return "the car's own Wi-Fi settings have the Wi-Fi";
