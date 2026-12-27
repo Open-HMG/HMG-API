@@ -14,8 +14,9 @@ import java.util.List;
  *
  * The wrapper's files in /data/hmgapi/hook: starts (starts in a row that didn't boot), boot
  * ("<boot_id> <starts in that kernel boot>") and tripped ("boot|row <starts> <this boot>",
- * written when a limit was reached; hooks stay off until it's gone). The limits are
- * zygote.c's MAXSTARTS and MAXBOOTS.
+ * written when a limit was reached; hooks stay off until it's gone). A starts file the wrapper
+ * can't read a number from (empty, garbled) keeps the hooks off too, at every start: it never
+ * writes over one. The limits are zygote.c's MAXSTARTS and MAXBOOTS.
  */
 final class BootGuard {
     static final int MAXSTARTS = 3, MAXBOOTS = 6;
@@ -45,14 +46,14 @@ final class BootGuard {
         if (t.exists() && !t.delete()) throw new IOException("can't remove " + t);
     }
 
-    /** "boot guard: tripped|ok", then why (tripped only) and the counts */
+    /** "boot guard: tripped|unreadable|ok", then why (not for ok) and the counts */
     static List<String> describe(Engine e) {
         File hook = new File(e.data, "hook");
         List<String> l = new ArrayList<String>();
         String tripped = text(new File(hook, "tripped"));
         String starts = text(new File(hook, "starts"));
         int row = number(starts);
-        String why = null;
+        String why = null, state = "tripped";
         if (tripped != null) {
             if (tripped.startsWith("boot ")) {
                 why = "Android had to start again " + MAXSTARTS + " times in one boot with HMG-API's hooks (it crashed or hung each time), "
@@ -64,10 +65,13 @@ final class BootGuard {
             }
         } else if (row >= MAXBOOTS) {
             why = MAXBOOTS + " starts in a row with HMG-API's hooks didn't get to the home screen, so HMG-API turns its hooks off.";
+        } else if (row < 0 && new File(hook, "starts").exists()) {
+            state = "unreadable";
+            why = "HMG-API can't read its count of failed starts (hook/starts is empty or damaged), so its hooks stay off.";
         }
-        l.add("boot guard: " + (why != null ? "tripped" : "ok"));
+        l.add("boot guard: " + (why != null ? state : "ok"));
         if (why != null) l.add("why: " + why);
-        l.add("starts in a row that didn't boot: " + (starts == null ? "none" : starts.trim()) + " (off at " + MAXBOOTS + ")");
+        l.add("starts in a row that didn't boot: " + ("unreadable".equals(state) ? "can't be read" : starts == null ? "none" : starts.trim()) + " (off at " + MAXBOOTS + ")");
         String boot = text(new File(hook, "boot")), id = text(new File(e.root + "/proc/sys/kernel/random/boot_id"));
         int inBoot = 0;
         if (boot != null && id != null && boot.startsWith(id.trim() + " ")) inBoot = number(boot.substring(id.trim().length() + 1));

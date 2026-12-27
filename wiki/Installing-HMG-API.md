@@ -72,8 +72,10 @@ With the car in P:
    once more, the same way. Taking it out and putting it back into a running unit
    will not work. Nothing has been changed, so a retry costs nothing but the restart.
 
-   Still no file after a few restarts? Your car may not read this stick yet: it isn't
-   confirmed on every car
+   Still no file after a few restarts? If the car doesn't find a stick with music on it
+   either, the USB port may be in computer mode: see
+   [Troubleshooting](Troubleshooting#the-car-reads-no-usb-stick-and-no-phone). Otherwise
+   your car may not read this stick yet: it isn't confirmed on every car
    ([#468](https://github.com/Open-HMG/HMG-API/issues/468)). Use the
    [Engineering Mode stick](Installing-with-Engineering-Mode) instead, and tell us your
    car in #468.
@@ -119,14 +121,27 @@ Remove NEMESIS first, then install HMG-API, in that order and with a restart in
 between. That way anything NEMESIS's removal leaves behind shows up before HMG-API is
 installed, and isn't mixed up with the install:
 
-1. **NEMESIS Manager → Wipe NEMESIS.**
-2. **Restart the head unit** once, and let it start fully.
-3. **Install HMG-API with the stick**, from step 1 above.
+1. **Turn off ADB over USB**, if it's on: in NEMESIS Manager (**ADB over USB**), or in the ADB
+   mod if you have it. While it's on, the USB port is in computer mode and reads no stick, so the
+   install stick can't work, and once NEMESIS is gone its switch is gone too. Then plug in
+   any USB stick with music on it and check that the car finds it.
+2. **NEMESIS Manager → Wipe NEMESIS.**
+3. **Restart the head unit** once, and let it start fully.
+4. **Install HMG-API with the stick**, from step 1 of [Install it](#install-it).
+
+**Wiped already, and the car reads no stick and no phone?** The port may still be in computer
+mode: see [Troubleshooting](Troubleshooting#the-car-reads-no-usb-stick-and-no-phone).
 
 The same goes for a head unit with **HMG-API 1.x and NEMESIS** together: HMG-API 2.0
 doesn't update it while NEMESIS is there. Wipe NEMESIS and restart first. The wipe
 uninstalls HMG-API 1.x too, and the stick then installs HMG-API 2.0 fresh. Afterwards,
 check **HMG-API → Mods** and get any mod that's missing again from **Get mods**.
+
+**NEMESIS installed after HMG-API 2.0:** from the next start on, a banner under the app's
+header says **NEMESIS is installed too**; tap **What to do** for the two ways out. HMG-API
+changes nothing by itself, but it can't be updated until one of the two is gone. To keep
+HMG-API: **NEMESIS Manager → Wipe NEMESIS**. To keep NEMESIS: **HMG-API → Settings →
+Uninstall**. Restart the head unit afterwards.
 
 > [!WARNING]
 > **HMG-API older than 1.1.0 with NEMESIS 1.17?** Update HMG-API to
