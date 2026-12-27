@@ -82,6 +82,10 @@ check "... nothing asked of GitHub" no "$([ -f $W/requests.log ] && echo yes || 
 mkdir -p "$D/public"; echo '{"state": "searching", "rssi": 0, "freq": 0}' > "$D/public/wifi.json"
 offline catalog --refresh
 has "home Wi-Fi not joined yet: said so" "home Wi-Fi isn't connected (searching)" "$out"
+echo '{"state": "failed", "rssi": 0, "freq": 0}' > "$D/public/wifi.json"
+offline catalog --refresh
+has "home Wi-Fi joined but a step refused: said so" "home Wi-Fi joined, but its routes or DNS couldn't be set up" "$out"
+hasnt "... not \"isn't connected\"" "isn't connected" "$out"
 
 # ---- the catalogue, from GitHub's listing (no index.json)
 eng catalog --refresh
