@@ -612,6 +612,8 @@ public final class Engine {
         if (planOnly) Catalog.stagedReport(this);
         Plan p;
         try {
+            if (!planOnly) Undo.takeOver(this);
+            endsUndo = true;
             p = plan(restoreAll, force);
         } catch (Exception x) {
             Catalog.stagedBack(this, staged);
@@ -1186,6 +1188,11 @@ public final class Engine {
         }
     }
 
+    /** an app of which only one of its two files went back in an undo (Undo.back): both are written again, whatever's there */
+    static boolean half(Map<String, Object> record) {
+        return Boolean.TRUE.equals(record.get("half"));
+    }
+
     static final class Target {
         String path;             // as on the head unit, e.g. /system/lib/x.so
         List<Ch> changes = new ArrayList<Ch>();
@@ -1262,7 +1269,7 @@ public final class Engine {
         @SuppressWarnings("unchecked")
         String owned(String path) {
             Map<String, Object> f = (Map<String, Object>) ((Map<String, Object>) state.get("files")).get(path);
-            return f == null ? null : (String) f.get("result");
+            return f == null ? null : half(f) ? "half" : (String) f.get("result");
         }
 
         @SuppressWarnings("unchecked")
@@ -1320,7 +1327,7 @@ public final class Engine {
         for (Map.Entry<String, Object> e : files.entrySet()) {
             Map<String, Object> f = (Map<String, Object>) e.getValue();
             String live = md5(sys(e.getKey()));
-            if (!live.equals(f.get("result")) && !force) outside.put(e.getKey(), live);
+            if (!live.equals(f.get("result")) && !force && !half(f)) outside.put(e.getKey(), live);
         }
 
         List<Mod> mods = restoreAll ? new ArrayList<Mod>() : mods();
@@ -2460,6 +2467,9 @@ public final class Engine {
     /** this run is engine restore (back to stock): never undone by the boot guard (Undo) */
     boolean restoring;
 
+    /** this run applies everything, so an undo that wasn't finished ends with it (Undo.takeOver); not AudioEffects.takeOut's one file */
+    boolean endsUndo;
+
     /** the staged updates this apply put in place (Catalog.stagedIn): its journal carries them */
     List<String> stagedNow = new ArrayList<String>();
 
@@ -2494,10 +2504,6 @@ public final class Engine {
         // the same for the boot guard, kept until a good start (Undo): a file's first change since the last one
         // has its copy there, and the journal uses it too
         String bindsBefore = currentBinds(), bindsNow = p.keepBinds ? bindsBefore : bindsText(p.binds);
-        if (!restoring && !(changed.isEmpty() && bindsNow.equals(bindsBefore)) && Undo.cut(this)) {
-            out.add("nothing changed: an undo of the last change isn't finished, and would undo this one too. HMG-API goes on with it by itself; try again in a few minutes");
-            return 3;
-        }
         Undo undo = restoring || (changed.isEmpty() && bindsNow.equals(bindsBefore)) ? null : Undo.open(this);
         List<Object> entries = new ArrayList<Object>();
         for (Target t : changed) {
@@ -2551,10 +2557,12 @@ public final class Engine {
         if (undo != null) {
             if (!bindsNow.equals(bindsBefore)) undo.bindMods.addAll(p.binds.values());
             undo.write();
+            if (endsUndo) j.put("undo", Undo.begun(this));
             String off = BootGuard.notWatching(this);
             if (off != null) out.add("WARNING: " + off);
         }
         write(journalFile, Json.write(j));
+        if (j.get("undo") != null) Undo.end(this);
         Catalog.swapFile(this).delete();
 
         Set<String> held = new LinkedHashSet<String>();
@@ -2680,6 +2688,7 @@ public final class Engine {
                 out.add("trial: undone at the next start unless you run `engine keep`");
             } else {
                 journalFile.delete();
+                if (restoring) Undo.drop(this);   // here too: whatever fails or is cut off after this, stock stays
                 rm(prevDir);
             }
         } catch (Throwable failure) {
@@ -2943,7 +2952,10 @@ public final class Engine {
                 remount("ro");
             }
         }
-        if (left.isEmpty()) write(stateFile, Json.write(j.get("state")));
+        if (left.isEmpty()) {
+            write(stateFile, Json.write(j.get("state")));
+            Undo.goOn(this, j.get("undo"));
+        }
         return left;
     }
 

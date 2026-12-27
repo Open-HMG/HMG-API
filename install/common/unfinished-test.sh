@@ -178,7 +178,18 @@ check "... the undo can't: stopped, its list kept" "1 $AP yes" "$rc $(sum $R/sys
 has "... and named, before the copies by hand" "first undo the last change: hmgapid sh 'sh /data/hmgapi/boot.sh undo', restart, and uninstall again. If that doesn't help, put the stock copies back by hand" "$out"
 fresh; UP=1 eng apply; WAS=$(tree); export HMGAPI_TEST_FAIL="remount:rw"; UP=1 un; unset HMGAPI_TEST_FAIL
 check "... never with Android up" "1 $WAS yes" "$rc $(tree) $(yn $S/undo/list)"
+# ... one that was begun by hand and isn't finished: some files are back, some aren't
+fresh; UP=1 eng apply; : > $S/undo/by-owner; cp -p $D/stock/system/lib/a.so $R/system/lib/a.so; UP=1 un
+check "an undo by hand cut off, Android up: uninstalled, stock" "0 stock yes" "$(unit)"
+# ... of a mod turned off since: files that aren't on the record are back, and one never fits
+fresh; UP=1 eng apply; rm -rf $S/undo; : > $D/mods/m/.disabled; UP=1 eng apply
+printf '#!/bin/sh\ncase $1 in */undo/files/*) ! grep -q "mod a" "$1" || exit 1 ;; esac\nexec /bin/cp "$@"\n' > $T/bin/cp; chmod +x $T/bin/cp
+set +e; env PATH="$T/bin:$PATH" ROOT=$R $SH $D/boot.sh undo > /dev/null 2>&1; rc=$?; set -e
+check "an undo that can't get to its end: a mod's files are back" "2 mod n yes" "$rc $(cat $R/system/lib/n.so) $(yn $S/undo/by-owner)"
+UP= un; rm $T/bin/cp
+check "... uninstalled all the same, Android down, stock" "0 stock yes" "$(unit)"
 # ... and it's at work itself, with Android up (engine: "busy")
+fresh; UP=1 eng apply
 printf '#!/bin/sh\necho "busy: HMG-API is putting back files that kept Android from starting; try again when it has"; exit 4\n' > $T/bin/engine.busy; chmod +x $T/bin/engine.busy
 mv $T/bin/engine $T/bin/engine.real; mv $T/bin/engine.busy $T/bin/engine; UP=1 un; mv $T/bin/engine.real $T/bin/engine
 has "boot.sh's undo at work: says it's busy" "FAIL: HMG-API is busy with another change" "$out"

@@ -61,13 +61,15 @@ guard_acted() {
 # an undo that began and didn't get to its end (a power cut, a file that wouldn't go back): some files are
 # back and some aren't, so it goes on, whatever the guard says by now. by-owner: it was asked for by hand
 undo_cut() { [ -f $U/by-owner ] || [ -f $U/changed ]; }
-# there's an undo to do, or to finish. $due: guard or resume, for boot.sh undo
+# there's an undo to do, or to finish. $due: for boot.sh undo: guard, or resume; "guard cut": the guard's, and
+# it hasn't acted any more
 undo_due() {
     [ -s $U/list ] || return 1
     due=guard
     guard_acted && return 0
     undo_cut || return 1
-    [ ! -f $U/by-owner ] || due=resume
+    due="guard cut"
+    [ ! -f $U/by-owner ] || due="resume cut"
 }
 # the undo's lock, on tmpfs. Never while an engine runs (state/engine.lock: "<command> <pid>"): it
 # may be changing the same files. The engine waits for this one in turn (Undo.settle), after taking its own.
@@ -119,6 +121,8 @@ undo_put() {   # <file> <md5> <mode> <uid> <gid> <label|-> <path> <name>
         rm -f "$new"
         was=$(sum "$ROOT$7")
         if [ "$was" != absent ]; then
+            # not in a try by itself on a unit that may well start: the power could go with the file away
+            [ "$why" = owner ] || guard_acted || return 1
             cp "$ROOT$7" "$now" 2>/dev/null
             [ "$(sum "$now")" = "$was" ] || { rm -f "$now"; return 1; }
             sync
@@ -153,15 +157,17 @@ undo_cache() {
     for i in apk jar; do rm -f "$ROOT/data/dalvik-cache/$n.$i@classes.dex" "$ROOT/cache/dalvik-cache/$n.$i@classes.dex"; done
 }
 # Everything in the list back as it was, the mods that changed it turned off, and the owner told.
-# 0: something went back; 1: nothing to undo; 2: not finished, the folder stays for another try.
+# 0: something went back; 1: nothing to undo; 2: not finished, the folder stays for another try; 3: the
+# same, and not even begun, as an engine or an install is at work.
 # A power cut anywhere: the folder is still there and so is the guard's mark, so the next start does
 # it again, and a file that's back already is left alone. state/undo/changed (written first) keeps what
 # was found changed, so the second try still knows which mods.
 undo_files() {
-    local why=$1 k v pass src c m bad= lost= mods= off= own= changed= fw binds=
+    local why=$1 k v pass src c m bad= lost= mods= off= own= changed= fw binds= all=
     [ -s $U/list ] || return 1
-    undo_lock || return 2
+    undo_lock || return 3
     [ -s $U/list ] || return 1
+    [ "$2" != cut ] || undo_cut || return 1   # an engine's apply ended it since, and that isn't undone
     [ "$(sum $U/list)" != absent ] || { echo "$(date) undo: md5 doesn't work here"; return 2; }   # nothing could be told apart
     fw=$(getprop ro.build.fingerprint 2>/dev/null)
     [ -n "$fw" ] || { echo "$(date) undo: can't read which firmware this is"; return 2; }
@@ -169,6 +175,8 @@ undo_files() {
     [ -f $U/changed ] && while read -r k v; do
         case $k in mod) undo_mod "$v" ;; *) changed=1 ;; esac
     done < $U/changed
+    # it had begun, and couldn't note what it found (/data full): files that are back already don't show which mods
+    [ ! -f $U/by-owner ] || [ -f $U/changed ] || { all=1; changed=1; }
     [ "$(cat $D/state/binds.txt 2>/dev/null)" = "$(cat $U/binds.txt 2>/dev/null)" ] || { binds=1; changed=1; }
     while read -r k v; do
         case $k in
@@ -178,10 +186,10 @@ undo_files() {
                     undo_drop
                     return 1
                 fi ;;
-            binds) [ -z "$binds" ] || undo_mod "$v" ;;
+            binds) [ -z "$binds$all" ] || undo_mod "$v" ;;
             file)
                 set -- $v
-                [ "$(sum "$ROOT$8")" = "$1" ] || { changed=1; undo_mod "$7"; } ;;
+                [ -z "$all" ] && [ "$(sum "$ROOT$8")" = "$1" ] || { changed=1; undo_mod "$7"; } ;;
         esac
     done < $U/list
     if [ -z "$changed" ]; then
@@ -264,9 +272,10 @@ if [ "$1" = undo ]; then
     trap '[ "$(cat $UL/pid 2>/dev/null)" != $$ ] || rm -rf $UL' EXIT   # here, not in undo_lock: a shell may run a function's own when it returns
     case $2 in
         proven) undo_proven; exit $? ;;
-        guard|resume) undo_files $2; exit $? ;;
+        guard|resume) undo_files $2 $3; exit $? ;;
     esac
     undo_files owner; r=$?
+    [ $r != 3 ] || r=2
     case $r in
         0) [ -n "$HMGAPI_UNDO_FOR" ] || echo "Restart the head unit." ;;
         1) echo "Nothing to undo: no file changed since the last good start." ;;
@@ -533,14 +542,15 @@ server_pid() { ps system_server 2>/dev/null | while read -r s p r; do case $p in
 # answering at the end. No time limit: a unit stuck on its boot animation is decided at a later start.
 undo_watch() {
     local poll=${HMGAPI_UNDO_POLL:-3} need=${HMGAPI_UNDO_GOOD:-120} idle=${HMGAPI_UNDO_IDLE:-60}
-    local step=$poll good=0 n=0 fails=0 kept= s p= was=
+    local tries=${HMGAPI_UNDO_TRIES:-10} step=$poll good=0 n=0 fails=0 kept= gave= s p= was=
     while [ -f $D/boot.sh ]; do   # gone: uninstalled
         if [ ! -s $U/list ]; then
-            step=$poll; good=0; n=0; fails=0; kept=
+            step=$poll; good=0; n=0; fails=0; kept= gave=
             sleep $idle
             continue
         fi
-        if undo_due; then
+        [ -z "$gave" ] || undo_cut || { gave=; fails=0; }   # that one is over: the next one gets its tries
+        if undo_due && { [ -z "$gave" ] || guard_acted; }; then
             good=0
             sh "$0" undo $due
             case $? in
@@ -550,9 +560,11 @@ undo_watch() {
                    continue ;;
                 1) [ ! -s $U/list ] || sleep $((idle * 10))   # nothing to put back; kept for a journal only
                    continue ;;
+                3) sleep $((step * 3)); continue ;;   # an engine or an install at work: not a try
             esac
             fails=$((fails + 1))
-            [ $fails != 10 ] || { step=30; hlog e "putting back what changed since the last good start hasn't worked yet: see $D/boot.log"; }
+            [ $fails != $tries ] || { step=30; hlog e "putting back what changed since the last good start hasn't worked yet: see $D/boot.log"; }
+            [ $fails -lt $tries ] || guard_acted || { gave=1; kept=1; }   # nothing says Android doesn't start: the next start tries again
             sleep $((step * 3))
         # (files rolled back at this start, a restart to come: that start is the one that counts)
         elif [ -z "$kept$UNDONE" ] && [ "$(getprop sys.boot_completed)" = 1 ]; then

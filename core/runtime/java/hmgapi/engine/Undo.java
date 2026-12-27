@@ -172,6 +172,30 @@ final class Undo {
         Engine.write(new File(dir, "list"), b.toString());
     }
 
+    /** boot.sh's marks of an undo that has begun and isn't finished (undo_cut), for the journal of the apply that ends it; null: none */
+    static Map<String, Object> begun(Engine e) throws IOException {
+        File owner = new File(dir(e), "by-owner"), changed = new File(dir(e), "changed");
+        if (!owner.exists() && !changed.exists()) return null;
+        Map<String, Object> m = new LinkedHashMap<String, Object>();
+        m.put("by-owner", owner.exists());
+        if (changed.isFile()) m.put("changed", Engine.read(changed));
+        return m;
+    }
+
+    /** that undo ends here: the apply's journal is down and has the marks, in case the apply is taken back */
+    static void end(Engine e) {
+        new File(dir(e), "by-owner").delete();
+        new File(dir(e), "changed").delete();
+    }
+
+    /** that apply was taken back (Engine.rollback), so the files are half undone again: boot.sh goes on with its undo */
+    static void goOn(Engine e, Object begun) throws IOException {
+        if (!(begun instanceof Map) || !new File(dir(e), "list").isFile()) return;
+        Object changed = ((Map<?, ?>) begun).get("changed");
+        if (changed != null) Engine.write(new File(dir(e), "changed"), String.valueOf(changed));
+        if (Boolean.TRUE.equals(((Map<?, ?>) begun).get("by-owner"))) Engine.write(new File(dir(e), "by-owner"), "");
+    }
+
     /** the guard had acted before this apply: that isn't what this apply did (boot.sh, guard_acted) */
     private void mark(String name, File there) throws IOException {
         File f = new File(dir, name);
@@ -179,11 +203,69 @@ final class Undo {
         else f.delete();
     }
 
-    /** boot.sh began to put files back and didn't get to the end (boot.sh, undo_cut): it goes on with it */
-    static boolean cut(Engine e) {
-        File d = dir(e);
-        return new File(d, "list").length() > 0 && (new File(d, "by-owner").exists() || new File(d, "changed").exists());
+    /**
+     * An apply or a restore while boot.sh's undo has begun and isn't finished (cut off, or a file that wouldn't go
+     * back; boot.sh, undo_cut): it goes ahead, as the undo may never get to its end. The files that are back already
+     * get their record of then, or it wouldn't know them for HMG-API's. An apply that changes files then ends that
+     * undo (end()), and a restore drops it. Cut off before that, or taken back, the undo still goes on, to the same end.
+     */
+    static void takeOver(Engine e) throws Exception {
+        Undo u = new Undo(e);
+        if (!(new File(u.dir, "by-owner").exists() || new File(u.dir, "changed").exists()) || !u.read(new File(u.dir, "list"), true)) return;
+        u.whole();
+        List<String> paths = new ArrayList<String>();
+        for (Map.Entry<String, Entry> f : u.files.entrySet()) if (f.getValue().md5.equals(Engine.md5(e.sys(f.getKey())))) paths.add(f.getKey());
+        int n = paths.size();
+        Map<String, Object> was;
+        try {
+            was = Json.object(Engine.read(new File(u.dir, "files.json")));
+        } catch (Exception x) {
+            e.out.add("WARNING: the record from the last good start can't be read (" + x.getClass().getSimpleName() + "); `engine status` shows the files that went back");
+            return;
+        }
+        Map<String, Object> state = e.loadState();
+        paths.addAll(back(state, was, u.files.keySet(), paths));
+        stockBack(e, u.dir, paths);
+        Engine.write(e.stateFile, Json.write(state));
+        e.out.add("note     an undo of the last change wasn't finished: " + n + " of its " + u.files.size() + " file(s) are back, and this goes on from there");
     }
+
+    /**
+     * The power went in boot.sh's undo_put. A file that had just made room for its saved copy isn't on /system any
+     * more: it's in state/undo/now.<copy> only (checked before it went), so it goes back first, or it would be gone
+     * for good with this folder. What isn't wholly written beside a file goes too, for its room.
+     */
+    private void whole() throws Exception {
+        List<String> gone = new ArrayList<String>();
+        List<File> strays = new ArrayList<File>();
+        for (Map.Entry<String, Entry> f : files.entrySet()) {
+            File live = e.sys(f.getKey()), stray = new File(live.getPath() + ".hmgapi-new");
+            if (stray.exists()) strays.add(stray);
+            if (live.exists()) now(f.getValue()).delete();   // there again, so that copy is over
+            else if (now(f.getValue()).isFile()) gone.add(f.getKey());
+        }
+        if (gone.isEmpty() && strays.isEmpty()) return;
+        e.remount("rw");
+        try {
+            for (File f : strays) f.delete();
+            for (String p : gone) {
+                Entry x = files.get(p);
+                Map<String, Object> m = new LinkedHashMap<String, Object>();
+                m.put("mode", x.mode);
+                if (x.uid.matches("[0-9]{1,9}")) m.put("uid", Long.valueOf(x.uid));
+                if (x.gid.matches("[0-9]{1,9}")) m.put("gid", Long.valueOf(x.gid));
+                if (!"-".equals(x.context)) m.put("context", x.context);
+                FileMeta meta = FileMeta.from(m);
+                e.put(now(x), e.sys(p), meta != null ? meta : FileMeta.defaults(p));
+                now(x).delete();
+                e.out.add("put back " + p + ": an undo that was cut off had taken it away to make room");
+            }
+        } finally {
+            e.remount("ro");
+        }
+    }
+
+    private File now(Entry x) { return new File(dir, "now." + x.copy); }
 
     private static String ids(Set<String> mods) {
         StringBuilder b = new StringBuilder();
@@ -230,7 +312,7 @@ final class Undo {
             e.out.add("WARNING: the record from the last good start can't be read (" + x.getClass().getSimpleName() + "); `engine status` shows the files that went back");
         }
         Map<String, Object> state = e.loadState();
-        back(state, was, paths);
+        List<String> halves = back(state, was, u.files.keySet(), paths);
         Map<String, Object> j = e.journalFile.exists() ? e.journal() : null;
         if (j != null) {
             // an apply cut off, or a trial: its files are further back already, so recover only does its settings
@@ -240,10 +322,11 @@ final class Undo {
             for (Object o : (List<?>) j.get("entries")) if (!u.files.containsKey(((Map<?, ?>) o).get("path"))) rest.add(o);
             j.put("entries", rest);
             j.put("binds", binds.isFile() ? Engine.read(binds) : null);
-            back((Map<?, ?>) j.get("state"), was, paths);
+            back((Map<?, ?>) j.get("state"), was, u.files.keySet(), paths);
             Engine.write(e.journalFile, Json.write(j));
         }
         stagedOff(e, u, j);
+        paths.addAll(halves);
         stockBack(e, d, paths);
         Engine.write(e.stateFile, Json.write(state));
         new File(d, "list").delete();   // first, as in drop(): a cut in rm must not leave the list without the record it needs
@@ -313,7 +396,7 @@ final class Undo {
             if (new File(e.data, "mods/" + id).isDirectory() || new File(e.data, "pending/" + id).isDirectory()) staged.add(id);
         }
         Map<String, Object> state = e.loadState();
-        back(state, was, new ArrayList<String>(u.files.keySet()));
+        back(state, was, u.files.keySet(), u.files.keySet());
         stockBack(e, u.dir, u.files.keySet());
         j.put("entries", entries);
         j.put("binds", binds.isEmpty() ? null : binds);
@@ -322,16 +405,35 @@ final class Undo {
         return j;
     }
 
-    /** the records of these paths as they were */
+    /**
+     * The records of the files that went back (paths, of the undo's all) as they were. An app is two files with one
+     * record, the .apk's: with only one of them back, the record it has now stays, else the one it had then, marked
+     * "half", so the next apply or restore writes both (Engine.half). Returned: the apps with the one it had then.
+     */
     @SuppressWarnings("unchecked")
-    private static void back(Map<?, ?> state, Map<String, Object> was, List<String> paths) {
-        Object to = state.get("files"), from = was.get("files");
-        if (!(to instanceof Map)) return;
-        for (String p : paths) {
-            Object r = from instanceof Map ? ((Map<String, Object>) from).get(p) : null;
-            if (r != null) ((Map<String, Object>) to).put(p, r);
-            else ((Map<String, Object>) to).remove(p);
+    private static List<String> back(Map<?, ?> state, Map<String, Object> was, Set<String> all, java.util.Collection<String> paths) {
+        List<String> halves = new ArrayList<String>();
+        if (!(state.get("files") instanceof Map)) return halves;
+        Map<String, Object> to = (Map<String, Object>) state.get("files");
+        Map<?, ?> from = was.get("files") instanceof Map ? (Map<?, ?>) was.get("files") : new LinkedHashMap<String, Object>();
+        for (String p : all) {
+            boolean isBack = paths.contains(p);
+            Object r = from.get(p);
+            if (p.endsWith(".apk") && all.contains(odex(p)) && isBack != paths.contains(odex(p)) && (app(to.get(p)) || app(r))) {
+                if (!app(to.get(p))) halves.add(p);
+                Map<String, Object> half = new LinkedHashMap<String, Object>((Map<String, Object>) (app(to.get(p)) ? to.get(p) : r));
+                half.put("half", true);
+                to.put(p, half);
+            } else if (isBack) {
+                if (r != null) to.put(p, r);
+                else to.remove(p);
+            }
         }
+        return halves;
+    }
+
+    private static boolean app(Object record) {
+        return record instanceof Map && Boolean.TRUE.equals(((Map<?, ?>) record).get("app"));
     }
 
     /** boot.sh holds its undo lock (/dev, so never one from an earlier boot) and still runs */

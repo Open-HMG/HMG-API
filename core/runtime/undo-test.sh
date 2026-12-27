@@ -116,7 +116,7 @@ A='{"type": "add", "path": "/system/lib/libtest.so", "src": "files/lib", "stock"
 mod_a() { mod a "$A"; cp "$T/m/lib.${1:-a}" "$D/mods/a/files/lib"; echo "tool a" > "$D/mods/a/files/tool"; }
 mod_b() { mod b '{"type": "add", "path": "/system/etc/zz.xml", "src": "files/zz", "stock": "any"}'; echo "xml b" > "$D/mods/b/files/zz"; }
 guard() { echo "boot guard" > "$D/SAFE"; }
-BOOT() { : > "$T/hmgapid.calls"; env PATH="$T/bin:$PATH" ROOT="$R" HMGAPI_PARK_POLL=1 HMGAPI_PARK_TRIES=3 HMGAPI_TEST_SETTLE=${SETTLE:-0} HMGAPI_UNDO_POLL=1 HMGAPI_UNDO_GOOD=3 HMGAPI_UNDO_IDLE=1 HMGAPI_TEST_STEP=1 HMGAPI_TEST_WATCH=1 $SH "$D/boot.sh" > "$T/boot.out" 2>&1; }
+BOOT() { : > "$T/hmgapid.calls"; env PATH="$T/bin:$PATH" ROOT="$R" HMGAPI_PARK_POLL=1 HMGAPI_PARK_TRIES=3 HMGAPI_TEST_SETTLE=${SETTLE:-0} HMGAPI_UNDO_POLL=1 HMGAPI_UNDO_GOOD=3 HMGAPI_UNDO_TRIES=3 HMGAPI_UNDO_IDLE=1 HMGAPI_TEST_STEP=1 HMGAPI_TEST_WATCH=1 $SH "$D/boot.sh" > "$T/boot.out" 2>&1; }
 U() { set +e; out=$(env PATH="$T/bin:$PATH" ROOT="$R" $SH "$D/boot.sh" undo "$@" 2>&1); rc=$?; set -e; }
 until_() { n=0; until eval "$1" || [ $n -ge 200 ]; do sleep 0.1; n=$((n + 1)); done; }
 calls() { grep -c "^$1" "$T/hmgapid.calls" || :; }
@@ -288,12 +288,85 @@ rm "$R/proc/88/cmdline"; undone_
 check "... and it's finished later in that start" "$BEFORE" "$(SYS)"
 cut_ "$half"; now=$(SYS); rm "$D/state/undo/by-owner"; boot 2; echo 1 > "$T/booted"; BOOT; undone_
 check "one the guard began, its mark gone since: finished too, and the app is to open" "$BEFORE yes" "$(SYS) $(yes_no "$D/state/open-once")"
-cut_ "$half"; now=$(SYS); echo "tool a2" > "$D/mods/a/files/tool"; eng apply --force
-check "an apply while an undo isn't finished: refused, nothing changed" "3 $now" "$rc $(SYS)"
-has "... and why" "an undo of the last change isn't finished" "$out"
-eng restore --force
-check "... engine restore isn't" "0 $BEFORE no" "$rc $(SYS) $(yes_no "$D/state/undo")"
+cut_ "$half"; eng apply
+check "an apply while an undo isn't finished: goes ahead, and ends it" "0 $AFTER yes no" "$rc $(SYS) $(yes_no "$D/state/undo/list") $(ls "$D/state/undo" | grep -e by-owner -e changed || echo no)"
+boot 2; guard; BOOT; undone_
+check "... still undone if Android then doesn't start" "$BEFORE" "$(SYS)"
+cut_ "$half"; eng restore
+check "a restore while one isn't finished: stock" "0 $BEFORE no" "$rc $(SYS) $(yes_no "$D/state/undo")"
 rm -rf "$T/keep"
+# off and applied since the last good start: the record doesn't name the files the undo brings back
+unit; mod_a; eng apply; boot 2; U proven; PROVEN=$(SYS); : > "$D/mods/a/.disabled"; eng apply
+printf '#!/bin/sh\n[ "$1" != "%s" ] || exit 1\nexec /bin/mv "$@"\n' "$D/state/undo" > "$T/bin/mv"; chmod +x "$T/bin/mv"
+U; rm "$T/bin/mv"
+check "a mod turned off, its files brought back by an undo that isn't finished" "2 $PROVEN" "$rc $(SYS)"
+eng restore
+check "... a restore knows them: stock" "0 $BEFORE no" "$rc $(SYS) $(yes_no "$D/state/undo")"
+# one that can't get to its end (no room for a file), on a unit that starts: that file never leaves /system for
+# another try, the tries end, and stock can still be had
+unit; mod_a; eng apply; boot 2; U proven; : > "$D/mods/a/.disabled"; eng apply
+cat > "$T/bin/cp" <<'E'
+#!/bin/sh
+case $1 in */undo/files/*) [ "$(cat "$1")" != "library a" ] || { echo short > "$2"; exit 1; } ;; esac
+exec /bin/cp "$@"
+E
+printf '#!/bin/sh\nfor f; do [ "$f" != "%s" ] || echo gone >> "%s"; done\nexec /bin/rm "$@"\n' "$R/system/lib/libtest.so" "$T/gone" > "$T/bin/rm"
+chmod +x "$T/bin/cp" "$T/bin/rm"; U
+check "no room for one file: by hand, that isn't finished" "2 library stock yes" "$rc $(cat "$R/system/lib/libtest.so") $(yes_no "$D/state/undo/by-owner")"
+sed 's/step=30/step=1/' install/common/boot.sh > "$T/boot1.sh"   # (it looks every half a minute after its tries)
+cp -Rp "$R" "$T/stuck"; GAVE='grep -qs "hasn.t worked yet" "$T/log.calls"'
+up() { rm -f "$T/gone" "$T/log.calls"; echo 0 > "$D/hook/starts"; echo 1 > "$T/booted"; BOOT; }
+cp "$T/boot1.sh" "$D/boot.sh"; boot 3; up; until_ "$GAVE"; sleep 1; n1=$(calls "remount rw"); sleep 7
+check "... Android up: tried 3 times and once at the start, never with the file away, then left for the next start" "4 4 no yes" \
+    "$n1 $(calls "remount rw") $(yes_no "$T/gone") $(yes_no "$D/state/undo/list")"
+guard; until_ '[ -e "$T/gone" ]'
+check "... the boot guard acting: it goes on with everything it has" yes "$(yes_no "$T/gone")"
+quit; rm "$D/SAFE"; eng restore
+check "... engine restore: stock" "0 $BEFORE no" "$rc $(SYS) $(yes_no "$D/state/undo")"
+again() { quit; rm -rf "${R:?}"; cp -Rp "$T/stuck" "$R"; }
+again; cp "$T/boot1.sh" "$D/boot.sh"; guard; boot 3; up; until_ "$GAVE"; rm "$D/SAFE"; sleep 5; n1=$(calls "remount rw"); sleep 9
+check "... the guard's mark taken away after its tries: they end too" "$n1" "$(calls "remount rw")"
+# the power went with that file away: its only copy is in the undo's folder
+again; mv "$R/system/lib/libtest.so" "$D/state/undo/now.$(sed -n 's,^file .* \([0-9]*\) [^ ]* /system/lib/libtest.so$,\1,p' "$D/state/undo/list")"
+echo half > "$R/system/lib/libtest.so.hmgapi-new"; eng restore
+check "a file taken away to make room when the power went: a restore has it back" "0 $BEFORE no" "$rc $(SYS) $(yes_no "$D/state/undo")"
+# an engine at work the whole time isn't a try
+again; mkdir -p "$R/proc/77"; echo "hmgapi.engine.Engine apply" > "$R/proc/77/cmdline"; echo "apply 77" > "$D/state/engine.lock"
+boot 3; up; sleep 17; check "an engine at work: no try, and none used up" "0 no" "$(calls "remount rw") $(yes_no "$T/log.calls")"
+rm "$D/state/engine.lock" "$T/bin/cp"; undone_
+check "... finished once that one is" "no $PROVEN" "$(yes_no "$D/state/undo") $(SYS)"
+quit; rm "$T/bin/rm"
+# an undo by hand that isn't finished, and an apply over it that doesn't last: the undo goes on, the mods off
+unit; mod_a; mod_b; eng apply; : > "$T/no-remount"; U; rm "$T/no-remount"; cp -p "$D/state/undo/files/$(sed -n 's,^file .* \([0-9]*\) [^ ]* /system/etc/zz.xml$,\1,p' "$D/state/undo/list")" "$R/system/etc/zz.xml"
+HALF=$(SYS); marks() { echo "$(yes_no "$D/state/undo/by-owner") $(tail -1 "$D/state/undo/changed" 2>/dev/null)"; }; M=$(marks)
+check "an undo by hand, one file back" "yes mod a,b" "$(echo "$M" | sed 's/b,a/a,b/')"
+rm -rf "$T/keep"; cp -Rp "$R" "$T/keep"
+for i in trial put halt; do
+    quit; rm -rf "${R:?}"; cp -Rp "$T/keep" "$R"
+    case $i in
+        trial) eng apply --trial; check "a trial over it: goes in, and the undo waits" "0 no" "$rc $(yes_no "$D/state/undo/by-owner")" ;;
+        *) export HMGAPI_TEST_FAIL="$i:/system/etc/zz.xml"; eng apply; unset HMGAPI_TEST_FAIL ;;
+    esac
+    [ $i = put ] || { boot 2; eng recover; }
+    check "... ($i) taken back: half undone again, and that's known" "$HALF $M" "$(SYS) $(marks)"
+    U resume cut
+    check "... ($i) then finished, both mods off" "0 $BEFORE yes yes" "$rc $(SYS) $(yes_no "$D/mods/a/.disabled") $(yes_no "$D/mods/b/.disabled")"
+done
+quit; rm -rf "${R:?}"; cp -Rp "$T/keep" "$R"; eng apply --trial; eng keep; NOW=$(SYS)
+check "... a trial that's kept ends it" "0 no" "$rc $(yes_no "$D/state/undo/changed")"
+U resume cut; check "... and a try that was about to begin leaves it alone" "1 $NOW" "$rc $(SYS)"
+rm -rf "$T/keep" "$T/stuck"
+# /data full (nothing noted but that it began), and the power goes with the files back, the mods still on
+unit; mod_a; mod_b; eng apply; mkdir "$D/state/undo/changed.new"
+printf '#!/bin/sh\n[ ! -e "%s" ] || kill -9 $(/bin/cat "%s")\nexec /bin/cat "$@"\n' "$D/mods/a/.disabled" "$R/dev/.hmgapi-undo/pid" > "$T/bin/cat"
+chmod +x "$T/bin/cat"; U 2>/dev/null; rm "$T/bin/cat" "$D/mods/a/.disabled"
+check "/data full and the power goes with the files back: it had begun, and isn't done" "$BEFORE yes no" "$(SYS) $(yes_no "$D/state/undo/by-owner") $(yes_no "$D/state/undone")"
+boot 2; U resume
+check "... finished: every mod it's about is off" "0 yes yes yes" "$rc $(yes_no "$D/mods/a/.disabled") $(yes_no "$D/mods/b/.disabled") $(yes_no "$D/state/undone")"
+# a restore that did everything but publish: no undo is left that could bring the mods' files back
+unit; mod_a; eng apply; rm -rf "$D/public"; echo > "$D/public"; eng restore
+check "a restore that fails after the files are stock: its undo is gone" "$BEFORE no no" "$(SYS) $(yes_no "$D/state/journal.json") $(yes_no "$D/state/undo")"
+[ $rc != 0 ] || check "... (it did fail)" "not 0" $rc
 
 # ---- an apply nothing watches: said, never refused
 for i in "tripped the boot guard is reset" "disable they're on again" "starts the boot guard is reset" "enable you install HMG-API again with the USB stick"; do
@@ -373,14 +446,14 @@ check "engine restore: stock is never undone" "0 no $BEFORE" "$rc $(yes_no "$D/s
 unit; mod_a; eng apply; AFTER=$(SYS)
 mkdir -p "$R/proc/77"; echo "app_process hmgapi.engine.Engine apply" > "$R/proc/77/cmdline"; echo "apply 77" > "$D/state/engine.lock"
 U guard
-check "an engine at work: not now" "2 $AFTER no" "$rc $(SYS) $(yes_no "$R/dev/.hmgapi-undo")"
+check "an engine at work: not now" "3 $AFTER no" "$rc $(SYS) $(yes_no "$R/dev/.hmgapi-undo")"
 rm "$R/proc/77/cmdline"; : > "$T/no-remount"; U guard
 check "/system won't remount: not now" "2 $AFTER" "$rc $(SYS)"
 rm "$T/no-remount"; mkdir -p "$R/dev/.hmgapi-install"; echo 77 > "$R/dev/.hmgapi-install/pid"
 echo "sh /data/hmgapi/uninstall.sh" > "$R/proc/77/cmdline"; : > "$T/hmgapid.calls"; U guard
-check "an install or uninstall at work: not now, and /system isn't touched" "2 $AFTER 0" "$rc $(SYS) $(calls remount)"
+check "an install or uninstall at work: not now, and /system isn't touched" "3 $AFTER 0" "$rc $(SYS) $(calls remount)"
 export HMGAPI_UNDO_FOR=78; U guard; unset HMGAPI_UNDO_FOR
-check "... nor for another uninstall than the one that asks" "2 $AFTER" "$rc $(SYS)"
+check "... nor for another uninstall than the one that asks" "3 $AFTER" "$rc $(SYS)"
 cp -Rp "$R" "$T/keep"; export HMGAPI_UNDO_FOR=77; U; unset HMGAPI_UNDO_FOR
 check "... but for the uninstall that asks for it itself" "0 $BEFORE" "$rc $(SYS)"
 hasnt "... no word of a restart in the middle of it" "Restart the head unit" "$out"
@@ -411,7 +484,7 @@ cat > "$T/bin/cp" <<'E'
 exec /bin/cp "$@"
 E
 chmod +x "$T/bin/cp"
-U guard; rm "$T/bin/cp"
+guard; U guard; rm "$T/bin/cp"
 check "/system full: the changed file goes first" "0 $BEFORE" "$rc $(SYS)"
 unit; mod_a; eng apply; AFTER=$(cat "$R/system/lib/libtest.so" "$R/system/bin/tool")
 cat > "$T/bin/cp" <<'E'
@@ -420,7 +493,7 @@ case $1 in */undo/files/*|*/stock/*) echo short > "$2"; exit 1 ;; esac
 exec /bin/cp "$@"
 E
 chmod +x "$T/bin/cp"; cp "$T/bin/cp" "$T/full-cp"
-U guard; rm "$T/bin/cp"
+guard; U guard; rm "$T/bin/cp"
 check "no saved copy fits on /system at all: the files there stay, none missing" "2 $AFTER" "$rc $(cat "$R/system/lib/libtest.so" "$R/system/bin/tool")"
 U guard; check "... tried again" "0 $BEFORE" "$rc $(SYS)"
 unit; mod_a; eng apply; AFTER=$(cat "$R/system/lib/libtest.so" "$R/system/bin/tool"); cp "$T/full-cp" "$T/bin/cp"
@@ -429,7 +502,7 @@ cat > "$T/bin/rm" <<E
 /bin/rm "\$@"
 [ "\$2" != "$R/system/lib/libtest.so" ] || kill -9 \$(/bin/cat "$R/dev/.hmgapi-undo/pid")
 E
-chmod +x "$T/bin/rm"; U guard 2>/dev/null; rm "$T/bin/rm"
+chmod +x "$T/bin/rm"; guard; U guard 2>/dev/null; rm "$T/bin/rm"
 check "... the power goes while a file makes room for its saved copy" "no" "$(yes_no "$R/system/lib/libtest.so")"
 rm -rf "$R/dev/.hmgapi-undo"; U guard; rm "$T/bin/cp"
 check "... still no room in the next try: that file is there again" "2 $AFTER" "$rc $(cat "$R/system/lib/libtest.so" "$R/system/bin/tool")"
@@ -533,6 +606,27 @@ boot 2; U guard; eng recover
 check "... the undo, then recover: both the mod's again" "0 mod apk mod odex stock xml" "$rc $(cat "$R/system/app/T.apk") $(cat "$R/system/app/T.odex") $(cat "$R/system/etc/zz.xml")"
 eng restore
 check "... and the next restore gives both their stock" "0 stock apk stock odex" "$rc $(cat "$R/system/app/T.apk") $(cat "$R/system/app/T.odex")"
+
+# ---- an app of which only one file went back in an undo that isn't finished: a restore still writes both.
+# was/now: whether the mod changed it at the last good start, and since (its record then and now)
+for i in "was apk" "was odex" "now apk" "now odex"; do
+    unit; mkdir -p "$R/system/app" "$D/stock/system/app" "$D/state/undo/files"
+    for f in apk odex; do echo "stock $f" > "$D/stock/system/app/T.$f"; echo "mod $f" > "$T/m/T.$f"; done
+    printf '{"files": {"/system/app/T.apk": {"stock": "%s", "odex": "%s", "result": "%s", "mods": ["t"], "app": true}}, "settings": {}}\n' \
+        "$(m5 "$D/stock/system/app/T.apk")" "$(m5 "$D/stock/system/app/T.odex")" "$(m5 "$T/m/T.apk")" > "$T/m/app.json"
+    case $i in
+        was*) old=$T/m/T new=$D/stock/system/app/T; cp "$T/m/app.json" "$D/state/undo/files.json"; echo '{"files": {}, "settings": {}}' > "$D/state/files.json" ;;
+        now*) old=$D/stock/system/app/T new=$T/m/T; cp "$T/m/app.json" "$D/state/files.json"; echo '{"files": {}, "settings": {}}' > "$D/state/undo/files.json" ;;
+    esac
+    cp "$new.apk" "$new.odex" "$R/system/app/"; cp "$old.${i#* }" "$R/system/app/"
+    cp "$old.apk" "$D/state/undo/files/0"; cp "$old.odex" "$D/state/undo/files/1"; chmod 644 "$R"/system/app/T.*
+    : > "$D/state/undo/binds.txt"; : > "$D/state/undo/by-owner"
+    printf 'boot boot-1\nfirmware %s\nbinds -\nfile %s 644 0 0 - 0 t /system/app/T.apk\nfile %s 644 0 0 - 1 t /system/app/T.odex\n' \
+        "$FW" "$(m5 "$old.apk")" "$(m5 "$old.odex")" > "$D/state/undo/list"
+    eng restore
+    check "an app half undone (its mod on $i back): a restore gives both their stock" "0 stock apk stock odex no" \
+        "$rc $(cat "$R/system/app/T.apk") $(cat "$R/system/app/T.odex") $(yes_no "$D/state/undo")"
+done
 
 # ---- the apply's journal damaged: recover goes by the undo's list
 cut_apply() { export HMGAPI_TEST_FAIL="halt:/system/lib/libtest.so"; eng apply; unset HMGAPI_TEST_FAIL; }
