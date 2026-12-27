@@ -734,6 +734,7 @@ final class HomeWifi {
         "    k=$(cat $A2/$1.pid 2>/dev/null); [ -n \"$k\" ] && kill -0 \"$k\" 2>/dev/null || return 1",
         "    a2n=$1; [ \"$1\" = data ] && a2n=app_process",
         "    a2c=; read -r a2c < /proc/$k/cmdline 2>/dev/null   # its arguments, run together (the NULs dropped)",
+        "    [ -d /proc/self ] || a2c=$(ps -p $k -o command= 2>/dev/null)   # no /proc (the off-car tests on macOS), never on the unit",
         "    case $a2c in *\"$a2n\"*) return 0 ;; esac",
         "    return 1",
         "}",
