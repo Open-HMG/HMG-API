@@ -27,7 +27,8 @@ import java.util.zip.ZipFile;
  *   engine catalog-install <id>...          download, check and install them with what they require
  *   engine updates [--refresh]              installed mods (and HMG-API) with a newer version (JSON)
  *   engine update <id>... | --all | hmgapi [--force]
- *                                           update them (with any new requires); hmgapi: HMG-API itself
+ *                                           update them (with any new requires); of several (--all too), one
+ *                                           that can't be updated is left out, the rest go; hmgapi: HMG-API itself
  *   engine update-check                     wifi.sh, each time home Wi-Fi comes up (at most every 6 hours):
  *                                           refresh, and stage the mods' updates if the owner allowed it
  *   engine update-source <id> catalogue | releases | off | default
@@ -171,8 +172,8 @@ final class Catalog {
             e.out.add("usage: engine " + cmd + " <id>..." + ("update".equals(cmd) ? " | --all | hmgapi" : "catalog-plan".equals(cmd) ? " [--update] | --update --all" : ""));
             return 2;
         }
-        Plan p = update && all ? c.planEach(ids, ov) : c.plan(ids, update, ov);
-        if (stale != null) p.notes.add(stale);
+        c.staleNote = stale;
+        Plan p = update && (all || ids.size() > 1) ? c.planEach(ids, ov) : c.plan(ids, update, ov);
         if ("catalog-plan".equals(cmd)) {
             e.out.add(Json.write(p.toJson()));
             return 0;
@@ -1113,7 +1114,12 @@ final class Catalog {
         }
 
         String same() {
-            return id + " " + action + " " + version + " " + turnOn;
+            return same(turnOn);
+        }
+
+        /** a removal: with what replaces it (another replacement is another choice, for another OK) */
+        String same(boolean on) {
+            return id + " " + action + " " + ("remove".equals(action) ? because : version) + " " + on;
         }
     }
 
@@ -1125,6 +1131,9 @@ final class Catalog {
         String removedFor;
         List<Version.Dep> requires, conflicts;
     }
+
+    /** the catalogue couldn't be checked again: said with every plan */
+    private String staleNote;
 
     final class Plan {
         final List<Step> steps = new ArrayList<Step>();
@@ -1139,10 +1148,12 @@ final class Catalog {
         final Set<String> visiting = new LinkedHashSet<String>();
         final List<String> wanted = new ArrayList<String>();
         final Overrides ov;
-        boolean update;
+        /** each: several updates, one that can't go is left out (planEach) */
+        boolean update, each;
 
         Plan(Overrides ov) {
             this.ov = ov == null ? new Overrides() : ov;
+            if (staleNote != null) notes.add(staleNote);
         }
 
         void problem(String s) {
@@ -1515,25 +1526,57 @@ final class Catalog {
         return p;
     }
 
-    /** update --all: each mod that can't be updated now is left out (with why), the rest planned together */
+    /** updating several (or --all): each mod that can't be updated now is left out (with why), the rest planned together */
     Plan planEach(List<String> ids, Overrides ov) {
-        List<String> ok = new ArrayList<String>();
-        List<Object> skipped = new ArrayList<Object>();
-        for (String id : ids) {
-            Plan one = plan(Arrays.asList(id), true, ov);
-            if (one.problems.isEmpty()) {
-                ok.add(id);
-                continue;
+        return planEach(ids, ov, new LinkedHashMap<String, String>());
+    }
+
+    /** refused: mods whose download failed or was refused (id, why): they're left out too, and what would need them */
+    private Plan planEach(List<String> ids, Overrides ov, Map<String, String> refused) {
+        Plan p = plan(ids, true, ov);   // all of them, where that works: two that only go together stay together
+        if (!p.problems.isEmpty() || refusedStep(p, refused) != null) {
+            List<String> kept = new ArrayList<String>();
+            Map<String, Plan> left = new LinkedHashMap<String, Plan>();
+            for (String id : ids) {   // what goes on its own
+                Plan one = plan(Arrays.asList(id), true, ov);
+                if (one.problems.isEmpty() && refusedStep(one, refused) == null) kept.add(id);
+                else left.put(id, one);
             }
-            Map<String, Object> m = new LinkedHashMap<String, Object>();
-            m.put("id", id);
-            m.put("why", join(one.problems, "; "));
-            if (!one.overrides.isEmpty()) m.put("overrides", one.overrides);
-            skipped.add(m);
+            p = plan(kept, true, ov);
+            if (!p.problems.isEmpty()) {   // two of those don't go together: the first asked for stays
+                List<String> fit = new ArrayList<String>();
+                for (String id : kept) {
+                    List<String> more = new ArrayList<String>(fit);
+                    more.add(id);
+                    Plan with = plan(more, true, ov);
+                    if (with.problems.isEmpty()) fit = more;
+                    else left.put(id, with);
+                }
+                p = plan(fit, true, ov);
+            }
+            for (Map.Entry<String, Plan> x : left.entrySet()) {
+                if (p.planned(x.getKey()) != null) continue;   // it goes in after all: another one needs its new version
+                Plan one = x.getValue();
+                Step r = refusedStep(one, refused);
+                String why = r == null ? join(one.problems, "; ")
+                        : (r.id.equals(x.getKey()) ? "" : "it takes " + r.id + " " + r.version + ", which can't be installed: ") + refused.get(r.id);
+                Map<String, Object> m = new LinkedHashMap<String, Object>();
+                m.put("id", x.getKey());
+                m.put("why", why.replaceAll("\\s+", " "));
+                if (!one.overrides.isEmpty()) m.put("overrides", one.overrides);
+                p.skipped.add(m);
+            }
         }
-        Plan p = plan(ok, true, ov);
-        p.skipped.addAll(skipped);
+        p.each = true;
         return p;
+    }
+
+    /** the first step that would put in a refused mod, or null */
+    private static Step refusedStep(Plan p, Map<String, String> refused) {
+        for (Step s : p.steps) {
+            if (!"remove".equals(s.action) && !"enable".equals(s.action) && refused.containsKey(s.id)) return s;
+        }
+        return null;
     }
 
     static String join(List<String> l, String sep) {
@@ -1586,11 +1629,111 @@ final class Catalog {
         return new Http(t, dl);
     }
 
-    int execute(Plan p) throws Exception {
-        for (Object o : p.skipped) {
-            @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) o;
+    @SuppressWarnings("unchecked")
+    private void sayLeftOut(List<Object> skipped) {
+        for (Object o : skipped) {
+            Map<String, Object> m = (Map<String, Object>) o;
             e.out.add("not updated: " + m.get("id") + ": " + m.get("why"));
         }
+    }
+
+    /** a downloaded mod zip as its install will check it (signature, author key, HMG-API, car), and that it may replace what it replaces */
+    private Packages.Verdict verdict(Plan p, Step s) throws Exception {
+        Packages.Verdict v = Packages.check(e, s.dir, String.valueOf(s.entry.get("uuid")), false, p.ov.car(s.id));
+        if (v.code != 0) return v;
+        // its author agreed: the same key, or a handover step for its id. Every mod it would replace, also one this
+        // plan removes for another replacement: that one may still be left out, and this one take its place
+        for (String old : replacing(s.entry, p.inst)) {
+            String why = replaceRefused(e, s.dir, old, String.valueOf(s.entry.get("uuid")));
+            if (why != null) return Packages.refuse(v, "it can't replace " + old + " (" + why + ")");
+        }
+        return v;
+    }
+
+    /**
+     * Several updates: every mod zip downloaded and checked, and one that fails (its author's key changed
+     * with no handover, a bad download) is left out with what needs it, so it doesn't hold back the others.
+     * The plan of what's left, its zips in place; null when it ends here (code[0]: the exit): nothing is
+     * left, home Wi-Fi went, or a zip needs a step the owner hasn't seen (the new plan, for a second OK).
+     */
+    private Plan fetchEach(Plan p, File dl, Map<String, Map<String, Object>> pkgs, int[] code) throws Exception {
+        Http http = null;
+        Map<String, String> refused = new LinkedHashMap<String, String>();
+        Map<String, File> dirs = new LinkedHashMap<String, File>();
+        Set<String> seen = new LinkedHashSet<String>();
+        for (Step s : p.steps) {
+            seen.add(s.same());
+            seen.add(s.same(false));   // an OK to update it and turn it on covers only updating it (what needed it was left out)
+        }
+        while (true) {
+            int before = refused.size();
+            boolean more = false;
+            for (Step s : p.steps) {
+                if ("enable".equals(s.action) || "remove".equals(s.action)) continue;
+                s.dir = dirs.get(s.id);
+                if (s.dir != null) continue;
+                if (http == null && (http = http(dl)) == null) {
+                    code[0] = 1;
+                    return null;
+                }
+                String bad = fetch(http, dl, s, pkgs);
+                if (bad != null && offline() != null) {   // not this mod's fault: the rest wouldn't come either
+                    e.out.add(bad + " (nothing was installed)");
+                    code[0] = 1;
+                    return null;
+                }
+                code[0] = 1;
+                if (bad == null) {
+                    try {
+                        Packages.Verdict v = verdict(p, s);
+                        if (v.code != 0) {
+                            bad = v.reason;
+                            code[0] = v.code;
+                        }
+                    } catch (Exception x) {   // a file in it that can't be read: this mod's fault only
+                        bad = s.id + " " + s.version + " can't be checked: " + (x.getMessage() != null ? x.getMessage() : x.toString());
+                        code[0] = 3;
+                    }
+                }
+                if (bad != null) {
+                    pkgs.remove(s.id);
+                    refused.put(s.id, bad);
+                    continue;
+                }
+                dirs.put(s.id, s.dir);
+                more |= learn(p, s, pkgs.get(s.id));   // what its own mod.json requires and the entry didn't say
+            }
+            if (refused.size() == before && !more) return p;
+            Plan q = planEach(p.wanted, p.ov, refused);
+            sayLeftOut(q.skipped);
+            q.skipped.addAll(0, p.skipped);
+            for (String id : new ArrayList<String>(pkgs.keySet())) if (q.planned(id) == null) pkgs.remove(id);
+            if (!q.problems.isEmpty() || q.steps.isEmpty()) {
+                for (String x : q.problems) e.out.add("can't: " + x);
+                e.out.add("(nothing was installed)");
+                return null;
+            }
+            for (Step s : q.steps) {
+                if (seen.contains(s.same())) continue;
+                newSteps(q);
+                code[0] = PLAN_CHANGED;
+                return null;
+            }
+            p = q;
+        }
+    }
+
+    /** the mod zips need steps the owner hasn't seen: the new plan, nothing installed (exit PLAN_CHANGED) */
+    private void newSteps(Plan q) {
+        e.out.add("the mod zips require more than the catalogue says, so this takes more steps:"
+                + " nothing was installed. Check the new plan and install again");
+        e.out.add("(nothing was installed)");
+        e.out.add(Json.write(q.toJson()));
+    }
+
+    @SuppressWarnings("unchecked")
+    int execute(Plan p) throws Exception {
+        sayLeftOut(p.skipped);
         if (!p.problems.isEmpty()) {
             for (String x : p.problems) e.out.add("can't: " + x);
             return 1;
@@ -1612,8 +1755,12 @@ final class Catalog {
             Http http = null;
             Map<String, Map<String, Object>> pkgs = new LinkedHashMap<String, Map<String, Object>>();
             boolean more = false;
+            if (p.each) {
+                int[] code = {1};
+                if ((p = fetchEach(p, dl, pkgs, code)) == null) return code[0];
+            }
             for (Step s : p.steps) {
-                if ("enable".equals(s.action) || "remove".equals(s.action)) continue;
+                if (p.each || "enable".equals(s.action) || "remove".equals(s.action)) continue;
                 if (http == null && (http = http(dl)) == null) return 1;
                 String bad = fetch(http, dl, s, pkgs);
                 if (bad != null) {
@@ -1625,14 +1772,16 @@ final class Catalog {
             // a mod zip can require more than its entry says (an entry from before catalog.py copied requires):
             // its own mod.json is the truth. If that changes what this takes, the owner sees the new plan first.
             if (more) {
-                Plan q = p.skipped.isEmpty() ? plan(p.wanted, p.update, p.ov) : planEach(p.wanted, p.ov);
-                if (!q.problems.isEmpty() || !q.sameAs().equals(p.sameAs())) {
-                    e.out.add(q.problems.isEmpty() ? "the mod zips require more than the catalogue says, so this takes more steps:"
-                            + " nothing was installed. Check the new plan and install again" : "can't, with what the mod zips require:");
+                Plan q = plan(p.wanted, p.update, p.ov);
+                if (!q.problems.isEmpty()) {
+                    e.out.add("can't, with what the mod zips require:");
                     for (String x : q.problems) e.out.add("can't: " + x);
-                    if (q.problems.isEmpty()) e.out.add("(nothing was installed)");
                     e.out.add(Json.write(q.toJson()));
-                    return q.problems.isEmpty() ? PLAN_CHANGED : 1;
+                    return 1;
+                }
+                if (!q.sameAs().equals(p.sameAs())) {
+                    newSteps(q);
+                    return PLAN_CHANGED;
                 }
             }
             p.settle(pkgs);
@@ -1641,19 +1790,14 @@ final class Catalog {
                 e.out.add("(nothing was installed)");
                 return 1;
             }
-            // every mod zip checked as its install will check it (signature, author key, HMG-API, car), before the first goes in
+            // every mod zip checked as its install will check it, before the first goes in (several updates: checked already)
             for (Step s : p.steps) {
-                if ("remove".equals(s.action)) {   // its author agreed: the same key, or a handover step for its id
-                    Step by = p.planned(s.because);
-                    String why = by == null || by.dir == null ? "nothing replaces it" : replaceRefused(e, by.dir, s.id, String.valueOf(by.entry.get("uuid")));
-                    if (why != null) {
-                        e.out.add("refused " + s.because + ": it can't replace " + s.id + " (" + why + ") (nothing was installed)");
-                        return 3;
-                    }
-                    continue;
+                if ("remove".equals(s.action) && (p.planned(s.because) == null || p.planned(s.because).dir == null)) {
+                    e.out.add("refused " + s.because + ": nothing replaces " + s.id + " (nothing was installed)");
+                    return 3;
                 }
-                if ("enable".equals(s.action)) continue;
-                Packages.Verdict v = Packages.check(e, s.dir, String.valueOf(s.entry.get("uuid")), false, p.ov.car(s.id));
+                if (p.each || "enable".equals(s.action) || "remove".equals(s.action)) continue;
+                Packages.Verdict v = verdict(p, s);
                 if (v.code != 0) {
                     e.out.add("refused " + s.id + " " + s.version + ": " + v.reason + " (nothing was installed)");
                     return v.code;
@@ -1726,6 +1870,11 @@ final class Catalog {
             writeUpdates();
             e.out.add("done: " + done + (done == 1 ? " mod" : " mods") + ". Apply changes (engine apply) to use "
                     + (done == 1 ? "it" : "them"));
+            if (!p.skipped.isEmpty()) {   // said above, before the downloads and installs: once more at the end
+                List<String> out = new ArrayList<String>();
+                for (Object o : p.skipped) out.add(String.valueOf(((Map<String, Object>) o).get("id")));
+                e.out.add("left as " + (out.size() == 1 ? "it was" : "they were") + ": " + join(out, ", ") + " (why: above)");
+            }
             return 0;
         } finally {
             Engine.rm(dl);

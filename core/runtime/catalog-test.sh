@@ -850,7 +850,7 @@ check "replaces_keys names cpev's key: offered" "unified" "$(j '" ".join(m["id"]
 rm -r "$D/mods/needscp"
 eng catalog-install unified
 check "... the zip without cpev's handover: refused" 3 $rc
-has "... why" "refused unified: it can't replace cpev (cpev's author (key $O) hasn't handed it over" "$out"
+has "... why" "refused unified 1.0.0: it can't replace cpev (cpev's author (key $O) hasn't handed it over" "$out"
 check "... nothing installed, nothing removed" "none 0.5.2" "$(installed unified) $(installed cpev)"
 # cpev's key signs a step for cpev in the new mod's key-handover.json: it takes over
 mkdir -p "$D/mods/needscp"; echo '{"id": "needscp", "version": "1.0.0", "requires": ["cpev"]}' > "$D/mods/needscp/mod.json"
@@ -1059,6 +1059,110 @@ has "installed here anyway (a zip, a stick): listed, so the owner sees it" '"pas
 eng remove pastlt
 rm -f "$CAT/pastlt.json" "$CAT/pasttilde.json" "$CAT/pastcaret.json"; listing
 eng catalog --refresh
+
+# ---- several updates (Update all): a mod whose zip is refused or doesn't come is left out, the others go in
+for m in upa upb upc upd; do pkg $m 1.0.0; done
+ENTRY=', "requires": ["upb"]'; pkg upe 1.0.0 ', "requires": ["upb"]'
+listing; eng catalog --refresh; eng catalog-install upa upb upc upd upe
+ups() { for m in upa upb upc upd upe; do installed $m; done | tr '\n' ' ' | sed 's/ $//'; }
+check "five mods to update" "1.0.0 1.0.0 1.0.0 1.0.0 1.0.0" "$(ups)"
+pkg upa 1.1.0
+EUUID=$O; pkg upb 1.1.0 '' $T/other.key   # its author's key changed, with no handover from the old one
+pkg upc 1.1.0; pkg upd 1.1.0
+ENTRY=', "requires": ["upb >=1.1.0"]'; pkg upe 1.1.0 ', "requires": ["upb >=1.1.0"]'
+listing; eng catalog --refresh
+rm "$DL/upc-1.1.0.zip.redirect"   # its download is gone
+eng catalog-plan --update --all
+check "Update all, one mod's signing key changed: planned with the rest" True "$(j '{"upa","upb","upc","upd","upe"} <= set(d["wanted"])')"
+# as the app: Update all's OK runs update with the ids the plan kept
+eng update upa upb upc upd upe
+check "... the others are updated" 0 $rc
+check "... it stays as it was, and so does what needs its new version" "1.1.0 1.0.0 1.0.0 1.1.0 1.0.0" "$(ups)"
+has "... said which, and why" "not updated: upb: upb 1.1.0: signed by a different author (uuid $O" "$out"
+has "... a download that fails: left out too" "not updated: upc: can't download upc 1.1.0" "$out"
+has "... what needs it: left out, says why" "not updated: upe: it takes upb 1.1.0, which can't be installed: " "$out"
+has "... how many went in" "done: 2 mods." "$out"
+has "... said again at the end" "left as they were: upb, upc, upe (why: above)" "$out"
+check "... nothing downloaded twice" 1 "$(printf '%s\n' "$out" | grep -c '^downloaded upd 1.1.0')"
+eng update upb upc upe
+check "none of them can be updated: an error" yes "$([ $rc != 0 ] && echo yes || echo no)"
+has "... said so" "(nothing was installed)" "$out"
+check "... unchanged" "1.1.0 1.0.0 1.0.0 1.1.0 1.0.0" "$(ups)"
+eng update upb
+check "one mod by name, its key changed: refused as before" 3 $rc
+has "... why" "refused upb 1.1.0: " "$out"
+# by --all, with a zip that needs more than its entry says: the plan again for the owner's OK, the left-out mod still said
+pkg upa 1.2.0
+pkg upnew 1.0.0
+pkg upd 1.2.0 ', "requires": ["upnew"]'
+listing; eng catalog --refresh
+eng update --all
+check "a zip that needs another mod, one left out: a new plan first" 5 $rc
+check "... with the mod it needs" True "$(j '"upnew" in [s["id"] for s in d["steps"]]')"
+check "... without the one left out" False "$(j '"upb" in [s["id"] for s in d["steps"]]')"
+check "... which it names" True "$(j '"upb" in [s["id"] for s in d["skipped"]]')"
+check "... nothing installed yet" "1.1.0 1.0.0 1.0.0 1.1.0 1.0.0" "$(ups)"
+eng update --all
+check "... and then" "1.2.0 1.0.0 1.0.0 1.2.0 1.0.0" "$(ups)"
+check "... with upnew" 1.0.0 "$(installed upnew)"
+
+# two mods that would replace the same one: when the first is refused, the other doesn't take its place unasked,
+# nor without the old mod's author agreeing
+mkdir -p "$D/mods/oldmod"; echo '{"id": "oldmod", "name": "Old mod", "version": "0.5.0"}' > "$D/mods/oldmod/mod.json"
+sig sign "$D/mods/oldmod" $T/other.key > /dev/null
+RK=', "replaces": ["oldmod"], "replaces_keys": {"oldmod": ["'$O'"]}'
+ENTRY=$RK; pkg repa 1.0.0 ', "replaces": ["oldmod"]'
+ENTRY=$RK; pkg repb 1.0.0
+listing; eng catalog --refresh
+eng update repa repb
+check "two replacements, neither handed over: refused" 3 $rc
+check "... the old mod stays" "none none 0.5.0" "$(installed repa) $(installed repb) $(installed oldmod)"
+PREPKG='sig handover $T/m $T/other.key $T/author.key.pub oldmod > /dev/null'
+ENTRY=$RK; pkg repb 1.0.0 ', "replaces": ["oldmod"]'
+listing; eng catalog --refresh
+eng update repa repb
+check "the second one handed over: asked first, as another mod takes its place" 5 $rc
+check "... nothing removed yet" "none none 0.5.0" "$(installed repa) $(installed repb) $(installed oldmod)"
+check "... the plan names it" repb "$(j '[s for s in d["steps"] if s["action"]=="remove"][0]["replaced_by"]')"
+eng update repb
+check "... and with the OK it goes" "0 none 1.0.0 none" "$rc $(installed repa) $(installed repb) $(installed oldmod)"
+rm -f "$CAT/repa.json" "$CAT/repb.json"
+
+# a zip with a file that can't be read is that mod's problem only
+pkg upa 1.3.0
+PREPKG='echo "{ not json" > $T/m/patches.json'; pkg upd 1.3.0
+listing; eng catalog --refresh
+eng update upa upd
+check "a zip that can't be checked: left out, the other goes in" "0 1.3.0 1.2.0" "$rc $(installed upa) $(installed upd)"
+has "... said why" "not updated: upd: upd 1.3.0 can't be checked: " "$out"
+hasnt "... no engine error" "engine error" "$out"
+pkg upd 1.2.0 ', "requires": ["upnew"]'
+
+# an installed mod that's off, only to be turned on for one that's left out: updated, still off, no second OK
+pkg offlib 1.0.0; pkg offapp 1.0.0; listing; eng catalog --refresh; eng catalog-install offlib offapp
+: > "$D/mods/offlib/.disabled"
+pkg offlib 1.1.0
+EUUID=$O ENTRY=', "requires": ["offlib"]'; pkg offapp 1.1.0 ', "requires": ["offlib"]' $T/other.key
+listing; eng catalog --refresh
+eng update offapp offlib
+check "what a left-out mod needed turned on: only updated" "0 1.1.0 1.0.0 off" "$rc $(installed offlib) $(installed offapp) $([ -f $D/mods/offlib/.disabled ] && echo off || echo on)"
+
+# mods that only go together go together; two that clash don't hold back a third
+pkg tlib 1.0.0; ENTRY=', "requires": ["tlib ^1.0.0"]'; pkg tapp 1.0.0 ', "requires": ["tlib ^1.0.0"]'
+ENTRY=', "requires": ["tlib ^1.0.0"]'; pkg tapq 1.0.0 ', "requires": ["tlib ^1.0.0"]'
+listing; eng catalog --refresh; eng catalog-install tapp tapq
+pkg tlib 2.0.0; ENTRY=', "requires": ["tlib ^2.0.0"]'; pkg tapp 2.0.0 ', "requires": ["tlib ^2.0.0"]'
+ENTRY=', "requires": ["tlib ^2.0.0"]'; pkg tapq 2.0.0 ', "requires": ["tlib ^2.0.0"]'
+listing; eng catalog --refresh
+eng update tapp tapq tlib
+check "three that need each other's new version: all in" "0 2.0.0 2.0.0 2.0.0" "$rc $(installed tlib) $(installed tapp) $(installed tapq)"
+hasnt "... none said left out" "not updated" "$out"
+pkg cla 1.0.0; pkg clb 1.0.0; pkg clc 1.0.0; listing; eng catalog --refresh; eng catalog-install cla clb clc
+ENTRY=', "conflicts": ["clb >=1.1.0"]'; pkg cla 1.1.0 ', "conflicts": ["clb >=1.1.0"]'
+pkg clb 1.1.0; pkg clc 1.1.0; listing; eng catalog --refresh
+eng update cla clb clc
+check "two new versions that clash: the first and the third go in" "0 1.1.0 1.0.0 1.1.0" "$rc $(installed cla) $(installed clb) $(installed clc)"
+has "... said why" "not updated: clb: cla 1.1.0 conflicts with clb 1.1.0" "$out"
 
 [ $fail = 0 ] && echo "all catalogue checks passed"
 exit $fail

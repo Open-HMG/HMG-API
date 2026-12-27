@@ -61,8 +61,8 @@ final class CatalogFlow {
     /** JSON in an engine answer (it may print notes first) */
     static JSONObject json(String output) throws Exception {
         String t = output.trim();
-        int i = t.indexOf('{');
-        if (i < 0) throw new Exception(t.isEmpty() ? "no answer" : t);
+        int i = t.startsWith("{") ? 0 : t.indexOf("\n{") + 1;   // a line of its own: a note can have a brace in it
+        if (i == 0 && !t.startsWith("{")) throw new Exception(t.isEmpty() ? "no answer" : t);
         return new JSONObject(t.substring(i));
     }
 
