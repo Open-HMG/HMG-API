@@ -26,7 +26,16 @@ mod() {   # mod <id> <version> <key> <zip>
     (cd $T/m && zip -q -r -X $4 $1)
 }
 eng usb-scan
-has "no stick: says why, and about ADB over USB" "the port is in computer mode" "$out"
+has "no stick: says why, and about ADB over USB" "If ADB over USB is on, the port is in computer mode" "$out"
+# the port left in computer mode by something else: the ADB mod's switch wouldn't help, the app's banner does
+echo "prop/persist.sys.usb.config=adb" > $R/settings.txt
+eng usb-scan
+has "no stick, the USB port left in computer mode: to the app's banner" "the banner \\\"USB port in computer mode\\\" has the way out" "$out"
+case "$out" in *"ADB mod"*) echo "FAIL  ... it still names the ADB mod: [$out]"; fail=1 ;; *) echo "ok    ... and not to the ADB mod" ;; esac
+mkdir -p $R/data/hmgapi/mods/adb; printf '{"id": "adb", "version": "1.0.0"}\n' > $R/data/hmgapi/mods/adb/mod.json
+eng usb-scan
+has "... with the ADB mod on (its choice, so no banner): to that mod" "turn it off in HMG-API (ADB mod) first" "$out"
+rm -r $R/data/hmgapi/mods/adb $R/settings.txt
 
 mkdir -p $U/HMGAPI/updates
 mod alpha 1.0.0 $T/author.key $U/HMGAPI/updates/alpha-1.0.0.zip

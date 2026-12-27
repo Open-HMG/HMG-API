@@ -44,8 +44,10 @@ exec env HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=CVEV.
     HMGAPI_PM=$T/bin/pm HMGAPI_PROPS="sys.boot_completed=\$UP" java -cp $CP hmgapi.engine.Engine "\$@"
 ENG
 chmod +x $T/bin/*
-eng() { set +e; out=$(env PATH="$T/bin:$PATH" $T/bin/engine "$@" 2>&1); rc=$?; set -e; }
-un() { : > $T/engine.calls; set +e; out=$(cd $T && env PATH="$T/bin:$PATH" ROOT=$R CAPCHECK=0 HMGAPI_TEST_ENGINE=$T/bin/engine $SH $D/uninstall.sh "$@" 2>&1); rc=$?; set -e; }
+# clean: macOS's sh (bash 3.2) keeps X=1 of "X=1 un" set after the function: not for the next case
+clean() { unset PM_DEAD PM_REFUSE HMGAPI_TEST_CUT; }
+eng() { set +e; out=$(env PATH="$T/bin:$PATH" $T/bin/engine "$@" 2>&1); rc=$?; set -e; clean; }
+un() { : > $T/engine.calls; set +e; out=$(cd $T && env PATH="$T/bin:$PATH" ROOT=$R CAPCHECK=0 HMGAPI_TEST_ENGINE=$T/bin/engine $SH $D/uninstall.sh "$@" 2>&1); rc=$?; set -e; clean; }
 
 # ---- a stock unit, then HMG-API on it with a mod that changes a library, an app and adds a file
 EH='\177ELF\001\001\001\000\000\000\000\000\000\000\000\000\002\000\050\000\001\000\000\000\000\000\000\000\064\000\000\000\000\000\000\000\000\000\000\000\064\000\040\000\001\000\000\000\000\000\000\000\001\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\124\000\000\000\124\000\000\000\005\000\000\000\000\020\000\000'
