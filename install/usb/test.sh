@@ -8,6 +8,7 @@ EH='\177ELF\001\001\001\000\000\000\000\000\000\000\000\000\002\000\050\000\001\
 # /system must come back byte-identical. Builds out/dist (tools/mkinstallers.sh) if it isn't there.
 set -e
 cd "$(dirname "$0")/../.."
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent   # a reboot that misses its stand-in can't restart this machine (test-all.sh)
 SH=${UNIT_SH:-sh}
 V=$(cat out/payload/VERSION 2>/dev/null)
 UZ=$PWD/out/dist/hmgapi-$V-usb.zip
@@ -226,10 +227,19 @@ check "install.sh refused by the lock (77): no restart, nothing changed" "77 no 
 has "... the stick says so" "another install or uninstall is running on this unit" "$out"
 mv $T/install.real $P/install.sh
 # the restart after it all (the script finish leaves in /data): not while another install or
-# uninstall runs, one from the app that started while it waited for P, say. Its paths under $F
+# uninstall runs, one from the app that started while it waited for P, say. Its paths under $F.
+# Its reboot, sleep and sync run the stand-ins by path, not through PATH: mksh's sleep is a
+# builtin (PATH's never ran: the wait never ended), and with PATH a finish.sh that outlived the
+# test (it ignores TERM) ran this machine's own reboot once rm -rf $T took the stand-ins away.
 F=$T/fin; mkdir -p $F/dev/.hmgapi-install $F/proc/4242 $F/data/local/tmp $F/system/bin $F/storage/upgrade $F/bin
 sed -n "/^    cat > .*hmgapi-ota-finish.sh << 'END'\$/,/^END\$/p" $TS | sed -e 1d -e '$d' \
-    -e "s#/dev/\.hmgapi#$F&#g" -e "s#/proc/#$F&#g" -e "s#/data/#$F&#g" -e "s#/system/bin/hmgapid#$F&#g" -e "s#/storage/#$F&#g" > $F/finish.sh
+    -e "s#/dev/\.hmgapi#$F&#g" -e "s#/proc/#$F&#g" -e "s#/data/#$F&#g" -e "s#/system/bin/hmgapid#$F&#g" -e "s#/storage/#$F&#g" \
+    -e "s#^reboot\$#$F/bin/reboot#" -e "s#^sync\$#$F/bin/sync#" -e "s#^sleep #$F/bin/sleep #" -e "s#do sleep #do $F/bin/sleep #" > $F/finish.sh
+# a reboot, sleep or sync the lines above missed (finish.sh changed): stop before running it
+if grep -n -E '(^|[;&|({]|do |then |else )[[:space:]]*(reboot|sleep|sync)([[:space:];]|$)' $F/finish.sh; then
+    echo "FAIL  finish.sh runs reboot, sleep or sync by name (above): this test would run the real one"
+    exit 1
+fi
 printf '#!/bin/sh\necho restarted >> %s/calls\n' $F > $F/bin/reboot
 # each sleep is a step: at the third the other run ends, its lock left behind (killed)
 printf '#!/bin/sh\necho "sleep $1" >> %s/calls\n[ "$(grep -c sleep %s/calls)" -lt 3 ] || rm -f %s/proc/4242/cmdline\n' $F $F $F > $F/bin/sleep

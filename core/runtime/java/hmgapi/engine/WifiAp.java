@@ -219,11 +219,12 @@ public final class WifiAp {
      * WifiManager): the AP in mode 2 now, as the Wireless mod's ensureHotspot() did before HMG-API
      * had the keeper. Unlike the boot keeper it switches a plain hotspot or the car's own client
      * over, because a phone is connecting right now. Only home Wi-Fi's client (parked; home is
-     * wifi.json's state, "up" or "searching") keeps the radio: its keeper brings the AP back when
-     * the car is on. A projection AP that's on without hostapd is turned off and on, once (leave):
-     * that takes a few seconds, up to 25 when Android doesn't answer, so not on the main thread.
-     * It's only started once it's really off: isWifiApEnabled is false while it's still going off.
-     * Returns what happened; "not started: ..." when it left the radio alone.
+     * wifi.json's state, "up", "searching" or "failed": joined, a route or DNS step refused) keeps
+     * the radio: its keeper brings the AP back when the car is on. A projection AP that's on without
+     * hostapd is turned off and on, once (leave): that takes a few seconds, up to 25 when Android
+     * doesn't answer, so not on the main thread. It's only started once it's really off:
+     * isWifiApEnabled is false while it's still going off. Returns what happened; "not started: ..."
+     * when it left the radio alone.
      */
     public static String attachProjection(Object wm, Class<?> config, Look look) throws ReflectiveOperationException, InterruptedException {
         if (homeHas(look)) return HOME_HAS;
@@ -297,7 +298,7 @@ public final class WifiAp {
 
     private static boolean homeHas(Look look) {
         String home = look.home();
-        return "up".equals(home) || "searching".equals(home);
+        return "up".equals(home) || "searching".equals(home) || "failed".equals(home);
     }
 
     private static boolean apOn(Class<?> k, Object wm) throws ReflectiveOperationException {
