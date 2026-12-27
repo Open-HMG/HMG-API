@@ -261,7 +261,7 @@ log=$(keeper once)
 hasnt "a hotspot from before a restart: nothing of its own" "wlan1's own" "$log"
 echo boot-1 > "$D/wifi/ap2/active"
 log=$(keeper once)
-has "the hotspot up: wlan1's own rules in (the stock firewall has none for it)" "71 of them wlan1's own (the projection hotspot, subnet 192.168.77.0/24)" "$log"
+has "the hotspot up: wlan1's own rules in (the stock firewall has none for it)" "72 of them wlan1's own (the projection hotspot, subnet 192.168.77.0/24)" "$log"
 check "... the mods' chain first in INPUT" "-A INPUT -j HMGAPI_IN" "$(first -S INPUT)"
 check "... wlan1's right after it, ahead of the stock whitelist" "-A INPUT -j HMGAPI_A2IN
 -A INPUT -j WLIST_IN" "$(ipt -S INPUT | grep -- '^-A' | sed -n 2,3p)"
@@ -273,6 +273,8 @@ has "... CarPlay's ports either way" "-A HMGAPI_A2IN -i wlan1 -s 192.168.77.0/24
 has "... Android Auto's" "-A HMGAPI_A2IN -i wlan1 -s 192.168.77.0/24 -p tcp --dport 40515 -j ACCEPT" "$a2in"
 hasnt "... nothing on wlan0" "wlan0" "$a2in"
 check "... everything out on wlan1, as the stock hotspot on wlan0" "-A HMGAPI_A2OUT -o wlan1 -j ACCEPT" "$(ipt -S HMGAPI_A2OUT | grep '^-A')"
+check "... IPv6 out on wlan1 too (neighbour discovery, the phone's link-local address)" "-A HMGAPI_A2OUT -o wlan1 -j ACCEPT" "$(ipt6 -S HMGAPI_A2OUT | grep '^-A')"
+has "... and in IPv6 OUTPUT" "-A OUTPUT -j HMGAPI_A2OUT" "$(ipt6 -S OUTPUT)"
 check "... after the mods' cellular block, which stays first in OUTPUT" "-A OUTPUT -j HMGAPI_CELL
 -A OUTPUT -j HMGAPI_A2OUT" "$(ipt -S OUTPUT | grep -- '^-A' | sed -n 1,2p)"
 a2in6=$(ipt6 -S HMGAPI_A2IN)
@@ -306,7 +308,7 @@ check "sharing, no stock FORWARD whitelist: no forward rule of its own" "" "$(ls
 ipt -N WLIST_FW; ipt -A FORWARD -j WLIST_FW
 has "sharing, the stock FORWARD whitelist: wlan1's forward rule in" "everything out" "$(keeper once)"
 check "... the phones' traffic to the hotspot connection only" "-A HMGAPI_A2FWD -i wlan1 -s 192.168.77.0/24 -o rmnet1 -j ACCEPT" "$(ipt -S HMGAPI_A2FWD | grep '^-A')"
-check "... after the mods' own chain, ahead of the stock whitelist" "-A FORWARD -j HMGAPI_FWD|-A FORWARD -j HMGAPI_A2FWD|-A FORWARD -j WLIST_FW" "$(ipt -S FORWARD | grep '^-A' | paste -sd'|')"
+check "... after the mods' own chain, ahead of the stock whitelist" "-A FORWARD -j HMGAPI_FWD|-A FORWARD -j HMGAPI_A2FWD|-A FORWARD -j WLIST_FW" "$(ipt -S FORWARD | grep '^-A' | paste -sd'|' -)"
 check "... mods still kept off cellular: the block first in OUTPUT, every rule there" "-A OUTPUT -j HMGAPI_CELL|$cell" "$(first -S OUTPUT)|$(ipt -S HMGAPI_CELL)"
 hasnt "... nothing of the sort in OUTPUT" "rmnet1" "$(ipt -S OUTPUT; ipt -S HMGAPI_A2OUT)"
 check "... a pass after: quiet" "" "$(keeper once)"
@@ -361,7 +363,7 @@ hasnt "no stock firewall: no rules of wlan1's own" "wlan1's own" "$log"
 check "... no chains of its own" "" "$(ls "$F/fw/4/filter" "$F/fw/6/filter" | grep A2 || true)"
 has "... the mods' hotspot rules on wlan1" "-A HMGAPI_IN -i wlan1 -s 192.168.77.0/24 -p tcp --dport 7000 -j DROP" "$(ipt -S HMGAPI_IN)"
 stockfw; stockfw6
-has "the stock firewall loaded later: wlan1's rules in then" "71 of them wlan1's own" "$(keeper once)"
+has "the stock firewall loaded later: wlan1's rules in then" "72 of them wlan1's own" "$(keeper once)"
 keeper down >/dev/null
 check "down: no HMG-API chains, wlan1's included" "" "$(ls "$F/fw/4/filter" "$F/fw/4/nat" "$F/fw/6/filter" | grep HMGAPI || true)"
 rm -rf "$D/settings/allow/wifi_ap2" "$D/wifi" "$D/public/ap2.json"

@@ -1063,8 +1063,8 @@ check "... the all-zero MAC: wlan0's, locally administered" 02:90:4c:91:22:33 "$
 check "... proptx off" 0 "$(cat "$F/fw/proptx")"
 check "... the client left joined (home Wi-Fi wanted)" "" "$(grep -x DISCONNECT "$F/fw/wpa.cmds" || true)"
 check "... hostapd's config readable by its wifi user only (640)" 640 "$(cat "$F/fw/hostapd.conf.mode")"
-check "... the projection network as it is (a backslash and a \$ kept), WPA2, Apple's element from Android's settings" "apple_device_ie=00000200aa|rsn_pairwise=CCMP|ssid=Kia_Ab3d|wpa=2|wpa_key_mgmt=WPA-PSK|wpa_passphrase=k\\ey\$HOME12" "$(grep -E '^(ssid|wpa_passphrase|apple_device_ie|wpa|wpa_key_mgmt|rsn_pairwise)=' "$F/fw/hostapd.conf.seen" | LC_ALL=C sort | paste -sd'|')"
-check "... interface, control socket and radio ours (2.4 GHz, 20 MHz)" "interface=wlan1|ctrl_interface=$X/data/misc/wifi/hmgapi-ap2/ctrl|hw_mode=g|channel=6|ht_capab=[SHORT-GI-20]" "$(grep -E '^(interface|ctrl_interface|channel|hw_mode|ht_capab)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
+check "... the projection network as it is (a backslash and a \$ kept), WPA2, Apple's element from Android's settings" "apple_device_ie=00000200aa|rsn_pairwise=CCMP|ssid=Kia_Ab3d|wpa=2|wpa_key_mgmt=WPA-PSK|wpa_passphrase=k\\ey\$HOME12" "$(grep -E '^(ssid|wpa_passphrase|apple_device_ie|wpa|wpa_key_mgmt|rsn_pairwise)=' "$F/fw/hostapd.conf.seen" | LC_ALL=C sort | paste -sd'|' -)"
+check "... interface, control socket and radio ours (2.4 GHz, 20 MHz)" "interface=wlan1|ctrl_interface=$X/data/misc/wifi/hmgapi-ap2/ctrl|hw_mode=g|channel=6|ht_capab=[SHORT-GI-20]" "$(grep -E '^(interface|ctrl_interface|channel|hw_mode|ht_capab)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)"
 hasnt "... nothing of the stock hotspot's own name or key" "Car_AP" "$(cat "$F/fw/hostapd.conf.seen")"
 has "... DHCP only, on wlan1, the chosen subnet, no pidfile (no /var/run on the unit)" "--port=0 --pid-file --bind-interfaces --interface=wlan1" "$(grep '^dnsmasq' "$F/fw/a2.log")"
 has "... its range" "--dhcp-range=192.168.77.10,192.168.77.30,1h" "$(grep '^dnsmasq' "$F/fw/a2.log")"
@@ -1106,22 +1106,22 @@ printf '    inet 10.1.0.156/16 brd 10.1.255.255 scope global wlan0\n' > "$F/fw/a
 sed -i 's/^freq=.*/freq=5745/' "$F/fw/wpa.status"; echo "chanspec 0xe09b channel 149 width 80 band 5" > "$F/fw/chanspec"; bootnow > "$WS/mode"
 out=$(verb ap2 up)
 has "nothing overlaps 192.168.0.0/24: the stock subnet" "subnet 192.168.0.0/24" "$out"
-check "... the client on ch 149 at 80 MHz: the hotspot the same" "hw_mode=a|channel=149|ht_capab=[HT40+][SHORT-GI-20][SHORT-GI-40]|ieee80211ac=1|vht_oper_chwidth=1|vht_oper_centr_freq_seg0_idx=155" "$(grep -E '^(channel|hw_mode|ht_capab|ieee80211ac|vht_oper_chwidth|vht_oper_centr_freq_seg0_idx)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
+check "... the client on ch 149 at 80 MHz: the hotspot the same" "hw_mode=a|channel=149|ht_capab=[HT40+][SHORT-GI-20][SHORT-GI-40]|ieee80211ac=1|vht_oper_chwidth=1|vht_oper_centr_freq_seg0_idx=155" "$(grep -E '^(channel|hw_mode|ht_capab|ieee80211ac|vht_oper_chwidth|vht_oper_centr_freq_seg0_idx)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)"
 verb ap2 down >/dev/null
 echo "chanspec 0xd897 channel 149 width 40 band 5" > "$F/fw/chanspec"; bootnow > "$WS/mode"; echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"
 verb ap2 up >/dev/null
-check "... at 40 MHz: 40" "channel=149|ht_capab=[HT40+][SHORT-GI-20][SHORT-GI-40]" "$(grep -E '^(channel|ht_capab|ieee80211ac)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
+check "... at 40 MHz: 40" "channel=149|ht_capab=[HT40+][SHORT-GI-20][SHORT-GI-40]" "$(grep -E '^(channel|ht_capab|ieee80211ac)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)"
 verb ap2 down >/dev/null
 # home Wi-Fi not wanted: the client idle (disconnected), the hotspot on its own channel
 rm -f "$WS/mode"; echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"; : > "$F/fw/wpa.cmds"
 has "home Wi-Fi not joined: its own channel" "its own channel (home Wi-Fi isn't joined), channel 44 (40 MHz)" "$(verb ap2 up 44 40)"
 check "... the client disconnected (idle)" DISCONNECT "$(grep -x DISCONNECT "$F/fw/wpa.cmds")"
-check "... 44 at 40 MHz" "channel=44|ht_capab=[HT40+][SHORT-GI-20][SHORT-GI-40]" "$(grep -E '^(channel|ht_capab)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
+check "... 44 at 40 MHz" "channel=44|ht_capab=[HT40+][SHORT-GI-20][SHORT-GI-40]" "$(grep -E '^(channel|ht_capab)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)"
 verb ap2 down >/dev/null
 # the client off: turned on for wlan1 first (the stock wlan0 hotspot off for it)
 echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; rm -f "$F/fw/client"; : > "$F/fw/apps.log"
 has "the client off: on first, for wlan1" "the car's client on for wlan1" "$(verb ap2 up 36 40)"
-check "... the stock hotspot stopped, then the client on" "stop|client on" "$(grep -o -E 'WifiAp (stop|client on)$' "$F/fw/apps.log" | sed 's/WifiAp //' | paste -sd'|')"
+check "... the stock hotspot stopped, then the client on" "stop|client on" "$(grep -o -E 'WifiAp (stop|client on)$' "$F/fw/apps.log" | sed 's/WifiAp //' | paste -sd'|' -)"
 verb ap2 down >/dev/null
 echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"; bootnow > "$WS/mode"
 sed -i 's/^freq=.*/freq=2437/' "$F/fw/wpa.status"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
@@ -1130,7 +1130,7 @@ rm -f "$F/fw/projconf"
 out=$(verb ap2 up || true)
 has "no projection network: a warning" "warning: the projection network couldn't be read" "$out"
 has "... and up" "up: wlan1 on the car's client's channel" "$out"
-check "... the stock settings instead, a backslash and a \$ kept" "ssid=Car_AP|wpa_passphrase=st\\ock\$pass1" "$(grep -E '^(ssid|wpa_passphrase)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
+check "... the stock settings instead, a backslash and a \$ kept" "ssid=Car_AP|wpa_passphrase=st\\ock\$pass1" "$(grep -E '^(ssid|wpa_passphrase)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)"
 verb ap2 down >/dev/null
 # refusals
 mv "$X/data/misc/wifi/hostapd.conf" "$X/data/misc/wifi/hostapd.conf.keep"; : > "$F/fw/a2.log"; bootnow > "$WS/mode"; echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"
@@ -1216,7 +1216,33 @@ has "... on channel 6" "channel 6 (20 MHz)" "$out"
 check "... not paused" "no " "$([ -f "$A2/paused" ] && echo yes || echo no) $(grep -x DISCONNECT "$F/fw/wpa.cmds" || true)"
 g0=$(cat "$A2/gen"); wk >/dev/null; wk >/dev/null; wk >/dev/null
 check "... three checks later: not restarted (no pause lifted, nothing to follow)" "$g0" "$(cat "$A2/gen")"
+# ... then driving away: back to 5 GHz for the drive, once
+echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; out=$(wk)
+has "driving away from a 2.4 GHz home: the projection hotspot back to 5 GHz" "driving: the projection hotspot back to 5 GHz (it was on channel 6" "$out"
+check "... on 36 for the drive" 36 "$(cat "$F/fw/hapd.ch")"
+g1=$(cat "$A2/gen"); wk >/dev/null; wk >/dev/null
+check "... once: not moved again" "$g1" "$(cat "$A2/gen")"
+park; verb ap2 down >/dev/null; rm -f "$A2/paused" "$A2/bandmove"
+# a run of failed rebuilds ends at a good one: three apart, each recovered, never the fall back
+bootnow > "$WS/mode"; verb ap2 up projection >/dev/null; echo "$(bootnow) 2" > "$A2/failn"
+kill "$(cat "$A2/hostapd.pid")" 2>/dev/null; sleep 0.3; rm -f "$A2/heal.t"
+has "a rebuild that works after failures" "needs rebuilding" "$(wk)"
+check "... the run of failures over (no fall back three recoveries later)" "no no" "$([ -f "$A2/failn" ] && echo yes || echo no) $([ -f "$A2/fallback" ] && echo yes || echo no)"
 verb ap2 down >/dev/null
+# the owner's own hotspot failing to start doesn't put projection in the fall back
+rm -f "$F/fw/plainconf" "$A2/failn"; for i in 1 2 3; do verb ap2 up plain >/dev/null || true; done
+check "the owner's own failing 3 times: projection not fallen back" no "$([ -f "$A2/fallback" ] && echo yes || echo no)"
+# parked on a radar channel with no other 5 GHz side: paused (it can't be shared), and parking doesn't undo that
+sed -i 's/^freq=.*/freq=5500/;s/^wpa_state=.*/wpa_state=COMPLETED/' "$F/fw/wpa.status"; echo "chanspec 0xd064 channel 100 width 20 band 5" > "$F/fw/chanspec"
+printf 'bssid / frequency / signal level / flags / ssid\naa:01\t5500\t-50\t[WPA2-PSK-CCMP][ESS]\tWillows\n' > "$F/fw/scan5"
+park; : > "$F/fw/wpa.cmds"; out=$(verb ap2 up projection)
+has "parked on a radar channel, no other 5 GHz side: home Wi-Fi paused" "projection: home Wi-Fi paused" "$out"
+hasnt "... the hotspot not on the radar channel" "channel 100 (" "$out"
+wk >/dev/null; wk >/dev/null
+check "... parked checks later: still paused (no restart loop)" yes "$([ -f "$A2/paused" ] && echo yes || echo no)"
+verb ap2 down >/dev/null
+check "... projection over: no longer paused" no "$([ -f "$A2/paused" ] && echo yes || echo no)"
+sed -i 's/^freq=.*/freq=2437/' "$F/fw/wpa.status"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
 # a hand-started ap2 up (a channel given) keeps home Wi-Fi where it is
 : > "$F/fw/wpa.cmds"; out=$(verb ap2 up 6 20)
 hasnt "a hand-started ap2 up: home Wi-Fi left as it is" "projection:" "$out"
@@ -1241,12 +1267,12 @@ hasnt "the next check: nothing moves" "follows" "$(wk)"
 check "... the width it was started with kept" 40 "$(cat "$A2/width")"
 echo "chanspec 0xe02a channel 36 width 80 band 5" > "$F/fw/chanspec"
 has "home Wi-Fi widens to 80 MHz on the same channel: the hotspot follows" "home Wi-Fi went to 80 MHz on channel 36: the projection hotspot follows from 40 MHz (1 phone(s) drop for a moment)" "$(wk)"
-check "... hostapd on 36 at 80 MHz now" "channel=36|ieee80211ac=1|vht_oper_chwidth=1|vht_oper_centr_freq_seg0_idx=42" "$(grep -E '^(channel|ieee80211ac|vht_oper_chwidth|vht_oper_centr_freq_seg0_idx)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
+check "... hostapd on 36 at 80 MHz now" "channel=36|ieee80211ac=1|vht_oper_chwidth=1|vht_oper_centr_freq_seg0_idx=42" "$(grep -E '^(channel|ieee80211ac|vht_oper_chwidth|vht_oper_centr_freq_seg0_idx)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)"
 check "... its width kept" 80 "$(cat "$A2/width")"
 hasnt "... the next check: nothing moves" "follows" "$(wk)"
 echo "chanspec 0x1824 channel 36 width 20 band 5" > "$F/fw/chanspec"
 has "down to 20 MHz: follows" "home Wi-Fi went to 20 MHz on channel 36: the projection hotspot follows from 80 MHz" "$(wk)"
-check "... hostapd at 20 MHz" "channel=36|ht_capab=[SHORT-GI-20]" "$(grep -E '^(channel|ht_capab|ieee80211ac)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
+check "... hostapd at 20 MHz" "channel=36|ht_capab=[SHORT-GI-20]" "$(grep -E '^(channel|ht_capab|ieee80211ac)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)"
 echo "chanspec 0xd826 channel 36 width 40 band 5" > "$F/fw/chanspec"; rm -f "$A2/width"
 hasnt "no width kept (an older keeper's start): the channel only" "follows" "$(wk)"
 echo "chanspec 0xd826 channel 36 band 5" > "$F/fw/chanspec"; echo 20 > "$A2/width"
@@ -1260,7 +1286,7 @@ out=$(wk)
 has "the driver reloaded (wlan1 gone): said" "the hotspot on wlan1 needs rebuilding: wlan1 is gone (the Wi-Fi driver reloaded?)" "$out"
 has "... rebuilt" "the hotspot on wlan1 rebuilt: up: wlan1" "$out"
 check "... wlan1 back, with its MAC; proptx 0; a new hostapd" "yes 02:90:4c:91:22:33 0 yes" "$([ -d "$X/sys/class/net/wlan1" ] && echo yes) $(cat "$X/sys/class/net/wlan1/address") $(cat "$F/fw/proptx") $([ "$(cat "$A2/hostapd.pid")" != "$hp" ] && kill -0 "$(cat "$A2/hostapd.pid")" && echo yes)"
-check "... in order: proptx off, wlan1 added, hostapd, DHCP" "dhd set proptx 0|iface add wlan0 wlan1|hostapd|dnsmasq" "$(grep -o -E '^(dhd set proptx 0|iface add wlan0 wlan1|hostapd|dnsmasq)' "$F/fw/a2.log" | paste -sd'|')"
+check "... in order: proptx off, wlan1 added, hostapd, DHCP" "dhd set proptx 0|iface add wlan0 wlan1|hostapd|dnsmasq" "$(grep -o -E '^(dhd set proptx 0|iface add wlan0 wlan1|hostapd|dnsmasq)' "$F/fw/a2.log" | paste -sd'|' -)"
 check "... the apps told of a new start, on again" "$((g1 + 1)) 13" "$(pubst)"
 hasnt "... the next check: nothing more" "rebuild" "$(wk)"
 echo 1 > "$F/fw/proptx"
@@ -1362,8 +1388,8 @@ printf 'ssid=Kia_Hotspot_1\nkey=plain-key-1\nband=5\nchannel=149\nsource=hotspot
 : > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"
 out=$(verb ap2 up plain)
 has "the owner's hotspot in ap2 mode: up on wlan1" "up (the owner's own hotspot): wlan1 on the car's client's channel, channel 149" "$out"
-check "... its own settings read, not the projection ones" "plain-config|" "$(grep -o -E 'plain-config|projection-config' "$F/fw/apps.log" | paste -sd'|')|"
-check "... its own name and key (WPA2), no Apple element" "ssid=Kia_Hotspot_1|wpa=2|wpa_passphrase=plain-key-1" "$(grep -E '^(ssid|wpa|wpa_passphrase|apple_device_ie)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
+check "... its own settings read, not the projection ones" "plain-config|" "$(grep -o -E 'plain-config|projection-config' "$F/fw/apps.log" | paste -sd'|' -)|"
+check "... its own name and key (WPA2), no Apple element" "ssid=Kia_Hotspot_1|wpa=2|wpa_passphrase=plain-key-1" "$(grep -E '^(ssid|wpa|wpa_passphrase|apple_device_ie)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)"
 check "... published as apMode 1 (the plain hotspot), on" "13 1" "$(sed 's/.*"state": \([0-9]*\).*"apmode": \([0-9]*\).*/\1 \2/' "$PUB2")"
 check "... home Wi-Fi left where it is (only projection wants 5 GHz)" "" "$(grep -E 'SET_NETWORK|DISCONNECT' "$F/fw/wpa.cmds" || true)"
 sed -i 's/^freq=.*/freq=5180/' "$F/fw/wpa.status"; echo "chanspec 0xd826 channel 36 width 40 band 5" > "$F/fw/chanspec"; park
@@ -1378,7 +1404,7 @@ out=$(verb ap2 up plain)
 has "an open hotspot, home Wi-Fi not joined: its own 2.4 GHz channel" "up (the owner's own hotspot): wlan1 on its own channel (home Wi-Fi isn't joined), channel 6 (20 MHz)" "$out"
 has "... no key in its settings: HMG-API made one (said, not shown)" "HMG-API made a WPA2 key for it" "$out"
 pk=$(cat "$A2/plain.key")
-check "... WPA2 with that key" "ssid=Kia_Hotspot_1|wpa=2|wpa_passphrase=$pk" "$(grep -E '^(ssid|wpa|wpa_passphrase)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')"
+check "... WPA2 with that key" "ssid=Kia_Hotspot_1|wpa=2|wpa_passphrase=$pk" "$(grep -E '^(ssid|wpa|wpa_passphrase)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)"
 check "... 16 characters, root-only (600)" "16 600" "${#pk} $(stat -c %a "$A2/plain.key")"
 hasnt "... never in the keeper's answer" "$pk" "$out"
 hasnt "... nor anything public" "$pk" "$(cat "$X/data/hmgapi/public/"* 2>/dev/null)"
@@ -1392,7 +1418,7 @@ check "... WPA2 set but no key: the made key" "$pk" "$(grep '^wpa_passphrase=' "
 verb ap2 down >/dev/null
 printf 'ssid=Kia_Hotspot_1\nkey=\nband=2.4\nchannel=6\nsource=hotspot\nsecurity=open\n' > "$F/fw/plainconf"; : > "$AL/hotspot_open"
 has "open, as the owner chose (hmgapid allow hotspot_open)" "open, as you chose" "$(verb ap2 up plain)"
-check "... no WPA in it" "ssid=Kia_Hotspot_1|" "$(grep -E '^(ssid|wpa|wpa_passphrase)=' "$F/fw/hostapd.conf.seen" | paste -sd'|')|"
+check "... no WPA in it" "ssid=Kia_Hotspot_1|" "$(grep -E '^(ssid|wpa|wpa_passphrase)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)|"
 verb ap2 down >/dev/null; rm -f "$AL/hotspot_open"
 printf 'ssid=Kia_Hotspot_1\nkey=plain-key-1\nband=5\nchannel=149\nsource=hotspot\nsecurity=wpa2\n' > "$F/fw/plainconf"
 # mobile data: off by default (local only: no upstream, no NAT, no DNS given)
@@ -1534,6 +1560,10 @@ check "a new boot, Android's Wi-Fi not up yet: ap2.json for this boot at once, n
 : > "$F/fw/wifisvc"; echo boot-early > "$A2/hooks"; wk >/dev/null
 check "... ready once it's up (and the hooks said they're in)" true "$(sed 's/.*"ready": \([a-z]*\).*/\1/' "$PUB2")"
 echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; wk >/dev/null
+# a word from the hooks that comes after the keeper gave up on them this boot: too late, no wlan1 for this boot
+echo boot-late > "$X/proc/sys/kernel/random/boot_id"; echo boot-late > "$A2/nohooks"; echo boot-late > "$A2/hooks"; wk >/dev/null
+check "the hooks' word after the keeper gave up on them: ap2 mode stays off this boot" off "$(sed 's/.*"mode": "\([a-z]*\)".*/\1/' "$PUB2")"
+echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/nohooks"; bootnow > "$A2/hooks"; wk >/dev/null
 # the hooks not heard from this boot (a map without one of their points, the hooks off): waited for, then not ap2
 echo boot-nohooks > "$X/proc/sys/kernel/random/boot_id"; printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
 rm -f "$F/fw/ap"; echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; rm -f "$F/fw/client" "$WS/mode"; echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"
@@ -1595,6 +1625,11 @@ echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; wk >/dev/null; verb ap
 echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"; : > "$F/fw/apps.log"
 rm -f "$AL/wifi_ap2"; wk >/dev/null; wk >/dev/null
 check "switched off with wlan1 down: the client off and the car's own projection hotspot up" "yes 2" "$(grep -q 'client off' "$F/fw/apps.log" && echo yes || echo no) $(cat "$F/fw/ap" 2>/dev/null)"
+# ... the same with no mod asking (the car's own projection apps had asked): the stock hotspot back too
+printf 'home\n' > "$X/data/hmgapi/state/wifi.txt"; : > "$AL/wifi_ap2"; bootnow > "$A2/hooks"; rm -f "$WS/mode" "$F/fw/ap"
+wk >/dev/null; verb ap2 up projection >/dev/null; echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"
+rm -f "$AL/wifi_ap2"; wk >/dev/null; wk >/dev/null
+check "switched off, no mod asking, the apps had asked: the car's own projection hotspot back" 2 "$(cat "$F/fw/ap" 2>/dev/null)"
 : > "$AL/wifi_ap2"; echo home > "$X/data/hmgapi/state/wifi.txt"; park; wk >/dev/null
 # ap2 mode switched off with the hotspot up: taken down at the next tick (no restart needed), told off
 verb ap2 up projection >/dev/null; hp=$(cat "$A2/hostapd.pid")

@@ -203,8 +203,9 @@ final class Ap2 {
                     }
                     Daemon.Result r = Daemon.call(up ? 150000 : 150000, "ap2", up ? (apMode == 1 ? "plain" : "up") : "down");
                     synchronized (Ap2.class) { cached = null; }
-                    // what the keeper ended with: a stop that came in during this start wins (it stops it),
-                    // and a stop that didn't get through leaves the hotspot as the keeper says
+                    // what the keeper ended with. The apps' starts and stops run in order on WORKER, so a stop asked
+                    // during a start runs once the start is done (the keeper's own a2stopping still lets a stop from
+                    // elsewhere win); a stop that didn't get through leaves the hotspot as the keeper says
                     int now = (Integer) keeper()[1];
                     end = up ? (r.code == 0 ? ENABLED : now == DISABLED ? DISABLED : FAILED) : (r.code == 0 ? DISABLED : now);
                     HmgApi.i((apMode == 1 ? "the owner's hotspot" : "projection hotspot") + " on wlan1: " + (up ? "up" : "down") + " asked by the apps: "
@@ -247,17 +248,29 @@ final class Ap2 {
             @Override
             public void run() {
                 boolean said = false;
-                try {   // the keeper runs ap2 mode only once the hooks have said they're in, this boot
-                    Daemon.Result r = Daemon.call(10000, "ap2", "hooks");
-                    HmgApi.i("projection hotspot on wlan1: the Wi-Fi hooks are in, told the keeper (" + r.code + ")");
-                } catch (Throwable x) {
-                    HmgApi.e("projection hotspot on wlan1: telling the keeper the hooks are in", x);
+                // the keeper runs ap2 mode only once the hooks have said they're in, this boot: said again (5 s apart,
+                // 25 s at most) until it's taken, for a boot where the keeper's script isn't there yet. Past its 30 s
+                // the keeper takes no word for that boot (a2nohooks), so a late one can't move the hotspot
+                for (int t = 0; t < 6; t++) {
+                    try {
+                        Daemon.Result r = Daemon.call(10000, "ap2", "hooks");
+                        HmgApi.i("projection hotspot on wlan1: the Wi-Fi hooks are in, told the keeper (" + r.code + ")");
+                        if (r.code == 0) break;
+                    } catch (Throwable x) {
+                        if (t == 5) HmgApi.e("projection hotspot on wlan1: telling the keeper the hooks are in", x);
+                    }
+                    try {
+                        Thread.sleep(5000);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
                 }
                 while (true) {
                     long nap = 1000;
                     try {
                         if (held) release(c);
                         else if (PUB.isFile()) tell(c);
+                        else if (TELL.told() != DISABLED) tell(c);   // the keeper stopped and took its file: the apps told it's off
                         else nap = 10000;
                     } catch (Throwable x) {
                         if (!said) HmgApi.e("projection hotspot on wlan1: the keeper's state", x);
