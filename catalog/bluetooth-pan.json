@@ -7,9 +7,9 @@
   ],
   "license": "GPL-3.0-or-later",
   "uuid": "8a22fa1d-0cce-897e-87f9-fd6eae10b71d",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "repo": "https://github.com/isaacwisdom/bluetooth-pan-hmgapi",
-  "download": "https://github.com/isaacwisdom/bluetooth-pan-hmgapi/releases/download/v3.1.1/bluetooth-pan-3.1.1.zip",
-  "sha256": "5dfc856a8e0c9caad73754d0190d88a7b7e271e8f032699aa22d93b2f65d1724",
+  "download": "https://github.com/isaacwisdom/bluetooth-pan-hmgapi/releases/download/v3.1.2/bluetooth-pan-3.1.2.zip",
+  "sha256": "1c96c882774f1228ce81872c7b096d28c3ab09200d8d0ab8a8a065cd4b0ce6cb",
   "hmgapi": ">=1.1.0"
 }
