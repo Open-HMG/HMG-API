@@ -711,10 +711,12 @@ rm "$F/fw/ap"; : > "$F/fw/apps.log"
 log=$(wt)
 hasnt "a plain sleep, the AP off since: still the car's choice" "projection AP" "$log"
 check "... not started" no "$([ -f "$F/fw/ap" ] && echo yes || echo no)"
+mkdir -p "$F/fw/props"; echo 1 > "$F/fw/props/sys.hmgapi.ap.restarted"
 rm -f "$WS/apowed"; echo "$(cat "$X/proc/sys/kernel/random/boot_id") 10 0" > "$WS/apretry"
 SUSPEND=400; log=$(wt); SUSPEND=0
 check "... a suspend starts the hotspot's 10 tries again" no "$([ -f "$WS/apretry" ] && echo yes || echo no)"
 has "back from a QuickBoot suspend: said" "back from a suspend" "$log"
+check "... a restart from before it (hostapd missing) doesn't count any more" 0 "$(cat "$F/fw/props/sys.hmgapi.ap.restarted")"
 has "... the projection AP up again" "projection AP: up in mode 2 (requested by aa)" "$log"
 check "... in mode 2" 2 "$(cat "$F/fw/ap")"
 echo boot-6b > "$X/proc/sys/kernel/random/boot_id"

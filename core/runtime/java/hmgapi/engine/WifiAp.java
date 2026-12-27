@@ -86,6 +86,7 @@ public final class WifiAp {
     /**
      * Is hostapd running? From every process's command line. null when this process may not see it:
      * one that's still there can't be read, or netd, which starts hostapd and always runs, isn't seen.
+     * It doesn't tell interfaces apart: a hostapd on another one than wlan0 counts too.
      */
     static Boolean hostapd(File proc) {
         String[] pids = proc.list();
@@ -195,6 +196,7 @@ public final class WifiAp {
         }
         if ((ap != AP_DISABLED && ap != AP_FAILED) || (Integer) clientState.invoke(wifi) != CLIENT_DISABLED
                 || (Integer) apState.invoke(wifi) != ap) {
+            if (again && ap != AP_ENABLED) look.tried(false);   // not started again: a later look may
             System.out.println("Wi-Fi is changing mode");
             return 1;
         }
@@ -252,7 +254,7 @@ public final class WifiAp {
                 return "already up (mode 2): hostapd wasn't running, now it is";
             }
         }
-        if (homeHas(look)) return HOME_HAS;   // it may have taken the radio meanwhile
+        if (homeHas(look)) return homeTook(look, again);   // it may have taken the radio meanwhile
         if (st == AP_DISABLING || again && !off(st)) {
             if (st != AP_ENABLED) look.tried(false);   // not started again yet: the next attach may
             return "not started: " + (again ? "hostapd wasn't running, and the AP " : "the AP ") + (st == AP_ENABLED ? "didn't go off" : "is still going off");
@@ -260,7 +262,7 @@ public final class WifiAp {
         Object r = set.invoke(wm, conf, true);
         for (int t = 0; again && t < 20 && refused(r, k, wm); t++) {   // it was turned off for this: not given up at the first no
             look.nap(250);
-            if (homeHas(look)) return HOME_HAS;
+            if (homeHas(look)) return homeTook(look, again);
             r = set.invoke(wm, conf, true);
         }
         String was = " (" + r + "; was on=" + on + " mode=" + mode;
@@ -287,6 +289,12 @@ public final class WifiAp {
     }
 
     private static final String HOME_HAS = "not started: home Wi-Fi has the radio while parked (it brings the AP back itself)";
+
+    /** home Wi-Fi took the radio during a restart: it never got to the start, so it doesn't count as tried */
+    private static String homeTook(Look look, boolean again) {
+        if (again) look.tried(false);
+        return HOME_HAS;
+    }
 
     private static boolean homeHas(Look look) {
         String home = look.home();

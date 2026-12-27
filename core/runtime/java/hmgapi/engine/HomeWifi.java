@@ -616,6 +616,7 @@ final class HomeWifi {
         "# was a suspend: the projection AP gets checked again, as after a boot.",
         "woke() {",
         "    rm -f $W/ap.boot $W/ap.fail $W/ap.noif $W/apretry; apn=0",
+        "    setprop sys.hmgapi.ap.restarted 0   # WifiAp.Look: a restart from before the suspend doesn't count either",
         "    [ -n \"$(wants projection)\" ] && say \"back from a suspend ($1 s): the projection AP checked again\"",
         "}",
         "",

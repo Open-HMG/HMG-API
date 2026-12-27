@@ -22,6 +22,7 @@ ENGINE = [
     'core/runtime/system-test.sh',
     'core/runtime/safety-test.sh',
     'core/runtime/journal-test.sh',
+    'core/runtime/wiped-test.sh',
     'core/runtime/packages-test.sh',
     'core/runtime/map-test.sh',
     'core/runtime/local-map-test.sh',
@@ -49,6 +50,7 @@ ENGINE = [
 INSTALL = [
     'install/common/test.sh',
     'install/common/install-test.sh',
+    'install/common/unfinished-test.sh',
     'install/common/orders-test.sh',
     'install/usb/test.sh',
     'install/usbentry/test.sh',

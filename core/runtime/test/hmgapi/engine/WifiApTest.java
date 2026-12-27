@@ -194,6 +194,18 @@ public final class WifiApTest {
         m = deadAp();
         m.look.homeLater = "searching";
         attach("attach: home Wi-Fi taking the radio meanwhile keeps it", m, "not started", "", 0, 1);
+        if (m.look.tried) throw new AssertionError("attach: a restart home Wi-Fi cut short counts as tried");
+        m.look.home = m.look.homeLater = null;   // home Wi-Fi gives the same broken AP back
+        m.on = true;
+        attach("attach: ... and once it lets go, the restart is done", m, "started in mode 2", "now it is", 1, 2);
+        final Manager no = deadAp();
+        no.refuses = 1000;
+        no.look.each = new Runnable() {
+            int n;
+            @Override public void run() { if (no.stops > 0 && ++n == 3) no.look.home = "up"; }
+        };
+        attach("attach: ... taken while Android refuses the start", no, "not started: home Wi-Fi", "", 0, 1);
+        if (no.look.tried) throw new AssertionError("attach: a refused start home Wi-Fi cut short counts as tried");
         final Manager h = deadAp();
         h.look.meanwhile = new Runnable() {
             @Override public void run() { h.look.home = "searching"; h.on = false; }
@@ -223,6 +235,11 @@ public final class WifiApTest {
         w = deadWifi(2);
         w.clientAfterStop = 2;
         check("keeper: a Wi-Fi client that comes on meanwhile keeps the radio", w, 1, 0, 1);
+        if (w.seen.tried) throw new AssertionError("keeper: a restart the client cut short counts as tried");
+        w.client = 1;
+        w.clientAfterStop = -1;
+        w.ap = 13;
+        check("keeper: ... and once it's off, the restart is done", w, 0, 1, 2);
         w = deadWifi(2);
         w.stuck = true;
         check("keeper: an AP that doesn't go off isn't started over", w, 1, 0, 1);

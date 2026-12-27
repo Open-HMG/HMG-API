@@ -3,7 +3,7 @@ package hmgapi.engine;
 import java.io.File;
 
 /**
- * engine uninstall-hmgapi [--purge] [--gear-unknown-ok]: the app's Uninstall button. Runs the
+ * engine uninstall-hmgapi [--purge [--keep-nothing]] [--gear-unknown-ok]: the app's Uninstall button. Runs the
  * installed uninstaller, /data/hmgapi/uninstall.sh, as the adb and USB routes do, and passes its
  * output on. The uninstaller writes the progress screen's file and removes the app at its last
  * step: the app's connection goes then, and hmgapid lets an engine run finish without its client.
@@ -24,15 +24,14 @@ final class SelfUninstall {
     }
 
     static int run(Engine e, String[] args) throws Exception {
-        boolean purge = false, unknownOk = false;
+        boolean purge = false, nothing = false, unknownOk = false;
         for (int i = 1; i < args.length; i++) {
             if ("--purge".equals(args[i])) purge = true;
+            else if ("--keep-nothing".equals(args[i])) nothing = true;   // over adb: the app never passes it
             else if (ParkGate.OVERRIDE.equals(args[i])) unknownOk = true;
-            else {
-                e.out.add("usage: engine uninstall-hmgapi [--purge] [--gear-unknown-ok]");
-                return 2;
-            }
+            else return usage(e);
         }
+        if (nothing && !purge) return usage(e);
         File script = new File(e.data, "uninstall.sh");
         if (!script.isFile()) {
             e.out.add("refused: no uninstaller at /data/hmgapi/uninstall.sh. Use the uninstall stick instead "
@@ -45,8 +44,9 @@ final class SelfUninstall {
         // recover and restore (the app's plan on resume, say). Those then wait for it as any run
         // does, and uninstall.sh's install lock still keeps a second install or uninstall out.
         Engine.unlock();
-        ProcessBuilder pb = purge ? new ProcessBuilder("/system/bin/sh", script.getPath(), "--purge")
-                : new ProcessBuilder("/system/bin/sh", script.getPath());
+        ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", script.getPath());
+        if (purge) pb.command().add("--purge");
+        if (nothing) pb.command().add("--keep-nothing");
         if (e.host) {
             pb.command().set(0, "sh");
             pb.environment().put("ROOT", e.root);
@@ -61,5 +61,10 @@ final class SelfUninstall {
         int rc = pr.waitFor();
         for (String l : text.split("\n")) if (!l.isEmpty()) e.out.add(l);
         return rc;
+    }
+
+    private static int usage(Engine e) {
+        e.out.add("usage: engine uninstall-hmgapi [--purge [--keep-nothing]] [--gear-unknown-ok]");
+        return 2;
     }
 }
