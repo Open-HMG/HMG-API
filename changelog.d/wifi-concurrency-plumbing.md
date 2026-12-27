@@ -46,8 +46,8 @@
   `hmgapid wifi wl get chanspec [interface]` (root and shell only). Off-car only.
 - `client24` puts the network's own band limit back after `client5` (none: cleared), and falls back
   to every channel only if an empty list is refused. Off-car only.
-- **Wireless CarPlay and Android Auto on the hotspot on wlan1 (behind a switch, off by default).**
-  With `hmgapid allow wifi_ap2 on`, the projection apps' start and stop of their access point become
+- **Wireless CarPlay and Android Auto on the hotspot on wlan1 (ap2 mode: on by default on tcc803x units).**
+  In ap2 mode the projection apps' start and stop of their access point become
   the home Wi-Fi keeper's `ap2 up` and `ap2 down` (new hook points on Android's Wi-Fi service:
   `framework.WifiService.setWifiApEnabledForConnectivity`, `setWifiApEnabled`,
   `getWifiApEnabledState`, `getWifiApMode`; mapped on every build). What they read back is that
