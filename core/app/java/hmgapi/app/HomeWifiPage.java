@@ -45,6 +45,7 @@ final class HomeWifiPage {
         LinearLayout k = tab.card(page);
         tab.toggle(k, "Home Wi-Fi", "When the car has been off for 30 seconds, the head unit joins your home Wi-Fi, for the catalogue "
                 + "and updates. The car's Wi-Fi for wireless CarPlay and Android Auto goes off meanwhile and comes back when you switch on. "
+                + "If your phone is still using it with the car's screen on, home Wi-Fi waits, for up to 30 minutes. "
                 + "Only HMG-API and mods that ask use it. Turning it on needs applying and a restart.", "home_wifi", false, new Runnable() {
                     @Override
                     public void run() {
@@ -204,6 +205,7 @@ final class HomeWifiPage {
             String s = w.optString("state");
             if ("up".equals(s)) return "connected, " + w.optInt("rssi") + " dBm, " + w.optInt("freq") + " MHz";
             if ("waiting".equals(s)) return "the car is on: home Wi-Fi waits until it's off";
+            if ("projection".equals(s)) return "waiting: the car's Wi-Fi is kept for CarPlay and Android Auto, for up to 30 minutes";
             if ("searching".equals(s)) return "the car is off: looking for a saved network";
             if ("nonetworks".equals(s)) return "no saved networks yet";
             if ("nolease".equals(s)) return "joined, waiting for an address";

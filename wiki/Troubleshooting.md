@@ -83,7 +83,8 @@ before 2.0; 2.0 keeps it at 256 KB (and a `.1`), and empties one that grew past 
 `adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"`.
 Every file HMG-API or its mods changed goes back to the stock bytes. A few steps need
 Android up (the HMG-API app and the mods' apps out, the ★ keys back); with Android down
-those are skipped. See [Uninstalling](Uninstalling).
+those are skipped. If it stops with a FAIL line:
+[When the uninstall stops](Uninstalling#when-the-uninstall-stops).
 
 ## The HMG-API app isn't there, or there's no tile for it
 
@@ -110,6 +111,11 @@ system: see [Updating the head unit software](Updating-the-head-unit-software).)
 1.0.2 and 1.1.0-beta.1 can't uninstall after a firmware update (NEMESIS says
 "Operation failed"): install HMG-API 1.1.0 or newer over it first, then uninstall
 it if you want to.
+
+## After a factory reset: a mod won't apply, or "maybe not stock"
+
+A factory reset deletes HMG-API's stock copies and its list of changed system files, but not
+the changes themselves. What to do: [Uninstalling](Uninstalling#after-a-factory-reset).
 
 ## The top bar says "Hooks off for this car"
 
@@ -174,6 +180,19 @@ Releases before 1.1.0 have no safe mode: reset the counter by reinstalling HMG-A
 - Is it switched on, and did you **Apply changes**?
 - Look at the plan for a `problem` line about it.
 - Its log: the Mods tab, or the Logs tab.
+
+## Apply says a mod's file "can't be read", "is empty" or "is all zeros"
+
+The mod's files were damaged, most likely by the head unit losing power soon after the mod
+was installed (older HMG-API versions allowed that). Nothing is changed until it's sorted
+out. Install the same mod again and tap **Apply changes**. If the catalogue shows it as
+installed, so there's no Install button, or HMG-API says the files no longer say whose it
+is, tap **Remove** under the mod first (its settings are kept), then install it. To apply
+the other mods without it, turn it off.
+
+If it's the mod's *saved settings* that can't be read, installing it again doesn't help:
+turn the mod off, or delete the file the message names (in `/data/hmgapi`) over adb. The
+mod's settings then go back to their defaults.
 
 ## Android Auto won't connect wirelessly with a USB stick in
 
