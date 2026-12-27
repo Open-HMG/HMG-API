@@ -313,7 +313,7 @@ check "... both now" "Willows
 Cascadia" "$(verb saved)"
 has "... Android's own settings kept" "p2p_disabled=1" "$(cat "$NET")"
 has "... its key in the config, nothing printed" 'psk="cascadia-key"' "$(cat "$NET")"
-HMGAPI_WIFI_PSK=new-willows-key verb join Willows >/dev/null
+(HMGAPI_WIFI_PSK=new-willows-key verb join Willows) >/dev/null   # in ( ): macOS's sh keeps X=1 of "X=1 verb" set after a function
 check "join again: replaced, not doubled" 1 "$(grep -c 'ssid="Willows"' "$NET")"
 has "... with its new key" 'psk="new-willows-key"' "$(cat "$NET")"
 check "an open network" "saved: Cafe" "$(HMGAPI_WIFI_PSK= verb join Cafe)"
@@ -341,7 +341,7 @@ printf '\nsecret-on-line-2\n' > "$T/keyfile"; check "... a blank first line: ref
 mkdir -p "$T/keydir"; check "... a folder: refused" "the key file can't be read" "$(HMGAPI_WIFI_PSK_FILE=$T/keydir verb join New || true)"
 hasnt "... none of them saved" 'ssid="New"' "$(cat "$NET")"
 # Windows line endings: the key without its \r
-printf 'realkey123\r\n' > "$T/keyfile"; HMGAPI_WIFI_PSK_FILE=$T/keyfile verb join Locked >/dev/null
+printf 'realkey123\r\n' > "$T/keyfile"; (HMGAPI_WIFI_PSK_FILE=$T/keyfile verb join Locked) >/dev/null
 has "join: a key file with Windows line endings: the key without the \\r" 'psk="realkey123"' "$(cat "$NET")"
 hasnt "... no \\r saved" "$(printf 'realkey123\r')" "$(cat "$NET")"
 # no key for a network saved with one: refused (a working key isn't replaced by none); forgetting it first allows open
@@ -372,7 +372,7 @@ mv "$NET" "$NET.keep"; mkdir -p "$X/system/etc/wifi"; printf 'update_config=1\nc
 # put_net's chown says whether a config was already there: join writes nothing of its own before put_net
 printf '#!/bin/sh\n[ -n "$NETCHK" ] && { [ -e "$NETCHK" ] && echo there || echo none; } >> "$FW/net.before"\nexit 0\n' > "$F/bin/chown"
 : > "$F/fw/net.before"
-NETCHK=$NET HMGAPI_WIFI_PSK=first-net-key verb join First >/dev/null
+(NETCHK=$NET HMGAPI_WIFI_PSK=first-net-key verb join First) >/dev/null
 check "join with no config yet: no config of ours before put_net" none "$(cat "$F/fw/net.before")"
 printf '#!/bin/sh\n:\n' > "$F/bin/chown"
 has "join with no config yet: started from the car's template" "pmf=1" "$(cat "$NET")"
