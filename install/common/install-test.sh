@@ -164,6 +164,17 @@ refused_as_was "a MANIFEST cut short after a line" "payload file MANIFEST doesn'
 refused_as_was "... inside an md5" "payload file MANIFEST is damaged or missing"
 { sed -n '1,2p' $T/manifest.keep; sed -n 3p $T/manifest.keep | tr -d '\n'; } > $P/MANIFEST
 refused_as_was "... before a line's end: that line is still checked" "payload file app_process is damaged or missing"
+cp $T/manifest.keep $P/MANIFEST; cp $T/wrapper.keep $P/app_process
+# a bad stick: whole on every read but one, the one install.sh goes by
+short_read() {   # <exit>: cat's first read of MANIFEST ends after two lines
+    printf '#!/bin/sh\ncase $1 in */MANIFEST) [ -e "%s/short.done" ] || { : > "%s/short.done"; head -2 "$1"; exit %s; } ;; esac\nexec /bin/cat "$@"\n' "$T" "$T" "$1" > $T/bin/cat
+    chmod +x $T/bin/cat; rm -f $T/short.done
+}
+short_read 0
+refused_as_was "MANIFEST read short once, by the install itself" "payload file MANIFEST doesn't list app_process, so it's damaged"
+short_read 1
+refused_as_was "... with a read error" "payload file MANIFEST is damaged or missing"
+rm -f $T/bin/cat $T/short.done
 cp $T/wrapper.keep $P/app_process
 # every file the installer uses has to be listed, and it asks for exactly what build.sh lists
 for f in hmgapid lpatch libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar boot.sh MAPS.md5; do
@@ -196,16 +207,28 @@ check "the payload's app_process emptied during the install: refused" 1 $rc
 has "... saying why" "payload file app_process isn't HMG-API's wrapper in one piece any more, so it wasn't written" "$out"
 check "... the unit's app_process as it was" "$(md5sum < $T/root.keep/system/bin/app_process)" "$(md5sum < $R/system/bin/app_process)"
 check "... hooks not turned on" no "$([ -e $R/data/hmgapi/hook/enable ] && echo yes || echo no)"
+# ... or changes but still looks like a whole wrapper: the MANIFEST's md5 is what counts, not its own
+rm -rf $R; cp -a $T/root.keep $R; cp $T/wrapper.keep $P/app_process
+printf '#!/bin/sh\n[ -f "%s/system/bin/app_process.hmgapi-stock" ] && echo x >> "%s/app_process"\nexit 0\n' "$R" "$P" > $T/bin/sync
+run $P/install.sh $P
+check "the payload's app_process changed during the install, still a wrapper by its looks: refused" 1 $rc
+has "... saying why" "md5 mismatch after copying app_process: it isn't the file MANIFEST lists, so /system/bin/app_process stays as it was (copy the payload again)" "$out"
+check "... the unit's app_process as it was" "$(md5sum < $T/root.keep/system/bin/app_process)" "$(md5sum < $R/system/bin/app_process)"
+check "... no half copy left, hooks not turned on" "no no" "$([ -e $R/system/bin/app_process.hmgapi-new ] && echo yes || echo no) $([ -e $R/data/hmgapi/hook/enable ] && echo yes || echo no)"
 rm -rf $R; mv $T/root.keep $R; mv $T/bin/sync.real $T/bin/sync
 cp $T/wrapper.keep $P/app_process
 # put on its own: a missing or empty source never counts as "already in"
-sed -n '/^put() {/,/^}/p' $P/install.sh > $T/put.sh; mkdir -p $T/put/d; : > $T/put/empty; : > $T/put/d/empty; echo x > $T/put/file
+sed -n -e '/^listed() {/p' -e '/^put() {/,/^}/p' $P/install.sh > $T/put.sh; mkdir -p $T/put/d; : > $T/put/empty; : > $T/put/d/empty; echo x > $T/put/file
 put_one() {   # <payload file>
-    env PATH="$T/bin:$PATH" $SH -c '. "$1/lib.sh"; . "$2/put.sh"; P=$2/put; ROOT=$2/put; LOG=/dev/null; fail() { echo "FAIL: $1"; exit 1; }; put "$3" "/d/$3" 644 root; echo in' sh "$P" "$T" "$1" 2>/dev/null
+    env PATH="$T/bin:$PATH" $SH -c '. "$1/lib.sh"; . "$2/put.sh"; P=$2/put; ROOT=$2/put; LOG=/dev/null; LISTED=$(cd "$P" && md5sum empty file; echo "d41d8cd98f00b204e9800998ecf8427e  none"; echo "d41d8cd98f00b204e9800998ecf8427e  other"); fail() { echo "FAIL: $1"; exit 1; }; put "$3" "/d/$3" 644 root; echo in' sh "$P" "$T" "$1" 2>/dev/null
 }
 check "put: a missing file, its target missing too: refused" "FAIL: payload file none is missing or empty (copy the payload again)" "$(put_one none)"
 check "... an empty one, its target empty too: refused" "FAIL: payload file empty is missing or empty (copy the payload again)" "$(put_one empty)"
 check "... a file: in" "installed /d/file|in|x" "$(put_one file | tr '\n' '|')$(cat $T/put/d/file)"
+echo y > $T/put/other
+check "... a file that isn't the one listed: refused, nothing left behind" "FAIL: md5 mismatch after copying other: it isn't the file MANIFEST lists, so /d/other stays as it was (copy the payload again)|no" "$(put_one other)|$(ls $T/put/d | grep other || echo no)"
+echo z > $T/put/unlisted
+check "... one that isn't listed at all: refused" "FAIL: payload file unlisted is missing or empty (copy the payload again)" "$(put_one unlisted)"
 # the engine's HTTPS library goes into /data before /system changes: when it can't, the
 # install stops with /system as it was (not with the wrapper in and the maps and app skipped)
 if [ -f $P/libhmgapi_fetch.so ]; then
@@ -293,6 +316,15 @@ check "update keeps one boot hook" 1 "$(grep -c 'HMGAPI_HOOK begin' $R/system/et
 check "update keeps the owner's settings" '{"updates": true}' "$(cat $R/data/hmgapi/settings/hmgapi.json)"
 check "progress: an update, done" "update done" "$(pv op) $(pv state)"
 has "... checks the stock copy by md5" "app_process.hmgapi-stock: stock (" "$out"
+# installing again is a way to turn the hooks back on: the boot guard and hook/disable reset, the
+# count written whole beside the old one and renamed over it (an empty one would keep them off)
+HK=$R/data/hmgapi/hook
+echo 6 > $HK/starts; ln $HK/starts $T/starts.old; echo "row 6 0" > $HK/tripped; : > $HK/disable; echo owner > $R/data/hmgapi/SAFE
+run $P/install.sh $P
+check "the hooks were off: installing again turns them on" "0 no no yes" "$(cat $HK/starts) $([ -e $HK/tripped ] && echo yes || echo no) $([ -e $HK/disable ] && echo yes || echo no) $([ -e $HK/enable ] && echo yes || echo no)"
+check "... the count renamed into place, not written over; nothing left beside it" "6 no" "$(cat $T/starts.old) $([ -e $HK/starts.new ] && echo yes || echo no)"
+check "... safe mode stays as the owner set it" owner "$(cat $R/data/hmgapi/SAFE)"
+rm -f $R/data/hmgapi/SAFE $T/starts.old
 
 # an update checks the stock copy by the md5 of the whole file, as a new install checks
 # app_process: one that only starts like a binary (cut short, zero-filled, changed) comes back
@@ -860,14 +892,14 @@ check "... the new wrapper in app_process.real" "$(md5sum < $P/app_process)" "$(
 nemesis_boot
 check "... after NEMESIS's next boot the zygote start ends at stock" "$STK" "$(chain)"
 old_uninstall_restart
-HMGAPI_FORCE=1 run $P/install.sh $P
+HMGAPI_FORCE=1 run $P/install.sh $P; unset HMGAPI_FORCE
 has "... forced: rescued the same way" "its stock copy is gone (an older uninstall, #397): putting it back" "$out"
 check "... forced: the stock backup kept, not replaced by the wrapper" "$STK" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
 check "... forced: the stock copy is stock" "$STK" "$(md5sum < $R/system/bin/app_process.hmgapi-stock)"
 old_uninstall_restart
 rm -rf $R/data/hmgapi
 B4=$(tree)
-HMGAPI_FORCE=1 run $P/install.sh $P
+HMGAPI_FORCE=1 run $P/install.sh $P; unset HMGAPI_FORCE
 has "... purged and forced: refused, pointing at #397" "there's no stock backup to take it from, so nothing was changed" "$out"
 check "... /system unchanged" "$B4" "$(tree)"
 rm -f $R/system/bin/app_process.real; cp $T/newfw $R/system/bin/app_process; nemesis_boot
@@ -1019,7 +1051,7 @@ check "... now stock" "$STK" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_pro
 # (m) a stock copy that is itself a wrapper: refused even when forced, nothing changed
 w5; cp $T/w5 $R/system/bin/app_process.hmgapi-stock
 B4=$(tree)
-HMGAPI_FORCE=1 run $P/install.sh $P
+HMGAPI_FORCE=1 run $P/install.sh $P; unset HMGAPI_FORCE
 has "stock copy that is a wrapper: refused even forced" "is itself an HMG-API wrapper, so nothing was changed" "$out"
 check "... /system unchanged" "$B4" "$(tree)"
 cp $T/newfw $R/system/bin/app_process.hmgapi-stock; run $R/data/hmgapi/uninstall.sh
