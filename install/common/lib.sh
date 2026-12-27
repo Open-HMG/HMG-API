@@ -4,10 +4,78 @@ ROOT=${ROOT:-}
 HOOK_BEGIN="# HMGAPI_HOOK begin"
 HOOK_END="# HMGAPI_HOOK end"
 
-# install.sh's and uninstall.sh's: a line to the screen and $LOG; an md5; give up (putting
-# /system back to read-only first when the script set REMOUNTED; each script has its own remount)
-log() { echo "$1"; echo "$1" >> "$LOG" 2>/dev/null; }
+# install.sh's and uninstall.sh's: a line to the screen and $LOG, a FAIL or warning also to HMG-API's
+# log (the HMG-API logcat tag: the app's Logs tab, when the log keeper runs; by full path, as `log` is
+# this function), its first line only. What a command printed goes through log_text, never there: the
+# engine's output has setting values ("setting  <key> = <value>"), and the Car Report takes the tag's
+# warnings. An md5; give up (putting /system back to read-only first when the script set REMOUNTED;
+# each script has its own remount)
+NL='
+'
+log() {
+    echo "$1"; echo "$1" >> "$LOG" 2>/dev/null
+    case $1 in FAIL*|WARNING*|warning*) "$ROOT/system/bin/log" -t HMG-API -p w "installer: ${1%%"$NL"*}" 2>/dev/null || : ;; esac
+}
+log_text() { echo "$1"; echo "$1" >> "$LOG" 2>/dev/null; }
 sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
+# md5_check <dir> <list> [<prefix>]: each "<md5> <name>" line of <list> (MANIFEST, MAPS.md5) against
+# <dir>/<name>, <prefix> taken off the name first. Nothing and 0 when every file matches; else the
+# first name that doesn't (damaged or missing) and 1. A list that's missing, empty or cut off inside
+# an md5 is named itself, and 1: it says nothing about the files (#624).
+# 64 files per md5 call: Android 4.4's toolbox md5 takes many and writes "<md5>  <path>" for each,
+# two spaces (toolbox/md5.c: "  %s\n"), as md5sum does. One call per file was most of an install's
+# time, about 2,500 for the hook maps. A batch whose output isn't exactly that is checked again a
+# file at a time, which finds the one to name, and passes if only md5's output differed: then the
+# install log says so, once per list, since it's the old speed. Runs in $(...): nothing but the name
+# goes to stdout, the log line straight to $LOG.
+md5_check() {
+    local d=$1 list=$2 pre=${3:-} m f n=0 any= want= exp= bad= rc slow=
+    set --
+    while read -r m f || [ -n "$m" ]; do   # a last line with no newline (cut short) counts too
+        [ -n "$m" ] || continue
+        [ -n "$f" ] || { echo "${list##*/}"; return 1; }
+        any=1
+        set -- "$@" "$d/${f#"$pre"}"
+        want="$want$m $f
+"
+        exp="$exp$m  $d/${f#"$pre"}
+"
+        n=$((n + 1))
+        if [ $n -ge 64 ]; then
+            bad=$(md5_batch "$d" "$pre" "$want" "$exp" "$@"); rc=$?
+            [ $rc = 1 ] && { echo "$bad"; return 1; }
+            [ $rc = 2 ] && [ -z "$slow" ] && { slow=1; md5_slow "$list"; }
+            set --; want=; exp=; n=0
+        fi
+    done < "$list"
+    [ -n "$any" ] || { echo "${list##*/}"; return 1; }
+    [ $n = 0 ] && return 0
+    bad=$(md5_batch "$d" "$pre" "$want" "$exp" "$@"); rc=$?
+    [ $rc = 1 ] && { echo "$bad"; return 1; }
+    [ $rc = 2 ] && [ -z "$slow" ] && md5_slow "$list"
+    return 0
+}
+# the install log's one line when md5's output didn't match its expected form and every file was
+# checked a file at a time (all good): the old speed, worth knowing on a unit
+md5_slow() { [ -n "$LOG" ] && echo "md5: its output isn't \"<md5>  <path>\" per file; ${1##*/} checked a file at a time" >> "$LOG" 2>/dev/null; return 0; }
+# md5_batch <dir> <prefix> <list lines> <expected md5 output> <file>...: md5_check's one call: 0 the
+# output is as expected, 1 and the name of the first file that doesn't match, 2 every file matched
+# when checked a file at a time (md5's output differed). No here-documents: mksh writes those to a
+# temporary file.
+md5_batch() {
+    local d=$1 pre=$2 want=$3 exp=$4 got bad
+    shift 4
+    got=$(md5 "$@" 2>/dev/null)   # as it is: reading it back a line at a time costs as much again
+    [ "$got
+" = "$exp" ] && return 0
+    bad=$(echo "$want" | while read -r m f; do
+        [ -n "$f" ] || continue
+        [ "$(sum "$d/${f#"$pre"}")" = "$m" ] || { echo "$f"; break; }
+    done)
+    [ -z "$bad" ] && return 2
+    echo "$bad"
+    return 1
+}
 
 # One install or uninstall at a time. The USB stick can start one (Engineering Mode's DSP
 # OTA) while NEMESIS offers the same package from it, and the app, adb and NEMESIS packages
@@ -21,7 +89,9 @@ lock_pid() {
     echo $$ > "$INSTALL_LOCK/pid.$$" && mv "$INSTALL_LOCK/pid.$$" "$INSTALL_LOCK/pid"
 }
 # a pid that's one of these scripts (install.sh or uninstall.sh; the USB stick runs install.sh
-# as its own process). boot.sh has the same test for a progress file left running (keep the two alike)
+# as its own process). boot.sh has the same test for a progress file left running, and so have the
+# engine's apply (InstallLock) and hmgapid's reboot (install_running), which stop while one runs, and
+# the USB stick's restart (troubleShooter). Keep them alike
 lock_live() {
     [ -n "$1" ] && [ "$1" != $$ ] && grep -q install.sh "/proc/$1/cmdline" 2>/dev/null
 }
@@ -129,30 +199,399 @@ stock_gear_park() {
 # core files (app_process, install-recovery.sh), and keeping both has been behind the worst failures
 # (#397). Any of NEMESIS's own files on /system says it's installed: its binary, its app, or its
 # LivePatch script at app_process. Not the factory `nemesis` service slot (init.daudio.rc), which is
-# stock. Only a new install stops: a unit with HMG-API already on it (hmgapi_on_unit) is updated or
-# repaired as before. HMGAPI_WITH_NEMESIS=1: install anyway, for maintainers and the off-car tests only (no stick
-# file sets it, no message names it), as HMGAPI_FORCE is.
-# what the stop says: NEMESIS itself, or only its LivePatch script left at app_process by an earlier
-# removal (that script would run whatever is in .real, so it stops too). Both keep the words
-# "HMG-API isn't installed alongside NEMESIS": the USB stick's toast looks for them.
+# stock. Every install stops there, an update of an HMG-API that's already on the unit too: the
+# owner removes NEMESIS (Wipe NEMESIS, which uninstalls HMG-API 1.x with it), restarts, and
+# installs HMG-API on a unit with nothing of NEMESIS's left. HMGAPI_WITH_NEMESIS=1: install anyway,
+# for maintainers and the off-car tests only (no stick file sets it, no message names it), as
+# HMGAPI_FORCE is.
+# What a finished Wipe NEMESIS leaves (its cmd_wipe): no LivePatch farm, no /data/nemesis, and
+# app_process.real moved back to app_process when LivePatch's script was at app_process (when it
+# wasn't, .real stays). The farm still there is a removal that didn't finish (nemesis_leftover),
+# and the install stops on it too; .real and /data/nemesis left alone are only warnings
+# (nemesis_real_left, nemesis_folder_left): nothing runs either without NEMESIS.
+# what the stop says: NEMESIS itself, its LivePatch script left at app_process (that script would
+# run whatever is in .real), or another leftover ($1 when the caller has it: nemesis_leftover reads
+# all of /system). Each keeps the words "HMG-API isn't installed alongside NEMESIS": the USB
+# stick's toast looks for them, and for the first words of the other cases below.
 nemesis_stop() {
+    local w v
     if [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; then
-        echo "NEMESIS is installed on this unit, and HMG-API isn't installed alongside NEMESIS, so nothing was changed. To move to HMG-API, uninstall NEMESIS first with NEMESIS Manager (Wipe NEMESIS), restart the head unit, then install HMG-API."
-    else
+        w="NEMESIS is installed on this unit, and HMG-API isn't installed alongside NEMESIS, so nothing was changed."
+        # the wipe runs each package's uninstall, HMG-API 1.x's too: before 1.1.0 that uninstall
+        # could leave a unit that doesn't start under NEMESIS 1.17 (#397), and 1.1.0's install
+        # repairs one an older uninstall already left so (its wrapper with no stock copy): there a
+        # restart is what loses the unit, so that comes first
+        if hmgapi_stock_lost; then
+            echo "Don't restart the head unit: HMG-API from an earlier release is on it without its copy of the stock app_process, so Android may not start again after a restart (https://github.com/Open-HMG/HMG-API/issues/397). Install HMG-API 1.1.0 now, before any restart: it repairs this (https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0). Then uninstall NEMESIS with NEMESIS Manager (Wipe NEMESIS), restart, and install this release. $w"
+            return
+        fi
+        w="$w To move to HMG-API, uninstall NEMESIS first with NEMESIS Manager (Wipe NEMESIS), restart the head unit, then install HMG-API."
+        if hmgapi_on_unit; then
+            v=$(hmgapi_version_on_unit)
+            before_110 "$v"
+            case $? in
+                0) w="Update HMG-API to 1.1.0 before you wipe NEMESIS: HMG-API $v is on this unit, the wipe uninstalls it, and before 1.1.0 that uninstall can leave a unit that doesn't start (https://github.com/Open-HMG/HMG-API/issues/397, https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0). $w" ;;
+                1) w="$w HMG-API $v is on this unit too, and the wipe uninstalls it: afterwards, get any mod that's missing again from Get mods." ;;
+                *) w="$w HMG-API from an earlier release is on this unit too, and the wipe uninstalls it: if it's older than 1.1.0, update it to 1.1.0 first (https://github.com/Open-HMG/HMG-API/issues/397)." ;;
+            esac
+        fi
+        echo "$w"
+    elif nemesis_livepatch; then
         echo "NEMESIS's LivePatch script is still at /system/bin/app_process (left from an earlier NEMESIS removal), and HMG-API isn't installed alongside NEMESIS, so nothing was changed. Ask for help: https://github.com/Open-HMG/HMG-API/issues/new/choose"
+    else
+        echo "${1:-$(nemesis_leftover)}, and HMG-API isn't installed alongside NEMESIS or what its removal leaves, so nothing was changed. Ask for help, with this line: https://github.com/Open-HMG/HMG-API/issues/new/choose"
     fi
 }
 nemesis_installed() {
     [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ] || nemesis_livepatch
 }
+# nemesis_leftover: what an unfinished NEMESIS removal left that changes how the unit starts, as
+# one line, or 1 when there's none. Wipe NEMESIS takes LivePatch's farms down before it deletes
+# /data/nemesis: the farms are links in /system into /data/nemesis/livepatch, mounted, not on the
+# disk, so a restart takes them down too (one still there: NEMESIS went without a restart since).
+# Stock /system has links too (toolbox's, mksh, libGLESv2.so), all relative: none into /data in
+# any stock build we've checked
+nemesis_leftover() {
+    local l
+    if l=$(system_links_into_data) && [ -n "$l" ]; then
+        echo "${l%% *} files in /system are links into /data, as NEMESIS LivePatch makes them (the first: ${l#* })"
+    else
+        return 1
+    fi
+}
+# nemesis_real_left: app_process.real with NEMESIS gone (no binary, no app, no LivePatch script):
+# one line, or 1. Only a warning: a Wipe NEMESIS leaves it when LivePatch's script wasn't at
+# app_process, and nothing runs it without NEMESIS (after-nemesis.sh notes it the same way). It's
+# still in zygote_files, so the install checks it like app_process (refused when it isn't a stock
+# build HMG-API knows or HMG-API's wrapper), writes the wrapper there too, and the uninstall puts
+# the stock bytes back: if NEMESIS comes back, its watchdog runs .real, and finds HMG-API's
+nemesis_real_left() {
+    [ -e "$ROOT/system/bin/app_process.real" ] && ! nemesis_installed || return 1
+    echo "/system/bin/app_process.real is still there (NEMESIS LivePatch's; a Wipe NEMESIS leaves it when LivePatch's script wasn't at app_process). Nothing runs it without NEMESIS: HMG-API checks it like app_process and goes on."
+}
+# nemesis_folder_left: /data/nemesis, NEMESIS's own folder, still there with nothing else of
+# NEMESIS's left: one line, or 1. Only a warning: without its binary nothing runs or reads it
+# (its boot lines and LivePatch's farms check for the binary first), and the stops above (the
+# binary, LivePatch's script, .real, links into /data) come before it. A finished Wipe NEMESIS
+# deletes it; a wipe cut off while deleting it leaves it part-way
+nemesis_folder_left() {
+    [ -e "$ROOT/data/nemesis" ] || return 1
+    echo "/data/nemesis, NEMESIS's own folder, is still there (a finished Wipe NEMESIS deletes it). Nothing runs it without NEMESIS, so HMG-API goes on."
+}
+# "<count> <first path>" of the links in /system that point into /data; nothing when there are none.
+# One ls -lR (toolbox's, on the unit: no find): its "<dir>:" lines say where the next names are
+system_links_into_data() {
+    ls -lR "$ROOT/system" 2>/dev/null | {
+        _d=/system _n=0 _first=
+        while IFS= read -r _l; do
+            case "$_l" in
+                *" -> /data/"*)
+                    _n=$((_n + 1))
+                    if [ -z "$_first" ]; then _l=${_l%%" -> /data/"*}; _first=$_d/${_l##* }; fi ;;
+                "$ROOT/system"*:) _d=${_l%:}; _d=${_d#$ROOT} ;;
+            esac
+        done
+        [ $_n = 0 ] || echo "$_n $_first"
+    }
+}
+# hmgapi_half_install: HMG-API's files on /system with no install record (an install that stopped
+# part-way, or /data wiped since): the first one found, or 1. Only a warning: the install writes
+# each of them again (put), and an HMG-API wrapper with no record is updated or repaired as ever
+hmgapi_half_install() {
+    local f
+    [ -f "$ROOT/data/hmgapi/installed.txt" ] && return 1
+    for f in /system/bin/hmgapid /system/bin/lpatch /system/lib/libhmgapi_hook.so /system/framework/hmgapi-hook.jar /system/bin/app_process.hmgapi-stock; do
+        [ -e "$ROOT$f" ] && { echo "$f"; return 0; }
+    done
+    return 1
+}
+# hmgapi_record_lost: HMG-API's wrapper is on /system (its stock copy is there), but /data was wiped
+# since (a factory reset): no install record, no stock backup, no record of the files the engine
+# changed. An install that stopped part-way has the backup, which goes down first. Kept as
+# state/record-lost (install.sh, uninstall.sh), for the engine and later runs, until HMG-API is off
+# /system.
+hmgapi_record_lost() {
+    local d=$ROOT/data/hmgapi
+    [ -f "$d/state/record-lost" ] && return 0
+    [ -f "$ROOT/system/bin/app_process.hmgapi-stock" ] || return 1
+    [ ! -f "$d/installed.txt" ] && [ ! -f "$d/state/files.json" ] && [ ! -f "$d/stock/system/bin/app_process" ]
+}
+# half_uninstalled MD5: MD5, the live app_process's, is the stock backup's and HMG-API's own files are
+# still on /system: an uninstall that stopped or was cut off, not a firmware update (which takes those
+# files away too), so its records and stock copies are still good
+half_uninstalled() {
+    [ -n "$1" ] && [ -f "$ROOT/system/bin/hmgapid" ] && [ -f "$ROOT/system/framework/hmgapi-hook.jar" ] \
+        && [ "$(sum "$ROOT/data/hmgapi/stock/system/bin/app_process")" = "$1" ]
+}
+RECORD_LOST="/data was wiped (a factory reset?) while HMG-API was on /system, and with it the stock copies and the record of the /system files HMG-API and mods changed. HMG-API can't tell those files from stock ones, so they stay as they are, except HMG-API's own Wi-Fi feature files"
+FIRMWARE_BACK="Installing the head unit's own firmware again (the same version, by USB) puts every /system file back."
+# hmgapi_own_features: the base state's two Wi-Fi feature files, when they have exactly the bytes
+# HMG-API writes (the engine's featureXml, ownFeature), one path per line. They count as HMG-API's
+# only when hmgapi_record_lost says it was here before. Never another feature's file: stock builds
+# ship some with these very bytes (com.hkmc.hardware.ev), and those must stay
+hmgapi_own_features() {
+    local f n
+    for n in com.hkmc.software.wifihotspot android.hardware.wifi; do
+        f=/system/etc/permissions/$n.xml
+        # the "." keeps the last newline, which $(...) would drop
+        [ "$(cat "$ROOT$f" 2>/dev/null; echo .)" = "<permissions>
+    <feature name=\"$n\" />
+</permissions>
+." ] && echo "$f"
+    done
+    return 0
+}
+# hmgapi_commented_features: this car's featurexml.cfg when feature lines in it are commented out, or
+# 1. HMG-API and mods comment them out just like that, but the firmware may have had some that way,
+# so it's only named, never edited
+hmgapi_commented_features() {
+    local o f
+    o=$(getprop ro.mobis.onebindir 2>/dev/null)
+    f=/system/onebin/$o/featurexml.cfg
+    [ -n "$o" ] && grep -q '^#-/system/etc/permissions/' "$ROOT$f" 2>/dev/null && echo "$f"
+}
+# The boot scripts: what's in them besides the stock lines and HMG-API's block, as one line, or 1.
+# Only a warning: another tool's boot steps still run at every start, next to HMG-API's.
+# install-recovery.sh: no stock build has one (NEMESIS made it, HMG-API makes it when it's
+# missing, and a finished Wipe NEMESIS deletes it), so any line HMG-API didn't write is another's.
+# qb_runtime.sh: every build has one; QB_STOCK holds the md5s of the stock versions (two, the same
+# in every 2026 build checked). With HMG-API's block out it must be one of them, or (an update
+# from a release that wrote the lines back with echo, which can change their bytes) the same as
+# the copy HMG-API kept at its first install, when that copy is a stock version.
+QB_STOCK="228bd1f75d659d33d1929c999e8d6cba 31f72c62ab53a1994c29a85788656c52"
+boot_script_foreign() {   # <path>
+    local f=$ROOT$1 n=0 l s b m in=0 t
+    [ -f "$f" ] || return 1
+    case "$1" in
+        */install-recovery.sh)
+            while IFS= read -r l || [ -n "$l" ]; do
+                case "$l" in
+                    "$HOOK_BEGIN"*) in=1; continue ;;
+                    "$HOOK_END"*) in=0; continue ;;
+                esac
+                [ $in = 1 ] && continue
+                case "$l" in ''|'#!/system/bin/sh'|'# HMGAPI_CREATED'|'exit 0') ;; *) n=$((n + 1)) ;; esac
+            done < "$f"
+            [ $n = 0 ] && return 1
+            grep -q -i -e 'nemesis watchdog' -e 'xbin/nemesis' "$f" && t=" (NEMESIS's start, which does nothing without it)"
+            echo "$1 has $n lines that aren't HMG-API's, and stock firmware has no such file: another tool's boot steps$t"
+            ;;
+        */qb_runtime.sh)
+            t=$ROOT/data/hmgapi/.qb-check.$$
+            mkdir -p "${t%/*}" 2>/dev/null
+            hook_settle "$f" "$t" || { rm -f "$t"; return 1; }
+            s=$(sum "$t")
+            for m in $QB_STOCK; do [ "$m" = "$s" ] && { rm -f "$t"; return 1; }; done
+            b=$ROOT/data/hmgapi/stock$1
+            if [ -s "$b" ] && [ ! -f "$b.absent" ]; then
+                s=$(sum "$b")
+                for m in $QB_STOCK; do
+                    [ "$m" = "$s" ] && hook_settle "$b" "$t.then" && [ "$(sum "$t")" = "$(sum "$t.then")" ] \
+                        && { rm -f "$t" "$t.then"; return 1; }
+                done
+            fi
+            rm -f "$t" "$t.then"
+            grep -q NEMESIS_QB_HOOK "$f" && t=" (NEMESIS's boot hook is in it, which does nothing without NEMESIS)" || t=
+            echo "$1 isn't a stock version HMG-API knows with HMG-API's block taken out: other lines in it run at every start$t"
+            ;;
+        *) return 1 ;;
+    esac
+}
 # HMG-API already on the unit: its wrapper anywhere in the zygote chain, its stock copy, or its
-# install record. Such a unit (both installed by an older release, or left by an older uninstall
-# under NEMESIS 1.17) still gets updates and repairs, or the #397 rescue (install again before the
-# next restart) couldn't run and the unit wouldn't start.
+# install record. Not a way past the gate any more (2.0): it tells the stop to say that the wipe
+# takes HMG-API 1.x with it, and which release to be on first.
 hmgapi_on_unit() {
     local f
     [ -e "$ROOT/system/bin/app_process.hmgapi-stock" ] || [ -f "$ROOT/data/hmgapi/installed.txt" ] && return 0
     for f in $(zygote_files); do is_wrapper "$ROOT$f" && return 0; done
+    return 1
+}
+# hmgapi_stock_lost: HMG-API's wrapper in the zygote chain with no stock binary behind it
+# (app_process.hmgapi-stock): what an uninstall before 1.1.0 left under NEMESIS 1.17's script
+# (#397). The zygote running now started before that, so it goes on; the next start runs the
+# wrapper, which has nothing to run (1.x's wrapper has no fallback). zygote_lost's rule, so this
+# and whatever decides on a restart (the USB sticks) never disagree
+hmgapi_stock_lost() {
+    local w
+    w=$(zygote_lost) || return 1
+    case "$w" in *"HMG-API's wrapper"*) return 0 ;; esac
+    return 1
+}
+# zygote_lost: the next start runs no zygote, so Android doesn't come up: one line why, or 1
+# when it does. Init runs app_process; NEMESIS LivePatch's script there runs app_process.real,
+# and with NEMESIS installed its watchdog can put that script back over app_process at the next
+# start (#396), so .real counts then too. A binary that isn't HMG-API's wrapper runs as it is. A
+# wrapper runs app_process.hmgapi-stock, which has to be a binary and not a wrapper itself. Only
+# 2.0's wrapper (the only one that names the /data backup; 1.0.x's and 1.1.0's don't) falls back
+# to that backup when the copy can't run: 1.x's have no fallback, and their stock copy gone is
+# #397. Whatever restarts the unit for an install or uninstall asks this first. The DSP stick's
+# troubleShooter has its own copy (it goes alone into the DSP tar, and must answer with no payload
+# on the stick): install/usb/test.sh runs both on the same trees.
+zygote_lost() {
+    local a=$ROOT/system/bin/app_process r=$ROOT/system/bin/app_process.real z f
+    if is_livepatch_script "$a"; then z=$r
+    elif { [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; } && [ -e "$r" ]; then z="$a $r"
+    else z=$a
+    fi
+    for f in $z; do
+        if ! is_runnable "$f"; then echo "${f#$ROOT} isn't a binary, so nothing would start Android"; return 0; fi
+        grep -q app_process.hmgapi-stock "$f" 2>/dev/null || continue
+        zygote_stock "$ROOT/system/bin/app_process.hmgapi-stock" && continue
+        grep -q /data/hmgapi/stock/system/bin/app_process "$f" 2>/dev/null \
+            && zygote_stock "$ROOT/data/hmgapi/stock/system/bin/app_process" && continue
+        echo "${f#$ROOT} is HMG-API's wrapper with no stock app_process it can run (https://github.com/Open-HMG/HMG-API/issues/397)"
+        return 0
+    done
+    return 1
+}
+# zygote_stock FILE: a binary that isn't HMG-API's wrapper (what a wrapper can run)
+zygote_stock() { is_runnable "$1" && ! grep -q app_process.hmgapi-stock "$1" 2>/dev/null; }
+# is_runnable FILE: an ARM ELF32 binary in one piece, what zygote_lost counts as one that runs:
+# its header (32-bit, little-endian, ARM, executable or shared), its program headers inside the
+# file, at least one loaded segment, and every loaded segment's bytes inside the file. "?ELF" first
+# isn't enough: a write cut off part-way leaves that (Isaac on #602). hmgapid's is_runnable is the
+# same rule (core/hmgapid/test.sh runs both). Nothing 16 MiB or larger counts (no app_process is),
+# which keeps the shell's arithmetic small (mksh's is 32-bit).
+is_runnable() {
+    local f=$1 n o e
+    set -- $(elf_bytes "$f" 0 52)
+    [ $# = 52 ] && [ "$1$2$3$4$5$6$7" = 7f454c46010101 ] || return 1
+    case "${17}${18}" in 0200|0300) ;; *) return 1 ;; esac      # e_type: executable or shared
+    [ "${19}${20}" = 2800 ] && [ "${43}${44}" = 2000 ] || return 1  # e_machine ARM, e_phentsize 32
+    [ "${32}" = 00 ] && [ "${46}" = 00 ] || return 1
+    o=$(hex_value "${31}${30}${29}") && n=$(hex_value "${45}") || return 1   # e_phoff, e_phnum
+    [ "$n" -ge 1 ] && [ "$n" -le 64 ] || return 1
+    set -- $(elf_bytes "$f" "$o" $((n * 32)))
+    [ $# = $((n * 32)) ] || return 1
+    e=1
+    while [ $# -ge 32 ]; do
+        if [ "$1$2$3$4" = 01000000 ]; then                          # PT_LOAD
+            e=0
+            [ "$8" = 00 ] && [ "${20}" = 00 ] || return 1
+            o=$(hex_value "$7$6$5") && n=$(hex_value "${19}${18}${17}") || return 1   # p_offset, p_filesz
+            [ "$n" = 0 ] || [ -n "$(elf_bytes "$f" $((o + n - 1)) 1)" ] || return 1
+        fi
+        shift 32
+    done
+    return $e
+}
+# elf_bytes FILE OFFSET COUNT: those bytes as two-digit hex words (fewer at the end of the file):
+# od where there is one (the test hosts), else toolbox hd (the units have no od). hd prints
+# "<offset>: " then up to 16 "%02x " and " s <sum>", and "sum <sum>" at the end.
+# HMGAPI_TEST_HD=1: hd even with od there (the tests' stand-in for the unit's).
+elf_bytes() {
+    local l w
+    if [ "${HMGAPI_TEST_HD:-}" != 1 ] && command -v od > /dev/null 2>&1; then
+        command od -An -tx1 -v -j "$2" -N "$3" "$1" 2> /dev/null   # only where there is one
+        return 0
+    fi
+    hd -b "$2" -c "$3" "$1" 2> /dev/null | while read -r l; do
+        set -- $l
+        case "$1" in *:) shift ;; *) continue ;; esac
+        for w in "$@"; do
+            case "$w" in [0-9a-f][0-9a-f]) echo "$w" ;; *) break ;; esac
+        done
+    done
+}
+# hex_value HEX: its value (no 16# in dash, nor 0x everywhere): fails on anything but hex digits
+hex_value() {
+    local r=$1 v=0 d
+    [ -n "$r" ] || return 1
+    while [ -n "$r" ]; do
+        d=${r%"${r#?}"}; r=${r#?}
+        case "$d" in
+            [0-9]) ;; a) d=10 ;; b) d=11 ;; c) d=12 ;; d) d=13 ;; e) d=14 ;; f) d=15 ;;
+            *) return 1 ;;
+        esac
+        v=$((v * 16 + d))
+    done
+    echo "$v"
+}
+# hmgapi_version_on_unit: the release HMG-API's install record names (every release writes
+# "version <v>" into installed.txt), or nothing
+hmgapi_version_on_unit() {
+    local k v r
+    [ -f "$ROOT/data/hmgapi/installed.txt" ] || return 0
+    while read -r k v r; do
+        [ "$k" = version ] && { echo "$v"; return 0; }
+    done < "$ROOT/data/hmgapi/installed.txt"
+}
+# version_cmp A B: prints <, = or > (A against B) in the engine's order (Version.java: semver, up
+# to three numbers with missing ones 0, a "-tag" below its release and compared one dot-separated
+# identifier at a time, numbers below words, fewer identifiers first; "+build" and a leading "v"
+# ignored). Nothing, and 1, when either isn't a version. Shell only (no awk, sed, cut or expr on
+# the unit), and no arithmetic on the numbers (mksh's is 32-bit): they compare as digit strings.
+version_cmp() {
+    local a=${1#v} b=${2#v} ta= tb= x y i c
+    a=${a%%+*}; b=${b%%+*}
+    case "$a" in *-*) ta=${a#*-}; a=${a%%-*} ;; esac
+    case "$b" in *-*) tb=${b#*-}; b=${b%%-*} ;; esac
+    [ -n "$a" ] && [ -n "$b" ] || return 1
+    case "$a$b" in ''|*[!0-9.]*) return 1 ;; esac
+    for i in 1 2 3; do
+        x=${a%%.*}; y=${b%%.*}
+        case "$a" in *.*) a=${a#*.} ;; *) a= ;; esac
+        case "$b" in *.*) b=${b#*.} ;; *) b= ;; esac
+        c=$(_vc_num "${x:-0}" "${y:-0}")
+        [ "$c" = = ] || { echo "$c"; return 0; }
+    done
+    if [ "$ta" = "$tb" ]; then echo =; return 0; fi
+    [ -z "$ta" ] && { echo ">"; return 0; }   # 2.0.0 > 2.0.0-beta
+    [ -z "$tb" ] && { echo "<"; return 0; }
+    while :; do
+        x=${ta%%.*}; y=${tb%%.*}
+        if _vc_isnum "$x" && _vc_isnum "$y"; then c=$(_vc_num "$x" "$y")
+        elif _vc_isnum "$x"; then c="<"   # rc.1 < rc.a
+        elif _vc_isnum "$y"; then c=">"
+        else c=$(_vc_str "$x" "$y")
+        fi
+        [ "$c" = = ] || { echo "$c"; return 0; }
+        case "$ta" in *.*) ta=${ta#*.} ;; *) ta= ;; esac
+        case "$tb" in *.*) tb=${tb#*.} ;; *) tb= ;; esac
+        if [ -z "$ta" ] && [ -z "$tb" ]; then echo =; return 0; fi
+        [ -z "$ta" ] && { echo "<"; return 0; }   # rc < rc.1
+        [ -z "$tb" ] && { echo ">"; return 0; }
+    done
+}
+# a semver numeric identifier: digits only, no leading zero
+_vc_isnum() { case "$1" in ''|*[!0-9]*|0?*) return 1 ;; esac; return 0; }
+# two digit strings as numbers: leading zeros off, then the longer is bigger, then digit by digit
+_vc_num() {
+    local x=$1 y=$2
+    while case "$x" in 0?*) true ;; *) false ;; esac; do x=${x#0}; done
+    while case "$y" in 0?*) true ;; *) false ;; esac; do y=${y#0}; done
+    if [ ${#x} -ne ${#y} ]; then [ ${#x} -lt ${#y} ] && echo "<" || echo ">"; return 0; fi
+    _vc_str "$x" "$y"
+}
+# two strings in ASCII order, for what versions hold ([-.0-9A-Za-z]; anything else sorts last)
+_VC_ASCII='-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz'
+_vc_str() {
+    local a=$1 b=$2 x y
+    while [ -n "$a" ] && [ -n "$b" ]; do
+        x=${a%"${a#?}"}; y=${b%"${b#?}"}
+        if [ "$x" != "$y" ]; then
+            x=${_VC_ASCII%%"$x"*}; y=${_VC_ASCII%%"$y"*}
+            [ ${#x} -lt ${#y} ] && echo "<" || echo ">"
+            return 0
+        fi
+        a=${a#?}; b=${b#?}
+    done
+    if [ -z "$a" ] && [ -z "$b" ]; then echo =; elif [ -z "$a" ]; then echo "<"; else echo ">"; fi
+}
+# before_110 <version>: 0 when it's older than 1.1.0 (1.1.0's pre-releases too: rc.10 is 1.1.0's
+# code, and updating it to 1.1.0 costs nothing), 1 when it's 1.1.0 or newer, 2 when it can't be read
+# (none, or not x.y.z). Shell only: no awk, sed or cut on the unit
+before_110() {
+    local v=$1 pre= a b c
+    case "$v" in *-*) pre=1; v=${v%%-*} ;; esac
+    case "$v" in *.*.*) ;; *) return 2 ;; esac
+    a=${v%%.*}; v=${v#*.}; b=${v%%.*}; c=${v#*.}
+    case "$a.$b.$c" in *[!0-9.]*|.*|*..*|*.) return 2 ;; esac
+    case "$c" in *.*) return 2 ;; esac
+    [ "$a" -lt 1 ] && return 0; [ "$a" -gt 1 ] && return 1
+    [ "$b" -lt 1 ] && return 0; [ "$b" -gt 1 ] && return 1
+    [ "$c" -gt 0 ] && return 1
+    [ -n "$pre" ] && return 0
     return 1
 }
 
@@ -221,8 +660,14 @@ fail() {
 # reading from either: a warning to keep the car in P, and on: these routes (USB stick,
 # NEMESIS, adb) have no one to ask, and the owner who started it is the override. HMGAPI_HMGAPID: a stand-in, for off-car
 # tests (with ROOT and none, no check).
+# GEAR_OK: its go-ahead for the engine's own check (ParkGate), which reads the gear only through
+# hmgapid: --gear-unknown-ok once it read P, or warned with no reading and went on; else empty.
+# Not with Android down either (adb on a unit that doesn't start, say): an apply there reads
+# Android's settings wrong and would record that as stock. It waits for Apply changes.
+# The engine still refuses when hmgapid reads "not in P".
 gear_gate() {
     local what=$1 mode=${2:-} h=${HMGAPI_HMGAPID:-} g=
+    GEAR_OK=
     if [ -z "$h" ]; then
         [ -n "$ROOT" ] && return 0
         h=/system/bin/hmgapid
@@ -230,7 +675,7 @@ gear_gate() {
     [ -x "$h" ] && set -- $("$h" vehicle gear.park 2>/dev/null) && [ "$1" = gear.park ] && g=$2
     case "$g" in 0|1) ;; *) if type stock_gear_park >/dev/null 2>&1; then g=$(stock_gear_park); fi ;; esac
     case "$g" in
-        1) log "in P: keep the car in P until $what is done" ;;
+        1) log "in P: keep the car in P until $what is done"; GEAR_OK=--gear-unknown-ok ;;
         0) if [ "$mode" = warn ]; then
                log "warning: the car doesn't read as in P; going on, since $what goes back to stock (a wrong reading mustn't keep a car from stock). Shift to P and keep it there until $what is done."
                return 0
@@ -238,8 +683,16 @@ gear_gate() {
            log "FAIL: the car isn't in P, and $what only starts in P (shifting into reverse while it runs can cut it off half done). Shift to P, stay there, and start again. Nothing was changed."
            progress_end failed "The car isn't in P: shift to P and start again. Nothing was changed."
            exit 75 ;;
-        *) log "warning: the gear can't be read, so HMG-API can't check that the car is in P: keep it in P until $what is done" ;;
+        *) log "warning: the gear can't be read, so HMG-API can't check that the car is in P: keep it in P until $what is done"
+           if [ "$(getprop sys.boot_completed 2>/dev/null)" = 1 ]; then GEAR_OK=--gear-unknown-ok; fi ;;
     esac
+}
+# gear_still <what>: before a later step that takes GEAR_OK (minutes after gear_gate): the car's
+# own system service reading "not in P" by now takes the go-ahead back
+gear_still() {
+    [ -n "$GEAR_OK" ] && [ "$(stock_gear_park)" = 0 ] || return 0
+    GEAR_OK=
+    log "warning: the car doesn't read as in P any more: shift to P and keep it there until $1 is done"
 }
 
 # ---- Progress: what the HMG-API app's progress screen (ProgressActivity) shows, for
@@ -247,7 +700,7 @@ gear_gate() {
 # whole at each step (written beside it, then renamed), readable by the app:
 #   op install|update|uninstall, version, step N of steps, text (the step), state
 #   running|done|failed, result (one line), restart no|owner|auto (the USB stick restarts by
-#   itself), source (HMGAPI_SOURCE: usb, app, adb), pid (this script: the screen tells a run
+#   itself), source (HMGAPI_SOURCE: usb, usbentry, app, adb), pid (this script: the screen tells a run
 #   that stopped halfway), shown 1 once the screen was started.
 # The screen is started only with Android up, the app installed and the car in P by an explicit
 # reading (the stock gear reading, else HMG-API's): never over the reverse camera. Without it,
@@ -265,16 +718,41 @@ progress() {   # <step> <text>
     log "[$1/$P_M] $2"
     progress_write
 }
+# A restart is never offered when the next start would run no zygote (zygote_lost: #397's
+# window, or anything else that left the chain without a stock app_process): the screen says not
+# to restart instead, with no restart button, and P_LOST says why for the caller's last line.
+# With a zygote to start again (a repair), the app's don't-restart notice (public/restart-lost,
+# boot.sh) goes, and its "Restart needed" (public/restart-needed) is back.
 progress_end() {   # done|failed <result> [no|owner|auto]
+    P_LOST=
+    if [ "${3:-no}" != no ] && P_LOST=$(zygote_lost); then
+        log "don't restart the head unit: $P_LOST"
+    else
+        P_LOST=
+        # boot.sh's don't-restart notice (hmgapid refused the restart, 78) is out of date once
+        # this run left a zygote to start: the app would keep saying not to restart
+        # boot.sh took "Restart needed" away when it wrote the notice, and that restart is still
+        # owed (the owner may pick Later): it comes back, until the next start clears both
+        if [ -f "$ROOT/data/hmgapi/public/restart-lost" ] && ! zygote_lost > /dev/null; then
+            rm -f "$ROOT/data/hmgapi/public/restart-lost"
+            : > "$ROOT/data/hmgapi/public/restart-needed" && chmod 644 "$ROOT/data/hmgapi/public/restart-needed"
+            log "the next start runs a zygote again: the don't-restart notice is gone, Restart needed is back"
+        fi
+    fi
     [ -n "$PROGRESS" ] || return 0
     P_STATE=$1 P_RESULT=$2 P_RESTART=${3:-no}
+    [ -n "$P_LOST" ] && P_RESTART=no
     [ "$1" = done ] && P_N=$P_M
     progress_write
 }
 progress_write() {
     { echo "op=$P_OP"; echo "version=$VERSION"; echo "step=$P_N"; echo "steps=$P_M"; echo "text=$P_TEXT"
       echo "state=$P_STATE"; echo "result=$P_RESULT"; echo "restart=$P_RESTART"; echo "source=${HMGAPI_SOURCE:-}"
-      echo "pid=$$"; echo "shown=$P_SHOWN"; } > "$PROGRESS.new" 2>/dev/null \
+      echo "pid=$$"; echo "shown=$P_SHOWN"
+      # the USB-entry agent found a recovery boot someone else set (install/usbentry/matagent)
+      if [ "$HMGAPI_RECOVERY_ARMED" = 1 ]; then echo "recovery=armed"; fi
+      # the next start would run no zygote (progress_end): the screen says don't restart
+      if [ -n "${P_LOST:-}" ]; then echo "lost=$P_LOST"; fi; } > "$PROGRESS.new" 2>/dev/null \
         && chmod 644 "$PROGRESS.new" && mv "$PROGRESS.new" "$PROGRESS" 2>/dev/null
 }
 # start the screen once it can be shown: again after the app was installed (an update replaces
@@ -495,6 +973,30 @@ hook_restore() {
     [ "$(sum "$_f.hmgapi-new")" = "$(sum "$_b")" ] || { rm -f "$_f.hmgapi-new"; return 1; }
     sync
     mv "$_f.hmgapi-new" "$_f"
+}
+
+# boot_backup_stale <file>: 0 when the kept backup of this boot script is from another time (#511): an
+# uninstall keeps the backups, and a firmware update after it can change the boot scripts and leave
+# app_process the same, so nothing else tells. Without HMG-API's block in it, the file is what the
+# unit has now, and what the next uninstall has to give back: a backup of anything else is stale,
+# whatever build or release it came from. With the block in (an update, an install that was cut off)
+# the backup may be the only exact copy: never stale. Nor when the file is the backup plus a last
+# newline, as an uninstall that only took the block out leaves it: the backup is the exact one then,
+# unless the file is a stock version. When the two can't be compared, the backup stays (an uninstall
+# compares again, and never writes another version).
+boot_backup_stale() {
+    local f=$ROOT$1 b=$ROOT/data/hmgapi/stock$1 m a r=0
+    [ -f "$b" ] || return 1
+    if [ ! -f "$f" ]; then [ ! -f "$b.absent" ]; return; fi
+    grep -q -e "^$HOOK_BEGIN" -e "^# HMGAPI_CREATED" "$f" && return 1
+    [ -f "$b.absent" ] || grep -q "^$HOOK_BEGIN" "$b" && return 0   # hook_restore puts neither back
+    a=$(sum "$f")
+    [ -n "$a" ] && [ -n "$(sum "$b")" ] || return 1
+    hook_same "$f" "$b" && return 1
+    for m in $QB_STOCK; do [ "$m" = "$a" ] && return 0; done
+    if ! hook_strip "$b" > "$b.now" || hook_same "$f" "$b.now"; then r=1; fi
+    rm -f "$b.now"
+    return $r
 }
 
 # hook_remove <file>: take the block out; delete the file if HMG-API created it

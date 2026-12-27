@@ -74,14 +74,16 @@ of output a minute, and its own log the same way. Releases before 1.1.0 only che
 when its service started, so a service that logged in a loop could fill `/data`. Stop it
 (`adb shell "hmgapid disable <id>"`, or safe mode), then empty its log:
 `adb shell "hmgapid sh ': > /data/hmgapi/logs/<id>/<name>.log; rm -f /data/hmgapi/logs/<id>/*.1'"`.
-Car Reports and problem logs are in `/data/hmgapi/public/reports/`; `adb pull` them first if
-you still need them.
+Car Reports and problem logs are in `/data/hmgapi/public/reports/` (the newest 5 and 3 are
+kept); `adb pull` them first if you still need them. `hmgapid.log` grew without a limit
+before 2.0; 2.0 keeps it at 256 KB (and a `.1`), and empties one that grew past that.
 
-**Back to stock.** Uninstall over adb, no screen needed: `./hmgapi-adb.sh uninstall` from
-the adb zip, or what it runs: `adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"`.
+**Back to stock.** Uninstall over adb, no screen needed:
+`adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"`.
 Every file HMG-API or its mods changed goes back to the stock bytes. A few steps need
 Android up (the HMG-API app and the mods' apps out, the ★ keys back); with Android down
-those are skipped. See [Uninstalling](Uninstalling).
+those are skipped. If it stops with a FAIL line:
+[When the uninstall stops](Uninstalling#when-the-uninstall-stops).
 
 ## The HMG-API app isn't there, or there's no tile for it
 
@@ -95,9 +97,10 @@ those are skipped. See [Uninstalling](Uninstalling).
 
 ## After a firmware update: "HMG-API's system files are gone", or uninstall fails
 
-A firmware update (Navigation Updater, or an update over the air) puts the head unit's
-system files back to stock. HMG-API's own files and the mods' changes to system files
-go with it; HMG-API's data (mods, settings) stays.
+A firmware update from the Navigation Updater (USB) puts the head unit's system files
+back to stock. HMG-API's own files and the mods' changes to system files go with it;
+HMG-API's data (mods, settings) stays. (An update over the air doesn't install on a changed
+system: see [Updating the head unit software](Updating-the-head-unit-software).)
 
 - **To keep using HMG-API:** install it again with the USB stick. It notices the update, drops
   its backups of the old firmware and starts from the new firmware's files; your mods
@@ -107,6 +110,11 @@ go with it; HMG-API's data (mods, settings) stays.
 1.0.2 and 1.1.0-beta.1 can't uninstall after a firmware update (NEMESIS says
 "Operation failed"): install HMG-API 1.1.0 or newer over it first, then uninstall
 it if you want to.
+
+## After a factory reset: a mod won't apply, or "maybe not stock"
+
+A factory reset deletes HMG-API's stock copies and its list of changed system files, but not
+the changes themselves. What to do: [Uninstalling](Uninstalling#after-a-factory-reset).
 
 ## The top bar says "Hooks off for this car"
 
@@ -123,8 +131,9 @@ map doesn't have yet: make a [Car Report](Car-Report).
 
 ## A mod's car command does nothing
 
-The first time a mod uses a car command, HMG-API asks you on screen. If you said
-"Don't allow", change it in Settings → Vehicle → "Forget my answers".
+A mod's car commands need your OK. HMG-API asks when you install or update the mod
+(in "Apply these changes?"); a mod installed over adb hasn't been asked. Open **Mods**,
+pick the mod, and switch its commands on under "Hook points and car commands".
 
 ## The head unit restarted over and over
 
@@ -145,7 +154,7 @@ counts as a failed start.
 The first time, it turns **safe mode** on: no mod runs, and HMG-API's own hooks
 (its tile, its ★ choice) get one more try. The top bar says "Safe mode: mods off".
 Turn off or remove the mod you added or changed last, then turn safe mode off
-(Settings → Safe mode) and restart; that resets the boot guard too. Over adb:
+(Settings → Safety) and restart; that resets the boot guard too. Over adb:
 
 ```
 adb shell "hmgapid engine safe off"
@@ -170,6 +179,19 @@ Releases before 1.1.0 have no safe mode: reset the counter by reinstalling HMG-A
 - Is it switched on, and did you **Apply changes**?
 - Look at the plan for a `problem` line about it.
 - Its log: the Mods tab, or the Logs tab.
+
+## Apply says a mod's file "can't be read", "is empty" or "is all zeros"
+
+The mod's files were damaged, most likely by the head unit losing power soon after the mod
+was installed (older HMG-API versions allowed that). Nothing is changed until it's sorted
+out. Install the same mod again and tap **Apply changes**. If the catalogue shows it as
+installed, so there's no Install button, or HMG-API says the files no longer say whose it
+is, tap **Remove** under the mod first (its settings are kept), then install it. To apply
+the other mods without it, turn it off.
+
+If it's the mod's *saved settings* that can't be read, installing it again doesn't help:
+turn the mod off, or delete the file the message names (in `/data/hmgapi`) over adb. The
+mod's settings then go back to their defaults.
 
 ## Android Auto won't connect wirelessly with a USB stick in
 

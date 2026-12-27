@@ -16,6 +16,7 @@ the Android SDK (build-tools, a platform android.jar) and set ANDROID_HOME.
   bin/mkmodpkg.sh <mod> <key>   the signed package, out/packages/<id>-<version>.zip
   bin/check-scripts.sh <mod>    unit-only commands in the mod's scripts (unit-commands.txt)
   bin/check-points.py <mod>     the "hmgapi" floor and hooks.points against HMG-API's releases
+  bin/upgrade-settings.sh <mod> [--write]   settings.json to schema 2 (docs/settings.md in HMG-API)
   bin/lpatch-host, src/lpatch/  lpatch for host tests (src/lpatch/build.sh builds it elsewhere)
   bin/mkrecipe.py, mkdelta.py, mkmemrecipe.py, sitefind.py, mkicon.sh, mod-draft.py   as in HMG-API's tools/
   test/lib.sh                   check/has/eng/tree for a mod's test.sh; car_tree/car_prop: the
@@ -44,8 +45,11 @@ folder there with a mod.json):
   hmgapi-mod test [<mod>]       build, deps, then its test.sh (HMGAPI_MOD_BUILD, HMGAPI_MOD_DEPS
                                 set), or the plan test if it has none
   hmgapi-mod package [<mod>] --key <file>    bin/mkmodpkg.sh: the signed package
-  hmgapi-mod install --adb [<zip>|<mod>] [--no-reboot]   push, hmgapid engine install, engine
-                                apply, wait for adb (the apply may restart adbd), hmgapid reboot
+  hmgapi-mod install --adb [<zip>|<mod>] [--no-reboot] [--allow-commands]   push, hmgapid
+                                engine install, engine apply, wait for adb (the apply may restart
+                                adbd), hmgapid reboot. The mod's car commands are refused until the
+                                owner allows them in the HMG-API app (Mods); --allow-commands
+                                allows them as the owner (hmgapid allow cmd.<id>.<command> on)
   hmgapi-mod logs <id> [<service>]           its lines in HMG-API's log (logcat only holds
                                 seconds on these units), or one of its services' log
   hmgapi-mod settings get <id> | set <id> <file>   its settings; set pushes the file (JSON

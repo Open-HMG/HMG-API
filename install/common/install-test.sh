@@ -1,4 +1,7 @@
 #!/bin/sh
+# EH: a printf format for the smallest ARM ELF32 binary in one piece (lib.sh is_runnable): the
+# 52-byte header and one 84-byte loaded segment. The stand-ins' own text follows it.
+EH='\177ELF\001\001\001\000\000\000\000\000\000\000\000\000\002\000\050\000\001\000\000\000\000\000\000\000\064\000\000\000\000\000\000\000\000\000\000\000\064\000\040\000\001\000\000\000\000\000\000\000\001\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\124\000\000\000\124\000\000\000\005\000\000\000\000\020\000\000'
 # Off-car test of install.sh / uninstall.sh against a fake head unit: install,
 # update, uninstall must leave /system byte-identical; refusals change nothing.
 # UNIT_SH: the shell to run them with (busybox ash is closest to the unit's mksh).
@@ -13,9 +16,15 @@ R=$T/root
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
+hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
 # stubs for the unit's tools
 mkdir -p $T/bin
-printf '#!/bin/sh\n[ -f "$1" ] || exit 1\nset -- $(md5sum "$1"); echo "$1 $2"\n' > $T/bin/md5
+cat > $T/bin/md5 <<'MD5'
+#!/bin/sh
+# the unit's toolbox md5: any number of files, "<md5>  <path>" each (two spaces, toolbox/md5.c, as
+# md5sum), an error on stderr and no line for one it can't read
+exec md5sum "$@"
+MD5
 printf '#!/bin/sh\nexit 0\n' > $T/bin/chown
 # Android's tools, for the app's install and open.sh: what they're asked goes to calls.log
 printf '#!/bin/sh\necho "${FAKE_BOOT:-0}"\n' > $T/bin/getprop
@@ -25,7 +34,7 @@ printf '#!/bin/sh\necho "setprop $*" >> "%s/calls.log"\n' "$T" > $T/bin/setprop
 printf '#!/bin/sh\necho "pm $*" >> "%s/calls.log"\ncase "$1" in path) [ -n "$FAKE_HAVE_APP" ] && echo package:/data/app/hmgapi.app-1.apk ;; install) case "$(ls -l "$3" | cut -c8)" in r) echo "${FAKE_PM:-Success}" ;; *) echo "Failure [INSTALL_FAILED_INVALID_URI]" ;; esac ;; esac\nexit 0\n' "$T" > $T/bin/pm
 printf '#!/bin/sh\necho "am $*" >> "%s/calls.log"\n' "$T" > $T/bin/am
 # sync: what was on /system when it ran (the stock copy, and whether a wrapper was in yet)
-printf '#!/bin/sh\nk=$(md5sum < "%s/system/bin/app_process.hmgapi-stock" 2>/dev/null | cut -c1-32)\na=$(md5sum < "%s/system/bin/app_process" | cut -c1-32)\necho "keep=${k:-none} app_process=$a" >> "%s/sync.log"\n' "$R" "$R" "$T" > $T/bin/sync
+printf '#!/bin/sh\nk=$(md5sum < "%s/system/bin/app_process.hmgapi-stock" 2>/dev/null | cut -c1-32)\na=$(md5sum < "%s/system/bin/app_process" | cut -c1-32)\nm=no; [ -d "%s/data/hmgapi/maps.new" ] && m=yes\necho "keep=${k:-none} app_process=$a maps_new=$m" >> "%s/sync.log"\n' "$R" "$R" "$R" "$T" > $T/bin/sync
 chmod +x $T/bin/*
 calls() { cat $T/calls.log 2>/dev/null || true; : > $T/calls.log; }
 pv() { while IFS="=" read -r k v; do [ "$k" = "$1" ] && { echo "$v"; return; }; done < $R/data/hmgapi/public/progress; }   # the progress screen's file
@@ -35,7 +44,7 @@ tree() { (cd $R/system && find . -type f | sort | while read f; do echo "$(md5su
 mkdir -p $R/system/bin $R/system/lib $R/system/framework $R/system/etc $R/data/dalvik-cache $R/dev
 # a car's own app_process when tools/cars.py runs this on its stock tree (HMGAPI_CAR, docs/car-trees.md)
 STOCK=${HMGAPI_CAR:+$HMGAPI_CAR/bin/app_process}
-if [ -f "$STOCK" ]; then cp $STOCK $R/system/bin/app_process; else { printf '\177ELF'; head -c 9000 /dev/urandom; } > $R/system/bin/app_process; fi   # a binary: nothing else is taken for stock
+if [ -f "$STOCK" ]; then cp $STOCK $R/system/bin/app_process; else { printf "$EH"''; head -c 9000 /dev/urandom; } > $R/system/bin/app_process; fi   # a binary: nothing else is taken for stock
 chmod 755 $R/system/bin/app_process
 printf '#!/system/bin/sh\n# NEMESIS\nnemesis watchdog\nexit 0\n' > $R/system/etc/install-recovery.sh; chmod 755 $R/system/etc/install-recovery.sh
 printf 'RED="\\x1b[1;31m"\necho qb stock\n# NEMESIS_QB_HOOK\nnemesis watchdog' > $R/system/etc/qb_runtime.sh   # backslashes and no newline at the end: the uninstall still gives these bytes back
@@ -76,7 +85,43 @@ check "... nothing changed" "$BEFORE" "$(tree)"
 mv $R/system/xbin/nemesis $T/nemesis.off; mkdir -p $R/system/app; : > $R/system/app/NEMESIS.apk
 run $P/install.sh $P
 has "NEMESIS's app alone: still NEMESIS, refused" "HMG-API isn't installed alongside NEMESIS" "$out"
-rm $R/system/app/NEMESIS.apk; rmdir $R/system/app 2>/dev/null || true; mv $T/nemesis.off $R/system/xbin/nemesis
+rm $R/system/app/NEMESIS.apk; rmdir $R/system/app 2>/dev/null || true
+# NEMESIS gone, but what a finished Wipe NEMESIS doesn't leave is still here (lib.sh,
+# nemesis_leftover): refused too, each named, nothing changed. /data/nemesis is still here (the
+# fake NEMESIS's packages): the stops come first, and the folder alone is only a warning (below)
+NB4=$(tree)
+# app_process.real left with NEMESIS gone (a wipe leaves it when LivePatch's script wasn't at
+# app_process): nothing runs it, so a warning, not a stop. The install checks it like app_process,
+# puts the wrapper in both, and the uninstall gives both their stock bytes back. On a copy of the
+# unit, so the refusals below still start from stock
+cp -a $R $T/root.keep
+cp $R/system/bin/app_process $R/system/bin/app_process.real
+run $P/install.sh $P
+check "NEMESIS gone, app_process.real left: installed" 0 $rc
+has "... with a warning naming it" "warning: /system/bin/app_process.real is still there (NEMESIS LivePatch's; a Wipe NEMESIS leaves it" "$out"
+check "... the wrapper in app_process and in .real" "$(md5sum < $P/app_process)|$(md5sum < $P/app_process)" "$(md5sum < $R/system/bin/app_process)|$(md5sum < $R/system/bin/app_process.real)"
+run $R/data/hmgapi/uninstall.sh
+RL=$(md5sum < $R/system/bin/app_process.real 2>/dev/null || echo none); rm -f $R/system/bin/app_process.real
+check "... the uninstall: .real stock again, and the rest of /system as before the install" "0|$(md5sum < $T/root.keep/system/bin/app_process)|$NB4" "$rc|$RL|$(tree)"
+rm -rf $R; mv $T/root.keep $R
+# a copy onto /system that fails part-way (it's full): the half-written file doesn't stay, using up
+# the room that's left
+CP=$(command -v cp)
+for f in lpatch app_process.hmgapi-stock; do
+    cp -a $R $T/root.keep
+    printf '#!/bin/sh\nfor a; do :; done\ncase "$a" in */%s.hmgapi-new) echo half > "$a"; exit 1 ;; esac\nexec %s "$@"\n' $f "$CP" > $T/bin/cp; chmod +x $T/bin/cp
+    run $P/install.sh $P
+    rm $T/bin/cp
+    has "a copy onto /system that fails ($f): the install stops" "FAIL: copy ${f%.hmgapi-stock}" "$out"
+    check "... no half-written file left" "" "$(cd $R/system && find . -name '*.hmgapi-new')"
+    rm -rf $R; mv $T/root.keep $R
+done
+ln -s toolbox $R/system/bin/ls; ln -s /data/nemesis/livepatch/stock/system/lib/libc.so $R/system/lib/libm.so
+run $P/install.sh $P
+has "... a link from /system into /data (LivePatch's farm) left: refused, the stock-style link not counted" "1 files in /system are links into /data, as NEMESIS LivePatch makes them (the first: /system/lib/libm.so)" "$out"
+check "... nothing changed" "$NB4" "$(tree)"
+rm $R/system/lib/libm.so $R/system/bin/ls
+mv $T/nemesis.off $R/system/xbin/nemesis
 BEFORE=$(tree)
 # from here on, the maintainers' variable: the tests below check HMG-API's work under NEMESIS
 # (the "keep NEMESIS, remove HMG-API" path and units that have both from older releases need it)
@@ -99,6 +144,68 @@ run $P/install.sh $P
 has "payload without its hook maps refused" "the hook maps folder (payload/maps) is missing" "$out"
 has "... before anything changed" "Nothing was changed." "$out"
 mv $T/maps.away $P/maps
+# #624: a MANIFEST that's empty, missing or cut short says nothing about the files, so a damaged
+# wrapper beside it went over app_process
+cp $P/MANIFEST $T/manifest.keep; cp $P/app_process $T/wrapper.keep
+refused_as_was() {   # <what> <words of the refusal>: the install stops there and /system is as it was
+    run $P/install.sh $P
+    check "$1: refused" 1 $rc
+    has "... saying why" "$2" "$out"
+    check "... /system unchanged" "$BEFORE" "$(tree)"
+}
+: > $P/app_process
+: > $P/MANIFEST
+refused_as_was "an empty MANIFEST, a 0-byte wrapper" "payload file MANIFEST is damaged or missing"
+rm $P/MANIFEST
+refused_as_was "no MANIFEST" "payload file MANIFEST is damaged or missing"
+sed -n '1,2p' $T/manifest.keep > $P/MANIFEST
+refused_as_was "a MANIFEST cut short after a line" "payload file MANIFEST doesn't list app_process, so it's damaged"
+{ sed -n '1,2p' $T/manifest.keep; printf 50e8763781; } > $P/MANIFEST
+refused_as_was "... inside an md5" "payload file MANIFEST is damaged or missing"
+{ sed -n '1,2p' $T/manifest.keep; sed -n 3p $T/manifest.keep | tr -d '\n'; } > $P/MANIFEST
+refused_as_was "... before a line's end: that line is still checked" "payload file app_process is damaged or missing"
+cp $T/wrapper.keep $P/app_process
+# every file the installer uses has to be listed, and it asks for exactly what build.sh lists
+for f in hmgapid lpatch libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar boot.sh MAPS.md5; do
+    grep -v " $f\$" $T/manifest.keep > $P/MANIFEST
+    run $P/install.sh $P
+    has "a MANIFEST without $f: refused" "payload file MANIFEST doesn't list $f, so it's damaged" "$out"
+done
+check "... /system unchanged" "$BEFORE" "$(tree)"
+check "the files install.sh wants listed: build.sh's MANIFEST, bar nemesis/" "$(cut -c35- $PL/MANIFEST | grep -v / | xargs)" "$(sed -n 's/^PAYLOAD_FILES="\(.*\)"$/\1/p' install/common/install.sh)"
+# the hook maps with an empty list of their own: before anything changes, not once the wrapper is in
+cp $P/MAPS.md5 $T/maps.keep; : > $P/MAPS.md5
+sed "s/.* MAPS.md5\$/$(md5sum < $P/MAPS.md5 | cut -c1-32)  MAPS.md5/" $T/manifest.keep > $P/MANIFEST
+refused_as_was "hook maps with an empty MAPS.md5" "hook map file MAPS.md5 is damaged or missing"
+cp $T/maps.keep $P/MAPS.md5
+# a payload whose MANIFEST fits a file that isn't a whole wrapper (packed damaged)
+bad_wrapper() {   # <what>: $P/app_process is that file
+    sed "s/.* app_process\$/$(md5sum < $P/app_process | cut -c1-32)  app_process/" $T/manifest.keep > $P/MANIFEST
+    refused_as_was "$1 as the payload's app_process" "payload file app_process isn't HMG-API's wrapper in one piece (copy the payload again). Nothing was changed."
+}
+: > $P/app_process; bad_wrapper "a 0-byte file"
+{ head -c 3000 $T/wrapper.keep; printf app_process.hmgapi-stock; } > $P/app_process; bad_wrapper "a wrapper cut short"
+cp $T/real $P/app_process; echo x >> $P/app_process; bad_wrapper "another binary"
+cp $T/wrapper.keep $P/app_process; cp $T/manifest.keep $P/MANIFEST
+# ... and one that goes bad after those checks (a stand-in sync empties it once the stock copy is
+# in): asked again right before it would go over app_process
+cp -a $R $T/root.keep; mv $T/bin/sync $T/bin/sync.real
+printf '#!/bin/sh\n[ -f "%s/system/bin/app_process.hmgapi-stock" ] && : > "%s/app_process"\nexit 0\n' "$R" "$P" > $T/bin/sync; chmod +x $T/bin/sync
+run $P/install.sh $P
+check "the payload's app_process emptied during the install: refused" 1 $rc
+has "... saying why" "payload file app_process isn't HMG-API's wrapper in one piece any more, so it wasn't written" "$out"
+check "... the unit's app_process as it was" "$(md5sum < $T/root.keep/system/bin/app_process)" "$(md5sum < $R/system/bin/app_process)"
+check "... hooks not turned on" no "$([ -e $R/data/hmgapi/hook/enable ] && echo yes || echo no)"
+rm -rf $R; mv $T/root.keep $R; mv $T/bin/sync.real $T/bin/sync
+cp $T/wrapper.keep $P/app_process
+# put on its own: a missing or empty source never counts as "already in"
+sed -n '/^put() {/,/^}/p' $P/install.sh > $T/put.sh; mkdir -p $T/put/d; : > $T/put/empty; : > $T/put/d/empty; echo x > $T/put/file
+put_one() {   # <payload file>
+    env PATH="$T/bin:$PATH" $SH -c '. "$1/lib.sh"; . "$2/put.sh"; P=$2/put; ROOT=$2/put; LOG=/dev/null; fail() { echo "FAIL: $1"; exit 1; }; put "$3" "/d/$3" 644 root; echo in' sh "$P" "$T" "$1" 2>/dev/null
+}
+check "put: a missing file, its target missing too: refused" "FAIL: payload file none is missing or empty (copy the payload again)" "$(put_one none)"
+check "... an empty one, its target empty too: refused" "FAIL: payload file empty is missing or empty (copy the payload again)" "$(put_one empty)"
+check "... a file: in" "installed /d/file|in|x" "$(put_one file | tr '\n' '|')$(cat $T/put/d/file)"
 # the engine's HTTPS library goes into /data before /system changes: when it can't, the
 # install stops with /system as it was (not with the wrapper in and the maps and app skipped)
 if [ -f $P/libhmgapi_fetch.so ]; then
@@ -116,10 +223,20 @@ check "still stock after refusals" "$BEFORE" "$(tree)"
 rm -f $T/sync.log
 run $P/install.sh $P
 has "install finishes" "installed. Restart the head unit" "$out"
+# what doesn't stop an install is still said (lib.sh, boot_script_foreign): this unit's boot
+# scripts are NEMESIS's, with its lines in them
+has "... warns of install-recovery.sh's other lines (no stock build has the file)" "warning: /system/etc/install-recovery.sh has 2 lines that aren't HMG-API's, and stock firmware has no such file: another tool's boot steps (NEMESIS's start" "$out"
+has "... and of qb_runtime.sh not being a stock version" "warning: /system/etc/qb_runtime.sh isn't a stock version HMG-API knows with HMG-API's block taken out: other lines in it run at every start (NEMESIS's boot hook is in it" "$out"
+check "... both, once each" 2 "$(echo "$out" | grep -c '^warning: /system/etc/')"
+# ... and /data/nemesis (here the fake NEMESIS's): a warning, the last one
+check "... NEMESIS's folder: the last warning" "warning: /data/nemesis, NEMESIS's own folder, is still there (a finished Wipe NEMESIS deletes it). Nothing runs it without NEMESIS, so HMG-API goes on." "$(echo "$out" | grep '^warning:' | tail -1)"
+has "... in install.log too" "warning: /system/etc/qb_runtime.sh" "$(cat $R/data/hmgapi/install.log)"
+check "... no half install to warn of (a first install)" 0 "$(echo "$out" | grep -c "install record isn't" || true)"
 # every file now goes in through a sync of its own (copied beside, synced, renamed), so the first
 # sync can come before the stock copy exists: what matters is one with the stock copy made while
 # app_process is still stock, before the wrapper goes over it
-check "the stock copy reaches storage (sync) before the wrapper is written" "keep=$(md5sum < $T/real | cut -c1-32) app_process=$(md5sum < $T/real | cut -c1-32)" "$(grep -m1 "^keep=$(md5sum < $T/real | cut -c1-32) " $T/sync.log)"
+check "the stock copy reaches storage (sync) before the wrapper is written" "keep=$(md5sum < $T/real | cut -c1-32) app_process=$(md5sum < $T/real | cut -c1-32)" "$(grep -m1 "^keep=$(md5sum < $T/real | cut -c1-32) " $T/sync.log | sed 's/ maps_new=.*//')"
+check "the hook maps reach storage (sync) before they replace the old ones (#470)" yes "$(grep -q 'maps_new=yes' $T/sync.log && echo yes || echo no)"
 check "app_process is the wrapper" "$(md5sum < $P/app_process)" "$(md5sum < $R/system/bin/app_process)"
 check "stock app_process kept beside it" "$(md5sum < $T/real)" "$(md5sum < $R/system/bin/app_process.hmgapi-stock)"
 check "stock app_process backed up" "$(md5sum < $T/real)" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
@@ -165,6 +282,8 @@ check "hook maps installed" yes "$([ -f $R/data/hmgapi/maps/kia/ev6/usa/260507/c
 has "install record" "file $(md5sum < $P/app_process | cut -c1-32) /system/bin/app_process" "$(cat $R/data/hmgapi/installed.txt)"
 check "progress: a first install, done at step 6 of 6, the owner restarts" "install done 6 6 owner" "$(pv op) $(pv state) $(pv step) $(pv steps) $(pv restart)"
 has "... the install log has each step" "[3/6] Putting HMG-API's files on /system" "$(cat $R/data/hmgapi/install.log)"
+# the md5 stand-in writes the unit's toolbox lines ("<md5>  <path>"): every list checked 64 files a call
+check "... and its md5 checks took the fast path (no file-at-a-time note)" 0 "$(grep -c 'checked a file at a time' $R/data/hmgapi/install.log)"
 echo '{"updates": true}' > $R/data/hmgapi/settings/hmgapi.json
 
 run $P/install.sh $P
@@ -217,7 +336,9 @@ check "progress: from the USB stick, the unit restarts by itself" "usb auto" "$(
 rm -f $R/data/hmgapi/public/HmgApi.apk; calls >/dev/null
 # export, then unset: VAR=1 run (a function) leaves VAR set after it in bash 3.2's sh (macOS)
 export FAKE_BOOT=1 FAKE_PM='Failure [INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES]' HMGAPI_TEST_ANDROID=1; run $P/install.sh $P; unset FAKE_BOOT FAKE_PM HMGAPI_TEST_ANDROID
-has "app install failed: said, with the ways to fix it" "the HMG-API app didn't install: Failure [INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES]. It's tried again at the next restart; or NEMESIS Manager > HMG-API > Launch" "$out"
+has "app install failed: said, with the ways to fix it" "WARNING: the HMG-API app didn't install (what pm said is in install.log). It's tried again at the next restart; or NEMESIS Manager > HMG-API > Launch" "$out"
+has "... and what pm said, on the line after it" "Launch, or over adb: hmgapid sh 'sh /data/hmgapi/open.sh'
+Failure [INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES]" "$out"
 check "... kept waiting, so the next restart tries again" yes "$([ -f $R/data/hmgapi/public/HmgApi.apk ] && echo yes)"
 c=$(calls)
 has "... pm ran with sys.boot_completed 0" "setprop sys.boot_completed 0
@@ -303,7 +424,7 @@ firmware_update() {
     printf '#!/system/bin/sh\n# NEMESIS\nnemesis watchdog\nexit 0\n' > $R/system/etc/install-recovery.sh
     printf 'echo qb stock\n# NEMESIS_QB_HOOK\nnemesis watchdog\n' > $R/system/etc/qb_runtime.sh
 }
-{ printf '\177ELF'; head -c 9000 /dev/urandom; } > $T/newfw; chmod 755 $T/newfw
+{ printf "$EH"''; head -c 9000 /dev/urandom; } > $T/newfw; chmod 755 $T/newfw
 echo "$(md5sum < $T/newfw | cut -c1-32) test new firmware" >> $P/stock.txt
 (cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
 export HMGAPI_TEST_ENGINE=$T/bin/engine
@@ -364,6 +485,98 @@ run $P/install.sh $P
 check "uninstalled, then a firmware update: the stale backup found, reset" "engine firmware-reset" "$(calls | grep '^engine firmware' || true)"
 check "... new backup" "$(md5sum < $T/newfw)" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
 
+# (d) the same, with the same app_process in both builds (#511): nothing says "a firmware update", so
+# the boot scripts' own backups have to tell. Old build: NEMESIS's install-recovery.sh, an older
+# qb_runtime.sh. New one: no install-recovery.sh, and a qb_runtime.sh with no newline at its end
+IR=$R/system/etc/install-recovery.sh; QB=$R/system/etc/qb_runtime.sh; SB=$R/data/hmgapi/stock/system/etc
+IRO='#!/system/bin/sh\n# NEMESIS\nnemesis watchdog\nexit 0\n'; QBO='echo qb old build\n'; QBN='echo "qb \\x1b new build"\nexit 0'
+# what the boot scripts' backups are: "absent" or the md5, each
+baks() { for f in install-recovery.sh qb_runtime.sh; do if [ -f $SB/$f.absent ]; then [ -s $SB/$f ] && echo "$f both" || echo "$f absent"; elif [ -f $SB/$f ]; then echo "$f $(md5sum < $SB/$f | cut -c1-32)"; else echo "$f none"; fi; done | xargs; }
+m5() { printf "$1" | md5sum | cut -c1-32; }
+old_scripts() { printf "$IRO" > $IR; printf "$QBO" > $QB; }
+new_scripts() { rm -f $IR; printf "$QBN" > $QB; }
+OLDB="install-recovery.sh $(m5 "$IRO") qb_runtime.sh $(m5 "$QBO")"; NEWB="install-recovery.sh absent qb_runtime.sh $(m5 "$QBN")"
+run $R/data/hmgapi/uninstall.sh --purge
+old_scripts
+run $P/install.sh $P
+check "same app_process in the next build: the old build's backups taken" "0 $OLDB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+run $P/install.sh $P
+check "... uninstalled and installed again, same build: the backups kept, none set aside" "0 $OLDB 0" "$rc $(baks) $(ls $SB | grep -c '\.old-' || true)"
+run $R/data/hmgapi/uninstall.sh
+new_scripts; NEW=$(tree); cp -a $R $T/root.d; calls >/dev/null
+run $P/install.sh $P
+check "... uninstalled, new build, installed: the backups are the new build's" "0 $NEWB" "$rc $(baks)"
+check "... app_process alone couldn't tell" "" "$(calls | grep '^engine firmware' || true)"
+has "... said" "/system/etc/qb_runtime.sh: the backup from an earlier install is another version" "$out"
+check "... the old ones set aside, not deleted" "$(m5 "$IRO") $(m5 "$QBO")" "$(md5sum < $SB/install-recovery.sh.old-$(m5 "$IRO") | cut -c1-32) $(md5sum < $SB/qb_runtime.sh.old-$(m5 "$QBO") | cut -c1-32)"
+run $P/install.sh $P
+check "... an update keeps them (HMG-API's block is in the scripts now)" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: /system is the new build's, byte for byte" "0|$NEW" "$rc|$(tree)"
+# and back: a script that wasn't there is there now
+old_scripts; OLD=$(tree)
+run $P/install.sh $P
+check "a boot script the backup says wasn't there: a real backup now" "0 $OLDB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: byte for byte" "0|$OLD" "$rc|$(tree)"
+
+# power cut at each step of taking the new backup (every mv and rm in the backup folder): /system
+# isn't changed yet, and the next install ends with the new build's backups all the same
+printf '#!/bin/sh\ncase "$*" in *hmgapi/stock/system/etc/*) echo x >> "$CUT.n"; [ $(($(wc -l < "$CUT.n"))) = "$(cat "$CUT")" ] && kill -9 $PPID ;; esac\nexec /bin/%s "$@"\n' mv > $T/cut.mv
+sed 's,/bin/mv,/bin/rm,' $T/cut.mv > $T/cut.rm; chmod +x $T/cut.mv $T/cut.rm
+CUT=$T/cut; export CUT
+n=0; cutok=; done=
+while [ -z "$done" ] && [ $n -lt 20 ]; do
+    n=$((n + 1))
+    rm -rf $R; cp -a $T/root.d $R; echo $n > $CUT; : > $CUT.n
+    cp $T/cut.mv $T/bin/mv; cp $T/cut.rm $T/bin/rm
+    run $P/install.sh $P
+    /bin/rm -f $T/bin/mv $T/bin/rm
+    if [ $rc = 0 ]; then done=1; break; fi   # past the last step: this install wasn't cut
+    a=$(tree)
+    run $P/install.sh $P
+    b="$rc $(baks)"; o=$(ls $SB/*.old-* | wc -l | xargs)
+    run $R/data/hmgapi/uninstall.sh
+    [ "$a" = "$NEW" ] && [ "$b" = "0 $NEWB" ] && [ $o = 2 ] && [ "$(tree)" = "$NEW" ] || cutok="$cutok $n:[$b][$o old]"
+done
+unset CUT
+check "a power cut at any of the $((n - 1)) steps of taking new backups: the next install puts it right" "yes|" "$([ $n -gt 4 ] && [ -n "$done" ] && echo yes)|$cutok"
+rm -rf $R; mv $T/root.d $R
+
+# a unit where an earlier release already installed on the new build with the old build's backups
+run $P/install.sh $P
+rm -f $SB/*; printf "$IRO" > $SB/install-recovery.sh; printf "$QBO" > $SB/qb_runtime.sh
+run $P/install.sh $P
+check "stale backups, HMG-API's block already in: an update leaves them (they may be the only stock copy)" "0 $OLDB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall never writes them" "no|$(m5 "$QBN\n")" "$([ -e $IR ] && echo yes || echo no)|$(md5sum < $QB | cut -c1-32)"
+run $P/install.sh $P
+check "... and the next install takes new ones" "0 install-recovery.sh absent qb_runtime.sh $(m5 "$QBN\n")" "$rc $(baks)"
+# an older release's uninstall wrote the lines back through the shell (a newline more at the end):
+# the exact stock copy is the backup, and stays it
+run $R/data/hmgapi/uninstall.sh
+printf "$QBN" > $SB/qb_runtime.sh; printf "$QBN\n" > $QB
+run $P/install.sh $P
+check "only a last newline differs: the exact backup kept" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... and put back" "$(m5 "$QBN")" "$(md5sum < $QB | cut -c1-32)"
+# the other way round, the old build's file ends with a newline and this one's doesn't: an uninstall
+# never takes one away, so that's another version, and the old one's newline mustn't come back
+printf "$QBN\n" > $SB/qb_runtime.sh
+run $P/install.sh $P
+check "a last newline less than in the backup: a new backup" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: byte for byte" "$(m5 "$QBN")" "$(md5sum < $QB | cut -c1-32)"
+# a mark that the file wasn't there, left alone by a cut between two deletes: gone once there's a
+# real backup, or the uninstall wouldn't use that one
+rm -f $SB/*; : > $SB/qb_runtime.sh.absent
+run $P/install.sh $P
+check "only the mark of a missing file left, and it is there: a real backup, no mark" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: byte for byte" "$(m5 "$QBN")" "$(md5sum < $QB | cut -c1-32)"
+firmware_update   # the boot scripts the rest of these tests start from
+
 # ---- the base state (#528) and the mods' changes: an engine apply before the restart the install asks for
 run $R/data/hmgapi/uninstall.sh --purge
 calls >/dev/null
@@ -373,18 +586,102 @@ has "... logged" "engine apply (the base state and the mods' changes)" "$out"
 has "... installs" "installed. Restart the head unit" "$out"
 run $P/install.sh $P
 check "update: engine apply runs again" "engine apply" "$(calls | grep '^engine apply' || true)"
-printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1" = apply ] && { echo "refused: something"; exit 3; }\nexit 0\n' "$T" > $T/bin/engine; chmod +x $T/bin/engine
+printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1" = apply ] && { echo "setting  persist.my.key = my-secret-setting [m]"; echo "refused: something"; exit 3; }\nexit 0\n' "$T" > $T/bin/engine; chmod +x $T/bin/engine
+# the unit's log command (HMG-API's log, the HMG-API tag), for these two cases only (it isn't stock /system)
+printf '#!/bin/sh\necho "$*" >> "%s/logcat.txt"\n' "$T" > $R/system/bin/log; chmod +x $R/system/bin/log; : > $T/logcat.txt
 run $P/install.sh $P
 check "engine apply fails: the install still finishes" 0 $rc
-has "... warned" "WARNING: engine apply didn't finish (3): refused: something" "$out"
+has "... warned, with the exit code" "WARNING: engine apply didn't finish (exit 3); what it said:" "$out"
+has "... what it said, on the screen and in install.log" "refused: something" "$out$(cat $R/data/hmgapi/install.log)"
+has "... the warning in HMG-API's log" "installer: WARNING: engine apply didn't finish (exit 3)" "$(cat $T/logcat.txt)"
+hasnt "... but not what the engine printed: its setting values" "my-secret-setting" "$(cat $T/logcat.txt)"
 has "... says how to retry" "Apply changes in the HMG-API app to try again" "$out"
 has "... installed" "installed. Restart the head unit" "$out"
 check "... HMG-API's own files in" yes "$([ -f $R/system/bin/hmgapid ] && [ -f $R/data/hmgapi/installed.txt ] && echo yes)"
 run $R/data/hmgapi/uninstall.sh
+# engine firmware-reset fails: the FAIL has its exit code, what it printed goes above it, not into HMG-API's log
+printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1" = firmware-reset ] && { echo "setting  persist.my.key = my-secret-setting [m]"; echo "can'"'"'t drop a record"; exit 1; }\nexit 0\n' "$T" > $T/bin/engine
+: > $R/data/hmgapi/firmware-reset; : > $T/logcat.txt; NOW=$(tree)
+run $P/install.sh $P
+check "engine firmware-reset fails: the install stops" 1 $rc
+has "... the FAIL with its exit code" "FAIL: engine firmware-reset didn't finish (exit 1; what it said is in install.log). Nothing on /system was changed." "$out"
+has "... what it said, above it" "can't drop a record" "$out"
+has "... the FAIL in HMG-API's log" "installer: FAIL: engine firmware-reset didn't finish (exit 1" "$(cat $T/logcat.txt)"
+hasnt "... but not what the engine printed" "my-secret-setting" "$(cat $T/logcat.txt)"
+check "... /system as it was" "$NOW" "$(tree)"
+rm -f $R/system/bin/log $R/data/hmgapi/firmware-reset
 unset HMGAPI_TEST_ENGINE
 calls >/dev/null
 run $P/install.sh $P
 check "no engine (off-car without one): no apply" "" "$(calls | grep '^engine apply' || true)"
+run $R/data/hmgapi/uninstall.sh
+
+# ---- the apply's gear check (#626): the engine reads the gear only through hmgapid, which has no
+# vehicle service on a first install, so gear_gate's go-ahead goes with the apply; "not in P" still
+# refuses. The engine here answers as ParkGate does. seq1: a reading per call, the last one kept
+cat > $T/seq1 <<'SEQ'
+head -n 1 "$1"
+[ $(wc -l < "$1") -lt 2 ] || { tail -n +2 "$1" > "$1.n"; mv "$1.n" "$1"; }
+SEQ
+printf '#!/bin/sh\n[ "$*" = "vehicle gear.park" ] || exit 2\ng=$(sh %s/seq1 %s/gear.hm)\n[ -n "$g" ] && echo "gear.park $g" || exit 69\n' "$T" "$T" > $T/gear-hmgapid
+printf '#!/bin/sh\ng=$(sh %s/seq1 %s/gear.stock)\n[ -n "$g" ] || exit 1\necho "Result: Parcel(00000000 0000000$g)"\n' "$T" "$T" > $T/bin/service
+cat > $T/gear-engine <<ENG
+#!/bin/sh
+echo "engine \$*" >> $T/calls.log
+[ "\$1" = apply ] || exit 0
+cat $T/plan
+case "\$($T/gear-hmgapid vehicle gear.park)" in
+    "gear.park 1") exit 0 ;;
+    "gear.park 0") echo "refused: the car isn't in P"; exit 75 ;;
+esac
+case " \$* " in *" --gear-unknown-ok "*) ;; *) false ;; esac || { echo "refused: the gear can't be read on this car"; exit 76; }
+ENG
+chmod +x $T/gear-hmgapid $T/bin/service $T/gear-engine
+echo "a checked build's framework" > $R/system/framework/automotive.odex   # so the car's own service is asked (GEAR_BUILDS)
+GEAR_BUILDS=$(md5sum < $R/system/framework/automotive.odex | cut -c1-32)
+HMGAPI_TEST_ENGINE=$T/gear-engine; HMGAPI_HMGAPID=$T/gear-hmgapid
+export GEAR_BUILDS HMGAPI_TEST_ENGINE HMGAPI_HMGAPID
+export FAKE_BOOT=1   # Android up
+# gear <hmgapid's readings> <the car's own>, one a call ("-": none): a first install with them
+gear() {
+    [ ! -f $R/data/hmgapi/uninstall.sh ] || run $R/data/hmgapi/uninstall.sh --purge
+    for g in $1; do [ $g = - ] && echo || echo $g; done > $T/gear.hm
+    for g in $2; do [ $g = - ] && echo || echo $g; done > $T/gear.stock
+    calls >/dev/null; run $P/install.sh $P
+}
+acalls() { calls | grep -e '^engine apply' -e '^engine publish' | sed 's, --installer,,' | tr '\n' '|'; }
+WAITS="The car's Wi-Fi isn't set up for mods yet: with the car in P, open HMG-API and tap Apply changes."
+echo "change   /system/etc/permissions/x.xml [hmgapi] -> 0123   [restart the head unit]" > $T/plan
+gear "-" "1"
+check "first install, only the car's own reading, in P: the base state applied" "0|engine apply --gear-unknown-ok|" "$rc|$(acalls)"
+check "... nothing said to wait" "HMG-API $(cat $P/VERSION) installed." "$(pv result)"
+gear "-" "-"
+check "first install, no reading at all (warned, the owner's own start): applied" "0|engine apply --gear-unknown-ok|" "$rc|$(acalls)"
+has "... warned" "warning: the gear can't be read" "$out"
+FAKE_BOOT=0
+gear "-" "-"
+check "no reading with Android down: no go-ahead, refused, the state published" "0|engine apply|engine publish-state|" "$rc|$(acalls)"
+check "... the progress screen says it waits" "HMG-API $(cat $P/VERSION) installed. $WAITS" "$(pv result)"
+FAKE_BOOT=1
+gear "1 0" "1"
+check "in P at the start, not in P at the apply (hmgapid): refused, the state published all the same" "0|engine apply --gear-unknown-ok|engine publish-state|" "$rc|$(acalls)"
+has "... the engine's refusal logged" "refused: the car isn't in P" "$(cat $R/data/hmgapi/install.log)"
+has "... the log says the base state waits" "the base state (the car's Wi-Fi, for mods) isn't in yet: it waits for Apply changes" "$(cat $R/data/hmgapi/install.log)"
+check "... and the progress screen" "done|HMG-API $(cat $P/VERSION) installed. $WAITS" "$(pv state)|$(pv result)"
+gear "-" "1 0"
+check "in P at the start, not in P at the apply (the car's own reading): no go-ahead, refused, published" "0|engine apply|engine publish-state|" "$rc|$(acalls)"
+has "... said" "warning: the car doesn't read as in P any more: shift to P" "$out"
+check "... the progress screen says it waits" "HMG-API $(cat $P/VERSION) installed. $WAITS" "$(pv result)"
+{ echo "same     /system/etc/permissions/x.xml [hmgapi]"; echo "change   /system/etc/hmgapi.txt [amod] -> 0123   [restart the head unit]"; } > $T/plan
+gear "1 0" "1"
+check "the base state in already, only a mod's change refused: published" "engine apply --gear-unknown-ok|engine publish-state|" "$(acalls)"
+check "... and nothing about the base state" "HMG-API $(cat $P/VERSION) installed." "$(pv result)"
+gear "0" "1"
+check "not in P: the install itself refused, no apply" "75|" "$rc|$(acalls)"
+gear "1" "1"
+check "in P all along: applied, the engine reads it itself" "0|engine apply --gear-unknown-ok|" "$rc|$(acalls)"
+unset GEAR_BUILDS HMGAPI_TEST_ENGINE HMGAPI_HMGAPID FAKE_BOOT
+rm -f $T/bin/service $R/system/framework/automotive.odex
 run $R/data/hmgapi/uninstall.sh
 
 # NEMESIS 1.17's LivePatch: on every boot its watchdog writes its own script at app_process, and
@@ -579,12 +876,131 @@ rm -f $R/system/bin/app_process.real; cp $T/newfw $R/system/bin/app_process; nem
 # NEMESIS. Reinstalling the same version: the backup comes from the stock copy, not the wrapper
 rm -f $R/system/bin/app_process.real; cp $T/newfw $R/system/bin/app_process; rm -rf $R/data/hmgapi
 run $P/install.sh $P; rm -rf $R/data/hmgapi
-run $P/install.sh $P
+run $P/install.sh $P; RL=$out
 has "/data wiped, same version reinstalled: finishes" "installed. Restart the head unit" "$out"
 check "... the backup is stock, not the wrapper" "$STK" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
 run $R/data/hmgapi/uninstall.sh
 has "... and the uninstall finishes" "HMG-API uninstalled" "$out"
 check "... giving stock back" "$STK" "$(md5sum < $R/system/bin/app_process)"
+has "... it was said at the install, with what puts the files back" "warning: /data was wiped (a factory reset?) while HMG-API was on /system" "$RL"
+has "... the firmware" "Installing the head unit's own firmware again (the same version, by USB) puts every /system file back." "$RL"
+has "... and at the uninstall" "warning: /data was wiped (a factory reset?) while HMG-API was on /system" "$out"
+check "... which never says mods' files or the boot scripts are stock" "" "$(echo "$out" | grep -e "changes back to stock" -e "boot scripts stock" || true)"
+run $P/install.sh $P
+check "... installed again on /system without it: not said" "no" "$(echo "$out" | grep -q '/data was wiped' && echo yes || echo no)"
+check "... no mark left" no "$([ -f $R/data/hmgapi/state/record-lost ] && echo yes || echo no)"
+# (j2) the same, uninstalled straight away with the stick's payload (nothing in /data to run): refused
+# before #625, though the stock copy is right there
+STKT=$(tree | grep -v -e /app_process$ -e /install-recovery.sh$ -e /qb_runtime.sh$ -e hmgapi -e /lpatch$)
+rm -rf $R/data/hmgapi
+run $P/uninstall.sh
+check "/data wiped, uninstalled with the payload's script: finishes" "0 yes" "$rc $(echo "$out" | grep -q 'HMG-API uninstalled. Restart' && echo yes)"
+has "... the stock bytes come from the stock copy" "the app_process backup is gone (/data wiped since the install?): the stock bytes come from /system/bin/app_process.hmgapi-stock instead" "$out"
+check "... giving stock back" "$STK" "$(md5sum < $R/system/bin/app_process)"
+check "... none of HMG-API's files left" "" "$(ls $R/system/bin/hmgapid $R/system/bin/lpatch $R/system/lib/libhmgapi_hook.so $R/system/framework/hmgapi-hook.jar $R/system/bin/app_process.hmgapi-stock 2>/dev/null || true)"
+check "... nor its lines in the boot scripts" "" "$(grep -l HMGAPI $R/system/etc/install-recovery.sh $R/system/etc/qb_runtime.sh || true)"
+check "... every other file as it was" "$STKT" "$(tree | grep -v -e /app_process$ -e /install-recovery.sh$ -e /qb_runtime.sh$)"
+has "... says what it can't vouch for" "HMG-API can't tell those files from stock ones" "$out"
+has "... and what puts it back" "puts every /system file back" "$out"
+has "... logged on the unit" "HMG-API uninstall" "$(cat $R/data/hmgapi/install.log)"
+# ... cut off right after the stock copy went: run again, it finishes, and still says so
+rm -rf $R/data/hmgapi; run $P/install.sh $P; rm -rf $R/data/hmgapi
+printf '#!/bin/sh\n/bin/rm "$@"; r=$?\ncase "$*" in *app_process.hmgapi-stock) kill -9 $PPID ;; esac\nexit $r\n' > $T/bin/rm; chmod +x $T/bin/rm
+run $P/uninstall.sh; /bin/rm -f $T/bin/rm; hash -r
+check "... cut off once the stock copy is gone: app_process is stock, the rest still there" "$STK yes no" "$(md5sum < $R/system/bin/app_process) $([ -f $R/system/bin/hmgapid ] && echo yes) $([ -f $R/system/bin/app_process.hmgapi-stock ] && echo yes || echo no)"
+run $P/uninstall.sh
+check "... run again: finishes, nothing of HMG-API's left" "0 yes " "$rc $(echo "$out" | grep -q 'HMG-API uninstalled. Restart' && echo yes) $(ls $R/system/bin/hmgapid $R/system/lib/libhmgapi_hook.so 2>/dev/null || true)"
+has "... still saying what it can't vouch for" "HMG-API can't tell those files from stock ones" "$out"
+check "... giving stock back" "$STK" "$(md5sum < $R/system/bin/app_process)"
+# ... run with no data at all: neither a backup nor a stock copy, refused as before
+rm -rf $R/data/hmgapi
+run $P/uninstall.sh
+check "... again, with nothing of HMG-API's left: refused" "1 yes" "$rc $(echo "$out" | grep -q 'no stock app_process backup in' && echo yes)"
+# ... an uninstall cut off once the stock copy is gone, and only then the factory reset: neither copy,
+# but HMG-API's other files are left. Refused, with the way out, which works
+STKA=$(tree)
+hasnt "... that one isn't sent back to installing" "install HMG-API again" "$out"
+run $P/install.sh $P
+printf '#!/bin/sh\n/bin/rm "$@"; r=$?\ncase "$*" in *app_process.hmgapi-stock) kill -9 $PPID ;; esac\nexit $r\n' > $T/bin/rm; chmod +x $T/bin/rm
+run $P/uninstall.sh; /bin/rm -f $T/bin/rm; hash -r
+rm -rf $R/data/hmgapi; B4=$(tree)
+run $P/uninstall.sh
+check "an uninstall cut off, then /data wiped: refused, /system unchanged" "1 $B4" "$rc $(tree)"
+has "... the way out in the FAIL line" "To remove them, install HMG-API again, then uninstall it." "$(echo "$out" | grep '^FAIL')"
+run $P/install.sh $P; I=$rc; run $R/data/hmgapi/uninstall.sh
+check "... which works: everything as it was before" "0 0 $STKA" "$I $rc $(tree)"
+# ... HMG-API's wrapper with neither copy: installing again is refused there, so it isn't named
+rm -rf $R/data/hmgapi; run $P/install.sh $P; rm -rf $R/data/hmgapi $R/system/bin/app_process.hmgapi-stock
+run $P/uninstall.sh
+check "... HMG-API's wrapper with neither copy: refused, not sent back to installing" "1 no" "$rc $(echo "$out" | grep -q 'install HMG-API again' && echo yes || echo no)"
+cp $T/newfw $R/system/bin/app_process.hmgapi-stock; run $P/uninstall.sh
+# ... a stock copy that isn't a known build, or no binary, never goes back
+for bad in unknown short; do
+    rm -rf $R/data/hmgapi; run $P/install.sh $P; rm -rf $R/data/hmgapi
+    if [ $bad = unknown ]; then cp $T/newfw $T/x; echo x >> $T/x; cp $T/x $R/system/bin/app_process.hmgapi-stock; else : > $R/system/bin/app_process.hmgapi-stock; fi
+    B4=$(tree)
+    run $P/uninstall.sh
+    check "/data wiped and a bad stock copy ($bad): the uninstall refuses" "1 yes" "$rc $(echo "$out" | grep '^FAIL' | grep -qi 'nothing was changed' && echo yes)"
+    check "... ($bad) /system unchanged" "$B4" "$(tree)"
+    cp $T/newfw $R/system/bin/app_process.hmgapi-stock; run $P/uninstall.sh
+done
+# (j3) the same with the real engine: the base state's feature files and featurexml.cfg (#625). $1: how it ends
+CP=$T/engine; mkdir -p $CP; sh tools/engine-classes.sh "$CP" 2>/dev/null
+printf '#!/bin/sh\nexec env HMGAPI_ROOT="%s" HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015 HMGAPI_ONEBIN=cvev_us java -cp "%s" hmgapi.engine.Engine "$@"\n' "$R" "$CP" > $T/bin/engine; chmod +x $T/bin/engine
+cp $T/bin/getprop $T/getprop.keep
+printf '#!/bin/sh\n[ "$1" = ro.mobis.onebindir ] && { echo cvev_us; exit; }\necho "${FAKE_BOOT:-0}"\n' > $T/bin/getprop
+PM=$R/system/etc/permissions; CFG=$R/system/onebin/cvev_us/featurexml.cfg
+mkdir -p $PM $R/system/onebin/cvev_us $R/system/wifi
+echo ko > $R/system/wifi/bcmdhd.ko; echo fw > $R/system/wifi/fw_bcmdhd.bin; echo hostapd > $R/system/bin/hostapd
+printf '<permissions>\n<feature name="com.hkmc.software.wifi.module"/>\n</permissions>\n' > $PM/com.hkmc.software.wifi.module.xml
+# stock builds ship some feature files with exactly the bytes HMG-API writes: never taken for HMG-API's
+printf '<permissions>\n    <feature name="com.hkmc.hardware.ev" />\n</permissions>\n' > $PM/com.hkmc.hardware.ev.xml
+printf '<?xml version="1.0"?>\n<permissions>\n    <feature name="android.hardware.usb.host" />\n</permissions>\n' > $PM/android.hardware.usb.host.xml
+printf '%s\n' "-/system/etc/permissions/com.hkmc.software.wifihotspot.xml" "-/system/etc/permissions/x.xml" > $CFG
+rm -rf $R/data/hmgapi
+PMB=$(ls $PM); CFGB=$(md5sum < $CFG)
+export HMGAPI_TEST_ENGINE=$T/bin/engine
+run $P/install.sh $P
+check "the real engine: the base state's feature files are in" "yes yes" "$([ -f $PM/com.hkmc.software.wifihotspot.xml ] && echo yes) $([ -f $PM/android.hardware.wifi.xml ] && echo yes)"
+run $R/data/hmgapi/uninstall.sh
+check "... an uninstall with its record: feature files and featurexml.cfg stock, and it says so" "$PMB|$CFGB|yes" "$(ls $PM)|$(md5sum < $CFG)|$(echo "$out" | grep -q "mods' changes back to stock" && echo yes)"
+for how in direct reinstalled; do
+    rm -rf $R/data/hmgapi; run $P/install.sh $P; rm -rf $R/data/hmgapi
+    if [ $how = reinstalled ]; then
+        run $P/install.sh $P
+        has "/data wiped, installed again: HMG-API's own feature files named" "warning: /system/etc/permissions/com.hkmc.software.wifihotspot.xml: HMG-API's own Wi-Fi feature file (known by its bytes); an uninstall removes it" "$out"
+        has "... featurexml.cfg named" "warning: /system/onebin/cvev_us/featurexml.cfg: has feature lines commented out" "$out"
+        run $R/data/hmgapi/uninstall.sh
+    else run $P/uninstall.sh; fi
+    check "/data wiped, uninstalled ($how): finishes" "0 yes" "$rc $(echo "$out" | grep -q 'HMG-API uninstalled. Restart' && echo yes)"
+    check "... ($how) HMG-API's own feature files gone, the others kept" "$PMB" "$(ls $PM)"
+    has "... ($how) featurexml.cfg named, not called stock" "warning: /system/onebin/cvev_us/featurexml.cfg: has feature lines commented out" "$out"
+    check "... ($how) nothing about mods' files being stock" "" "$(echo "$out" | grep -e "changes back to stock" -e 'featurexml.cfg (stock)' || true)"
+    printf '%s\n' "-/system/etc/permissions/com.hkmc.software.wifihotspot.xml" "-/system/etc/permissions/x.xml" > $CFG   # the firmware again
+done
+# (j4) the install's own first apply killed part-way (#630; the rest: unfinished-test.sh)
+rm -rf $R/data/hmgapi
+export HMGAPI_TEST_CUT=settings; run $P/install.sh $P; unset HMGAPI_TEST_CUT
+check "the install's apply killed part-way: installed, the engine's journal there" "0 yes" "$rc $([ -f $R/data/hmgapi/state/journal.json ] && echo yes)"
+has "... says what it changed goes back at the next start" "What the engine changed is put back at the next start" "$out"
+hasnt "... not that nothing stays" "nothing the engine changed stays" "$out"
+export HMGAPI_TEST_FAIL=remount:rw; run $R/data/hmgapi/uninstall.sh; unset HMGAPI_TEST_FAIL
+check "... an uninstall that can't roll it back, Android down: stops, app_process stock" "1 $STK" "$rc $(md5sum < $R/system/bin/app_process)"
+run $P/install.sh $P
+hasnt "... installed again: not taken for a firmware update" "a firmware update replaced /system" "$out"
+check "... the wrapper in again, the journal kept" "$(md5sum < $P/app_process) yes" "$(md5sum < $R/system/bin/app_process) $([ -f $R/data/hmgapi/state/journal.json ] && echo yes)"
+export HMGAPI_TEST_FAIL=remount:rw; run $R/data/hmgapi/uninstall.sh; unset HMGAPI_TEST_FAIL
+rm -f $R/system/bin/app_process.hmgapi-stock; run $P/install.sh $P   # that stop couldn't write it (no room)
+hasnt "... stopped with app_process.hmgapi-stock gone, installed again: no firmware update either" "a firmware update replaced /system" "$out"
+check "... the wrapper and its stock copy in again, the journal kept" "$(md5sum < $P/app_process) $STK yes" "$(md5sum < $R/system/bin/app_process) $(md5sum < $R/system/bin/app_process.hmgapi-stock) $([ -f $R/data/hmgapi/state/journal.json ] && echo yes)"
+run $R/data/hmgapi/uninstall.sh --purge
+check "... uninstalled: feature files, featurexml.cfg and app_process stock, the data gone" "0 $PMB|$CFGB|$STK no" "$rc $(ls $PM)|$(md5sum < $CFG)|$(md5sum < $R/system/bin/app_process) $([ -e $R/data/hmgapi ] && echo yes || echo no)"
+# ... the very same bytes with no sign HMG-API was here: the firmware's, for all it knows, so they stay
+printf '<permissions>\n    <feature name="android.hardware.wifi" />\n</permissions>\n' > $PM/android.hardware.wifi.xml
+rm -rf $R/data/hmgapi; run $P/install.sh $P; run $R/data/hmgapi/uninstall.sh
+check "the firmware's own file with the same bytes: kept" "0 yes" "$rc $([ -f $PM/android.hardware.wifi.xml ] && echo yes)"
+unset HMGAPI_TEST_ENGINE; mv $T/getprop.keep $T/bin/getprop
+rm -rf $PM $R/system/onebin $R/system/wifi $R/system/bin/hostapd $R/data/hmgapi
 # (k) the same with an older wrapper on /system: an update, not an unknown stock build; forced the same
 for force in 0 1; do
     cp $T/newfw $R/system/bin/app_process; rm -f $R/system/bin/app_process.hmgapi-stock; rm -rf $R/data/hmgapi
@@ -647,7 +1063,7 @@ for boot in no yes; do
     check "... and the zygote still starts" "$STK" "$(chain)"
 done
 # the same on a build stock.txt doesn't know (the Korean K5's): refused unless forced, then from .real
-{ printf '\177ELF'; head -c 9000 /dev/urandom; } > $T/kfw; chmod 755 $T/kfw; KST=$(md5sum < $T/kfw)
+{ printf "$EH"''; head -c 9000 /dev/urandom; } > $T/kfw; chmod 755 $T/kfw; KST=$(md5sum < $T/kfw)
 forced_old $T/kfw; nemesis_boot
 B4=$(tree)
 run $P/install.sh $P
@@ -801,7 +1217,7 @@ rm -f $R/system/bin/app_process.real $R/system/bin/app_process.hmgapi-stock
 cp $T/newfw $R/system/bin/app_process
 rm -rf $R/data/hmgapi
 # The historical cases finish by restoring the original wrapper in the payload.
-(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh boot.sh MAPS.md5 > MANIFEST)
+(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
 # Directory preflight: a destination that cannot take a new file must stop the
 # installer before hmgapid/lpatch go in (#477). Directory permissions simulate
 # read-only mounts without privileged mounts; root skips these checks.
@@ -958,7 +1374,7 @@ for bad in missing script truncated unknown; do
         missing) rm $R/data/hmgapi/stock/system/bin/app_process ;;
         script) printf '%s\n' "$NLP" > $R/data/hmgapi/stock/system/bin/app_process; cp $P/app_process $R/system/bin/app_process.real ;;
         truncated) head -c 16 $T/newfw > $R/data/hmgapi/stock/system/bin/app_process ;;
-        unknown) printf '\177ELFunknown' > $R/data/hmgapi/stock/system/bin/app_process ;;
+        unknown) printf "$EH"'unknown' > $R/data/hmgapi/stock/system/bin/app_process ;;
     esac
     B4=$(tree); preuninstall
     check "partial recovery with $bad backup: fails (package must stay)" 1 $rc

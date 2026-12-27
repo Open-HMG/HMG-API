@@ -1,4 +1,7 @@
 #!/bin/sh
+# EH: a printf format for the smallest ARM ELF32 binary in one piece (lib.sh is_runnable): the
+# 52-byte header and one 84-byte loaded segment. The stand-ins' own text follows it.
+EH='\177ELF\001\001\001\000\000\000\000\000\000\000\000\000\002\000\050\000\001\000\000\000\000\000\000\000\064\000\000\000\000\000\000\000\000\000\000\000\064\000\040\000\001\000\000\000\000\000\000\000\001\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\124\000\000\000\124\000\000\000\005\000\000\000\000\020\000\000'
 # Off-car test of hmgapid under qemu-arm (binfmt): the real daemon and client,
 # pointed at a temp root, the host's sh, and a fake packages.list. Three builds
 # test the three kinds of caller: shell/root, the hmgapi.app uid, anyone else.
@@ -7,7 +10,9 @@ cd "$(dirname "$0")"
 # what the daemon runs gets the unit's PATH (/sbin:/system/bin:...): host commands by full path
 SLEEP=$(command -v sleep); CAT=$(command -v cat); SH=$(command -v sh)
 T=$(mktemp -d)
+RUNAS=   # how the root daemon below is started (and ended)
 cleanup() {
+    [ -z "$RUNAS" ] || grp_end
     pkill -f "$T/" 2>/dev/null || true   # the test daemons (their paths contain $T)
     rm -rf "$T"
 }
@@ -19,16 +24,20 @@ check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted 
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
 
 # build <name> <shell uid> <packages.list line or empty> [more -D flags]
+# (system uid: 99998, no one, as this test may run as uid 1000; the sys build gives -DSYSTEM_UID itself)
 build() {
     mkdir -p "$T/$1/root/mods"
     printf '%s\n' "$3" > "$T/$1/packages.list"
     printf '#!/bin/sh\necho "fake logcat $*"\n' > "$T/$1/logcat"
     printf '#!/bin/sh\necho "$*" >> "%s/engine.log"\ncase "$*" in *--trial*) '"$SLEEP"' 2; : > "%s/engine.done" ;; esac\necho "app_process $* CLASSPATH=$CLASSPATH ROOT=$ANDROID_ROOT KEEP=$KEEPME PRELOAD=${LD_PRELOAD:-none}"\n' "$T/$1" "$T/$1" > "$T/$1/app_process"
+    # settings-store: what's in the file hmgapid wrote (it's deleted once the engine has run)
+    printf 'case "$3" in settings-store) echo "IN=$(%s "$5")" ;; esac\n' "$CAT" >> "$T/$1/app_process"
     printf '#!/bin/sh\n'"$CAT"' "%s/bootprop" 2>/dev/null\n' "$T/$1" > "$T/$1/getprop"
     chmod +x "$T/$1/logcat" "$T/$1/app_process" "$T/$1/getprop"
+    mkdir -p "$T/$1/system/bin"; printf "$EH"'stock' > "$T/$1/system/bin/app_process"   # what the next start runs (zygote_lost)
     OUT="$T/$1" sh build.sh -DNOCAPCHECK -DROOTDIR="\"$T/$1/root\"" -DSH="\"/bin/sh\"" -DLOGCAT="\"$T/$1/logcat\"" \
-        -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
-        -DSHELL_UID="$2" $4 >/dev/null
+        -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DINSTALL_LOCK="\"$T/$1/install-lock\"" -DSYSTEMDIR="\"$T/$1/system\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
+        -DSHELL_UID="$2" $(case " $4" in *" -DSYSTEM_UID="*) ;; *) echo -DSYSTEM_UID=99998 ;; esac) $4 >/dev/null
 }
 run() { b=$1; shift; "$T/$b/hmgapid" "$@" 2>&1; }
 code() { b=$1; shift; set +e; "$T/$b/hmgapid" "$@" >/dev/null 2>&1; c=$?; set -e; echo $c; }
@@ -38,12 +47,14 @@ build app 99999 "hmgapi.app $ME 0 /data/data/hmgapi.app default 3003"
 build other 99999 "hmgapi.app 12345 0 /data/data/hmgapi.app default 3003"
 build mod 99999 "hmgapi.app 12345 0 /data/data/hmgapi.app default 3003
 com.example.demo $ME 0 /data/data/com.example.demo default 3003,1015"
+# system_server's uid (HMG-API's driver profile watcher): this test's uid, not shell's
+build sys 99999 "hmgapi.app 12345 0 /data/data/hmgapi.app default 3003" "-DSYSTEM_UID=$ME"
 mkdir -p "$T/mod/root/state" "$T/mod/root/mods/demo"
 printf 'com.example.demo demo\n' > "$T/mod/root/state/apps.txt"
 
 check "client without daemon" "hmgapid: not running" "$(run root ping)"
 mkdir -p "$T/root/root/stock"; chmod 700 "$T/root/root/stock"   # as an older hmgapid left it
-for b in root app other mod; do
+for b in root app other mod sys; do
     out=$(KEEPME=yes LD_PRELOAD= "$T/$b/hmgapid" daemon)
     check "$b daemon starts" "hmgapid: started" "$out"
 done
@@ -109,9 +120,41 @@ check "client gone: engine apply still finishes" "yes" "$([ -e "$T/root/engine.d
 check "setting-set" "saved (live settings change now; apply for file changes)" "$(run root setting-set demo '{"a": 1}')"
 check "setting-get" '{"a": 1}' "$(run root setting-get demo)"
 check "setting file mode" "-rw-------" "$(ls -l "$T/root/root/settings/demo.json" | cut -c1-10)"
+check "... no temp file left" "" "$(ls -a "$T/root/root/settings" | grep '\.tmp$' || true)"
 check "settings must be an object" "2" "$(code root setting-set demo 'nope')"
 check "hmgapi settings allowed" "0" "$(code root setting-set hmgapi '{}')"
 check "unset setting is {}" "{}" "$(run root setting-get other)"
+# a mod with per-profile settings (state/profile-mods.txt): the engine's values for the
+# current profile, and a set goes through the engine (settings-store), which splits them
+mkdir -p "$T/root/root/state/settings"
+printf 'other\nprof\n' > "$T/root/root/state/profile-mods.txt"
+printf '{"g": 1}' > "$T/root/root/settings/prof.json"
+check "profile mod, no resolved values yet: the global file" '{"g": 1}' "$(run root setting-get prof)"
+printf '{"g": 1, "p": 2}' > "$T/root/root/state/settings/prof.json"
+check "profile mod: the current profile's values" '{"g": 1, "p": 2}' "$(run root setting-get prof)"
+check "profile mod: a mod named like it isn't one (pro)" "{}" "$(run root setting-get pro)"
+o=$(run root setting-set prof '{"p": 3}')
+has "profile mod: setting-set runs the engine's settings-store" "hmgapi.engine.Engine settings-store prof $T/root/root/settings/.prof." "$o"
+# each call its own file, settings/.<id>.<pid>.json.in (two saves at once: AwsomeFox, #591)
+in1=${o#*settings-store prof }; in1=${in1%% *}
+check "... with the values in its own file, named for the call" "IN={\"p\": 3} yes" "$(printf '%s\n' "$o" | grep '^IN=') $(case ${in1##*/} in .prof.[0-9]*.json.in) echo yes ;; *) echo "no: $in1" ;; esac)"
+check "... and the file is gone after it (the engine busy or failing leaves none)" "no" "$([ -e "$in1" ] && echo yes || echo no)"
+o=$(run root setting-set prof '{"p": 4}'); in2=${o#*settings-store prof }; in2=${in2%% *}
+check "... another call, another file" "yes IN={\"p\": 4}" "$([ "$in1" != "$in2" ] && echo yes) $(printf '%s\n' "$o" | grep '^IN=')"
+check "... none left in settings/" "" "$(ls -a "$T/root/root/settings" | grep '\.json\.in$' || true)"
+# the profile the values were read for (the app sends it): passed on to the engine, which refuses a
+# save once the car is on another; a mod without per-profile settings doesn't need it (#591 follow-ups)
+has "... with the profile they were read for: passed to settings-store" ".json.in 2 CLASSPATH=" "$(run root setting-set prof '{"p": 5}' 2)"
+check "... -2 to 2 only" "2" "$(code root setting-set prof '{"p": 5}' 7)"
+check "... not a profile mod: taken, not needed" "saved (live settings change now; apply for file changes)" "$(run root setting-set demo '{"a": 1}' 1)"
+rm -f "$in1" "$in2"
+check "... and the global file as it was (the engine writes it)" '{"g": 1}' "$(cat "$T/root/root/settings/prof.json")"
+check "... not an object: refused before the engine" "2" "$(code root setting-set prof 'nope')"
+check "profile: not known yet" "-1" "$(run root profile)"
+printf '2\n' > "$T/root/root/state/profile"
+check "profile: the engine's state/profile" "2" "$(run root profile)"
+has "profile-event: root may (maintainers)" "hmgapi.engine.Engine profile guest-off" "$(run root profile-event guest-off)"
+check "profile-event: only the car's events" "2" "$(code root profile-event 7)"
 has "log runs logcat" "fake logcat -d -v time -s HMG-API:V" "$(run root log)"
 check "unknown op" "2" "$(code root frobnicate)"
 check "engine runs app_process" "app_process /system/bin hmgapi.engine.Engine apply --trial CLASSPATH=/system/framework/hmgapi-hook.jar ROOT=/system KEEP=yes PRELOAD=none" "$(run root engine apply --trial)"
@@ -122,6 +165,7 @@ check "... and says which it takes (ENGINE_OPS, the same text as before it was a
 check "engine: audio-effects (the guard's step and the owner's way back) runs" "0" "$(code root engine audio-effects off)"
 check "engine: report-options (a Car Report's late options) runs" "0" "$(code root engine report-options car-report-x)"
 check "engine: a command listed but not in the usage (probe) runs" "0" "$(code root engine probe)"
+check "engine: release-held (boot.sh starts the apps a cut-off apply left stopped) runs" "0" "$(code root engine release-held)"
 check "engine: a command with its arguments (map-car --local) runs" "0" "$(code root engine map-car --local)"
 check "engine: a longer name than a listed one (map-carx) is refused" "2" "$(code root engine map-carx)"
 check "engine: the table's hidden mark isn't part of a name (-probe)" "2" "$(code root engine -probe)"
@@ -135,6 +179,42 @@ has "log file" "(root) disable -> 0" "$(cat "$T/root/root/hmgapid.log")"
 check "app: mods" "0" "$(code app mods)"
 check "app: setting-set" "0" "$(code app setting-set x '{}')"
 check "app: sh refused" "13" "$(code app sh 'echo no')"
+check "app: profile" "-1" "$(run app profile)"
+check "app: profile-event refused (only system_server's watcher)" "13" "$(code app profile-event 1)"
+
+# --- system_server (uid 1000): the driver profile watcher, nothing else
+check "system: ping" "ok" "$(run sys ping)"
+check "system: profile" "-1" "$(run sys profile)"
+has "system: profile-event runs the engine" "hmgapi.engine.Engine profile 1 CLASSPATH=/system/framework/hmgapi-hook.jar" "$(run sys profile-event 1)"
+check "system: profile-event guest-to-1" "0" "$(code sys profile-event guest-to-1)"
+check "system: profile-event none (a car with no profiles)" "0" "$(code sys profile-event none)"
+mkdir -p "$T/sys/root/state" && echo none > "$T/sys/root/state/profile"
+check "profile: -2 for a car with no profiles" "-2" "$(run sys profile)"
+rm -f "$T/sys/root/state/profile"
+check "system: anything else refused (mods)" "13" "$(code sys mods)"
+check "system: ... setting-get" "13" "$(code sys setting-get demo)"
+check "system: ... sh" "13" "$(code sys sh 'echo no')"
+check "system: ... engine" "13" "$(code sys engine status)"
+has "system: logged as system" "(system) profile-event" "$(cat "$T/sys/root/hmgapid.log")"
+# a mod's service running as uid 1000 ("user": "system", hello-service) is its mod, not
+# system_server: known by its session before its uid
+Y=$T/sys/root
+mkdir -p "$Y/mods/sysvc/bin"
+printf '"$1" whoami > "$HMGAPI_DATA/who"; "$1" services > /dev/null 2>&1; echo $? > "$HMGAPI_DATA/services.rc"; "$1" profile-event 1 > /dev/null 2>&1; echo $? > "$HMGAPI_DATA/event.rc"\n' > "$Y/mods/sysvc/bin/ask.sh"
+printf 'sysvc ask root boot no script bin/ask.sh - %s\n' "$T/sys/hmgapid" > "$Y/state/services.txt"
+i=0; while [ $i -lt 40 ] && [ ! -f "$Y/run/sysvc/ask/event.rc" ]; do sleep 0.25; i=$((i+1)); done
+check "system uid: a mod's service is its mod (whoami)" sysvc "$(cat "$Y/run/sysvc/ask/who" 2>/dev/null)"
+check "... and gets its mod's ops (services)" 0 "$(cat "$Y/run/sysvc/ask/services.rc" 2>/dev/null)"
+check "... but not system_server's profile-event" 13 "$(cat "$Y/run/sysvc/ask/event.rc" 2>/dev/null)"
+: > "$Y/state/services.txt"
+# --- setting: one setting by key, through the engine (hmgapi.engine.SettingCommand)
+has "root: setting list runs the engine" "hmgapi.engine.Engine setting list CLASSPATH=/system/framework/hmgapi-hook.jar" "$(run root setting list)"
+has "root: setting set, value passed as one word" "hmgapi.engine.Engine setting set hmgapi park_rule 300" "$(run root setting set hmgapi park_rule 300)"
+has "app: setting set any id" "hmgapi.engine.Engine setting set demo k a b c" "$(run app setting set demo k 'a b c')"
+check "setting: bad verb" 2 "$(code root setting frob x)"
+check "setting: set needs a value" 2 "$(code root setting set demo k)"
+check "setting: get needs a key" 2 "$(code root setting get demo)"
+check "system: setting refused" 13 "$(code sys setting list)"
 check "app: remount refused" "13" "$(code app remount rw)"
 # a restart only in P (op_reboot): no vehicle service here, so no gear reading
 check "app: reboot with no gear reading refused" "76" "$(code app reboot)"
@@ -208,6 +288,40 @@ check "wifi: anyone else may not" 13 "$(code other wifi saved)"
 check "wifi: unknown verb" 2 "$(code root wifi up)"
 check "wifi: now, minutes passed on" "verb=now net=20 key= args=2" "$(run app wifi now 20)"
 check "wifi: back" "verb=back net= key= args=1" "$(run app wifi back)"
+# wifi projection: the one verb also for the projection apps (the CarPlay app runs as the system user)
+# and mods that ask for "wifi": {"projection": true}. Only with a script that knows it: an older one
+# would take the word for the service's argument and run a second keeper
+check "wifi: projection with a keeper's script from before it: refused" 1 "$(code root wifi projection)"
+has "... and says why" "from an older HMG-API" "$(run root wifi projection)"
+mkdir -p "$T/mod/root/state" "$T/sys/root/state" "$T/other/root/state"
+for d in "$S" "$T/app/root" "$T/mod/root" "$T/sys/root" "$T/other/root"; do cat > "$d/state/wifi.sh" <<'W'
+projection() { echo "projection [$1] args=$n"; }
+n=$#
+case $1 in
+    projection) projection "$2"; exit $? ;;
+esac
+echo "verb=$1"
+W
+done
+check "wifi: projection, the app" "projection [] args=1" "$(run app wifi projection)"
+check "wifi: projection anyway, root" "projection [anyway] args=2" "$(run root wifi projection anyway)"
+check "wifi: projection, the system user" "projection [] args=1" "$(run sys wifi projection)"
+check "... anyway" "projection [anyway] args=2" "$(run sys wifi projection anyway)"
+check "... off" "projection [off] args=2" "$(run sys wifi projection off)"
+check "... another word: refused" 2 "$(code sys wifi projection now)"
+check "... too many" 2 "$(code sys wifi projection anyway off)"
+for v in saved seen now back "now 5" "forget Home" "join Home sekret-key"; do check "... no other wifi verb ($v)" 13 "$(code sys wifi $v)"; done
+rm -f "$T/mod/root/state/wifi.txt"
+check "wifi: projection, a mod with no Wi-Fi keeper's asks" 13 "$(code mod wifi projection)"
+printf 'home\nprojection demo2\nprojection dem\n' > "$T/mod/root/state/wifi.txt"
+check "... a mod that didn't ask for projection" 13 "$(code mod wifi projection)"
+printf 'home\nprojection other\nprojection demo\n' > "$T/mod/root/state/wifi.txt"
+check "... a mod that did" "projection [] args=1" "$(run mod wifi projection)"
+check "... anyway" "projection [anyway] args=2" "$(run mod wifi projection anyway)"
+check "... another word: refused" 2 "$(code mod wifi projection now)"
+for v in saved seen now back "now 5" "forget Home"; do check "... no other wifi verb ($v)" 13 "$(code mod wifi $v)"; done
+rm -f "$T/mod/root/state/wifi.txt"
+check "wifi: projection, anyone else" 13 "$(code other wifi projection)"
 has "HMG-API's network keeper runs from state/net.sh" "keeper 1a2b" "$(run root service-log hmgapi net)"
 check "... no other HMG-API script" "" "$(run root services hmgapi | awk '$2 == "netx"')"
 check "... and a mod can't run it" "" "$(st netsteal)"
@@ -226,10 +340,14 @@ pid=$(run root services svc | awk '$2 == "loop" { print $4 }')
 check "restart asked" "restart svc/loop: asked" "$(run root service-restart svc loop)"
 waitfor '[ "$(grep -c run "$S/run/svc/loop/runs")" -ge 2 ]' || true
 check "restarted: runs again with a new pid" yes "$(n=$(run root services svc | awk '$2 == "loop" { print $4 }'); [ "$n" != "$pid" ] && [ "$(st loop)" = running ] && echo yes || echo no)"
+now=$(run root services svc | awk '$2 == "loop" { print $4 }')
 run root service-stop svc loop >/dev/null
 waitfor '[ "$(st loop)" = stopped ]' || true
 check "stopped" stopped "$(st loop)"
+# stopped is set before the process exits (TERM, then KILL after 5 s): wait for both to end
+waitfor '! kill -0 "$pid" 2>/dev/null && ! kill -0 "$now" 2>/dev/null' || true
 check "old process gone" no "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
+check "... and the one the stop was for" no "$([ -z "$now" ] && echo "no pid" || { kill -0 "$now" 2>/dev/null && echo yes || echo no; })"
 # a service's own folder is its user's: a link put where its dalvik-cache goes must not get
 # the daemon (root on the unit) to chmod or chown what it points at
 echo private > "$T/private"; chmod 644 "$T/private"
@@ -252,10 +370,69 @@ check "public/services.txt drops stopped service" "" "$(grep "^$pid svc$" "$S/pu
 run root allow ble off >/dev/null
 waitfor '[ ! -e "$S/public/services.txt" ]' || true
 check "public/services.txt removed when ble goes off again" no "$([ -e "$S/public/services.txt" ] && echo yes || echo no)"
+waitfor '! kill -0 "$pid" 2>/dev/null' || true   # dropped from the list at once, TERM ends it a moment later
 check "... its process ended" no "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
 check "app may list services" 0 "$(code app services)"
 check "other may not" 13 "$(code other services)"
 check "bad names refused" 2 "$(code root service-restart ../x loop)"
+
+# --- services' users and groups (svc_start): only a daemon running as root switches, so this one
+# does. CI has sudo; anywhere else only when this already runs as root. Each service says who it is
+# to hmgapid, its groups (real, effective, saved, file system; then the supplementary ones), the
+# library path its shell was left with (the C library drops it when the kernel marks the exec
+# secure, as Android's linker does: #378) and the group of a file it makes.
+grp_end() {   # as root: its processes and most of its files are root's or its services' users'
+    for p in $(pgrep -f "$T/grp/"); do $RUNAS kill -9 "$p" 2>/dev/null || true; done
+    $RUNAS rm -rf "$T/grp" || true
+    RUNAS=
+}
+if [ "$ME" = 0 ]; then RUNAS=env; elif [ -n "${CI:-}" ]; then RUNAS="sudo -n"; fi
+if [ -z "$RUNAS" ]; then
+    echo "skip  services' users and groups (needs root: CI runs them)"
+else
+    build grp "$ME" "com.example.demo2 10098 0 /data/data/com.example.demo2 default 3002
+com.example.demo 10099 0 /data/data/com.example.demo default 3003,1015
+com.example.none 10100 0 /data/data/com.example.none default none
+com.example.old 10101 0 /data/data/com.example.old default"
+    G=$T/grp/root
+    mkdir -p "$G/state"
+    for m in asroot assys asapp asnone asold cell home; do mkdir -p "$G/mods/$m"; done
+    cat > "$G/mods/asroot/ids.sh" <<EOS
+me=\$("\$1" whoami); : > made
+while read -r k v; do case "\$k" in Uid:) u=\$v ;; Gid:) g=\$v ;; Groups:) s=\$v ;; esac; done < /proc/self/status
+set -- \$u; u="\$*"; set -- \$g; g="\$*"; set -- \$s; s="\$*"
+set -- \$($(command -v ls) -n made)
+echo "mod=\$me uid=\$u gid=\$g groups=\$s made=\$4 ld=\$LD_LIBRARY_PATH."
+EOS
+    for m in assys asapp asnone asold cell home; do cp "$G/mods/asroot/ids.sh" "$G/mods/$m/"; done
+    printf 'home 2951\ncell 0\n' > "$G/state/service-gids.txt"   # (not listed: 2950; 0: mobile data allowed)
+    printf '%s script ids.sh - '"$T/grp/hmgapid"'\n' "asroot ids root boot no" "assys ids system boot no" \
+        "asapp ids app:com.example.demo boot no" "asnone ids app:com.example.none boot no" \
+        "asold ids app:com.example.old boot no" "cell ids app:com.example.demo boot no" "home ids root boot no" > "$G/state/services.txt"
+    chmod 711 "$T" "$T/grp" "$G"; chmod -R a+rX "$G/mods" "$T/grp/hmgapid"   # the services' users pass through
+    check "daemon as root starts" "hmgapid: started" "$($RUNAS "$T/grp/hmgapid" daemon 2>&1 || true)"
+    for m in asroot assys asapp asnone asold cell home; do
+        waitfor 'case "$(run grp service-log $m ids)" in *ld=*) true ;; *) false ;; esac' || true
+    done
+    libs=/vendor/lib:/system/lib.
+    has "a root service: the firewall's group all through, keeps LD_LIBRARY_PATH" \
+        "mod=asroot uid=0 0 0 0 gid=2950 2950 2950 2950 groups= made=2950 ld=$libs" "$(run grp service-log asroot ids)"
+    has "a system service: the same, its own group a supplementary one" \
+        "mod=assys uid=1000 1000 1000 1000 gid=2950 2950 2950 2950 groups=1000 1000 1007 1015 1023 1028 3001 3002 3003 made=2950 ld=$libs" "$(run grp service-log assys ids)"
+    # its app's groups (packages.list; 3003: the internet) only as supplementary ones: the firewall
+    # goes by the effective group, so they don't get it onto mobile data
+    has "a service as the mod's app: the same, with its app's groups" \
+        "mod=asapp uid=10099 10099 10099 10099 gid=2950 2950 2950 2950 groups=1015 3003 10099 made=2950 ld=$libs" "$(run grp service-log asapp ids)"
+    has "... an app with no groups: only its own" \
+        "mod=asnone uid=10100 10100 10100 10100 gid=2950 2950 2950 2950 groups=10100 made=2950 ld=$libs" "$(run grp service-log asnone ids)"
+    has "... a packages.list line without the groups: the same" \
+        "mod=asold uid=10101 10101 10101 10101 gid=2950 2950 2950 2950 groups=10101 made=2950 ld=$libs" "$(run grp service-log asold ids)"
+    has "... mobile data allowed by the owner: the app's own group, and its groups" \
+        "mod=cell uid=10099 10099 10099 10099 gid=10099 10099 10099 10099 groups=1015 3003 10099 made=10099 ld=$libs" "$(run grp service-log cell ids)"
+    has "a mod with home Wi-Fi: its group" \
+        "mod=home uid=0 0 0 0 gid=2951 2951 2951 2951 groups= made=2951 ld=$libs" "$(run grp service-log home ids)"
+    grp_end
+fi
 
 # --- service logs while the service runs, priority, safe mode: a daemon of its own with small
 # limits (a looping echo under hmgapid wrote 885 MB in 8 s when the log was only checked at start)
@@ -304,7 +481,9 @@ echo owner > "$L/SAFE"
 waitfor '[ -z "$(lst spam spam)" ]' || true
 check "safe mode: a mod's service stops" "" "$(lst spam spam)$(lst spam burst)"
 check "... all of them" "" "$(lst spam quiet)"
-check "... its processes end" no "$(kill -0 "$spid" 2>/dev/null && echo yes || echo no)"
+# gone is set before the process exits (TERM, then KILL after 5 s): wait for it to end
+waitfor '! kill -0 "$spid" 2>/dev/null' || true
+check "... its processes end" no "$([ -z "$spid" ] && echo "no pid" || { kill -0 "$spid" 2>/dev/null && echo yes || echo no; })"
 check "... HMG-API's own keep running" running "$(lst hmgapi net)"
 has "... logged" "safe mode on" "$(cat "$L/hmgapid.log")"
 waitfor 'grep -q publish-state "$T/logs/engine.log"' || true
@@ -323,13 +502,35 @@ rm "$L/SAFE"
 waitfor '[ "$(lst spam late)" = running ]' || true
 check "safe mode off: mods' services start again" "running running" "$(lst spam late) $(lst spam quiet)"
 has "... logged" "safe mode off" "$(cat "$L/hmgapid.log")"
+# hmgapid's own log: answered reads aren't in it (keepers poll them), a failed one is; LOG_MAX, then .1
+echo "$(code logs version) $(code logs whoami) $(code logs setting-get hmgapi)" > "$T/reads.rc"
+check "hmgapid.log: reads answered" "0 0 0" "$(cat "$T/reads.rc")"
+check "... and left out of it (keepers poll them)" "" "$(grep -E ' (version|whoami|setting-get) ->' "$L/hmgapid.log" || true)"
+code logs vehicle speed >/dev/null   # no vehicle service: 69
+has "... a failed one logged" "vehicle -> 69" "$(cat "$L/hmgapid.log")"
+rm -f "$L/hmgapid.log.1"; head -c 16384 /dev/zero | tr '\0' x >> "$L/hmgapid.log"
+code logs services >/dev/null
+check "... full: moved to .1" yes "$(grep -q xxxx "$L/hmgapid.log.1" 2>/dev/null && echo yes || echo no)"
+check "... the new line in a fresh one" "yes no" "$(grep -q 'services ->' "$L/hmgapid.log" && echo yes || echo no) $(grep -q xxxx "$L/hmgapid.log" && echo yes || echo no)"
+rm "$L/hmgapid.log.1"; head -c 65536 /dev/zero | tr '\0' x > "$L/hmgapid.log"
+code logs services >/dev/null
+check "... grown far past the cap (older releases): emptied, not kept as .1" "no" "$([ -e "$L/hmgapid.log.1" ] && echo yes || echo no)"
+check "... saying so" "[hmgapid] this log was 64 KB: emptied" "$(head -1 "$L/hmgapid.log")"
 pkill -f "$T/logs/" 2>/dev/null || true
 
 # --- a mod's own app (its uid is an app an enabled mod declared)
 check "mod app: whoami" demo "$(run mod whoami)"
 check "mod app: own settings" 0 "$(code mod setting-set '{"x": 2}')"
+check "mod app: own settings, with the profile" 0 "$(code mod setting-set '{"x": 2}' -1)"
 check "mod app: reads them" '{"x": 2}' "$(run mod setting-get)"
 check "mod app: not another mod's" 13 "$(code mod setting-get other)"
+check "mod app: profile" "-1" "$(run mod profile)"
+check "mod app: no profile-event" 13 "$(code mod profile-event 1)"
+has "mod app: setting list means its own" "hmgapi.engine.Engine setting list demo --json" "$(run mod setting list --json)"
+has "mod app: setting set its own" "hmgapi.engine.Engine setting set demo k v" "$(run mod setting set demo k v)"
+check "mod app: not another mod's setting" 13 "$(code mod setting get other k)"
+check "mod app: not HMG-API's own" 13 "$(code mod setting set hmgapi trust_commands on)"
+check "mod app: not every mod's list" 13 "$(code mod setting list other)"
 check "mod app: no sh" 13 "$(code mod sh 'echo no')"
 check "mod app: no engine" 13 "$(code mod engine status)"
 check "mod app: no enable" 13 "$(code mod enable demo)"
@@ -341,18 +542,21 @@ cp "$T/mod/root/state/usb.txt" "$S/state/usb.txt"
 check "root: every mod's" "demo /storage/usb1/Dashcam other /storage/usb0/Other" "$(run root usb | sort | tr '\n' ' ' | sed 's/ $//')"
 # --- vehicle readings: relayed to HMG-API's vehicle service, only what the mod declared
 check "vehicle: service not running" 69 "$(code root vehicle speed)"
-python3 - "hmgapi-vehicle-test-$$" "$T/vehicle.req" "$T/gear" <<'PY' &
+python3 - "hmgapi-vehicle-test-$$" "$T/vehicle.req" "$T/gear" "$T/app/install-lock" <<'PY' &
 import os, socket, sys
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.bind("\0" + sys.argv[1]); s.listen(4); s.settimeout(30)
 held = []
-for _ in range(9):
+for _ in range(26):   # every request the tests below make, with room
     try: c, _ = s.accept()
     except socket.timeout: break
     line = c.makefile().readline()
     open(sys.argv[2], "a").write(line)
     if line.startswith("do "): c.sendall(("ok %s\n" % line.strip()).encode()); c.close(); continue
     gear = open(sys.argv[3]).read().strip() if os.path.exists(sys.argv[3]) else "42"
+    if gear.startswith("lock "):   # "lock <pid> <gear>": an install takes the lock while the gear is read
+        _, pid, gear = gear.split()
+        os.mkdir(sys.argv[4]); open(sys.argv[4] + "/pid", "w").write(pid + "\n")
     c.sendall("".join("%s %s\n" % (n, gear if n == "gear.park" else "42") for n in line.split()[1:]).encode())
     if "speed.held" in line: held.append(c); continue   # the car's service: its close never reached hmgapid (#145)
     c.close()
@@ -373,6 +577,104 @@ check "reboot: in P, restarts" "0 restarting" "$(set +e; o=$(run app reboot); ec
 echo 0 > "$T/gear"
 check "reboot: not in P, refused" 75 "$(code app reboot)"
 check "reboot: not in P, refused even with the override" 75 "$(code app reboot --gear-unknown-ok)"
+# never while an HMG-API install or uninstall runs (lib.sh's install_lock): 77, in P or not
+echo 1 > "$T/gear"
+IL=$T/app/install-lock
+sh -c "$SLEEP 60; :" x-uninstall.sh & HOLDER=$!
+mkdir "$IL"; echo $HOLDER > "$IL/pid"
+check "reboot: an uninstall running, refused" 77 "$(code app reboot)"
+has "... says why" "not restarting: an HMG-API install or uninstall is running" "$(run app reboot)"
+check "... with --gear-unknown-ok too" 77 "$(code app reboot --gear-unknown-ok)"
+check "... before the gear" 77 "$(echo 0 > "$T/gear"; code app reboot; echo 1 > "$T/gear")"
+mv "$T/app/system/bin/app_process" "$T/app/ap.keep"
+check "... and before the zygote (half-way through an uninstall there may be none)" 77 "$(code app reboot)"
+mv "$T/app/ap.keep" "$T/app/system/bin/app_process"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true
+check "reboot: a lock whose holder was killed: restarts" 0 "$(code app reboot)"
+"$SLEEP" 60 & HOLDER=$!
+echo $HOLDER > "$IL/pid"
+check "reboot: a lock whose pid is another process now: restarts" 0 "$(code app reboot)"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true
+for p in '' '../../x' 0 99999999999999999999; do
+    printf '%s\n' "$p" > "$IL/pid"
+    check "reboot: a lock with [$p] for a pid: restarts" 0 "$(code app reboot)"
+done
+rm "$IL/pid"
+check "reboot: a lock with no pid (cut off right after it was taken): restarts" 0 "$(code app reboot)"
+rmdir "$IL"
+# one that takes the lock while the gear is being read (the answer can take seconds): refused too
+sh -c "$SLEEP 60; :" x-install.sh & HOLDER=$!
+echo "lock $HOLDER 1" > "$T/gear"
+check "reboot: an install that starts during the gear's reading, refused" 77 "$(code app reboot)"
+check "... (it did start then)" "$HOLDER" "$(cat "$IL/pid" 2>/dev/null)"
+rm -rf "$IL"; echo "lock $HOLDER 42" > "$T/gear"
+check "... with no reading and --gear-unknown-ok too" 77 "$(code app reboot --gear-unknown-ok)"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true
+rm -rf "$IL"; echo 1 > "$T/gear"
+check "... and once it's gone: restarts" 0 "$(code app reboot)"
+# never when the next start would run no zygote (#397): lib.sh's zygote_lost, in hmgapid
+Z=$T/app/system
+zy() {   # zy <app_process> [.real] [nemesis] [/data stock]: a fresh /system/bin
+    rm -rf "$Z" "$T/app/root/stock/system"; mkdir -p "$Z/bin" "$Z/xbin"
+    printf "$1" > "$Z/bin/app_process"
+    [ -n "$2" ] && printf "$2" > "$Z/bin/app_process.real"
+    [ -n "$3" ] && : > "$Z/xbin/nemesis"
+    [ -n "$4" ] && { mkdir -p "$T/app/root/stock/system/bin"; printf "$4" > "$T/app/root/stock/system/bin/app_process"; }
+    return 0
+}
+W1="$EH"' wrapper runs app_process.hmgapi-stock'
+W2="$EH"' wrapper runs app_process.hmgapi-stock, else /data/hmgapi/stock/system/bin/app_process'
+LP='#!/system/bin/sh\n# NEMESIS LivePatch v1\nexec app_process.real "$@"\n'
+zy "$W1"; printf "$EH"'stock' > "$Z/bin/app_process.hmgapi-stock"
+check "reboot: our wrapper with its stock copy restarts" "0 restarting" "$(set +e; o=$(run app reboot); echo "$? $o")"
+zy "$W1"
+check "reboot: our wrapper with no stock copy refused (#397)" 78 "$(code app reboot)"
+check "... with --gear-unknown-ok too" 78 "$(code app reboot --gear-unknown-ok)"
+o=$(run app reboot || true)
+has "... says why" "/system/bin/app_process is HMG-API's wrapper with no stock app_process it can run" "$o"
+has "... and not to restart" "Don't restart the head unit: ask for help at github.com/Open-HMG/HMG-API first." "$o"
+check "... before the gear: refused out of P as 78 too" 78 "$(echo 0 > "$T/gear"; code app reboot; echo 1 > "$T/gear")"
+zy "$W1" "" "" "$EH"'stock'
+check "reboot: 1.x wrapper (no /data fallback) with only /data's copy refused" 78 "$(code app reboot)"
+zy "$W2" "" "" "$EH"'stock'
+check "reboot: 2.0 wrapper with /data's stock copy restarts" 0 "$(code app reboot)"
+zy "$W2" "" "" "$W1"
+check "reboot: 2.0 wrapper whose /data copy is a wrapper refused" 78 "$(code app reboot)"
+zy ''
+check "reboot: empty app_process refused" 78 "$(code app reboot)"
+has "... says it isn't a binary" "/system/bin/app_process isn't a binary" "$(run app reboot)"
+rm -f "$Z/bin/app_process"
+check "reboot: no app_process refused" 78 "$(code app reboot)"
+zy "$LP" "$EH"'stock'
+check "reboot: LivePatch's script over a stock .real restarts" 0 "$(code app reboot)"
+zy "$LP" "$W1"
+check "reboot: LivePatch's script over our wrapper with no stock copy refused" 78 "$(code app reboot)"
+has "... names .real" "/system/bin/app_process.real is HMG-API's wrapper" "$(run app reboot)"
+zy "$LP"
+check "reboot: LivePatch's script with no .real refused" 78 "$(code app reboot)"
+zy "$EH"'stock' "$W1" nemesis
+check "reboot: NEMESIS there, stock app_process, .real our wrapper with no stock copy refused" 78 "$(code app reboot)"
+zy "$EH"'stock' "$W1"
+check "reboot: NEMESIS gone, a leftover .real isn't run: restarts" 0 "$(code app reboot)"
+zy "$EH$(printf '%4010s' '')app_process.hmgapi-stock"
+check "reboot: the wrapper's name found across two reads" 78 "$(code app reboot)"
+# a binary counts only in one piece (Isaac on #602): an ARM ELF32 header, its program headers and
+# loaded segments inside the file. patch <file> <printf bytes> <offset>: those bytes over the file's
+patch() { printf "$2" | dd of="$1" bs=1 seek="$3" conv=notrunc 2>/dev/null; }
+zy '\177ELFstock'
+check "reboot: an app_process cut off after its first bytes refused" 78 "$(code app reboot)"
+has "... says it isn't a binary" "/system/bin/app_process isn't a binary" "$(run app reboot)"
+zy "$W1"; printf '\177ELF' > "$Z/bin/app_process.hmgapi-stock"
+check "reboot: our wrapper whose stock copy was cut off refused" 78 "$(code app reboot)"
+zy "$W1"; printf "$EH" | dd bs=52 count=1 2>/dev/null > "$Z/bin/app_process.hmgapi-stock"
+check "reboot: ... a stock copy whose program headers are past its end refused" 78 "$(code app reboot)"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\000\004' 68
+check "reboot: a loaded segment past the file's end refused" 78 "$(code app reboot)"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\003' 18
+check "reboot: not an ARM binary refused" 78 "$(code app reboot)"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\003' 16
+check "reboot: a shared object (ET_DYN) restarts" 0 "$(code app reboot)"
+zy "$EH"'stock'
 printf 'demo charge_door\n' > "$T/mod/root/state/commands.txt"
 check "vehicle-do: a declared command passed on with the mod" "ok do demo charge_door open" "$(run mod vehicle-do charge_door open)"
 check "vehicle-do: undeclared refused" 13 "$(code mod vehicle-do wheel_heat on)"
@@ -435,7 +737,7 @@ check "park-rule: a mod's app can't" 13 "$(code mod park-rule closed)"
 check "park-rule: the HMG-API app can" closed "$(run app park-rule closed)"
 check "park-rule: back to door" door "$(run root park-rule door)"
 kill $VP 2>/dev/null || true; wait $VP 2>/dev/null || true
-check "vehicle: nothing reached the service for refused asks (5, and the 3 restarts' gear)" 8 "$(wc -l < "$T/vehicle.req" | tr -d ' ')"
+check "vehicle: nothing reached the service for refused asks (5, and the 18 restarts' gear: none for a restart refused as 78)" 23 "$(wc -l < "$T/vehicle.req" | tr -d ' ')"
 
 : > "$T/mod/root/state/apps.txt"
 check "mod turned off: its app is anyone again" 13 "$(code mod whoami)"
@@ -493,4 +795,57 @@ printf 'echo ran >> "%s/ran"\n' "$B" > "$B/root/boot.sh"
 "$B/hmgapid" boot >/dev/null 2>&1
 waitfor '[ "$(run boot2 ping)" = ok ] && [ -f "$B/ran" ]' || true
 check "boot with no daemon: starts it and runs boot.sh" "ok ran" "$(run boot2 ping) $(cat "$B/ran" 2>/dev/null)"
+
+# lib.sh's zygote_lost (the installers', the sticks') on the same trees as hmgapid's: the same
+# answer and the same reason (AwsomeFox and zpoon on #602). Here, at the end: hmgapid's answer
+# for a unit that would start is the gear's (75/76), nothing a check above counts.
+LIB=$PWD/../../install/common/lib.sh
+PR=$T/parity
+par() {   # par <name>: both answers on the tree zy (and what followed it) left
+    rm -rf "$PR"; mkdir -p "$PR/data/hmgapi"; cp -R "$Z" "$PR/system"
+    [ -d "$T/app/root/stock" ] && cp -R "$T/app/root/stock" "$PR/data/hmgapi/"
+    a=$(env ROOT="$PR" sh -c ". \"$LIB\"; zygote_lost" 2>/dev/null) || a=ok
+    b=$(run app reboot || true)
+    case "$b" in
+        "not restarting: Android may not start again as the head unit is now ("*)
+            b=${b#*is now (}; b=${b%"). Don't restart the head unit"*} ;;
+        *) b=ok ;;
+    esac
+    check "lib.sh's zygote_lost agrees: $1" "$a" "$b"
+}
+zy "$EH"'stock';                                                          par "stock app_process"
+zy "$W1"; printf "$EH"'stock' > "$Z/bin/app_process.hmgapi-stock";        par "our wrapper with its stock copy"
+zy "$W1";                                                                   par "our wrapper with no stock copy (#397)"
+zy "$W1" "" "" "$EH"'stock';                                              par "1.x wrapper with only /data's copy"
+zy "$W2" "" "" "$EH"'stock';                                              par "2.0 wrapper with /data's stock copy"
+zy "$W2" "" "" "$W1";                                                       par "2.0 wrapper whose /data copy is a wrapper"
+zy "$W1"; printf "$W1" > "$Z/bin/app_process.hmgapi-stock";                 par "a wrapper whose stock copy is a wrapper (#400)"
+zy "$W1"; printf "$LP" > "$Z/bin/app_process.hmgapi-stock";                 par "a wrapper whose stock copy is LivePatch's script"
+zy '';                                                                      par "empty app_process"
+zy ''; rm -f "$Z/bin/app_process";                                          par "no app_process"
+zy "$LP" "$EH"'stock';                                                    par "LivePatch's script over a stock .real"
+zy "$LP" "$W1";                                                             par "LivePatch's script over our wrapper with no stock copy"
+zy "$LP";                                                                   par "LivePatch's script with no .real"
+zy "$EH"'stock' "$W1" nemesis;                                            par "NEMESIS, stock app_process, .real our wrapper with no stock copy"
+zy "$W1" "$W1" nemesis; printf "$EH"'stock' > "$Z/bin/app_process.hmgapi-stock"; par "NEMESIS, both our wrapper, a stock copy"
+zy "$EH"'stock' "$W1";                                                    par "NEMESIS gone, a leftover .real"
+zy "$EH"'stock' "$W1"; mkdir -p "$Z/app"; : > "$Z/app/NEMESIS.apk";        par "NEMESIS's app only, .real our wrapper with no stock copy"
+zy "$EH$(printf '%4010s' '')app_process.hmgapi-stock";                par "the wrapper's name across two reads"
+zy '\177ELFstock';                                                          par "only the first bytes of a binary (a write cut off)"
+zy "$W1"; printf '\177ELF' > "$Z/bin/app_process.hmgapi-stock";            par "our wrapper whose stock copy was cut off"
+zy "$W1"; printf "$EH" | dd bs=52 count=1 2>/dev/null > "$Z/bin/app_process.hmgapi-stock"; par "a stock copy whose program headers are past its end"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\000\004' 68;               par "a loaded segment past the file's end"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\003' 18;                    par "not ARM (e_machine 3)"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\002' 4;                     par "64-bit (ELFCLASS64)"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\002' 5;                     par "big-endian"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\001' 16;                    par "a relocatable object (ET_REL)"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\003' 16;                    par "a shared object (ET_DYN)"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\006' 52;                    par "no loaded segment"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\002' 44;                    par "a second program header past the end"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\000' 44;                    par "no program headers"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\001' 31;                    par "program headers 16 MiB in"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\000\000' 68;               par "a loaded segment with no bytes in the file"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\131' 68;                    par "a loaded segment ending on the file's last byte"
+zy "$EH"'stock'; patch "$Z/bin/app_process" '\132' 68;                    par "... one past it"
+zy "$EH"'stock'
 exit $fail

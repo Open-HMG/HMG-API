@@ -25,19 +25,29 @@ changed when it's removed.
 
 ## Install
 
-Download the zip for your route from [Releases](https://github.com/Open-HMG/HMG-API/releases):
-a **USB stick** (no computer), or **adb** once HMG-API is installed. HMG-API isn't installed
-alongside NEMESIS: on a unit with NEMESIS, uninstall it first with NEMESIS Manager (Wipe
-NEMESIS). Step by step:
+From a **USB stick**: unzip `hmgapi-<version>.zip` from
+[Releases](https://github.com/Open-HMG/HMG-API/releases) onto an empty stick, put it in
+the head unit and restart the unit with it in. No computer, no ADB, no Engineering Mode,
+and nothing has to be on the head unit first. HMG-API isn't installed alongside
+NEMESIS: on a unit with NEMESIS, uninstall it first with NEMESIS Manager (Wipe NEMESIS)
+and restart the head unit once, then install. An HMG-API older than 1.1.0 on it goes to
+1.1.0 before the wipe ([#397](https://github.com/Open-HMG/HMG-API/issues/397)).
+Step by step:
 [Installing HMG-API](https://github.com/Open-HMG/HMG-API/wiki/Installing-HMG-API).
 
+Updates come through the app afterwards (**HMG-API → Updates**), keeping your mods and
+settings. A stick is for the first install, or to repair a head unit whose system files
+a firmware update removed.
+
 HMG-API runs on any Gen5W navigation head unit. Cars with a hook map get everything;
-on others, mods still install and run, and the app's **Car Report** sends what's
-needed to add your car ([Supported cars](https://github.com/Open-HMG/HMG-API/wiki/Supported-cars)).
+on others, mods still install and run ([Supported cars](https://github.com/Open-HMG/HMG-API/wiki/Supported-cars)).
+New cars are on hold: HMG-API 2.0 remaps every car, so Car Reports are paused until then.
 
 After a firmware update, install HMG-API again: the update removes its system files,
 and the install starts again from the new firmware's
 ([Troubleshooting](https://github.com/Open-HMG/HMG-API/wiki/Troubleshooting#after-a-firmware-update-hmg-apis-system-files-are-gone-or-uninstall-fails)).
+To take an over-the-air update with HMG-API installed, see
+[Updating the head unit software](https://github.com/Open-HMG/HMG-API/wiki/Updating-the-head-unit-software).
 
 | Car | Region | Software | Hook map |
 |---|---|---|---|
@@ -75,8 +85,13 @@ and the install starts again from the new firmware's
 ## Help and requests
 
 [Open an issue](https://github.com/Open-HMG/HMG-API/issues/new/choose): something
-doesn't work, car or firmware support (the Car Report's QR code fills it in), a new
-hook point, or an idea. Guides are in the [wiki](https://github.com/Open-HMG/HMG-API/wiki).
+doesn't work, or an idea.
+
+**Car Reports and new hook points are paused.** HMG-API 2.0 is a big update that changes how
+car maps are made, so every car is being remapped from scratch, and new car maps and hook
+points aren't being taken until that run-through is done.
+Pre-2.0 Car Reports and car trackers are closed; a Car Report sent now is closed
+automatically. We'll announce when they open again after 2.0. Guides are in the [wiki](https://github.com/Open-HMG/HMG-API/wiki).
 
 > **Status: [1.1.0](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0).** It is the last release checked with NEMESIS (1.17.1): HMG-API is [separating from NEMESIS](https://github.com/Open-HMG/HMG-API/discussions/444). Tested on a US Kia EV6 (260507): the hook runtime,
 > mods, the app, buttons, the side panel, Android Auto turn-by-turn and projection
@@ -106,14 +121,36 @@ hook point, or an idea. Guides are in the [wiki](https://github.com/Open-HMG/HMG
 
 ### Installers
 
-`tools/mkinstallers.sh` makes two downloads in `out/dist/`, all carrying the same payload and ending in `install/common/install.sh`:
+Every route carries the same payload and ends in `install/common/install.sh`, so they install
+the same thing and [uninstalling](https://github.com/Open-HMG/HMG-API/wiki/Uninstalling) puts
+every file and setting back to the stock bytes.
 
-| Download | For |
+**The one route owners are given** is the USB-entry stick (`install/usbentry/`,
+`tools/mkusbentry.py`): the head unit's own update extractor stages the agent and payload, and
+its factory init slot installs at the next restart. It needs nothing on the unit first — no
+ADB, no Engineering Mode, no over-the-air updates — so it is the only one in the README, the
+wiki and the release notes.
+
+A release has that stick, `hmgapi-<v>.zip` (installation and update: plugged into a unit with
+an older HMG-API it updates it, and its `HMGAPI/updates` holds the signed update for the app's
+Check the USB stick, under the same name), plus `hmgapi-<v>-update.zip`, that signed update on its own (the
+app's home Wi-Fi update downloads it by that name), `hmgapi-<v>-uninstall.zip` (the same
+route built to uninstall, for an owner with no working app and no adb), the mod SDK and
+`SHA256SUMS`. No release carries mods: owners get them from Get mods, or a mod's own release.
+
+The rest still build locally (`tools/mkinstallers.sh`) and are still tested. They are **for
+maintainers and testers, not advertised to owners**. A release also attaches the DSP stick, but
+only the install page's fallback for a car that doesn't read the USB stick names it
+([#468](https://github.com/Open-HMG/HMG-API/issues/468)); it goes once that route is confirmed
+on every car family:
+
+| Local build | For |
 |---|---|
-| `hmgapi-<v>-usb.zip` | a USB stick. Nothing installed yet: Engineering Mode > USB Copy > DSP > Update OTA. NEMESIS installed: uninstall it first (NEMESIS Manager: Wipe NEMESIS); this stick doesn't install alongside it. HMG-API installed: the app's updates (`HMGAPI/updates`, with the mods). An empty `HMGAPI/UNINSTALL` file uninstalls through the DSP route. |
-| `hmgapi-<v>-adb.zip` | `hmgapi-adb.sh install \| uninstall \| status` over adb, once HMG-API is installed (it uses HMG-API's own root; a first install is the USB stick's) |
+| `hmgapi-<v>-adb.zip` | `hmgapi-adb.sh install \| uninstall \| status` over adb, once HMG-API is installed (it uses HMG-API's own root; a first install is a stick's). The development route: the fastest loop on a test unit. |
+| `hmgapi-<v>-usb.zip` | the DSP OTA stick (Engineering Mode > USB Copy > DSP > Update OTA), and what the app's own updates unpack (`HMGAPI/updates`); an empty `HMGAPI/UNINSTALL` uninstalls through it |
 
-Uninstalling puts every file and setting HMG-API or a mod changed back to the stock bytes.
+There are no NEMESIS downloads: HMG-API 2.0 doesn't install through NEMESIS, and is never
+installed alongside it (`install/nemesis/README.md`).
 
 ### Build and test
 
@@ -123,7 +160,7 @@ Uninstalling puts every file and setting HMG-API or a mod changed back to the st
 
 Everything goes to `out/`. Needs clang + lld, JDK 17 and the Android SDK (build-tools, a platform `android.jar`). No manufacturer files: the loader links against stand-ins for the head unit's libraries (`core/loader/syslib-stubs.sh`, the same bytes as linking the unit's own). Without HMG-API's signing key (`HMGAPI_KEY`) the app is signed with a throwaway key.
 
-GitHub Actions: `ci.yml` builds and runs the off-car tests a push or pull request touches (`tools/test-select.py`; every one weekly), and the fast tier on macOS; `release.yml` turns a version tag (`v1.0.0-beta.1`) into a signed draft release (keys in the `release` environment; the bundled mods, by catalogue id in `tools/release-mods.txt`, come from their catalogue entries' downloads, SHA-256 and signature checked); `wiki.yml` publishes `wiki/` to the GitHub wiki.
+GitHub Actions: `ci.yml` builds and runs the off-car tests a push or pull request touches (`tools/test-select.py`; every one weekly), and the fast tier on macOS; `release.yml` turns a version tag (`v1.0.0-beta.1`) into a signed draft release (keys in the `release` environment; every catalogue mod is checked against it first, `tools/mod-compat.sh`, and none is attached); `wiki.yml` publishes `wiki/` to the GitHub wiki.
 
 ```
 tools/test-all.sh

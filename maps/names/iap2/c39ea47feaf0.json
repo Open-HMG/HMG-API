@@ -175,6 +175,15 @@
       "ret": "boolean",
       "static": false
     },
+    "iap2.Iap2Service.stopRouteUpdateByName": {
+      "method": "Iap2RouteStopUpdateByName",
+      "params": [
+        "long",
+        "android.os.Parcel"
+      ],
+      "ret": "boolean",
+      "static": false
+    },
     "iap2.InitInfo": {
       "class": "com.tcc.iap2server.Iap2InitInformationMsg"
     },

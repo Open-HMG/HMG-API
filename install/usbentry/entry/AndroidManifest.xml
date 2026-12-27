@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HMG-API's USB entry: the setup app (install/usbentry/README.txt). The stick drops it
+     in /data/app; at the next boot it asks the car's own system service to set
+     persist.sys.swverify=mat, which makes init start the agent the stick staged. The agent
+     removes this app. Nothing else. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="hmgapi.entry" android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- only to see whether the install stick is still in the port (see Boot.stickIn) -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <application android:label="HMG-API setup" android:allowBackup="false" android:hasCode="true">
+        <receiver android:name=".Boot">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

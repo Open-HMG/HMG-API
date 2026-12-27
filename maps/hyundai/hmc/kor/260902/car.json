@@ -33,7 +33,8 @@
     "TMFL.KOR.",
     "TMHEV.KOR."
   ],
-  "status": "probed",
+  "status": "mapped",
+  "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "49a27677b0a7077225eb4f1c32645df9",
     "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",

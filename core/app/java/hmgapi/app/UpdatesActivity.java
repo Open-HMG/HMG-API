@@ -1,13 +1,11 @@
 package hmgapi.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
-import android.widget.Button;
+import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -28,19 +26,39 @@ public class UpdatesActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        list = Ui.page(this);
-        Ui.text(list, "Updates from USB", 30, true, Ui.GREEN);
-        Ui.text(list, "Put HMG-API releases and mod packages (zips) in HMGAPI/updates/ on a USB stick.", 16, false, Color.GRAY);
-        message = Ui.text(list, "", 18, false, Ui.WARN);
-        Ui.button(list, "Check the USB stick again", new View.OnClickListener() {
+        // as the main screen: the glow, a header (the title and what the stick holds; Check again, Back),
+        // the zips as cards two to a row
+        LinearLayout root = Ui.column(this);
+        root.setBackground(Ui.glow());
+        root.setPadding(Ui.dp(this, 32), Ui.dp(this, 22), Ui.dp(this, 32), Ui.dp(this, 22));
+        LinearLayout top = Ui.row(this);
+        LinearLayout words = Ui.column(this);
+        Ui.title(words, "Updates from a USB stick");
+        message = Ui.text(words, "", 19, false, Ui.GREY);
+        message.setPadding(0, 0, 0, 0);
+        message.setMaxLines(4);   // above the list: it can't take the list's room (what the engine says at length: failed())
+        message.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        top.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        Ui.button(top, "Check the stick again", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 scan();
             }
         });
-        rows = new LinearLayout(this);
-        rows.setOrientation(LinearLayout.VERTICAL);
+        Ui.button(top, "Back", true, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        root.addView(top);
+        list = Ui.scrolling(root, 1, LinearLayout.LayoutParams.MATCH_PARENT);
+        ((LinearLayout.LayoutParams) ((View) list.getParent()).getLayoutParams()).height = 0;
+        ((LinearLayout.LayoutParams) ((View) list.getParent()).getLayoutParams()).topMargin = Ui.dp(this, 16);
+        Ui.text(list, "HMG-API releases and mod zips in HMGAPI/updates/ on the stick. Installs start only with the car in P.", 18, false, Ui.GREY);
+        rows = Ui.column(this);
         list.addView(rows);
+        setContentView(root);
         scan();
     }
 
@@ -48,6 +66,12 @@ public class UpdatesActivity extends Activity {
     public void finish() {
         setResult(installedMods ? RESULT_OK : RESULT_CANCELED);   // the main screen applies after mod installs
         super.finish();
+    }
+
+    /** what failed in the header, why in a dialog that scrolls: the engine's words can be longer than the screen */
+    private void failed(String what, String why) {
+        message.setText(what + ".");
+        new Ui.Ask(this).setTitle(what).setMessage(why).setPositiveButton("OK", null).show();
     }
 
     private void scan() {
@@ -62,7 +86,7 @@ public class UpdatesActivity extends Activity {
             @Override
             void done(Hmgapid.Result r, Exception e) {
                 if (e != null || r.code != 0) {
-                    message.setText("Couldn't read the stick: " + (e != null ? e.getMessage() : r.output.trim()));
+                    failed("Couldn't read the stick", e != null ? e.getMessage() : r.output.trim());
                     return;
                 }
                 try {
@@ -70,9 +94,36 @@ public class UpdatesActivity extends Activity {
                     JSONArray p = d.optJSONArray("packages");
                     if (d.has("hint")) message.setText(d.optString("hint"));
                     else if (p == null || p.length() == 0) message.setText("No zips in HMGAPI/updates/ on the stick.");
-                    else message.setText(p.length() + (p.length() == 1 ? " zip" : " zips") + " on the stick (HMG-API "
-                            + d.optString("hmgapi") + " installed)");
-                    for (int i = 0; p != null && i < p.length(); i++) row(p.getJSONObject(i));
+                    else message.setText(p.length() + (p.length() == 1 ? " zip" : " zips") + " on the stick  \u00b7  HMG-API "
+                            + d.optString("hmgapi") + " installed");
+                    LinearLayout line = null;
+                    for (int i = 0; p != null && i < p.length(); i++) {
+                        if (i % 2 == 0) {
+                            line = Ui.row(UpdatesActivity.this);
+                            line.setGravity(0);
+                            line.setBaselineAligned(false);
+                            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                                    LinearLayout.LayoutParams.WRAP_CONTENT);
+                            lp.bottomMargin = Ui.dp(UpdatesActivity.this, 16);
+                            rows.addView(line, lp);
+                        }
+                        int had = line.getChildCount();
+                        try {
+                            row(line, p.getJSONObject(i), i % 2);
+                        } catch (Exception x) {
+                            // still a card: the header counted this zip
+                            while (line.getChildCount() > had) line.removeViewAt(had);
+                            JSONObject q = p.optJSONObject(i);
+                            String file = q != null ? str(q, "file") : "";
+                            card(line, i % 2, "unknown", file.substring(file.lastIndexOf('/') + 1), "", true,
+                                    StickCard.broken(String.valueOf(x.getMessage())), null);
+                        }
+                    }
+                    // Both columns must match height or LinearLayout sizes the row to the spacer.
+                    if (p != null && p.length() % 2 == 1) {
+                        line.addView(new View(UpdatesActivity.this),
+                                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
+                    }
                 } catch (Exception x) {
                     message.setText("Couldn't read the scan: " + x.getMessage());
                 }
@@ -80,56 +131,73 @@ public class UpdatesActivity extends Activity {
         }.start(this);
     }
 
-    private void row(final JSONObject p) {
-        Ui.gap(rows, 12);
-        String kind = p.optString("kind"), status = p.optString("status");
-        String file = p.optString("file");
-        String title = "unknown".equals(kind) ? file.substring(file.lastIndexOf('/') + 1)
-                : p.optString("name") + "  " + p.optString("version");
-        Ui.text(rows, title, 22, true, "refused".equals(status) ? Color.GRAY : Color.WHITE);
-        String what;
-        if ("refused".equals(status)) what = "Can't install: " + p.optString("reason").replaceFirst("\\. To install it anyway.*$", "");
-        else if ("new".equals(status)) what = "New mod";
-        else if ("update".equals(status)) what = "Update from " + p.optString("installed");
-        else if ("same".equals(status)) what = "Already installed (this version)";
-        else what = "Older than the installed " + p.optString("installed");
-        Ui.text(rows, what, 16, false, "refused".equals(status) ? Ui.ERROR : Color.LTGRAY);
-        if (p.optString("description").length() > 0) Ui.text(rows, p.optString("description"), 15, false, Color.GRAY);
-        JSONArray notes = p.optJSONArray("notes");
-        for (int i = 0; notes != null && i < notes.length(); i++) {
-            Ui.text(rows, notes.optString(i).replaceFirst("^note +", ""), 15, false, Ui.WARN);
-        }
-        if ("refused".equals(status) && p.has("any_car")) {
-            Button b = new Button(this);
-            b.setText("Install anyway…");
-            b.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    confirmAnyCar(p);
-                }
-            });
-            rows.addView(b);
-            return;
-        }
-        if ("refused".equals(status) || "older".equals(status)) return;
-        String label = "hmgapi".equals(kind) ? ("same".equals(status) ? "Reinstall HMG-API" : "Update HMG-API")
-                : "same".equals(status) ? "Reinstall" : "update".equals(status) ? "Update" : "Install";
-        Button b = new Button(this);
-        b.setText(label);
-        b.setOnClickListener(new View.OnClickListener() {
+    /** a zip on the stick as a card: what it is, what installing it would do here, its button */
+    private void row(LinearLayout line, final JSONObject p, int col) {
+        String kind = str(p, "kind"), status = str(p, "status"), file = str(p, "file");
+        String name = "unknown".equals(kind) || str(p, "name").isEmpty() ? file.substring(file.lastIndexOf('/') + 1) : str(p, "name");
+        StickCard c = StickCard.of(kind, status, str(p, "version"), str(p, "installed"), str(p, "reason"), str(p, "any_car"));
+        LinearLayout foot = card(line, col, kind, name, str(p, "id"), "refused".equals(status), c, p);
+        if (c.button == null) return;
+        final boolean anyCar = "refused".equals(status);   // its button is "Install anyway"
+        Ui.button(foot, c.button, c.primary, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if ("hmgapi".equals(p.optString("kind"))) confirmHmgApi(p);
-                else if ("new".equals(p.optString("status")) && p.optString("author", "").isEmpty()) confirmAuthor(p, false);
+                if (anyCar) confirmAnyCar(p);
+                else if ("hmgapi".equals(p.optString("kind"))) confirmHmgApi(p);
+                else if ("new".equals(p.optString("status")) && str(p, "author").isEmpty()) confirmAuthor(p, false);
                 else install(p, null, false);
             }
         });
-        rows.addView(b);
+    }
+
+    /** a scan string: "" for one it doesn't have or that is null (org.json's optString gives "null") */
+    static String str(JSONObject p, String k) {
+        return p.isNull(k) ? "" : p.optString(k);
+    }
+
+    /**
+     * the card itself, added to line: its tile, name and status line, the why-not line, p's
+     * description and notes (p null: none); returns its foot, the row for its button
+     */
+    private LinearLayout card(LinearLayout line, int col, String kind, String name, String id, boolean off, StickCard c, JSONObject p) {
+        final LinearLayout k = Ui.column(this);
+        k.setBackground(Ui.panelBack(this));
+        k.setPadding(Ui.dp(this, 22), Ui.dp(this, 18), Ui.dp(this, 22), Ui.dp(this, 16));
+        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1);
+        if (col > 0) kl.leftMargin = Ui.dp(this, 16);
+        line.addView(k, kl);
+        LinearLayout head = Ui.row(this);
+        if ("hmgapi".equals(kind)) {
+            Rail.Mark mark = new Rail.Mark(this);
+            head.addView(mark, new LinearLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 56)));
+        } else {
+            head.addView(Ui.tile(this, id.isEmpty() ? name : id, name, off, 56));
+        }
+        LinearLayout words = Ui.column(this);
+        words.setPadding(Ui.dp(this, 16), 0, 0, 0);
+        TextView t = Ui.text(words, name, 22, true, off ? Ui.GREY : Ui.TEXT);
+        t.setPadding(0, 0, 0, 0);
+        int tone = c.tone == StickCard.GOOD ? Ui.GREEN : c.tone == StickCard.BAD ? Ui.ERROR : Ui.GREY;
+        Ui.text(words, c.what, 19, true, tone).setPadding(0, 0, 0, 0);
+        head.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        k.addView(head);
+        if (c.why != null) Ui.text(k, c.why, 19, false, Ui.ERROR);
+        if (p != null && str(p, "description").length() > 0) Ui.text(k, str(p, "description"), 19, false, Ui.TEXT);
+        JSONArray notes = p != null ? p.optJSONArray("notes") : null;
+        for (int i = 0; notes != null && i < notes.length(); i++) {
+            Ui.text(k, notes.optString(i).replaceFirst("^note +", ""), 18, false, Ui.WARN);
+        }
+        View fill = new View(this);
+        k.addView(fill, new LinearLayout.LayoutParams(1, 0, 1));
+        LinearLayout foot = Ui.row(this);
+        foot.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        k.addView(foot, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return foot;
     }
 
     /** Only the car is wrong (mod.json "system"): the owner may install it anyway. */
     private void confirmAnyCar(final JSONObject p) {
-        new AlertDialog.Builder(this)
+        new Ui.Ask(this)
                 .setTitle("Install " + p.optString("name") + " anyway?")
                 .setMessage("Its author didn't list this head unit:\n\n" + p.optString("reason").replaceFirst("\\. To install it anyway.*$", "")
                         + "\n\nIt may not work here, or may need something this unit doesn't have. HMG-API keeps a backup of "
@@ -146,7 +214,7 @@ public class UpdatesActivity extends Activity {
     }
 
     private void confirmAuthor(final JSONObject p, final boolean anyCar) {
-        new AlertDialog.Builder(this)
+        new Ui.Ask(this)
                 .setTitle("Install " + p.optString("name") + "?")
                 .setMessage("This mod's author isn't on HMG-API's trusted author list (author key "
                         + p.optString("uuid") + ").\n\nOnly install mods from authors you trust: a mod's code runs inside "
@@ -186,7 +254,7 @@ public class UpdatesActivity extends Activity {
             @Override
             void done(Hmgapid.Result r, Exception e) {
                 if (e != null || r.code != 0) {
-                    message.setText("Not installed: " + (e != null ? e.getMessage() : MainActivity.readable(r.output)));
+                    failed("Not installed", e != null ? e.getMessage() : MainActivity.readable(r.output));
                     return;
                 }
                 installedMods = true;
@@ -197,7 +265,7 @@ public class UpdatesActivity extends Activity {
     }
 
     private void confirmHmgApi(final JSONObject p) {
-        new AlertDialog.Builder(this)
+        new Ui.Ask(this)
                 .setTitle("Update HMG-API to " + p.optString("version") + "?")
                 .setMessage("HMG-API's installer runs (it takes a minute; leave the head unit on), then the head unit "
                         + "needs a restart. Your mods and settings stay.\n\nIt changes system files, so it only starts with "
@@ -246,7 +314,7 @@ public class UpdatesActivity extends Activity {
                             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
                 }
                 if (r.code == LOCK_HELD) {
-                    new AlertDialog.Builder(UpdatesActivity.this).setTitle("Not updated")
+                    new Ui.Ask(UpdatesActivity.this).setTitle("Not updated")
                             .setMessage("Another HMG-API install or uninstall is running on this head unit. Nothing was changed: "
                                     + "try again once it has finished.").setPositiveButton("OK", null).show();
                     message.setText("Not updated: another install or uninstall is running.");
@@ -261,7 +329,7 @@ public class UpdatesActivity extends Activity {
                     message.setText("Not updated yet: the car must be in P.");
                     return;
                 }
-                AlertDialog.Builder d = new AlertDialog.Builder(UpdatesActivity.this)
+                Ui.Ask d = new Ui.Ask(UpdatesActivity.this)
                         .setTitle(r.code == 0 ? "HMG-API updated" : "Not updated").setMessage(r.output.trim());
                 if (r.code == 0) {
                     d.setNegativeButton("Later", null).setPositiveButton("Restart now", new DialogInterface.OnClickListener() {

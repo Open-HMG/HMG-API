@@ -1,5 +1,14 @@
 {
+  "schema": 2,
   "settings": [
-    { "key": "every", "title": "Say hello every (seconds)", "type": "int", "default": 60 }
+    {
+      "key": "every",
+      "type": "number",
+      "title": "Say hello every (seconds)",
+      "default": 60,
+      "scope": "global",
+      "applies": "live",
+      "ui": true
+    }
   ]
 }

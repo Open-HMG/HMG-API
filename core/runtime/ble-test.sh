@@ -257,6 +257,8 @@ public class JSONObject {
     public static Object wrap(Object o) { return o; }
     public JSONObject put(String k, Object v) { m.put(k, v); return this; }
     public Object opt(String k) { return m.get(k); }
+    public boolean optBoolean(String k) { return false; }
+    public int optInt(String k) { return 0; }
     public int optInt(String k, int d) { return d; }
     public String optString(String k) { return ""; }
     public JSONArray getJSONArray(String k) { return new JSONArray(); }
@@ -360,6 +362,8 @@ final class Mods {
     }
 }
 final class ModContext {
+    static final int UNKNOWN = -1;
+    static volatile int profile = UNKNOWN;
     String id;
     boolean enabled;
     JSONObject settings = new JSONObject();
@@ -368,6 +372,17 @@ final class ModContext {
 interface ModEntry {
     void onEnabled(ModContext c, boolean on) throws Throwable;
     void onSettingsChanged(ModContext c) throws Throwable;
+    void onProfileChanged(ModContext c, int profile) throws Throwable;
+    void onGuestCleared(ModContext c) throws Throwable;
+    void onGuestCopiedToProfile1(ModContext c) throws Throwable;
+}
+final class LauncherReload {
+    static void start(Context ctx) {}
+    static void onStateSynced(Map<String, Object> mods) {}
+}
+final class ProfileWatch {
+    static void zygote() {}
+    static void start(Context ctx) {}
 }
 final class Driving {
     static volatile int appLoadedCalls = 0;
@@ -455,6 +470,7 @@ javac --release 8 -Xlint:-options -nowarn -cp "$T/classes" -d "$T/classes" \
     core/runtime/java/hmgapi/hook/BleHooks.java \
     core/runtime/java/hmgapi/hook/Live.java \
     core/runtime/java/hmgapi/hook/SavedMenuSync.java \
+    core/runtime/java/hmgapi/hook/Seen.java \
     core/runtime/java/hmgapi/hook/HmgApi.java \
     core/runtime/test/hmgapi/ble/BleTest.java \
     core/runtime/test/hmgapi/hook/BleSwitchTest.java

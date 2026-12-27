@@ -1,6 +1,6 @@
 # Research: a common base state for Wi-Fi and Bluetooth across Gen5W builds
 
-Status: first results and a decided base state; the base state is being built (`feat/radio-base`). Follows #170 (closed), #108, #173 and #517.
+Status: first results and a decided base state, in 2.0 (#528); what it means for the radio is below ("The radio at boot"). Follows #170 (closed), #108, #173 and #517.
 
 ## The question
 
@@ -8,7 +8,7 @@ Gen5W head units share one platform, but which Wi-Fi and Bluetooth features work
 to build, and today we find out one car at a time, usually from an owner's bug report:
 
 - Korean builds have the Wi-Fi chip, driver and `hostapd`, but no hotspot feature and no Wi-Fi switch,
-  so the chip is never powered (#108, #170). Some older US Hyundai and Kia builds have no hotspot
+  so the car never offers Wi-Fi (#108, #170). Some older US Hyundai and Kia builds have no hotspot
   feature file either.
 - Some builds run a whitelist firewall that lets wireless CarPlay find the car, then drops it (the US
   Ioniq 6 on 260507). HMG-API now opens the ports through mod.json `"network"`.
@@ -61,8 +61,9 @@ From a first pass over the 2026 builds' stock `/system` files:
 
 What HMG-API brings every supported car to at install, whether or not a mod asks:
 
-1. **Wi-Fi powered**: the hotspot feature live (the stock file where there is one, otherwise
-   HMG-API's own).
+1. **Wi-Fi available**: the hotspot feature live (the stock file where there is one, otherwise
+   HMG-API's own). It makes the stock software offer the hotspot; it doesn't switch the radio
+   on (below).
 2. **Wi-Fi client available**: `android.hardware.wifi` and `persist.wifi.state=3`, as
    `"wifi": {"client": true}` does today.
 
@@ -70,6 +71,58 @@ Both go through the same changes mods already use (feature files, `featurexml.cf
 properties), are shared with any mod that asks for the same, and are undone at uninstall like
 any other change. On by default; the owner can turn the base state off (a warning, then their
 choice).
+
+### The radio at boot
+
+On the 2.0 alpha (US EV6, 260903, no wireless mod) the features were on but the radio was off
+after each start: the driver loaded, unloaded a second later, and stayed off until home Wi-Fi
+turned the client on. That's the stock Wi-Fi service. The 2026 builds we have stock files for
+carry one of two versions of it, and both act only with the `com.hkmc.software.wifi.module`
+feature (every build we have the permissions files of, except the Japanese AX1 EV's).
+
+**Most builds** (the EV6, Ioniq 5 and 6, Genesis, the newer Hyundai and Kia builds):
+
+- Once Android is up it checks the Wi-Fi module: it loads the driver, reads the MAC address and
+  unloads it again (`Load & Unload Driver to check module status`). A board that reports no
+  module skips this.
+- Only when a wireless CarPlay or Android Auto feature is on (no build ships one live; the
+  wireless mod turns them on) does it start the projection AP at boot instead (`Wi-Fi AP
+  Enabled (for Wireless Connectivity)`).
+- It doesn't bring Android's own Wi-Fi client back by itself: it always starts with the client
+  and the AP off.
+
+**The older generic Hyundai and Kia software** (the `HMC` and `KMC` builds: US, Canada, Korea;
+on the supported cars page, the rows that start "Hyundai Elantra (and Hybrid), Sonata" and "Kia K5, Sorento", not the newer cars with their own builds such as the `CN7PE` Elantra):
+
+- No module check outside factory mode (`skip to load driver in user mode`).
+- At `BOOT_COMPLETED` it turns Android's Wi-Fi client back on if it was still on before the
+  restart (`Last mode: Wi-Fi Enabled`), with the `android.hardware.wifi` feature present, which on
+  these cars only HMG-API's base state or a mod adds. A normal shutdown turns the client off
+  first, so this follows a restart that skips it: Apply and restart, or a power cut.
+- It starts the projection AP at boot only if it was on last time and a wireless feature is on
+  (`Last mode: Wi-Fi AP Enabled (for Wireless Connectivity)`).
+
+On both, the hotspot feature (`wifihotspot`) and the client feature (`android.hardware.wifi`)
+decide what the stock software offers (the Wi-Fi settings, the AP mode apps ask about, some
+hotspot settings), and on the older software whether a saved client comes back; they don't
+power the radio by themselves.
+
+So "Wi-Fi powered" was the wrong promise: no feature file powers the radio. What the base state
+gives every car is **Wi-Fi available**: the same switches, and HMG-API's base state doesn't
+switch the radio on. On most builds the car's Wi-Fi service only checks the chip at each start,
+and the client and hotspot stay off. The older generic Hyundai and Kia software skips that
+check, and turns the car's Wi-Fi client back on if it was still on before a restart. Otherwise
+the owner (the car's Wi-Fi settings), home Wi-Fi or a mod turns the radio on. HMG-API doesn't
+power it itself: an AP or a client nobody uses costs power while the car sits, puts a network up
+for nothing, and would take the radio from home Wi-Fi (the client and the AP can't run
+together). A wireless mod gets the AP at boot from the stock service (or, on the older software,
+from HMG-API's keeper where it wasn't on last time), and from the keeper where the stock apps
+don't ask.
+
+On most builds `dumpsys wifi` prints the service's view on a car (`[Feature] Hardware(...), HW
+Variant(...), Client(...), Hotspot(...), Wireless(...)`): a Car Report item for the builds still
+open, such as the Korean ones where the chip was never seen (#108). The older service only logs
+that line at boot (gone from the log buffer within seconds), not in `dumpsys wifi`.
 
 **Not in the base state:** the wireless CarPlay and Android Auto features. Without the wireless
 mod's apps they would show an option that doesn't work, so they stay with the mod

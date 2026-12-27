@@ -22,4 +22,27 @@ public abstract class ModEntry {
 
     /** The mod was turned on or off while apps run (its hooks already pass through while off). */
     public void onEnabled(ModContext mod, boolean enabled) throws Throwable {}
+
+    /**
+     * The car's driver profile changed (mod.profile(): ModContext.GUEST, PROFILE_1, PROFILE_2),
+     * in each running app process. Settings with "scope": "profile" already have the new
+     * profile's values (onSettingsChanged came first if any changed). NO_PROFILES: the car
+     * hasn't said a profile since it started, so per-profile settings are one value for everyone.
+     */
+    public void onProfileChanged(ModContext mod, int profile) throws Throwable {}
+
+    /**
+     * The car logged Guest off and put Guest's own settings back to defaults; HMG-API did the
+     * same with this mod's Guest values (logged as "profile: Guest logged off"). If Guest is the
+     * profile now, mod.setting() already has the defaults. Drop anything of your own that
+     * belongs to Guest (files, caches) here.
+     */
+    public void onGuestCleared(ModContext mod) throws Throwable {}
+
+    /**
+     * The car copied Guest's settings to Profile 1 (the owner saved Guest as a profile); HMG-API
+     * copied this mod's Guest values to Profile 1 too (logged as "profile: Guest copied to
+     * Profile 1"). Copy anything of your own that belongs to Guest here.
+     */
+    public void onGuestCopiedToProfile1(ModContext mod) throws Throwable {}
 }

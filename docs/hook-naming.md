@@ -243,6 +243,7 @@ point's id doesn't follow them, so a word choice the rules can't make goes in it
 | `framework.hev_service` | `framework.HevService` |  |
 | `framework.hev_service.batt_cond_remain_time` | `framework.HevService.batteryConditioningRemainingTime` | yes |
 | `framework.hev_service.batt_cond_route_distance` | `framework.HevService.batteryConditioningRouteDistance` | yes |
+| `framework.hev_service.batt_cond_setting` | `framework.HevService.batteryConditioningSetting` | yes |
 | `framework.hev_service.batt_cond_station` | `framework.HevService.batteryConditioningStation` | yes |
 | `framework.hev_service.hev_status` | `framework.HevService.hevStatus` |  |
 | `framework.hev_service_stub` | `framework.HevServiceStub` |  |

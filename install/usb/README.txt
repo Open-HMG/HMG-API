@@ -16,20 +16,27 @@ A. The head unit has nothing installed yet (no NEMESIS):
       The OTA screen then shows error 684. That's expected: nothing is undone.
 
 B. NEMESIS is installed: this stick doesn't install HMG-API alongside NEMESIS.
-   Uninstall NEMESIS first with NEMESIS Manager (Wipe NEMESIS), restart the head
-   unit, then follow A.
+   If HMG-API older than 1.1.0 is on the head unit, update it to 1.1.0 first: the
+   wipe runs its uninstall, and before 1.1.0 that can stop the head unit from
+   starting (github.com/Open-HMG/HMG-API/issues/397). Then uninstall NEMESIS with
+   NEMESIS Manager (Wipe NEMESIS), restart the head unit, and follow A.
 
-C. HMG-API is installed: the HMG-API app offers the update from HMGAPI/updates.
-   That folder also holds the mods (install them from the app).
+C. HMG-API is installed: the HMG-API app offers the update from HMGAPI/updates
+   (HMG-API > Updates > Check the USB stick). Mods aren't on this stick: get them
+   from Get mods in the app.
 
 Uninstall with the stick (route A): add an empty file named UNINSTALL to the
 HMGAPI folder (UNINSTALL-PURGE also deletes HMG-API's data: mods, settings,
 backups). Every change HMG-API or its mods made goes back to stock.
+If install.log says the data was kept because a file may still be changed, add
+an empty file named KEEP-NOTHING next to UNINSTALL-PURGE to delete it anyway.
+The last stock copies on the head unit go with it.
 
 If installation stopped partway, installing the fixed package again (route A
 or B) completes the installation and keeps HMG-API installed. To remove it
-instead, use a complete current USB package with HMGAPI/UNINSTALL. The stick carries its own uninstaller, so cleanup also works
-when the failed installation never saved one on the unit. Recovery stops if
+instead, use a complete current USB package with HMGAPI/UNINSTALL. The stick
+carries its own uninstaller, so cleanup also works when the failed
+installation never saved one on the unit. Recovery stops if
 the required stock backup cannot be validated; check HMGAPI/install.log.
 When a newer release is installed, an older stick uses the on-unit uninstaller
 if it exists, so that release's file list and stock checks are retained.

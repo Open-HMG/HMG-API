@@ -341,7 +341,7 @@
         ],
         "ret": "boolean"
       },
-      "about": "asks the iPhone for route guidance (turn-by-turn) updates for a component"
+      "about": "never called on any build checked: route guidance updates always start through startRouteUpdateByName, so hook that one; some builds (260907, 261103) no longer have this method"
     },
     {
       "id": "iap2.Iap2Service.destinationStatus",
@@ -416,6 +416,20 @@
         "ret": "boolean"
       },
       "about": "asks the iPhone for route guidance updates for a component by name: on every build (some builds have only this form)"
+    },
+    {
+      "id": "iap2.Iap2Service.stopRouteUpdateByName",
+      "kind": "method",
+      "of": "iap2.Iap2Service",
+      "find": {
+        "name": "Iap2RouteStopUpdateByName",
+        "params": [
+          "long",
+          "android.os.Parcel"
+        ],
+        "ret": "boolean"
+      },
+      "about": "asks the iPhone to stop route guidance updates for a component by name: the stop that goes with startRouteUpdateByName"
     }
   ],
   "patterns": {

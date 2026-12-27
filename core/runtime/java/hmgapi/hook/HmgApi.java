@@ -83,6 +83,11 @@ final class HmgApi {
         } catch (Throwable t) {
             e("projection AP", t);
         }
+        try {
+            ProfileWatch.zygote();   // the car's driver profile, for per-profile settings, in system_server
+        } catch (Throwable t) {
+            e("driver profiles", t);
+        }
         MethodHook bind = new MethodHook() {
                     @Override
                     protected void beforeHookedMethod(Param param) {
@@ -184,6 +189,11 @@ final class HmgApi {
                         .set(null, Mods.statusJson(Updates.state()));
             }
             if ("com.android.launcher3".equals(app.packageName) && app.context != null) {
+                try {
+                    LauncherReload.start(app.context);
+                } catch (Throwable t) {
+                    e("launcher reload", t);
+                }
                 StarKey.start(app.context);
                 Updates.apply(app.context);
             }
@@ -211,7 +221,7 @@ final class HmgApi {
 
     static volatile Context appContext;   // this process's context, for icons and labels
     static volatile Context launcherContext;
-    static boolean savedSynced;
+    static volatile boolean savedSynced;
     private static final Object SAVED_MENU_LOCK = new Object();
 
     static void launcher(ClassLoader cl) throws Exception {
@@ -439,6 +449,17 @@ final class HmgApi {
                 }
             }
         }
+        if (!disabled && pic == null && Mods.APP_PACKAGE.equals(m.packageName) && attention()) {
+            // HMG-API's own tile: its centre light hollow while something waits for the owner
+            // (safe mode on, updates found), like the app's own status mark
+            try {
+                Resources r = ctx.getPackageManager().getResourcesForApplication(Mods.APP_PACKAGE);
+                int rid = r.getIdentifier("ic_hmgapi_attention", "drawable", Mods.APP_PACKAGE);
+                if (rid != 0) return r.getDrawable(rid);
+            } catch (Exception e) {
+                e("[" + m.mod + "] attention entry icon", e);
+            }
+        }
         if (pic == null) pic = night && m.iconNight != null ? m.iconNight : m.iconDay;
         if (pic != null) {
             android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeByteArray(pic, 0, pic.length);
@@ -452,6 +473,42 @@ final class HmgApi {
         } catch (Exception e) {
             e("[" + m.mod + "] entry icon", e);
             return null;
+        }
+    }
+
+    /**
+     * Something waits for the owner: safe mode on (public/state.json "safe") or updates found
+     * (public/updates.json "count"). Both are world-readable, written whole by the engine. On the
+     * launcher's thread at every ask for the tile, so each file's answer is kept (Seen: its own
+     * size and time, re-read when it may have changed): the picture follows them from its next redraw.
+     */
+    private static final Seen SAFE = new Seen("/data/hmgapi/public/state.json") {
+        @Override
+        boolean read(java.io.File f) throws Exception {
+            return new org.json.JSONObject(readSmall(f)).optBoolean("safe");
+        }
+    };
+    private static final Seen UPDATES = new Seen("/data/hmgapi/public/updates.json") {
+        @Override
+        boolean read(java.io.File f) throws Exception {
+            return new org.json.JSONObject(readSmall(f)).optInt("count") > 0;
+        }
+    };
+
+    static synchronized boolean attention() {
+        return SAFE.value() || UPDATES.value();
+    }
+
+    private static String readSmall(java.io.File f) throws java.io.IOException {
+        if (f.length() > 1 << 20) throw new java.io.IOException("too big");
+        byte[] b = new byte[(int) f.length()];
+        java.io.FileInputStream in = new java.io.FileInputStream(f);
+        try {
+            int n = 0, k;
+            while (n < b.length && (k = in.read(b, n, b.length - n)) > 0) n += k;
+            return new String(b, 0, n, "UTF-8");
+        } finally {
+            in.close();
         }
     }
 

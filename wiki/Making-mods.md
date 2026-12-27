@@ -64,7 +64,7 @@ merging.
 
 Not listed (yet)? Put `"repo": "https://github.com/you/my-mod"` in `mod.json` and
 tag your releases `vX.Y.Z` with the zip attached as `my-mod-X.Y.Z.zip`: owners who
-installed it by hand are offered your new releases in the Updates tab, signed by
+installed it by hand are offered your new releases in Get mods (Updates), signed by
 your key only. Listing is still how owners find your mod and how its first install
 is trusted.
 

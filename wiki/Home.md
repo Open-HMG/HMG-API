@@ -30,4 +30,5 @@ removing one puts back exactly what it changed.
 - [When two mods want the same thing](When-two-mods-want-the-same-thing)
 - [What HMG-API never does](What-HMG-API-never-does)
 - [Uninstalling](Uninstalling)
+- [Updating the head unit software](Updating-the-head-unit-software): over the air or by USB, with HMG-API installed
 - [Making mods](Making-mods) (for developers)

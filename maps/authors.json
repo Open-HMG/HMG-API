@@ -3,13 +3,12 @@
   "authors": {
     "7251ce71-a146-8a1e-958b-dbffc6af7359": {
       "name": "VysseCodes",
-      "projects": "HMG-API, its example mods, wireless CarPlay + Android Auto, ADB, adbd, NEMESIS in the app menu",
+      "projects": "HMG-API, its example mods, wireless CarPlay + Android Auto, ADB, adbd",
       "repos": [
         "https://github.com/Open-HMG/HMG-API",
         "https://github.com/Open-HMG/hmgapi-wireless-cp-aa",
         "https://github.com/Open-HMG/hmgapi-adb",
-        "https://github.com/Open-HMG/hmgapi-adbd",
-        "https://github.com/Open-HMG/hmgapi-nemesis-shortcut"
+        "https://github.com/Open-HMG/hmgapi-adbd"
       ]
     },
     "f1154a64-b4d2-81b9-b45c-e791b3200a46": {
@@ -17,7 +16,8 @@
       "repos": [
         "https://github.com/DeFlight/hmgapi-gen5w-button-mapper",
         "https://github.com/DeFlight/hmgapi-gen5w-split-screen-blocker",
-        "https://github.com/DeFlight/gen5w-basic-seats-comfort"
+        "https://github.com/DeFlight/gen5w-basic-seats-comfort",
+        "https://github.com/DeFlight/gen5w-button-mapper"
       ]
     },
     "28ad71e0-07c0-8e61-8bf3-380cc71f9280": {
@@ -27,10 +27,30 @@
         "https://github.com/lemoyneiv/hmgapi-tile-manager"
       ]
     },
+    "654180e6-0ac7-8376-8912-fc9faa99378b": {
+      "name": "AMDHome",
+      "repos": [
+        "https://github.com/AMDHome/hmgapi-per-source-volume"
+      ]
+    },
     "49624245-2eef-8b12-b385-823361d61309": {
       "name": "zpoon",
       "repos": [
         "https://github.com/zpoon/gen5w-BatteryWatchdog"
+      ]
+    },
+    "839375d3-8aea-884a-a9e9-c79964fe5d88": {
+      "name": "Open-HMG",
+      "projects": "EV routing (egmp-aa-ev and its standalone build; the combined CarPlay + Android Auto mod keeps this id and key)",
+      "repos": [
+        "https://github.com/Open-HMG/projection-ev-routing"
+      ]
+    },
+    "e5b72fe0-5b85-8d49-9a2f-cd175f08e9cb": {
+      "name": "Open-HMG",
+      "projects": "Phone Turn-by-Turn (its own key: one key per mod)",
+      "repos": [
+        "https://github.com/Open-HMG/projection-tbt"
       ]
     }
   }

@@ -63,7 +63,7 @@ HINTS = [
     (r"\bnemesis\s+root\b", "in a mod, services run as their \"user\" (root, system or the app's own); HMG-API's daemon: hmgapid"),
     (r"\bnemesis\s+remount\b|mount\s+-o\s+remount", "/system changes: patches.json (merged with other mods, put back on removal)"),
     (r"\bnemesis\s+(log|service|pkg-launch)\b", "hmgapid services / service-log / service-restart (or the client library)"),
-    (r"\bservice\s+call\s+com\.hkmc\.(micom\.(bcm|usm|pgs)|vr|factory)\b|\bmicom\.(system|hev)\s+(77|78|62|65|66)\b", "a car command: mod.json \"vehicle\": {\"commands\": [...]} and `hmgapid vehicle-do <command> <args>` (charge_door, seat_heat, wheel_heat, conditioning, ambient_light, guide_lines, startup_notice: docs/vehicle-commands.md)"),
+    (r"\bservice\s+call\s+com\.hkmc\.(micom\.(bcm|usm|pgs)|vr|factory)\b|\bmicom\.(system|hev)\s+(77|78|62|65|66)\b", "a car command: mod.json \"vehicle\": {\"commands\": [...]} and `hmgapid vehicle-do <command> <args>` (charge_door, seat_heat, wheel_heat, conditioning, conditioning_setting, ambient_light, guide_lines, startup_notice: docs/vehicle-commands.md)"),
     (r"\btm_hscan_service\b|\bmicom\.(hev|system)\b", "a car reading: mod.json \"vehicle\": {\"read\": [...]} and `hmgapid vehicle <name>` (speed, gear.park, steering.angle, hv.soc, battery12v.soc, ...: docs/mod-reference.md); if it's a command, see docs/vehicle-commands.md"),
     (r"\bservice\s+call\s+[A-Za-z0-9_.]+\s+\d+", "a car service call: see the vehicle readings and commands (docs/mod-reference.md, docs/vehicle-commands.md)"),
     (r"\bpm\s+(install|uninstall|enable|disable)\b", "the mod's \"apps\": HMG-API installs, turns off and removes them with the mod"),

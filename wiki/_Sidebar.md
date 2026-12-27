@@ -13,5 +13,6 @@
 - [When two mods want the same thing](When-two-mods-want-the-same-thing)
 - [What HMG-API never does](What-HMG-API-never-does)
 - [Uninstalling](Uninstalling)
+- [Updating the head unit software](Updating-the-head-unit-software)
 - [Making mods](Making-mods)
 - [Supporting HMG-API](Support)

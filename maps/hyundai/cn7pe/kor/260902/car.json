@@ -14,7 +14,8 @@
     "HR26.KOR.",
     "HREV26.KOR."
   ],
-  "status": "probed",
+  "status": "mapped",
+  "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "6f0fe85bcf1930267734a614653dba11",
     "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",

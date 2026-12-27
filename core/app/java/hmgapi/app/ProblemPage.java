@@ -49,14 +49,14 @@ final class ProblemPage {
                 + "someone is helping you find out why. Pick what to include, then start recording, make the problem "
                 + "happen and stop (30 minutes at most; keep the USB stick in). For a problem that already happened, "
                 + "turn recording off and collect at once.", 17, false, Ui.TEXT);
-        Ui.text(list, "Always in the file", 20, true, Ui.TEXT);
+        Ui.heading(list, "Always in the file");
         Ui.text(list, "• The head unit: model, region, firmware, platform, and HMG-API's version.\n"
                 + "• Your installed mods, the system files they add or patch (checksums), and whether those are there.\n"
                 + "• HMG-API's state and recent errors: whether its hooks are on, its boot guard, and its own lines from "
                 + "each start.\n"
                 + "Device addresses, phone numbers, VIN, serial numbers, device ids and GPS positions are removed from "
                 + "every line. Open the file and look before you send it.", 16, false, Ui.GREY);
-        Ui.text(list, "Your choice", 20, true, Ui.TEXT);
+        Ui.heading(list, "Your choice");
         option(list, 0, "Record new log lines", "While it records: lines from crashes, CarPlay, Android Auto, audio, Bluetooth "
                 + "connections, the Wi-Fi hotspot, HMG-API and its mods. Lines from every other app (phone, contacts, messages, "
                 + "navigation, radio) are left out, only counted. CarPlay and Android Auto lines can name your phone or what's playing.");

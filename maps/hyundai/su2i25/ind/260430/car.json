@@ -11,6 +11,7 @@
     "BN7IPE.IND."
   ],
   "status": "mapped",
+  "verified": null,
   "files": {
     "/system/app/HKMC_GPM.odex": "ca52eff94f7873009b05117c829835e6",
     "/system/framework/com.broadcom.bt.jar": "dbf374aa8bde80fad95746a67719ce51",

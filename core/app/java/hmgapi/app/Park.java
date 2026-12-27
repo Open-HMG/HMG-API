@@ -1,7 +1,6 @@
 package hmgapi.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.DialogInterface;
 
 /**
@@ -12,13 +11,18 @@ import android.content.DialogInterface;
  * the owner is told to shift to P, and nothing starts. No reading on this car: the warning
  * plus override (the owner says the car is in P, and the step runs with --gear-unknown-ok).
  * hmgapid's reboot and the engine check again (hmgapi.engine.ParkGate: exit codes 75 and 76), so
- * a shift between the check here and the step still stops it.
+ * a shift between the check here and the step still stops it. Both also refuse while an HMG-API
+ * install or uninstall runs (77, UpdatesActivity.LOCK_HELD).
  */
 final class Park {
     private Park() {}
 
     static final int NOT_PARKED = 75;
     static final int UNKNOWN = 76;
+    /** hmgapid reboot: the next start would run no zygote (#397), so it doesn't restart */
+    static final int LOST = 78;
+    static final String LOST_TEXT = "Don't restart the head unit: Android may not start again as it is now. "
+            + "Ask for help at github.com/Open-HMG/HMG-API before any restart.";
     static final String OVERRIDE = "--gear-unknown-ok";
     static final String STAY = "Keep the car in P until it's done.";
 
@@ -56,15 +60,47 @@ final class Park {
         return -1;
     }
 
+    /**
+     * The gear as squares, P R N D: P outlined yellow, and "?" in it when the car gives no reading.
+     * HMG-API reads only whether the car is in P (gear.park), so no other letter is lit.
+     */
+    static android.view.View gears(android.content.Context c, boolean unknown) {
+        android.widget.LinearLayout row = Ui.row(c);
+        for (String g : new String[] { "P", "R", "N", "D" }) {
+            android.widget.TextView t = new android.widget.TextView(c);
+            boolean p = g.equals("P");
+            t.setText(p && unknown ? "?" : g);
+            Ui.size(t, p ? 30 : 26);
+            t.setTypeface(Ui.bold());
+            t.setGravity(android.view.Gravity.CENTER);
+            t.setTextColor(p ? Ui.WARN : android.graphics.Color.rgb(111, 122, 116));
+            if (p) {
+                // where to go, not where the car is: a dashed outline, nothing lit
+                android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+                d.setCornerRadius(Ui.dp(c, 16));
+                d.setStroke(Math.max(2, Ui.dp(c, 3)), Ui.WARN, Ui.dp(c, 10), Ui.dp(c, 7));
+                t.setBackground(d);
+            } else {
+                t.setBackground(Ui.box(c, android.graphics.Color.rgb(38, 48, 43), 0, 16));
+            }
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(Ui.dp(c, 70), Ui.dp(c, 70));
+            lp.rightMargin = Ui.dp(c, 10);
+            row.addView(t, lp);
+        }
+        android.widget.TextView to = Ui.text(row, unknown ? "Is it in P?" : "Shift to P", 20, true, Ui.WARN);
+        to.setPadding(Ui.dp(c, 8), 0, 0, 0);
+        return row;
+    }
+
     static void notParked(Activity a, String what) {
-        new AlertDialog.Builder(a).setTitle("Shift to P first")
+        new Ui.Ask(a).setTitle("Shift to P first").setLead(gears(a, false))
                 .setMessage(what + " only starts with the car in P: shifting into reverse while it runs can cut it off "
                         + "half done, and a restart takes the reverse camera's picture away for about a minute. Nothing was changed.")
                 .setPositiveButton("OK", null).show();
     }
 
     static void unknown(Activity a, final String what, final Go go) {
-        new AlertDialog.Builder(a).setTitle("Is the car in P?")
+        new Ui.Ask(a).setTitle("Is the car in P?").setLead(gears(a, true))
                 .setMessage("HMG-API can't read the gear on this car, so it can't check that it's in P. " + what
                         + " should only run in P: shifting into reverse while it runs can cut it off half done, and a "
                         + "restart takes the reverse camera's picture away for about a minute.\n\nPut the car in P. " + STAY)
@@ -78,8 +114,10 @@ final class Park {
     }
 
     /**
-     * An op the engine or hmgapid refused for the gear (75, 76): said here, true. For 76 the
-     * owner may go on: retry runs the step again with OVERRIDE.
+     * An op the engine or hmgapid refused for the gear (75, 76), or a restart hmgapid refused
+     * because the next start would run no zygote (78), or either because an install or uninstall
+     * is running (77): said here, true. For 76 the owner may go on: retry runs the step again with
+     * OVERRIDE.
      */
     static boolean refused(Activity a, Hmgapid.Result r, String what, Go retry) {
         if (r == null) return false;
@@ -89,6 +127,18 @@ final class Park {
         }
         if (r.code == UNKNOWN) {
             unknown(a, what, retry);
+            return true;
+        }
+        if (r.code == UpdatesActivity.LOCK_HELD) {
+            new Ui.Ask(a).setTitle("An install or uninstall is running")
+                    .setMessage(what + " waits until HMG-API's install, update or uninstall is done: now, it could leave "
+                            + "the head unit half changed. Nothing was changed: try again once it has finished.")
+                    .setPositiveButton("OK", null).show();
+            return true;
+        }
+        if (r.code == LOST) {
+            new Ui.Ask(a).setTitle("Don't restart the head unit").setMessage(LOST_TEXT + "\n\n" + r.output.trim())
+                    .setPositiveButton("OK", null).show();
             return true;
         }
         return false;
@@ -105,7 +155,7 @@ final class Park {
 
     /** Restart the head unit: asked first, then only in P (every restart button: Main, Updates) */
     static void confirmRestart(final Activity a) {
-        new AlertDialog.Builder(a)
+        new Ui.Ask(a)
                 .setTitle("Restart the head unit?")
                 .setMessage("The screen goes dark for about a minute, and the reverse camera's picture with it, so this "
                         + "only runs with the car in P. Don't use it with navigation or a call active.")
@@ -148,7 +198,7 @@ final class Park {
                         restartNow(a, ok);
                     }
                 })) return;
-                new AlertDialog.Builder(a).setTitle("Couldn't restart")
+                new Ui.Ask(a).setTitle("Couldn't restart")
                         .setMessage(e != null ? "hmgapid isn't running (" + e.getMessage() + ")" : r.output.trim())
                         .setPositiveButton("OK", null).show();
             }
