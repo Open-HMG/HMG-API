@@ -1537,6 +1537,19 @@ check "a staged script that isn't the payload's (md5): install fails" 1 $rc
 has "... saying so" "can't save HMG-API's install record and uninstaller in $R/data/hmgapi" "$out"
 check "... /system unchanged" "$B4" "$(tree)"
 check "... nothing staged left, no record" no "$([ -e $R/data/hmgapi/record.new ] || [ -e $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
+# ... by the MANIFEST, never by the payload file's own md5: one that went bad after the payload's check
+# (a stand-in cp that changes the stick's stock.txt and its staged copy alike) stops it the same way
+cp $P/stock.txt $T/stock.txt.good
+printf '#!/bin/sh\n%s "$@" || exit 1\nif [ "$FAKE_CP_BAD" = 1 ]; then case "$*" in *record.new/stock.txt*) eval "f=\\${$#}"; echo "# bad" >> "$f"; echo "# bad" >> %s/stock.txt ;; esac; fi\nexit 0\n' "$(command -v cp)" "$P" > $T/bin/cp
+chmod +x $T/bin/cp
+FAKE_CP_BAD=1; export FAKE_CP_BAD
+run $P/install.sh $P
+unset FAKE_CP_BAD
+rm -f $T/bin/cp; cp $T/stock.txt.good $P/stock.txt
+check "a staged script that went bad with its payload file alike (not the MANIFEST's md5): install fails" 1 $rc
+has "... saying so" "can't save HMG-API's install record and uninstaller in $R/data/hmgapi" "$out"
+check "... /system unchanged" "$B4" "$(tree)"
+check "... nothing staged left, no record" no "$([ -e $R/data/hmgapi/record.new ] || [ -e $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
 # ... and the staged record is checked whole: one whose writes went nowhere (a stand-in chmod puts it
 # on /dev/null just before it's written) stops the install the same way
 printf '#!/bin/sh\nif [ "$FAKE_REC_NULL" = 1 ]; then case "$*" in *record.new/uninstall.sh*) ln -s /dev/null "${2%%/uninstall.sh}/installed.txt" ;; esac; fi\nexec %s "$@"\n' "$(command -v chmod)" > $T/bin/chmod
@@ -1549,16 +1562,18 @@ check "an install record that didn't land whole: install fails" 1 $rc
 has "... saying so" "can't save HMG-API's install record and uninstaller in $R/data/hmgapi" "$out"
 check "... /system unchanged" "$B4" "$(tree)"
 check "... no record" no "$([ -e $R/data/hmgapi/installed.txt ] || [ -L $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
-# the record goes in last: a rename that fails before it (a stand-in mv refusing boot.sh, the last
-# script) leaves no record on the unit, so a record there always has its uninstaller. What's said
-# goes by what's on the unit
-printf '#!/bin/sh\nif [ -n "$FAKE_MV_FAIL" ]; then case "$1" in *record.new/$FAKE_MV_FAIL) echo "mv: Read-only file system" >&2; exit 1 ;; esac; fi\nexec %s "$@"\n' "$(command -v mv)" > $T/bin/mv
+# the record goes in last: a rename that fails before it (a stand-in mv refusing boot.sh, a script
+# before the uninstaller) leaves no record on the unit, so a record there always has its uninstaller,
+# and no uninstaller without the scripts it needs. What's said goes by what's on the unit.
+# FAKE_MV_LOG: each rename into /data/hmgapi, in order
+printf '#!/bin/sh\nif [ -n "$FAKE_MV_FAIL" ]; then case "$1" in *record.new/$FAKE_MV_FAIL) echo "mv: Read-only file system" >&2; exit 1 ;; esac; fi\n[ -n "$FAKE_MV_LOG" ] && case "$2" in %s/data/hmgapi/*) echo "${2##*/}" >> "$FAKE_MV_LOG" ;; esac\nexec %s "$@"\n' "$R" "$(command -v mv)" > $T/bin/mv
 chmod +x $T/bin/mv
 FAKE_MV_FAIL=boot.sh; export FAKE_MV_FAIL
 run $P/install.sh $P
 check "a rename refused before the record's: install fails" 1 $rc
 check "... no record without its uninstaller: the record not in" no "$([ -e $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
-check "... the uninstaller, moved first, in" yes "$([ -x $R/data/hmgapi/uninstall.sh ] && echo yes || echo no)"
+check "... the uninstaller, moved last of the scripts, not in either (the USB stick's own then runs)" no "$([ -e $R/data/hmgapi/uninstall.sh ] && echo yes || echo no)"
+check "... the scripts before it in" yes "$([ -f $R/data/hmgapi/lib.sh ] && [ -f $R/data/hmgapi/stock.txt ] && echo yes || echo no)"
 has "... a new install: no record, the hooks off" "there's no install record on the unit, and HMG-API's hooks weren't turned on." "$out"
 check "... the hooks off" no "$([ -e $R/data/hmgapi/hook/enable ] && echo yes || echo no)"
 # an update (the wrapper in) with no record: never "the previous record stays"
@@ -1568,23 +1583,62 @@ has "... no record, the hooks still off" "there's no install record on the unit,
 unset FAKE_MV_FAIL
 run $P/install.sh $P
 check "... the install again: installed" 0 $rc
-# an update with a record, the record's own rename refused: the previous one stays, the hooks on as before
+# the record the very last of HMG-API's own steps: after the scripts, hook/enable and the hook maps
+rm -f $T/mv.log; FAKE_MV_LOG=$T/mv.log; export FAKE_MV_LOG
+run $P/install.sh $P
+unset FAKE_MV_LOG
+check "an update: installed" 0 $rc
+check "... the scripts, the uninstaller last of them, then the hook maps, then the record" "lib.sh stock.txt app-pending.sh hook-check.sh after-nemesis.sh boot.sh uninstall.sh maps installed.txt" "$(echo $(grep -x -e lib.sh -e stock.txt -e app-pending.sh -e hook-check.sh -e after-nemesis.sh -e boot.sh -e uninstall.sh -e maps -e installed.txt $T/mv.log))"
+# an update with a record, the record's own rename refused: the previous one stays, the hooks on
 FAKE_MV_FAIL=installed.txt; export FAKE_MV_FAIL
 run $P/install.sh $P
 check "an update, the record's rename refused: fails" 1 $rc
-has "... the previous record stays, the hooks on from before" "the previous install record stays, and HMG-API's hooks are on from before" "$out"
+has "... the previous record stays, the hooks on" "the previous install record stays, and HMG-API's hooks are on (they run at the next restart)" "$out"
 unset FAKE_MV_FAIL
 run $R/data/hmgapi/uninstall.sh
 check "... the uninstall from it: /system as before" "0|$B4" "$rc|$(tree)"
 # a new install over a firmware start-over (/system stock, an old hook/enable still in /data): said as it is
-rm -rf $R/data/hmgapi; mkdir -p $R/data/hmgapi/hook; : > $R/data/hmgapi/hook/enable
-FAKE_MV_FAIL=uninstall.sh; export FAKE_MV_FAIL
+rm -rf $R/data/hmgapi; mkdir -p $R/data/hmgapi/hook; true > $R/data/hmgapi/hook/enable
+FAKE_MV_FAIL=lib.sh; export FAKE_MV_FAIL
 run $P/install.sh $P
 unset FAKE_MV_FAIL
 check "a new install, an old hook/enable there, the first rename refused: fails" 1 $rc
-has "... no record, the hooks on from before" "there's no install record on the unit, and HMG-API's hooks are on from before" "$out"
+has "... no record, the hooks on (they run at the next restart)" "there's no install record on the unit, and HMG-API's hooks are on (they run at the next restart)" "$out"
+# ... with the boot guard tripped, or the owner's off switch: never "they run at the next restart"
+for k in tripped disable; do
+    rm -rf $R/data/hmgapi; mkdir -p $R/data/hmgapi/hook; true > $R/data/hmgapi/hook/enable; true > $R/data/hmgapi/hook/$k
+    FAKE_MV_FAIL=lib.sh; export FAKE_MV_FAIL
+    run $P/install.sh $P
+    unset FAKE_MV_FAIL
+    check "... hook/$k there too: fails" 1 $rc
+    has "... the hooks said to stay off" "there's no install record on the unit, and HMG-API's hooks stay off (turned off on the unit: hook/disable, or the boot guard's hook/tripped)" "$out"
+    hasnt "... never that they run" "they run at the next restart" "$out"
+done
 run $P/install.sh $P
 run $R/data/hmgapi/uninstall.sh
 check "... the install again, then the uninstall: /system as before" "0|$B4" "$rc|$(tree)"
+# the uninstaller's own rename refused on a new install: its scripts in, no uninstaller of the
+# unit's own, and the USB stick's (the payload's) puts /system back
+rm -rf $R/data/hmgapi
+FAKE_MV_FAIL=uninstall.sh; export FAKE_MV_FAIL
+run $P/install.sh $P
+unset FAKE_MV_FAIL
+check "a new install, the uninstaller's rename refused: fails" 1 $rc
+check "... no uninstaller, no record on the unit" no "$([ -e $R/data/hmgapi/uninstall.sh ] || [ -e $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
+run $P/uninstall.sh
+check "... the USB stick's uninstall: /system as before" "0|$B4" "$rc|$(tree)"
+# a new install, the record's rename refused (the last step): the hooks on and the maps in, no record,
+# so the USB stick never says "already installed" with the hooks off
+rm -rf $R/data/hmgapi
+FAKE_MV_FAIL=installed.txt; export FAKE_MV_FAIL
+run $P/install.sh $P
+unset FAKE_MV_FAIL
+check "a new install, the record's rename refused: fails" 1 $rc
+has "... no record, the hooks on" "there's no install record on the unit, and HMG-API's hooks are on (they run at the next restart)" "$out"
+check "... hook/enable and the hook maps in before it" "yes yes no" "$([ -f $R/data/hmgapi/hook/enable ] && echo yes || echo no) $([ -d $R/data/hmgapi/maps ] && echo yes || echo no) $([ -e $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
+run $P/install.sh $P
+check "... the install again: installed" 0 $rc
+run $R/data/hmgapi/uninstall.sh
+check "... then the uninstall: /system as before" "0|$B4" "$rc|$(tree)"
 rm -f $T/bin/mv
 exit $fail
