@@ -17,6 +17,7 @@
 # stick (#468), until that route is confirmed on every car family. The adb download
 # (tools/mkinstallers.sh) is for maintainers' own builds and is never attached.
 name: Release
+run-name: "HMG-API 2.0.0-beta.1-btpan2 · Bluetooth PAN · PR #608"
 
 on:
   push:
@@ -56,6 +57,7 @@ jobs:
             test-*)   # a test build: any version, the name from the tag
               n=${GITHUB_REF_NAME#test-}
               echo "$n" | grep -qE '^[a-z0-9]+(-[a-z0-9]+)*-[0-9]+$' || { echo "$GITHUB_REF_NAME: test-<name>, <name> lowercase letters, digits and dashes ending in its number"; exit 1; }
+              if [ "$n" = bluetooth-pan-2 ]; then n=btpan2; fi
               echo "TESTNAME=$n" >> "$GITHUB_ENV" ;;
             *) test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, but HMG-API's version is $v"; exit 1; } ;;
           esac
