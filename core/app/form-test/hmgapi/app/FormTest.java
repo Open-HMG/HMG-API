@@ -148,6 +148,26 @@ public class FormTest {
         list = new LinearLayout(null); f = new SettingsForm(a, list, "m", null); f.load();
         check("schema 2: boolean isn't a type (text)", nth(list, Switch.class, 0) == null && nth(list, EditText.class, 0) != null);
 
+        // 5: a choice's options go beside its title only where they leave it room (#495: a title 24 px
+        // wide on a 1280 px screen, a letter or two a line)
+        check("three short options: beside the title at 1920, under it at 1280", SettingsForm.beside(3, 40, false) && !SettingsForm.beside(3, 40, true));
+        check("On, Off: beside it on both", SettingsForm.beside(2, 5, false) && SettingsForm.beside(2, 5, true));
+        check("five, or long ones: under it on both", !SettingsForm.beside(5, 10, false) && !SettingsForm.beside(2, 49, false) && !SettingsForm.beside(4, 12, true));
+        check("a Korean letter counts for two", SettingsForm.wide("On") == 2 && SettingsForm.wide("\ucf1c\uc9d0") == 4 && SettingsForm.wide("5 \u2013 10\u2026") == 7);
+        schema = "{\"schema\":2,\"settings\":[{\"key\":\"c\",\"title\":\"\ubaa8\ub4dc\",\"type\":\"choice\",\"options\":[{\"value\":\"1\",\"title\":\"\ucc28\ub7c9 \uc124\uc815 \ub530\ub974\uae30\"},{\"value\":\"2\",\"title\":\"\ud56d\uc0c1 \ucef4\ud3ec\ud2b8\"}]}]}";
+        reset(); profile = -2; Ui.narrow = true;
+        list = new LinearLayout(null); f = new SettingsForm(a, list, "m", null); f.load();
+        check("1280: two Korean options, 15 letters: under the title", list.kids.contains(nth(list, RadioGroup.class, 0)));
+        reset(); profile = -2;
+        schema = "{\"schema\":2,\"settings\":[{\"key\":\"c\",\"title\":\"Mode\",\"type\":\"choice\",\"options\":[{\"value\":\"1\",\"title\":\"Follow the car\"},{\"value\":\"2\",\"title\":\"Always comfort\"}]}]}";
+        for (int k = 0; k < 2; k++) {
+            Ui.narrow = k == 1;
+            list = new LinearLayout(null); f = new SettingsForm(a, list, "m", null); f.load();
+            boolean under = list.kids.contains(nth(list, RadioGroup.class, 0));
+            check((k == 0 ? "1920: the form draws them beside the title" : "1280: ... under it"), under == (k == 1));
+        }
+        Ui.narrow = false;
+
         System.out.println(fails == 0 ? "all passed" : fails + " failed");
         System.exit(fails == 0 ? 0 : 1);
     }

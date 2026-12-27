@@ -420,7 +420,7 @@ final class SettingsTab {
             }
         }.start(a);
         Ui.gap(two[0], 8);
-        LinearLayout b1 = Ui.row(a);
+        LinearLayout b1 = Ui.narrow(a) ? Ui.column(a) : Ui.row(a);   // 1280 wide: the second button had 32 px left
         Ui.button(b1, "Check the map on this car", new View.OnClickListener() {
             @Override
             public void onClick(View v) {

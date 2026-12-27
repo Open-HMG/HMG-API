@@ -11,8 +11,8 @@ import java.util.Set;
  * Home Wi-Fi, and mods kept off the car's cellular link.
  *
  * Cellular: no mod's traffic goes over the car's cellular link (rmnet), DNS included. Its
- * apps (by uid) and its services (by group: hmgapid runs them with SERVICE_GID or
- * HOME_GID as their effective group, state/service-gids.txt) are refused there by the
+ * apps (by uid) and its services (by group: hmgapid runs them in SERVICE_GID or
+ * HOME_GID, state/service-gids.txt) are refused there by the
  * network keeper (net.sh, chain HMGAPI_CELL), and their apps' DNS goes through wlan0 in
  * netd, which has no servers unless home Wi-Fi is up. The owner can let one mod use
  * cellular, at their own risk (hmgapi.json overrides.allow_cellular).
