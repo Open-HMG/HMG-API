@@ -355,8 +355,84 @@ public final class WifiAp {
         }
         boolean b24 = Boolean.TRUE.equals(read(c, fieldName(m, "framework.WifiConfiguration.is24GhzBand", "is24GHzBand")));
         Object ch = read(c, b24 ? "channel24GHzBand" : "channel");
-        String ie = str(c, "vendorSpecific");   // Apple's element for CarPlay, as hex (hostapd's apple_device_ie)
-        return writeProjectionConfig(out, ssid, key, b24 ? "2.4" : "5", ch instanceof Integer ? (Integer) ch : 0, source, ie);
+        String ie = ieData(str(c, "vendorSpecific"));   // Apple's element for CarPlay, as hex (hostapd's apple_device_ie)
+        if (ie == null) ie = ieData(builtIe());   // none in the settings (tcc897x): the framework's own builder
+        return writeProjectionConfig(out, ssid, key, b24 ? "2.4" : "5", ch instanceof Integer ? (Integer) ch : 0, source, ie,
+                ie == null ? null : hostapdHasAppleIe(HOSTAPD) ? "hostapd" : "driver");
+    }
+
+    /** the car's hostapd (tests point it at a fixture) */
+    static java.io.File HOSTAPD = new java.io.File("/system/bin/hostapd");
+
+    /**
+     * Apple's element when Android's hotspot settings have none. tcc897x builds' framework has its own builder for it
+     * (WifiApConfigStore.setDefaultCarPlayIE: the name, model and maker, the Bluetooth address, the Wi-Fi MAC) that
+     * the stock service never calls, so their settings keep it empty. It reads no state of the store, so it runs on a
+     * bare instance. Hex, or null (no such builder, or it failed). Never printed: it carries the car's addresses.
+     */
+    static String builtIe() {
+        try {
+            Class<?> st = Class.forName("android.net.wifi.WifiApConfigStore");
+            java.lang.reflect.Method m = st.getDeclaredMethod("setDefaultCarPlayIE");
+            m.setAccessible(true);
+            Object r = m.invoke(bare(st));
+            return r instanceof String ? (String) r : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** an instance of c with no constructor of its own run (Dalvik's Unsafe; else as serialization makes one) */
+    static Object bare(Class<?> c) throws Exception {
+        try {
+            Class<?> u = Class.forName("sun.misc.Unsafe");
+            java.lang.reflect.Field f;
+            try {
+                f = u.getDeclaredField("THE_ONE");
+            } catch (NoSuchFieldException x) {
+                f = u.getDeclaredField("theUnsafe");
+            }
+            f.setAccessible(true);
+            return u.getMethod("allocateInstance", Class.class).invoke(f.get(null), c);
+        } catch (ReflectiveOperationException x) {
+            java.lang.reflect.Method id = java.io.ObjectStreamClass.class.getDeclaredMethod("getConstructorId", Class.class);
+            id.setAccessible(true);
+            Object oid = id.invoke(null, Object.class);
+            java.lang.reflect.Method make = java.io.ObjectStreamClass.class.getDeclaredMethod("newInstance", Class.class, id.getReturnType());
+            make.setAccessible(true);
+            return make.invoke(null, c, oid);
+        }
+    }
+
+    /**
+     * The element's data as the driver takes it (after Apple's OUI 00a040, which the car's hostapd and the driver
+     * command add themselves), lower case: a whole element (dd, length, OUI, data) or one with the OUI in front is
+     * cut down to the data. Null when it isn't hex or doesn't fit one element (255 bytes, the OUI included).
+     */
+    static String ieData(String hex) {
+        if (hex == null) return null;
+        String h = hex.trim().toLowerCase(java.util.Locale.US);
+        if (!h.matches("([0-9a-f]{2})+")) return null;
+        if (h.startsWith("dd") && h.length() >= 10 && Integer.parseInt(h.substring(2, 4), 16) * 2 == h.length() - 4
+                && h.startsWith("00a040", 4)) h = h.substring(10);
+        else if (h.startsWith("00a040")) h = h.substring(6);
+        return h.length() >= 2 && h.length() <= 2 * (255 - 3) ? h : null;
+    }
+
+    /** whether this hostapd takes Apple's element in its config (apple_device_ie: the tcc803x builds'); else the
+     *  keeper adds it through the driver (hmgapid wifi ie add) */
+    static boolean hostapdHasAppleIe(java.io.File hostapd) {
+        byte[] want = "apple_device_ie".getBytes();
+        try (java.io.InputStream in = new java.io.BufferedInputStream(new java.io.FileInputStream(hostapd))) {
+            int at = 0, b;
+            while ((b = in.read()) >= 0) {
+                if (b == want[at]) { if (++at == want.length) return true; }
+                else at = b == want[0] ? 1 : 0;
+            }
+        } catch (java.io.IOException x) {
+            return true;   // can't tell: as the stock config does (a tcc897x one fails to start and is said so)
+        }
+        return false;
     }
 
     /**
@@ -527,10 +603,19 @@ public final class WifiAp {
 
     /** the projection network as name=value lines, 0600 from the start; refused when a value can't be one line */
     static int writeProjectionConfig(java.io.File out, String ssid, String key, String band, int channel, String source, String ie) {
-        return writeConfig(out, ssid, key, band, channel, source, ie, null);
+        return writeConfig(out, ssid, key, band, channel, source, ie, null, null);
+    }
+
+    /** ieVia: how Apple's element goes on the air, "hostapd" (its apple_device_ie) or "driver" (hmgapid wifi ie add) */
+    static int writeProjectionConfig(java.io.File out, String ssid, String key, String band, int channel, String source, String ie, String ieVia) {
+        return writeConfig(out, ssid, key, band, channel, source, ie, null, ieVia);
     }
 
     static int writeConfig(java.io.File out, String ssid, String key, String band, int channel, String source, String ie, String sec) {
+        return writeConfig(out, ssid, key, band, channel, source, ie, sec, null);
+    }
+
+    static int writeConfig(java.io.File out, String ssid, String key, String band, int channel, String source, String ie, String sec, String ieVia) {
         boolean open = "open".equals(sec);
         // the owner's own hotspot may have no key (open, or none set): the keeper then uses the key it makes
         if (ssid == null || ssid.length() == 0 || ssid.length() > 32 || oneLine(ssid) || key == null || oneLine(key)
@@ -548,6 +633,7 @@ public final class WifiAp {
             try {
                 o.write(("ssid=" + ssid + "\nkey=" + key + "\nband=" + band + "\nchannel=" + channel + "\nsource=" + source + "\n"
                         + (ie != null && ie.matches("[0-9a-fA-F]{2,510}") ? "ie=" + ie + "\n" : "")
+                        + (ie != null && ("hostapd".equals(ieVia) || "driver".equals(ieVia)) ? "ie_via=" + ieVia + "\n" : "")
                         + (sec != null ? "security=" + sec + "\n" : "")).getBytes("UTF-8"));
             } finally {
                 o.close();
@@ -559,7 +645,8 @@ public final class WifiAp {
             return 1;
         }
         System.out.println("written: " + out + " (name " + ssid.length() + " characters, key " + key.length() + " characters, band " + band
-                + ", channel " + channel + ", from the " + source + " fields)");
+                + ", channel " + channel + ", from the " + source + " fields" + (ie != null ? ", Apple's element " + ie.length() / 2 + " bytes"
+                + ("driver".equals(ieVia) ? " through the driver" : "") : "") + ")");
         return 0;
     }
 

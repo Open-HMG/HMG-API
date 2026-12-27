@@ -14,14 +14,16 @@ UNIT_SH=${UNIT_SH:-$(command -v mksh || command -v bash)}
 CP=$(mktemp -d)
 sh tools/engine-classes.sh "$CP"
 javac --release 8 -cp "$CP" -d "$CP" core/runtime/test/hmgapi/engine/WifiApTest.java core/runtime/test/hmgapi/engine/Ap2StateTest.java
+CPS=$(mktemp -d)   # tcc897x's framework builder stand-in, for WifiApTest only (the keeper's tests run without it)
+javac --release 8 -d "$CPS" core/runtime/test/android/net/wifi/WifiApConfigStore.java
 java -cp "$CP" hmgapi.engine.Ap2StateTest || exit 1
 # WifiAp.crc's chown system:wifi: a stand-in that fails only for a "chownfail" path (the test's failure case)
 CB=$(mktemp -d)
 printf '#!/bin/sh\ncase "$*" in *chownfail*) echo "chown: not permitted" >&2; exit 1 ;; esac\nexit 0\n' > "$CB/chown"; chmod +x "$CB/chown"
-PATH=$CB:$PATH java -cp "$CP" hmgapi.engine.WifiApTest
+PATH=$CB:$PATH java -cp "$CP:$CPS" hmgapi.engine.WifiApTest
 rm -rf "$CB"
 T=$(mktemp -d)
-cleanup() { r=$?; [ $r != 0 ] && [ -z "$done" ] && echo "FAIL  stopped (exit $r) after: ${last:-the start}"; [ -f "$T/fake/fw/wpa.sleep" ] && kill "$(cat "$T/fake/fw/wpa.sleep")" 2>/dev/null || true; rm -rf "$T" "$CP"; }
+cleanup() { r=$?; [ $r != 0 ] && [ -z "$done" ] && echo "FAIL  stopped (exit $r) after: ${last:-the start}"; [ -f "$T/fake/fw/wpa.sleep" ] && kill "$(cat "$T/fake/fw/wpa.sleep")" 2>/dev/null || true; rm -rf "$T" "$CP" "$CPS"; }
 trap cleanup EXIT
 R=$T/root
 D=$R/data/hmgapi
@@ -987,6 +989,12 @@ case "$1 $2" in
         del) echo "iface del $4" >> "$FW/a2.log"; echo "the kernel said yes, but the interface is still listed (the driver may keep it until a restart)" ;;
         esac; exit 0 ;;
     "wifi wl") [ -f "$FW/chanspec" ] || { echo "wl: error -19 (ENODEV)"; exit 1; }; cat "$FW/chanspec"; exit 0 ;;
+    "wifi ie") echo "wifi ie $3 $4" >> "$FW/a2.log"; A=$HMGAPI_TEST_ROOT/data/hmgapi/wifi/ap2
+        case $3 in
+            add) sed -n 's/^ie=//p' "$A/projection" | tr -d '\n' > "$A/ie.sent"
+                echo "Apple's element ($(( $(wc -c < "$A/ie.sent") / 2 )) bytes) on $4: beacon ok, probe response ok, association response ok" ;;
+            del) rm -f "$A/ie.sent"; echo "Apple's element removed" ;;
+        esac; exit 0 ;;
     wpa\ */hmgapi-ap2/ctrl/*) echo "$3" >> "$FW/hapd.log"; [ -f "$FW/hapd.up" ] || exit 1
         case $3 in STATUS) printf 'state=ENABLED\nfreq=%s\nchannel=%s\nnum_sta[0]=1\n' "$(cat "$FW/hapd.freq")" "$(cat "$FW/hapd.ch")" ;; *) echo OK ;; esac; exit 0 ;;
     wpa\ *) echo "$3" >> "$FW/wpa.cmds"
@@ -1459,6 +1467,20 @@ check "... not again at the next check" "" "$(grep -x DISCONNECT "$F/fw/wpa.cmds
 park; : > "$F/fw/wpa.cmds"
 has "parked: searching again" "parked: home Wi-Fi searching again" "$(wk)"
 check "... reconnected" RECONNECT "$(grep -x RECONNECT "$F/fw/wpa.cmds" | head -1)"
+# tcc897x: its hostapd has no apple_device_ie (projection-config says ie_via=driver): Apple's element goes on
+# through the driver once hostapd is up, never into hostapd's config (it would refuse the whole file)
+verb ap2 down >/dev/null; cp "$F/fw/projconf" "$F/fw/projconf.a"
+printf 'ssid=Kia_Ab3d\nkey=k\\ey$HOME12\nband=5\nchannel=149\nsource=connectivity\nie=00000200aa\nie_via=driver\n' > "$F/fw/projconf"
+: > "$F/fw/a2.log"
+out=$(verb ap2 up)
+has "tcc897x: up, Apple's element through the driver (said, its size only)" "Apple's element (5 bytes) on wlan1: beacon ok, probe response ok, association response ok" "$out"
+hasnt "... the element itself never in the answer" "00000200aa" "$out"
+check "... not in hostapd's config" "" "$(grep '^apple_device_ie=' "$F/fw/hostapd.conf.seen" || true)"
+check "... after hostapd, before DHCP" yes "$([ "$(at2 '^hostapd')" -lt "$(at2 'wifi ie add wlan1')" ] && [ "$(at2 'wifi ie add wlan1')" -lt "$(at2 '^dnsmasq')" ] && echo yes || echo no)"
+verb ap2 down >/dev/null; cp "$F/fw/projconf.a" "$F/fw/projconf"
+: > "$F/fw/a2.log"; verb ap2 up >/dev/null
+check "tcc803x (no ie_via=driver): in hostapd's config as before, none added through the driver, the one added before taken off" "1|0|wifi ie del wlan1" "$(grep -c '^apple_device_ie=' "$F/fw/hostapd.conf.seen")|$(grep -c 'wifi ie add' "$F/fw/a2.log")|$(grep -o 'wifi ie del wlan1' "$F/fw/a2.log")"
+verb ap2 down >/dev/null
 # the owner's own hotspot (Settings, Enable Hotspot) in ap2 mode: on wlan1 too, with its own name and key
 printf 'home\n' > "$X/data/hmgapi/state/wifi.txt"
 sedi 's/^wpa_state=.*/wpa_state=COMPLETED/;s/^freq=.*/freq=5745/' "$F/fw/wpa.status"; echo "chanspec 0xd897 channel 149 width 40 band 5" > "$F/fw/chanspec"; bootnow > "$WS/mode"

@@ -22,6 +22,7 @@ ME=$(id -u)
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
+hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] found in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
 
 # build <name> <shell uid> <packages.list line or empty> [more -D flags]
 # (system uid: 99998, no one, as this test may run as uid 1000; the sys build gives -DSYSTEM_UID itself)
@@ -363,6 +364,21 @@ check "wifi wl decode: 5 GHz ch 149, 40 MHz (center 151)" "chanspec 0xd897 chann
 check "wifi wl decode: 5 GHz ch 149 control, 80 MHz (center 155)" "chanspec 0xe09b channel 149 width 80 band 5" "$(run root wifi wl decode 0xe09b)"
 check "wifi wl decode: ch 153 control of 149-161 at 80 MHz" "chanspec 0xe19b channel 153 width 80 band 5" "$(run root wifi wl decode e19b)"
 check "wifi wl decode: not hex" "a hex number, please" "$(run root wifi wl decode 0xzz)"
+# wifi ie: Apple's element through the driver (tcc897x hostapd has no apple_device_ie); read from the keeper's
+# root-only projection file, never a command line, never printed
+IE=$T/root/root/wifi/ap2; rm -rf "$IE"
+check "wifi ie: the HMG-API app may not" 13 "$(code app wifi ie add wlan1)"
+check "wifi ie: usage" 2 "$(code root wifi ie put wlan1)"
+check "wifi ie: an odd interface name refused" 2 "$(code root wifi ie add 'wl;an1')"
+has "wifi ie add: no projection network yet" "no projection network written yet" "$(run root wifi ie add wlan1)"
+mkdir -p "$IE"; printf 'ssid=x\nkey=y\nie=00zz\n' > "$IE/projection"
+has "wifi ie add: not hex: refused" "no Apple element in the projection network" "$(run root wifi ie add wlan1)"
+printf 'ssid=x\nkey=y\nie=0000020021\nie_via=driver\n' > "$IE/projection"
+out=$(run root wifi ie add wlan1 || true)
+has "wifi ie add: no driver here: each frame's error, cleanly" "Apple's element (5 bytes) on wlan1: beacon failed" "$out"
+hasnt "... the element never printed" "0000020021" "$out"
+check "... exit 1" 1 "$(code root wifi ie add wlan1)"
+check "wifi ie del: nothing was added (all three failed)" "no Apple element was added" "$(run root wifi ie del wlan1)"
 check "the app's home Wi-Fi verbs still work" "verb=saved net= key= args=1" "$(run app wifi saved)"
 # wifi projection: the one verb also for the projection apps (the CarPlay app runs as the system user)
 # and mods that ask for "wifi": {"projection": true}. Only with a script that knows it: an older one

@@ -1,0 +1,7 @@
+- **Wi-Fi ap2 mode on tcc897x units: Apple's element for wireless CarPlay.** The car's hotspot
+  software on these units has no setting for the element iPhones look for, and the car's own
+  settings keep it empty. In ap2 mode HMG-API now takes it from the car's own framework and adds
+  it to the hotspot on `wlan1` through the Wi-Fi driver, once the hotspot is up; your own hotspot
+  doesn't carry it. On tcc803x units nothing changes. New for maintainers:
+  `hmgapid wifi ie add|del <interface>` (root and adb only; the element is never shown). Off-car
+  only so far: needs a check on a tcc897x car with wireless CarPlay.

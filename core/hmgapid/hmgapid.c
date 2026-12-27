@@ -2627,8 +2627,84 @@ static int wifi_wl(int fd, int argc, char **argv)
     return 0;
 }
 
+/* Apple's element for wireless CarPlay on an AP interface, for hostapd builds without apple_device_ie (tcc897x):
+   the driver's own private command (SIOCDEVPRIVATE + 1, "add_ie <n> <OUI> <data>" / "del_ie ..."; n the frame:
+   0 beacon, 1 probe response, 2 association response), as the tcc803x hostapd does with its apple_device_ie. The
+   data is read from the keeper's root-only projection file (ie=), never from a command line, and never printed (on
+   these builds it carries the car's Bluetooth address); what was added is kept in IE_SENT so del removes exactly
+   that. wifi ie add <iface>: the old one off first, then the three; wifi ie del <iface>: the one added, if any. */
+#define IE_FROM ROOTDIR "/wifi/ap2/projection"
+#define IE_SENT ROOTDIR "/wifi/ap2/ie.sent"
+static int ie_hex(const char *h, int n)
+{
+    int i;
+    if (n < 2 || n > 504 || (n & 1)) return 0;
+    for (i = 0; i < n; i++) if (!((h[i] >= '0' && h[i] <= '9') || (h[i] >= 'a' && h[i] <= 'f') || (h[i] >= 'A' && h[i] <= 'F'))) return 0;
+    return 1;
+}
+/* one frame's add_ie/del_ie: 0 ok, else the error */
+static sl ie_cmd(const char *ifn, const char *verb, int frame, const char *data)
+{
+    struct { char name[16]; void *data; char pad[12]; } ifr;
+    struct { char *buf; int used; int total; } pc;
+    static char cmd[600];
+    line_t l;
+    sl s, r;
+    l.n = 0; l.b[0] = 0;
+    lput(&l, verb); lput(&l, " "); lnum(&l, frame); lput(&l, " 00A040 ");
+    if (l.n + slen(data) + 1 > sizeof cmd) return -7;   /* E2BIG */
+    mcpy(cmd, l.b, l.n); mcpy(cmd + l.n, data, slen(data) + 1);
+    s = x_socket(2, 2 | O_CLOEXEC, 0);
+    if (s < 0) return s;
+    mset(&ifr, 0, sizeof ifr); mcpy(ifr.name, ifn, slen(ifn));
+    pc.buf = cmd; pc.used = 0; pc.total = (int)slen(cmd) + 1; ifr.data = &pc;
+    r = x_ioctl((int)s, 0x89F1 /* SIOCDEVPRIVATE + 1: the Android driver commands */, &ifr);
+    x_close(s);
+    mset(cmd, 0, sizeof cmd);
+    return r < 0 ? r : 0;
+}
+static int wifi_ie(int fd, int argc, char **argv)
+{
+    static const char *frames[3] = { "beacon", "probe response", "association response" };
+    static char f[2048], old[512];
+    const char *ifn = argc == 4 ? argv[3] : "";
+    char *d = 0;
+    int n, i, k, ok = 0, add;
+    sl r;
+    line_t l;
+    if (!(argc == 4 && (seq(argv[2], "add") || seq(argv[2], "del")))) { say(fd, "usage: wifi ie add|del <interface>\n"); return 2; }
+    n = slen(ifn);
+    if (n < 1 || n > 15) { say(fd, "an interface name is 1 to 15 characters\n"); return 2; }
+    for (i = 0; i < n; i++) if (!((ifn[i] >= 'a' && ifn[i] <= 'z') || (ifn[i] >= '0' && ifn[i] <= '9'))) { say(fd, "that interface name can't be used\n"); return 2; }
+    add = seq(argv[2], "add");
+    k = read_small(IE_SENT, old, sizeof old);
+    while (k > 0 && (old[k - 1] == '\n' || old[k - 1] == '\r')) old[--k] = 0;
+    if (k > 0 && ie_hex(old, k)) for (i = 0; i < 3; i++) ie_cmd(ifn, "del_ie", i, old);   /* gone already after a driver reload: no matter */
+    x_unlink(IE_SENT);
+    mset(old, 0, sizeof old);
+    if (!add) { say(fd, k > 0 ? "Apple's element removed\n" : "no Apple element was added\n"); return 0; }
+    k = read_small(IE_FROM, f, sizeof f);
+    if (k < 0) { say(fd, "no projection network written yet (" IE_FROM ")\n"); return 1; }
+    for (i = 0; i < k; i++) if ((i == 0 || f[i - 1] == '\n') && f[i] == 'i' && f[i + 1] == 'e' && f[i + 2] == '=') { d = f + i + 3; break; }
+    if (d) { for (i = 0; d[i] && d[i] != '\n' && d[i] != '\r'; i++) ; d[i] = 0; }
+    if (!d || !ie_hex(d, (int)slen(d))) { mset(f, 0, sizeof f); say(fd, "no Apple element in the projection network\n"); return 1; }
+    l.n = 0; l.b[0] = 0;
+    lput(&l, "Apple's element ("); lnum(&l, (sl)slen(d) / 2); lput(&l, " bytes) on "); lput(&l, ifn); lput(&l, ":");
+    for (i = 0; i < 3; i++) {
+        r = ie_cmd(ifn, "add_ie", i, d);
+        lput(&l, i ? ", " : " "); lput(&l, frames[i]);
+        if (r < 0) { lput(&l, " failed ("); lnum(&l, r); lput(&l, ")"); } else { lput(&l, " ok"); ok++; }
+    }
+    lput(&l, "\n");
+    if (ok && write_small(IE_SENT, d) < 0) lput(&l, "(what was added couldn't be kept: a del won't find it)\n");
+    mset(f, 0, sizeof f);
+    say(fd, l.b);
+    return ok == 3 ? 0 : 1;
+}
+
 static int op_wifi_dev(int fd, int argc, char **argv)
 {
+    if (seq(argv[1], "ie")) return wifi_ie(fd, argc, argv);
     if (seq(argv[1], "wl")) return wifi_wl(fd, argc, argv);
     return seq(argv[1], "iface") ? wifi_iface(fd, argc, argv) : wifi_dhd(fd, argc, argv);
 }
@@ -2915,7 +2991,7 @@ static int handle(int fd, int whoami, int argc, char **argv)
     if (seq(op, "vehicle") && argc >= 2) return op_vehicle(fd, 0, argc, argv);
     if (seq(op, "vehicle-do") && argc >= 2 && argc <= 5) return op_vehicle_do(fd, 0, argc, argv);
     if (seq(op, "allow") && (argc == 2 || argc == 3)) return op_allow(fd, argc, argv);
-    if (seq(op, "wifi") && argc >= 2 && (seq(argv[1], "iface") || seq(argv[1], "dhd") || seq(argv[1], "wl"))) {   /* root and shell only */
+    if (seq(op, "wifi") && argc >= 2 && (seq(argv[1], "iface") || seq(argv[1], "dhd") || seq(argv[1], "wl") || seq(argv[1], "ie"))) {   /* root and shell only */
         if (whoami != WHO_ROOT) { say(fd, "not allowed\n"); return 13; }
         return op_wifi_dev(fd, argc, argv);
     }

@@ -313,6 +313,16 @@ The parts, for testing and Car Reports:
   one; never one another interface has). `ap2 up` sets `proptx` to 0 and `ap2 down` puts back
   what it was. hostapd drops to the wifi user before it reads its config, so its config and
   control socket live in `/data/misc/wifi/hmgapi-ap2/` (root:wifi), not under `/data/hmgapi`.
+- **Apple's element (wireless CarPlay) on tcc897x**: the car's hostapd there has no
+  `apple_device_ie` setting (a config with it fails to start), and Android's hotspot settings keep
+  the element empty, though the framework has its own builder for it that the stock service never
+  calls. `WifiAp projection-config` then takes the element from that builder and writes
+  `ie_via=driver`. The keeper leaves it out of hostapd's config and, once hostapd is up, runs
+  `hmgapid wifi ie add wlan1`, which adds it to the beacon, probe response and association
+  response through the driver's own command (as the tcc803x hostapd does). The element is read
+  from the keeper's root-only projection file and never printed or logged (on these builds it
+  holds the car's Bluetooth address). Before the owner's own hotspot starts on `wlan1`,
+  `hmgapid wifi ie del wlan1` takes it off again. On tcc803x nothing changes: hostapd carries it.
 - **The hooks** (system_server): `framework.WifiService.setWifiApEnabledForConnectivity`,
   `setWifiApEnabled`, `getWifiApEnabledState`, `getWifiApMode`. The projection apps' start and
   stop become `ap2 up` and `ap2 down` (Settings' hotspot: `ap2 plain`), and what they read back
@@ -336,7 +346,9 @@ to check:
 
 - the boot hold: after a restart, the phone joining `wlan1` once, with no stock hotspot first;
 - the fall back to the car's own hotspot when `wlan1` can't start;
-- any head unit other than tcc803x (where ap2 mode is off by default);
+- any head unit other than tcc803x (where ap2 mode is off by default), and there wireless CarPlay
+  with Apple's element added through the driver (the keeper's `ap2 up` line says whether each of
+  the three frames took it);
 - wireless CarPlay on `wlan1`, start to end (CarPlay's own session code may still look for
   `wlan0`; that's the Wireless mod's to handle), and Android Auto with home Wi-Fi joined;
 - the move to 5 GHz and the pause at projection start, and both undone after;
