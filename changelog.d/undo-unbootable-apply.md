@@ -6,7 +6,8 @@
   itself, once, with the car in P, and says what was undone. Turn a mod on again in Mods and
   apply to retry it, and HMG-API undoes that too if it fails again. When HMG-API can't read the
   gear it doesn't restart by itself: the app then opens without it, if the car's own system says P.
-  Over adb: `hmgapid sh 'sh /data/hmgapi/boot.sh undo'`. Off-car only.
+  Over adb: `hmgapid sh 'sh /data/hmgapi/boot.sh undo'`; cut off by a power cut, it's finished at
+  the next start, and until it is, an Apply says to try again. Off-car only.
 - **An uninstall on a head unit that doesn't start undoes the last change first** when HMG-API's
   engine can't run. If it still has to stop, it names the command to try before copying files by
   hand. Off-car only.

@@ -252,9 +252,54 @@ check "the note taken while the open waits for P (an uninstall): not opened" "0 
 unit; mod_a; eng apply; boot 2; guard; echo "row 6 1" > "$D/hook/tripped"; : > "$T/no-remount"; U guard
 check "an undo that isn't finished: the guard stays as it is" "2 yes 1" "$rc $(yes_no "$D/hook/tripped") $(cat "$D/hook/starts")"
 
+# ---- one begun by hand and cut off, the hooks off: the next start finishes it before it can count as good
+unit; mod_a; mod_b; eng apply; AFTER=$(SYS); rm "$D/hook/enable"; cp -Rp "$R" "$T/keep"
+cut_() {   # cut_ <n>: a manual undo with the power going at its nth step
+    quit; rm -rf "${R:?}"; cp -Rp "$T/keep" "$R"; echo "$1" > "$T/cut"
+    (env PATH="$T/cutbin:$T/bin:$PATH" ROOT="$R" $SH "$D/boot.sh" undo) > /dev/null 2>&1 || :
+    left=$(cat "$T/cut"); echo 0 > "$T/cut"
+}
+i=0; bad=; half=
+while :; do
+    i=$((i + 1)); cut_ $i 2>/dev/null; rm -f "$T/opened"; now=$(SYS)
+    [ "$left" = 0 ] || break
+    if [ "$now" != "$BEFORE" ] && [ "$now" != "$AFTER" ]; then [ -n "$half" ] || half=$i; fi
+    boot 2; U proven
+    [ -s "$D/state/undo/list" ] || [ "$now" = "$AFTER" ] || [ -d "$D/state/undone" ] || bad="$bad $i:dropped"
+    U resume
+    if [ -d "$D/state/undone" ]; then
+        [ "$(SYS) $(yes_no "$D/mods/a/.disabled") $(yes_no "$D/mods/b/.disabled")" = "$BEFORE yes yes" ] || bad="$bad $i"
+    else [ "$now" = "$AFTER" ] && [ "$(SYS)" = "$AFTER" ] || bad="$bad $i:left"; fi
+    [ ! -e "$D/state/open-once" ] || bad="$bad $i:opens"
+    [ $i -lt 200 ] || break
+done
+check "by hand, cut off at each of its steps: a good start keeps what it needs, and it's finished" "" "$bad"
+check "... (one of them with some files back and some not)" yes "$([ -n "$half" ] && [ $i -gt 20 ] && [ $i -lt 200 ] && echo yes || echo "$half $i")"
+cut_ "$half"; echo 812 > "$T/server"; boot 2; echo 1 > "$T/booted"; BOOT; undone_
+check "... at the next start, by itself, the hooks off: all back, the mods off, one restart" "$BEFORE yes yes 1" \
+    "$(SYS) $(yes_no "$D/mods/a/.disabled") $(yes_no "$D/mods/b/.disabled") $(calls reboot)"
+hasnt "... not told as the boot guard's" "Android failed to start" "$(cat "$D/public/undone")"
+boot 3; echo 1 > "$T/booted"; BOOT; sleep 3
+check "... and the app isn't opened for it, not after the restart either" "0 no" "$(opened)"
+cut_ "$half"; boot 2; mkdir "$R/dev/.hmgapi-undo"; mkdir -p "$R/proc/88"; echo 88 > "$R/dev/.hmgapi-undo/pid"; echo "sh boot.sh undo" > "$R/proc/88/cmdline"
+echo 812 > "$T/server"; echo 1 > "$T/booted"; BOOT; sleep 6
+check "... one that can't go on yet: the good start doesn't take its copies" yes "$(yes_no "$D/state/undo/list")"
+rm "$R/proc/88/cmdline"; undone_
+check "... and it's finished later in that start" "$BEFORE" "$(SYS)"
+cut_ "$half"; now=$(SYS); rm "$D/state/undo/by-owner"; boot 2; echo 1 > "$T/booted"; BOOT; undone_
+check "one the guard began, its mark gone since: finished too, and the app is to open" "$BEFORE yes" "$(SYS) $(yes_no "$D/state/open-once")"
+cut_ "$half"; now=$(SYS); echo "tool a2" > "$D/mods/a/files/tool"; eng apply --force
+check "an apply while an undo isn't finished: refused, nothing changed" "3 $now" "$rc $(SYS)"
+has "... and why" "an undo of the last change isn't finished" "$out"
+eng restore --force
+check "... engine restore isn't" "0 $BEFORE no" "$rc $(SYS) $(yes_no "$D/state/undo")"
+rm -rf "$T/keep"
+
 # ---- an apply nothing watches: said, never refused
-for i in "tripped the boot guard is reset" "disable they're on again" "starts the boot guard is reset"; do
-    unit; mod_a; : > "$D/hook/${i%% *}"; eng apply
+for i in "tripped the boot guard is reset" "disable they're on again" "starts the boot guard is reset" "enable you install HMG-API again with the USB stick"; do
+    unit; mod_a
+    case $i in enable*) rm "$D/hook/enable" "$D/hook/starts" ;; *) : > "$D/hook/${i%% *}" ;; esac
+    eng apply
     check "an apply with the hooks off (hook/${i%% *}): goes in" "0 yes" "$rc $(yes_no "$D/state/undo/list")"
     has "... with a warning" "WARNING: HMG-API's hooks are off, so nothing counts failed starts: if Android doesn't start with this change, HMG-API can't undo it by itself until ${i#* }" "$out"
 done

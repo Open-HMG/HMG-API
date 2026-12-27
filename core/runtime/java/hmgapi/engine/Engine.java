@@ -2494,6 +2494,10 @@ public final class Engine {
         // the same for the boot guard, kept until a good start (Undo): a file's first change since the last one
         // has its copy there, and the journal uses it too
         String bindsBefore = currentBinds(), bindsNow = p.keepBinds ? bindsBefore : bindsText(p.binds);
+        if (!restoring && !(changed.isEmpty() && bindsNow.equals(bindsBefore)) && Undo.cut(this)) {
+            out.add("nothing changed: an undo of the last change isn't finished, and would undo this one too. HMG-API goes on with it by itself; try again in a few minutes");
+            return 3;
+        }
         Undo undo = restoring || (changed.isEmpty() && bindsNow.equals(bindsBefore)) ? null : Undo.open(this);
         List<Object> entries = new ArrayList<Object>();
         for (Target t : changed) {

@@ -17,6 +17,7 @@
 # toolbox and hmgapid only: the broken file may be a library Dalvik, and so the engine, needs.
 #   boot.sh undo          over adb (hmgapid sh): put back now what changed since the last good start
 #   boot.sh undo guard    the same because the boot guard acted; boot.sh undo proven: a good start
+#   boot.sh undo resume   one begun over adb (or by the uninstall) that was cut off, to its end
 # HMGAPI_UNDO_FOR=<pid>: the uninstall (its pid) asks for it itself, as no engine runs (uninstall.sh)
 # ROOT prefixes every path, for off-car tests only (HMGAPI_PARK_POLL, _TRIES and _HOLD,
 # HMGAPI_UNDO_POLL, _GOOD and _IDLE too).
@@ -57,6 +58,17 @@ guard_acted() {
     [ -f $D/SAFE ] && read -r why < $D/SAFE
     [ "$why" = "boot guard" ] && [ ! -f $U/was-safe ]
 }
+# an undo that began and didn't get to its end (a power cut, a file that wouldn't go back): some files are
+# back and some aren't, so it goes on, whatever the guard says by now. by-owner: it was asked for by hand
+undo_cut() { [ -f $U/by-owner ] || [ -f $U/changed ]; }
+# there's an undo to do, or to finish. $due: guard or resume, for boot.sh undo
+undo_due() {
+    [ -s $U/list ] || return 1
+    due=guard
+    guard_acted && return 0
+    undo_cut || return 1
+    [ ! -f $U/by-owner ] || due=resume
+}
 # the undo's lock, on tmpfs. Never while an engine runs (state/engine.lock: "<command> <pid>"): it
 # may be changing the same files. The engine waits for this one in turn (Undo.settle), after taking its own.
 # Nor while an install or uninstall does: /system going ro here would cut it off (but for the uninstall
@@ -76,13 +88,14 @@ undo_lock() {
     ! running "$p" hmgapi.engine
 }
 # the folder goes, unless an unfinished apply's journal is there: its saved copies are in it too
-undo_drop() { [ -f $D/state/journal.json ] || { rm -f $U/list && rm -rf $U; }; }
+undo_drop() { if [ -f $D/state/journal.json ]; then rm -f $U/by-owner $U/changed; else rm -f $U/list && rm -rf $U; fi; }
 # a good start: the folder goes, unless an apply in this same kernel boot made or added to it (its
 # files haven't been started with yet). 0: decided, either way; 2: an engine is running, ask again
 undo_proven() {
     local k v now=
     undo_lock || return 2
     [ -s $U/list ] || return 0
+    ! undo_cut || return 2   # the copies it still needs
     now=$(cat $ROOT/proc/sys/kernel/random/boot_id 2>/dev/null)
     while read -r k v; do [ "$k" = boot ] && break; done < $U/list
     [ -n "$now" ] && [ "$k $v" != "boot $now" ] || return 0
@@ -176,6 +189,9 @@ undo_files() {
         undo_drop
         return 1
     fi
+    # begun by hand: noted first (an empty file, so there's room on a full /data too), or a power cut from
+    # here on would leave it half done, as the guard hasn't acted
+    [ "$why" != owner ] || { cat /dev/null > $U/by-owner; } 2>/dev/null || echo "$(date) undo: couldn't note that it began"
     # /data full: on without it, as the files matter most (a power cut from here on may then leave those mods on)
     c=; for v in $mods; do c="${c:+$c,}$v"; done
     { { echo "found" && echo "mod ${c:--}"; } > $U/changed.new && sync && mv $U/changed.new $U/changed; } 2>/dev/null \
@@ -248,13 +264,13 @@ if [ "$1" = undo ]; then
     trap '[ "$(cat $UL/pid 2>/dev/null)" != $$ ] || rm -rf $UL' EXIT   # here, not in undo_lock: a shell may run a function's own when it returns
     case $2 in
         proven) undo_proven; exit $? ;;
-        guard) undo_files guard; exit $? ;;
+        guard|resume) undo_files $2; exit $? ;;
     esac
     undo_files owner; r=$?
     case $r in
         0) [ -n "$HMGAPI_UNDO_FOR" ] || echo "Restart the head unit." ;;
         1) echo "Nothing to undo: no file changed since the last good start." ;;
-        *) echo "Not finished: run it again (an engine command may be running)." ;;
+        *) echo "Not finished: run it again (an engine command may be running). Once it has begun, HMG-API also goes on with it by itself." ;;
     esac
     exit $r
 fi
@@ -349,9 +365,9 @@ restart_when_parked() {
         sleep $poll
     done
 }
-# The guard acted at an earlier start, or at this one (its limit across restarts): first of all
-UNDONE=
-if [ -s $U/list ] && guard_acted; then sh "$0" undo guard && UNDONE=1; fi
+# The guard acted at an earlier start, or at this one (its limit across restarts), or an undo was cut off: first of all
+UNDONE= due=
+if undo_due; then sh "$0" undo $due && UNDONE=1; fi
 # Already detached (own session, output to boot.log), so the background jobs start from
 # here: through `hmgapid sh` they'd hold its output pipe (mksh's saved fds), and this with it.
 if [ -s $D/state/binds.txt ]; then ($H binds > $D/binds.log 2>&1 || hlog w "mods' binds didn't all go in (exit $?): see $D/binds.log") </dev/null & fi
@@ -524,9 +540,9 @@ undo_watch() {
             sleep $idle
             continue
         fi
-        if guard_acted; then
+        if undo_due; then
             good=0
-            sh "$0" undo guard
+            sh "$0" undo $due
             case $? in
                 0) recover_now   # Dalvik starts again now: the engine's record, and a journal's settings
                    echo "$(date) undone: restarting once the car is parked"

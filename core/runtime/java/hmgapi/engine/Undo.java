@@ -23,6 +23,7 @@ import java.util.TreeSet;
  *   state/undo/files.json, binds.txt   the engine's record and the binds then
  *   state/undo/stock/&lt;path&gt;             a stock backup that record names, replaced since (keepStock)
  *   state/undo/was-safe, was-tripped   safe mode or a tripped boot guard was there already
+ *   state/undo/changed, by-owner       boot.sh's: an undo has begun (by hand), and isn't finished while they're there
  *
  * Several applies before a restart are one undo: a path keeps the first copy, so it always goes
  * back to the last state Android is known to have started with (none of the states in between was
@@ -176,6 +177,12 @@ final class Undo {
         File f = new File(dir, name);
         if (there.exists()) Engine.write(f, "");
         else f.delete();
+    }
+
+    /** boot.sh began to put files back and didn't get to the end (boot.sh, undo_cut): it goes on with it */
+    static boolean cut(Engine e) {
+        File d = dir(e);
+        return new File(d, "list").length() > 0 && (new File(d, "by-owner").exists() || new File(d, "changed").exists());
     }
 
     private static String ids(Set<String> mods) {

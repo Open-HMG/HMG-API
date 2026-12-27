@@ -47,7 +47,8 @@ adb shell "hmgapid sh 'sh /data/hmgapi/boot.sh undo'"
 ```
 
 then, in P, `adb shell "hmgapid reboot --gear-unknown-ok"` (with Android down it can't read the
-gear).
+gear). If the power goes while it runs, HMG-API finishes it at the next start and restarts once
+more, in P.
 
 **2. Only the hooks off** (HMG-API's own too: no tile, no ★ choice, no update block):
 
