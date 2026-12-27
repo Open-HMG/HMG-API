@@ -13,7 +13,7 @@ import java.util.Arrays;
 
 /**
  * Get mods: HMG-API's mod catalogue (engine catalog, kept from the last check; "Check now"
- * fetches it again over home Wi-Fi or Bluetooth PAN). Each mod with what installing it would do here; Install
+ * fetches it again). Each mod with what installing it would do here; Install
  * takes the mods it requires too (CatalogFlow), then offers to apply. A tab of the main screen.
  */
 final class CatalogTab {
@@ -64,7 +64,7 @@ final class CatalogTab {
         top.addView(search, new LinearLayout.LayoutParams(Ui.dp(a, 320), Ui.dp(a, 58)));
         list.addView(top);
         Ui.text(list, "Mods the HMG-API project lists, each from its author's own GitHub release. Mods they need are installed "
-                + "with them. Checked and downloaded over home Wi-Fi or Bluetooth PAN.", 17, false, Ui.GREY);
+                + "with them.", 17, false, Ui.GREY);
         chips = Ui.row(a);
         chips.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 8));
         list.addView(chips);
@@ -113,6 +113,7 @@ final class CatalogTab {
     }
 
     private void load(final boolean refresh) {
+        when.setText("");
         message.setText(refresh ? "Checking the catalogue…" : "Loading…");
         message.setVisibility(View.VISIBLE);   // GONE after a load with nothing to say
         new Ui.Job<Hmgapid.Result>() {
@@ -135,13 +136,12 @@ final class CatalogTab {
                 }
                 online = d.optBoolean("online");
                 connect.setVisibility("home-wifi".equals(d.optString("transport")) ? View.GONE : View.VISIBLE);
-                when.setText(CatalogFlow.checked(d) + ("bluetooth-pan".equals(d.optString("transport"))
-                        ? " · Bluetooth PAN (uses phone data)" : ""));
+                when.setText(CatalogFlow.connection(d, refresh));
                 mods = d.optJSONArray("mods");
-                if (d.has("error")) message.setText("Not checked: " + d.optString("error"));
+                if (online && d.has("error")) message.setText("Not checked: " + d.optString("error"));
                 else if (mods == null || mods.length() == 0) message.setText(online ? "Tap Check now to get the catalogue."
-                        : "Not checked yet. " + d.optString("offline", "") + ".");
-                else message.setText(online ? "" : "Offline (" + d.optString("offline") + "): showing the last check.");
+                        : "Connect to the internet to get the catalogue.");
+                else message.setText(online ? "" : "Showing the last check.");
                 message.setVisibility(message.getText().length() > 0 ? View.VISIBLE : View.GONE);
                 draw();
             }

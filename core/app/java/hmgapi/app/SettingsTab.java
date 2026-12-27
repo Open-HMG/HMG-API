@@ -353,6 +353,9 @@ final class SettingsTab {
 
     void updates() {
         LinearLayout k = card(page);
+        head(k, "Manual checks and downloads");
+        note(k, "When home Wi-Fi is unavailable, HMG-API can use your phone’s data over an existing Bluetooth PAN connection.");
+        rule(k);
         head(k, "Automatic");
         toggle(k, "Check when home Wi-Fi connects", "At most every 6 hours, and never over the car's mobile data.", "no_update_check", true, null);
         rule(k);
