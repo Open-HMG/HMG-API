@@ -1561,6 +1561,13 @@ echo home > "$X/data/hmgapi/state/wifi.txt"; bootnow > "$WS/mode"; echo stopped 
 has "the client turned off by something else in ap2 mode: on again" "turned off by something else: on again" "$(wk)"
 check "... running" running "$(cat "$F/fw/props/init.svc.wpa_supplicant")"
 sed -i 's/^wpa_state=.*/wpa_state=COMPLETED/' "$F/fw/wpa.status"; echo home > "$X/data/hmgapi/state/wifi.txt"
+# no mod asks for projection, the car's own apps did (its own wireless CarPlay or Android Auto): kept up and retried
+echo home > "$X/data/hmgapi/state/wifi.txt"; rm -f "$A2/asked" "$A2/failn" "$A2/fallback"; bootnow > "$A2/hooks"
+verb ap2 up projection >/dev/null; hp=$(cat "$A2/hostapd.pid"); kill "$hp" 2>/dev/null; sleep 0.3; rm -f "$A2/heal.t"
+has "the apps' own projection hotspot gone (hostapd died): rebuilt" "needs rebuilding" "$(wk)"
+verb ap2 down >/dev/null
+check "... the apps stopped it themselves: not wanted any more" no "$([ -f "$A2/asked" ] && echo yes || echo no)"
+hasnt "... and not brought back" "projection hotspot on wlan1" "$(wk)"
 # the owner's own hotspot asked for while projection's is up: projection gives way; HMG-API's key only while it's used
 printf 'ssid=MyCar\nkey=ownpassword1\nsecurity=wpa2\nband=2\nchannel=6\n' > "$F/fw/plainconf"; echo made > "$A2/plain.key"
 verb ap2 up projection >/dev/null; out=$(verb ap2 up plain)
