@@ -119,6 +119,7 @@ public final class Engine {
     final String root = env("HMGAPI_ROOT", "");
     final boolean host = "1".equals(env("HMGAPI_HOST", ""));
     boolean planOnly;   // engine plan: says what an apply would do, writes nothing (AudioEffects.tryLoad)
+    boolean ownOnly;    // apply --own: HMG-API's own change set only (Plan.own)
     boolean effectsInPlaceOnly;   // AudioEffects.takeOut: a mod's effects only with its libraries on the unit
     boolean gearUnknownOk;   // --gear-unknown-ok: the owner's go-ahead when the car gives no gear reading (ParkGate)
     final String lpatch = env("HMGAPI_LPATCH", "/system/bin/lpatch");
@@ -180,7 +181,41 @@ public final class Engine {
     final File journalFile = new File(stateDir, "journal.json");
 
     final List<String> out = new ArrayList<String>();
-    final List<String> problems = new ArrayList<String>();   // stop the apply
+    final Problems problems = new Problems();   // stop the apply
+
+    /**
+     * The problems that stop an apply, each with what it's about ("mod <id>", "path <file>",
+     * "setting <key>": the context it was found in, Problems.ctx, or the keys given), so apply
+     * --own keeps the ones about HMG-API's own change set without reading their text (Plan.own).
+     * One found with no context has no keys: it counts as HMG-API's own.
+     */
+    static final class Problems extends ArrayList<String> {
+        String ctx;
+        final Map<String, Set<String>> keys = new java.util.HashMap<String, Set<String>>();
+
+        @Override
+        public boolean add(String text) {
+            return ctx == null ? super.add(text) : add(text, ctx);
+        }
+
+        boolean add(String text, String... about) {
+            Set<String> k = keys.get(text);
+            if (k == null) keys.put(text, k = new LinkedHashSet<String>());
+            k.addAll(java.util.Arrays.asList(about));
+            return super.add(text);
+        }
+
+        /** the problems about this (apply --own: a file it builds again) */
+        void drop(String about) {
+            for (java.util.Iterator<String> it = iterator(); it.hasNext(); ) if (about(it.next()).contains(about)) it.remove();
+        }
+
+        /** what this problem is about; empty when it was found with no context */
+        Set<String> about(String text) {
+            Set<String> k = keys.get(text);
+            return k == null ? Collections.<String>emptySet() : k;
+        }
+    }
     /** mods installed anyway (overrides.ignore_system) whose patches.json has no set for this unit */
     final Set<String> noSet = new LinkedHashSet<String>();
     String product, onebin;
@@ -601,6 +636,7 @@ public final class Engine {
         if (held != 0) return held;
         // --own: HMG-API's own change set only (Plan.own: an update's install); the staged updates stay staged
         boolean own = !restoreAll && java.util.Arrays.asList(args).contains("--own");
+        ownOnly = own;
         // updates the automatic check staged (pending/): in place right before an apply plans, never earlier
         List<String> staged = "apply".equals(cmd) && !own ? Catalog.stagedIn(this) : new ArrayList<String>();
         stagedNow = staged;
@@ -612,12 +648,16 @@ public final class Engine {
             Catalog.stagedBack(this, staged);
             throw x;
         }
-        int left = own ? p.own(problems) + Catalog.stagedCount(this) : 0;
+        if (own) {
+            p.own(problems);
+            for (String id : Catalog.stagedIds(this)) p.wait("the update to " + id + " " + Catalog.stagedVersion(this, id), Collections.singleton(id), null);
+        }
         p.report(this);
         if (own) {
             out.add("own      HMG-API's own changes only (the base state, home Wi-Fi's client)");
-            if (left > 0) out.add("pending  " + left + " change" + (left == 1 ? "" : "s") + " to your mods wait" + (left == 1 ? "s" : "")
-                    + " for Apply in the HMG-API app");
+            out.addAll(p.waits);
+            String line = pendingLine(p.waits.size(), p.waiting);
+            if (line != null) out.add("pending  " + line);
         }
         if (!restoreAll && !own) {
             out.addAll(hookPlan().report());
@@ -679,7 +719,33 @@ public final class Engine {
             return 4;
         }
         if (rc == 0 && restoreAll) dropSettled();
+        // a full apply went through: what an install left for one (install.sh's mark) is done
+        if (rc == 0 && "apply".equals(cmd) && !own && !trial) new File(stateDir, FULL_APPLY_OWED).delete();
         return rc;
+    }
+
+    /**
+     * install.sh's mark, written before its install record whenever that install's apply is the full
+     * one (a first install, one over 1.x or after a firmware update): gone once a full apply exits 0.
+     * While it's there, the next install applies everything again rather than HMG-API's own (--own),
+     * so a run that stopped after writing its record, or whose apply failed, isn't taken for an update.
+     */
+    static final String FULL_APPLY_OWED = "full-apply-owed";
+
+    /**
+     * apply --own's one line for the owner (install.sh shows it on the progress screen and puts it
+     * last in install.log): how many changes wait for their Apply, and whose, with why a mod can't
+     * apply when that's the reason (Plan.own's waiting); null when nothing waits
+     */
+    static String pendingLine(int n, Map<String, String> waiting) {
+        if (n == 0) return null;
+        StringBuilder who = new StringBuilder();
+        for (Map.Entry<String, String> w : waiting.entrySet()) {
+            who.append(who.length() == 0 ? "" : "; ").append(w.getKey());
+            if (w.getValue() != null) who.append(" (can't apply now: ").append(w.getValue()).append(")");
+        }
+        return n + " change" + (n == 1 ? "" : "s") + " to your mods wait" + (n == 1 ? "s" : "") + " for Apply in the HMG-API app"
+                + (who.length() == 0 ? "" : ": " + who);
     }
 
     /**
@@ -730,92 +796,101 @@ public final class Engine {
         for (File d : dirs) {
             File pj = new File(d, "patches.json"), mj = new File(d, "mod.json");
             if (!d.isDirectory() || new File(d, ".disabled").exists() || !mj.isFile()) continue;
-            Mod m = new Mod();
-            m.id = d.getName();
-            m.dir = d;
+            problems.ctx = "mod " + d.getName();
+            // apply --own: a mod whose files can't be read (a malformed change) is one of the mod's problems,
+            // which waits for the owner's Apply; a full apply stops on it as before
             try {
-                m.json = modFile(mj);
-                if (!pj.isFile() && m.json.get("feature_flags") == null && m.json.get("probe") == null && m.json.get("wifi") == null) continue;   // nothing for the patch engine
-                m.patches = pj.isFile() ? modFile(pj) : new LinkedHashMap<String, Object>();
-                features(m);
-                probe(m);
-            } catch (IllegalArgumentException e) {
-                problems.add(m.id + ": " + e.getMessage());
-                continue;
-            }
-            String fc = fileChanges(m.patches);
-            if (fc != null) out.add("note     " + m.id + " " + ownsWhy(fc));
-            if (!m.id.equals(m.json.get("id"))) {
-                problems.add(m.id + ": mod.json id doesn't match its folder");
-                continue;
-            }
-            m.version = String.valueOf(m.json.containsKey("version") ? m.json.get("version") : "0");
-            try {
-                new Version(m.version);
-                m.requires = Version.deps(m.json.get("requires"));
-                m.conflicts = Version.deps(m.json.get("conflicts"));
-                Object need = m.json.get("hmgapi");
-                if (need != null && !Version.meetsHmgapi(HMGAPI_VERSION, String.valueOf(need))) {
-                    problems.add(m.id + " " + m.version + ": needs HMG-API " + need + " (this is " + HMGAPI_VERSION + ")");
+                Mod m = new Mod();
+                m.id = d.getName();
+                m.dir = d;
+                try {
+                    m.json = modFile(mj);
+                    if (!pj.isFile() && m.json.get("feature_flags") == null && m.json.get("probe") == null && m.json.get("wifi") == null) continue;   // nothing for the patch engine
+                    m.patches = pj.isFile() ? modFile(pj) : new LinkedHashMap<String, Object>();
+                    features(m);
+                    probe(m);
+                } catch (IllegalArgumentException e) {
+                    problems.add(m.id + ": " + e.getMessage());
                     continue;
                 }
-                if (need != null && Version.meetsHmgapiByModApi(HMGAPI_VERSION, String.valueOf(need))) {
-                    out.add("note     " + m.id + " " + m.version + " asks for HMG-API " + need + ": " + HMGAPI_VERSION + " keeps that mod API, so it runs");
-                }
-            } catch (IllegalArgumentException e) {
-                problems.add(m.id + ": " + e.getMessage());
-                continue;
-            }
-            String sys = SystemCheck.check(m.json.get("system"), facts, SystemCheck.asksHotspot(m.json));
-            if (sys != null) {
-                if (!SystemCheck.ignored(hmgapi, m.id)) {
-                    problems.add(m.id + ": " + sys);
+                String fc = fileChanges(m.patches);
+                if (fc != null) out.add("note     " + m.id + " " + ownsWhy(fc));
+                if (!m.id.equals(m.json.get("id"))) {
+                    problems.add(m.id + ": mod.json id doesn't match its folder");
                     continue;
                 }
-                out.add("WARNING: " + m.id + ": " + sys + "; overrides.ignore_system is set, going on at your own risk");
-            }
-            try {
-                settings(m);
-            } catch (IllegalArgumentException e) {
-                problems.add(m.id + ": " + e.getMessage());
-                continue;
-            }
-            Object parts = m.json.get("parts");
-            if (parts instanceof List) {
-                for (Object o : (List<Object>) parts) {
-                    Map<String, Object> part = (Map<String, Object>) o;
-                    if (when((String) part.get("when"), m.settings)) {
-                        String ps = SystemCheck.check(part.get("system"), facts, SystemCheck.asksHotspot(m.json));
-                        if (ps != null && !SystemCheck.ignored(hmgapi, m.id)) {
-                            out.add(m.id + ": part " + part.get("id") + " left out: " + ps);
-                            continue;
+                m.version = String.valueOf(m.json.containsKey("version") ? m.json.get("version") : "0");
+                try {
+                    new Version(m.version);
+                    m.requires = Version.deps(m.json.get("requires"));
+                    m.conflicts = Version.deps(m.json.get("conflicts"));
+                    Object need = m.json.get("hmgapi");
+                    if (need != null && !Version.meetsHmgapi(HMGAPI_VERSION, String.valueOf(need))) {
+                        problems.add(m.id + " " + m.version + ": needs HMG-API " + need + " (this is " + HMGAPI_VERSION + ")");
+                        continue;
+                    }
+                    if (need != null && Version.meetsHmgapiByModApi(HMGAPI_VERSION, String.valueOf(need))) {
+                        out.add("note     " + m.id + " " + m.version + " asks for HMG-API " + need + ": " + HMGAPI_VERSION + " keeps that mod API, so it runs");
+                    }
+                } catch (IllegalArgumentException e) {
+                    problems.add(m.id + ": " + e.getMessage());
+                    continue;
+                }
+                String sys = SystemCheck.check(m.json.get("system"), facts, SystemCheck.asksHotspot(m.json));
+                if (sys != null) {
+                    if (!SystemCheck.ignored(hmgapi, m.id)) {
+                        problems.add(m.id + ": " + sys);
+                        continue;
+                    }
+                    out.add("WARNING: " + m.id + ": " + sys + "; overrides.ignore_system is set, going on at your own risk");
+                }
+                try {
+                    settings(m);
+                } catch (IllegalArgumentException e) {
+                    problems.add(m.id + ": " + e.getMessage());
+                    continue;
+                }
+                Object parts = m.json.get("parts");
+                if (parts instanceof List) {
+                    for (Object o : (List<Object>) parts) {
+                        Map<String, Object> part = (Map<String, Object>) o;
+                        if (when((String) part.get("when"), m.settings)) {
+                            String ps = SystemCheck.check(part.get("system"), facts, SystemCheck.asksHotspot(m.json));
+                            if (ps != null && !SystemCheck.ignored(hmgapi, m.id)) {
+                                out.add(m.id + ": part " + part.get("id") + " left out: " + ps);
+                                continue;
+                            }
+                            m.activeParts.add(String.valueOf(part.get("id")));
                         }
-                        m.activeParts.add(String.valueOf(part.get("id")));
                     }
                 }
-            }
-            Map<String, Object> cars = (Map<String, Object>) m.patches.get("cars");
-            String best = null;
-            if (cars != null && product != null) {
-                for (String prefix : cars.keySet()) {
-                    if (product.startsWith(prefix) && (best == null || prefix.length() > best.length())) best = prefix;
+                Map<String, Object> cars = (Map<String, Object>) m.patches.get("cars");
+                String best = null;
+                if (cars != null && product != null) {
+                    for (String prefix : cars.keySet()) {
+                        if (product.startsWith(prefix) && (best == null || prefix.length() > best.length())) best = prefix;
+                    }
                 }
-            }
-            if (cars != null && best == null) {
-                if (!SystemCheck.ignored(hmgapi, m.id)) {
-                    problems.add(m.id + ": doesn't support this head unit (" + product + ")");
-                    continue;
+                if (cars != null && best == null) {
+                    if (!SystemCheck.ignored(hmgapi, m.id)) {
+                        problems.add(m.id + ": doesn't support this head unit (" + product + ")");
+                        continue;
+                    }
+                    // "Install anyway" covers the patch set too: a plan with only changes that need no
+                    // set (props, added files, merges onto any version) applies; a change made against
+                    // a set's stock files refuses the plan, saying it's the missing set (stockCheck)
+                    noSet.add(m.id);
+                    out.add("WARNING: " + m.id + ": its patches.json has no set for this head unit (" + product
+                            + "); overrides.ignore_system is set, so only changes that need no set can apply");
                 }
-                // "Install anyway" covers the patch set too: a plan with only changes that need no
-                // set (props, added files, merges onto any version) applies; a change made against
-                // a set's stock files refuses the plan, saying it's the missing set (stockCheck)
-                noSet.add(m.id);
-                out.add("WARNING: " + m.id + ": its patches.json has no set for this head unit (" + product
-                        + "); overrides.ignore_system is set, so only changes that need no set can apply");
+                m.set = best == null ? "" : String.valueOf(cars.get(best));
+                all.add(m);
+            } catch (RuntimeException | IOException x) {
+                if (!ownOnly) throw x;
+                problems.add(d.getName() + ": " + x);
             }
-            m.set = best == null ? "" : String.valueOf(cars.get(best));
-            all.add(m);
         }
+        problems.ctx = "mod " + CORE;
         String baseWhy = BaseState.why(this);
         if (baseWhy != null) out.add(baseWhy);
         Mod core = BaseState.coreMod(this);   // HMG-API's own: the base state (#528) and home Wi-Fi's client
@@ -827,6 +902,7 @@ public final class Engine {
                 problems.add("hmgapi: " + e.getMessage());
             }
         }
+        problems.ctx = null;
         return order(all);
     }
 
@@ -1074,7 +1150,7 @@ public final class Engine {
                 Mod other = byId.get(c.id);
                 if (other != null && Version.satisfies(other.version, c.range)) {
                     problems.add("conflict: " + m.id + " " + m.version + " can't be used with " + other.id + " " + other.version
-                            + " (its conflicts list: " + c + ")");
+                            + " (its conflicts list: " + c + ")", "mod " + m.id, "mod " + other.id);
                 }
             }
         }
@@ -1087,7 +1163,7 @@ public final class Engine {
     void visit(Mod m, Map<String, Mod> byId, Set<String> seen, List<Mod> out, Set<String> path) {
         if (seen.contains(m.id)) return;
         if (!path.add(m.id)) {
-            problems.add(m.id + ": requires loop");
+            problems.add(m.id + ": requires loop", "mod " + m.id);
             return;
         }
         for (Version.Dep r : m.requires) {
@@ -1096,9 +1172,9 @@ public final class Engine {
                 if (dep != null && !path.contains(dep.id) && Version.satisfies(dep.version, r.range)) visit(dep, byId, seen, out, path);
                 continue;
             }
-            if (dep == null) problems.add(m.id + ": requires " + r + ", which isn't installed and enabled");
+            if (dep == null) problems.add(m.id + ": requires " + r + ", which isn't installed and enabled", "mod " + m.id);
             else if (!Version.satisfies(dep.version, r.range)) {
-                problems.add(m.id + ": requires " + r + ", but " + dep.id + " " + dep.version + " is installed");
+                problems.add(m.id + ": requires " + r + ", but " + dep.id + " " + dep.version + " is installed", "mod " + m.id);
             } else visit(dep, byId, seen, out, path);
         }
         seen.add(m.id);
@@ -1240,53 +1316,261 @@ public final class Engine {
          * client, BaseState.coreMod), for engine apply --own: an update's install, so the owner's
          * pending mod changes wait for their own Apply instead of running mid-install (apps rebuilt,
          * services restarted, props such as the USB configuration set live). Kept: every file and
-         * setting that change set wants or had, and a file changed outside HMG-API (taken as found:
-         * dropping it would drop its record). A file it shares with a mod (featurexml.cfg) is built
-         * from every change on it as the mods are now: one file can't be split. Gone: what only mods
-         * change or give back, and the binds (kept as they are). problems: only the ones about
-         * what's kept. Returns how many changes (and problems) it leaves for the owner's Apply.
+         * setting that change set wants or had, and a file changed outside HMG-API. A kept file the
+         * mods change too (featurexml.cfg) is built from HMG-API's changes as they are now and the
+         * mods' as files.json recorded them at the last apply ("changes"), so a mod left out now (its
+         * "hmgapi" range, a "system" check, a mod.json that can't be read) or turned off but not
+         * applied keeps its lines. A record from before that ("changes" missing) is built as the mods
+         * are now if it's the same mods, else the whole file waits. Gone: what only mods change or
+         * give back (a file changed outside keeps its record as it was), and the binds (kept as they
+         * are). problems: only the ones about what's kept (Problems' keys). What waits is in waits
+         * (one line each) and waiting (mod -> why); returns how many changes wait.
          */
         @SuppressWarnings("unchecked")
-        int own(List<String> problems) throws IOException {
+        int own(Problems problems) throws Exception {
             Map<String, Object> files = (Map<String, Object>) state.get("files");
             Map<String, Object> st = (Map<String, Object>) state.get("settings");
-            int left = 0;
             Set<String> kept = new LinkedHashSet<String>();
-            for (java.util.Iterator<Target> it = targets.values().iterator(); it.hasNext(); ) {
-                Target t = it.next();
-                Map<String, Object> f = (Map<String, Object>) files.get(t.path);
-                boolean had = f != null && f.get("mods") instanceof List && ((List<Object>) f.get("mods")).contains(CORE);
-                if (t.mods.contains(CORE) || had || rebased.containsKey(t.path)) {
-                    kept.add(t.path);
+            Map<String, Set<String>> pathMods = new TreeMap<String, Set<String>>();
+            for (String path : new ArrayList<String>(targets.keySet())) {
+                Target t = targets.get(path);
+                Map<String, Object> f = (Map<String, Object>) recorded.get(path);
+                Set<String> others = others(t.mods, f);
+                pathMods.put(path, others);
+                if (!t.mods.contains(CORE) && !modsOf(f).contains(CORE) && !rebased.containsKey(path)) {
+                    if (t.restore || t.result == null || !t.result.equals(owned(path))) {
+                        Set<String> d = differing(t, f);
+                        wait(t.restore ? path + " back to stock" : path, d.isEmpty() ? others : d, null);
+                    }
+                    targets.remove(path);
+                    letBe(path, f);
                     continue;
                 }
-                if (t.restore || t.result == null || !t.result.equals(owned(t.path))) left++;
-                it.remove();
+                List<Ch> want = new ArrayList<Ch>();
+                for (Ch ch : t.changes) if (CORE.equals(ch.mod.id)) want.add(ch);
+                List<Ch> rec = recordedChanges(f, want);
+                if (rec == null) {
+                    // recorded by an older release: as the mods are now if it's the mods it was built with
+                    Set<String> now = new LinkedHashSet<String>(t.mods);
+                    now.remove(CORE);
+                    Set<String> was = modsOf(f);
+                    was.remove(CORE);
+                    if (now.equals(was)) {
+                        kept.add(path);
+                        continue;
+                    }
+                    Set<String> all = new LinkedHashSet<String>(t.mods);
+                    all.addAll(modsOf(f));
+                    wait(path + " (recorded by an older release: built with every mod's changes)", all, null);
+                    targets.remove(path);
+                    letBe(path, f);
+                    continue;
+                }
+                want.addAll(rec);
+                problems.drop("build " + path);   // the full plan's, built with the mods as they are now
+                problems.ctx = "build " + path;
+                Map<String, Object> owned = (Map<String, Object>) files.get(path);
+                Target n = new Target();
+                n.path = path;
+                n.changes = want;
+                for (Ch ch : want) n.mods.add(ch.mod.id);
+                if (want.isEmpty() && owned == null) {
+                    // changed outside, and nothing kept changes it: its record stays as it was
+                    problems.ctx = null;
+                    wait(path, differing(t, f), null);
+                    targets.remove(path);
+                    letBe(path, f);
+                    continue;
+                }
+                if (want.isEmpty()) {
+                    n.restore = true;
+                    restoreFrom(n, owned);
+                } else {
+                    try {
+                        build(n, owned);
+                    } catch (RuntimeException | IOException x) {
+                        n.result = null;
+                        problems.add(path + ": can't be built (" + x + ")");
+                    }
+                }
+                problems.ctx = null;
+                targets.remove(path);
+                if (n.held != null) {
+                    held.put(path, n.held);
+                    fix.put(path, n.fix);
+                } else targets.put(path, n);
+                kept.add(path);
+                Set<String> d = differing(t, f);
+                if (!d.isEmpty()) wait(path, d, null);
+            }
+            // a file changed outside that no mod changes now: HMG-API lets it go only if that's its own change set's doing
+            for (String path : new ArrayList<String>(rebased.keySet())) {
+                if (kept.contains(path)) continue;
+                Map<String, Object> f = (Map<String, Object>) recorded.get(path);
+                Set<String> o = others(Collections.<String>emptySet(), f);
+                if (o.isEmpty()) continue;
+                wait(path, o, null);
+                letBe(path, f);
             }
             for (java.util.Iterator<Map.Entry<String, Object[]>> it = settings.entrySet().iterator(); it.hasNext(); ) {
                 Map.Entry<String, Object[]> e = it.next();
                 Map<String, Object> was = (Map<String, Object>) st.get(e.getKey());
                 if (ids(e.getValue()[1]).contains(CORE) || (was != null && ids(was.get("mod")).contains(CORE))) continue;
-                if (!String.valueOf(e.getValue()[0]).equals(ownedSetting(e.getKey()))) left++;
+                String v = String.valueOf(e.getValue()[0]);
+                if (!v.equals(ownedSetting(e.getKey()))) wait("setting " + e.getKey() + " = " + (v.isEmpty() ? "(unset)" : v), ids(e.getValue()[1]), null);
                 it.remove();
             }
             for (java.util.Iterator<String> it = settingsRestore.iterator(); it.hasNext(); ) {
-                Map<String, Object> was = (Map<String, Object>) st.get(it.next());
+                String k = it.next();
+                Map<String, Object> was = (Map<String, Object>) st.get(k);
                 if (was != null && ids(was.get("mod")).contains(CORE)) continue;
-                left++;
+                wait("setting " + k + " back to stock", was == null ? new ArrayList<String>() : ids(was.get("mod")), null);
                 it.remove();
             }
-            if (!keepBinds && !bindsText(binds).equals(currentBinds())) left++;
+            if (!keepBinds) {
+                String now = currentBinds();
+                for (Map.Entry<String, String> b : binds.entrySet()) {
+                    String[] w = b.getKey().split(" ");
+                    if (!now.contains(b.getKey() + "\n")) wait("bind " + w[0] + " over " + w[1] + " (service " + w[2] + ")", Collections.singleton(b.getValue()), null);
+                }
+                for (String l : now.split("\n")) {
+                    if (l.isEmpty() || binds.containsKey(l)) continue;
+                    String m = l.startsWith("/data/hmgapi/mods/") ? l.substring(18).replaceAll("/.*", "") : null;
+                    wait("unbind " + l.split(" ")[1], m == null ? new ArrayList<String>() : Collections.singleton(m), null);
+                }
+            }
             keepBinds = true;
             for (java.util.Iterator<String> it = problems.iterator(); it.hasNext(); ) {
                 String x = it.next();
-                boolean ours = x.matches("(?s)(.*[^a-z0-9-])?" + CORE + "([^a-z0-9-].*)?");   // names the change set (a mod's id is never "hmgapi")
-                for (String path : kept) ours |= x.contains(path);
+                Set<String> about = problems.about(x);
+                boolean ours = about.isEmpty() || about.contains("mod " + CORE);
+                Set<String> who = new LinkedHashSet<String>();
+                for (String k : about) {
+                    String path = k.startsWith("path ") ? k.substring(5) : k.startsWith("build ") ? k.substring(6) : null;
+                    if (path != null && kept.contains(path)) ours = true;
+                    if (k.startsWith("setting ") && (settings.containsKey(k.substring(8)) || settingsRestore.contains(k.substring(8)))) ours = true;
+                    if (k.startsWith("mod ")) who.add(k.substring(4));
+                    if (path != null && pathMods.containsKey(path)) who.addAll(pathMods.get(path));
+                }
                 if (ours) continue;
-                left++;
+                wait("problem: " + x, who, x);
                 it.remove();
             }
-            return left;
+            return waits.size();
+        }
+
+        Map<String, Object> recorded;    // files.json's files as plan() found them (before a file changed outside was let go): own()
+        List<String> waits = new ArrayList<String>();   // own(): what waits for the owner's Apply, one line each
+        Map<String, String> waiting = new LinkedHashMap<String, String>();   // own(): mod -> why it can't apply now (null: its changes just wait)
+
+        /** one change that waits for the owner's Apply, and whose it is; why: a problem that keeps the mod from applying */
+        void wait(String what, java.util.Collection<String> mods, String why) {
+            Set<String> ids = new LinkedHashSet<String>(mods);
+            ids.remove(CORE);
+            waits.add("waits    " + what + (ids.isEmpty() ? "" : " " + ids));
+            for (String id : ids) {
+                if (why != null && waiting.get(id) == null) waiting.put(id, reason(id, why));
+                else if (!waiting.containsKey(id)) waiting.put(id, null);
+            }
+        }
+
+        /** a problem's text without the mod's id it starts with ("pm1 1.0.0: needs HMG-API ..." -> "needs HMG-API ...") */
+        String reason(String id, String x) {
+            if (x.startsWith(id + ": ")) return x.substring(id.length() + 2);
+            if (x.startsWith(id + " ") && x.indexOf(": ") > 0) return x.substring(x.indexOf(": ") + 2);
+            return x;
+        }
+
+        /** a file changed outside HMG-API that this plan leaves alone: its record stays as it was (the next full apply looks again) */
+        void letBe(String path, Map<String, Object> f) {
+            if (f == null || !rebased.containsKey(path)) return;
+            ((Map<String, Object>) state.get("files")).put(path, f);
+            rebased.remove(path);
+            rebasedFrom.remove(path);
+        }
+
+        /** a file's recorded mods (files.json "mods") */
+        Set<String> modsOf(Map<String, Object> f) {
+            Set<String> s = new LinkedHashSet<String>();
+            if (f != null && f.get("mods") instanceof List) for (Object o : (List<Object>) f.get("mods")) s.add(String.valueOf(o));
+            return s;
+        }
+
+        /** the mods other than HMG-API's own on a file, now and as recorded */
+        Set<String> others(Set<String> now, Map<String, Object> f) {
+            Set<String> s = new LinkedHashSet<String>(now);
+            s.addAll(modsOf(f));
+            s.remove(CORE);
+            return s;
+        }
+
+        /**
+         * The changes files.json recorded for a file at the last apply (Engine.recorded), for every
+         * mod but HMG-API's own: empty when no other mod changed it, null when they can't be had (a
+         * record from before "changes", or a recorded added file that's gone with its mod and isn't
+         * one HMG-API adds the same bytes of itself).
+         */
+        @SuppressWarnings("unchecked")
+        List<Ch> recordedChanges(Map<String, Object> f, List<Ch> core) {
+            List<Ch> out = new ArrayList<Ch>();
+            if (others(Collections.<String>emptySet(), f).isEmpty()) return out;
+            if (!(f.get("changes") instanceof List)) return null;
+            boolean coreAdds = false;
+            for (Ch ch : core) coreAdds |= "add".equals(ch.type);
+            Map<String, Mod> made = new LinkedHashMap<String, Mod>();
+            for (Object o : (List<Object>) f.get("changes")) {
+                if (!(o instanceof Map) || !(((Map<String, Object>) o).get("change") instanceof Map)) return null;
+                Map<String, Object> e = (Map<String, Object>) o;
+                String id = String.valueOf(e.get("mod"));
+                if (CORE.equals(id)) continue;
+                Mod m = made.get(id);
+                if (m == null) {
+                    m = new Mod();
+                    m.id = id;
+                    m.dir = new File(data, "mods/" + id);
+                    m.set = e.get("set") == null ? "" : String.valueOf(e.get("set"));
+                    m.json = new LinkedHashMap<String, Object>();
+                    m.patches = new LinkedHashMap<String, Object>();
+                    made.put(id, m);
+                }
+                Ch ch = new Ch();
+                ch.mod = m;
+                ch.c = (Map<String, Object>) e.get("change");
+                ch.type = String.valueOf(ch.c.get("type"));
+                if (!RECORDED.contains(ch.type)) return null;
+                if ("add".equals(ch.type) && (ch.src("src") == null || !new File(ch.src("src")).isFile())) {
+                    if (coreAdds) continue;   // the same bytes as HMG-API's own (sameAdds)
+                    return null;
+                }
+                out.add(ch);
+            }
+            return out;
+        }
+
+        /** the mods (not HMG-API's own) whose changes on this file now aren't the ones recorded at the last apply */
+        @SuppressWarnings("unchecked")
+        Set<String> differing(Target t, Map<String, Object> f) {
+            Map<String, StringBuilder> now = new TreeMap<String, StringBuilder>(), was = new TreeMap<String, StringBuilder>();
+            for (Ch ch : t.changes) if (!CORE.equals(ch.mod.id)) append(now, ch.mod.id, Json.write(ch.c));
+            if (f != null && f.get("changes") instanceof List) {
+                for (Object o : (List<Object>) f.get("changes")) {
+                    Map<String, Object> e = o instanceof Map ? (Map<String, Object>) o : new LinkedHashMap<String, Object>();
+                    if (!CORE.equals(String.valueOf(e.get("mod")))) append(was, String.valueOf(e.get("mod")), Json.write(e.get("change")));
+                }
+            } else for (String id : others(Collections.<String>emptySet(), f)) append(was, id, "(not recorded)");
+            Set<String> out = new LinkedHashSet<String>();
+            Set<String> all = new LinkedHashSet<String>(now.keySet());
+            all.addAll(was.keySet());
+            for (String id : all) {
+                String a = now.containsKey(id) ? now.get(id).toString() : null, b = was.containsKey(id) ? was.get(id).toString() : null;
+                if (a == null ? b != null : !a.equals(b)) out.add(id);
+            }
+            return out;
+        }
+
+        void append(Map<String, StringBuilder> m, String id, String s) {
+            if (!m.containsKey(id)) m.put(id, new StringBuilder());
+            m.get(id).append(s).append('\n');
         }
 
         /** "a,b" (a setting's mods) as ids */
@@ -1345,6 +1629,7 @@ public final class Engine {
             for (String k : settingsRestore) e.out.add("setting  " + k + " back to stock");
             for (Map.Entry<String, String> h : held.entrySet())
                 e.out.add("WARNING: " + h.getKey() + " is left as it is: " + h.getValue() + ". To fix: " + fix.get(h.getKey()));
+            if (keepBinds) return;   // left as they are (only(), own()): nothing applied now
             String now = currentBinds();
             for (Map.Entry<String, String> b : binds.entrySet()) {
                 String[] w = b.getKey().split(" ");
@@ -1355,6 +1640,20 @@ public final class Engine {
                 if (!l.isEmpty() && !binds.containsKey(l)) e.out.add("unbind   " + l.split(" ")[1] + " (stock again)");
             }
         }
+    }
+
+    /** a built file's changes for files.json ("changes": RECORDED), or null when one isn't a kind it records */
+    static List<Object> recordOf(Target t) {
+        List<Object> rec = new ArrayList<Object>();
+        for (Ch ch : t.changes) {
+            if (!RECORDED.contains(ch.type)) return null;
+            Map<String, Object> e = new LinkedHashMap<String, Object>();
+            e.put("mod", ch.mod.id);
+            if (ch.mod.set != null && !ch.mod.set.isEmpty()) e.put("set", ch.mod.set);
+            e.put("change", ch.c);
+            rec.add(e);
+        }
+        return rec;
     }
 
     /** What a change to this path needs before it is used. */
@@ -1371,6 +1670,7 @@ public final class Engine {
         Map<String, Object> files = (Map<String, Object>) p.state.get("files");
         Map<String, Object> st = (Map<String, Object>) p.state.get("settings");
         ownedFiles = files;
+        p.recorded = new TreeMap<String, Object>(files);
 
         // files HMG-API owns must still be what it wrote (changed outside: settled below, once the mods' changes are known)
         Map<String, String> outside = new TreeMap<String, String>();
@@ -1382,100 +1682,107 @@ public final class Engine {
 
         List<Mod> mods = restoreAll ? new ArrayList<Mod>() : mods();
         for (Mod m : mods) {
-            Object list = m.patches.get("changes");
-            if (!(list instanceof List)) continue;
-            for (Object o : (List<Object>) list) {
-                Map<String, Object> c = (Map<String, Object>) o;
-                String part = (String) c.get("part");
-                if (part != null && !m.activeParts.contains(part)) continue;
-                Ch ch = new Ch();
-                ch.mod = m;
-                ch.c = c;
-                ch.type = String.valueOf(c.get("type"));
-                if ("bind".equals(ch.type)) {
-                    String rel = String.valueOf(c.get("src")), target = String.valueOf(c.get("target")),
-                            svc = String.valueOf(c.get("service"));
-                    // src: a file in the mod's own folder (as the head unit sees it)
-                    String src = "/data/hmgapi/mods/" + m.id + "/" + rel;
-                    if (!new File(m.dir, rel).isFile() && !rel.contains("..")) problems.add(m.id + ": bind: no " + rel + " in the mod");
-                    String why = bindRefused(src, target, svc);
-                    if (why != null) problems.add(m.id + ": bind " + target + ": " + why);
-                    else p.binds.put(src + " " + target + " " + svc, m.id);
-                    continue;
-                }
-                if ("prop".equals(ch.type)) {
-                    String key = String.valueOf(c.get("key"));
-                    if (!key.startsWith("persist.") || !key.matches("[A-Za-z0-9._-]+")) {
-                        problems.add(m.id + ": prop " + key + ": only persist.* properties can be set (they're kept in /data/property;"
-                                + " ro.* can't change, and build.prop edits aren't used for properties)");
+            problems.ctx = "mod " + m.id;
+            try {
+                Object list = m.patches.get("changes");
+                if (!(list instanceof List)) continue;
+                for (Object o : (List<Object>) list) {
+                    Map<String, Object> c = (Map<String, Object>) o;
+                    String part = (String) c.get("part");
+                    if (part != null && !m.activeParts.contains(part)) continue;
+                    Ch ch = new Ch();
+                    ch.mod = m;
+                    ch.c = c;
+                    ch.type = String.valueOf(c.get("type"));
+                    if ("bind".equals(ch.type)) {
+                        String rel = String.valueOf(c.get("src")), target = String.valueOf(c.get("target")),
+                                svc = String.valueOf(c.get("service"));
+                        // src: a file in the mod's own folder (as the head unit sees it)
+                        String src = "/data/hmgapi/mods/" + m.id + "/" + rel;
+                        if (!new File(m.dir, rel).isFile() && !rel.contains("..")) problems.add(m.id + ": bind: no " + rel + " in the mod");
+                        String why = bindRefused(src, target, svc);
+                        if (why != null) problems.add(m.id + ": bind " + target + ": " + why);
+                        else p.binds.put(src + " " + target + " " + svc, m.id);
                         continue;
                     }
-                    if (criticalProp(key) != null) {
-                        if (!allowedCritical("prop:" + key)) {
-                            problems.add(m.id + ": prop " + key + ": " + criticalProp(key) + ", so it's refused (hmgapi.json"
-                                    + " overrides.allow_critical \"prop:" + key + "\" allows it, at your own risk)");
+                    if ("prop".equals(ch.type)) {
+                        String key = String.valueOf(c.get("key"));
+                        if (!key.startsWith("persist.") || !key.matches("[A-Za-z0-9._-]+")) {
+                            problems.add(m.id + ": prop " + key + ": only persist.* properties can be set (they're kept in /data/property;"
+                                    + " ro.* can't change, and build.prop edits aren't used for properties)");
                             continue;
                         }
-                        out.add("WARNING: prop " + key + " can keep the unit from booting; setting it because overrides.allow_critical lists it");
+                        if (criticalProp(key) != null) {
+                            if (!allowedCritical("prop:" + key)) {
+                                problems.add(m.id + ": prop " + key + ": " + criticalProp(key) + ", so it's refused (hmgapi.json"
+                                        + " overrides.allow_critical \"prop:" + key + "\" allows it, at your own risk)");
+                                continue;
+                            }
+                            out.add("WARNING: prop " + key + " can keep the unit from booting; setting it because overrides.allow_critical lists it");
+                        }
                     }
-                }
-                if ("setting".equals(ch.type) && c.get("add") instanceof List) {
-                    // a list setting (enabled_input_methods "a:b"): every mod's entries on top of the stock value
-                    String k = c.get("namespace") + "/" + c.get("key");
-                    String sep = c.containsKey("separator") ? String.valueOf(c.get("separator")) : ":";
-                    if (!sep.matches("[:;,|]")) {
-                        problems.add(m.id + ": setting " + k + ": separator is one of : ; , |");
+                    if ("setting".equals(ch.type) && c.get("add") instanceof List) {
+                        // a list setting (enabled_input_methods "a:b"): every mod's entries on top of the stock value
+                        String k = c.get("namespace") + "/" + c.get("key");
+                        String sep = c.containsKey("separator") ? String.valueOf(c.get("separator")) : ":";
+                        if (!sep.matches("[:;,|]")) {
+                            problems.add(m.id + ": setting " + k + ": separator is one of : ; , |");
+                            continue;
+                        }
+                        Object[] prev = p.settings.get(k);
+                        if (prev != null && !(prev[2] instanceof Map && ((Map<String, Object>) prev[2]).get("add") instanceof List)) {
+                            problems.add("conflict: setting " + k + ": " + prev[1] + " sets it to " + prev[0] + ", " + m.id + " adds to it", "setting " + k);
+                            continue;
+                        }
+                        List<String> entries = new ArrayList<String>();
+                        if (prev != null) entries.addAll(java.util.Arrays.asList(String.valueOf(prev[0]).split(java.util.regex.Pattern.quote(sep))));
+                        else {
+                            Map<String, Object> was = (Map<String, Object>) st.get(k);
+                            String base = was != null ? (was.get("stock") == null ? "" : String.valueOf(was.get("stock"))) : settingGet(k);
+                            if (base != null && !base.isEmpty() && !"null".equals(base)) entries.addAll(java.util.Arrays.asList(base.split(java.util.regex.Pattern.quote(sep))));
+                        }
+                        for (Object x : (List<Object>) c.get("add")) if (!entries.contains(String.valueOf(x))) entries.add(String.valueOf(x));
+                        StringBuilder v = new StringBuilder();
+                        for (String x : entries) if (!x.isEmpty()) v.append(v.length() == 0 ? "" : sep).append(x);
+                        p.settings.put(k, new Object[] { v.toString(), prev == null ? m.id : prev[1] + "," + m.id, c });
                         continue;
                     }
-                    Object[] prev = p.settings.get(k);
-                    if (prev != null && !(prev[2] instanceof Map && ((Map<String, Object>) prev[2]).get("add") instanceof List)) {
-                        problems.add("conflict: setting " + k + ": " + prev[1] + " sets it to " + prev[0] + ", " + m.id + " adds to it");
+                    if ("setting".equals(ch.type) || "prop".equals(ch.type)) {
+                        String k = "prop".equals(ch.type) ? "prop/" + c.get("key") : c.get("namespace") + "/" + c.get("key");
+                        Object[] prev = p.settings.get(k);
+                        if ("setting".equals(ch.type) && prev != null && prev[2] instanceof Map && ((Map<String, Object>) prev[2]).get("add") instanceof List) {
+                            problems.add("conflict: setting " + k + ": " + prev[1] + " adds to it, " + m.id + " sets it to " + c.get("value"), "setting " + k);
+                            continue;
+                        }
+                        String v = String.valueOf(c.get("value"));
+                        if (prev != null && !prev[0].equals(v) && !prev[1].equals(m.id)) {
+                            problems.add("conflict: setting " + k + ": " + prev[1] + " wants " + prev[0] + ", " + m.id + " wants " + v, "setting " + k);
+                        }
+                        p.settings.put(k, new Object[] { v, m.id, c });
                         continue;
                     }
-                    List<String> entries = new ArrayList<String>();
-                    if (prev != null) entries.addAll(java.util.Arrays.asList(String.valueOf(prev[0]).split(java.util.regex.Pattern.quote(sep))));
-                    else {
-                        Map<String, Object> was = (Map<String, Object>) st.get(k);
-                        String base = was != null ? (was.get("stock") == null ? "" : String.valueOf(was.get("stock"))) : settingGet(k);
-                        if (base != null && !base.isEmpty() && !"null".equals(base)) entries.addAll(java.util.Arrays.asList(base.split(java.util.regex.Pattern.quote(sep))));
-                    }
-                    for (Object x : (List<Object>) c.get("add")) if (!entries.contains(String.valueOf(x))) entries.add(String.valueOf(x));
-                    StringBuilder v = new StringBuilder();
-                    for (String x : entries) if (!x.isEmpty()) v.append(v.length() == 0 ? "" : sep).append(x);
-                    p.settings.put(k, new Object[] { v.toString(), prev == null ? m.id : prev[1] + "," + m.id, c });
-                    continue;
-                }
-                if ("setting".equals(ch.type) || "prop".equals(ch.type)) {
-                    String k = "prop".equals(ch.type) ? "prop/" + c.get("key") : c.get("namespace") + "/" + c.get("key");
-                    Object[] prev = p.settings.get(k);
-                    if ("setting".equals(ch.type) && prev != null && prev[2] instanceof Map && ((Map<String, Object>) prev[2]).get("add") instanceof List) {
-                        problems.add("conflict: setting " + k + ": " + prev[1] + " adds to it, " + m.id + " sets it to " + c.get("value"));
+                    String path = String.valueOf(c.get("path")).replace("{onebin}", onebin == null ? "" : onebin);
+                    if (!systemPath(path)) {
+                        problems.add(m.id + ": \"" + c.get("path") + "\" isn't a plain /system file path (letters, digits, . _ + - and /;"
+                                + " no .. or //): a change's path must say plainly which file it is");
                         continue;
                     }
-                    String v = String.valueOf(c.get("value"));
-                    if (prev != null && !prev[0].equals(v) && !prev[1].equals(m.id)) {
-                        problems.add("conflict: setting " + k + ": " + prev[1] + " wants " + prev[0] + ", " + m.id + " wants " + v);
+                    Target t = p.targets.get(path);
+                    if (t == null) {
+                        t = new Target();
+                        t.path = path;
+                        p.targets.put(path, t);
                     }
-                    p.settings.put(k, new Object[] { v, m.id, c });
-                    continue;
+                    t.changes.add(ch);
+                    t.mods.add(m.id);
                 }
-                String path = String.valueOf(c.get("path")).replace("{onebin}", onebin == null ? "" : onebin);
-                if (!systemPath(path)) {
-                    problems.add(m.id + ": \"" + c.get("path") + "\" isn't a plain /system file path (letters, digits, . _ + - and /;"
-                            + " no .. or //): a change's path must say plainly which file it is");
-                    continue;
-                }
-                Target t = p.targets.get(path);
-                if (t == null) {
-                    t = new Target();
-                    t.path = path;
-                    p.targets.put(path, t);
-                }
-                t.changes.add(ch);
-                t.mods.add(m.id);
+            } catch (RuntimeException x) {   // a malformed change (apply --own: the mod's problem, waiting for Apply)
+                if (!ownOnly) throw x;
+                problems.add(m.id + ": a change can't be read (" + x + ")");
             }
         }
         for (Map.Entry<String, String> o : outside.entrySet()) {
+            problems.ctx = "path " + o.getKey();
             String why = rebaseWhy(o.getKey(), o.getValue(), (Map<String, Object>) files.get(o.getKey()), p.targets.get(o.getKey()));
             if (why == null) {
                 problems.add(o.getKey() + ": changed outside HMG-API (expected " + ((Map<String, Object>) files.get(o.getKey())).get("result")
@@ -1509,7 +1816,14 @@ public final class Engine {
                 continue;
             }
             int before = problems.size();
-            build(t, (Map<String, Object>) files.get(t.path));
+            problems.ctx = "path " + t.path;
+            try {
+                build(t, (Map<String, Object>) files.get(t.path));
+            } catch (RuntimeException | IOException x) {   // a mod's file missing (apply --own: that file's problem)
+                if (!ownOnly) throw x;
+                t.result = null;
+                problems.add(t.path + ": can't be built (" + x + ")");
+            }
             boolean opt = !t.changes.isEmpty();
             for (Ch ch : t.changes) opt &= ch.optional();
             if (opt && problems.size() > before) {
@@ -1524,6 +1838,7 @@ public final class Engine {
         // put back, as a NEMESIS uninstall does). If building changes nothing, they're still in it, and its stock
         // can't be told apart from them.
         for (Map.Entry<String, String> r : p.rebasedFrom.entrySet()) {
+            problems.ctx = "path " + r.getKey();
             Target t = p.targets.get(r.getKey());
             if (t != null && p.rebased.get(r.getKey()).equals(t.result)) {
                 for (java.util.Iterator<String> it = out.iterator(); it.hasNext(); ) if (it.next().startsWith("rebase   " + r.getKey() + ":")) it.remove();
@@ -1531,6 +1846,7 @@ public final class Engine {
                         + "), and HMG-API's own changes are still in it; run `engine status`, or apply --force to rebuild it anyway");
             }
         }
+        problems.ctx = null;
         for (String path : skipped) {
             Map<String, Object> f = (Map<String, Object>) files.get(path);
             if (f == null) p.targets.remove(path);
@@ -1647,6 +1963,13 @@ public final class Engine {
 
     /** live md5s taken as found this plan (Plan.rebased), for build() */
     Map<String, String> rebaseAccept = new TreeMap<String, String>();
+
+    /**
+     * change types files.json records per file ("changes": mod, its patch set, the change), so apply
+     * --own can build a file it shares with the mods from the mods' changes as last applied (Plan.own).
+     * Not the ones that need more of the mod than the change (deltas, recipes, apps, audio effects).
+     */
+    static final Set<String> RECORDED = new LinkedHashSet<String>(java.util.Arrays.asList("lines", "props", "codecs", "add"));
 
     /** change types that edit whatever file is there (merged, keeping every other line) */
     static final Set<String> MERGES = new LinkedHashSet<String>(java.util.Arrays.asList("lines", "props", "codecs", "effects"));
@@ -2688,7 +3011,16 @@ public final class Engine {
                 if (t.app && t.odexStock != null) f.put("odex", t.odexStock);
                 if (t.stockMeta != null) f.put("stockMeta", t.stockMeta);
                 if (t.unvouched) f.put("unvouched", true);
+                List<Object> rec = recordOf(t);
+                if (rec != null) f.put("changes", rec);
                 files.put(t.path, f);
+            }
+            for (Target t : p.targets.values()) {   // the same result: its record keeps up with the changes that build it
+                Map<String, Object> f = (Map<String, Object>) files.get(t.path);
+                if (t.restore || changed.contains(t) || f == null) continue;
+                List<Object> rec = recordOf(t);
+                if (rec != null) f.put("changes", rec);
+                else f.remove("changes");
             }
             for (Map.Entry<String, Object> e : files.entrySet()) {   // left as it is: named until it can be built or put back
                 Map<String, Object> f = (Map<String, Object>) e.getValue();

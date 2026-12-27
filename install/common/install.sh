@@ -450,6 +450,13 @@ echo 0 > "$D/hook/starts"
 rm -f "$D/hook/boot" "$D/hook/tripped" "$D/hook/disable"
 : > "$D/hook/enable"
 
+# which apply this install runs (below): HMG-API's own change set only (engine apply --own) for an
+# update from 2.x, else everything. A full one is owed until it goes through: its mark goes in
+# before the install record (the engine drops it once a full apply exits 0), so a run that stops
+# after writing the record, or whose apply fails, isn't taken for an update from 2.x next time
+OWN=
+[ -n "$UPDATE" ] && [ -n "$WAS" ] && [ ! -f "$D/state/full-apply-owed" ] && case "$(version_cmp "$WAS" 2.0.0-0)" in "="|">") OWN=--own ;; esac
+[ -n "$OWN" ] || { mkdir -p "$D/state" && : > "$D/state/full-apply-owed"; } || log "note: couldn't mark the full apply as owed"
 # what's installed, for uninstall.sh and the app
 {
     echo "version $VERSION"
@@ -537,10 +544,9 @@ fi
 # changed and hasn't applied yet (mods installed, removed or turned off, settings) waits for their
 # Apply, rather than running mid-install (apps rebuilt, services restarted, a USB configuration
 # prop that drops the adb link the install came over). A first install, one over 1.x (no base
-# state yet) or one after a firmware update (UPDATE unset) applies everything.
-OWN=
-[ -n "$UPDATE" ] && [ -n "$WAS" ] && case "$(version_cmp "$WAS" 2.0.0-0)" in "="|">") OWN=--own ;; esac
-r=
+# state yet), one after a firmware update (UPDATE unset) or one after a run whose full apply didn't
+# go through (full-apply-owed) applies everything: OWN, set before the install record.
+r=; PENDING=
 gear_still "the install"   # GEAR_OK: gear_gate's go-ahead (a first install has no vehicle service the engine could ask)
 if [ -z "$ROOT" ]; then
     r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine apply $OWN $GEAR_OK 2>&1)
@@ -553,11 +559,14 @@ else
 fi
 case $rc in
     0) if [ -n "$OWN" ]; then log "engine apply (HMG-API's own changes, an update from $WAS):"; else log "engine apply (the base state and the mods' changes):"; fi
-       log_text "$r"
-       # the engine's "pending" line (the owner's changes that wait for their Apply): said again on its own, last
+       # the engine's "pending" line (the owner's changes that wait for their Apply): on the
+       # progress screen's result, and last in install.log, once
+       PENDING=; rest=
        set -f; o=$IFS; IFS=$NL
-       for l in $r; do case "$l" in "pending  "*) log "${l#pending  }" ;; esac; done
-       IFS=$o; set +f ;;
+       for l in $r; do case "$l" in "pending  "*) PENDING=${l#pending  } ;; *) rest="$rest$l$NL" ;; esac; done
+       IFS=$o; set +f
+       log_text "${rest%$NL}"
+       [ -n "$OWN" ] || rm -f "$D/state/full-apply-owed" ;;
     skip) ;;
     *) log "WARNING: engine apply didn't finish (exit $rc); what it said:"; log_text "$r"
        # an engine that was killed, or whose own rollback failed, leaves its journal: the next start uses it
@@ -570,6 +579,7 @@ esac
 # check goes on without a reading. The screen and the log say it when the base state is among
 # what waits (the plan's lines for HMG-API's own changes)
 WAITS=
+[ -n "$PENDING" ] && WAITS=" $PENDING."
 case $rc in
     0|skip) ;;
     *)  if echo "$r" | grep -e '^change .*[[, ]hmgapi[],]' -e '^update .*[[, ]hmgapi[],]' -e '^setting .*[[, ]hmgapi[],]' >/dev/null; then
@@ -611,3 +621,4 @@ if [ "$P_OP" = update ]; then progress_end done "HMG-API $VERSION updated. Your 
 else progress_end done "HMG-API $VERSION installed.$WAITS" $RESTART_BY; fi
 if [ -n "$P_LOST" ]; then log "HMG-API $VERSION installed, but don't restart the head unit: Android may not start again. Ask for help at github.com/Open-HMG/HMG-API."
 else log "HMG-API $VERSION installed. Restart the head unit to turn it on."; fi
+[ -z "$PENDING" ] || log "$PENDING"

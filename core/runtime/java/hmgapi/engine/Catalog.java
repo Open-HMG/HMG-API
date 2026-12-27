@@ -2008,14 +2008,15 @@ final class Catalog {
         }
     }
 
-    /** how many updates are staged (pending/<id> with a version, for an installed mod): apply --own leaves them */
-    static int stagedCount(Engine e) {
-        int n = 0;
+    /** the mods with an update staged (pending/<id> with a version, for an installed mod): apply --own leaves them */
+    static List<String> stagedIds(Engine e) {
+        List<String> ids = new ArrayList<String>();
         File[] ps = new File(e.data, "pending").listFiles();
+        if (ps != null) java.util.Arrays.sort(ps);
         for (File p : ps == null ? new File[0] : ps) {
-            if (p.getName().matches(ID) && stagedVersion(e, p.getName()) != null && installedVersion(e, p.getName()) != null) n++;
+            if (p.getName().matches(ID) && stagedVersion(e, p.getName()) != null && installedVersion(e, p.getName()) != null) ids.add(p.getName());
         }
-        return n;
+        return ids;
     }
 
     /** engine plan: the staged updates, which go in at apply (their own changes are planned then) */
