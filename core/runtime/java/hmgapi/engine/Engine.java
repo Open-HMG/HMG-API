@@ -213,6 +213,12 @@ public final class Engine {
             for (java.util.Iterator<String> it = iterator(); it.hasNext(); ) if (about(it.next()).contains(about)) it.remove();
         }
 
+        /** whether any problem is about this */
+        boolean has(String about) {
+            for (String x : this) if (about(x).contains(about)) return true;
+            return false;
+        }
+
         /** what this problem is about; empty when it was found with no context */
         Set<String> about(String text) {
             Set<String> k = keys.get(text);
@@ -1465,6 +1471,14 @@ public final class Engine {
                     letBe(path, f);
                     continue;
                 }
+                // already what the full plan builds (a mod that asks only for what the base state
+                // gives, never applied: the app's plan had only "same" lines, so it ran no apply):
+                // kept as it is, nothing waits, and recordSame() names the mods it has now. Not a
+                // file changed outside, nor one whose build found a problem (those go on below)
+                if (!t.restore && t.result != null && t.result.equals(owned(path)) && !rebased.containsKey(path) && !problems.has("build " + path)) {
+                    kept.add(path);
+                    continue;
+                }
                 List<Ch> want = new ArrayList<Ch>();
                 for (Ch ch : t.changes) if (CORE.equals(ch.mod.id)) want.add(ch);
                 List<Ch> rec = recordedChanges(f, want);
@@ -1486,7 +1500,11 @@ public final class Engine {
                     continue;
                 }
                 want.addAll(rec);
-                problems.drop("build " + path);   // the full plan's, built with the mods as they are now
+                // the full plan's, built with the mods as they are now: dropped, but kept as the reason
+                // the mods whose changes to this file wait can't apply now (wait()'s pending line)
+                List<String> built = new ArrayList<String>();
+                for (String x : problems) if (problems.about(x).contains("build " + path)) built.add(x);
+                problems.drop("build " + path);
                 problems.ctx = "build " + path;
                 Map<String, Object> owned = (Map<String, Object>) files.get(path);
                 Target n = new Target();
@@ -1521,6 +1539,7 @@ public final class Engine {
                 kept.add(path);
                 Set<String> d = differing(t, f);
                 if (!d.isEmpty()) wait("path " + path, path, d, null);
+                for (String x : built) whose(d, x);
             }
             // a file changed outside that no mod changes now: HMG-API lets it go only if that's its own change set's doing
             for (String path : new ArrayList<String>(rebased.keySet())) {

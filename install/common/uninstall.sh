@@ -245,8 +245,9 @@ elif { [ -z "$ROOT" ] || [ -n "$HMGAPI_TEST_ENGINE" ]; } \
     [ -n "$ROOT" ] || /system/bin/hmgapid ping >/dev/null 2>&1 || /system/bin/hmgapid daemon >/dev/null 2>&1   # the engine runs through it
     BYHAND="If Android still doesn't start, put the stock copies back by hand: https://github.com/Open-HMG/HMG-API/wiki/Uninstalling"
     # another engine run had the lock (15 minutes): with Android down it's stuck, and mustn't keep
-    # app_process from going back
-    busy() { case "$1" in *"busy: another engine run"*) android_up && fail "HMG-API is busy with another change, so nothing was removed. Run the uninstall again when it has finished." ;; esac; }
+    # app_process from going back. Nothing was removed then, so a full-apply mark this run wrote goes again
+    OWED_NEW=
+    busy() { case "$1" in *"busy: another engine run"*) android_up && { [ -z "$OWED_NEW" ] || rm -f "$S/full-apply-owed"; fail "HMG-API is busy with another change, so nothing was removed. Run the uninstall again when it has finished."; } ;; esac; }
     # an unfinished apply rolled back, and apps an apply left stopped started again
     if apply_left || [ -n "$(held_apps)" ]; then
         rc=0; r=$(engine recover 2>&1) || rc=$?
@@ -261,6 +262,7 @@ elif { [ -z "$ROOT" ] || [ -n "$HMGAPI_TEST_ENGINE" ]; } \
     # a full apply owed from here (install.sh's mark): an uninstall that stops after the restore
     # leaves HMG-API in with the mods' changes gone, and the install after it must put them back,
     # not take it for an update from 2.x (HMG-API's own changes only)
+    [ -f "$S/full-apply-owed" ] || OWED_NEW=1
     true 2>/dev/null > "$S/full-apply-owed" || log "note: couldn't mark the full apply as owed"
     # --gear-unknown-ok: gear_gate above warned when it couldn't read the gear (the restore, back
     # to stock, warns out of P and goes on, like gear_gate)

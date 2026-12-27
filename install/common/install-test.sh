@@ -659,13 +659,14 @@ calls >/dev/null
 run $R/data/hmgapi/uninstall.sh --purge
 printf '#!/bin/sh\necho "engine $* $([ -f %s/data/hmgapi/state/full-apply-owed ] && echo owed)" >> "%s/calls.log"\n[ "$1" = apply ] && exit 3\nexit 0\n' "$R" "$T" > $T/bin/engine
 calls >/dev/null
-# date: run as the install record is written (its last use), saying whether the mark is there yet
-printf '#!/bin/sh\n[ -f %s/data/hmgapi/state/full-apply-owed ] && echo owed >> "%s/date.log" || echo none >> "%s/date.log"\nexec %s "$@"\n' "$R" "$T" "$T" "$(command -v date)" > $T/bin/date; chmod +x $T/bin/date; rm -f $T/date.log
+# mv: as the install record goes into place (record.new/installed.txt renamed into $D), saying
+# whether the mark is there yet
+printf '#!/bin/sh\ncase "$2" in */data/hmgapi/installed.txt) [ -f %s/data/hmgapi/state/full-apply-owed ] && echo owed >> "%s/mv.log" || echo none >> "%s/mv.log" ;; esac\nexec %s "$@"\n' "$R" "$T" "$T" "$(command -v mv)" > $T/bin/mv; chmod +x $T/bin/mv; rm -f $T/mv.log
 run $P/install.sh $P
-rm -f $T/bin/date
+rm -f $T/bin/mv
 check "a first install whose apply fails: the full apply marked as owed while it runs" "engine apply owed" "$(calls | grep '^engine apply' || true)"
 check "... and after" yes "$([ -f $R/data/hmgapi/state/full-apply-owed ] && echo yes)"
-check "... marked before the install record is written" owed "$(while read -r l; do d=$l; done < $T/date.log; echo "$d")"
+check "... marked before the install record is written" owed "$(cat $T/mv.log 2>/dev/null)"
 printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\nexit 0\n' "$T" > $T/bin/engine
 run $P/install.sh $P
 check "... the next run (an update from 2.x by its record): the full apply again" "engine apply" "$(calls | grep '^engine apply' || true)"

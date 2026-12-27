@@ -811,6 +811,7 @@ check "a mod adding another client feature file: a full apply stops" 3 $rc
 eng apply --own
 check "... apply --own goes on, HMG-API's file as it was" "0 $CLM" "$rc $(md5 $CL)"
 has "... the file waits, named" "waits    /system/etc/permissions/android.hardware.wifi.xml [bw]" "$out"
+has "... the pending line says why" "bw (can't apply now: " "$(printf '%s\n' "$out" | grep '^pending')"
 rm -rf $R/data/hmgapi/mods/bw
 # HMG-API's own problem (its file changed outside, and can't be taken as found): apply --own stops
 cp $CL $T/cl.keep
@@ -862,6 +863,35 @@ eng apply --own
 check "... the base state off, not applied: apply --own keeps the mods' file" "0 $CLM" "$rc $(md5 $CL)"
 printf '{}\n' > $R/data/hmgapi/settings/hmgapi.json
 rm -rf $R/data/hmgapi/mods/wc $R/data/hmgapi/mods/wd
+eng apply
+# the same mod never applied: the app's plan has only "same" lines, so it says there's nothing to
+# change and runs no apply. An update's apply --own then takes the file as it is: nothing waits,
+# and the record names the mod, with the base state on, turned off, and from an older record
+# (alpha.1's: "mods" HMG-API's only, no "changes")
+OLDREC() { python3 -c "
+import json,sys; p=sys.argv[1]; s=json.load(open(p))
+f=s['files']['/system/etc/permissions/android.hardware.wifi.xml']; f['mods']=['hmgapi']
+if sys.argv[2]=='old': f.pop('changes', None)
+json.dump(s, open(p,'w'))" $R/data/hmgapi/state/files.json $1; }
+mkdir -p $R/data/hmgapi/mods/wn
+printf '{"id": "wn", "version": "1.0.0", "wifi": {"client": true}}\n' > $R/data/hmgapi/mods/wn/mod.json
+eng plan
+hasnt "a mod asking only for the base state's file: the plan changes nothing" "change   " "$out"
+eng apply --own
+check "... then an update, no Apply between: nothing waits" "0 " "$rc $(printf '%s\n' "$out" | grep -e '^pending' -e '^waits' || true)"
+check "... the record names the mod" "wn hmgapi" "$(WR)"
+OLDREC new
+printf '{"base": false}\n' > $R/data/hmgapi/settings/hmgapi.json
+eng apply --own
+check "... the base state turned off since: apply --own keeps the mod's file" "0 $CLM" "$rc $(md5 $CL)"
+check "... nothing waits" "" "$(printf '%s\n' "$out" | grep -e '^pending' -e '^waits' || true)"
+check "... the record names the mod alone" "wn" "$(WR)"
+printf '{}\n' > $R/data/hmgapi/settings/hmgapi.json
+OLDREC old
+eng apply --own
+check "... an older record: apply --own keeps the file, nothing waits" "0 $CLM " "$rc $(md5 $CL) $(printf '%s\n' "$out" | grep -e '^pending' -e '^waits' || true)"
+check "... the record names the mod" "wn hmgapi" "$(WR)"
+rm -rf $R/data/hmgapi/mods/wn
 eng apply
 # install.sh's mark (a full apply owed): only a full apply that goes through drops it
 OWED=$R/data/hmgapi/state/full-apply-owed

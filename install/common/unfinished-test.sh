@@ -142,6 +142,15 @@ mv $T/bin/engine $T/bin/engine.real; mv $T/bin/engine.busy $T/bin/engine; UP=1 u
 check "another engine run going on: stopped, /system untouched" "1 $WAS" "$rc $(tree)"
 UP= un; mv $T/bin/engine.real $T/bin/engine
 check "... Android down (that run is stuck): app_process stock all the same, the journal kept" "1 $AP yes" "$rc $(sum $R/system/bin/app_process) $(yn $S/journal.json)"
+# ... busy at the restore (a finished apply, nothing cut off): nothing removed, so the full-apply
+# mark this run wrote goes again (the next update isn't owed a full apply); one already there stays
+fresh; UP=1 eng apply; rm -f $S/full-apply-owed; WAS=$(tree)
+printf '#!/bin/sh\n[ "$1" = restore ] && { echo "busy: another engine run (apply 12) has not finished; try again when it has"; exit 4; }\nexec %s/bin/engine.real "$@"\n' "$T" > $T/bin/engine.busy; chmod +x $T/bin/engine.busy
+mv $T/bin/engine $T/bin/engine.real; mv $T/bin/engine.busy $T/bin/engine; UP=1 un
+check "busy at the restore: stopped, /system untouched, no full-apply mark left" "1 $WAS no" "$rc $(tree) $(yn $S/full-apply-owed)"
+: > $S/full-apply-owed; UP=1 un; mv $T/bin/engine.real $T/bin/engine
+check "... a mark from before it stays" "1 yes" "$rc $(yn $S/full-apply-owed)"
+rm -f $S/full-apply-owed
 
 # ---- Android down and the engine can't run at all (Dalvik broken): app_process goes back to stock
 ways() { echo "$(sum $R/system/bin/app_process) $(yn $D/hook/disable) $(yn $R/system/bin/hmgapid) $(yn $R/system/bin/app_process.hmgapi-stock) $(yn $D/boot.sh) $(yn $D/installed.txt)"; }
