@@ -120,14 +120,18 @@ final class UpdatesTab {
                     return;
                 }
                 final boolean online = d.optBoolean("online");
-                connect.setVisibility(online ? View.GONE : View.VISIBLE);
+                // joined but with a route or DNS step refused (failed): connecting again isn't the way
+                final boolean failed = !online && "failed".equals(HomeWifiPage.state());
+                connect.setVisibility(online || failed ? View.GONE : View.VISIBLE);
                 when.setText(CatalogFlow.checked(d));
                 JSONArray mods = d.optJSONArray("mods");
                 int n = d.optInt("count");
                 if (d.has("error")) message.setText(CatalogFlow.failed(d, n > 0 || d.optJSONArray("withdrawn") != null ? null : "no updates"));
                 else if (n == 0) message.setText(d.optLong("checked", 0) > 0 ? "Everything is up to date." : "Not checked yet: tap Check now"
-                        + (online ? "." : " (home Wi-Fi isn't connected: Connect to home Wi-Fi, in P)."));
-                else message.setText(n + (n == 1 ? " update" : " updates") + " available" + (online ? "." : " (offline: connect to install)."));
+                        + (online ? "." : failed ? " (home Wi-Fi is joined, but its routes or DNS couldn't be set up, so HMG-API has no internet "
+                                + "through it: tried again at every check)." : " (home Wi-Fi isn't connected: Connect to home Wi-Fi, in P)."));
+                else message.setText(n + (n == 1 ? " update" : " updates") + " available" + (online ? "." : failed
+                        ? " (home Wi-Fi is joined, but has no internet for HMG-API yet: tried again at every check)." : " (offline: connect to install)."));
                 JSONArray wd = d.optJSONArray("withdrawn");
                 for (int i = 0; wd != null && i < wd.length(); i++) {
                     JSONObject w = wd.optJSONObject(i);

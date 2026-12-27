@@ -819,7 +819,8 @@ How it's routed, for a mod that wants to know: its packets are marked (`0x2951`)
 table 95 (home Wi-Fi's default; an unreachable default while home Wi-Fi is down), masqueraded
 to `wlan0`'s address; anything marked never leaves on `rmnet` (checked after the reroute,
 `mangle POSTROUTING`). A service's own lookups (its resolver asks 127.0.0.1:53) are redirected
-to home Wi-Fi's DNS server. A root service may also mark its own sockets (`SO_MARK` 0x2951) so
+to home Wi-Fi's DNS server; if that redirect is refused, the keeper's log says so and home Wi-Fi
+stays up for everything else, so a service's lookups can fail while `state` is up. A root service may also mark its own sockets (`SO_MARK` 0x2951) so
 their route is table 95's from the start; it should bind them to `wlan0` too (`SO_BINDTODEVICE`)
 and give up if either is refused, as HMG-API's own downloads do: with the mark alone, a socket
 uses the main table (mobile data) until the network keeper's fwmark rule is in.
@@ -827,7 +828,9 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
 - Check before a download: `HmgApi.homeWifiUp()`, or `HmgApi.homeWifi()`
   (`{"state": "up", "rssi": -61, "freq": 2437}`; `state` up, waiting (the car is on),
   projection (the car is off, its Wi-Fi kept for wireless CarPlay or Android Auto a while),
-  searching, paused (ap2 mode: kept off the radio for the projection hotspot), nonetworks, stock (the car's own Wi-Fi settings have the Wi-Fi), off). It never
+  searching, paused (ap2 mode: kept off the radio for the projection hotspot),
+  failed (joined, but its routes or DNS couldn't be set up: no internet), nonetworks,
+  stock (the car's own Wi-Fi settings have the Wi-Fi), off). It never
   gives the network's name. Car events' `parked` is a good moment to start one; switching the
   car on ends it (the client goes off).
 - On request: the HMG-API app's "Connect now" (`hmgapid wifi now [minutes]`, `wifi back`)
@@ -964,6 +967,22 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   "key": "enabled_input_methods", "add": ["org.pocketworkstation.pckeyboard/.LatinIME"]}`
   (separator `:` by default). Every mod's entries on top of the stock list; the stock
   list comes back when none wants any.
+- **Android settings need Android up** (`setting` changes, list ones too): with it down, an
+  apply does the rest and leaves them, with a warning, for the next one. A live property
+  (`prop`) doesn't wait.
+- **What a change restarts** (patches.json): a `setting` or `prop` change can name an init
+  service to restart when its value changes (`"restart": "adbd"`, or a list), and a live
+  property to set to the same value (`"mirror": "sys.usb.config"`). Neither may restart
+  Android or the head unit: `restart` of `zygote`, `surfaceflinger`, `servicemanager`,
+  `ueventd` or `healthd`, a `mirror` to `sys.powerctl`, `ctl.*` or `vold.decrypt`, and a
+  `bind` whose `service` is one of those, or `media`, `netd`, `vold` or `installd` (a bind restarts
+  its service at every start, in any gear), are refused. Leave them out: the change is used from
+  the next restart. An apply that restarts any other service than `adbd` starts only in P;
+  what a cut-off apply's rollback puts back restarts it only in P too, else at the next restart.
+- **A `bind` that doesn't come up** goes back to the stock program and isn't tried again until
+  the mod's binds change (turn the mod off, Apply, on, Apply). One that takes the head unit
+  down with it is given up the same way after two such starts in a row. Safe mode leaves
+  every bind out but `/sbin/adbd`'s.
 - **Decided on the unit:** `"probe": {"script": "probe.sh"}` (or a jar and class)
   prints `{"changes": [...]}` (`codecs` changes, `add`s of the mod's own files). It
   runs once per mod version and firmware, against the unit as it was, and its

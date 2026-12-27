@@ -151,7 +151,9 @@ cat > "$F/bin/setprop" <<'S'
 #!/bin/sh
 mkdir -p "$FW/props"; printf '%s' "$2" > "$FW/props/$1"
 S
-printf '#!/bin/sh\necho "$*" >> "$FW/ndc.log"\n' > "$F/bin/ndc"
+# ndc: netd's answer, exit 0 either way as the real one; $FW/ndc.fail: netd refuses setifdns (with the
+# file's answer, a 5xx when it's empty)
+printf '#!/bin/sh\necho "$*" >> "$FW/ndc.log"\ncase "$*" in *setifdns*) [ -f "$FW/ndc.fail" ] && { [ -s "$FW/ndc.fail" ] && cat "$FW/ndc.fail" || echo "500 0 Resolver command failed"; } ;; esac\nexit 0\n' > "$F/bin/ndc"
 cat > "$F/bin/service" <<'S'
 #!/bin/sh
 # toolbox's service: Android's Wi-Fi service is there once $FW/wifisvc is
@@ -276,7 +278,9 @@ check "the keeper's asks: home Wi-Fi only" "home" "$(cat "$X/data/hmgapi/state/w
 sed -e 's/^while :; do$/for _k in $(seq 1 ${KEEPS:-1}); do keep; done; exit 0/' "$D/state/wifi.sh" > "$D/state/wifi.sh.n"
 wk() { r=0; HMGAPI_TEST_ROOT=$X KEEPS=${1:-1} PATH=$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh.n" 2>&1 || r=$?
     [ $r = 0 ] || { echo "FAIL  the keeper exited $r, after: $last" >&2; fail=1; }; }
-verb() { HMGAPI_TEST_ROOT=$X PATH=$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh" "$@" 2>&1; }
+# macOS's sh (bash 3.2 in POSIX mode) keeps a "VAR=x verb ..." prefix set after the function returns, as
+# dash and mksh don't: the per-call ones go again, so one join's key never reaches the next
+verb() { HMGAPI_TEST_ROOT=$X PATH=$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh" "$@" 2>&1; _rc=$?; unset HMGAPI_WIFI_PSK HMGAPI_WIFI_PSK_FILE NETCHK; return $_rc; }
 pub() { cat "$X/data/hmgapi/public/wifi.json" 2>/dev/null; }
 state() { pub | sed 's/.*"state": "\([a-z]*\)".*/\1/'; }
 at_s() { echo "$1.00 0" > "$X/proc/uptime"; }   # the unit's clock
@@ -326,6 +330,25 @@ check "forget" "forgotten: Cafe" "$(verb forget Cafe)"
 check "... gone, the others kept" "Cascadia
 Willows" "$(verb saved | sort)"
 check "seen: nothing before home Wi-Fi was on" "" "$(verb seen)"
+# /data full: the new config can't be written (its copy beside it leads to /dev/full)
+keep=$(cat "$NET")
+ln -s /dev/full "$NET.hmgapi"
+rc=0; out=$(HMGAPI_WIFI_PSK=full-disk-key verb join Full) || rc=$?
+has "join with /data full: not saved, and said" "not saved: the car's Wi-Fi config couldn't be written (is /data full?), so nothing changed" "$out"
+check "... exit 1 (the app shows the answer)" 1 $rc
+hasnt "... never \"saved\"" "saved: Full" "$out"
+hasnt "... the key never in the answer" "full-disk-key" "$out"
+# (never cat it as a link: one to /dev/full reads forever)
+netnow() { if [ -L "$NET" ]; then echo "a link"; rm -f "$NET"; printf '%s\n' "$keep" > "$NET"; else cat "$NET"; fi; }
+check "... the config as it was, a file still" "$keep" "$(netnow)"
+check "... nothing left beside it" no "$([ -e "$NET.hmgapi" ] || [ -L "$NET.hmgapi" ] && echo yes || echo no)"
+rm -f "$NET.hmgapi"
+ln -s /dev/full "$NET.hmgapi"
+rc=0; out=$(verb forget Cascadia) || rc=$?
+has "forget with /data full: not forgotten, and said" "not forgotten: the car's Wi-Fi config couldn't be written (is /data full?), so nothing changed" "$out"
+check "... exit 1" 1 $rc
+check "... the config as it was" "$keep" "$(netnow)"
+rm -f "$NET.hmgapi"
 # no key for a network home Wi-Fi saw with a password: refused (it would be saved as open, never joined)
 mkdir -p "$X/data/hmgapi/wifi"
 printf '5745\t-68\t[WPA2-PSK-CCMP][ESS]\tLocked\n2437\t-60\t[ESS]\tOpenCafe\n' > "$X/data/hmgapi/wifi/seen"
@@ -403,6 +426,11 @@ has "while parked and on: networks wait for the car to be on" "add networks whil
 
 # joined: the car's own traffic on mobile data, the mods that asked on home Wi-Fi
 printf 'wpa_state=COMPLETED\nfreq=2437\n' > "$F/fw/wpa.status"
+# ... but no gateway yet (Android's DHCP still coming: no default route, no lease): searching, not failed
+log=$(wk)
+check "joined, no gateway yet: searching" searching "$(state)"
+hasnt "... nothing said failed" "home Wi-Fi joined, but" "$log"
+check "... nothing written for it (no lease)" no "$([ -e "$X/data/hmgapi/wifi/lease" ] && echo yes || echo no)"
 FW=$F/fw PATH=$F/bin:$PATH ip route replace default via 10.4.0.1 dev wlan0     # Android's, when Wi-Fi is default
 FW=$F/fw PATH=$F/bin:$PATH ip route replace 10.4.0.0/16 dev wlan0 proto kernel
 printf 10.10.10.100 > "$F/fw/props/dhcp.wlan0.dns1"
@@ -460,12 +488,178 @@ FW=$F/fw PATH=$F/bin:$PATH ip route replace default via 10.4.0.1 dev wlan0   # A
 wk >/dev/null
 hasnt "... taken out again" "default via 10.4.0.1 dev wlan0 table main" "$(cat "$F/fw/ip4.route")"
 
+# a refused DNS redirect (only mods' services need it): said once, home Wi-Fi stays up, as for the 127.x guard
+WH=$X/data/hmgapi/wifi
+mv "$F/bin/iptables" "$F/bin/iptables.real"
+printf '#!/bin/bash\ncase "$*" in *"-j DNAT"*) echo "iptables: No chain/target/match by that name." >&2; exit 1 ;; esac\nexec "$(dirname "$0")/iptables.real" "$@"\n' > "$F/bin/iptables"; chmod +x "$F/bin/iptables"
+was=$(cat "$F/fw/props/dhcp.wlan0.dns1"); printf 10.10.10.102 > "$F/fw/props/dhcp.wlan0.dns1"   # a new lease: the DNS steps again
+log=$(wk)
+check "the mods' DNS redirect refused: still up" up "$(state)"
+has "... said why" "home Wi-Fi up, but the mods' services' DNS redirect (iptables nat) can't be put in: their lookups stay off" "$log"
+hasnt "... not a failed step" "home Wi-Fi joined, but" "$log"
+has "... table 95: Wi-Fi's default" "default via 10.4.0.1 dev wlan0 table 95" "$(cat "$F/fw/ip4.route")"
+check "... no redirect to the old server left" "" "$(cat "$F/fw/4/nat/HMGAPI_HOMEDNS")"
+check "... route_localnet off (nothing to guard for)" 0 "$(cat "$X/proc/sys/net/ipv4/conf/wlan0/route_localnet")"
+log=$(wk)
+check "... still up at the next check" up "$(state)"
+hasnt "... said once" "DNS redirect" "$log"
+mv "$F/bin/iptables.real" "$F/bin/iptables"
+log=$(wk)
+has "... in once it can" "home Wi-Fi's DNS redirect for mods' services in now" "$log"
+check "... the redirect to the new server" 2 "$(grep -c 'to-destination 10.10.10.102' "$F/fw/4/nat/HMGAPI_HOMEDNS")"
+check "... route_localnet on again" 1 "$(cat "$X/proc/sys/net/ipv4/conf/wlan0/route_localnet")"
+# one refused step while up: kept up for that check; a second in a row takes it down
+mv "$F/bin/ip" "$F/bin/ip.real"
+printf '#!/bin/bash\ncase "$*" in "route replace default via"*) echo "RTNETLINK answers: Network is unreachable" >&2; exit 2 ;; esac\nexec "$(dirname "$0")/ip.real" "$@"\n' > "$F/bin/ip"; chmod +x "$F/bin/ip"
+log=$(wk)
+check "its route refused once while up: still up" up "$(state)"
+has "... said, for one check" "home Wi-Fi: its default route (table 95) can't be put in, for one check" "$log"
+has "... table 95 not cut" "default via 10.4.0.1 dev wlan0 table 95" "$(cat "$F/fw/ip4.route")"
+mv "$F/bin/ip" "$F/bin/ip.bad"; mv "$F/bin/ip.real" "$F/bin/ip"
+log=$(wk)
+check "... fine at the next: up" up "$(state)"
+hasnt "... never taken down" "home Wi-Fi joined, but" "$log"
+mv "$F/bin/ip" "$F/bin/ip.real"; mv "$F/bin/ip.bad" "$F/bin/ip"
+wk >/dev/null
+check "refused once again: a check that came up in between starts the count again" up "$(state)"
+: > "$F/fw/ndc.log"
+log=$(wk)
+mv "$F/bin/ip.real" "$F/bin/ip"
+check "refused at a second check in a row: failed" failed "$(state)"
+check "... the car's own lookups back on its carrier's DNS before wlan0's servers go (route_up stopped before its setdefaultif)" "resolver setdefaultif rmnet0
+resolver setifdns wlan0  255.255.255.255" "$(grep 'setdefaultif\|setifdns' "$F/fw/ndc.log")"
+has "... said why" "home Wi-Fi joined, but its default route (table 95) can't be put in" "$log"
+check "... nothing half set up: table 95 unreachable" "unreachable default table 95" "$(grep 'table 95' "$F/fw/ip4.route" || true)"
+check "... route_localnet off" 0 "$(cat "$X/proc/sys/net/ipv4/conf/wlan0/route_localnet")"
+check "... netd's DNS servers for wlan0 cleared (none can be set: the broadcast, never sent)" "resolver setifdns wlan0  255.255.255.255" "$(grep setifdns "$F/fw/ndc.log" | tail -1)"
+hasnt "... no route to the DNS server left (main would send it on mobile data)" "10.10.10.102/32" "$(cat "$F/fw/ip4.route")"
+has "... up again once it can (the gateway kept for the next try)" "home Wi-Fi up" "$(wk)"
+check "... wifi.json up" up "$(state)"
+: > "$F/fw/ndc.fail"
+log=$(wk)
+check "netd refuses the mods' DNS servers once while up: still up" up "$(state)"
+has "... said" "home Wi-Fi: the mods' DNS servers can't be set (ndc), for one check" "$log"
+log=$(wk)
+check "... refused again (ndc says so with exit 0): failed" failed "$(state)"
+has "... said why" "home Wi-Fi joined, but the mods' DNS servers can't be set (ndc)" "$log"
+wk >/dev/null
+rm "$F/fw/ndc.fail"
+check "... a third: still failed (no more grace once it's down)" failed "$(state)"
+check "... up again once it can" up "$(wk >/dev/null; state)"
+# a 4xx answer is a refusal too (exit 0 all the same)
+echo "400 0 Resolver command failed: wrong number of arguments" > "$F/fw/ndc.fail"
+wk >/dev/null; log=$(wk)
+check "netd answers 4xx at two checks: failed" failed "$(state)"
+has "... said why" "home Wi-Fi joined, but the mods' DNS servers can't be set (ndc)" "$log"
+rm "$F/fw/ndc.fail"
+check "... up again once it can" up "$(wk >/dev/null; state)"
+# the route to a DNS server off the subnet refused (a new lease, so the DNS steps run again)
+dwas=$(cat "$F/fw/props/dhcp.wlan0.dns1"); printf 10.10.10.106 > "$F/fw/props/dhcp.wlan0.dns1"
+mv "$F/bin/ip" "$F/bin/ip.real"
+printf '#!/bin/bash\ncase "$*" in "route replace 10.10.10.106/32 "*) echo "RTNETLINK answers: Network is unreachable" >&2; exit 2 ;; esac\nexec "$(dirname "$0")/ip.real" "$@"\n' > "$F/bin/ip"; chmod +x "$F/bin/ip"
+log=$(wk)
+check "the route to its DNS server refused once while up: still up" up "$(state)"
+has "... said, for one check" "home Wi-Fi: the route to its DNS server can't be put in, for one check" "$log"
+log=$(wk)
+mv "$F/bin/ip.real" "$F/bin/ip"
+check "... refused at the next check too: failed" failed "$(state)"
+has "... said why" "home Wi-Fi joined, but the route to its DNS server can't be put in" "$log"
+check "... up again once it can" up "$(wk >/dev/null; state)"
+has "... with that route" "10.10.10.106/32 via 10.4.0.1 dev wlan0 metric 1000" "$(cat "$F/fw/ip4.route")"
+printf '%s' "$dwas" > "$F/fw/props/dhcp.wlan0.dns1"; wk >/dev/null
+# the client moved to another network between two checks, and a step refused at that check: the one
+# check's grace, then the new network's gateway, never the old lease's
+FW=$F/fw PATH=$F/bin:$PATH ip route del 10.4.0.0/16 dev wlan0
+FW=$F/fw PATH=$F/bin:$PATH ip route replace 10.5.0.0/16 dev wlan0 proto kernel
+FW=$F/fw PATH=$F/bin:$PATH ip route replace default via 10.5.0.1 dev wlan0
+: > "$F/fw/ndc.fail"
+log=$(wk)
+rm "$F/fw/ndc.fail"
+check "another network, a step refused at once: still up for that check" up "$(state)"
+check "... the new gateway kept, no longer up by the lease" "10.5.0.1 -" "$(cat "$WH/lease")"
+log=$(wk)
+check "... up at the next check" up "$(state)"
+check "... through the new network's gateway" "default via 10.5.0.1 dev wlan0" "$(FW=$F/fw PATH=$F/bin:$PATH ip route show table 95 | grep default)"
+has "... its DNS route through it too" "$dwas/32 via 10.5.0.1 dev wlan0 metric 1000" "$(cat "$F/fw/ip4.route")"
+# ... and back on the first network
+FW=$F/fw PATH=$F/bin:$PATH ip route del 10.5.0.0/16 dev wlan0
+FW=$F/fw PATH=$F/bin:$PATH ip route replace 10.4.0.0/16 dev wlan0 proto kernel
+FW=$F/fw PATH=$F/bin:$PATH ip route replace default via 10.4.0.1 dev wlan0
+check "... back on the first network: up" up "$(wk >/dev/null; state)"
+check "... through its gateway" "default via 10.4.0.1 dev wlan0" "$(FW=$F/fw PATH=$F/bin:$PATH ip route show table 95 | grep default)"
+FW=$F/fw PATH=$F/bin:$PATH ip route del 10.5.0.0/16 dev wlan0 2>/dev/null || true
+# its subnet's route refused: the same, at the second check
+mv "$F/bin/ip" "$F/bin/ip.real"
+printf '#!/bin/bash\ncase "$*" in "route replace 10.4.0.0/16 dev wlan0 table"*) echo "RTNETLINK answers: No such process" >&2; exit 2 ;; esac\nexec "$(dirname "$0")/ip.real" "$@"\n' > "$F/bin/ip"; chmod +x "$F/bin/ip"
+wk >/dev/null
+log=$(wk)
+mv "$F/bin/ip.real" "$F/bin/ip"
+check "its subnet's route refused at two checks: failed" failed "$(state)"
+has "... said why" "home Wi-Fi joined, but its subnet's route (table 95) can't be put in" "$log"
+check "... up again once it can" up "$(wk >/dev/null; state)"
+# the lease can't be written (/data full or read-only): failed, never up
+printf 10.10.10.103 > "$F/fw/props/dhcp.wlan0.dns1"
+rm -f "$WH/lease"; mkdir "$WH/lease"
+FW=$F/fw PATH=$F/bin:$PATH ip route replace default via 10.4.0.1 dev wlan0   # Android's (the gateway isn't in the lease)
+log=$(wk 2)
+rmdir "$WH/lease"
+check "the lease can't be written, at two checks in one keeper: failed at the second too, not searching (Android's default route is gone after the first: the keeper kept the gateway)" failed "$(state)"
+has "... said why" "home Wi-Fi joined, but its state can't be saved in" "$log"
+hasnt "... never said up" "home Wi-Fi up" "$log"
+hasnt "... its DNS route out again" "10.10.10.103/32" "$(cat "$F/fw/ip4.route")"
+FW=$F/fw PATH=$F/bin:$PATH ip route replace default via 10.4.0.1 dev wlan0   # a new keeper (each wk) has no gateway of its own: Android's again
+check "... up again once it can" up "$(wk >/dev/null; state)"
+# a DNS route that can't be recorded (/data gone read-only after the route went in): taken out again at once
+printf 10.10.10.104 > "$F/fw/props/dhcp.wlan0.dns1"
+# (the fake ip turns the record into a folder right after that route goes in: nothing can be added to it)
+broken_after() {   # $1: the ip command after which the DNS routes' record can't be written
+    mv "$F/bin/ip" "$F/bin/ip.real"
+    cat > "$F/bin/ip" <<S
+#!/bin/bash
+"\$(dirname "\$0")/ip.real" "\$@"; r=\$?
+case "\$*" in "$1"*) rm -f "$WH/dnsroutes"; mkdir -p "$WH/dnsroutes" ;; esac
+exit \$r
+S
+    chmod +x "$F/bin/ip"
+}
+broken_after "route replace 10.10.10.104/32 "
+log=$(wk)
+mv "$F/bin/ip.real" "$F/bin/ip"
+hasnt "a DNS route that can't be recorded: not left in" "10.10.10.104/32" "$(cat "$F/fw/ip4.route")"
+has "... said, for one check (it was up)" "home Wi-Fi: its state can't be saved in" "$log"
+log=$(wk)
+rmdir "$WH/dnsroutes"
+check "... at the second check: failed" failed "$(state)"
+hasnt "... still not left in" "10.10.10.104/32" "$(cat "$F/fw/ip4.route")"
+check "... up again once it can" up "$(wk >/dev/null; state)"
+has "... the route recorded then" "10.10.10.104/32" "$(cat "$WH/dnsroutes")"
+# the record can't be emptied for the new lease (read, its routes out, then /data read-only): failed
+printf 10.10.10.105 > "$F/fw/props/dhcp.wlan0.dns1"
+broken_after "route del 10.10.10.104/32 "
+wk >/dev/null
+mv "$F/bin/ip.real" "$F/bin/ip"
+log=$(wk)
+rmdir "$WH/dnsroutes"
+check "the DNS routes' record can't be emptied: failed" failed "$(state)"
+has "... said why" "home Wi-Fi joined, but its state can't be saved in" "$log"
+hasnt "... the old DNS route out" "10.10.10.104/32" "$(cat "$F/fw/ip4.route")"
+hasnt "... no route to the new DNS server left unrecorded" "10.10.10.105/32" "$(cat "$F/fw/ip4.route")"
+check "... up again once it can" up "$(wk >/dev/null; state)"
+printf '%s' "$was" > "$F/fw/props/dhcp.wlan0.dns1"; wk >/dev/null
+check "... and up on the old server again" up "$(state)"
+
+# failed just before the car goes on: the reason it was said for goes with the client (said again at the next join)
+: > "$F/fw/ndc.fail"; wk >/dev/null; wk >/dev/null; rm "$F/fw/ndc.fail"
+check "failed, the car still off: its reason kept, so it's said once" "failed yes" "$(state) $([ -f "$WH/upfail" ] && echo yes || echo no)"
+
 # the car on again
 echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"
 : > "$F/fw/apps.log"
 log=$(wk)
 has "the car on: back" "back to the car's Wi-Fi (the car is on): the car's Wi-Fi client off, the hotspot back" "$log"
+check "... the failed step's reason gone with the client" no "$([ -f "$WH/upfail" ] && echo yes || echo no)"
 check "... the projection hotspot, in its mode" 2 "$(cat "$F/fw/ap")"
+check "... netd's DNS servers for wlan0 cleared first (the hotspot's wlan0 never keeps the home ones)" "resolver setifdns wlan0  255.255.255.255" "$(grep setifdns "$F/fw/ndc.log" | tail -1)"
 check "... client off, then the hotspot" "client off
 start 2" "$(grep -o 'client off\|start [12]' "$F/fw/apps.log")"
 check "... table 95: unreachable, never the main table's mobile data" "unreachable default table 95" "$(grep 'table 95' "$F/fw/ip4.route" || true)"
@@ -568,6 +762,8 @@ check "... the hotspot" 2 "$(cat "$F/fw/ap")"
 echo running > "$F/fw/props/init.svc.wpa_supplicant"
 wk >/dev/null
 check "the car's own client (its settings): left alone" stock "$(state)"
+: > "$F/fw/ndc.log"; verb down >/dev/null
+check "... home Wi-Fi off meanwhile: its DNS servers (Android's) left alone" "" "$(grep setifdns "$F/fw/ndc.log" || true)"
 echo stopped > "$F/fw/props/init.svc.wpa_supplicant"
 
 # home Wi-Fi turned off while parked and on: the hotspot back
@@ -851,6 +1047,11 @@ held; verb now 5 >/dev/null; wk >/dev/null
 check "Connect now ends a hold" "off no" "$(ap) $([ -f "$HOLD" ] && echo yes || echo no)"
 held; check "projection off: let go" "not held" "$(verb projection off)"
 wk >/dev/null; check "... home Wi-Fi again" "off searching" "$(ap) $(state)"
+# Reconnect while the hotspot comes back from home Wi-Fi joined with a step refused (the client's mode gone,
+# wifi.json still failed): mods can't start it yet (WifiAp.attachProjection), so switching, not held
+off; echo '{"state": "failed", "rssi": 0, "freq": 0}' > "$X/data/hmgapi/public/wifi.json"
+check "projection while wifi.json still says failed: switching" "switching from home Wi-Fi" "$(verb projection)"
+rm -f "$HOLD"
 # HMG-API's own downloads over home Wi-Fi
 home; mkdir -p "$X/proc/77"
 STAGE=$X/data/hmgapi/settings/allow/auto_stage_updates; mkdir -p "${STAGE%/*}"

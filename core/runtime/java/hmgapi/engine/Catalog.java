@@ -258,6 +258,7 @@ final class Catalog {
             Object st = f.isFile() ? Json.object(Engine.read(f)).get("state") : null;
             if ("up".equals(st)) return null;
             if (st == null || "off".equals(st)) return "Home Wi-Fi is off (HMG-API settings): HMG-API only goes online through it";
+            if ("failed".equals(st)) return "home Wi-Fi joined, but its routes or DNS couldn't be set up, so HMG-API has no internet through it (tried again at every check)";
             return "home Wi-Fi isn't connected (" + st + "): it joins while the car is off, or with Connect now in P";
         } catch (Exception x) {
             return "home Wi-Fi's state can't be read";
