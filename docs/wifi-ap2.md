@@ -133,8 +133,10 @@ Apple's element, from the car's own settings). If home Wi-Fi is on 2.4 GHz or on
 2. If there's no usable 5 GHz side, or the router doesn't answer there, the client goes back to
    both bands. While driving, home Wi-Fi then pauses and the hotspot takes its own 5 GHz channel
    (36, 40 MHz wide). Parked or switched off, home Wi-Fi stays and the hotspot shares its
-   channel on 2.4 GHz. A radar channel can't be shared, so there home Wi-Fi pauses, parked
-   too, until the projection hotspot stops.
+   channel on 2.4 GHz. A radar channel can't be shared: parked there, home Wi-Fi moves to the
+   same network's 2.4 GHz side if it shows one (channels 1-11) and the hotspot shares that;
+   with no 2.4 GHz side it pauses until the projection hotspot stops, and `wifi.json` says
+   `paused`. Home Wi-Fi moving onto a radar channel later isn't followed there either.
 
 If the car drives off with the projection hotspot on 2.4 GHz or a radar channel (it started
 while parked), the hotspot moves to its own 5 GHz channel once for the drive: the phone drops
