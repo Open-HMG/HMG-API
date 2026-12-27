@@ -42,6 +42,10 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <net/if.h>
+#include <sys/ioctl.h>
+#endif
 #define LIBC_SYM(name) ((void *) name)
 typedef socklen_t sock_len;
 #else
@@ -155,8 +159,8 @@ static int libc_load(struct libc *c, const char *c_lib) {
 /* a socket for a: timeouts set, and (on the unit) the selected route, or none at all */
 static int route_socket(struct libc *c, const struct addrinfo *a, int timeout_ms, int pan, int source) {
     if (pan < 0 || (!pan && source)) return E_ROUTE;
-#ifdef HOST
-    if (pan) return E_ROUTE;  /* host networking never simulates a successful binding */
+#if defined(HOST) && !defined(__linux__)
+    if (pan) return E_ROUTE;
 #endif
     int fd = c->socket(a->ai_family, a->ai_socktype, a->ai_protocol);
     if (fd < 0) return E_SOCKET;
@@ -169,25 +173,49 @@ static int route_socket(struct libc *c, const struct addrinfo *a, int timeout_ms
         c->close(fd);
         return E_SOCKET;
     }
-#ifndef HOST
+#if !defined(HOST) || defined(__linux__)
     if (pan > 0) {
+#ifdef HOST
+        // Linux exercises the same binding sequence on loopback with its native ABI.
+        static const char device[] = "lo";
+        struct ifreq req;
+        char *name = req.ifr_name;
+        int *index = &req.ifr_ifindex;
+        int (*ctl)(int, unsigned long, ...) = ioctl;
+        int (*bind_ip)(int, const struct sockaddr *, sock_len) = bind;
+#else
         // KitKat ARM ifreq and sockaddr_in. Never accept a device name from Java.
+        static const char device[] = "bt-pan";
         struct { char name[16]; int index; char pad[20]; } req;
-        memset(&req, 0, sizeof req);
-        for (int i = 0; i < 6; i++) req.name[i] = "bt-pan"[i];
-        struct { unsigned short family, port; int address; char pad[8]; } local = { AF_INET, 0, source, {0} };
+        char *name = req.name;
+        int *index = &req.index;
         void *lib = dlopen("/system/lib/libc.so", RTLD_NOW);
         int (*ctl)(int, unsigned, ...) = lib ? dlsym(lib, "ioctl") : 0;
-        int (*bind_ip)(int, const void *, sock_len) = lib ? dlsym(lib, "bind") : 0;
+        int (*bind_ip)(int, const struct sockaddr *, sock_len) = lib ? dlsym(lib, "bind") : 0;
+#endif
+        memset(&req, 0, sizeof req);
+        for (unsigned i = 0; i < sizeof device; i++) name[i] = device[i];
+        struct { unsigned short family, port; int address; char pad[8]; } local = { AF_INET, 0, source, {0} };
         if (!source || !ctl || !bind_ip
-                || c->setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, "bt-pan", sizeof "bt-pan")
-                || ctl(fd, 0x8933, &req) || req.index != pan  /* SIOCGIFINDEX */
-                || bind_ip(fd, &local, sizeof local)) {
+                || c->setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, device, sizeof device)
+                || ctl(fd, 0x8933, &req) || *index != pan  /* SIOCGIFINDEX */
+                || bind_ip(fd, (const struct sockaddr *)&local, sizeof local)) {
             c->close(fd);
             return E_ROUTE;
         }
+#ifdef HOST
+        char bound[IFNAMSIZ];
+        sock_len len = sizeof bound;
+        if (getsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, bound, &len)
+                || len != sizeof device || memcmp(bound, device, sizeof device)) {
+            c->close(fd);
+            return E_ROUTE;
+        }
+#endif
         return fd;
     }
+#endif
+#ifndef HOST
     unsigned int mark = HOME_MARK;
     static const char iface[] = HOME_IFACE;
     if (c->setsockopt(fd, SOL_SOCKET, SO_MARK, &mark, sizeof mark) != 0

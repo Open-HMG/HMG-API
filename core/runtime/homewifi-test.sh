@@ -345,6 +345,8 @@ out=$(HMGAPI_WIFI_PSK=some-new-key verb join Other || true)
 has "while parked and on: networks wait for the car to be on" "add networks while the car is on" "$out"
 
 # joined: the car's own traffic on mobile data, the mods that asked on home Wi-Fi
+pan_route="default via 172.20.10.1 dev bt-pan metric 209"
+FW=$F/fw PATH=$F/bin:$PATH ip route add $pan_route
 printf 'wpa_state=COMPLETED\nfreq=2437\n' > "$F/fw/wpa.status"
 FW=$F/fw PATH=$F/bin:$PATH ip route replace default via 10.4.0.1 dev wlan0     # Android's, when Wi-Fi is default
 FW=$F/fw PATH=$F/bin:$PATH ip route replace 10.4.0.0/16 dev wlan0 proto kernel
@@ -409,6 +411,7 @@ echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"
 log=$(wk)
 has "the car on: back" "back to the car's Wi-Fi (the car is on): the car's Wi-Fi client off, the hotspot back" "$log"
 check "... the projection hotspot, in its mode" 2 "$(cat "$F/fw/ap")"
+has "switching back to projection preserves the phone's route" "$pan_route table main" "$(cat "$F/fw/ip4.route")"
 check "... client off, then the hotspot" "client off
 start 2" "$(grep -o 'client off\|start [12]' "$F/fw/apps.log")"
 check "... table 95: unreachable, never the main table's mobile data" "unreachable default table 95" "$(grep 'table 95' "$F/fw/ip4.route" || true)"

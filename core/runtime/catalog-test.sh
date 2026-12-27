@@ -118,6 +118,14 @@ has "offline advice for a parked owner" "Connect to home Wi-Fi in P" "$out"
     rm "$R/pan-addr" "$R/pan-route"
     offline catalog
     check "stale DHCP" none "$(j 'd["transport"]')"
+    echo '10: bt-pan inet 172.20.10.2/28 scope global bt-pan' > "$R/pan-addr"
+    echo 'default via 172.20.10.1' > "$R/pan-route"
+    offline catalog
+    check "new command after PAN reconnect" bluetooth-pan "$(j 'd["transport"]')"
+    export HMGAPI_PROPS="dhcp.bt-pan.ipaddress=172.20.10.2 dhcp.bt-pan.dns1=172.20.10.1 dhcp.bt-pan.result=failed"
+    offline updates
+    check "failed DHCP despite routes still present" none "$(j 'd["transport"]')"
+    rm "$R/pan-addr" "$R/pan-route"
     exit "$fail"
 ) || fail=1
 

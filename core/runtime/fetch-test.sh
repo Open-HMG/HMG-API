@@ -1,6 +1,7 @@
 #!/bin/sh
 # Off-car test of the engine's HTTPS pieces (Http, NativeFetch.Web, Sha256, DnsLookup), then the
-# library itself (core/fetch/fetch.c) built for this computer (-DHOST: no SO_MARK or wlan0 here)
+# library itself (core/fetch/fetch.c) built for this computer (-DHOST: Linux binds PAN tests to lo,
+# other hosts run the portable cases, no SO_MARK or wlan0 here)
 # against a local TLS server, when there's a C compiler, the JDK's jni.h and an OpenSSL 1.1+/3
 # libssl (HMGAPI_TEST_SSL, or Homebrew's or the system's); skipped otherwise.
 set -e
