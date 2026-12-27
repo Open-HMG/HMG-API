@@ -24,7 +24,8 @@ import java.util.TreeMap;
  *   engine plan                what would change, conflicts, restarts (writes nothing)
  *   engine apply [--trial]     build and install; --trial: undone at the next start unless kept
  *                              (a change to /system only starts in P: ParkGate; --gear-unknown-ok
- *                              when the car gives no gear reading); --own: HMG-API's own change set
+ *                              when the car gives no gear reading; never while an HMG-API install
+ *                              or uninstall runs: InstallLock); --own: HMG-API's own change set
  *                              only, the mods' changes left for the next apply (an update's install)
  *   engine keep                keep a trial apply
  *   engine restore             every file and setting HMG-API changed back to stock
@@ -47,8 +48,9 @@ import java.util.TreeMap;
  *
  * Safety (the unit must always boot): /system/build.prop only takes "props"
  * changes, never to ro.*, dalvik.* or persist.sys.dalvik.* keys (CRITICAL_PROPS),
- * and every edit must keep every other line; boot-critical files (see critical())
- * are refused unless hmgapi.json overrides.allow_critical lists the path
+ * and every edit must keep every other line; boot-critical files (see critical(), and
+ * BootLibs: only patches made for the exact stock file, with a warning) are refused
+ * unless hmgapi.json overrides.allow_critical lists the path
  * ("/system/build.prop:<key>" for a key, "prop:<key>" for a live property); files
  * HMG-API's installer owns are always refused. Live properties ("prop") are
  * persist.* only (not persist.sys.dalvik.*: the runtime switch): they live in
@@ -88,11 +90,17 @@ public final class Engine {
         "boot-guard [reset]",
         "usb-scan",
         "update-hmgapi <zip>",
-        "uninstall-hmgapi [--purge] [--gear-unknown-ok]",
+        "uninstall-hmgapi [--purge [--keep-nothing]] [--gear-unknown-ok]",
         "publish-state",
         "apps",
         "sites",
         "audio-effects [on|off]",
+        "settings-store <id> [<file> [<profile>]]",
+        "profile <0|1|2|none|guest-off|guest-to-1>",
+        "setting <list [<id>] [--json], get <id> <key>, set <id> <key> <value>, reset <id> <key>>",
+        "settings-upgrade <mod folder> [--write]",
+        "settings-check <mod folder>",
+        "settings-doc",
     };
 
     static String usage() {
@@ -194,6 +202,9 @@ public final class Engine {
     static volatile boolean locked;
     static java.io.RandomAccessFile lockFile;   // held open (the lock goes with the process)
 
+    /** this run holds state/settings.lock (settings-store, profile, setting): LiveState.publish doesn't take it again */
+    boolean settingsLocked;
+
     boolean lock(String cmd) throws IOException, InterruptedException {
         if ("status".equals(cmd) || "map".equals(cmd) || "problem".equals(cmd) || "boot-guard".equals(cmd) || "1".equals(env(LOCKED_ENV, null))) return true;
         // the catalogue's reads (and refreshes: written whole, each in its own temporary folder) don't wait for an apply
@@ -201,13 +212,21 @@ public final class Engine {
         // the app's Uninstall button waits on its progress screen: with an apply or an install
         // running, it says so at once (busy, exit 4) instead of sitting on "Starting…" for 15 minutes
         if ("uninstall-hmgapi".equals(cmd)) return lock(cmd, Long.parseLong(env("HMGAPI_LOCK_WAIT", "5")));
+        // settings and the driver profile touch only settings and state files: never behind an apply
+        if (quick(cmd)) return lock(cmd, Long.parseLong(env("HMGAPI_LOCK_WAIT", "30")));
         return lock(cmd, Long.parseLong(env("HMGAPI_LOCK_WAIT", "900")));
+    }
+
+    /** settings-store, profile, setting: state/settings.lock, not the engine's */
+    static boolean quick(String cmd) {
+        return "settings-store".equals(cmd) || "profile".equals(cmd) || "setting".equals(cmd);
     }
 
     /** the lock, waiting at most waitSeconds (0: only if it's free now) */
     boolean lock(String cmd, long waitSeconds) throws IOException, InterruptedException {
         if (locked || "1".equals(env(LOCKED_ENV, null))) return true;
-        File f = new File(stateDir, "engine.lock");
+        boolean quick = quick(cmd);
+        File f = new File(stateDir, quick ? "settings.lock" : "engine.lock");
         java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "rw");
         long wait = waitSeconds * 1000000000L, start = System.nanoTime();
         while (true) {
@@ -222,6 +241,7 @@ public final class Engine {
                 raf.write((cmd + " " + pid() + "\n").getBytes("UTF-8"));
                 lockFile = raf;
                 locked = true;
+                settingsLocked = quick;
                 return true;
             }
             if (System.nanoTime() - start >= wait) {
@@ -455,6 +475,9 @@ public final class Engine {
             else if ("--force".equals(args[i])) force = true;
             else if (ParkGate.OVERRIDE.equals(args[i])) gearUnknownOk = true;
         }
+        if ("settings-upgrade".equals(cmd)) return Settings.upgrade(this, args);   // the author's mod folder, not the unit's
+        if ("settings-doc".equals(cmd)) return SettingCommand.doc(this);
+        if ("settings-check".equals(cmd)) return Settings.checkCommand(this, args);
         stateDir.mkdirs();
         boolean safeCmd = "safe".equals(cmd);   // never waits for another run (an apply can take minutes): Safe.run
         if (!safeCmd && !lock(cmd)) return 4;
@@ -483,6 +506,17 @@ public final class Engine {
                 || "update".equals(cmd) || "update-check".equals(cmd) || "update-source".equals(cmd)) return Catalog.run(this, args);
         if ("publish-state".equals(cmd)) return LiveState.publish(this);
         if ("sites".equals(cmd)) return SiteRecipes.run(this);
+        if ("settings-store".equals(cmd)) {   // hmgapid setting-set, for a mod with per-profile settings
+            if (args.length < 2 || args.length > 4 || (args.length == 4 && !args[3].matches("-?[0-2]")))
+                { out.add("usage: settings-store <id> [<file> [<profile -2..2>]]"); return 2; }
+            return Profiles.store(this, args[1], args.length >= 3 ? args[2] : null,
+                    args.length == 4 ? Integer.valueOf(args[3]) : null);
+        }
+        if ("setting".equals(cmd)) return SettingCommand.run(this, args);   // hmgapid setting: one setting by key (docs/settings.md)
+        if ("profile".equals(cmd)) {   // hmgapid profile-event: what the car just did (hook.ProfileWatch)
+            if (args.length != 2) { out.add("usage: engine profile <0|1|2|none|guest-off|guest-to-1>"); return 2; }
+            return Profiles.event(this, args[1]);
+        }
         if ("apps".equals(cmd)) return ModApps.sync(this);
         if ("probe".equals(cmd)) {   // a mod's install-time probe again (its answer is kept until then)
             if (args.length < 2 || !args[1].matches("[a-z0-9][a-z0-9-]*")) { out.add("usage: probe <mod id>"); return 2; }
@@ -562,6 +596,9 @@ public final class Engine {
             return 2;
         }
         planOnly = "plan".equals(cmd);
+        // after lock(): an apply that waited for an uninstall's restore gets here once that has ended
+        int held = "apply".equals(cmd) ? InstallLock.check(this) : 0;
+        if (held != 0) return held;
         // --own: HMG-API's own change set only (Plan.own: an update's install); the staged updates stay staged
         boolean own = !restoreAll && java.util.Arrays.asList(args).contains("--own");
         // updates the automatic check staged (pending/): in place right before an apply plans, never earlier
@@ -614,6 +651,12 @@ public final class Engine {
                     return g;
                 }
             }
+            // again: planning can take a minute, and one may have started since
+            held = restoreAll ? 0 : InstallLock.check(this);
+            if (held != 0) {
+                Catalog.stagedBack(this, stagedNow);
+                return held;
+            }
             // a staged update stays in mods/ only if the apply that takes it goes through: its code loads
             // from there at boot, and must never run on the /system files of the version before it
             try {
@@ -635,7 +678,36 @@ public final class Engine {
             out.add("not all back to stock: " + p.held.size() + " file(s) left as they are (`engine status`)");
             return 4;
         }
+        if (rc == 0 && restoreAll) dropSettled();
         return rc;
+    }
+
+    /**
+     * /data was wiped (a factory reset) while HMG-API was on /system: install.sh found its wrapper
+     * there with no record and no stock copies (lib.sh, hmgapi_record_lost). What /system holds may
+     * be HMG-API's or a mod's from before, so it isn't taken for stock.
+     */
+    boolean recordLost() {
+        return new File(stateDir, "record-lost").isFile();
+    }
+
+    /** said of a file that goes back as HMG-API found it, when that may not be the stock file (uninstall.sh looks for it) */
+    static final String NOT_VOUCHED = "as found, maybe not stock";
+
+    static final String FIRMWARE_BACK = "installing the head unit's own firmware again (the same version, by USB) puts every /system file back";
+
+    /**
+     * One of the base state's two Wi-Fi feature files with exactly the bytes HMG-API writes
+     * (featureXml). HMG-API's own if it was here before (recordLost); else a firmware may ship the
+     * same bytes, and then it's kept. Never another feature's file: stock builds do ship some of
+     * those with these very bytes (com.hkmc.hardware.ev), and deleting one would take the feature
+     * from the car. The same two as lib.sh's hmgapi_own_features.
+     */
+    static boolean ownFeature(String path, File f) throws IOException {
+        for (String name : new String[] { HOTSPOT, "android.hardware.wifi" }) {
+            if (path.equals("/system/etc/permissions/" + name + ".xml")) return f.isFile() && read(f).equals(featureXml(name));
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ mods
@@ -662,9 +734,9 @@ public final class Engine {
             m.id = d.getName();
             m.dir = d;
             try {
-                m.json = Json.object(read(mj));
+                m.json = modFile(mj);
                 if (!pj.isFile() && m.json.get("feature_flags") == null && m.json.get("probe") == null && m.json.get("wifi") == null) continue;   // nothing for the patch engine
-                m.patches = pj.isFile() ? Json.object(read(pj)) : new LinkedHashMap<String, Object>();
+                m.patches = pj.isFile() ? modFile(pj) : new LinkedHashMap<String, Object>();
                 features(m);
                 probe(m);
             } catch (IllegalArgumentException e) {
@@ -702,7 +774,12 @@ public final class Engine {
                 }
                 out.add("WARNING: " + m.id + ": " + sys + "; overrides.ignore_system is set, going on at your own risk");
             }
-            settings(m);
+            try {
+                settings(m);
+            } catch (IllegalArgumentException e) {
+                problems.add(m.id + ": " + e.getMessage());
+                continue;
+            }
             Object parts = m.json.get("parts");
             if (parts instanceof List) {
                 for (Object o : (List<Object>) parts) {
@@ -753,6 +830,16 @@ public final class Engine {
         return order(all);
     }
 
+    /** one of a mod's own JSON files; one that can't be read (emptied by a power cut) is named, with the way out */
+    static Map<String, Object> modFile(File f) throws IOException {
+        try {
+            return Json.object(read(f));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("its " + f.getName() + " can't be read (" + e.getMessage()
+                    + "): install the mod again, or turn it off or remove it so the other mods apply");
+        }
+    }
+
     static final String FEATURE = "(com\\.hkmc|android\\.hardware|android\\.software)(\\.[a-z0-9_]+)+";
 
     /**
@@ -769,7 +856,7 @@ public final class Engine {
         return "<permissions>\n    <feature name=\"" + name + "\" />\n</permissions>\n";
     }
 
-    /** the stock hotspot feature: without it the unit never powers its Wi-Fi chip */
+    /** the stock hotspot feature: without it the stock Wi-Fi stack doesn't offer the hotspot (BaseState) */
     static final String HOTSPOT = "com.hkmc.software.wifihotspot";
 
     /** mod.json "wifi": {"client": true}, {"hotspot": true}, {"projection": true} and/or {"home": true} */
@@ -793,10 +880,11 @@ public final class Engine {
         Object wifi = m.json.get("wifi");
         boolean client = wifiAsk(wifi, "client"), hotspot = wifiAsk(wifi, "hotspot");
         if (hotspot) {
-            // "wifi": {"hotspot": true}: the stock hotspot feature, which is what makes the unit power
-            // its Wi-Fi chip (Korean units and some US trims ship without it, or delete it at boot from
-            // featurexml.cfg). A stock file that's there stays: only its featurexml line is commented
-            // out. Otherwise HMG-API's own file goes in, as for "feature_flags", shared by every mod.
+            // "wifi": {"hotspot": true}: the stock hotspot feature, which makes the stock Wi-Fi stack
+            // offer the hotspot (Korean units and some US trims ship without it, or delete it at boot
+            // from featurexml.cfg); the radio still only comes on when something asks (BaseState). A
+            // stock file that's there stays: only its featurexml line is commented out. Otherwise
+            // HMG-API's own file goes in, as for "feature_flags", shared by every mod.
             File stock = new File(root + "/system/etc/permissions/" + HOTSPOT + ".xml");
             if (stock.isFile() && !read(stock).equals(featureXml(HOTSPOT))) {
                 List<Object> changes = (List<Object>) m.patches.get("changes");
@@ -1027,7 +1115,7 @@ public final class Engine {
         Map<String, Object> out = new LinkedHashMap<String, Object>();
         File sj = new File(modDir, "settings.json");
         if (sj.isFile()) {
-            Object list = Json.object(read(sj)).get("settings");
+            Object list = modFile(sj).get("settings");
             if (list instanceof List) {
                 for (Object o : (List<Object>) list) {
                     Map<String, Object> s = (Map<String, Object>) o;
@@ -1036,7 +1124,14 @@ public final class Engine {
             }
         }
         File own = new File(data, "settings/" + id + ".json");
-        if (own.isFile()) out.putAll(Json.object(read(own)));
+        if (own.isFile()) {
+            try {
+                out.putAll(Json.object(read(own)));
+            } catch (IllegalArgumentException e) {   // kept over a reinstall and a remove, so neither helps
+                throw new IllegalArgumentException("its saved settings (settings/" + own.getName() + ") can't be read (" + e.getMessage()
+                        + "): turn it off so the other mods apply, or delete that file (its settings go back to their defaults)");
+            }
+        }
         return out;
     }
 
@@ -1099,9 +1194,11 @@ public final class Engine {
         File odexSrc;            // app: the stock odex its delta was built from (backed up at apply); restore: what's written back
         String odexStock;        // app: that odex's md5 (recorded in files.json "odex"; null in an older engine's records)
         Set<String> mods = new LinkedHashSet<String>();
+        String refused;          // guard()'s refusal, unless the build comes out as the file already on the unit
         boolean restore;         // no mod wants it any more: back to stock
         String held;             // its stock backup is damaged and no NEMESIS copy fits: left as it is, and why
         String fix;              // held: what the owner can do about it
+        boolean unvouched;       // "stock" is only what HMG-API found: it may not be the firmware's (NOT_VOUCHED)
         Map<String, Object> stockMeta;   // path (and an app's odex) -> FileMeta's map, as before HMG-API's first write
     }
 
@@ -1235,7 +1332,7 @@ public final class Engine {
             for (Target t : targets.values()) {
                 String now = owned(t.path);
                 if (t.result == null && !t.restore) e.out.add("problem  " + t.path + " " + t.mods);
-                else if (t.restore) e.out.add("restore  " + t.path + " (stock)");
+                else if (t.restore) e.out.add("restore  " + t.path + (t.unvouched ? " (" + NOT_VOUCHED + ": " + FIRMWARE_BACK + ")" : " (stock)"));
                 else if (t.result.equals(now)) e.out.add("same     " + t.path + " " + t.mods);
                 else e.out.add((now == null ? "change   " : "update   ") + t.path + " " + t.mods + " -> " + t.result
                         + "   [" + restart(t.path) + "]");
@@ -1273,6 +1370,7 @@ public final class Engine {
         p.state = loadState();
         Map<String, Object> files = (Map<String, Object>) p.state.get("files");
         Map<String, Object> st = (Map<String, Object>) p.state.get("settings");
+        ownedFiles = files;
 
         // files HMG-API owns must still be what it wrote (changed outside: settled below, once the mods' changes are known)
         Map<String, String> outside = new TreeMap<String, String>();
@@ -1470,6 +1568,8 @@ public final class Engine {
             t.baseline = stockCopy(t, t.path, t.stock);
             if (t.baseline == null) return;
         }
+        // its own bytes recorded as stock: the firmware's, or left by an HMG-API whose record was wiped
+        t.unvouched = Boolean.TRUE.equals(f.get("unvouched")) || (t.baseline != null && ownFeature(t.path, t.baseline));
         if (t.app) {
             String odex = t.path.replaceAll("\\.apk$", ".odex");
             t.odexStock = (String) f.get("odex");
@@ -1637,8 +1737,10 @@ public final class Engine {
         "/system/lib/libz.so", "/system/lib/libcrypto.so", "/system/lib/libssl.so", "/system/lib/libicuuc.so",
         "/system/lib/libicui18n.so", "/system/usr/icu/icudt51l.dat", "/system/lib/libgui.so", "/system/lib/libui.so",
         "/system/lib/libEGL.so", "/system/lib/libGLESv2.so", "/system/lib/libhardware.so", "/system/lib/libsqlite.so",
-        "/system/lib/libexpat.so",
+        "/system/lib/libexpat.so",   // and what these and the programs above link: BootLibs
         "/system/framework/framework-res.apk",
+        // system_server and the package manager: the settings provider, every app's permission groups
+        "/system/priv-app/SettingsProvider.apk", "/system/priv-app/SettingsProvider.odex", "/system/etc/permissions/platform.xml",
         "/system/etc/init.sh", "/system/etc/mkshrc",
     };
     /** Folders whose every file is boot-critical: the hardware modules and the GPU's EGL drivers. */
@@ -1646,8 +1748,14 @@ public final class Engine {
     /** Property prefixes a mod can't set (build.prop keys, live props) without overrides.allow_critical. */
     static final String[] CRITICAL_PROPS = { "ro.", "dalvik.", "persist.sys.dalvik." };
 
-    /** Whether the unit needs this file to boot (CRITICAL, CRITICAL_DIRS, the boot class path). */
+    /** A /system/vendor/lib path as the /system/lib one it stands in for: Android looks in /system/vendor/lib first. */
+    static String asSystemLib(String path) {
+        return path.startsWith("/system/vendor/lib/") ? "/system/lib/" + path.substring("/system/vendor/lib/".length()) : path;
+    }
+
+    /** Whether the unit needs this file to boot (CRITICAL, CRITICAL_DIRS, the boot class path); BootLibs has the rest of the libraries. */
     static boolean critical(String path) {
+        path = asSystemLib(path);
         for (String x : CRITICAL) if (x.equals(path)) return true;
         for (String d : CRITICAL_DIRS) if (path.startsWith(d)) return true;
         for (String j : BOOT_JARS) {
@@ -1689,7 +1797,7 @@ public final class Engine {
                 && !path.contains("/./") && !path.endsWith("/.");
     }
 
-    String guard(Target t) {
+    String guard(Target t, Map<String, Object> owned) throws IOException {
         for (String x : HMGAPI_OWNED) if (x.equals(t.path)) return t.path + ": belongs to HMG-API's own install; mods can't change it";
         for (Ch ch : t.changes) {
             Object mode = ch.c.get("mode");
@@ -1727,13 +1835,70 @@ public final class Engine {
             }
             return null;
         }
-        boolean critical = critical(t.path);
-        if (critical && !allowedCritical(t.path)) {
-            return t.path + ": the unit needs this file to boot, so mods can't change it (hmgapi.json overrides.allow_critical"
-                    + " lists paths allowed anyway, at your own risk)";
+        boolean critical = critical(t.path), linked = !critical && linkedAtBoot(t.path, owned),
+                hides = !critical && !linked && hidesSystemLib(t.path, owned);
+        if (!critical && !linked && !hides) return null;
+        if (allowedCritical(t.path)) {
+            out.add("WARNING: " + t.path + " is boot-critical; changing it because overrides.allow_critical lists it");
+            return null;
         }
-        if (critical) out.add("WARNING: " + t.path + " is boot-critical; changing it because overrides.allow_critical lists it");
-        return null;
+        if (linked && patchesStock(t)) {
+            out.add("WARNING: " + t.path + " is boot-critical; " + t.mods + " patches the exact stock file it was made for, so it may");
+            return null;
+        }
+        String why = t.path + ": " + (hides ? "Android would use this new file instead of " + asSystemLib(t.path) : "the unit needs this file to boot")
+                + ", so mods can't change it (hmgapi.json overrides.allow_critical lists paths allowed anyway, at your own risk)";
+        if (owned != null && md5(sys(t.path)).equals(owned.get("result"))) {
+            t.refused = why;   // already on the unit (from before this check, say), and it starts: only a new version is refused (build)
+            return null;
+        }
+        return why;
+    }
+
+    Set<String> bootLibs;            // BootLibs.linked, read when a mod first changes a stock library
+    Map<String, Object> ownedFiles;  // files.json's files, for hidesSystemLib
+
+    /** Whether the zygote, system_server or a program init starts loads this library (BootLibs); never one HMG-API added. */
+    boolean linkedAtBoot(String path, Map<String, Object> owned) {
+        String lib = asSystemLib(path);
+        if (BootLibs.FIXED.contains(lib)) return true;
+        if (!lib.startsWith("/system/lib/") || lib.indexOf('/', 12) >= 0 || addedHere(path, owned)) return false;
+        if (bootLibs == null) bootLibs = BootLibs.linked(root);
+        return bootLibs.contains(lib);
+    }
+
+    /** Whether this is a new file in /system/vendor/lib with the name of a stock one in /system/lib. */
+    @SuppressWarnings("unchecked")
+    boolean hidesSystemLib(String path, Map<String, Object> owned) {
+        String lib = asSystemLib(path);
+        return !lib.equals(path) && lib.indexOf('/', 12) < 0 && addedHere(path, owned)
+                && !addedHere(lib, ownedFiles == null ? null : (Map<String, Object>) ownedFiles.get(lib));
+    }
+
+    /** not a stock file of this unit: HMG-API added it, or it isn't there */
+    boolean addedHere(String path, Map<String, Object> owned) {
+        return owned != null ? "absent".equals(owned.get("stock")) : !sys(path).isFile();
+    }
+
+    /** Whether every change to this file is a patch made for stock bytes it names, not a whole new file, and all can still read it. */
+    static boolean patchesStock(Target t) {
+        for (Ch ch : t.changes) {
+            if (!("recipe".equals(ch.type) || "delta".equals(ch.type)) || "any".equals(ch.c.get("stock"))) return false;
+        }
+        String mode = modeOf(t);
+        return mode == null || (Integer.parseInt(mode, 8) & 0444) == 0444;
+    }
+
+    /** whether every change to it adds a file, and all the same bytes */
+    static boolean sameAdds(Target t) throws IOException {
+        String md5 = null;
+        for (Ch ch : t.changes) {
+            if (!"add".equals(ch.type)) return false;
+            String m = md5(new File(ch.src("src")));
+            if (md5 != null && !m.equals(md5)) return false;
+            md5 = m;
+        }
+        return true;
     }
 
     /** the "mode" a target's changes give it (the first that gives one), or null */
@@ -1752,7 +1917,7 @@ public final class Engine {
 
     @SuppressWarnings("unchecked")
     void build(Target t, Map<String, Object> owned) throws Exception {
-        String refused = guard(t);
+        String refused = guard(t, owned);
         if (refused != null) {
             problems.add(refused);
             return;
@@ -1772,6 +1937,7 @@ public final class Engine {
         if (owned != null) {
             t.stock = (String) owned.get("stock");
             t.stockMeta = owned.get("stockMeta") instanceof Map ? (Map<String, Object>) owned.get("stockMeta") : null;
+            t.unvouched = Boolean.TRUE.equals(owned.get("unvouched"));
             if (!"absent".equals(t.stock)) {
                 // rebuilt from the backup only if it's still the stock file recorded (a NEMESIS copy that is stands in)
                 t.baseline = stockCopy(t, t.path, t.stock);
@@ -1788,10 +1954,16 @@ public final class Engine {
                     return;
                 }
                 t.stock = "absent";
+            } else if (recordLost() && ownFeature(t.path, live)) {
+                t.stock = "absent";   // HMG-API's own, from before /data was wiped: not there without it
+                out.add("note     " + t.path + ": HMG-API's own feature file from before /data was wiped; an uninstall removes it");
             } else if (any || accepted.contains(m) || m.equals(rebaseAccept.get(t.path)) || overrideAccepts(t.path, m)) {
                 t.stock = m;
                 t.baseline = live;
                 t.newBackup = true;
+                t.unvouched = recordLost() && !accepted.contains(m);
+                if (t.unvouched) out.add("WARNING: " + t.path + ": /data was wiped while HMG-API was on /system, so this file may still have"
+                        + " changes from before. HMG-API builds on it as found; " + FIRMWARE_BACK);
             } else {
                 File nem = nemesisStock(t.path, accepted);
                 if (nem != null) {
@@ -1816,6 +1988,14 @@ public final class Engine {
                     String pkg = nemesisPackageOf(t.path);
                     String from = pkg != null ? "the NEMESIS package " + pkg + " changed it: uninstall " + pkg + " in NEMESIS Manager first"
                             : "if a NEMESIS package put it there, uninstall that package first";
+                    // /data wiped since: most likely the mods' own change from before, whose stock file is gone with it
+                    if (pkg == null && recordLost()) {
+                        problems.add(t.path + (allAdd ? ": already on the head unit (" + m + "), but " + t.mods + " add it"
+                                : ": not the stock file " + t.mods + " expect (found " + m + ", accepted " + accepted + ")")
+                                + "; /data was wiped (a factory reset?) while HMG-API was on /system, so a mod may have left it there: "
+                                + FIRMWARE_BACK + ", then install HMG-API again. Or turn " + t.mods + " off so the other mods apply.");
+                        return;
+                    }
                     if (allAdd) {
                         problems.add(t.path + ": already on the head unit (" + m + "), but " + t.mods + " add it; " + from
                                 + ", or turn " + t.mods + " off so the other mods apply.");
@@ -1833,10 +2013,11 @@ public final class Engine {
             problems.add(t.path + ": " + t.changes.get(0).mod.id + ": a new file in /system/bin or /system/xbin needs a \"mode\" (\"755\" for a program)");
             return;
         }
-        // what may be combined
+        // what may be combined: adds of the same bytes always (two mods asking the same feature), whatever is there now
         List<Ch> excl = new ArrayList<Ch>();
+        boolean same = sameAdds(t);
         for (Ch ch : t.changes) {
-            boolean replace = "add".equals(ch.type) && !"absent".equals(t.stock);
+            boolean replace = "add".equals(ch.type) && !"absent".equals(t.stock) && !same;
             if ("delta".equals(ch.type) || "app".equals(ch.type) || replace) excl.add(ch);
         }
         if (!excl.isEmpty()) {
@@ -1877,7 +2058,14 @@ public final class Engine {
         for (Ch ch : t.changes) {
             String type = ch.type;
             if ("add".equals(type)) {
-                copy(new File(ch.src("src")), work);
+                File src = new File(ch.src("src"));
+                String blank = src.isFile() ? Packages.blank(src) : null;
+                if (blank != null && !Packages.asSigned(ch.mod.dir, src)) {
+                    problems.add(t.path + ": " + ch.mod.id + "'s " + src.getName() + " is " + blank + " (a power cut after its install can do that):"
+                            + " install the mod again, or turn it off or remove it so the other mods apply");
+                    return;
+                }
+                copy(src, work);
             } else if ("props".equals(type)) {
                 Map<String, Object> set = (Map<String, Object>) ch.c.get("set");
                 if (set != null) for (Map.Entry<String, Object> e : set.entrySet()) mergeKey(props, t.path, e.getKey(), String.valueOf(e.getValue()), ch.mod.id);
@@ -2052,6 +2240,12 @@ public final class Engine {
                 t.result = null;
                 return;
             }
+        }
+        if (t.refused != null && !t.result.equals(owned.get("result"))) {
+            problems.add(t.refused);
+            t.result = null;
+        } else if (t.refused != null) {
+            out.add("WARNING: " + t.path + " is boot-critical; " + t.mods + "'s change is already on this unit, so it stays as it is");
         }
     }
 
@@ -2493,6 +2687,7 @@ public final class Engine {
                 if (t.app) f.put("app", true);
                 if (t.app && t.odexStock != null) f.put("odex", t.odexStock);
                 if (t.stockMeta != null) f.put("stockMeta", t.stockMeta);
+                if (t.unvouched) f.put("unvouched", true);
                 files.put(t.path, f);
             }
             for (Map.Entry<String, Object> e : files.entrySet()) {   // left as it is: named until it can be built or put back
@@ -2695,9 +2890,10 @@ public final class Engine {
      * Puts the journaled files back as they were, last changed first, with their modes, owners
      * and labels, and the state with them. A file already as it was is left alone, so a run
      * cut off before the swap writes nothing. Each saved copy is checked first: one that's gone
-     * or isn't what was saved is never written back (it's added to lost, and the file left as
-     * it is). A cut-off write's leftover copy beside a file goes first, for its room. Returns
-     * what couldn't be put back (then the journal must stay).
+     * or isn't what was saved is never written back. HMG-API's stock backup goes back instead when
+     * it's the very bytes the journal names (a file's first change); else the file is added to
+     * lost and left as it is. A cut-off write's leftover copy beside a file goes first, for its
+     * room. Returns what couldn't be put back (then the journal must stay).
      */
     @SuppressWarnings("unchecked")
     List<String> rollback(Map<String, Object> j, List<String> lost) throws Exception {
@@ -2706,6 +2902,7 @@ public final class Engine {
         List<Map<String, Object>> todo = new ArrayList<Map<String, Object>>();
         List<File> strays = new ArrayList<File>();
         Set<String> apks = new LinkedHashSet<String>();
+        Map<String, File> from = new LinkedHashMap<String, File>();   // what each file goes back from, checked
         for (Object o : entries) {
             Map<String, Object> e = (Map<String, Object>) o;
             String path = (String) e.get("path");
@@ -2714,11 +2911,19 @@ public final class Engine {
             if (stray.exists()) strays.add(stray);
             if (prev != null) {
                 String have = md5(prev);
-                if ("absent".equals(have) || (e.get("md5") != null && !have.equals(e.get("md5")))) {
-                    lost.add(path);
-                    out.add("can't put back " + path + ": its saved copy is " + ("absent".equals(have) ? "gone" : "damaged") + "; left as it is");
-                    continue;
+                Object want = e.get("md5");
+                if ("absent".equals(have) || (want != null && !have.equals(want))) {
+                    String bad = "its saved copy is " + ("absent".equals(have) ? "gone" : "damaged");
+                    if (want != null && md5(dst).equals(want) && FileMeta.read(this, dst).same(journalMeta(e, path))) continue;   // never changed
+                    if (want == null || !md5(backup(path)).equals(want)) {
+                        lost.add(path);
+                        out.add("can't put back " + path + ": " + bad + "; left as it is");
+                        continue;
+                    }
+                    out.add("note     " + path + ": " + bad + "; HMG-API's stock backup has the same bytes, so that goes back");
+                    prev = backup(path);
                 }
+                from.put(path, prev);
             }
             boolean same = prev == null ? !dst.exists()
                     : dst.isFile() && md5(dst).equals(md5(prev)) && FileMeta.read(this, dst).same(journalMeta(e, path));
@@ -2731,7 +2936,8 @@ public final class Engine {
         for (Object o : entries) {
             Map<String, Object> e = (Map<String, Object>) o;
             String path = (String) e.get("path");
-            if (path.endsWith(".odex") && apks.contains(path.replaceAll("\\.odex$", ".apk")) && !todo.contains(e)) todo.add(e);
+            if (path.endsWith(".odex") && apks.contains(path.replaceAll("\\.odex$", ".apk"))
+                    && !todo.contains(e) && !lost.contains(path)) todo.add(e);
         }
         List<String> left = new ArrayList<String>();
         if (!todo.isEmpty() || !strays.isEmpty()) {
@@ -2751,8 +2957,8 @@ public final class Engine {
                         if (e.get("prev") == null) {
                             if (dst.exists() && !dst.delete()) throw new IOException("delete " + dst);
                             FileMeta.gone(this, dst);
-                        } else {
-                            putBack(new File((String) e.get("prev")), dst, journalMeta(e, path));
+                        } else if (from.containsKey(path)) {   // else it's as it was already
+                            putBack(from.get(path), dst, journalMeta(e, path));
                         }
                         if (path.endsWith(".odex")) dalvik(path.replaceAll("\\.odex$", ".apk"), dst, false);
                         out.add("rolled back " + path);
@@ -3093,7 +3299,8 @@ public final class Engine {
             String live = md5(sys(e.getKey()));
             boolean ok = live.equals(f.get("result")) && f.get("held") == null;
             if (!ok) bad++;
-            out.add((ok ? "ok       " : "CHANGED  ") + e.getKey() + " " + f.get("mods") + " stock " + f.get("stock") + ", expected "
+            out.add((ok ? "ok       " : "CHANGED  ") + e.getKey() + " " + f.get("mods") + " stock " + f.get("stock")
+                    + (Boolean.TRUE.equals(f.get("unvouched")) ? " (" + NOT_VOUCHED + ")" : "") + ", expected "
                     + f.get("result") + (live.equals(f.get("result")) ? "" : ", found " + live)
                     + (f.get("held") == null ? "" : "; left as it is: " + f.get("held")));
             if (f.get("held") != null) out.add("         to fix: " + f.get("fix"));
@@ -3118,10 +3325,12 @@ public final class Engine {
     }
 
     /** the journal, or null if it can't be read or isn't whole (entries, each with a path, and the state) */
+    Map<String, Object> journal() { return journal(journalFile); }
+
     @SuppressWarnings("unchecked")
-    Map<String, Object> journal() {
+    static Map<String, Object> journal(File f) {
         try {
-            Map<String, Object> j = Json.object(read(journalFile));
+            Map<String, Object> j = Json.object(read(f));
             if (!(j.get("entries") instanceof List) || !(j.get("state") instanceof Map)) return null;
             for (Object o : (List<Object>) j.get("entries")) {
                 if (!(o instanceof Map) || !(((Map<String, Object>) o).get("path") instanceof String)) return null;
@@ -3152,26 +3361,79 @@ public final class Engine {
     }
 
     /**
+     * After a restore: a journal set aside earlier goes once every file it names is stock again
+     * (as recorded, or as it was before that apply when HMG-API hadn't changed it yet). Else it
+     * stays, and uninstall.sh doesn't call that uninstall clean or delete the stock backups.
+     */
+    @SuppressWarnings("unchecked")
+    void dropSettled() throws IOException {
+        File bad = new File(stateDir, "journal.bad.json");
+        if (!bad.isFile()) return;
+        Map<String, Object> j = journal(bad);
+        if (j == null) return;   // no telling what it changed
+        Object files = ((Map<String, Object>) j.get("state")).get("files");
+        for (Object o : (List<Object>) j.get("entries")) {
+            Map<String, Object> e = (Map<String, Object>) o;
+            String path = (String) e.get("path"), live = md5(sys(path));
+            boolean odex = path.endsWith(".odex");
+            Object f = files instanceof Map ? ((Map<String, Object>) files).get(odex ? path.replaceAll("\\.odex$", ".apk") : path) : null;
+            Object stock = f instanceof Map ? ((Map<String, Object>) f).get(odex ? "odex" : "stock") : e.get("prev") == null ? "absent" : e.get("md5");
+            if (odex && f != null && stock == null) continue;   // a record from before the odex md5 was kept: the restore checked it
+            if (!live.equals(stock)) {
+                out.add("WARNING: " + path + " may not be stock: an apply that didn't finish changed it, and its saved copy was lost; " + FIRMWARE_BACK);
+                return;
+            }
+        }
+        bad.delete();
+        rm(new File(stateDir, "prev.bad"));
+    }
+
+    /**
      * The car's ADB TCP switch (persist.service.adb.tcp.enable=1: Engineering Mode, or
      * NEMESIS's Enable ADB) also runs `ifconfig eth0 192.168.0.123` (init.daudio.rc),
      * in the hotspot's 192.168.0.0/24: the hotspot's DHCP offers then leave by eth0 and
-     * phones get no address, so wireless CarPlay and Android Auto never start. Said
-     * when a mod on wants wireless projection and the adb mod (which holds the switch
-     * at 0) isn't on.
+     * phones get no address, so wireless CarPlay and Android Auto never start. Turning the
+     * switch off doesn't take the address away, a restart does (#453). Said when a mod on
+     * wants wireless projection: the switch, unless the adb mod (which holds it at 0) is on,
+     * and the address itself, whatever the switch says. Only said: someone may be using adb
+     * over that very address.
      */
     void adbTcpWarning(Map<String, Map<String, Object>> all, Set<String> on) {
-        if (!"1".equals(getprop("persist.service.adb.tcp.enable")) || on.contains("adb")) return;
         for (String id : on) {
             Map<String, Object> m = all.get(id);
             Object f = m == null ? null : m.get("feature_flags");
-            if (f != null && String.valueOf(f).contains("_wireless")) {
+            if (!(f != null && String.valueOf(f).contains("_wireless")) && !HomeWifi.asksProjection(m)) continue;
+            if ("1".equals(getprop("persist.service.adb.tcp.enable")) && !on.contains("adb")) {
                 out.add("WARNING: the car's ADB TCP switch is on (persist.service.adb.tcp.enable=1). It puts the internal eth0 on "
                         + "192.168.0.123, in the hotspot's range, so phones get no address and wireless CarPlay/Android Auto "
                         + "(" + id + ") can't connect. Turn on the adb mod: it holds that switch off and has its own adb over "
                         + "Wi-Fi switch that leaves eth0 alone (a restart clears eth0)");
                 return;
             }
+            String a = eth0InHotspot();
+            if (a != null) {
+                out.add("WARNING: the internal eth0 has the address " + a.replaceFirst("/.*", "") + ", in the hotspot's range, so phones get no "
+                        + "address and wireless CarPlay/Android Auto (" + id + ") can't connect. The car's ADB TCP switch puts 192.168.0.123 there, "
+                        + "and it stays after that switch is off: restart the head unit to clear it. Without a restart: "
+                        + "hmgapid sh 'ip addr del " + a + " dev eth0' (this ends adb over that address)");
+            }
+            return;
         }
+    }
+
+    /** eth0's address in the hotspot's 192.168.0.0/24 (wlan0 is 192.168.0.1 on stock) with its prefix length, or null */
+    private String eth0InHotspot() {
+        String t;
+        try {   // tests: HMGAPI_TEST_ETH0, what ip prints
+            t = host ? env("HMGAPI_TEST_ETH0", "") : exec("/system/bin/ip", "addr", "show", "dev", "eth0").text;
+        } catch (Exception e) {
+            return null;
+        }
+        for (String l : t.split("\n")) {
+            String[] w = l.trim().split(" +");
+            if (w.length > 1 && "inet".equals(w[0]) && w[1].startsWith("192.168.0.")) return w[1];
+        }
+        return null;
     }
 
     int keep() throws Exception {
@@ -3269,9 +3531,18 @@ public final class Engine {
             rm(prevDir);
         } else {
             setAside(lost.size() + " file(s) couldn't be put back");
-            out.add("`engine status` shows them (CHANGED); `engine apply --force` builds them again");
+            // with a record (changed by an earlier apply too) the engine can still rebuild it; without one nothing knows it
+            Object files = ((Map<String, Object>) j.get("state")).get("files");
+            List<String> unknown = new ArrayList<String>();
+            for (String path : lost) {
+                if (!(files instanceof Map) || !((Map<String, Object>) files).containsKey(path.replaceAll("\\.odex$", ".apk"))) unknown.add(path);
+            }
+            if (unknown.size() < lost.size()) out.add("`engine status` shows them (CHANGED); `engine apply --force` builds them again");
+            if (!unknown.isEmpty()) out.add("WARNING: " + unknown + " may stay changed: HMG-API has no good copy of the stock bytes; " + FIRMWARE_BACK);
         }
-        if (Boolean.TRUE.equals(j.get("trial"))) out.add(any ? "trial undone" : "trial dropped: its files were as before it already");
+        boolean trial = Boolean.TRUE.equals(j.get("trial"));
+        if (!any && !lost.isEmpty()) out.add((trial ? "trial" : "unfinished apply") + " dropped: nothing put back, " + lost + " left as they are");
+        else if (trial) out.add(any ? "trial undone" : "trial dropped: its files were as before it already");
         else out.add(any ? "unfinished apply rolled back" : "unfinished apply dropped: no file had changed yet");
         Set<String> held = readHeld();
         if (j.get("held") instanceof List) for (Object o : (List<Object>) j.get("held")) held.add(String.valueOf(o));
@@ -3337,6 +3608,8 @@ public final class Engine {
             out.add("dropped an unfinished apply or trial from before the firmware update");
         }
         rm(prevDir);
+        new File(stateDir, "journal.bad.json").delete();   // one set aside: its files are the new firmware's too
+        rm(new File(stateDir, "prev.bad"));
         Map<String, Object> state = loadState();
         Map<String, Object> files = (Map<String, Object>) state.get("files");
         int n = 0;
@@ -3441,11 +3714,27 @@ public final class Engine {
     static Run exec(String... cmd) throws IOException, InterruptedException {
         ProcessBuilder pb = child(new ProcessBuilder(cmd));
         pb.redirectErrorStream(true);
-        Process pr = pb.start();
+        Process pr;
+        try {
+            pr = pb.start();
+        } catch (IOException e) {
+            throw startFailed(cmd[0], e);
+        }
         Run r = new Run();
         r.text = new String(readAll(pr.getInputStream()), "UTF-8");
         r.code = pr.waitFor();
         return r;
+    }
+
+    /** A process that couldn't start at all (no memory, too many open files): Android 4.4's message
+     *  quotes the whole command (Error running exec(). Command: [/system/bin/settings, put, global,
+     *  key, value] ...), so this names only the program and the cause underneath, and keeps no link
+     *  to the original, whose message would reach engine-error.txt and the Car Report. */
+    static IOException startFailed(String program, IOException e) {
+        Throwable c = e.getCause() != null ? e.getCause() : e;
+        String why = c.getMessage();
+        if (why == null || why.contains("Command:") || why.contains("Cannot run program")) why = c.getClass().getSimpleName();
+        return new IOException("couldn't start " + program + ": " + why);
     }
 
     static String md5(File f) throws IOException {

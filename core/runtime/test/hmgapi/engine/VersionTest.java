@@ -124,6 +124,13 @@ public final class VersionTest {
         past("2.0.0-alpha.1", "^2.0.0-rc.1", false);     // an alpha is below the rc, not past it
         past("2.0.0-alpha.1", "~2.0.0-rc.1", false);
         past("2.0.0-alpha.1", ">=2.0.0-rc.1 <2.1.0", false);
+        past("2.0.0", "=1.1.0", true);                   // an exact version is an upper bound too
+        past("2.0.0", "1.1.0", true);
+        past("2.0.0-alpha.1", "=1.1.0", true);
+        past("1.0.0", "=1.1.0", false);
+        past("1.1.0", "1.1.0", false);
+        past("2.0.0-rc.1", "=2.0.0-alpha.1", true);
+        past("2.0.0-alpha.1", "=2.0.0-rc.1", false);
         core("3.0.0", "^1.0.0", false);        // 3.x makes no such promise
         core("1.1.0", "<2.0.0", true);
         core("1.1.0", ">=2.0.0", false);

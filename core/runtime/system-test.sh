@@ -44,7 +44,20 @@ mod a '{"firmware": [">260507"]}'; no a "firmware too old" "needs firmware >2605
 mod a '{"model": ["!CVEV"]}'; no a "excluded model" "not for model CVEV"
 mod a '{"features": ["!com.hkmc.hardware.ev"]}'; no a "excluded feature" "not for units with com.hkmc.hardware.ev"
 mod a '{"year": ">=2023"}'; no a "unknown year says what to set" "set the car's model year in HMG-API's settings (car.year)"
-mod a '[{"region": "CAN"}, {"make": "hyundai"}]'; no a "none of the setups" "matches none of its 2 supported setups"
+mod a '[{"region": "CAN"}, {"make": "hyundai"}]'; no a "none of the setups: one line, what this car is" "a: not listed for Kia EV6 USA 260507; the author lists 2 other setups"
+# the wireless mod's kind of list (18 setups on the US EV6 260903 filled a 1920x720 screen): still one line
+mod a '[{"model": ["CVEV", "NEEV"], "region": "USA", "firmware": "260903"}, {"model": "NEEV", "region": "CAN", "firmware": "260903"}, {"model": "CEEV", "region": "USA", "firmware": "260507", "features": ["hmgapi.wifi"]}]'
+sc $R/data/hmgapi/mods/a
+has "a long list: one line" "a: not listed for Kia EV6 USA 260507; the author lists 3 other setups" "$out"
+case "$out" in *needs*) echo "FAIL  ... no setup's reason in it: $out"; fail=1 ;; *) echo "ok    ... no setup's reason in it" ;; esac
+out=$(HMGAPI_ROOT=$R java -cp "$CP" hmgapi.engine.SystemCheck --setups $R/data/hmgapi/mods/a 2>&1) || :
+has "... the setups for the app's Which cars: by name, codes after" "Kia EV6 (CVEV), Hyundai Ioniq 5 (NEEV): USA, 260903" "$out"
+has "... each on its line, with what else it needs" "Hyundai Ioniq 6 (CEEV): USA, 260507, needs hmgapi.wifi" "$out"
+rm -r $R/data/hmgapi/mods/a
+mod a '[{"region": "CAN"}, {"model": "CVEV", "region": "USA", "features": ["com.hkmc.hardware.ice"]}]'
+no a "a setup for this car that wants a feature: that reason, not 'not listed'" "a: needs com.hkmc.hardware.ice (the closest of its 2 setups)"
+mod a '[{"region": "CAN"}, {"model": "CVEV", "year": ">=2023"}]'
+no a "... or a fact to set: says what to set" "set the car's model year in HMG-API's settings (car.year) (the closest of its 2 setups)"
 mod a '{"colour": "red"}'; no a "unknown key refused" 'unknown system requirement "colour"'
 
 printf '{"car": {"year": 2023}}\n' > $R/data/hmgapi/settings/hmgapi.json
@@ -59,19 +72,24 @@ mod a '{"features": ["hmgapi.wifi"]}'; ok a "driver, firmware and the stock hots
 rm $R/system/wifi/fw_bcmdhd.bin
 mod a '{"features": ["hmgapi.wifi"]}'; no a "driver without its firmware: no" "no Wi-Fi chip or driver found on this unit"
 rm $R/system/etc/permissions/hotspot.xml
-# a chip the unit never powers: driver, firmware and wifi.module, but no stock hotspot (Korean units, some US trims)
+# a chip the car's software doesn't offer: driver, firmware and wifi.module, but no stock hotspot (Korean units, some US trims)
 : > $R/system/wifi/fw_bcmdhd.bin
-mod a '{"features": ["hmgapi.wifi"]}'; no a "unpowered chip, a mod that doesn't power it: no, and says why" "this car's hotspot feature is off, so the unit never powers it"
+mod a '{"features": ["hmgapi.wifi"]}'; no a "unpowered chip, a mod that doesn't power it: no, and says why" "this car's hotspot feature is off, so its software doesn't offer Wi-Fi"
 hot() {   # a mod that asks HMG-API for the hotspot
     mkdir -p $R/data/hmgapi/mods/$1
     printf '{"id": "%s", "version": "1.0.0", "wifi": {"hotspot": true}, "system": %s}\n' "$1" "$2" > $R/data/hmgapi/mods/$1/mod.json
 }
 hot a '{"features": ["hmgapi.wifi"]}'; ok a "unpowered chip, a mod that asks for the hotspot: yes"
 hot a '[{"region": "CAN"}, {"features": ["hmgapi.wifi"]}]'; ok a "... in a list of setups too"
-sc; has "the facts say unpowered" "Wi-Fi chip not seen: the hotspot feature is off" "$out"
+proj() {   # a mod that asks only for the projection AP (the hotspot feature comes with it: Engine.wifiAsk)
+    mkdir -p $R/data/hmgapi/mods/$1
+    printf '{"id": "%s", "version": "1.0.0", "wifi": {"projection": true}, "system": %s}\n' "$1" "$2" > $R/data/hmgapi/mods/$1/mod.json
+}
+proj a '{"features": ["hmgapi.wifi"]}'; ok a "unpowered chip, a mod that asks only for the projection AP: yes"
+sc; has "the facts say unpowered" "Wi-Fi chip not seen yet: the hotspot feature is off" "$out"
 # HMG-API's own hotspot file says nothing about a chip: only the chip showing on SDIO does
 printf '<permissions>\n    <feature name="com.hkmc.software.wifihotspot" />\n</permissions>\n' > $R/system/etc/permissions/com.hkmc.software.wifihotspot.xml
-mod a '{"features": ["hmgapi.wifi"]}'; no a "HMG-API's hotspot file isn't the stock hotspot" "this car's hotspot feature is off, so the unit never powers it"
+mod a '{"features": ["hmgapi.wifi"]}'; no a "HMG-API's hotspot file isn't the stock hotspot" "this car's hotspot feature is off, so its software doesn't offer Wi-Fi"
 hot a '{"features": ["hmgapi.wifi"]}'; ok a "... still fine for the mod that powers it"
 mkdir -p $R/sys/bus/sdio/devices/mmc1:0001:1
 mod a '{"features": ["hmgapi.wifi"]}'; ok a "the chip shows on SDIO: Wi-Fi chip for every mod"

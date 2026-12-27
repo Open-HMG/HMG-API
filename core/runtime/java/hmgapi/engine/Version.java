@@ -120,19 +120,18 @@ public final class Version implements Comparable<Version> {
 
     /**
      * Is HMG-API version core past a mod's "hmgapi" range: is there an upper bound in it ("<", "<=",
-     * "~" or "^") that core is above? False when the range is met (through the mod API core keeps
-     * too), and when it needs a newer HMG-API than core. Pre-releases count as in meetsHmgapi: a range naming one is checked
-     * against the full version, so 2.0.0-alpha.1 is below "^2.0.0-rc.1", not past it.
+     * "~", "^", or an exact version, "=1.1.0" or "1.1.0") that core is above? False when the range is
+     * met (through the mod API core keeps too), and when it needs a newer HMG-API than core.
+     * Pre-releases count as in meetsHmgapi: a range naming one is checked against the full version,
+     * so 2.0.0-alpha.1 is below "^2.0.0-rc.1", not past it.
      */
     static boolean pastHmgapi(String core, String range) {
         if (range == null || meetsHmgapi(core, range)) return false;
         String have = range.indexOf('-') < 0 ? core.replaceFirst("-.*$", "") : core;
         for (String c : range.trim().split("\\s+")) {
-            boolean lt = c.startsWith("<");
-            if (!lt && !c.startsWith("~") && !c.startsWith("^")) continue;
-            if (satisfies(have, c)) continue;
-            // ~x / ^x unmet: core is past them, or still below them
-            if (lt || new Version(have).compareTo(new Version(c.substring(1))) > 0) return true;
+            if (c.startsWith(">") || satisfies(have, c)) continue;
+            // ~x, ^x or an exact x unmet: core is past it, or still below it
+            if (c.startsWith("<") || new Version(have).compareTo(new Version(c.replaceFirst("^[~^=]", ""))) > 0) return true;
         }
         return false;
     }

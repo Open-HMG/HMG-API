@@ -22,6 +22,9 @@ import java.util.Set;
  * "input" (top level): the enabled mods' button bindings, clashes settled (Keys).
  * "projection" (top level): Android Auto density, sensors, fuel and connector types,
  * and which apps hear projection events (Projection.settle).
+ * "profile" (top level): the car's driver profile (0 Guest, 1, 2; -1 not known yet), whose
+ * values the mods' "profile" settings above have; "profile_event": {"what": guest_cleared |
+ * guest_copied_to_profile_1, "at": <ms>}, the car's last Guest change (Profiles).
  *
  * "safe" (top level, only while safe mode is on: Safe): every mod is listed as off.
  *
@@ -75,8 +78,35 @@ final class LiveState {
         return json;
     }
 
-    @SuppressWarnings("unchecked")
+    /**
+     * Under state/settings.lock, as settings-store and profile are (they publish too), so a publish
+     * that read the files before a profile switch can't finish after it and put the old values back.
+     * 30 s at most: then it publishes anyway.
+     */
     static int publish(Engine e) throws Exception {
+        if (e.settingsLocked) return publishLocked(e);
+        e.stateDir.mkdirs();
+        java.io.RandomAccessFile raf = new java.io.RandomAccessFile(new File(e.stateDir, "settings.lock"), "rw");
+        java.nio.channels.FileLock l = null;
+        try {
+            for (int i = 0; i < 150 && l == null; i++) {
+                try {
+                    l = raf.getChannel().tryLock();
+                } catch (java.io.IOException x) {
+                    l = null;
+                }
+                if (l == null) Thread.sleep(200);
+            }
+            return publishLocked(e);
+        } finally {
+            if (l != null) l.release();
+            raf.close();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    static int publishLocked(Engine e) throws Exception {
+        Profiles.resolve(e);   // which mods have per-profile settings, and their values for now (hmgapid)
         File modsDir = new File(e.data, "mods");
         Set<String> on = new LinkedHashSet<String>();
         Map<String, Map<String, Object>> json = mods(e, on);
@@ -113,6 +143,7 @@ final class LiveState {
         state.put("mods", mods);
         state.put("input", input);   // button bindings, settled: hook.Input in system_server acts on them
         state.put("projection", ModRuntime.projection(e, json, on, notes));   // hook.Projection in GPM
+        Profiles.publish(e, state);   // the car's driver profile now, and what the car last did to Guest
         for (String n : notes) if (!e.out.contains(n)) e.out.add(n);
         File pub = new File(e.data, "public");
         pub.mkdirs();
@@ -137,7 +168,10 @@ final class LiveState {
         return 0;
     }
 
-    /** Defaults from settings.json, the owner's values over them, without "private" ones. */
+    /**
+     * Defaults from settings.json, the owner's values over them (for the current driver
+     * profile: Profiles.owner), without "private" ones.
+     */
     @SuppressWarnings("unchecked")
     static Map<String, Object> publicSettings(Engine e, File dir, String id) {
         Map<String, Object> out = new LinkedHashMap<String, Object>();
@@ -155,11 +189,8 @@ final class LiveState {
                     }
                 }
             }
-            File own = new File(e.data, "settings/" + id + ".json");
-            if (own.isFile()) {
-                for (Map.Entry<String, Object> v : Json.object(Engine.read(own)).entrySet()) {
-                    if (!priv.contains(v.getKey())) out.put(v.getKey(), v.getValue());
-                }
+            for (Map.Entry<String, Object> v : Profiles.owner(e.data, dir, id, Profiles.current(e.data)).entrySet()) {
+                if (!priv.contains(v.getKey())) out.put(v.getKey(), v.getValue());
             }
         } catch (Exception x) {
             // unreadable settings: defaults only

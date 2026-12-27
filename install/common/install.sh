@@ -66,12 +66,14 @@ remount() {
     mount -o remount,"$1" /system >/dev/null 2>&1
 }
 
-# put <payload file> <path> <mode> <group>: copy, md5 check, rename into place
+# put <payload file> <path> <mode> <group>: copy, md5 check, rename into place. A missing or empty
+# source is refused first: its md5 would match a missing or empty target ("already in")
 put() {
     local src=$P/$1 dst=$ROOT$2 want
     want=$(sum "$src")
+    [ -s "$src" ] && [ -n "$want" ] || fail "payload file $1 is missing or empty (copy the payload again)"
     [ "$(sum "$dst")" = "$want" ] && return 0
-    cp "$src" "$dst.hmgapi-new" || fail "copy $1"
+    cp "$src" "$dst.hmgapi-new" || { rm -f "$dst.hmgapi-new"; fail "copy $1"; }   # a full /system: not its last room too
     chmod "$3" "$dst.hmgapi-new"; chown root:"$4" "$dst.hmgapi-new" 2>/dev/null
     [ "$(sum "$dst.hmgapi-new")" = "$want" ] || { rm -f "$dst.hmgapi-new"; fail "md5 mismatch after copying $1"; }
     sync   # on disk before the rename: a reset right after it never leaves an empty file (no zygote)
@@ -89,7 +91,8 @@ backup() {
         # copied beside it, checked, then renamed: a copy that fails or is cut off never leaves a
         # short file under the backup's own name, which the next install would keep ("once") and
         # an uninstall could put back
-        rm -f "$bak.hmgapi-new"
+        # the mark that there was no file goes first: beside a real backup, the uninstall wouldn't use it
+        rm -f "$bak.hmgapi-new" "$bak.absent"
         cp "$src" "$bak.hmgapi-new" || { rm -f "$bak.hmgapi-new"; fail "backup $1"; }
         [ "$(sum "$bak.hmgapi-new")" = "$(sum "$src")" ] || { rm -f "$bak.hmgapi-new"; fail "backup md5 mismatch for $1"; }
         mv "$bak.hmgapi-new" "$bak" || { rm -f "$bak.hmgapi-new"; fail "backup $1"; }
@@ -97,6 +100,23 @@ backup() {
         : > "$bak.absent"
         : > "$bak"
     fi
+}
+
+# boot_backup <path>: a boot script's backup, taken again when the one kept from an earlier install is
+# of another version of the file (lib.sh, boot_backup_stale). That one is set aside, never deleted.
+# /system isn't changed yet: cut off anywhere in here, the next install finds the same and does it again
+boot_backup() {
+    local b=$D/stock$1 s
+    if boot_backup_stale "$1"; then
+        rm -f "$b.absent"   # first: never left beside a new backup, wherever this is cut off
+        if [ -s "$b" ]; then
+            s=$(sum "$b")
+            mv "$b" "$b.old-$s" || fail "set the old backup of $1 aside, so nothing on /system was changed"
+            log "$1: the backup from an earlier install is another version (a firmware update since?): taking a new one, the old one stays as ${b#$ROOT}.old-$s"
+        fi
+        rm -f "$b"
+    fi
+    backup "$1"
 }
 
 capcheck
@@ -129,11 +149,22 @@ w=$(nemesis_folder_left) && log "warning: $w"
 
 # the payload is whole
 f=$(md5_check "$P" "$P/MANIFEST") || fail "payload file $f is damaged or missing (copy it again)"
+# ... and so is its list: it names every file build.sh puts beside it (install-test.sh compares the
+# two). One cut short at the end of a line passes above, with the files after that line unchecked (#624)
+PAYLOAD_FILES="hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5"
+for f in $PAYLOAD_FILES; do
+    grep -q " $f\$" "$P/MANIFEST" || fail "payload file MANIFEST doesn't list $f, so it's damaged (copy the payload again). Nothing was changed."
+done
 # ... the hook maps too (MAPS.md5, in the MANIFEST, lists them), before anything changes
-if [ -s "$P/MAPS.md5" ]; then
+if [ -s "$P/MAPS.md5" ] || [ -d "$P/maps" ]; then
     [ -d "$P/maps" ] || fail "the hook maps folder (payload/maps) is missing: unzip the download again, onto the stick itself (see the README). Nothing was changed."
     f=$(md5_check "$P" "$P/MAPS.md5") || fail "hook map file $f is damaged or missing (copy the payload again). Nothing was changed."
 fi
+# ... and its app_process is HMG-API's wrapper, in one piece: the zygote's start is this file once
+# it's in, and a payload packed damaged has a MANIFEST that fits. By what's in the file, without
+# $WRAP (its own md5, set below), which any file here would match. Asked again right before it goes in
+wrapper_whole() { is_runnable "$P/app_process" && (WRAP=; is_wrapper "$P/app_process"); }
+wrapper_whole || fail "payload file app_process isn't HMG-API's wrapper in one piece (copy the payload again). Nothing was changed."
 
 # a dev build from before the rename (Leafia) has its own wrapper in place: it uninstalls itself first
 if [ -f "$ROOT/system/bin/app_process.leafia-stock" ]; then
@@ -256,14 +287,18 @@ fi
 # the firmware-reset mark, or the app_process backup isn't this stock). The backups and records
 # hold the old firmware's bytes, which must never go back: they're dropped (the engine's own:
 # engine firmware-reset, from the payload's jar) and this install starts from the files as they are.
-if [ -z "$UPDATE" ] && [ -z "$LPFIX" ] && { [ -f "$D/installed.txt" ] || [ -f "$D/firmware-reset" ] || { [ -s "$BAK" ] && [ "$(sum "$BAK")" != "$HAVE" ]; }; }; then
+# Not after an uninstall that stopped with HMG-API still in (uninstall.sh, stop_installed): its records
+# and stock copies are still needed. An update takes app_process.hmgapi-stock and hmgapid away.
+STOPPED=
+{ [ -f "$KEEP" ] && [ "$(sum "$KEEP")" = "$HAVE" ]; } || half_uninstalled "$HAVE" && STOPPED=1
+if [ -z "$UPDATE" ] && [ -z "$LPFIX" ] && [ -z "$STOPPED" ] && { [ -f "$D/installed.txt" ] || [ -f "$D/firmware-reset" ] || { [ -s "$BAK" ] && [ "$(sum "$BAK")" != "$HAVE" ]; }; }; then
     log "a firmware update replaced /system since HMG-API was installed: starting again from the new firmware's files"
     r=
     if [ -z "$ROOT" ]; then
         r=$(CLASSPATH=$P/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine firmware-reset 2>&1) \
-            || { rc=$?; log_text "$r"; fail "engine firmware-reset didn't finish (exit $rc; what it said is above). Nothing on /system was changed."; }
+            || { rc=$?; log_text "$r"; fail "engine firmware-reset didn't finish (exit $rc; what it said is in install.log). Nothing on /system was changed."; }
     elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
-        r=$($HMGAPI_TEST_ENGINE firmware-reset 2>&1) || { rc=$?; log_text "$r"; fail "engine firmware-reset didn't finish (exit $rc; what it said is above). Nothing on /system was changed."; }
+        r=$($HMGAPI_TEST_ENGINE firmware-reset 2>&1) || { rc=$?; log_text "$r"; fail "engine firmware-reset didn't finish (exit $rc; what it said is in install.log). Nothing on /system was changed."; }
     fi
     [ -n "$r" ] && log_text "$r"
     for f in /system/bin/app_process /system/etc/install-recovery.sh /system/etc/qb_runtime.sh; do
@@ -271,6 +306,18 @@ if [ -z "$UPDATE" ] && [ -z "$LPFIX" ] && { [ -f "$D/installed.txt" ] || [ -f "$
     done
     rm -f "$D/firmware-reset"
     log "the old firmware's backups of app_process and the boot scripts dropped; new ones are taken now"
+fi
+
+# /data wiped while HMG-API was on /system (lib.sh, hmgapi_record_lost): said, with what's known by
+# name, and kept for the engine (it doesn't take what it finds for stock) and the uninstall. Before
+# the new backups go down, which would hide it. No wrapper here: /system is stock, or as an
+# uninstall left it, and this install starts from that
+if [ -z "$UPDATE" ] && [ -z "$LPFIX" ] && [ -z "$STOPPED" ]; then rm -f "$D/state/record-lost"
+elif hmgapi_record_lost; then
+    mkdir -p "$D/state" && echo "found $(date)" > "$D/state/record-lost" || fail "make $D/state, so nothing on /system was changed"
+    log "warning: $RECORD_LOST. $FIRMWARE_BACK"
+    for f in $(hmgapi_own_features); do log "warning: $f: HMG-API's own Wi-Fi feature file (known by its bytes); an uninstall removes it"; done
+    f=$(hmgapi_commented_features) && log "warning: $f: has feature lines commented out, as HMG-API and mods do; it can't be told which the firmware had that way"
 fi
 
 # this boot's boot steps are done: an install does what they would (the app, the NEMESIS
@@ -326,8 +373,8 @@ fi
 # the zygote wrapper falls back to the backup for every app_process caller, the shell user's
 # am and pm too: anyone may reach and run it (folders traversable, not listable), as on /system
 [ -s "$BAK" ] && { chmod 711 "$D/stock" "$D/stock/system" "$D/stock/system/bin"; chmod 755 "$BAK"; }
-backup /system/etc/install-recovery.sh
-backup /system/etc/qb_runtime.sh
+boot_backup /system/etc/install-recovery.sh
+boot_backup /system/etc/qb_runtime.sh
 # the engine's HTTPS (the catalogue and updates over home Wi-Fi, Catalog): in /data, nothing on
 # /system for it. Before /system changes: a failure here would otherwise stop the install with
 # the wrapper and boot hook in but the maps, the app and the records after it skipped
@@ -366,13 +413,13 @@ put hmgapi-hook.jar /system/framework/hmgapi-hook.jar 644 root
 rm -f "$ROOT/data/dalvik-cache/system@framework@hmgapi-hook.jar@classes.dex"
 if [ -z "$UPDATE" ]; then
     not_stock "$B" && fail "${Z#/system/bin/} is an HMG-API wrapper or NEMESIS LivePatch's script, not a stock app_process, so it can't be kept as the stock copy; nothing was changed"
-    cp "$B" "$KEEP.hmgapi-new" || fail "copy app_process"
+    cp "$B" "$KEEP.hmgapi-new" || { rm -f "$KEEP.hmgapi-new"; fail "copy app_process"; }
     chmod 755 "$KEEP.hmgapi-new"; chown root:shell "$KEEP.hmgapi-new" 2>/dev/null
     [ "$(sum "$KEEP.hmgapi-new")" = "$HAVE" ] || { rm -f "$KEEP.hmgapi-new"; fail "app_process copy md5 mismatch"; }
     sync
     mv "$KEEP.hmgapi-new" "$KEEP" || fail "keep stock app_process"
 elif [ -n "$RESCUE" ]; then
-    cp "$BAK" "$KEEP.hmgapi-new" || fail "copy the app_process backup"
+    cp "$BAK" "$KEEP.hmgapi-new" || { rm -f "$KEEP.hmgapi-new"; fail "copy the app_process backup"; }
     chmod 755 "$KEEP.hmgapi-new"; chown root:shell "$KEEP.hmgapi-new" 2>/dev/null
     [ "$(sum "$KEEP.hmgapi-new")" = "$RBAK" ] || { rm -f "$KEEP.hmgapi-new"; fail "app_process backup copy md5 mismatch"; }
     sync
@@ -388,6 +435,8 @@ sync
 # the last word before the wrapper goes in: it runs app_process.hmgapi-stock, which must be a
 # stock binary, or no zygote starts
 [ -f "$KEEP" ] && ! not_stock "$KEEP" || fail "app_process.hmgapi-stock isn't a stock binary, so the wrapper wasn't written (HMG-API's other files are, harmless without it). Please send this line to the HMG-API maintainers."
+# ... and the wrapper itself must still be one, whole (#624)
+wrapper_whole || fail "payload file app_process isn't HMG-API's wrapper in one piece any more, so it wasn't written: the unit's app_process stays as it was (HMG-API's other files are on /system). Copy the payload again."
 for z in $ZS; do put app_process "$z" 755 shell; done
 progress 4 "Adding HMG-API's boot step"
 hook_add /system/etc/install-recovery.sh top || fail "boot hook in install-recovery.sh"
@@ -470,7 +519,7 @@ if { [ -z "$ROOT" ] || [ "$HMGAPI_TEST_ANDROID" = 1 ]; } && [ "$(getprop sys.boo
         *Success*) rm -f "$D/public/HmgApi.apk"; log "installed the HMG-API app"
             progress_show ;;   # now there's an app to show it (an update's install closed the old one)
         *)
-            log "WARNING: the HMG-API app didn't install (what pm said is below). It's tried again at the next restart; or NEMESIS Manager > HMG-API > Launch, or over adb: hmgapid sh 'sh /data/hmgapi/open.sh'"
+            log "WARNING: the HMG-API app didn't install (what pm said is in install.log). It's tried again at the next restart; or NEMESIS Manager > HMG-API > Launch, or over adb: hmgapid sh 'sh /data/hmgapi/open.sh'"
             log_text "$r"
             t="HMG-API: the app didn't install. Restart the head unit to try again, or use Launch in NEMESIS Manager."
             am broadcast -a com.hkmc.intent.action.TOAST -e com.hkmc.intent.extra.TOAST_MESSAGE "$t" --ez com.hkmc.intent.extra.TOAST_POPUPSHOWING true >/dev/null 2>&1 ;;
@@ -479,7 +528,7 @@ else
     [ -n "$ROOT" ] || /system/bin/hmgapid sh "sh /data/hmgapi/app-pending.sh </dev/null >/dev/null 2>&1 &" >/dev/null 2>&1
     log "Android isn't up: the HMG-API app installs by itself once it is"
 fi
-# the base state (#528: Wi-Fi powered, the client available) and the installed mods' changes,
+# the base state (#528: the hotspot and the client available) and the installed mods' changes,
 # now, so they're in at the restart the install asks for anyway (new feature files are read at
 # boot). HMG-API's own files are in already, so this never fails the install: a failed apply is
 # rolled back by the engine itself (and a cut-off one by boot.sh's recover), and the owner's next
@@ -492,11 +541,12 @@ fi
 OWN=
 [ -n "$UPDATE" ] && [ -n "$WAS" ] && case "$(version_cmp "$WAS" 2.0.0-0)" in "="|">") OWN=--own ;; esac
 r=
+gear_still "the install"   # GEAR_OK: gear_gate's go-ahead (a first install has no vehicle service the engine could ask)
 if [ -z "$ROOT" ]; then
-    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine apply $OWN 2>&1)
+    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine apply $OWN $GEAR_OK 2>&1)
     rc=$?
 elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
-    r=$($HMGAPI_TEST_ENGINE apply $OWN 2>&1)
+    r=$($HMGAPI_TEST_ENGINE apply $OWN $GEAR_OK 2>&1)
     rc=$?
 else
     rc=skip
@@ -510,7 +560,27 @@ case $rc in
        IFS=$o; set +f ;;
     skip) ;;
     *) log "WARNING: engine apply didn't finish (exit $rc); what it said:"; log_text "$r"
-       log "HMG-API itself is installed; nothing the engine changed stays. Apply changes in the HMG-API app to try again." ;;
+       # an engine that was killed, or whose own rollback failed, leaves its journal: the next start uses it
+       if [ -f "$D/state/journal.json" ] || [ -f "$D/state/staged-swap.json" ]; then
+           log "HMG-API itself is installed. What the engine changed is put back at the next start; after that, Apply changes in the HMG-API app to try again."
+       else log "HMG-API itself is installed; nothing the engine changed stays. Apply changes in the HMG-API app to try again."; fi ;;
+esac
+# not applied: the engine publishes its state only after an apply, so publish it here. Without
+# state/services.txt the vehicle service never starts, after the restart either, and every gear
+# check goes on without a reading. The screen and the log say it when the base state is among
+# what waits (the plan's lines for HMG-API's own changes)
+WAITS=
+case $rc in
+    0|skip) ;;
+    *)  if echo "$r" | grep -e '^change .*[[, ]hmgapi[],]' -e '^update .*[[, ]hmgapi[],]' -e '^setting .*[[, ]hmgapi[],]' >/dev/null; then
+            WAITS=" The car's Wi-Fi isn't set up for mods yet: with the car in P, open HMG-API and tap Apply changes."
+            log "the base state (the car's Wi-Fi, for mods) isn't in yet: it waits for Apply changes in the HMG-API app, with the car in P"
+        fi
+        if [ -z "$ROOT" ]; then
+            r=$(HMGAPI_LOCK_WAIT=30 CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine publish-state 2>&1) || { log "WARNING: engine publish-state didn't finish; what it said is in install.log"; log_text "$r"; }
+        else
+            r=$($HMGAPI_TEST_ENGINE publish-state 2>&1) || { log "WARNING: engine publish-state didn't finish; what it said is in install.log"; log_text "$r"; }
+        fi ;;
 esac
 # the hook map, checked on this car now if it isn't yet (hooks run only with a checked map, and
 # the zygote decides at the next start), and the Car Report when the map isn't verified: no app
@@ -537,7 +607,7 @@ fi
 # the DSP stick route (usb) restarts the head unit itself; every other route, the USB-entry
 # one (usbentry) included, leaves it to the owner -- its README ends with that restart
 if [ "$HMGAPI_SOURCE" = usb ]; then RESTART_BY=auto; else RESTART_BY=owner; fi
-if [ "$P_OP" = update ]; then progress_end done "HMG-API $VERSION updated. Your mods and settings stay." $RESTART_BY
-else progress_end done "HMG-API $VERSION installed." $RESTART_BY; fi
+if [ "$P_OP" = update ]; then progress_end done "HMG-API $VERSION updated. Your mods and settings stay.$WAITS" $RESTART_BY
+else progress_end done "HMG-API $VERSION installed.$WAITS" $RESTART_BY; fi
 if [ -n "$P_LOST" ]; then log "HMG-API $VERSION installed, but don't restart the head unit: Android may not start again. Ask for help at github.com/Open-HMG/HMG-API."
 else log "HMG-API $VERSION installed. Restart the head unit to turn it on."; fi

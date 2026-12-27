@@ -1,6 +1,14 @@
 {
-  "version": 1,
+  "schema": 2,
   "settings": [
-    { "key": "who", "type": "text", "default": "driver", "title": "Who to greet", "apply": "live" }
+    {
+      "key": "who",
+      "type": "text",
+      "title": "Who to greet",
+      "default": "driver",
+      "scope": "global",
+      "applies": "live",
+      "ui": true
+    }
   ]
 }

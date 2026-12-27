@@ -61,6 +61,6 @@ has an older version, update it first (the manufacturer's update site or the dea
 system.
 
 **Wi-Fi:** the older Hyundai and Kia software (the Elantra and K5 rows above) and the
-Korean software have no Wi-Fi hotspot feature, so mods that need the hotspot (wireless
-CarPlay and Android Auto) can't use it there yet. The hook map is still what the other
-mods need.
+Korean software ship without the Wi-Fi hotspot feature. HMG-API turns it on, but mods that
+need the hotspot (wireless CarPlay and Android Auto) are not confirmed on these cars yet.
+The hook map is still what the other mods need.

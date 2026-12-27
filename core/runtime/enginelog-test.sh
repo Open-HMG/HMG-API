@@ -103,5 +103,25 @@ rm "$R/system/bin/log"
 bad=$(grep -nE 'log "(FAIL|WARNING|warning)[^"]*\$r\b|fail "[^"]*\$r\b|^[^#]*\blog "\$r"' install/common/install.sh install/common/uninstall.sh || true)
 check "installers: no command output in a logged line" "" "$bad"
 
+# ---- a process that can't start at all: Android 4.4's message quotes the whole command
+mkdir -p "$T/src/hmgapi/engine"
+cat > "$T/src/hmgapi/engine/ExecFail.java" <<'J'
+package hmgapi.engine;
+public class ExecFail {
+    public static void main(String[] a) throws Exception {
+        java.io.IOException w = new java.io.IOException("Error running exec(). Command: [/system/bin/settings, put, global, wifi_ssid, my-secret-value] Working Directory: null Environment: null");
+        w.initCause(new java.io.IOException("Too many open files"));
+        java.io.IOException r = Engine.startFailed("/system/bin/settings", w);
+        System.out.println(r.getMessage() + " cause=" + r.getCause());
+        try { Engine.exec("/no/such/program", "my-secret-value"); } catch (java.io.IOException e) { System.out.println(e.getMessage()); }
+    }
+}
+J
+javac -nowarn -cp "$CP" -d "$CP" "$T/src/hmgapi/engine/ExecFail.java" 2>/dev/null
+x=$(java -cp "$CP" hmgapi.engine.ExecFail 2>&1)
+has "can't start: the program and why" "couldn't start /system/bin/settings: Too many open files cause=null" "$x"
+has "... here too (the host's message)" "couldn't start /no/such/program:" "$x"
+hasnt "... never its arguments" "my-secret-value" "$x"
+
 [ $fail = 0 ] && echo "all engine log checks passed"
 exit $fail

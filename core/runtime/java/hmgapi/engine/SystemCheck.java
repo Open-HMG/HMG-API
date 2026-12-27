@@ -38,10 +38,10 @@ import java.util.TreeSet;
  * answered on SDIO, or its driver and firmware are in /system/wifi on a car with
  * the stock hotspot; the wifi.module feature file is there even without one), and
  * hmgapi.wifi.unpowered (not seen, but the driver, firmware and wifi.module feature are
- * there and the stock hotspot feature isn't: the unit never powers the chip, so it may
- * be there; Korean units and some US trims). A mod that asks HMG-API for the hotspot
- * ("wifi": {"hotspot": true}) turns it on, and so does HMG-API's base state (BaseState, #528)
- * for every mod; then hmgapi.wifi.unpowered meets
+ * there and the stock hotspot feature isn't: the stock software doesn't offer Wi-Fi there,
+ * so the chip may be there unconfirmed; Korean units and some US trims). A mod that asks HMG-API
+ * for the hotspot ("wifi": {"hotspot": true}) makes it available, and so does HMG-API's base state
+ * (BaseState, #528) for every mod; then hmgapi.wifi.unpowered meets
  * hmgapi.wifi; once the chip has shown on SDIO, it's hmgapi.wifi for every mod.
  *
  * "system" may also be a list of such objects: any one of them is enough, for
@@ -228,6 +228,16 @@ public final class SystemCheck {
     static final String WIFI_SEEN = "/data/hmgapi/public/wifi-chip";
 
     /** What the head unit is. */
+    /** the <feature name="..."> entries in a permissions XML file's text */
+    static TreeSet<String> featureNames(String t) {
+        TreeSet<String> out = new TreeSet<String>();
+        for (int i = t.indexOf("<feature"); i >= 0; i = t.indexOf("<feature", i + 1)) {
+            int n = t.indexOf("name=\"", i), e = n < 0 ? -1 : t.indexOf('"', n + 6);
+            if (n > 0 && e > 0 && n < t.indexOf('>', i)) out.add(t.substring(n + 6, e));
+        }
+        return out;
+    }
+
     public static final class Facts {
         final Map<String, String> f = new LinkedHashMap<String, String>();
         final String root;
@@ -295,11 +305,7 @@ public final class SystemCheck {
                 for (File x : xs) {
                     if (!x.getName().endsWith(".xml")) continue;
                     try {
-                        String t = Engine.read(x);
-                        for (int i = t.indexOf("<feature"); i >= 0; i = t.indexOf("<feature", i + 1)) {
-                            int n = t.indexOf("name=\"", i), e = n < 0 ? -1 : t.indexOf('"', n + 6);
-                            if (n > 0 && e > 0 && n < t.indexOf('>', i)) features.add(t.substring(n + 6, e));
-                        }
+                        features.addAll(featureNames(Engine.read(x)));
                     } catch (Exception ignored) {
                         // unreadable file: its features don't count
                     }
@@ -328,7 +334,8 @@ public final class SystemCheck {
 
         /**
          * The chip is only powered once Wi-Fi or the hotspot is turned on (the Wi-Fi HAL loads
-         * its driver then), so a unit that never had Wi-Fi on shows nothing on SDIO. Its
+         * its driver then; at boot most builds' stock Wi-Fi service also loads it for about a second to
+         * check the module, BaseState), so a unit that never had Wi-Fi on shows nothing on SDIO. Its
          * Broadcom driver and firmware in /system/wifi, on a car whose stock software has the
          * hotspot, stand for it.
          */
@@ -337,12 +344,12 @@ public final class SystemCheck {
         }
 
         /**
-         * The engine sets this when HMG-API's base state powers Wi-Fi on this unit (BaseState):
+         * The engine sets this when HMG-API's base state makes Wi-Fi available on this unit (BaseState):
          * then hmgapi.wifi.unpowered meets hmgapi.wifi for every mod, not only one asking for the hotspot.
          */
         public boolean basePowersWifi;
 
-        /** HMG-API powers the chip: its base state does (the file it writes isn't enough: it may be on its way out) */
+        /** HMG-API makes the chip usable: its base state does (the file it writes isn't enough: it may be on its way out) */
         boolean hmgapiPowers() {
             return basePowersWifi;
         }
@@ -412,11 +419,17 @@ public final class SystemCheck {
         return check(system, facts, false);
     }
 
-    /** does this mod.json ask HMG-API for the hotspot ("wifi": {"hotspot": true})? */
+    /**
+     * does this mod.json ask HMG-API for the hotspot ("wifi": {"hotspot": true}, or {"projection": true},
+     * which brings the hotspot feature with it: Engine.wifiAsk)? A malformed "wifi" is reported by the
+     * engine against the mod; here it reads as no ask.
+     */
     @SuppressWarnings("unchecked")
     public static boolean asksHotspot(Map<String, Object> mod) {
         Object w = mod == null ? null : mod.get("wifi");
-        return w instanceof Map && Boolean.TRUE.equals(((Map<String, Object>) w).get("hotspot"));
+        if (!(w instanceof Map)) return false;
+        Map<String, Object> m = (Map<String, Object>) w;
+        return Boolean.TRUE.equals(m.get("hotspot")) || Boolean.TRUE.equals(m.get("projection"));
     }
 
     /** powersWifi: the mod asks for the hotspot, so a chip that's only unpowered will do (hmgapi.wifi.unpowered) */
@@ -427,12 +440,17 @@ public final class SystemCheck {
             List<Object> alts = (List<Object>) system;
             if (alts.isEmpty()) return null;
             List<String> why = new ArrayList<String>();
+            String near = null;   // a setup for this very car that wants more of it (a feature, a fact to set)
             for (Object o : alts) {
                 String r = check(o, facts, powersWifi);
                 if (r == null) return null;
                 why.add(r);
+                if (near == null && o instanceof Map && thisCar((Map<String, Object>) o, facts)) near = r;
             }
-            return alts.size() == 1 ? why.get(0) : "matches none of its " + alts.size() + " supported setups (" + join(why, "; ") + ")";
+            if (alts.size() == 1) return why.get(0);
+            // one line, not every setup's reason (18 of them filled the screen): setups() lists them
+            if (near != null) return near + " (the closest of its " + alts.size() + " setups)";
+            return "not listed for " + car(facts) + "; the author lists " + alts.size() + " other setups";
         }
         if (!(system instanceof Map)) return "\"system\" must be an object or a list of objects";
         Map<String, Object> req = (Map<String, Object>) system;
@@ -451,6 +469,86 @@ public final class SystemCheck {
             if (r != null) return r;
         }
         return null;
+    }
+
+    /**
+     * does this setup name this car, whatever features or props it wants? Every fact it asks for
+     * matches, or is one the owner sets (year, make, name: HINT) and hasn't yet.
+     */
+    static boolean thisCar(Map<String, Object> req, Facts facts) {
+        for (Map.Entry<String, Object> e : req.entrySet()) {
+            String k = e.getKey();
+            if ("features".equals(k) || "props".equals(k) || e.getValue() == null || isAll(e.getValue())) continue;
+            boolean known = false;
+            for (String x : KEYS) known |= x.equals(k);
+            if (!known) return false;
+            String have = facts.get(k);
+            boolean settable = false;
+            for (int i = 0; i < HINT.length; i += 2) settable |= HINT[i].equals(k);
+            if (have == null ? !settable : one(k, have, e.getValue()) != null) return false;
+        }
+        return true;
+    }
+
+    /** this car in a few words: "Kia EV6 USA 260903" (the model code when its name isn't known) */
+    static String car(Facts f) {
+        List<String> p = new ArrayList<String>();
+        String make = f.get("make");
+        if (make != null && !make.isEmpty()) p.add(Character.toUpperCase(make.charAt(0)) + make.substring(1));
+        if (f.get("name") != null) p.add(f.get("name"));
+        else if (f.get("model") != null) p.add(f.get("model"));
+        if (f.get("region") != null) p.add(f.get("region"));
+        if (f.get("firmware") != null) p.add(f.get("firmware"));
+        return p.isEmpty() ? "this head unit" : join(p, " ");
+    }
+
+    /**
+     * A "system" list's setups, one line each, for the app's "Which cars": the cars by name
+     * (model codes after them), then what else each asks. null when "system" isn't a list.
+     */
+    @SuppressWarnings("unchecked")
+    public static List<String> setups(Object system) {
+        if (!(system instanceof List)) return null;
+        List<String> out = new ArrayList<String>();
+        for (Object o : (List<Object>) system) {
+            if (!(o instanceof Map)) continue;
+            Map<String, Object> req = (Map<String, Object>) o;
+            List<String> parts = new ArrayList<String>();
+            String cars = null;
+            Object model = req.get("model");
+            if (model != null && !isAll(model)) {
+                Map<String, List<String>> named = new LinkedHashMap<String, List<String>>();   // "Kia EV6" -> its codes
+                List<String> others = new ArrayList<String>();
+                for (String code : entries(model)) {
+                    String name = null;
+                    for (String[] m : MODELS) {
+                        if (m[0].equalsIgnoreCase(code)) name = Character.toUpperCase(m[1].charAt(0)) + m[1].substring(1) + " " + m[2];
+                    }
+                    if (name == null || code.startsWith("!")) {
+                        others.add(code.startsWith("!") ? "not " + code.substring(1) : code);
+                        continue;
+                    }
+                    if (!named.containsKey(name)) named.put(name, new ArrayList<String>());
+                    named.get(name).add(code);
+                }
+                List<String> list = new ArrayList<String>();
+                for (Map.Entry<String, List<String>> n : named.entrySet()) list.add(n.getKey() + " (" + join(n.getValue(), ", ") + ")");
+                list.addAll(others);
+                cars = join(list, ", ");
+            }
+            for (String k : KEYS) {
+                Object spec = req.get(k);
+                if ("model".equals(k) || spec == null || isAll(spec)) continue;
+                if ("features".equals(k)) parts.add("needs " + join(entries(spec), ", "));
+                else if ("props".equals(k) && spec instanceof Map) {
+                    for (Map.Entry<String, Object> e : ((Map<String, Object>) spec).entrySet()) parts.add(e.getKey() + " " + join(entries(e.getValue()), " or "));
+                } else if ("region".equals(k) || "firmware".equals(k)) parts.add(join(entries(spec), " or "));
+                else parts.add(k + " " + join(entries(spec), " or "));
+            }
+            String rest = join(parts, ", ");   // ASCII: it's printed as well as shown
+            out.add(cars == null ? (rest.isEmpty() ? "any head unit" : rest) : rest.isEmpty() ? cars : cars + ": " + rest);
+        }
+        return out;
     }
 
     static boolean isAll(Object spec) {
@@ -522,8 +620,8 @@ public final class SystemCheck {
             if (!not && !has) {
                 if (!"hmgapi.wifi".equals(name)) return "needs " + name;
                 return "needs " + name + (unpowered
-                        ? " (no Wi-Fi chip seen yet: this car's hotspot feature is off, so the unit never powers it; a mod that"
-                                + " asks HMG-API for the hotspot, \"wifi\": {\"hotspot\": true}, turns it on, and so does HMG-API's base state, which is off here)"
+                        ? " (no Wi-Fi chip seen yet, and this car's hotspot feature is off, so its software doesn't offer Wi-Fi; a mod that"
+                                + " asks HMG-API for the hotspot, \"wifi\": {\"hotspot\": true}, makes it available, and so does HMG-API's base state, which is off here)"
                         : " (no Wi-Fi chip or driver found on this unit)");
             }
         }
@@ -572,7 +670,7 @@ public final class SystemCheck {
         if (a.length == 0) {
             System.out.println(facts.describe());
             System.out.println("features: " + facts.features().size() + (facts.features().contains("hmgapi.wifi") ? ", Wi-Fi chip found"
-                    : facts.features().contains("hmgapi.wifi.unpowered") ? ", Wi-Fi chip not seen: the hotspot feature is off, so the unit never powers it" : ", no Wi-Fi chip"));
+                    : facts.features().contains("hmgapi.wifi.unpowered") ? ", Wi-Fi chip not seen yet: the hotspot feature is off, so the car's software doesn't offer Wi-Fi" : ", no Wi-Fi chip"));
             return;
         }
         if (a.length == 2 && "--products".equals(a[0])) {
@@ -587,6 +685,11 @@ public final class SystemCheck {
                 String r = check(mod.get("system"), new Facts(root, (Map<String, Object>) hmgapi.get("car"), p), asksHotspot(mod));
                 System.out.println((r == null ? "ok " : "no ") + p);
             }
+            return;
+        }
+        if (a.length == 2 && "--setups".equals(a[0])) {   // what the app's "Which cars" lists
+            List<String> l = setups(Json.object(Engine.read(new File(a[1], "mod.json"))).get("system"));
+            for (String x : l == null ? new ArrayList<String>() : l) System.out.println(x);
             return;
         }
         Map<String, Object> mod = Json.object(Engine.read(new File(a[0], "mod.json")));

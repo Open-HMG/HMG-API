@@ -289,7 +289,30 @@ export HMGAPI_PROPS="persist.service.adb.tcp.enable=1"; eng plan
 has "the car's ADB TCP switch on with wireless projection: warned" "WARNING: the car's ADB TCP switch is on" "$out"
 export HMGAPI_PROPS="persist.service.adb.tcp.enable=0"; eng plan
 hasnt "... off: no warning" "ADB TCP switch" "$out"
-unset HMGAPI_PROPS
+# the switch off again, its address still on eth0 (#453): what ip prints on the unit
+export HMGAPI_TEST_ETH0="3: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast state UP qlen 1000
+    link/ether 02:00:00:00:00:01 brd ff:ff:ff:ff:ff:ff
+    inet 192.168.0.123/24 brd 192.168.0.255 scope global eth0"
+eng plan
+has "ADB TCP off, its address still on eth0: warned" "WARNING: the internal eth0 has the address 192.168.0.123, in the hotspot's range" "$out"
+has "... with the way to clear it" "ip addr del 192.168.0.123/24 dev eth0" "$out"
+eng status
+has "... engine status says it too" "WARNING: the internal eth0 has the address 192.168.0.123" "$out"
+export HMGAPI_PROPS="persist.service.adb.tcp.enable=1"; eng plan
+check "... the switch on as well: one warning, the switch's" 1 "$(echo "$out" | grep -c "in the hotspot's range")"
+export HMGAPI_PROPS="persist.service.adb.tcp.enable=0"
+mkdir -p $R/data/hmgapi/mods/adb; echo '{"id": "adb", "version": "1.0.0"}' > $R/data/hmgapi/mods/adb/mod.json; eng plan
+has "... the adb mod on: still said, it doesn't clear eth0" "WARNING: the internal eth0" "$out"
+rm -r $R/data/hmgapi/mods/adb
+export HMGAPI_TEST_ETH0="    inet 10.0.5.2/24 brd 10.0.5.255 scope global eth0"; eng plan
+hasnt "eth0 on another network: no warning" "the internal eth0" "$out"
+export HMGAPI_TEST_ETH0="    inet 192.168.0.123/24 brd 192.168.0.255 scope global eth0"
+touch $R/data/hmgapi/mods/fa/.disabled $R/data/hmgapi/mods/fb/.disabled; eng plan
+hasnt "no mod for wireless projection on: no warning" "the internal eth0" "$out"
+mkdir -p $R/data/hmgapi/mods/fc; echo '{"id": "fc", "version": "1.0.0", "wifi": {"projection": true}}' > $R/data/hmgapi/mods/fc/mod.json; eng plan
+has "a mod that only asks for the projection hotspot: warned" "WARNING: the internal eth0" "$out"
+rm -r $R/data/hmgapi/mods/fc $R/data/hmgapi/mods/fa/.disabled $R/data/hmgapi/mods/fb/.disabled
+unset HMGAPI_PROPS HMGAPI_TEST_ETH0
 touch $R/data/hmgapi/mods/fa/.disabled
 eng apply
 check "one mod off: the other still has it" yes "$([ -f $R/system/etc/permissions/com.hkmc.software.connectivity.carplay_wireless.xml ] && echo yes || echo no)"
@@ -454,7 +477,7 @@ has "bad Wi-Fi declaration reported against its mod" 'hc: "wifi":' "$out"
 hasnt "bad Wi-Fi declaration doesn't crash plan" 'engine error:' "$out"
 rm -rf $R/data/hmgapi/mods/hc
 
-# ---- base state (#528): Wi-Fi powered and the client available on every unit with Wi-Fi, no mod needed
+# ---- base state (#528): the hotspot and the client available on every unit with Wi-Fi, no mod needed
 rm -rf $R/data/hmgapi/mods/* $R/data/hmgapi/state $R/data/hmgapi/stock
 HS=$R/system/etc/permissions/com.hkmc.software.wifihotspot.xml
 CL=$R/system/etc/permissions/android.hardware.wifi.xml
@@ -465,7 +488,18 @@ check "... nothing added" absent "$(md5 $HS)"
 # the unit's Wi-Fi pieces: driver, firmware, hostapd; the wifi.module feature and no stock hotspot (Korean units, the older generic builds)
 mkdir -p $R/system/wifi $R/system/bin
 printf 'ko' > $R/system/wifi/bcmdhd.ko; printf 'fw' > $R/system/wifi/fw_bcmdhd.bin; printf 'hostapd' > $R/system/bin/hostapd
+# without the wifi.module feature the stock Wi-Fi service treats the unit as having no Wi-Fi: left alone
+eng plan
+has "driver, firmware and hostapd but no wifi.module: base state leaves Wi-Fi alone" "or no com.hkmc.software.wifi.module feature" "$out"
+check "... nothing added" absent "$(md5 $HS)"
+# the feature declared in another file, with others: found there too (as SystemCheck reads features)
+printf '<permissions>\n<feature name="com.hkmc.software.other" />\n<feature name="com.hkmc.software.wifi.module" />\n</permissions>\n' > $R/system/etc/permissions/hkmc-features-test.xml
+eng plan
+hasnt "wifi.module declared in another file: base state applies" "base state: no Wi-Fi driver" "$out"
+rm -f $R/system/etc/permissions/hkmc-features-test.xml
 printf '<permissions>\n<feature name="com.hkmc.software.wifi.module"/>\n</permissions>\n' > $R/system/etc/permissions/com.hkmc.software.wifi.module.xml
+eng plan
+hasnt "... with it: no note" "base state: no Wi-Fi driver" "$out"
 eng apply
 check "base state, no mods: applies" 0 $rc
 check "... HMG-API's hotspot file" '<permissions>
@@ -482,7 +516,7 @@ check "a mod asking the same: applies" 0 $rc
 check "... the same hotspot file" "$HSB" "$(md5 $HS)"
 check "... one featurexml line" 1 "$(grep -c 'wifihotspot' $R/system/onebin/cvev_us/featurexml.cfg)"
 rm -rf $R/data/hmgapi/mods/hw
-# a mod that needs Wi-Fi and doesn't ask for it: the base state powers the chip, so it installs
+# a mod that needs Wi-Fi and doesn't ask for it: the base state makes the chip available, so it installs
 mkdir -p $R/data/hmgapi/mods/nw; printf '{"id": "nw", "version": "1.0.0", "system": {"features": ["hmgapi.wifi"]}, "feature_flags": ["com.hkmc.x.nw"]}\n' > $R/data/hmgapi/mods/nw/mod.json
 eng plan
 hasnt "a mod needing hmgapi.wifi on an unpowered unit: met by the base state" "nw: needs hmgapi.wifi" "$out"
@@ -491,6 +525,10 @@ printf '{"base": false}\n' > $R/data/hmgapi/settings/hmgapi.json
 eng plan
 has "base off: warned" "WARNING: base state off" "$out"
 has "... the mod needing Wi-Fi refused" "nw: needs hmgapi.wifi" "$out"
+mkdir -p $R/data/hmgapi/mods/pw; printf '{"id": "pw", "version": "1.0.0", "system": {"features": ["hmgapi.wifi"]}, "wifi": {"projection": true}}\n' > $R/data/hmgapi/mods/pw/mod.json
+eng plan
+hasnt "... a mod asking only for the projection AP: not refused (the hotspot comes with it)" "pw: needs hmgapi.wifi" "$out"
+rm -rf $R/data/hmgapi/mods/pw
 rm -rf $R/data/hmgapi/mods/nw
 eng apply
 check "base off: applies" 0 $rc
@@ -504,6 +542,20 @@ mkdir -p $R/data/hmgapi/settings/allow; touch $R/data/hmgapi/settings/allow/no_b
 eng plan
 has "base off (app switch): warned" "WARNING: base state off" "$out"
 rm -f $R/data/hmgapi/settings/allow/no_base_state
+# a first install's apply with no gear reading (#626): refused before anything is published; the
+# installer then publishes, so the vehicle service is there from the next start, and says the base
+# state waits when its own lines are in the plan (install.sh reads them: keep the two alike)
+printf '#!/bin/sh\nexit 69\n' > $T/hmgapid; chmod +x $T/hmgapid; export HMGAPI_HMGAPID=$T/hmgapid
+rm -f $R/data/hmgapi/state/services.txt
+eng apply
+check "base state, no gear reading: refused" "76 absent" "$rc $(md5 $HS)"
+has "... its own file in the plan" "change   /system/etc/permissions/com.hkmc.software.wifihotspot.xml [hmgapi] -> " "$out"
+has "... its setting too" "setting  prop/persist.wifi.state = 3 [hmgapi]" "$out"
+check "... nothing published" no "$([ -e $R/data/hmgapi/state/services.txt ] && echo yes || echo no)"
+eng publish-state
+check "... engine publish-state after it: works" 0 $rc
+has "... the vehicle service listed" "hmgapi vehicle " "$(cat $R/data/hmgapi/state/services.txt)"
+unset HMGAPI_HMGAPID
 eng apply
 check "base back on: applies" 0 $rc
 check "... the same hotspot file again" "$HSB" "$(md5 $HS)"
@@ -595,6 +647,95 @@ for i in 1 2 3; do
 done
 echo "ok    three plans at once on a fresh mod, three rounds"
 check "... the feature file written once, no .tmp left" "android.hardware.wifi.xml" "$(ls -A $R/data/hmgapi/mods/wa/.features)"
+
+# ---- no apply while an HMG-API install or uninstall runs (install/common/lib.sh, install_lock):
+# /dev/.hmgapi-install names it. $R/proc: the processes there are; self is this engine run, whose
+# parent is 70
+rm -rf $R/data/hmgapi/mods/* $R/data/hmgapi/state $R/data/hmgapi/stock
+printf '{"base": false}\n' > $R/data/hmgapi/settings/hmgapi.json
+mod lk 1.0.0 '' '{"type": "props", "path": "/system/build.prop", "set": {"persist.ium.support": "lk"}, "stock": "any"}'
+L=$R/dev/.hmgapi-install; P=$R/proc
+proc() { mkdir -p "$P/$1"; printf "$3" > "$P/$1/cmdline"; echo "$1 ($4) S $2 1 1 0" > "$P/$1/stat"; }   # <pid> <ppid> <cmdline> <name>
+mkdir -p $L; echo 4242 > $L/pid
+proc self 70 'app_process\0/system/bin\0hmgapi.engine.Engine\0apply\0' 'main) S 4242 ('
+proc 70 1 '/system/bin/hmgapid\0daemon\0' hmgapid
+proc 1 0 '/init\0' init
+proc 4242 1 '/system/bin/sh\0/data/hmgapi/uninstall.sh\0--purge\0' sh
+BP=$(md5 $R/system/build.prop)
+eng apply
+check "an uninstall running: apply refused" 77 $rc
+has "... saying so" "refused: an HMG-API install or uninstall is running (pid 4242)" "$out"
+has "... and what to do" "Nothing was changed. Wait for it to finish, then apply again." "$out"
+check "... nothing changed" "$BP" "$(md5 $R/system/build.prop)"
+eng apply --gear-unknown-ok --force
+check "... no argument gets past it" 77 $rc
+eng plan
+check "... plan still answers" 0 $rc
+proc 4242 1 'sh\0/data/local/tmp/hmgapi-usb/install.sh\0/data/local/tmp/hmgapi-usb\0' sh
+eng apply
+check "an install running: refused too" 77 $rc
+# what holds nothing up: a lock whose holder has ended, whose pid is another process, or with no pid
+rm -r $P/4242; eng apply
+check "a lock whose holder has ended: applies" "0 persist.ium.support=lk" "$rc $(grep persist.ium.support $R/system/build.prop)"
+eng restore
+proc 4242 1 '/system/bin/surfaceflinger\0' surfaceflinger; eng apply
+check "... whose pid is another process now: applies" "0 persist.ium.support=lk" "$rc $(grep persist.ium.support $R/system/build.prop)"
+eng restore
+rm $L/pid; eng apply
+check "... with no pid (cut off right after it was taken): applies" "0 persist.ium.support=lk" "$rc $(grep persist.ium.support $R/system/build.prop)"
+# the uninstall's own restore runs through hmgapid's daemon, so it doesn't descend from it
+echo 4242 > $L/pid; proc 4242 1 '/system/bin/sh\0/data/hmgapi/uninstall.sh\0' sh
+eng restore
+check "an uninstall running: its restore goes through" "0 $BP" "$rc $(md5 $R/system/build.prop)"
+# install.sh's own apply, started by the install itself (through a subshell)
+proc 70 71 '/system/bin/sh\0/data/x/install.sh\0' sh; proc 71 4242 '/system/bin/sh\0/data/x/install.sh\0' 'a b) S 1 ('
+eng apply
+check "the install's own apply goes through" "0 persist.ium.support=lk" "$rc $(grep persist.ium.support $R/system/build.prop)"
+eng restore
+proc 70 1 '/system/bin/hmgapid\0daemon\0' hmgapid
+# an apply that waited for the uninstall's restore (state/engine.lock) sees it once it has the lock
+rm -r $L; rm -f $T/held
+python3 -c '
+import fcntl, os, sys, time
+f = open(sys.argv[1], "a+"); fcntl.lockf(f, fcntl.LOCK_EX)
+open(sys.argv[2], "w").close(); time.sleep(3); os.mkdir(sys.argv[3]); open(sys.argv[3] + "/pid", "w").write("4242\n")' $R/data/hmgapi/state/engine.lock $T/held $L &
+holder=$!
+while [ ! -f $T/held ]; do sleep 0.1; done
+HMGAPI_LOCK_WAIT=60; export HMGAPI_LOCK_WAIT; eng apply; unset HMGAPI_LOCK_WAIT
+wait $holder || true
+check "an apply that waited for another run's lock: refused if an uninstall runs by then" "77 $BP" "$rc $(md5 $R/system/build.prop)"
+# one that started while the apply was planning (here: while it asked for the gear, right before it changes files)
+rm -r $L
+printf '#!/bin/sh\nmkdir -p "%s"; echo 4242 > "%s/pid"; echo "gear.park 1"\n' "$L" "$L" > $T/hm-lock; chmod +x $T/hm-lock
+HMGAPI_HMGAPID=$T/hm-lock; export HMGAPI_HMGAPID; eng apply; unset HMGAPI_HMGAPID
+check "an install that started while the apply planned: refused before any change" "77 $BP" "$rc $(md5 $R/system/build.prop)"
+rm -rf $L $P $T/hm-lock
+# the real thing, where there's a /proc: a script named install.sh that holds the lock
+if [ -r /proc/self/stat ]; then
+    ln -s /proc $P; mkdir -p $T/inst
+    cat > $T/inst/install.sh <<EOF
+mkdir -p $L; echo \$\$ > $L/pid
+if [ "\$1" = own ]; then r=\$("\$2" 2>&1); echo "\$?"; rm -r $L; else sleep 60 > /dev/null 2>&1; fi
+EOF
+    cat > $T/inst/apply <<EOF
+#!/bin/sh
+HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015 HMGAPI_ONEBIN=cvev_us HMGAPI_LPATCH=$REPO/out/lpatch-host java -cp $CP hmgapi.engine.Engine apply
+EOF
+    chmod +x $T/inst/apply
+    check "real processes: an install's own apply goes through" 0 "$(sh $T/inst/install.sh own $T/inst/apply)"
+    eng restore
+    sh $T/inst/install.sh wait & holder=$!
+    while [ ! -s $L/pid ]; do sleep 0.1; done
+    eng apply
+    check "... another's is refused" 77 $rc
+    kill -9 $holder; wait $holder 2>/dev/null || true
+    eng apply
+    check "... and applies once that one was killed, its lock left" 0 $rc
+    eng restore; rm -rf $L; rm -f $P
+else
+    echo "skip  no apply during an install, with real processes (no /proc here)"
+fi
+rm -f $R/data/hmgapi/settings/hmgapi.json
 
 # ---- a failed apply: rolled back in the same run; a cut-off one: by recover. Apps held while
 # their files change are journaled first and always started again; modes, owners, labels kept.

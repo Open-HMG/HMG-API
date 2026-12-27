@@ -12,11 +12,14 @@
  *
  *   uid 0 (root), 2000 (shell/adb)  every op, including sh and remount
  *   the hmgapi.app package's uid    the HMG-API ops below (not sh)
+ *   uid 1000 (system)               profile, profile-event (HMG-API's profile watcher in system_server)
  *   anyone else                     ping, version
  *
  * HMG-API ops: mods, enable <id>, disable <id>, setting-get <id>,
- * setting-set <id> <json>, log, reboot [--gear-unknown-ok] (only in P, never when the next start
- * would run no zygote), engine <plan|apply|keep|restore|
+ * setting-set <id> <json> [<profile>], setting list|get|set|reset (one setting by key, docs/settings.md),
+ * log, reboot [--gear-unknown-ok] (only in P, never while an HMG-API install or uninstall runs or
+ * when the next start would run no zygote),
+ * engine <plan|apply|keep|restore|
  * status|recover> (the patch engine, run as root with app_process and the
  * runtime jar). Root ops: sh <command>, remount rw|ro.
  *
@@ -91,16 +94,25 @@ typedef long sl;
 #ifndef BOOTMARK
 #define BOOTMARK "/dev/.hmgapi-boot"   /* tmpfs: empty again at every boot */
 #endif
+#ifndef INSTALL_LOCK
+#define INSTALL_LOCK "/dev/.hmgapi-install"   /* tmpfs: a running install.sh or uninstall.sh (lib.sh, install_lock) */
+#endif
+#ifndef PROCDIR
+#define PROCDIR "/proc"
+#endif
 #ifndef USBROOT
 #define USBROOT ""
 #endif
 #ifndef VEHICLE_SOCK
 #define VEHICLE_SOCK "hmgapi-vehicle"   /* HMG-API's vehicle service (hmgapi.vehicle.Hub) */
 #endif
+#ifndef SYSTEM_UID
+#define SYSTEM_UID 1000   /* system_server: HMG-API's driver profile watcher (hmgapi.hook.ProfileWatch) */
+#endif
 #ifndef SHELL_UID
 #define SHELL_UID 2000
 #endif
-/* mods' services run with this effective group (no Android AID uses it): the firewall keeps
+/* mods' services run with this group (no Android AID uses it): the firewall keeps
  * mods off the car's cellular link by it (state/net.rules, hmgapi.engine.HomeWifi) */
 #define MOD_GID 2950
 #define HOME_GID 2951   /* the same, and home Wi-Fi */
@@ -336,8 +348,9 @@ static int sockaddr(struct sun *a)
 /* ---------------- who is asking ---------------- */
 struct ucred { int pid; u32 uid; u32 gid; };
 
-/* A package's line in packages.list ("<package> <uid> <debug> <data dir> <seinfo> <gids>"):
-   its uid, and its gids (comma list or "none") into gids[] when given; -1 if it's not there. */
+/* A package's line in packages.list ("<package> <uid> <debug> <data dir> <seinfo> <gids>", as
+   Android 4.4 writes it): its uid, and its gids (comma list or "none") into gids[] when given (a
+   line that ends before them: none); -1 if it's not there. */
 static int read_small(const char *p, char *buf, ul cap);
 static int pkg_uid(const char *pkg, u32 *gids, int *ngids)
 {
@@ -359,7 +372,7 @@ static int pkg_uid(const char *pkg, u32 *gids, int *ngids)
             int uid = 0, f;
             char *p = ln + k + 1;
             while (*p >= '0' && *p <= '9') uid = uid * 10 + (*p++ - '0');
-            for (f = 0; f < 4 && *p; f++) { while (*p == ' ') p++; while (*p && *p != ' ') p++; }   /* to the gids */
+            for (f = 0; f < 3 && *p; f++) { while (*p == ' ') p++; while (*p && *p != ' ') p++; }   /* past debug, data dir, seinfo: at the gids */
             while (*p == ' ') p++;
             while (gids && ngids && *p >= '0' && *p <= '9' && *ngids < 16) {
                 u32 g = 0;
@@ -438,13 +451,14 @@ static int mod_of_pid(int pid)
     return 0;
 }
 
-enum { WHO_OTHER, WHO_MOD, WHO_APP, WHO_ROOT };
+enum { WHO_OTHER, WHO_MOD, WHO_APP, WHO_ROOT, WHO_SYSTEM };
 static int who(u32 uid, int pid)
 {
     int a;
     g_mod[0] = 0;
     if (uid == 0 || uid == SHELL_UID) { mod_of_pid(pid); return WHO_ROOT; }   /* a root service: g_mod for whoami */
-    if (mod_of_pid(pid)) return WHO_MOD;
+    if (mod_of_pid(pid)) return WHO_MOD;   /* before uid 1000: a mod's "user": "system" service is the mod */
+    if (uid == SYSTEM_UID) return WHO_SYSTEM;   /* system_server's profile watcher (and other system apps) */
     a = app_uid();
     if (a >= 0 && (u32)a == uid) return WHO_APP;
     return mod_of_uid(uid) ? WHO_MOD : WHO_OTHER;
@@ -478,6 +492,7 @@ static int exists(const char *p) { sl fd = x_open(p, O_RDONLY | O_CLOEXEC, 0); i
 static int isdir(const char *p) { sl fd = x_open(p, O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0); if (fd < 0) return 0; x_close(fd); return 1; }
 
 static void publish_state(void);
+static int run_env(int fd, char *const argv[], char *const extra[], int finish);
 
 static int op_mods(int fd)
 {
@@ -550,6 +565,26 @@ static int op_mod_file(int fd, const char *id, const char *name)
     return 0;
 }
 
+/* Does the mod have per-profile settings (state/profile-mods.txt, one id per line, the engine's)? */
+static int profile_mod(const char *id)
+{
+    static char list[8192];
+    char *p;
+    ul n = slen(id);
+    if (read_small(ROOTDIR "/state/profile-mods.txt", list, sizeof list) <= 0) return 0;
+    for (p = list; *p; ) {
+        char *e = p;
+        while (*e && *e != '\n') e++;
+        if ((ul)(e - p) == n) {
+            ul i = 0;
+            while (i < n && p[i] == id[i]) i++;
+            if (i == n) return 1;
+        }
+        p = *e ? e + 1 : e;
+    }
+    return 0;
+}
+
 static int op_setting_get(int fd, const char *id)
 {
     static char buf[MAX_ARG];
@@ -557,6 +592,11 @@ static int op_setting_get(int fd, const char *id)
     sl f, n;
     if (!valid_id(id) && !seq(id, "hmgapi")) { say(fd, "bad id\n"); return 2; }
     path3(p, sizeof p, ROOTDIR "/settings/", id, ".json");
+    if (profile_mod(id)) {   /* the engine's values for the current driver profile (hmgapi.engine.Profiles) */
+        char r[256];
+        path3(r, sizeof r, ROOTDIR "/state/settings/", id, ".json");
+        if (exists(r)) mcpy(p, r, slen(r) + 1);
+    }
     f = x_open(p, O_RDONLY | O_CLOEXEC, 0);
     if (f < 0) { say(fd, "{}"); return 0; }
     n = x_read(f, buf, sizeof buf);
@@ -565,22 +605,54 @@ static int op_setting_get(int fd, const char *id)
     return 0;
 }
 
-static int op_setting_set(int fd, const char *id, const char *json)
+/* settings/.<id>.<pid><end>: each call its own file (every connection is its own worker, so the
+   pid is this call's), so two saves at once don't write into each other's (AwsomeFox, #591) */
+static void setting_tmp(line_t *l, const char *id, const char *end)
 {
-    char p[256], t[256];
+    l->n = 0; l->b[0] = 0;
+    lput(l, ROOTDIR "/settings/."); lput(l, id); lput(l, "."); lnum(l, x_getpid()); lput(l, end);
+}
+
+/* setting-set's optional profile: the one the values were read for (hmgapid profile's answer) */
+static int profile_arg(const char *s)
+{
+    return seq(s, "-2") || seq(s, "-1") || seq(s, "0") || seq(s, "1") || seq(s, "2");
+}
+
+/* prof: null, or the driver profile the caller read the values for; a mod with per-profile
+   settings refuses the save (3) once the car is on another (the engine checks, under its lock) */
+static int op_setting_set(int fd, const char *id, const char *json, const char *prof)
+{
+    char p[256];
+    line_t t;
     ul n = slen(json);
     sl f;
+    int rc;
     if (!valid_id(id) && !seq(id, "hmgapi")) { say(fd, "bad id\n"); return 2; }
+    if (prof && !profile_arg(prof)) { say(fd, "bad profile (-2 to 2)\n"); return 2; }
     while (n && (json[n - 1] == '\n' || json[n - 1] == ' ')) n--;
     if (n < 2 || json[0] != '{' || json[n - 1] != '}') { say(fd, "settings must be a JSON object\n"); return 2; }
     x_mkdir(ROOTDIR "/settings", 0700);
+    if (profile_mod(id)) {   /* the engine splits them: global, and the current driver profile's */
+        static char *extra[] = { "CLASSPATH=" ENGINE_JAR, "ANDROID_ROOT=/system", "ANDROID_DATA=/data", 0 };
+        char *a[] = { APP_PROCESS, "/system/bin", "hmgapi.engine.Engine", "settings-store", (char *)id, t.b, (char *)prof, 0 };
+        setting_tmp(&t, id, ".json.in");
+        f = x_open(t.b, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+        if (f < 0) { say(fd, "can't write settings\n"); return 1; }
+        if (wall((int)f, json, n) || x_fsync(f) < 0) { x_close(f); x_unlink(t.b); say(fd, "can't write settings\n"); return 1; }
+        x_close(f);
+        /* the engine deletes it once read; busy or failed, it's still here: no pile of them */
+        rc = run_env(fd, a, extra, 1);
+        x_unlink(t.b);
+        return rc;
+    }
     path3(p, sizeof p, ROOTDIR "/settings/", id, ".json");
-    path3(t, sizeof t, ROOTDIR "/settings/.", id, ".json.tmp");
-    f = x_open(t, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    setting_tmp(&t, id, ".json.tmp");
+    f = x_open(t.b, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
     if (f < 0) { say(fd, "can't write settings\n"); return 1; }
-    if (wall((int)f, json, n) || x_fsync(f) < 0) { x_close(f); x_unlink(t); say(fd, "can't write settings\n"); return 1; }
+    if (wall((int)f, json, n) || x_fsync(f) < 0) { x_close(f); x_unlink(t.b); say(fd, "can't write settings\n"); return 1; }
     x_close(f);
-    if (x_rename(t, p) < 0) { x_unlink(t); say(fd, "can't save settings\n"); return 1; }
+    if (x_rename(t.b, p) < 0) { x_unlink(t.b); say(fd, "can't save settings\n"); return 1; }
     publish_state();
     say(fd, "saved (live settings change now; apply for file changes)\n");
     return 0;
@@ -707,6 +779,7 @@ static const char *const ENGINE_OPS[] = {
     "-uninstall-hmgapi",
     "-apps",
     "-probe",
+    "-release-held",
     0
 };
 
@@ -755,6 +828,65 @@ static int op_engine(int fd, int argc, char **argv)
     a[n++] = "hmgapi.engine.Engine";
     for (i = 1; i < argc && n < MAX_ARGS + 3; i++) a[n++] = argv[i];
     a[n] = 0;
+    return run_env(fd, a, extra, 1);
+}
+
+/* One setting by key, HMG-API's own (id hmgapi) or a mod's (hmgapi.engine.SettingCommand,
+   docs/settings.md): setting list [<id>] [--json] | get <id> <key> | set <id> <key> <value> |
+   reset <id> <key>. mod: a mod's own app, which may only name its own mod (list: its own). */
+static int op_setting(int fd, int argc, char **argv, const char *mod)
+{
+    static char *extra[] = { "CLASSPATH=" ENGINE_JAR, "ANDROID_ROOT=/system", "ANDROID_DATA=/data", 0 };
+    char *a[10];
+    int i, n = 0;
+    const char *v = argc > 1 ? argv[1] : "";
+    int list = seq(v, "list"), json = argc > 2 && seq(argv[argc - 1], "--json");
+    int args = argc - json;   /* without --json */
+    if (list ? args > 3 : !((seq(v, "get") || seq(v, "reset")) && argc == 4) && !(seq(v, "set") && argc == 5)) {
+        say(fd, "usage: setting list [<id>] [--json] | get <id> <key> | set <id> <key> <value> | reset <id> <key>\n");
+        return 2;
+    }
+    if (mod && !(list && args == 2) && !seq(argv[2], mod)) { say(fd, "a mod's app may only use its own mod's settings\n"); return 13; }
+    a[n++] = APP_PROCESS;
+    a[n++] = "/system/bin";
+    a[n++] = "hmgapi.engine.Engine";
+    a[n++] = "setting";
+    a[n++] = argv[1];
+    if (mod && list && args == 2) a[n++] = (char *)mod;   /* a mod's app: list means its own */
+    for (i = 2; i < argc; i++) a[n++] = argv[i];
+    a[n] = 0;
+    return run_env(fd, a, extra, 1);
+}
+
+/* The car's driver profile as HMG-API last heard it (state/profile, the engine's):
+   0 Guest, 1 Profile 1, 2 Profile 2, -1 not known yet, -2 the car has no driver profiles
+   (it said none since it started: one for everyone). */
+static int op_profile(int fd)
+{
+    char b[8];
+    b[0] = 0;   /* read_small leaves it as it was when the file can't be opened */
+    if (read_small(ROOTDIR "/state/profile", b, sizeof b) > 0 && (b[0] == '0' || b[0] == '1' || b[0] == '2')) {
+        b[1] = '\n'; b[2] = 0;
+        say(fd, b);
+    } else if (b[0] == 'n') {
+        say(fd, "-2\n");
+    } else {
+        say(fd, "-1\n");
+    }
+    return 0;
+}
+
+/* What the car just did (HMG-API's watcher in system_server): switched to profile 0-2, logged
+   Guest off (Guest back to defaults), or copied Guest to Profile 1. The engine moves the mods'
+   per-profile settings to match and tells the running apps (hmgapi.engine.Profiles). */
+static int op_profile_event(int fd, const char *what)
+{
+    static char *extra[] = { "CLASSPATH=" ENGINE_JAR, "ANDROID_ROOT=/system", "ANDROID_DATA=/data", 0 };
+    char *a[] = { APP_PROCESS, "/system/bin", "hmgapi.engine.Engine", "profile", (char *)what, 0 };
+    if (!seq(what, "0") && !seq(what, "1") && !seq(what, "2") && !seq(what, "none") && !seq(what, "guest-off") && !seq(what, "guest-to-1")) {
+        say(fd, "usage: profile-event 0|1|2|none|guest-off|guest-to-1\n");
+        return 2;
+    }
     return run_env(fd, a, extra, 1);
 }
 
@@ -1312,7 +1444,7 @@ static int svc_user(const char *user, u32 *gids, int *ng)
     return -1;
 }
 
-/* a mod's services' effective group (the engine's state/service-gids.txt, "<mod> <gid>"): MOD_GID (no
+/* a mod's services' group (the engine's state/service-gids.txt, "<mod> <gid>"): MOD_GID (no
  * cellular), HOME_GID (no cellular, home Wi-Fi) or 0 (the owner allowed cellular: its own). Not
  * listed: MOD_GID. HMG-API's own services keep their own. */
 static int svc_gid(const char *mod, int uid)
@@ -1359,7 +1491,7 @@ static void svc_start(struct svc *v, long now)
     static char *envp[110];
     char *argv[SVC_FIELDS + 6];
     u32 gids[20];
-    int ng, uid, egid, ne = 0, na = 0, i, go[2], op[2], nice;
+    int ng, uid, gid, ne = 0, na = 0, i, go[2], op[2], nice;
     sl pid, lf;
     const char *mod = v->f[0], *name = v->f[1], *kind = v->f[5], *rel = v->f[6], *cls = v->f[7];
     uid = svc_user(v->f[2], gids, &ng);
@@ -1402,10 +1534,10 @@ static void svc_start(struct svc *v, long now)
     path3(envb[4], sizeof envb[4], "HMGAPI_SERVICE=", name, "");
     path3(envb[5], sizeof envb[5], "CLASSPATH=", path, "");
     for (i = 0; i < 6; i++) if (i < 5 || seq(kind, "jar")) envp[ne++] = envb[i];
-    egid = svc_gid(mod, uid);
+    gid = svc_gid(mod, uid);
     /* a mod's lookups in its own process (bionic, not netd): the firewall sees them by its group, so they
      * go through home Wi-Fi or nowhere, never the car's cellular DNS */
-    if (egid == MOD_GID || egid == HOME_GID) envp[ne++] = "ANDROID_DNS_MODE=local";
+    if (gid == MOD_GID || gid == HOME_GID) envp[ne++] = "ANDROID_DNS_MODE=local";
     for (i = 0; g_env && g_env[i] && ne < 108; i++) {
         if (spre(g_env[i], "PATH=") || spre(g_env[i], "LD_LIBRARY_PATH=") || spre(g_env[i], "LD_PRELOAD=")
             || spre(g_env[i], "ANDROID_DATA=") || spre(g_env[i], "CLASSPATH=") || spre(g_env[i], "ANDROID_DNS_MODE=")) continue;
@@ -1450,12 +1582,16 @@ static void svc_start(struct svc *v, long now)
         }
         x_chdir(data);
         if (x_geteuid() == 0) {   /* off-car tests run unprivileged: no switch */
-            /* A mod's service runs with MOD_GID or HOME_GID as its effective group (svc_gid): the
-             * firewall (net.sh) tells mods' traffic from the car's own by it, as root and system are
-             * shared. Its own group stays a supplementary one. */
+            /* A mod's service runs with MOD_GID or HOME_GID as its group (svc_gid): the firewall
+             * (net.sh) tells mods' traffic from the car's own by it (iptables' owner match reads the
+             * effective group), as root and system are shared. Real, effective and saved alike: with a
+             * real group other than the effective one the kernel marks the exec secure (AT_SECURE), the
+             * linker drops LD_LIBRARY_PATH and no System.loadLibrary finds its library (#378); and a
+             * service that isn't root can't switch back to a group the firewall lets out. File access
+             * goes by the effective and supplementary groups: its own stays a supplementary one. */
             if (uid != 0 && ng < 19) gids[ng++] = (u32)uid;
-            if (uid != 0 || egid != uid) {
-                if (x_setgroups(ng, gids) < 0 || x_setresgid(uid, egid, uid) < 0 || x_setresuid(uid, uid, uid) < 0) x_exit(126);
+            if (uid != 0 || gid != uid) {
+                if (x_setgroups(ng, gids) < 0 || x_setresgid(gid, gid, gid) < 0 || x_setresuid(uid, uid, uid) < 0) x_exit(126);
             }
         }
         x_execve(argv[0], argv, envp);
@@ -1987,17 +2123,48 @@ static const char *zygote_lost(void)
     return 0;
 }
 
+/* An HMG-API install or uninstall is running: its lock names a live process whose command line has
+   one of the two scripts, lib.sh's lock_live (the engine's InstallLock and boot.sh have the same
+   test). A lock left by a script that was killed, or whose pid is another process now, is none. */
+static int install_running(void)
+{
+    char pid[16], p[64];
+    int i = 0;
+    if (!exists(INSTALL_LOCK)) return 0;
+    if (read_small(INSTALL_LOCK "/pid", pid, sizeof pid) <= 0) {
+        sleep_ms(1000);   /* just taken, or cut off before its pid was written: asked once more, as install_lock does */
+        if (read_small(INSTALL_LOCK "/pid", pid, sizeof pid) <= 0) return 0;
+    }
+    while (pid[i] >= '0' && pid[i] <= '9') i++;
+    pid[i] = 0;
+    if (!i) return 0;
+    path3(p, sizeof p, PROCDIR "/", pid, "/cmdline");
+    return file_has(p, "install.sh");
+}
+
+static int install_held(int fd)
+{
+    say(fd, "not restarting: an HMG-API install or uninstall is running, and a restart would cut it off half done. Wait for it to finish, then restart.\n");
+    return 77;
+}
+
 /* A restart only in P: it takes the reverse camera's picture away for about a minute (Android
    shows it on these units), and a driver may be about to reverse. Not in P: refused (75), no
    override. No reading: refused (76) unless the caller says to go on, after asking the owner
    (the HMG-API app) or deciding it can't (boot.sh waits instead). Never when the next start
    would run no zygote (78, no override: the head unit wouldn't come back, #397); the owner's
-   help request comes first, and a restart by hand stays the owner's. */
+   help request comes first, and a restart by hand stays the owner's.
+   Never while an install or uninstall runs (77, lib.sh's LOCK_HELD, no override): it would be cut
+   off half done. Asked first: until it has ended, what zygote_lost sees isn't how it leaves the
+   unit, and 78 would end boot.sh's wait for good. And again right before the restart: the gear's
+   answer can take seconds, and one may have started since. */
 static int op_reboot(int fd, int unknown_ok)
 {
     char *a[] = { REBOOT, 0 };
-    const char *lost = zygote_lost();
+    const char *lost;
     int g;
+    if (install_running()) return install_held(fd);
+    lost = zygote_lost();
     if (lost) {
         say(fd, "not restarting: Android may not start again as the head unit is now (");
         say(fd, lost);
@@ -2013,6 +2180,7 @@ static int op_reboot(int fd, int unknown_ok)
         say(fd, "not restarting: the gear can't be read, so hmgapid can't check that the car is in P. With the car in P: reboot --gear-unknown-ok\n");
         return 76;
     }
+    if (install_running()) return install_held(fd);
     say(fd, "restarting\n");
     return run(fd, a);
 }
@@ -2131,8 +2299,20 @@ static int forget_answers(int fd)
     return 0;
 }
 
+/* Does the keeper's script (state/wifi.sh) know "projection"? One from an older HMG-API, still there
+ * until the engine writes the new one, takes a word it doesn't know for the service's own argument:
+ * it would run a second keeper here. */
+#define WIFI_PROJECTION "    projection) projection \"$2\"; exit $? ;;"   /* the script's line (HomeWifi.java) */
+static int wifi_projection_known(void)
+{
+    static char script[128 * 1024];
+    return read_small(ROOTDIR "/state/wifi.sh", script, sizeof script) > 0 && has_line(script, WIFI_PROJECTION);
+}
+
 /* home Wi-Fi for HMG-API's app: wifi saved | seen | join <ssid> [key] | forget <ssid> | now [minutes] | back
- * (on request, in P; now 0: until out of P. The updater's way in later). The keeper's
+ * (on request, in P; now 0: until out of P. The updater's way in later). projection [anyway|off]: the
+ * radio for wireless CarPlay and Android Auto, the only one that isn't the app's or root's alone
+ * (hmgapi.hook.Wifi.takeForProjection: a projection app's process, and mods that ask). The keeper's
  * script does it (state/wifi.sh); the key goes in its environment (HMGAPI_WIFI_PSK), never on a command
  * line, which any process on the unit can read. */
 static int op_wifi(int fd, int argc, char **argv)
@@ -2143,11 +2323,13 @@ static int op_wifi(int fd, int argc, char **argv)
     int n = 0;
     const char *v = argv[1];
     if (!((seq(v, "saved") && argc == 2) || (seq(v, "seen") && argc == 2) || (seq(v, "join") && (argc == 3 || argc == 4))
-          || (seq(v, "forget") && argc == 3) || (seq(v, "now") && argc <= 3) || (seq(v, "back") && argc == 2))) {
-        say(fd, "usage: wifi saved | seen | join <network> [key] | forget <network> | now [minutes] | back\n");
+          || (seq(v, "forget") && argc == 3) || (seq(v, "now") && argc <= 3) || (seq(v, "back") && argc == 2)
+          || (seq(v, "projection") && (argc == 2 || (argc == 3 && (seq(argv[2], "anyway") || seq(argv[2], "off"))))))) {
+        say(fd, "usage: wifi saved | seen | join <network> [key] | forget <network> | now [minutes] | back | projection [anyway|off]\n");
         return 2;
     }
     if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "home Wi-Fi is off (HMG-API settings)\n"); return 1; }
+    if (seq(v, "projection") && !wifi_projection_known()) { say(fd, "home Wi-Fi's keeper is from an older HMG-API (restart the head unit)\n"); return 1; }
     if (argc == 4 && slen(argv[3]) > 100) { say(fd, "that key is too long\n"); return 2; }
     a[n++] = SH; a[n++] = ROOTDIR "/state/wifi.sh"; a[n++] = argv[1];
     if (argc >= 3) a[n++] = argv[2];
@@ -2233,8 +2415,10 @@ static int handle_mod(int fd, int argc, char **argv)
 {
     const char *op = argv[0];
     if (seq(op, "whoami") && argc == 1) { say(fd, g_mod); say(fd, "\n"); return 0; }
+    if (seq(op, "profile") && argc == 1) return op_profile(fd);
     if (seq(op, "setting-get") && (argc == 1 || (argc == 2 && seq(argv[1], g_mod)))) return op_setting_get(fd, g_mod);
-    if (seq(op, "setting-set") && argc == 2) return op_setting_set(fd, g_mod, argv[1]);
+    if (seq(op, "setting-set") && (argc == 2 || argc == 3)) return op_setting_set(fd, g_mod, argv[1], argc == 3 ? argv[2] : 0);
+    if (seq(op, "setting") && argc >= 2 && argc <= 5) return op_setting(fd, argc, argv, g_mod);
     if (seq(op, "services") && argc == 1) return op_services(fd, g_mod);
     if ((seq(op, "service-restart") || seq(op, "service-stop") || seq(op, "service-start")) && argc == 2)
         return op_svc_ctl(fd, op + 8, g_mod, argv[1]);
@@ -2242,6 +2426,12 @@ static int handle_mod(int fd, int argc, char **argv)
     if (seq(op, "usb") && argc == 1) return op_usb(fd, g_mod);
     if (seq(op, "vehicle") && argc >= 2) return op_vehicle(fd, g_mod, argc, argv);
     if (seq(op, "vehicle-do") && argc >= 2 && argc <= 5) return op_vehicle_do(fd, g_mod, argc, argv);
+    if (seq(op, "wifi") && argc >= 2 && seq(argv[1], "projection")) {   /* only a mod with "wifi": {"projection": true} */
+        static char asks[4096];
+        char l[96];
+        path3(l, sizeof l, "projection ", g_mod, "");
+        if (read_small(ROOTDIR "/state/wifi.txt", asks, sizeof asks) > 0 && has_line(asks, l)) return op_wifi(fd, argc, argv);
+    }
     say(fd, "not allowed for a mod's app\n");
     return 13;
 }
@@ -2253,13 +2443,18 @@ static int handle(int fd, int whoami, int argc, char **argv)
     if (seq(op, "version")) { say(fd, "hmgapid " VERSION "\n"); return 0; }
     if (whoami == WHO_MOD) return handle_mod(fd, argc, argv);
     if (whoami == WHO_OTHER) { say(fd, "not allowed\n"); return 13; }
+    if (seq(op, "profile") && argc == 1) return op_profile(fd);
+    if (seq(op, "profile-event") && argc == 2 && (whoami == WHO_SYSTEM || whoami == WHO_ROOT)) return op_profile_event(fd, argv[1]);
+    if (seq(op, "wifi") && argc >= 2 && seq(argv[1], "projection") && whoami == WHO_SYSTEM) return op_wifi(fd, argc, argv);   /* the CarPlay app runs as system */
+    if (whoami == WHO_SYSTEM) { say(fd, "not allowed\n"); return 13; }
 
     if (seq(op, "mods") && argc == 1) return op_mods(fd);
     if (seq(op, "enable") && argc == 2) return op_toggle(fd, argv[1], 1);
     if (seq(op, "disable") && argc == 2) return op_toggle(fd, argv[1], 0);
     if (seq(op, "setting-get") && argc == 2) return op_setting_get(fd, argv[1]);
     if (seq(op, "mod-file") && argc == 3) return op_mod_file(fd, argv[1], argv[2]);
-    if (seq(op, "setting-set") && argc == 3) return op_setting_set(fd, argv[1], argv[2]);
+    if (seq(op, "setting-set") && (argc == 3 || argc == 4)) return op_setting_set(fd, argv[1], argv[2], argc == 4 ? argv[3] : 0);
+    if (seq(op, "setting") && argc >= 2 && argc <= 5) return op_setting(fd, argc, argv, 0);
     if (seq(op, "log") && argc == 1) {   /* the log keeper's file (the end of it); logcat until it has one */
         char *a[] = { LOGCAT, "-d", "-v", "time", "-s", "HMG-API:V", 0 };
         sl k = x_open(ROOTDIR "/logs/hmgapi/log.log", O_RDONLY | O_CLOEXEC, 0);
@@ -2334,7 +2529,7 @@ static void serve(int fd)
     if (!quiet_op(argv[0], code)) {   /* "<time> uid <n> (<who>) <op> -> <code>" */
         line_t l; l.n = 0; l.b[0] = 0;
         lnum(&l, cr.uid);
-        lput(&l, whoami == WHO_ROOT ? " (root) " : whoami == WHO_APP ? " (app) " : " (other) ");
+        lput(&l, whoami == WHO_ROOT ? " (root) " : whoami == WHO_APP ? " (app) " : whoami == WHO_SYSTEM ? " (system) " : " (other) ");
         lput(&l, argv[0]);
         lput(&l, " ->");
         logline("uid", l.b, code, 0);
@@ -2590,10 +2785,11 @@ int main(int argc, char **argv, char **envp)
     if (argc < 2) {
         out(2, "usage: hmgapid daemon | hmgapid boot | hmgapid <op> [args...]\n"
                "ops: ping, version, mods, enable <id>, disable <id>, setting-get <id>,\n"
-               "     setting-set <id> <json>, mod-file <id> mod.json|settings.json, log, reboot [--gear-unknown-ok], engine <plan|apply|keep|restore|status|recover|safe [on|off]>,\n"
+               "     setting-set <id> <json> [<profile>], setting list [<id>] [--json]|get <id> <key>|set <id> <key> <value>|reset <id> <key>,\n"
+               "     mod-file <id> mod.json|settings.json, log, reboot [--gear-unknown-ok], engine <plan|apply|keep|restore|status|recover|safe [on|off]>,\n"
                "     services [mod], service-restart|service-stop|service-start <mod> <name>, service-log <mod> <name>,\n"
-               "     usb [mod], sh <command>, remount rw|ro, binds\n"
-               "a mod's own app: whoami, setting-get, setting-set <json>, services, service-restart|stop|start <name>,\n"
+               "     usb [mod], profile, profile-event 0|1|2|guest-off|guest-to-1, sh <command>, remount rw|ro, binds\n"
+               "a mod's own app: whoami, profile, setting-get, setting-set <json> [<profile>], setting ... (its own), services, service-restart|stop|start <name>,\n"
                "     service-log <name>, usb\n");
         return 2;
     }
