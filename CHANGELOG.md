@@ -4,6 +4,120 @@
 
 ## 2.0.0-beta.1 (2026-12-25)
 
+- **Home Wi-Fi no longer takes the car's Wi-Fi when the car's power status can't be read.** An
+  unreadable status counted as "off", so after 30 seconds wireless CarPlay and Android Auto could
+  lose the car's Wi-Fi while driving, and home Wi-Fi turned on with Connect now didn't end when
+  you shifted out of P. It now leaves the car's Wi-Fi alone until the status can be read; Connect
+  now still works in P. Off-car only.
+- **Home Wi-Fi gives way to wireless CarPlay and Android Auto while you sit in the car.** When
+  you get home and stay in the car, home Wi-Fi took the car's Wi-Fi after 30 seconds and
+  CarPlay or Android Auto ended. While the car's screen is still on, it now waits for a phone
+  that's using the car's Wi-Fi, for up to 30 minutes. A mod can also ask for the car's Wi-Fi back
+  when you tap its button (the Wireless mod's Reconnect): home Wi-Fi lets go, usually within
+  seconds, and stays away for up to 30 minutes, less if you get out, the screen goes off or you
+  tap Connect now. If HMG-API is downloading, the mod is told so and can ask you first; a plain
+  check for updates doesn't count, and is left for later. The Wi-Fi page says when the car's
+  Wi-Fi is kept for them. For mod authors: `hmgapi.hook.Wifi.takeForProjection`. Off-car only.
+- **A power cut soon after installing a mod no longer damages it.** The mod's files could
+  still be waiting to be written when the power went, and an empty `mod.json` then blocked
+  every Apply and even installing the same mod again (#627). A mod's files, from a stick, adb or
+  the catalogue, are now all on storage before the mod goes into place, and the old version is
+  deleted only after that. Where it has already happened: installing the mod again works (an
+  older version or another author's is still refused; if the files no longer say whose the mod
+  is, HMG-API asks you to remove it first), Apply names the mod and what to do, and a file
+  that's empty or all zeros is never added to `/system` unless the mod is signed with it that
+  way. Off-car only.
+- **A stick copied badly can't put a damaged start file on the head unit.** The installer
+  checks its files against a list, `MANIFEST`, but took an empty, missing or cut-short list as
+  "all good". With `app_process` damaged as well, it then wrote that over the file that starts
+  Android, and a restart would have left the screen dark. Now a list like that stops the
+  install with nothing changed, and the list must name every file the installer uses. The
+  replacement for `app_process` must also be HMG-API's own and in one piece, checked at the
+  start and again right before it goes in. Copy the stick's files again if you see it.
+  Off-car only (#624).
+- **After a factory reset, HMG-API can be uninstalled, and no longer calls changed files stock**
+  (#625). A factory reset deletes HMG-API's stock copies and its list of changed system files,
+  while HMG-API and the changes stay on `/system`. The uninstall stick now works then: the stock
+  `app_process` comes from the copy on `/system`, checked against the known builds as before.
+  HMG-API's own two Wi-Fi feature files are recognised by their content and removed. Files that
+  can't be told from stock ones stay as they are: the install, `engine status` and the uninstall
+  say so, name `featurexml.cfg` when it has lines commented out, and say that installing the head
+  unit's own firmware again puts every file back. A mod refused over its own
+  leftovers says that too. If neither stock copy of `app_process` is left (an install or uninstall
+  was cut off before the reset), the uninstall names the way out: install HMG-API again, then
+  uninstall it. Off-car only.
+- **Two mods that ask for the same feature no longer block every Apply when its file was already
+  there** (#625). The same file from two mods, or from a mod and HMG-API, is shared whatever was
+  on the head unit before. Off-car only.
+- **A first install applies the base state (#626).** The car's Wi-Fi is made available for mods
+  by an apply at the end of the install. On a first install that apply was refused, because the
+  engine couldn't read the gear yet, although the installer had already checked it; the owner had
+  to open the app and tap Apply changes, and only `install.log` said so. The installer's own gear
+  check now counts for it: the car read as in P, or it gave no reading and the install went on
+  with its warning (with Android up). A car that reads "not in P" by then is still refused. When
+  the apply is refused, the progress screen and the log say that the Wi-Fi setup still waits for
+  Apply changes, and HMG-API can read the gear after the restart. Off-car only.
+- **Uninstalling after an Apply that was cut off puts the changed files back first** (#630). When
+  the first Apply was cut off (the power went, for example), the uninstall didn't see that it had
+  changed files: it removed HMG-API and left them changed, and with "Also delete my mods and
+  settings" their stock copies were gone too. Now it rolls that Apply back first. If that fails, it
+  stops with HMG-API still installed and says what to do. With Android down it still puts
+  `app_process` back to stock and turns the hooks off. HMG-API's data is kept, with a warning,
+  while a changed file or a stopped app still needs it. Off-car only.
+- **The uninstall also removes half-written copies of HMG-API's own files** (#630) that a cut-off
+  install left on `/system`. Nothing used them. Off-car only.
+- **A damaged saved copy no longer leaves a file changed when HMG-API's stock backup is good**
+  (#630). Rolling back a cut-off Apply uses that backup when it has the same bytes. If no good copy
+  is left, HMG-API names the file instead of saying that nothing had changed. Off-car only.
+- **Apps that a cut-off Apply had stopped start again at the next start** (#630). The boot step
+  that does it was refused by `hmgapid`, so they stayed off until the next Apply or uninstall.
+  The uninstall doesn't leave them off either. Off-car only.
+- **Mods can't replace any library Android needs to start.** The list of files a mod may not
+  change missed many of them: `libandroid_servers`, `libjavacore`, `libskia`, `libmedia`,
+  `libsurfaceflinger`, what `vold`, `netd` and `e2fsck` load, and also `SettingsProvider` and
+  `platform.xml`. A mod replacing one of those by mistake could leave the head unit unable to
+  start, with nothing said before. Now it's refused, and HMG-API also reads which libraries your
+  own head unit's files need, so other software versions are covered. The same goes for
+  `/system/vendor/lib`, where Android looks first. A patch made for the exact stock library still
+  applies, with a warning, and a file a mod already changed on your unit stays and doesn't block
+  other mods. `overrides.allow_critical` still allows one file, at your own risk. The catalogue's
+  tools run the same check (off-car only; no catalogue mod we could check changes such a file).
+  (#629)
+- **Told when ADB over the network still blocks wireless CarPlay and Android Auto.** The car's
+  ADB TCP switch gives the internal `eth0` an address in the hotspot's range, and phones then
+  get none. Turning the switch off doesn't take that address away, but HMG-API only looked at
+  the switch, so the plan and `engine status` said nothing (#453). They now look at the address
+  itself, and say that a restart clears it. HMG-API doesn't remove it: someone may be using adb
+  over it. Off-car only.
+- **A projection hotspot that's on in name only is started again.** Android can say the hotspot
+  for wireless CarPlay and Android Auto is on while the program that runs it (`hostapd`) isn't
+  there, so the phone finds no network (#386: a USB Wi-Fi adapter plugged in after the start).
+  HMG-API left it alone; it now turns it off and on, once, at the start and when a mod attaches a
+  phone. If the adapter comes later, it looks again then. Never while a phone is using it, never the owner's own hotspot, never while home Wi-Fi
+  has the radio. Off-car only.
+- **Installing again after an uninstall and a firmware update takes new backups of the boot
+  scripts** (#511). When both firmwares had the same `app_process`, HMG-API kept its backups of
+  `install-recovery.sh` and `qb_runtime.sh` from the old one, so a later uninstall could leave
+  `qb_runtime.sh` with a line end the new firmware doesn't have. The install now compares each
+  backup with the file on the head unit. An old backup is kept beside the new one, with `.old-`
+  in its name. Off-car only.
+- **No apply and no restart while HMG-API is being installed, updated or uninstalled.** An apply
+  started in the middle of an uninstall could change files after they had gone back to stock, and
+  leave them changed with their stock copies gone. A restart in the middle of an install (the one
+  HMG-API owes after rolling back a cut-off apply, or Restart unit) could cut it off half done.
+  Apply and `hmgapid reboot` now refuse with exit 77 until it has finished, and the app says so;
+  HMG-API's own waiting restart, and the DSP USB stick's, wait for it. An install that was killed
+  holds nothing up. The progress screen keeps what **Restart now** answered on screen: it was
+  written over within half a second. When an install's copy fails on a full `/system`, its
+  half-written file goes. Off-car tested only.
+- **`--purge --keep-nothing` deletes HMG-API's data when `--purge` alone won't.** After an Apply
+  that was cut off and whose record is damaged, the uninstall keeps `/data/hmgapi`, because a
+  system file may still be changed. Nothing cleared that but installing the firmware again. The
+  uninstall's warning now names this way out. Off-car only.
+- **Uninstalling again to delete the data works once HMG-API is gone.** After an uninstall that
+  kept the data, a second one (from the stick, with `UNINSTALL-PURGE`) stopped with "engine restore
+  didn't put every file back", though everything already was. Off-car only.
+
 - **On a unit with NEMESIS and an older HMG-API, the stop says what to do first.** The install
   reads which HMG-API release is on the unit. Older than 1.1.0 (or a release it can't tell): the
   message, and now the USB stick's toast too, says to update to 1.1.0 before Wipe NEMESIS, since
