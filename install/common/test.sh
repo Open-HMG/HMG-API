@@ -394,6 +394,33 @@ check "half install: hmgapid, no record: named" "/system/bin/hmgapid" "$(env ROO
 : > "$T/ni/data/hmgapi/installed.txt"
 check "... with the record: no" "no" "$(NI hmgapi_half_install)"
 rm "$T/ni/system/bin/hmgapid" "$T/ni/data/hmgapi/installed.txt"
+# hmgapi_record_lost: /data wiped while HMG-API is on /system (#625)
+check "record lost: a stock unit: no" "no" "$(NI hmgapi_record_lost)"
+: > "$T/ni/system/bin/app_process.hmgapi-stock"
+check "record lost: the stock copy, nothing in /data: yes" "yes" "$(NI hmgapi_record_lost)"
+for f in installed.txt state/files.json stock/system/bin/app_process; do   # the last: an install that stopped part-way
+    case "$f" in */*) mkdir -p "$T/ni/data/hmgapi/${f%/*}" ;; esac
+    : > "$T/ni/data/hmgapi/$f"
+    check "... with $f: no" "no" "$(NI hmgapi_record_lost)"
+    rm "$T/ni/data/hmgapi/$f"
+done
+mkdir -p "$T/ni/data/hmgapi/state"; : > "$T/ni/data/hmgapi/state/record-lost"; : > "$T/ni/data/hmgapi/installed.txt"
+check "... found before, installed again since: yes" "yes" "$(NI hmgapi_record_lost)"
+rm -r "$T/ni/system/bin/app_process.hmgapi-stock" "$T/ni/data/hmgapi/installed.txt" "$T/ni/data/hmgapi/state" "$T/ni/data/hmgapi/stock"
+# hmgapi_own_features: the base state's two Wi-Fi files, and only with the exact bytes the engine writes
+PM=$T/ni/system/etc/permissions; mkdir -p "$PM"
+fx() { printf '<permissions>\n    <feature name="%s" />\n</permissions>\n' "$1"; }
+OF() { env ROOT="$T/ni" $SH -c ". $PWD/lib.sh; hmgapi_own_features" | tr '\n' ' '; }
+HSN=com.hkmc.software.wifihotspot; HSF=/system/etc/permissions/$HSN.xml; WF=/system/etc/permissions/android.hardware.wifi.xml
+fx $HSN > "$T/ni$HSF"; fx android.hardware.wifi > "$T/ni$WF"
+fx com.hkmc.hardware.ev > "$PM/com.hkmc.hardware.ev.xml"   # stock builds ship this one with the very same bytes
+check "own features: the two Wi-Fi files, never a stock file with the same form" "$HSF $WF " "$(OF)"
+fx com.hkmc.x > "$T/ni$HSF"; check "... another name inside: no" "$WF " "$(OF)"
+{ echo '<?xml version="1.0"?>'; fx $HSN; } > "$T/ni$HSF"; check "... a header: no" "$WF " "$(OF)"
+{ fx $HSN; echo; } > "$T/ni$HSF"; check "... one more newline: no" "$WF " "$(OF)"
+printf '<permissions>\n    <feature name="%s" />\n</permissions>' $HSN > "$T/ni$HSF"; check "... one less: no" "$WF " "$(OF)"
+rm -r "$PM"
+check "own features: no permissions folder: none" "" "$(OF)"
 # boot_script_foreign: lines in the boot scripts that are neither stock nor HMG-API's (a warning)
 BF() { env PATH="$T/bin:$PATH" ROOT="$T/ni" $SH -c ". $PWD/lib.sh; QB_STOCK=\"$QBS\"; boot_script_foreign $1 && echo || echo none"; }
 E=$T/ni/system/etc; mkdir -p "$E"

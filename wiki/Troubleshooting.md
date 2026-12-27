@@ -110,6 +110,11 @@ system: see [Updating the head unit software](Updating-the-head-unit-software).)
 "Operation failed"): install HMG-API 1.1.0 or newer over it first, then uninstall
 it if you want to.
 
+## After a factory reset: a mod won't apply, or "maybe not stock"
+
+A factory reset deletes HMG-API's stock copies and its list of changed system files, but not
+the changes themselves. What to do: [Uninstalling](Uninstalling#after-a-factory-reset).
+
 ## The top bar says "Hooks off for this car"
 
 HMG-API still works; only the parts of mods that change the car's own apps wait.
