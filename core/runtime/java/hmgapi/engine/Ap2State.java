@@ -184,8 +184,8 @@ public final class Ap2State {
     public static final String WIFI_SETTINGS = "com.hkmc.wifisettings";
 
     /**
-     * An app turning the car's Wi-Fi client off (WifiService.setWifiEnabled(false)) while ap2 mode's hotspot is up or
-     * starting: kept back, the client stays on. The stock Settings turn the client off before their own hotspot
+     * An app turning the car's Wi-Fi client off (WifiService.setWifiEnabled(false)) in ap2 mode, whatever the
+     * hotspot's state: kept back, the client stays on. The stock Settings turn the client off before their own hotspot
      * (Enable Hotspot, by touch, voice or shortcut), as only one could run; on wlan1 both do, and a client turned off
      * can reload the Wi-Fi driver, which takes wlan1 with it. Root (the keeper's own tool) and turning it on pass.
      */

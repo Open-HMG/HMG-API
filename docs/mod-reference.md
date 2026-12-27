@@ -889,7 +889,9 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   on 260507, #314), and they don't look again when it comes up later. It comes with
   `"hotspot": true`. It's left alone when it's already up (in either mode), while a Wi-Fi
   client is on (the car's own, or home Wi-Fi's while parked, which brings it back itself),
-  and once it's been up this boot: if the car turns it off later, that's the car's choice.
+  and once it's been up this boot: if the car turns it off later, that's the car's choice
+  (in ap2 mode it isn't left off: while a mod asks, a stop is undone at the next check,
+  [wifi-ap2.md](wifi-ap2.md)).
   One case isn't left alone: Android says the projection AP is on (mode 2), but no `hostapd` runs,
   so there's no network to join (seen when a USB Wi-Fi adapter is plugged in after boot). It's then
   turned off and on, once, and not again until `hostapd` has been seen; never while a phone is

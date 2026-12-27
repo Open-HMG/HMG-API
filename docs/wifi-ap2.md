@@ -174,7 +174,9 @@ to 5 GHz for it. Up to 5 phones can join.
 There's one hotspot at a time, as on a stock car. **Starting your own while the projection
 hotspot is up replaces it** (you asked for it; projection comes back when a mod asks once yours
 stops). Starting projection while yours is up does nothing, and **stopping either stops
-whichever is up**, the projection hotspot included.
+whichever is up**, the projection hotspot included. While a mod asks for projection (the
+Wireless mod does), a stopped projection hotspot comes back at the keeper's next look, within
+about 10 s: the mod asked for it to stay up.
 
 You can also start and stop it from HMG-API's app (Settings > Wi-Fi, "Your hotspot (ap2
 mode)": Start, Stop, Show key) or with `hmgapid ap2 plain` and `hmgapid ap2 down`. Both work on
@@ -250,10 +252,10 @@ The car's Settings assume the client and the hotspot never run at the same time.
   room for the client. That stop is ignored for the projection hotspot, so wireless CarPlay and
   Android Auto keep running. Your own hotspot still stops from there, as on a stock car.
 - **Enable Hotspot** (in Settings, by voice or from a shortcut) turns the car's Wi-Fi client off
-  before starting your hotspot. While the hotspot on `wlan1` is up or starting, an app's request
-  to turn the client off is kept back and the client stays on: turning it off can reload the
-  Wi-Fi driver, which takes `wlan1` with it. The same goes for the Wi-Fi switch turned off while
-  the hotspot is up. HMG-API's log says so each time.
+  before starting your hotspot. In ap2 mode an app's request to turn the client off is kept
+  back and the client stays on, whatever the hotspot's state: turning it off can reload the
+  Wi-Fi driver, which takes `wlan1` with it, and the next hotspot start needs the client. The
+  same goes for the Wi-Fi switch turned off. HMG-API's log says so each time.
 
 - **The client's tab** in the car's Wi-Fi settings, which the stock calls "Wi-Fi Hotspot" (it joins
   a phone's hotspot), reads "Wi-Fi Client" (in English, French, Spanish and Korean; other
