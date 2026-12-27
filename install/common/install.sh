@@ -484,11 +484,12 @@ fi
 # rolled back by the engine itself (and a cut-off one by boot.sh's recover), and the owner's next
 # Apply tries again. The base state's switch: the app's Settings > Wi-Fi, or hmgapi.json "base": false.
 r=
+gear_still "the install"   # GEAR_OK: gear_gate's go-ahead (a first install has no vehicle service the engine could ask)
 if [ -z "$ROOT" ]; then
-    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine apply 2>&1)
+    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine apply $GEAR_OK 2>&1)
     rc=$?
 elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
-    r=$($HMGAPI_TEST_ENGINE apply 2>&1)
+    r=$($HMGAPI_TEST_ENGINE apply $GEAR_OK 2>&1)
     rc=$?
 else
     rc=skip
@@ -498,6 +499,23 @@ case $rc in
     skip) ;;
     *) log "WARNING: engine apply didn't finish (exit $rc); what it said:"; log_text "$r"
        log "HMG-API itself is installed; nothing the engine changed stays. Apply changes in the HMG-API app to try again." ;;
+esac
+# not applied: the engine publishes its state only after an apply, so publish it here. Without
+# state/services.txt the vehicle service never starts, after the restart either, and every gear
+# check goes on without a reading. The screen and the log say it when the base state is among
+# what waits (the plan's lines for HMG-API's own changes)
+WAITS=
+case $rc in
+    0|skip) ;;
+    *)  if echo "$r" | grep -e '^change .*[[, ]hmgapi[],]' -e '^update .*[[, ]hmgapi[],]' -e '^setting .*[[, ]hmgapi[],]' >/dev/null; then
+            WAITS=" The car's Wi-Fi isn't set up for mods yet: with the car in P, open HMG-API and tap Apply changes."
+            log "the base state (the car's Wi-Fi, for mods) isn't in yet: it waits for Apply changes in the HMG-API app, with the car in P"
+        fi
+        if [ -z "$ROOT" ]; then
+            r=$(HMGAPI_LOCK_WAIT=30 CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine publish-state 2>&1) || { log "WARNING: engine publish-state didn't finish; what it said is in install.log"; log_text "$r"; }
+        else
+            r=$($HMGAPI_TEST_ENGINE publish-state 2>&1) || { log "WARNING: engine publish-state didn't finish; what it said is in install.log"; log_text "$r"; }
+        fi ;;
 esac
 # the hook map, checked on this car now if it isn't yet (hooks run only with a checked map, and
 # the zygote decides at the next start), and the Car Report when the map isn't verified: no app
@@ -524,7 +542,7 @@ fi
 # the DSP stick route (usb) restarts the head unit itself; every other route, the USB-entry
 # one (usbentry) included, leaves it to the owner -- its README ends with that restart
 if [ "$HMGAPI_SOURCE" = usb ]; then RESTART_BY=auto; else RESTART_BY=owner; fi
-if [ "$P_OP" = update ]; then progress_end done "HMG-API $VERSION updated. Your mods and settings stay." $RESTART_BY
-else progress_end done "HMG-API $VERSION installed." $RESTART_BY; fi
+if [ "$P_OP" = update ]; then progress_end done "HMG-API $VERSION updated. Your mods and settings stay.$WAITS" $RESTART_BY
+else progress_end done "HMG-API $VERSION installed.$WAITS" $RESTART_BY; fi
 if [ -n "$P_LOST" ]; then log "HMG-API $VERSION installed, but don't restart the head unit: Android may not start again. Ask for help at github.com/Open-HMG/HMG-API."
 else log "HMG-API $VERSION installed. Restart the head unit to turn it on."; fi
