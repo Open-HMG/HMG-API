@@ -29,6 +29,12 @@ sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 # install log says so, once per list, since it's the old speed. Runs in $(...): nothing but the name
 # goes to stdout, the log line straight to $LOG.
 md5_check() {
+    [ -r "$2" ] || { echo "${2##*/}"; return 1; }
+    md5_listed "$@" < "$2"
+}
+# md5_listed <dir> <list's name> [<prefix>]: md5_check with the list itself on stdin, for a caller that
+# goes on using the very one it checked
+md5_listed() {
     local d=$1 list=$2 pre=${3:-} m f n=0 any= want= exp= bad= rc slow=
     set --
     while read -r m f || [ -n "$m" ]; do   # a last line with no newline (cut short) counts too
@@ -47,7 +53,7 @@ md5_check() {
             [ $rc = 2 ] && [ -z "$slow" ] && { slow=1; md5_slow "$list"; }
             set --; want=; exp=; n=0
         fi
-    done < "$list"
+    done
     [ -n "$any" ] || { echo "${list##*/}"; return 1; }
     [ $n = 0 ] && return 0
     bad=$(md5_batch "$d" "$pre" "$want" "$exp" "$@"); rc=$?
