@@ -778,7 +778,7 @@ check "... the app may read it (its switch)" on "$(run app ap2 default)"
 check "allow wifi_ap2: default on, no switch: on" on "$(run root allow wifi_ap2)"
 check "... off: the off file, no on file" "off yes no" "$(run root allow wifi_ap2 off) $([ -f "$AA/no_wifi_ap2" ] && echo yes || echo no) $([ -f "$AA/wifi_ap2" ] && echo yes || echo no)"
 check "... reads off" off "$(run root allow wifi_ap2)"
-check "... on again: the on file, the off one gone; no warning on tcc803x" "on no yes" "$(run root allow wifi_ap2 on | paste -sd'|') $([ -f "$AA/no_wifi_ap2" ] && echo yes || echo no) $([ -f "$AA/wifi_ap2" ] && echo yes || echo no)"
+check "... on again: the on file, the off one gone; no warning on tcc803x" "on no yes" "$(run root allow wifi_ap2 on | paste -sd'|' -) $([ -f "$AA/no_wifi_ap2" ] && echo yes || echo no) $([ -f "$AA/wifi_ap2" ] && echo yes || echo no)"
 echo off > "$DF"; rm -f "$AA/wifi_ap2"
 check "default off: off" off "$(run root allow wifi_ap2)"
 out=$(run root allow wifi_ap2 on)

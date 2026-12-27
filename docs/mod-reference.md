@@ -883,12 +883,15 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
 - **Projection AP:** `"wifi": {"projection": true}`: HMG-API brings up the access point
   wireless CarPlay and Android Auto join (HKMC's connectivity AP, apMode 2) once Android
   has finished booting and has been up 30 s (its Wi-Fi service checks the driver once at
-  boot, which would take an AP down with it), once each boot, so it's up before the phone's
-  Bluetooth reconnects. Some builds' stock apps never start it for Android Auto (the US Sorento PHEV
+  boot, which would take an AP down with it), once each boot. With that wait it may come up after
+  the phone's Bluetooth has reconnected, so a mod that connects a phone should try again once it's
+  up (the Wireless mod does). Some builds' stock apps never start it for Android Auto (the US Sorento PHEV
   on 260507, #314), and they don't look again when it comes up later. It comes with
   `"hotspot": true`. It's left alone when it's already up (in either mode), while a Wi-Fi
   client is on (the car's own, or home Wi-Fi's while parked, which brings it back itself),
-  and once it's been up this boot: if the car turns it off later, that's the car's choice.
+  and once it's been up this boot: if the car turns it off later, that's the car's choice
+  (in ap2 mode it isn't left off: while a mod asks, a stop is undone at the next check,
+  [wifi-ap2.md](wifi-ap2.md)).
   One case isn't left alone: Android says the projection AP is on (mode 2), but no `hostapd` runs,
   so there's no network to join (seen when a USB Wi-Fi adapter is plugged in after boot). It's then
   turned off and on, once, and not again until `hostapd` has been seen; never while a phone is

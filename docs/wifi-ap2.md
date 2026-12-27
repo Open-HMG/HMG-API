@@ -67,7 +67,8 @@ to the other hotspot, so the phone drops once and joins again.
 
 When it goes off, the keeper hands the radio back at its next look (within about 10 s): the
 hotspot on `wlan1` down if it's up, the driver's settings back, the car's client off again unless
-home Wi-Fi has it, and the car's own hotspot started at the following look. The projection apps
+home Wi-Fi has it, and the car's own hotspot started at the following look (also when it was the
+car's own projection apps that had asked for it, with no mod asking). The projection apps
 are told the second hotspot is off. From then on
 everything is stock again: the hotspot on `wlan0`, and home Wi-Fi switching as it did before.
 The same happens when the keeper stops or HMG-API is uninstalled.
@@ -90,19 +91,21 @@ the car's own hotspot.
 
 ap2 mode only runs once HMG-API's Wi-Fi hooks have said they're in, in system_server, this
 boot. A car whose map lacks one of their points, or with hooks off, never says so: 30 s after
-Android's Wi-Fi is up the keeper logs it and keeps the car's own hotspot for that boot.
+Android's Wi-Fi is up the keeper logs it and keeps the car's own hotspot for that boot. If the
+hooks' word comes after that, it's too late for this boot: the car's own hotspot stays.
 
 The hold only happens on a head unit that has had ap2 mode before. If ap2 mode is off this
 boot, the held start goes to the car's own hotspot as soon as the keeper says so, and if the
 keeper says nothing within 90 s, it goes there anyway.
 
-**When wlan1 can't start.** If the hotspot on `wlan1` fails to start 3 times in a row (the
+**When wlan1 can't start.** If the projection hotspot on `wlan1` fails to start 3 times in a row (the
 interface can't be built, or hostapd doesn't come up; the tries are a minute apart), HMG-API goes
 back to the car's own hotspot on `wlan0` until the next restart. Its log says so once: "ap2:
 couldn't start the hotspot on wlan1, using the car's own hotspot until the next restart". The
 projection apps get the car's own hotspot and its broadcasts again, so wireless CarPlay and
 Android Auto still work, without home Wi-Fi next to them. After a restart ap2 mode is tried
-again.
+again. A start that works ends the run, so failures far apart never add up to a fall back, and
+your own hotspot failing to start doesn't count.
 
 ## Which band: 5 GHz or 2.4 GHz
 
@@ -130,10 +133,17 @@ Apple's element, from the car's own settings). If home Wi-Fi is on 2.4 GHz or on
 2. If there's no usable 5 GHz side, or the router doesn't answer there, the client goes back to
    both bands. While driving, home Wi-Fi then pauses and the hotspot takes its own 5 GHz channel
    (36, 40 MHz wide). Parked or switched off, home Wi-Fi stays and the hotspot shares its
-   channel, 2.4 GHz included.
+   channel on 2.4 GHz. A radar channel can't be shared, so there home Wi-Fi pauses, parked
+   too, until the projection hotspot stops.
+
+If the car drives off with the projection hotspot on 2.4 GHz or a radar channel (it started
+while parked), the hotspot moves to its own 5 GHz channel once for the drive: the phone drops
+for a moment and joins again.
 
 On 5 GHz the client is limited to the network's non-radar 5 GHz channels, so it can join again
 if the router changes channel. A network on a radar channel (52-144) is moved off it too.
+If the client can't join on 5 GHz for 2 minutes while parked, that limit is lifted and it
+searches both bands again.
 
 Both are undone when the projection hotspot stops. A paused home Wi-Fi also joins again when
 the car parks.
@@ -164,7 +174,9 @@ to 5 GHz for it. Up to 5 phones can join.
 There's one hotspot at a time, as on a stock car. **Starting your own while the projection
 hotspot is up replaces it** (you asked for it; projection comes back when a mod asks once yours
 stops). Starting projection while yours is up does nothing, and **stopping either stops
-whichever is up**, the projection hotspot included.
+whichever is up**, the projection hotspot included. While a mod asks for projection (the
+Wireless mod does), a stopped projection hotspot comes back at the keeper's next look, within
+about 10 s: the mod asked for it to stay up.
 
 You can also start and stop it from HMG-API's app (Settings > Wi-Fi, "Your hotspot (ap2
 mode)": Start, Stop, Show key) or with `hmgapid ap2 plain` and `hmgapid ap2 down`. Both work on
@@ -222,7 +234,7 @@ Settings will replace them, and the app will show them there.
 Some cars run a whitelist firewall (the Ioniq 6) that drops everything new on an interface it
 doesn't know, so a phone on `wlan1` wouldn't even get an address. On those cars, while the
 hotspot is up on `wlan1`, HMG-API's network keeper opens for it what the stock hotspot gets on
-`wlan0` (DHCP, DNS and Bonjour in, everything out), plus, for the projection hotspot only, the
+`wlan0` (DHCP, DNS and Bonjour in, everything out over IPv4 and IPv6), plus, for the projection hotspot only, the
 ports wireless CarPlay and Android Auto use (IPv4 from the hotspot's own subnet, IPv6
 link-local). With mobile data shared, it also
 lets the phones' traffic through to the car's hotspot connection. The rules go in as the hotspot
@@ -240,10 +252,10 @@ The car's Settings assume the client and the hotspot never run at the same time.
   room for the client. That stop is ignored for the projection hotspot, so wireless CarPlay and
   Android Auto keep running. Your own hotspot still stops from there, as on a stock car.
 - **Enable Hotspot** (in Settings, by voice or from a shortcut) turns the car's Wi-Fi client off
-  before starting your hotspot. While the hotspot on `wlan1` is up or starting, an app's request
-  to turn the client off is kept back and the client stays on: turning it off can reload the
-  Wi-Fi driver, which takes `wlan1` with it. The same goes for the Wi-Fi switch turned off while
-  the hotspot is up. HMG-API's log says so each time.
+  before starting your hotspot. In ap2 mode an app's request to turn the client off is kept
+  back and the client stays on, whatever the hotspot's state: turning it off can reload the
+  Wi-Fi driver, which takes `wlan1` with it, and the next hotspot start needs the client. The
+  same goes for the Wi-Fi switch turned off. HMG-API's log says so each time.
 
 - **The client's tab** in the car's Wi-Fi settings, which the stock calls "Wi-Fi Hotspot" (it joins
   a phone's hotspot), reads "Wi-Fi Client" (in English, French, Spanish and Korean; other
