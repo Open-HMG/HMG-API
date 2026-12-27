@@ -599,6 +599,18 @@ has "... the next check: tried again" "didn't go off" "$(wk)"
 rm -f "$F/fw/clientoff.fail"
 has "... then it goes off, the hotspot back" "the car's Wi-Fi client off, the hotspot back" "$(wk)"
 check "... in mode 2" 2 "$(cat "$F/fw/ap")"
+# a client that never reads off (260903: Android's state can rest at 4, unknown): the third time the hotspot anyway
+rm -f "$F/fw/ap"; echo 2 > "$F/fw/ap"; park; wk >/dev/null
+: > "$F/fw/clientoff.fail"; rm -f "$F/fw/ap"; caron; : > "$F/fw/apps.log"
+has "a client that never reads off: the third time (one keeper, three checks), the hotspot back anyway" "the hotspot back" "$(wk 3)"
+check "... in mode 2" 2 "$(cat "$F/fw/ap" 2>/dev/null)"
+rm -f "$F/fw/clientoff.fail"
+# home Wi-Fi switched off after a restart while it had the client, a mod still asking for projection: tried again
+rm -f "$F/fw/ap"; echo 2 > "$F/fw/ap"; park; wk >/dev/null; rm -f "$F/fw/ap"; cat "$X/proc/sys/kernel/random/boot_id" > "$WS/mode"
+cp "$X/data/hmgapi/state/wifi.txt" "$X/data/hmgapi/state/wifi.txt.k"; echo 'projection aa' > "$X/data/hmgapi/state/wifi.txt"
+: > "$F/fw/clientoff.fail"; caron; wk >/dev/null; rm -f "$F/fw/clientoff.fail"
+has "home Wi-Fi off, the client didn't go off once: tried again, the hotspot back" "the hotspot back" "$(wk)"
+mv "$X/data/hmgapi/state/wifi.txt.k" "$X/data/hmgapi/state/wifi.txt"
 park; wk >/dev/null; echo boot-2b > "$X/proc/sys/kernel/random/boot_id"; rm -f "$F/fw/start.fail" "$WS/apretry"
 # a restart: nothing switched until Android has finished booting (its Wi-Fi service loads and unloads the driver once then)
 caron; rm -f "$F/fw/props/sys.boot_completed"
