@@ -107,6 +107,49 @@ rm -f "$T/root/root/state/binds.failed"
 has "binds: missing binary" "bind: no $T/root/root/mods/x/files/nope" "$(run root binds)"
 check "binds: failure recorded" "$T/root/root/mods/x/files/nope /sbin/adbd adbd" "$(cat "$T/root/root/state/binds.failed")"
 has "binds: failed line not tried again" "skip (failed before)" "$(run root binds)"
+# a bind that hangs the unit: its line is in binds.trying before the mount, and two such starts in a
+# row give it up. The mod's file links to the target, so there's nothing to mount, and the daemon is
+# killed while it waits for the service, as a hang and a restart would
+BT=; for f in /sbin/*; do [ -f "$f" ] && { BT=$f; break; }; done
+mkdir -p "$T/root/root/mods/x/files"; ln -sf "$BT" "$T/root/root/mods/x/files/hang"
+L="$T/root/root/mods/x/files/hang $BT hangtest"
+echo "$L" > "$T/root/root/state/binds.txt"; rm -f "$T/root/root/state/binds.failed"
+for n in 1 2; do
+    "$T/root/hmgapid" binds > /dev/null 2>&1 &
+    i=0; until [ "$(grep -c . "$T/root/root/state/binds.trying" 2>/dev/null)" = $n ] || [ $i -ge 80 ]; do sleep 0.1; i=$((i + 1)); done
+    pkill -9 -f "$T/root/hmgapid" || true; sleep 0.5
+    check "binds: try $n marked before its check" "$n|no" "$(grep -cx "$L" "$T/root/root/state/binds.trying")|$([ -e "$T/root/root/state/binds.failed" ] && echo yes || echo no)"
+    KEEPME=yes LD_PRELOAD= "$T/root/hmgapid" daemon > /dev/null; sleep 0.5
+done
+has "binds: given up after two" "bind: given up, the unit went down during its last tries: $L" "$(run root binds)"
+check "... marked failed, its tries gone" "$L|no" "$(cat "$T/root/root/state/binds.failed")|$([ -e "$T/root/root/state/binds.trying" ] && echo yes || echo no)"
+has "... not tried again" "skip (failed before)" "$(run root binds)"
+echo "$L" > "$T/root/root/state/binds.trying"
+printf '%s/root/mods/x/files/nope /sbin/adbd adbd\n' "$T/root" > "$T/root/root/state/binds.txt"; rm -f "$T/root/root/state/binds.failed"
+run root binds > /dev/null || true
+check "binds: a try that came to its end leaves no mark" no "$([ -e "$T/root/root/state/binds.trying" ] && echo yes || echo no)"
+# ... nor one that was cut off once, came to its end since, and then the next bind hangs
+N="$T/root/root/mods/x/files/nope /sbin/adbd adbd"
+echo "$N" > "$T/root/root/state/binds.trying"; printf '%s\n%s\n' "$N" "$L" > "$T/root/root/state/binds.txt"; rm -f "$T/root/root/state/binds.failed"
+"$T/root/hmgapid" binds > /dev/null 2>&1 &
+i=0; until grep -qx "$L" "$T/root/root/state/binds.trying" 2>/dev/null || [ $i -ge 80 ]; do sleep 0.1; i=$((i + 1)); done
+pkill -9 -f "$T/root/hmgapid" || true; sleep 0.5
+check "binds: a try that came to its end clears the cut-off ones before it" "$L" "$(cat "$T/root/root/state/binds.trying")"
+rm -f "$T/root/root/state/binds.trying"
+KEEPME=yes LD_PRELOAD= "$T/root/hmgapid" daemon > /dev/null; sleep 0.5
+# safe mode: no bind but adbd's
+{ echo "$L"; printf '%s/root/mods/x/files/nope /sbin/adbd adbd\n' "$T/root"; } > "$T/root/root/state/binds.txt"
+rm -f "$T/root/root/state/binds.failed"; : > "$T/root/root/SAFE"
+printf '%s\n%s\n' "$L" "$L" > "$T/root/root/state/binds.trying"
+out=$(run root binds || true)
+has "binds: safe mode skips a mod's" "skip (safe mode): $L" "$out"
+has "... but tries adbd's" "bind: no $T/root/root/mods/x/files/nope" "$out"
+check "... and the skipped one isn't marked failed" "0" "$(grep -cx "$L" "$T/root/root/state/binds.failed")"
+check "... its cut-off tries still counted" 2 "$(grep -cx "$L" "$T/root/root/state/binds.trying")"
+rm -f "$T/root/root/SAFE"
+has "... so it's given up once safe mode is off" "bind: given up, the unit went down during its last tries: $L" "$(run root binds || true)"
+check "... and then they're gone" no "$([ -e "$T/root/root/state/binds.trying" ] && echo yes || echo no)"
+rm -f "$T/root/root/state/binds.failed"; rm -r "$T/root/root/mods/x"
 check "binds: app may not" "13" "$(code app binds)"
 rm -f "$T/root/root/state/binds.txt" "$T/root/root/state/binds.failed"
 # a client that goes away: sh is stopped, an engine command finishes
@@ -159,8 +202,8 @@ has "log runs logcat" "fake logcat -d -v time -s HMG-API:V" "$(run root log)"
 check "unknown op" "2" "$(code root frobnicate)"
 check "engine runs app_process" "app_process /system/bin hmgapi.engine.Engine apply --trial CLASSPATH=/system/framework/hmgapi-hook.jar ROOT=/system KEEP=yes PRELOAD=none" "$(run root engine apply --trial)"
 check "engine refuses other subcommands" "2" "$(code root engine rm -rf)"
-check "... and says which it takes (ENGINE_OPS, the same text as before it was a table)" \
-  "usage: engine plan | apply [--trial] [--force] [--gear-unknown-ok] | keep | restore | status | recover | install <zip> | remove <id> | safe [on | off] | nemesis-sync | map | map-car [--local | --write | --forget] | verify-map | report [--usb] | rescue-stick | problem record [--no-log] [--crash-dumps] [--crash-reports] [--kernel] [--usb] [--seconds N] | problem stop | boot-guard [reset] | sites | catalog [--refresh] | catalog-plan <id>... [--update] | catalog-install <id>... [--any-car[=<id>,...]] [--any-author=<id>,...] | updates [--refresh] | update <id>... | --all | hmgapi [--force] | update-check | update-source <id> catalogue | releases | off | default | audio-effects [on | off]" \
+check "... and says which it takes (ENGINE_OPS, one line each)" \
+  "usage: engine plan | apply [--trial] [--force] [--gear-unknown-ok] | keep | restore | status | recover | install <zip> | remove <id> | safe [on | off] | nemesis-sync | map | map-car [--local | --write | --forget] | verify-map | report [--usb] | rescue-stick | problem record [--no-log] [--crash-dumps] [--crash-reports] [--kernel] [--usb] [--seconds N] | problem stop | boot-guard [reset] | usb-port [reset] | sites | catalog [--refresh] | catalog-plan <id>... [--update] | catalog-install <id>... [--any-car[=<id>,...]] [--any-author=<id>,...] | updates [--refresh] | update <id>... | --all | hmgapi [--force] | update-check | update-source <id> catalogue | releases | off | default | audio-effects [on | off]" \
   "$(run root engine rm -rf 2>&1)"
 check "engine: audio-effects (the guard's step and the owner's way back) runs" "0" "$(code root engine audio-effects off)"
 check "engine: report-options (a Car Report's late options) runs" "0" "$(code root engine report-options car-report-x)"
@@ -170,6 +213,7 @@ check "engine: a command with its arguments (map-car --local) runs" "0" "$(code 
 check "engine: a longer name than a listed one (map-carx) is refused" "2" "$(code root engine map-carx)"
 check "engine: the table's hidden mark isn't part of a name (-probe)" "2" "$(code root engine -probe)"
 check "engine: no command is refused" "2" "$(code root engine)"
+has "engine usb-port reset: passed to the engine" "hmgapi.engine.Engine usb-port reset" "$(run root engine usb-port reset)"
 has "engine safe: passed to the engine" "hmgapi.engine.Engine safe on" "$(run root engine safe on)"
 check "root dir mode (traverse only for apps)" "drwx--x--x" "$(ls -ld "$T/root/root" | cut -c1-10)"
 check "stock dir mode (traverse only: the zygote wrapper's fallback runs for am and pm too)" "drwx--x--x" "$(ls -ld "$T/root/root/stock" | cut -c1-10)"

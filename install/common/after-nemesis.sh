@@ -3,8 +3,9 @@
 # in NEMESIS Manager), HMG-API checks its own state at the next start and says so in the app.
 # HMG-API never removes NEMESIS and never fixes what NEMESIS leaves behind: it names it.
 # Run by boot.sh after hook-check.sh (which puts HMG-API's boot line back first). While NEMESIS
-# is on the unit it only remembers that (state/nemesis.seen; install.sh marks it too).
-# Writes /data/hmgapi/public/after-nemesis for the app: "when <date>", "result ok|leftovers|problems",
+# is on the unit it checks nothing: it remembers that (state/nemesis.seen; install.sh marks it
+# too) and tells the app, with the two ways out ("result present").
+# Writes /data/hmgapi/public/after-nemesis for the app: "when <date>", "result present|ok|leftovers|problems",
 # then one line per finding: "ok <text>", "problem <text>" (HMG-API's own state isn't right),
 # "leftover <text>" (something NEMESIS left that changes how the unit starts: NEMESIS's to remove),
 # "note <text>" (left behind but harmless, or worth knowing). Result: problems when there's a
@@ -22,11 +23,32 @@ D=$ROOT/data/hmgapi
 SEEN=$D/state/nemesis.seen
 OUT=$D/public/after-nemesis
 
-# NEMESIS still there (its binary or its app): remember it, nothing to check yet. Not lib.sh's
+# publish <result> <findings, one per line> <what for install.log>: the file for the app. The same
+# findings as last time: the file as it is (its "when" is the app's key to hide it)
+publish() {
+    local old= first=1 l body="result $1
+$2"
+    mkdir -p "$D/public" && chmod 755 "$D/public"
+    if [ -f "$OUT" ]; then
+        while IFS= read -r l; do
+            if [ $first = 1 ]; then first=0; continue; fi
+            old="$old
+$l"
+        done < "$OUT"
+    fi
+    [ "${old#?}" != "$body" ] || return 0
+    { echo "when $(date)"; echo "$body"; } > "$OUT.new" && chmod 644 "$OUT.new" && mv "$OUT.new" "$OUT"
+    echo "$(date) $3" >> "$D/install.log" 2>/dev/null
+}
+
+# NEMESIS still there (its binary or its app): remember it and say so, nothing to check yet. Not lib.sh's
 # nemesis_installed: that counts a LivePatch script at app_process too, and a script left after
 # the wipe would then keep this from ever checking (it's a leftover, named below)
 if [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; then
     mkdir -p "$D/state" && : > "$SEEN"
+    publish present "problem NEMESIS is on this head unit too. HMG-API isn't made to run beside it: both change the same core files, and HMG-API doesn't update while NEMESIS is there. Keep one of the two.
+note To keep HMG-API: NEMESIS Manager > Wipe NEMESIS, then restart the head unit.
+note To keep NEMESIS: HMG-API > Settings > Uninstall, then restart the head unit." "NEMESIS is on the unit too: the app says so"
     exit 0
 fi
 [ -f "$SEEN" ] || exit 0
@@ -88,23 +110,7 @@ grep -q -i -e 'nemesis watchdog' -e 'xbin/nemesis' "$ROOT/system/etc/install-rec
     && note "SELinux is Enforcing (NEMESIS may have kept it Permissive). If HMG-API's hooks stop working, send a Car Report."
 
 if [ $fix != 0 ]; then result=problems; elif [ $n != 0 ]; then result=leftovers; else result=ok; fi
-mkdir -p "$D/public" && chmod 755 "$D/public"
-body="result $result
-${found#?}"
-# the same findings as last time: the file as it is (its "when" is the app's key to hide it)
-old=
-if [ -f "$OUT" ]; then
-    first=1
-    while IFS= read -r l; do
-        if [ $first = 1 ]; then first=0; continue; fi
-        old="$old
-$l"
-    done < "$OUT"
-fi
-if [ "${old#?}" != "$body" ]; then
-    { echo "when $(date)"; echo "$body"; } > "$OUT.new" && chmod 644 "$OUT.new" && mv "$OUT.new" "$OUT"
-    echo "$(date) after NEMESIS: $result ($n to look at)" >> "$D/install.log" 2>/dev/null
-fi
+publish $result "${found#?}" "after NEMESIS: $result ($n to look at)"
 # checked again at the next start while anything is off (a problem, or a leftover NEMESIS's to
 # remove), so the notice clears once it's gone. The result file stays for the app either way.
 [ $n = 0 ] && rm -f "$SEEN"

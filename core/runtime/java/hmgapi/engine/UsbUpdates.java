@@ -62,8 +62,7 @@ final class UsbUpdates {
         rep.put("packages", pkgs);
         rep.put("hmgapi", installedVersion(e));
         if (sticks.isEmpty()) {
-            rep.put("hint", "No USB stick with a HMGAPI/updates folder. If ADB over USB is on, the port is in computer mode"
-                    + " and can't read a stick: turn it off in HMG-API (ADB mod) first.");
+            rep.put("hint", "No USB stick with a HMGAPI/updates folder. " + UsbPort.noStick(e));
         }
         e.out.add(Json.write(rep));
         return 0;
