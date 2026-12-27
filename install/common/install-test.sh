@@ -196,16 +196,28 @@ check "the payload's app_process emptied during the install: refused" 1 $rc
 has "... saying why" "payload file app_process isn't HMG-API's wrapper in one piece any more, so it wasn't written" "$out"
 check "... the unit's app_process as it was" "$(md5sum < $T/root.keep/system/bin/app_process)" "$(md5sum < $R/system/bin/app_process)"
 check "... hooks not turned on" no "$([ -e $R/data/hmgapi/hook/enable ] && echo yes || echo no)"
+# ... or changes but still looks like a whole wrapper: the MANIFEST's md5 is what counts, not its own
+rm -rf $R; cp -a $T/root.keep $R; cp $T/wrapper.keep $P/app_process
+printf '#!/bin/sh\n[ -f "%s/system/bin/app_process.hmgapi-stock" ] && echo x >> "%s/app_process"\nexit 0\n' "$R" "$P" > $T/bin/sync
+run $P/install.sh $P
+check "the payload's app_process changed during the install, still a wrapper by its looks: refused" 1 $rc
+has "... saying why" "md5 mismatch after copying app_process: it isn't the file MANIFEST lists, so /system/bin/app_process stays as it was (copy the payload again)" "$out"
+check "... the unit's app_process as it was" "$(md5sum < $T/root.keep/system/bin/app_process)" "$(md5sum < $R/system/bin/app_process)"
+check "... no half copy left, hooks not turned on" "no no" "$([ -e $R/system/bin/app_process.hmgapi-new ] && echo yes || echo no) $([ -e $R/data/hmgapi/hook/enable ] && echo yes || echo no)"
 rm -rf $R; mv $T/root.keep $R; mv $T/bin/sync.real $T/bin/sync
 cp $T/wrapper.keep $P/app_process
 # put on its own: a missing or empty source never counts as "already in"
-sed -n '/^put() {/,/^}/p' $P/install.sh > $T/put.sh; mkdir -p $T/put/d; : > $T/put/empty; : > $T/put/d/empty; echo x > $T/put/file
+sed -n -e '/^listed() {/p' -e '/^put() {/,/^}/p' $P/install.sh > $T/put.sh; mkdir -p $T/put/d; : > $T/put/empty; : > $T/put/d/empty; echo x > $T/put/file
 put_one() {   # <payload file>
-    env PATH="$T/bin:$PATH" $SH -c '. "$1/lib.sh"; . "$2/put.sh"; P=$2/put; ROOT=$2/put; LOG=/dev/null; fail() { echo "FAIL: $1"; exit 1; }; put "$3" "/d/$3" 644 root; echo in' sh "$P" "$T" "$1" 2>/dev/null
+    env PATH="$T/bin:$PATH" $SH -c '. "$1/lib.sh"; . "$2/put.sh"; P=$2/put; ROOT=$2/put; LOG=/dev/null; LISTED=$(cd "$P" && md5sum empty file; echo "d41d8cd98f00b204e9800998ecf8427e  none"; echo "d41d8cd98f00b204e9800998ecf8427e  other"); fail() { echo "FAIL: $1"; exit 1; }; put "$3" "/d/$3" 644 root; echo in' sh "$P" "$T" "$1" 2>/dev/null
 }
 check "put: a missing file, its target missing too: refused" "FAIL: payload file none is missing or empty (copy the payload again)" "$(put_one none)"
 check "... an empty one, its target empty too: refused" "FAIL: payload file empty is missing or empty (copy the payload again)" "$(put_one empty)"
 check "... a file: in" "installed /d/file|in|x" "$(put_one file | tr '\n' '|')$(cat $T/put/d/file)"
+echo y > $T/put/other
+check "... a file that isn't the one listed: refused, nothing left behind" "FAIL: md5 mismatch after copying other: it isn't the file MANIFEST lists, so /d/other stays as it was (copy the payload again)|no" "$(put_one other)|$(ls $T/put/d | grep other || echo no)"
+echo z > $T/put/unlisted
+check "... one that isn't listed at all: refused" "FAIL: payload file unlisted is missing or empty (copy the payload again)" "$(put_one unlisted)"
 # the engine's HTTPS library goes into /data before /system changes: when it can't, the
 # install stops with /system as it was (not with the wrapper in and the maps and app skipped)
 if [ -f $P/libhmgapi_fetch.so ]; then
