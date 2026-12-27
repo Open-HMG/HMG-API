@@ -271,7 +271,9 @@ check "the keeper's asks: home Wi-Fi only" "home" "$(cat "$X/data/hmgapi/state/w
 sed -e 's/^while :; do$/for _k in $(seq 1 ${KEEPS:-1}); do keep; done; exit 0/' "$D/state/wifi.sh" > "$D/state/wifi.sh.n"
 wk() { r=0; HMGAPI_TEST_ROOT=$X KEEPS=${1:-1} PATH=$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh.n" 2>&1 || r=$?
     [ $r = 0 ] || { echo "FAIL  the keeper exited $r, after: $last" >&2; fail=1; }; }
-verb() { HMGAPI_TEST_ROOT=$X PATH=$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh" "$@" 2>&1; }
+# macOS's sh (bash 3.2 in POSIX mode) keeps a "VAR=x verb ..." prefix set after the function returns, as
+# dash and mksh don't: the per-call ones go again, so one join's key never reaches the next
+verb() { HMGAPI_TEST_ROOT=$X PATH=$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh" "$@" 2>&1; _rc=$?; unset HMGAPI_WIFI_PSK HMGAPI_WIFI_PSK_FILE NETCHK; return $_rc; }
 pub() { cat "$X/data/hmgapi/public/wifi.json" 2>/dev/null; }
 state() { pub | sed 's/.*"state": "\([a-z]*\)".*/\1/'; }
 at_s() { echo "$1.00 0" > "$X/proc/uptime"; }   # the unit's clock
