@@ -66,16 +66,20 @@ remount() {
     mount -o remount,"$1" /system >/dev/null 2>&1
 }
 
-# put <payload file> <path> <mode> <group>: copy, md5 check, rename into place. A missing or empty
-# source is refused first: its md5 would match a missing or empty target ("already in")
+# listed <payload file>: its md5 in the MANIFEST the payload was checked against ($LISTED, below)
+listed() { echo "$LISTED" | while read -r m f; do [ "$f" = "$1" ] && { echo "$m"; break; }; done; }
+
+# put <payload file> <path> <mode> <group>: copy, md5 check, rename into place. By the MANIFEST's md5,
+# not one taken from the file now: a payload file that goes bad after the payload's check would match
+# its own. A missing or empty source is refused first, before anything is said about its target
 put() {
     local src=$P/$1 dst=$ROOT$2 want
-    want=$(sum "$src")
+    want=$(listed "$1")
     [ -s "$src" ] && [ -n "$want" ] || fail "payload file $1 is missing or empty (copy the payload again)"
     [ "$(sum "$dst")" = "$want" ] && return 0
     cp "$src" "$dst.hmgapi-new" || { rm -f "$dst.hmgapi-new"; fail "copy $1"; }   # a full /system: not its last room too
     chmod "$3" "$dst.hmgapi-new"; chown root:"$4" "$dst.hmgapi-new" 2>/dev/null
-    [ "$(sum "$dst.hmgapi-new")" = "$want" ] || { rm -f "$dst.hmgapi-new"; fail "md5 mismatch after copying $1"; }
+    [ "$(sum "$dst.hmgapi-new")" = "$want" ] || { rm -f "$dst.hmgapi-new"; fail "md5 mismatch after copying $1: it isn't the file MANIFEST lists, so $2 stays as it was (copy the payload again)"; }
     sync   # on disk before the rename: a reset right after it never leaves an empty file (no zygote)
     mv "$dst.hmgapi-new" "$dst" || { rm -f "$dst.hmgapi-new"; fail "rename onto $2"; }
     log "installed $2"
@@ -147,12 +151,14 @@ w=$(nemesis_real_left) && log "warning: $w"
 w=$(nemesis_folder_left) && log "warning: $w"
 
 # the payload is whole
-f=$(md5_check "$P" "$P/MANIFEST") || fail "payload file $f is damaged or missing (copy it again)"
+# (its list read once: the copies below go by the one checked here, whatever a bad stick reads later)
+LISTED=$(cat "$P/MANIFEST" 2>/dev/null) || fail "payload file MANIFEST is damaged or missing (copy it again)"
+f=$(echo "$LISTED" | md5_listed "$P" MANIFEST) || fail "payload file $f is damaged or missing (copy it again)"
 # ... and so is its list: it names every file build.sh puts beside it (install-test.sh compares the
 # two). One cut short at the end of a line passes above, with the files after that line unchecked (#624)
 PAYLOAD_FILES="hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5"
 for f in $PAYLOAD_FILES; do
-    grep -q " $f\$" "$P/MANIFEST" || fail "payload file MANIFEST doesn't list $f, so it's damaged (copy the payload again). Nothing was changed."
+    [ -n "$(listed "$f")" ] || fail "payload file MANIFEST doesn't list $f, so it's damaged (copy the payload again). Nothing was changed."
 done
 # ... the hook maps too (MAPS.md5, in the MANIFEST, lists them), before anything changes
 if [ -s "$P/MAPS.md5" ] || [ -d "$P/maps" ]; then
@@ -186,7 +192,7 @@ done
 B=$ROOT$Z
 KEEP=$ROOT/system/bin/app_process.hmgapi-stock
 BAK=$D/stock/system/bin/app_process
-WRAP=$(sum "$P/app_process")
+WRAP=$(listed app_process)
 HAVE=$(sum "$B")
 known=
 while read m label; do [ "$m" = "$HAVE" ] && known=$label; done < "$P/stock.txt"
