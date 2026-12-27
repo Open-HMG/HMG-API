@@ -5,7 +5,8 @@
 # then shows error 684: expected, nothing is undone). Works on the HMGAPI folder of
 # the same stick:
 #   HMGAPI/install/payload/   install, or update an installed HMG-API
-#   HMGAPI/UNINSTALL          uninstall instead (HMGAPI/UNINSTALL-PURGE: also /data/hmgapi)
+#   HMGAPI/UNINSTALL          uninstall instead (HMGAPI/UNINSTALL-PURGE: also /data/hmgapi;
+#                             HMGAPI/KEEP-NOTHING next to it: uninstall.sh's --keep-nothing)
 # Copies its log to HMGAPI/install.log, shows the result, and restarts the unit.
 # Toolbox and mksh only: the unit has no busybox. ROOT and HMGAPI_USB_DIRS: off-car tests.
 # ROOT is an off-car test tree: keep its tool stand-ins ahead of the host tools.
@@ -49,7 +50,60 @@ toast() {
 # when it does. lib.sh's zygote_lost (the reasons are there), copied: this file goes alone into
 # the DSP tar, and every way out has to ask it, those with no payload on the stick too.
 # install/usb/test.sh runs both on the same trees. Toolbox and mksh only.
-ts_elf() { [ -s "$1" ] && case "$(dd if="$1" bs=4 count=1 2>/dev/null)" in ?ELF) true ;; *) false ;; esac; }
+# ts_elf FILE: an ARM ELF32 binary in one piece (lib.sh is_runnable: header, program headers and
+# loaded segments inside the file; "?ELF" first isn't enough)
+ts_elf() {
+    local f=$1 n o e
+    set -- $(ts_bytes "$f" 0 52)
+    [ $# = 52 ] && [ "$1$2$3$4$5$6$7" = 7f454c46010101 ] || return 1
+    case "${17}${18}" in 0200|0300) ;; *) return 1 ;; esac      # e_type: executable or shared
+    [ "${19}${20}" = 2800 ] && [ "${43}${44}" = 2000 ] || return 1  # e_machine ARM, e_phentsize 32
+    [ "${32}" = 00 ] && [ "${46}" = 00 ] || return 1
+    o=$(ts_hex "${31}${30}${29}") && n=$(ts_hex "${45}") || return 1   # e_phoff, e_phnum
+    [ "$n" -ge 1 ] && [ "$n" -le 64 ] || return 1
+    set -- $(ts_bytes "$f" "$o" $((n * 32)))
+    [ $# = $((n * 32)) ] || return 1
+    e=1
+    while [ $# -ge 32 ]; do
+        if [ "$1$2$3$4" = 01000000 ]; then                          # PT_LOAD
+            e=0
+            [ "$8" = 00 ] && [ "${20}" = 00 ] || return 1
+            o=$(ts_hex "$7$6$5") && n=$(ts_hex "${19}${18}${17}") || return 1   # p_offset, p_filesz
+            [ "$n" = 0 ] || [ -n "$(ts_bytes "$f" $((o + n - 1)) 1)" ] || return 1
+        fi
+        shift 32
+    done
+    return $e
+}
+# ts_bytes FILE OFFSET COUNT: those bytes as hex words: od, else toolbox hd (lib.sh elf_bytes)
+ts_bytes() {
+    local l w
+    if [ "${HMGAPI_TEST_HD:-}" != 1 ] && command -v od > /dev/null 2>&1; then
+        command od -An -tx1 -v -j "$2" -N "$3" "$1" 2> /dev/null   # only where there is one
+        return 0
+    fi
+    hd -b "$2" -c "$3" "$1" 2> /dev/null | while read -r l; do
+        set -- $l
+        case "$1" in *:) shift ;; *) continue ;; esac
+        for w in "$@"; do
+            case "$w" in [0-9a-f][0-9a-f]) echo "$w" ;; *) break ;; esac
+        done
+    done
+}
+# ts_hex HEX: its value (lib.sh hex_value)
+ts_hex() {
+    local r=$1 v=0 d
+    [ -n "$r" ] || return 1
+    while [ -n "$r" ]; do
+        d=${r%"${r#?}"}; r=${r#?}
+        case "$d" in
+            [0-9]) ;; a) d=10 ;; b) d=11 ;; c) d=12 ;; d) d=13 ;; e) d=14 ;; f) d=15 ;;
+            *) return 1 ;;
+        esac
+        v=$((v * 16 + d))
+    done
+    echo "$v"
+}
 ts_stock() { ts_elf "$1" && ! grep -q app_process.hmgapi-stock "$1" 2>/dev/null; }
 zygote_lost() {
     local a=$ROOT/system/bin/app_process r=$ROOT/system/bin/app_process.real z f l1= l2=
@@ -83,7 +137,8 @@ no_restart_toast() {
 # /storage/upgrade cuts off this script, which lives there). Not out of P: a restart takes the
 # reverse camera's picture away for about a minute, so while HMG-API's vehicle reading says
 # the car isn't in P, it waits (no reading, as on a first install: restarts as before). That
-# wait has no time limit, on purpose: the restart happens the next time the car is in P.
+# wait has no time limit, on purpose: the restart happens the next time the car is in P. Nor while
+# another install or uninstall runs (one from the app or adb, started during that wait).
 # Never when the next start would run no zygote (zygote_lost: #397's window, or what an
 # install or uninstall that stopped left): that restart is what loses the unit, whatever the
 # result was, so it's checked here, on every way out, and the owner is told not to restart.
@@ -106,11 +161,17 @@ sleep 8
 rm -rf /storage/upgrade/*
 sync
 if [ -f /data/local/tmp/hmgapi-ota-norestart ]; then rm -f /data/local/tmp/hmgapi-ota-norestart; exit 0; fi
-while [ -x /system/bin/hmgapid ]; do
+held() {   # another install or uninstall is running (lib.sh, lock_live)
+    p=$(cat /dev/.hmgapi-install/pid 2>/dev/null)
+    [ -n "$p" ] && grep -q install.sh /proc/$p/cmdline 2>/dev/null
+}
+out_of_p() {
+    [ -x /system/bin/hmgapid ] || return 1
     set -- $(/system/bin/hmgapid vehicle gear.park 2>/dev/null)
-    [ "$1 $2" = "gear.park 0" ] || break
-    sleep 5
-done
+    [ "$1 $2" = "gear.park 0" ]
+}
+# held again after the gear: its answer can take seconds, and one may have started since
+while held || out_of_p || held; do sleep 5; done
 reboot
 END
     chmod 755 /data/local/tmp/hmgapi-ota-finish.sh
@@ -185,7 +246,10 @@ if [ -f "$U/HMGAPI/UNINSTALL" ] || [ -f "$U/HMGAPI/UNINSTALL-PURGE" ]; then
     if [ "$G" = 0 ]; then toast "HMG-API: uninstalling, though the car doesn't read as in P. Shift to P and keep it there."
     else toast "HMG-API: uninstalling. Keep the car in P until the head unit restarts."; fi
     PURGE=
-    [ -f "$U/HMGAPI/UNINSTALL-PURGE" ] && PURGE=--purge
+    if [ -f "$U/HMGAPI/UNINSTALL-PURGE" ]; then
+        PURGE=--purge
+        [ -f "$U/HMGAPI/KEEP-NOTHING" ] && PURGE="--purge --keep-nothing"
+    fi
     sh "$UNINSTALL" $PURGE > "$STAGE.log" 2>&1
     rc=$?
     cp "$STAGE.log" "$U/HMGAPI/install.log" 2>/dev/null

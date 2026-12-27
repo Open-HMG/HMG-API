@@ -1,4 +1,7 @@
 #!/bin/sh
+# EH: a printf format for the smallest ARM ELF32 binary in one piece (lib.sh is_runnable): the
+# 52-byte header and one 84-byte loaded segment. The stand-ins' own text follows it.
+EH='\177ELF\001\001\001\000\000\000\000\000\000\000\000\000\002\000\050\000\001\000\000\000\000\000\000\000\064\000\000\000\000\000\000\000\000\000\000\000\064\000\040\000\001\000\000\000\000\000\000\000\001\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\124\000\000\000\124\000\000\000\005\000\000\000\000\020\000\000'
 # Off-car test of the USB-entry agent (install/usbentry/matagent), on a fake head unit with
 # stand-ins for the unit's own commands. These are the guards that decide whether a bad
 # stick, a damaged payload or a car out of P is survivable, so they are worth checking
@@ -22,7 +25,9 @@ hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] shouldn't be in [$3]"; fail=
 setup() {
     T=$(mktemp -d); export T
     R=$T/root; M=$R/data/local/tmp/MAT; S=$T/stick
-    mkdir -p "$M" "$R/data/property" "$R/data/hmgapi/public" "$R/dev" "$R/cache" "$T/bin" "$S" "$T/payload"
+    mkdir -p "$M" "$R/data/property" "$R/data/hmgapi/public" "$R/data/hmgapi/hook" "$R/dev" "$R/cache" "$T/bin" "$S" "$T/payload"
+    # the hooks on, as an install and good starts leave them
+    : > "$R/data/hmgapi/hook/enable"; echo 0 > "$R/data/hmgapi/hook/starts"
     # the payload the stick carries: a stub install.sh whose exit code the test picks
     echo "${1:-0}" > "$T/rc"
     cat > "$T/payload/install.sh" <<'EOF'
@@ -38,11 +43,11 @@ EOF
     # the real lib.sh (the agent asks its zygote_lost before saying "restart"), and a unit whose
     # next start runs a zygote: a stock app_process
     cp "$OLDPWD_LIB" "$T/payload/lib.sh"
-    mkdir -p "$R/system/bin"; printf '\177ELFstock' > "$R/system/bin/app_process"
+    mkdir -p "$R/system/bin"; printf "$EH"'stock' > "$R/system/bin/app_process"
     (cd "$T/payload" && tar -cf - . | gzip -9 > "$M/payload.tgz")
     PMD5=$(md5sum < "$M/payload.tgz" | cut -c1-32)
     # the agent as tools/mkusbentry.py stamps it
-    sed -e "s/@VERSION@/1.1.0-test/" -e "s/@PAYLOAD_MD5@/$PMD5/" "$AGENT" > "$T/matagent"
+    sed -e "s/@VERSION@/1.1.0-test/" -e "s/@PAYLOAD_MD5@/$PMD5/" -e "s/@MODE@/${MODE:-install}/" "$AGENT" > "$T/matagent"
     # stand-ins. getprop: boot_completed 1 (Android up) unless the test says otherwise;
     # the ADB-over-network switch from ADBTCP.
     cat > "$T/bin/getprop" <<'EOF'
@@ -75,7 +80,12 @@ esac
 echo "$@" >> "$T/pm.calls"
 echo Success
 EOF
-    printf '#!/bin/sh\n[ -f "$1" ] || exit 1\nset -- $(md5sum "$1"); echo "$1 $2"\n' > "$T/bin/md5"
+    cat > "$T/bin/md5" <<'MD5'
+#!/bin/sh
+# the unit's toolbox md5: any number of files, "<md5>  <path>" each (two spaces, toolbox/md5.c, as
+# md5sum), an error on stderr and no line for one it can't read
+exec md5sum "$@"
+MD5
     printf '#!/bin/sh\necho "uid=0(root) gid=0(root)"\n' > "$T/bin/id"
     printf '#!/bin/sh\nexit 0\n' > "$T/bin/chown"
     printf '#!/bin/sh\necho stub-date\n' > "$T/bin/date"
@@ -200,7 +210,7 @@ teardown
 echo "NEMESIS and #397's window (an older wrapper with no stock copy): never told to restart"
 setup 1
 mkdir -p "$R/system/xbin"; : > "$R/system/xbin/nemesis"
-printf '\177ELFwrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
+printf "$EH"'wrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
 echo "Don't restart the head unit: HMG-API from an earlier release is on it ... HMG-API isn't installed alongside NEMESIS ..." > "$T/log-extra"
 run
 has "says don't restart, 1.1.0 now" "don't restart the head unit. Android may not start again: install HMG-API 1.1.0 now" "$(cat "$T/am.calls")"
@@ -210,7 +220,7 @@ has "... logged" "not asking for a restart: /system/bin/app_process is HMG-API's
 teardown
 setup 75
 mkdir -p "$R/system/xbin"; : > "$R/system/xbin/nemesis"
-printf '\177ELFwrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
+printf "$EH"'wrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
 run
 check "... out of P (75): the trigger isn't set again for a restart" no "$([ -e "$R/data/property/persist.sys.swverify" ] && echo yes || echo no)"
 has "... says don't restart" "don't restart the head unit" "$(cat "$T/am.calls")"
@@ -333,6 +343,62 @@ has "... and says it's already installed" "already installed" "$(cat "$T/am.call
 check "... the staged files are cleaned up" no "$(staged)"
 teardown
 
+# the same version with HMG-API's hooks off: with them went the tile, so this stick is the owner's
+# way to turn them back on, and it must install, not stop at "already installed"
+samever() {
+    setup 0
+    echo wrapper > "$R/system/bin/app_process"
+    printf 'version 1.1.0-test\nfile %s /system/bin/app_process\n' "$(md5sum < "$R/system/bin/app_process" | cut -c1-32)" > "$R/data/hmgapi/installed.txt"
+    HK=$R/data/hmgapi/hook
+}
+echo "the same version, with the hooks off"
+samever; echo "boot 3 3" > "$HK/tripped"; echo "boot guard" > "$R/data/hmgapi/SAFE"
+run
+check "the boot guard tripped: install.sh runs" 1 "$(calls)"
+hasnt "... with no 'already installed'" "already installed" "$(cat "$T/am.calls")"
+has "... logged why" "its hooks are off (the boot guard turned them off (hook/tripped))" "$(cat "$R/data/hmgapi/usbentry.log")"
+check "... safe mode left as it was" "boot guard" "$(cat "$R/data/hmgapi/SAFE")"
+teardown
+samever; : > "$HK/disable"
+run
+check "hook/disable there: install.sh runs" 1 "$(calls)"
+teardown
+samever; rm -f "$HK/enable"
+run
+check "hook/enable missing: install.sh runs" 1 "$(calls)"
+teardown
+samever; : > "$HK/starts"
+run
+check "an empty count of starts (the wrapper keeps the hooks off): install.sh runs" 1 "$(calls)"
+teardown
+samever; echo "boot 3 3" > "$HK/tripped"; md5sum < "$M/payload.tgz" | cut -c1-32 > "$R/data/hmgapi/usbentry.restaged"
+run
+check "tripped, with the recovery copy's mark still there (a build that never read the stick again): install.sh runs" 1 "$(calls)"
+teardown
+# on a build that did read it again, the run right after the install: a guard that tripped in this
+# boot, after the files were staged, isn't what the owner put the stick in for
+samever; echo "boot 3 3" > "$HK/tripped"; echo "this-boot 4" > "$HK/boot"; md5sum < "$M/payload.tgz" | cut -c1-32 > "$R/data/hmgapi/usbentry.restaged"
+mkdir -p "$R/proc/sys/kernel/random"; echo this-boot > "$R/proc/sys/kernel/random/boot_id"
+run
+check "tripped in this boot, files staged again for the recovery copy: the guard isn't reset" 0 "$(calls)"
+check "... the staged files are cleaned up" no "$(staged)"
+newboot; mkdir -p "$M"; (cd "$T/payload" && tar -cf - . | gzip -9 > "$M/payload.tgz"); PMD5=$(md5sum < "$M/payload.tgz" | cut -c1-32)
+sed -e "s/@VERSION@/1.1.0-test/" -e "s/@PAYLOAD_MD5@/$PMD5/" -e "s/@MODE@/install/" "$AGENT" > "$T/matagent"
+echo next-boot > "$R/proc/sys/kernel/random/boot_id"
+run
+check "... the owner puts the stick in after it: install.sh runs" 1 "$(calls)"
+teardown
+samever; echo "owner" > "$R/data/hmgapi/SAFE"; echo 2 > "$HK/starts"
+run
+check "safe mode on, hooks on: nothing to do" 0 "$(calls)"
+has "... already installed" "already installed" "$(cat "$T/am.calls")"
+check "... safe mode left as the owner set it" "owner" "$(cat "$R/data/hmgapi/SAFE")"
+teardown
+samever; rm -f "$HK/starts"
+run
+check "no count of starts (the wrapper takes it for 0): nothing to do" 0 "$(calls)"
+teardown
+
 echo "the same version, but a firmware update put /system back (the record kept)"
 setup 0
 mkdir -p "$R/system/bin"; echo stock > "$R/system/bin/app_process"; echo daemon > "$R/system/bin/hmgapid"
@@ -354,6 +420,32 @@ setup 0
 printf 'version 1.0.0\n' > "$R/data/hmgapi/installed.txt"
 run
 check "install.sh ran" 1 "$(calls)"
+teardown
+
+echo "a newer version is installed (the app updated it; an older stick left in): refused (AwsomeFox on #593)"
+setup 0
+printf 'version 1.1.0\n' > "$R/data/hmgapi/installed.txt"   # 1.1.0 > the stick's 1.1.0-test (a pre-release)
+run
+check "install.sh didn't run" 0 "$(calls)"
+has "... says the unit's is newer, the way to repair it, and the way back" "HMG-API 1.1.0 is newer than this stick (1.1.0-test). Nothing was changed. To repair it, use the HMG-API 1.1.0 stick. To go back to 1.1.0-test, uninstall HMG-API first" "$(cat "$T/am.calls")"
+has "... logged" "not installing an older release" "$(cat "$R/data/hmgapi/usbentry.log")"
+check "... the staged files are cleaned up" no "$(staged)"
+check "... and the trigger isn't set again" "" "$(cat "$R/data/property/persist.sys.swverify" 2>/dev/null)"
+teardown
+setup 0
+printf 'version 1.1.0-test.2\n' > "$R/data/hmgapi/installed.txt"
+run
+check "a later pre-release of the same version installed: refused too" 0 "$(calls)"
+teardown
+setup 0
+printf 'version 1.1.0-test+build.7\n' > "$R/data/hmgapi/installed.txt"
+run
+check "the same version with a build suffix: not newer, installs" 1 "$(calls)"
+teardown
+setup 0
+printf 'version not-a-version\n' > "$R/data/hmgapi/installed.txt"
+run
+check "an installed version that can't be read: installs, as before" 1 "$(calls)"
 teardown
 
 echo "a recovery boot someone else armed"
@@ -381,7 +473,7 @@ stockunit() {
     printf '# Stock app_process builds\n%s Gen5W stock (test)\n' "${2:-$SMD5}" > "$T/payload/stock.txt"
     (cd "$T/payload" && tar -cf - . | gzip -9 > "$M/payload.tgz")
     PMD5=$(md5sum < "$M/payload.tgz" | cut -c1-32)
-    sed -e "s/@VERSION@/1.1.0-test/" -e "s/@PAYLOAD_MD5@/$PMD5/" "$AGENT" > "$T/matagent"
+    sed -e "s/@VERSION@/1.1.0-test/" -e "s/@PAYLOAD_MD5@/$PMD5/" -e "s/@MODE@/${MODE:-install}/" "$AGENT" > "$T/matagent"
     cp "$M/payload.tgz" "$T/payload.tgz.kept"
 }
 rescued() { [ -f "$S/HMGAPI-RESCUE/app_process" ] && md5sum < "$S/HMGAPI-RESCUE/app_process" | cut -c1-32 || echo none; }
@@ -416,7 +508,7 @@ teardown
 
 echo "installed, but the next start would run no zygote (#397's window): no popup says restart"
 setup 0
-printf '\177ELFwrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
+printf "$EH"'wrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
 run
 check "install.sh ran" 1 "$(calls)"
 has "... says don't restart" "don't restart the head unit. Android may not start again as /system is now" "$(cat "$T/am.calls")"
@@ -427,7 +519,7 @@ teardown
 echo "installed and lost, with a recovery copy to offer and the progress screen up: the stick isn't asked for"
 setup 0
 stockunit
-printf '\177ELFwrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
+printf "$EH"'wrapper app_process.hmgapi-stock' > "$R/system/bin/app_process"
 echo "shown=1" > "$R/data/hmgapi/public/progress"
 RUN="$RUN HMGAPI_RESCUE_WAIT=5"; run
 has "... says don't restart" "don't restart the head unit" "$(cat "$T/am.calls")"
@@ -599,6 +691,149 @@ check "dd only ever reads (if=), never writes (of=)" "" "$(grep -n 'dd .*of=' in
 check "boot-recovery is only ever compared, never written" "" "$(grep -n 'boot-recovery' install/usbentry/matagent | grep -v 'case\|#')"
 check "no write to /cache/recovery/command" "" "$(grep -n '> *"\?\$ROOT/cache/recovery' install/usbentry/matagent)"
 
+# The uninstall stick (tools/mkusbentry.py --uninstall): the same agent with MODE=uninstall runs
+# HMG-API's uninstaller instead of install.sh. unstick [unit uninstall.sh exit] [stick's exit]:
+# a payload with its own uninstall.sh and stock.txt, and the agent stamped to uninstall; HMG-API
+# 1.0.0 installed with its own uninstaller unless the test changes that.
+unstick() {
+    for w in unit stick; do
+        if [ $w = unit ]; then d=$R/data/hmgapi; c=${1:-0}; else d=$T/payload; c=${2:-0}; fi
+        mkdir -p "$d"
+        printf '#!/bin/sh\necho "%s uninstall.sh ran: source=$HMGAPI_SOURCE args=$*" >> "$T/uninstall.calls"\ncat "$T/ulog-extra" 2>/dev/null\nexit %s\n' "$w" "$c" > "$d/uninstall.sh"
+    done
+    printf '# Stock app_process builds\nabc Gen5W stock (test)\n' > "$T/payload/stock.txt"
+    echo 1.1.0 > "$T/payload/VERSION"   # a release version payload_uninstaller_ok can compare
+    printf 'version 1.0.0\n' > "$R/data/hmgapi/installed.txt"
+    (cd "$T/payload" && tar -cf - . | gzip -9 > "$M/payload.tgz")
+    PMD5=$(md5sum < "$M/payload.tgz" | cut -c1-32)
+    MODE=uninstall
+    sed -e "s/@VERSION@/1.1.0-test/" -e "s/@PAYLOAD_MD5@/$PMD5/" -e "s/@MODE@/$MODE/" "$AGENT" > "$T/matagent"
+    MODE=
+}
+ucalls() { cat "$T/uninstall.calls" 2>/dev/null; }
+
+echo "the uninstall stick: an older HMG-API installed, so this stick's uninstaller"
+setup 0
+unstick
+run
+has "the stick's uninstall.sh ran" "stick uninstall.sh ran: source=usbentry args=" "$(ucalls)"
+hasnt "... not the unit's (older)" "unit uninstall.sh" "$(ucalls)"
+check "... and install.sh never" 0 "$(calls)"
+check "... no --purge: HMG-API's data stays" "" "$(grep -o 'purge' "$T/uninstall.calls")"
+has "says it's uninstalled, restart in P" "HMG-API is uninstalled. With the car in P, restart the head unit to finish." "$(cat "$T/am.calls")"
+check "the trigger is gone, not set again" no "$([ -e "$R/data/property/persist.sys.swverify" ] && echo yes || echo no)"
+check "the staged files are cleaned up" no "$(staged)"
+has "the setup app is removed" "uninstall hmgapi.entry" "$(cat "$T/pm.calls")"
+has "logged as the uninstall stick" "=== HMG-API USB entry (uninstall)" "$(cat "$R/data/hmgapi/usbentry.log")"
+teardown
+
+echo "the uninstall stick: a newer HMG-API installed keeps its own uninstaller"
+setup 0
+unstick
+printf 'version 9.0.0\n' > "$R/data/hmgapi/installed.txt"
+run
+has "the unit's uninstall.sh ran" "unit uninstall.sh ran: source=usbentry" "$(ucalls)"
+hasnt "... not the stick's" "stick uninstall.sh" "$(ucalls)"
+teardown
+
+echo "the uninstall stick: HMG-API's files but no uninstaller on the unit (a failed install)"
+setup 0
+unstick
+rm -f "$R/data/hmgapi/uninstall.sh" "$R/data/hmgapi/installed.txt"
+: > "$R/system/bin/hmgapid"
+run
+has "the stick's uninstall.sh ran" "stick uninstall.sh ran" "$(ucalls)"
+teardown
+
+echo "the uninstall stick: NEMESIS installed since it was armed (#397)"
+setup 0
+unstick
+printf 'version 1.1.0\n' > "$R/data/hmgapi/installed.txt"
+mkdir -p "$R/system/xbin"; : > "$R/system/xbin/nemesis"
+run
+check "no uninstaller ran" "" "$(ucalls)"
+check "... nor install.sh" 0 "$(calls)"
+has "says to remove NEMESIS first, nothing changed" "HMG-API isn't installed alongside NEMESIS. Nothing was changed. Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS)" "$(cat "$T/am.calls")"
+hasnt "... never that it's uninstalled" "is uninstalled" "$(cat "$T/am.calls")"
+check "... the trigger isn't set again" no "$([ -e "$R/data/property/persist.sys.swverify" ] && echo yes || echo no)"
+has "... logged with lib.sh's reason" "not uninstalling: NEMESIS is installed on this unit" "$(cat "$R/data/hmgapi/usbentry.log")"
+teardown
+setup 0
+unstick
+mkdir -p "$R/system/xbin"; : > "$R/system/xbin/nemesis"
+run
+check "NEMESIS with HMG-API 1.0.0 on the unit: no uninstaller ran" "" "$(ucalls)"
+has "... says to update to 1.1.0 before the wipe" "Update HMG-API to 1.1.0 before you wipe NEMESIS" "$(cat "$T/am.calls")"
+hasnt "... not to uninstall NEMESIS first" "Uninstall NEMESIS first" "$(cat "$T/am.calls")"
+teardown
+
+echo "the uninstall stick: HMG-API isn't installed"
+setup 0
+unstick
+rm -f "$R/data/hmgapi/uninstall.sh" "$R/data/hmgapi/installed.txt"
+run
+check "no uninstaller ran" "" "$(ucalls)"
+check "... nor install.sh" 0 "$(calls)"
+has "says so" "HMG-API isn't installed. Nothing was changed." "$(cat "$T/am.calls")"
+check "the staged files are cleaned up" no "$(staged)"
+teardown
+
+echo "the uninstall stick: another install or uninstall has the lock (77)"
+setup 0
+unstick 77 77
+run
+check "the trigger is set again" mat "$(cat "$R/data/property/persist.sys.swverify" 2>/dev/null)"
+has "... and says the uninstall runs at the next restart" "the uninstall runs again" "$(cat "$T/am.calls")"
+teardown
+
+echo "the uninstall stick: an uninstall that fails"
+setup 0
+unstick 1 1
+echo "the app_process backup (md5 abc) isn't a known stock build, so nothing was changed" > "$T/ulog-extra"
+run
+has "says HMG-API is still installed, offers the log" "hasn't checked your car's software build yet, so HMG-API is still installed. To get the log" "$(cat "$T/am.calls")"
+hasnt "... never says it's uninstalled" "is uninstalled" "$(cat "$T/am.calls")"
+check "... the trigger isn't set again" no "$([ -e "$R/data/property/persist.sys.swverify" ] && echo yes || echo no)"
+check "... the log on the stick" yes "$([ -s "$S/HMGAPI-usbentry.log" ] && echo yes || echo no)"
+teardown
+
+echo "the uninstall stick: after it, the next start would run no zygote"
+setup 0
+unstick 1 1
+printf '' > "$R/system/bin/app_process"
+run
+has "says don't restart" "don't restart the head unit. Android may not start again as /system is now" "$(cat "$T/am.calls")"
+hasnt "... not that nothing was changed" "Nothing was changed" "$(cat "$T/am.calls")"
+hasnt "... nor to restart" "restart the head unit to finish" "$(cat "$T/am.calls")"
+teardown
+setup 0
+unstick 0 0
+printf '' > "$R/system/bin/app_process"
+run
+has "... even when uninstall.sh said it finished" "don't restart the head unit" "$(cat "$T/am.calls")"
+hasnt "... and not \"uninstalled, restart\"" "is uninstalled" "$(cat "$T/am.calls")"
+teardown
+
+echo "the uninstall stick keeps its own start count"
+setup 0
+unstick 1 1   # a failed run keeps the count
+echo "$PMD5 4" > "$R/data/local/tmp/hmgapi-usbentry.runs"
+run
+has "an install stick's starts don't count against it" "start 1 of at most" "$(cat "$R/data/hmgapi/usbentry.log")"
+check "... counted under its own key" "uninstall-$PMD5 1" "$(cat "$R/data/local/tmp/hmgapi-usbentry.runs" 2>/dev/null)"
+teardown
+
+echo "an unknown version on the stick: the unit's uninstaller (it can't tell which is newer)"
+setup 0
+unstick
+echo 1.1.0-test > "$T/payload/VERSION"
+(cd "$T/payload" && tar -cf - . | gzip -9 > "$M/payload.tgz")
+PMD5=$(md5sum < "$M/payload.tgz" | cut -c1-32)
+sed -e "s/@VERSION@/1.1.0-test/" -e "s/@PAYLOAD_MD5@/$PMD5/" -e "s/@MODE@/uninstall/" "$AGENT" > "$T/matagent"
+run
+has "the unit's uninstall.sh ran" "unit uninstall.sh ran" "$(ucalls)"
+teardown
+
 # A UNECE head unit's scanner picks an update by NAME alone, and a G5W_SYSTEM_*.enc plus a
 # G5W_MCU_*.enc pair sends it to the secure-flash popup instead of reading our tar -- an MCU
 # name with an upper version is a MICOM update offer, the one thing this route must never be
@@ -651,6 +886,27 @@ if [ -f out/payload/MANIFEST ] && [ -f out/hmgapi-entry.apk ]; then
     else
         echo "FAIL  the builder runs with no --template: $(tail -2 "$BT/log")"; fail=1
     fi
+    rm -rf "$BT"
+    # the uninstall stick: the same members, its agent stamped MODE=uninstall, its own README.
+    # member <tar> <name in MAT/>: its bytes (tar won't name a member with ".." in it)
+    member() { python3 -c 'import sys,tarfile; t=tarfile.open(sys.argv[1]); sys.stdout.buffer.write(t.extractfile("./usb_news/../../../data/local/tmp/MAT/"+sys.argv[2]).read())' "$1" "$2"; }
+    BT=$(mktemp -d)
+    if python3 tools/mkusbentry.py --uninstall --only ECOHMCSE.USA.0000 --out "$BT" >"$BT/log" 2>&1; then
+        TAR=$BT/new_system_package_ECOHMCSE.USA.0000.V099.999.999999.tar
+        A=$(member "$TAR" matagent)
+        has "--uninstall: the agent is stamped to uninstall" "MODE=uninstall " "$A"
+        check "... and its md5 file matches it" "$(member "$TAR" matagent | md5sum | cut -c1-32)" \
+            "$(member "$TAR" matagent.md5 | cut -c1-32)"
+        has "... with the uninstall README" "uninstalling with a USB stick" "$(cat "$BT/README.txt")"
+        check "... the same members as the install stick" \
+            "/data/app/hmgapi-entry.apk /data/local/tmp/MAT /data/local/tmp/MAT/matagent /data/local/tmp/MAT/matagent.md5 /data/local/tmp/MAT/payload.tgz /storage/usb0/HMGAPI-usbentry-ready.txt /storage/usb1/HMGAPI-usbentry-ready.txt /storage/usb2/HMGAPI-usbentry-ready.txt" \
+            "$(tar -tf "$TAR" | sed 's#/$##' | sed -n 's#^\./usb_news/\.\./\.\./\.\.##p' | sort | tr '\n' ' ' | sed 's/ $//')"
+    else
+        echo "FAIL  the builder runs with --uninstall: $(tail -2 "$BT/log")"; fail=1
+    fi
+    python3 tools/mkusbentry.py --only ECOHMCSE.USA.0000 --out "$BT/i" >/dev/null 2>&1
+    has "an install build's agent is stamped install" "MODE=install " \
+        "$(member "$BT/i/new_system_package_ECOHMCSE.USA.0000.V099.999.999999.tar" matagent)"
     rm -rf "$BT"
 else
     echo "skip  building a real stick (no out/payload or out/hmgapi-entry.apk)"

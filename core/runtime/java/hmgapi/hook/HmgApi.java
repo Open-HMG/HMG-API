@@ -83,6 +83,11 @@ final class HmgApi {
         } catch (Throwable t) {
             e("projection AP", t);
         }
+        try {
+            ProfileWatch.zygote();   // the car's driver profile, for per-profile settings, in system_server
+        } catch (Throwable t) {
+            e("driver profiles", t);
+        }
         MethodHook bind = new MethodHook() {
                     @Override
                     protected void beforeHookedMethod(Param param) {

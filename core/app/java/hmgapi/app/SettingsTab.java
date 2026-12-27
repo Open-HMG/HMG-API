@@ -423,7 +423,7 @@ final class SettingsTab {
             }
         }.start(a);
         Ui.gap(two[0], 8);
-        LinearLayout b1 = Ui.row(a);
+        LinearLayout b1 = Ui.narrow(a) ? Ui.column(a) : Ui.row(a);   // 1280 wide: the second button had 32 px left
         Ui.button(b1, "Check the map on this car", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -559,8 +559,8 @@ final class SettingsTab {
             }
         });
         footnote("Something wrong with a mod? Safety > Safe mode turns every mod off without removing anything.", Ui.ACCENT);
-        footnote("Without the screen: a USB stick with an empty file named UNINSTALL in its HMGAPI folder (Engineering Mode, "
-                + "DSP, Update OTA), or over adb: hmgapi-adb.sh uninstall.", Ui.GREY);
+        footnote("Without this app: the uninstall stick (hmgapi-<version>-uninstall.zip on HMG-API's Releases page), or over adb: "
+                + "adb shell \"hmgapid sh 'sh /data/hmgapi/uninstall.sh'\".", Ui.GREY);
     }
 
     /**
@@ -590,8 +590,8 @@ final class SettingsTab {
         a.message("Can't check that the car is in P",
                 "HMG-API can't read the gear on this car, and it only uninstalls from the screen in P. Two other ways, "
                         + "with the car in P:\n\n- over adb: hmgapid engine uninstall-hmgapi --gear-unknown-ok (add --purge to delete "
-                        + "your mods and settings too)\n- a USB stick with an empty file named UNINSTALL in its HMGAPI folder "
-                        + "(Engineering Mode, DSP, Update OTA)\n\nNothing was changed.");
+                        + "your mods and settings too)\n- the uninstall stick (hmgapi-<version>-uninstall.zip on HMG-API's "
+                        + "Releases page)\n\nNothing was changed.");
     }
 
     void runUninstall(final boolean purge) {
@@ -794,7 +794,7 @@ final class SettingsTab {
                     guardText.setText("Can't read it: " + (e != null ? Hmgapid.unreachable(e) : r.output.trim()));
                     return;
                 }
-                boolean tripped = r.output.contains("boot guard: tripped");
+                boolean off = MainActivity.guardOff(r.output);
                 String why = null;
                 StringBuilder counts = new StringBuilder();
                 for (String l : r.output.split("\n")) {
@@ -803,12 +803,13 @@ final class SettingsTab {
                             .append(l.substring(1));
                 }
                 ((LinearLayout) state.getParent()).removeView(state);
-                Ui.pill((LinearLayout) guard.getChildAt(0), tripped ? "Hooks off" : "OK", tripped ? Ui.ERROR : Ui.ACCENT);
-                guardText.setText((tripped ? "Android failed to start with mods" + (why != null ? ": " + why : "") + ". Turn off or remove "
+                Ui.pill((LinearLayout) guard.getChildAt(0), off ? "Hooks off" : "OK", off ? Ui.ERROR : Ui.ACCENT);
+                guardText.setText((MainActivity.guardUnreadable(r.output) ? why + " Reset it: hooks are back after the restart.\n"
+                        : off ? "Android failed to start with mods" + (why != null ? ": " + why : "") + ". Turn off or remove "
                         + "the mod you changed last, then reset: hooks are back after the restart.\n" : "Android started normally. "
                         + "If it keeps failing with mods, safe mode comes on first; if that fails too, hooks stay off until you reset it.\n")
                         + counts);
-                reset.setEnabled(tripped);
+                reset.setEnabled(off);
             }
         }.start(a);
 

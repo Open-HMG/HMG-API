@@ -16,15 +16,24 @@ A. The head unit has nothing installed yet (no NEMESIS):
       The OTA screen then shows error 684. That's expected: nothing is undone.
 
 B. NEMESIS is installed: this stick doesn't install HMG-API alongside NEMESIS.
-   Uninstall NEMESIS first with NEMESIS Manager (Wipe NEMESIS), restart the head
-   unit, then follow A.
+   If HMG-API older than 1.1.0 is on the head unit, update it to 1.1.0 first: the
+   wipe runs its uninstall, and before 1.1.0 that can stop the head unit from
+   starting (github.com/Open-HMG/HMG-API/issues/397). Then turn off ADB over USB
+   if it's on (in NEMESIS Manager, or in the ADB mod): while it's on, the USB port
+   reads no stick, and after the wipe NEMESIS's switch is gone. Check that the car
+   finds a stick with music on it. Then uninstall NEMESIS with NEMESIS Manager
+   (Wipe NEMESIS), restart the head unit, and follow A.
 
-C. HMG-API is installed: the HMG-API app offers the update from HMGAPI/updates.
-   That folder also holds the mods (install them from the app).
+C. HMG-API is installed: the HMG-API app offers the update from HMGAPI/updates
+   (HMG-API > Updates > Check the USB stick). Mods aren't on this stick: get them
+   from Get mods in the app.
 
 Uninstall with the stick (route A): add an empty file named UNINSTALL to the
 HMGAPI folder (UNINSTALL-PURGE also deletes HMG-API's data: mods, settings,
 backups). Every change HMG-API or its mods made goes back to stock.
+If install.log says the data was kept because a file may still be changed, add
+an empty file named KEEP-NOTHING next to UNINSTALL-PURGE to delete it anyway.
+The last stock copies on the head unit go with it.
 
 If installation stopped partway, installing the fixed package again (route A
 or B) completes the installation and keeps HMG-API installed. To remove it

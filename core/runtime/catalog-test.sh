@@ -20,11 +20,12 @@ fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
 hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
-eng() { set +e; out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_TEST_WEB=$W HMGAPI_TEST_CHECK_GAP=${GAP-0} java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
+eng() { set +e; out=$(HMGAPI_TEST_LOG=$T/hmgapi.log HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_TEST_WEB=$W HMGAPI_TEST_CHECK_GAP=${GAP-0} java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
 # without the harness's HMGAPI_TEST_ANY_CAR (it only turns off the hook map here, but the owner's any-car path must not need it)
-eng0() { set +e; out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_WEB=$W HMGAPI_TEST_CHECK_GAP=${GAP-0} java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
-offline() { set +e; out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
+eng0() { set +e; out=$(HMGAPI_TEST_LOG=$T/hmgapi.log HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_WEB=$W HMGAPI_TEST_CHECK_GAP=${GAP-0} java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
+offline() { set +e; out=$(HMGAPI_TEST_LOG=$T/hmgapi.log HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
 sig() { java -cp "$CP" hmgapi.engine.Signing "$@"; }
+hlog() { cat $T/hmgapi.log 2>/dev/null || :; : > $T/hmgapi.log; }   # HMG-API's log since the last look (EngineLog)
 js() { python3 -c "import json,sys; d=json.loads(sys.stdin.read()[sys.stdin.read and 0:]); print(eval(sys.argv[1]))" "$1"; }
 j() { printf '%s' "$out" | python3 -c "import json,sys; t=sys.stdin.read(); d=json.loads(t[t.index('{'):]); print(eval(sys.argv[1]))" "$1"; }
 installed() { [ -f "$D/mods/$1/mod.json" ] && python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['version'])" "$D/mods/$1/mod.json" || echo none; }
@@ -73,8 +74,16 @@ check "no catalogue yet: an empty list" 0 "$(j 'len(d["mods"])')"
 check "... online (here: the test web)" True "$(j 'd["online"]')"
 
 # ---- home Wi-Fi off: nothing fetched
+for tab in catalog updates; do
+    offline "$tab"
+    has "$tab explains offline before a refresh" "Home Wi-Fi is off" "$(j 'd["offline"]')"
+    offline "$tab" --refresh
+    has "$tab failed refresh gives parking advice" "Connect to home Wi-Fi in P" "$(j 'd["error"]')"
+done
+hlog > /dev/null
 offline catalog --refresh
 has "home Wi-Fi off: not fetched, said why" "Home Wi-Fi is off" "$out"
+has "... and in HMG-API's log" "W/HMG-API: catalogue: not checked (catalog --refresh): Home Wi-Fi is off" "$(hlog)"
 check "... nothing asked of GitHub" no "$([ -f $W/requests.log ] && echo yes || echo no)"
 mkdir -p "$D/public"; echo '{"state": "searching", "rssi": 0, "freq": 0}' > "$D/public/wifi.json"
 offline catalog --refresh
@@ -133,6 +142,7 @@ has "offline advice for a parked owner" "Connect to home Wi-Fi in P" "$out"
 eng catalog --refresh
 check "fetched" 0 $rc
 hasnt "... no error" '"error"' "$out"
+has "... in HMG-API's log" "I/HMG-API: catalogue: checked (catalog --refresh): 3 mods" "$(hlog)"
 check "three entries" "app base future" "$(j '" ".join(m["id"] for m in d["mods"])')"
 has "... the listing came from GitHub's API" "api.github.com/repos/Open-HMG/HMG-API/contents/catalog?ref=main" "$(cat $W/requests.log)"
 check "base: new" new "$(j '[m for m in d["mods"] if m["id"]=="base"][0]["status"]')"
@@ -320,9 +330,18 @@ check "update-check" 0 $rc
 has "... logged" "checked: 1 update(s)" "$(cat $D/logs/hmgapi/updates.log)"
 check "... nothing staged without the owner's switch" 1.0.0 "$(installed helper)"
 mkdir -p "$D/settings/allow"; : > "$D/settings/allow/auto_stage_updates"
-eng update-check
+hlog > /dev/null
+mkdir -p $T/bin; cat > $T/bin/sync <<EOF
+#!/bin/sh
+[ -d "$D/pending/helper" ] && echo pending >> "$T/sync.log" || ls "$D/catalog/downloads" >> "$T/sync.log"
+EOF
+chmod +x $T/bin/sync
+PATH=$T/bin:$PATH; eng update-check; PATH=${PATH#*:}
 check "update-check, staging allowed" 0 $rc
+check "... its files on disk before it's put in pending/ (a power cut, #627)" "helper-1.1.0" "$(cat $T/sync.log)"
 has "... logged" "staged: helper 1.0.0 -> 1.1.0 (it goes in when you apply)" "$(cat $D/logs/hmgapi/updates.log)"
+has "... the check in HMG-API's log too" "I/HMG-API: catalogue: checked (automatic check): " "$(cat $T/hmgapi.log)"
+has "... and what it staged" "I/HMG-API: automatic check: staged: helper 1.0.0 -> 1.1.0" "$(hlog)"
 check "... staged aside, not installed: nothing loads it before an apply" "1.0.0 1.1.0" "$(installed helper) $(python3 -c "import json; print(json.load(open('$D/pending/helper/mod.json'))['version'])")"
 eng updates
 check "... the update says it's staged" True "$(j '[m for m in d["mods"] if m["id"]=="helper"][0].get("staged")')"
@@ -572,9 +591,15 @@ check "... its dependency not installed on its own" none "$(installed dep)"
 
 # ---- the owner's any-car choice: per mod, and kept (without the harness's HMGAPI_TEST_ANY_CAR)
 ENTRY=', "system": {"model": ["ZZEV"]}'; pkg othercar 1.0.0 ', "system": {"model": ["ZZEV"]}'
+ENTRY=', "system": [{"model": "ZZEV", "region": "USA"}, {"model": ["YYEV", "CVEV"], "firmware": "999999"}]'; pkg manycars 1.0.0 ''
 pkg plain 1.0.0
 listing; eng0 catalog --refresh
 has "othercar: not for this head unit" "car: " "$(j '[m for m in d["mods"] if m["id"]=="othercar"][0]["unfit"]')"
+check "... one setup: no list for Which cars" None "$(j '[m for m in d["mods"] if m["id"]=="othercar"][0].get("setups")')"
+has "a mod with several setups, none this car's: one line" "car: not listed for this head unit" "$(j '[m for m in d["mods"] if m["id"]=="manycars"][0]["unfit"]')"
+has "... how many the author lists" "; the author lists 2 other setups" "$(j '[m for m in d["mods"] if m["id"]=="manycars"][0]["unfit"]')"
+check "... the setups, for the app's Which cars" "ZZEV: USA|Kia EV6 (CVEV), YYEV: 999999" "$(j '"|".join([m for m in d["mods"] if m["id"]=="manycars"][0]["setups"])')"
+rm -f "$CAT/manycars.json"
 eng0 catalog-plan othercar plain
 check "... the plan isn't ok" False "$(j 'd["ok"]')"
 check "... the owner may say yes, for that mod" "othercar car" "$(j '" ".join(o["id"]+" "+o["kind"] for o in d["overrides"])')"
@@ -597,7 +622,7 @@ ENTRY=', "system": {"features": ["hmgapi.wifi"]}, "wifi": {"hotspot": true}'; pk
 ENTRY=', "system": {"features": ["hmgapi.wifi"]}'; pkg wifionly 1.0.0 ', "system": {"features": ["hmgapi.wifi"]}'
 listing; eng0 catalog --refresh
 check "a hotspot mod, unpowered chip: for this head unit" None "$(j '[m for m in d["mods"] if m["id"]=="hotspot"][0].get("unfit")')"
-has "... a mod that doesn't power it: not" "never powers it" "$(j '[m for m in d["mods"] if m["id"]=="wifionly"][0].get("unfit")')"
+has "... a mod that doesn't power it: not" "doesn't offer Wi-Fi" "$(j '[m for m in d["mods"] if m["id"]=="wifionly"][0].get("unfit")')"
 rm -r "$R/system/wifi" "$R/system/etc/permissions/wifi.xml"
 
 # ---- the automatic check stages only pure updates: nothing new installed, nothing turned on
@@ -638,6 +663,8 @@ mv "$CAT/fresh.json" $T/fresh.json
 eng catalog --refresh
 has "an entry that didn't come: still there" "fresh" "$(j '" ".join(m["id"] for m in d["mods"])')"
 has "... noted" "fresh.json: HTTP 404 (the last check's entry kept)" "$(j '" ".join(d.get("notes", []))')"
+has "... and the note in HMG-API's log, as a warning" "W/HMG-API: catalogue: checked (catalog --refresh): " "$(cat $T/hmgapi.log)"
+has "... the note itself" "fresh.json: HTTP 404 (the last check's entry kept)" "$(hlog)"
 mv $T/fresh.json "$CAT/fresh.json"
 check "no temporary files left" "" "$(ls -a $D/catalog $D/public | grep '\.tmp$' || true)"
 
@@ -649,6 +676,11 @@ P
 eng catalog --refresh
 check "index.json: its mods" base "$(j '" ".join(m["id"] for m in d["mods"])')"
 hasnt "... no API call" "api.github.com/repos/Open-HMG/HMG-API/contents" "$(cat $W/requests.log)"
+printf '%s\n' '{"mods": [{"id": "evil\nE/HMG-API: a line that looks like HMG-API'"'"'s own"}]}' > "$CAT/index.json"
+hlog > /dev/null
+eng catalog --refresh
+check "a note with a line break: one line in HMG-API's log" 1 "$(grep -c . $T/hmgapi.log)"
+has "... the break shown, not made" 'evil\nE/HMG-API: a line' "$(hlog)"
 echo '{"mods": [{"id": "Bad Id"}, {"id": "nohttps", "version": "1.0.0", "download": "http://x/y.zip", "sha256": "'"$(printf '%064d' 0)"'", "uuid": "x"}]}' > "$CAT/index.json"
 eng catalog --refresh
 check "bad entries left out" 0 "$(j 'len(d["mods"])')"
@@ -660,6 +692,13 @@ check "... the old catalogue kept" 0 "$(j 'len(d["mods"])')"
 touch "$W/raw.githubusercontent.com.down"
 eng catalog --refresh
 has "GitHub not answering: said, the old catalogue kept" "no connection" "$out"
+has "... in HMG-API's log (on-car: shown in the app and catalog.json only)" "W/HMG-API: catalogue: not checked (catalog --refresh): " "$(cat $T/hmgapi.log)"
+has "... with why" "no connection" "$(hlog)"
+check "... the report's notes: none as this check's" "False" "$(j '"notes" in d')"
+has "... the last good check's kept apart" "nohttps: left out" "$(j '" ".join(d.get("last_check_notes", []))')"
+check "... its time is still the last good check's" "$(python3 -c "import json; print(json.load(open('$D/catalog/catalog.json'))['checked'])")" "$(j 'd["checked"]')"
+eng updates --refresh
+has "the same from the Updates tab: in HMG-API's log" "W/HMG-API: catalogue: not checked (updates --refresh): " "$(hlog)"
 rm "$W/raw.githubusercontent.com.down"
 
 # ---- mods outside the catalogue: updates from their own GitHub releases (mod.json "repo")
@@ -850,7 +889,7 @@ echo '{"id": "cpev", "name": "CarPlay EV", "version": "0.5.2"}' > "$D/mods/cpev/
 sig sign "$D/mods/cpev" $T/other.key > /dev/null   # another author's mod
 echo '{"id": "needscp", "version": "1.0.0", "requires": ["cpev"]}' > "$D/mods/needscp/mod.json"
 echo '{"precond": false, "units": "km", "speed": "warp", "level": "high", "gone": 1}' > "$D/settings/cpev.json"
-CPSET='{"settings": [{"key": "precond", "type": "toggle", "default": true}, {"key": "units", "type": "choice", "default": "mi", "options": [{"value": "mi"}, {"value": "km"}]}, {"key": "speed", "type": "choice", "default": "slow", "options": [{"value": "slow"}, {"value": "fast"}]}, {"key": "level", "type": "number", "default": 3}]}'
+CPSET='{"settings": [{"key": "precond", "type": "toggle", "default": true}, {"key": "units", "type": "choice", "default": "mi", "options": [{"value": "mi"}, {"value": "km"}]}, {"key": "speed", "type": "choice", "default": "slow", "options": [{"value": "slow"}, {"value": "fast"}]}, {"key": "level", "type": "number", "default": 3}, {"key": "seat", "type": "choice", "default": "low", "scope": "profile", "options": ["low", "high"]}]}'
 # without the old mod's author agreeing (review #543): not offered in its place, and installed it leaves cpev alone
 SETTINGS=$CPSET ENTRY=', "replaces": ["cpev <1.0.0", "elsewhere"]'; pkg unified 1.0.0 ', "replaces": ["cpev <1.0.0"]'
 listing
@@ -898,12 +937,19 @@ unset HMGAPI_TEST_FAIL
 check "the old mod's removal fails" 1 $rc
 has "... said, with what to do" "turned off; remove cpev yourself (engine remove cpev), then turn unified on" "$out"
 check "... both installed, the new one off" "1.0.0 yes 0.5.2" "$(installed unified) $([ -f $D/mods/unified/.disabled ] && echo yes || echo no) $(installed cpev)"
-eng remove unified; rm -f "$D/settings/unified.json"
+eng remove unified; rm -f "$D/settings/unified.json" "$D/settings/profile/"*/unified.json
+# per-profile values go profile by profile, for the new mod's "profile" settings only (#591 follow-ups)
+mkdir -p "$D/settings/profile/1" "$D/settings/profile/2"
+echo '{"seat": "high", "units": "mi"}' > "$D/settings/profile/1/cpev.json"
+echo '{"seat": "mid"}' > "$D/settings/profile/2/cpev.json"
 eng catalog-install unified
 check "installed" 0 $rc
 check "... the new mod in and on, the old one out" "1.0.0 no none" "$(installed unified) $([ -f $D/mods/unified/.disabled ] && echo yes || echo no) $(installed cpev)"
-has "... said" "replacing cpev 0.5.2 with unified: its settings carried over (precond, units)" "$out"
+has "... said" "replacing cpev 0.5.2 with unified: its settings carried over (precond, units, seat)" "$out"
 check "... the settings the new mod has, of the same kind, a choice only if it's one of the new mod's" "{'precond': False, 'units': 'km'}" "$(python3 -c "import json; print(json.load(open('$D/settings/unified.json')))")"
+check "... Profile 1's: its per-profile setting, a plain-value choice (units is global in the new mod)" "{'seat': 'high'}" "$(python3 -c "import json; print(json.load(open('$D/settings/profile/1/unified.json')))")"
+check "... Profile 2's: not one of the new mod's choices, nothing carried" no "$([ -e "$D/settings/profile/2/unified.json" ] && echo yes || echo no)"
+rm -rf "$D/settings/profile"
 check "... the old mod's own settings stay where they were" 1 "$(python3 -c "import json; print(json.load(open('$D/settings/cpev.json'))['gone'])")"
 eng updates
 check "... no longer offered" "" "$(j '" ".join(m["id"] for m in d["mods"] if m.get("replaces"))')"
@@ -1046,6 +1092,28 @@ check "... the held app started, on the old code" 1.0.0 "$(cat $T/saw 2>/dev/nul
 unset HMGAPI_PM HMGAPI_PROPS
 rm -rf "$D/mods/sysapp" "$D/pending/stg" "$R/data/system/packages.xml" "$D/settings/allow/auto_stage_updates"
 eng apply
+
+# ---- entries only for older HMG-API releases: every release reads main's catalogue, so a mod retired
+# with a major release keeps its entry for the releases it is for, with an upper bound ("<", "~", "^")
+# this one is past; it isn't offered here, not even as "can't install" (updating wouldn't help)
+ENTRY=', "hmgapi": ">=0.1.0 <1.0.0"'; pkg pastlt 1.0.0 ''
+ENTRY=', "hmgapi": "~0.9.0"'; pkg pasttilde 1.0.0 ''
+ENTRY=', "hmgapi": "^0.9.0"'; pkg pastcaret 1.0.0 ''
+listing
+eng catalog --refresh
+hasnt "an entry for older releases only (<): not listed" '"pastlt"' "$out"
+hasnt "... (~ below this release): not listed" '"pasttilde"' "$out"
+hasnt "... (^ below this release): not listed" '"pastcaret"' "$out"
+has "a mod for a newer HMG-API (>=9): still listed, to say update HMG-API" '"future"' "$out"
+eng catalog-install pastlt
+check "... and not installed from the catalogue" 1 $rc
+has "... why" "needs HMG-API >=0.1.0 <1.0.0" "$out"
+eng install $W/objects.githubusercontent.com/r/pastlt-1.0.0.zip
+eng catalog
+has "installed here anyway (a zip, a stick): listed, so the owner sees it" '"pastlt"' "$out"
+eng remove pastlt
+rm -f "$CAT/pastlt.json" "$CAT/pasttilde.json" "$CAT/pastcaret.json"; listing
+eng catalog --refresh
 
 [ $fail = 0 ] && echo "all catalogue checks passed"
 exit $fail

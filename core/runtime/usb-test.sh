@@ -26,7 +26,16 @@ mod() {   # mod <id> <version> <key> <zip>
     (cd $T/m && zip -q -r -X $4 $1)
 }
 eng usb-scan
-has "no stick: says why, and about ADB over USB" "the port is in computer mode" "$out"
+has "no stick: says why, and about ADB over USB" "If ADB over USB is on, the port is in computer mode" "$out"
+# the port left in computer mode by something else: the ADB mod's switch wouldn't help, the app's banner does
+echo "prop/persist.sys.usb.config=adb" > $R/settings.txt
+eng usb-scan
+has "no stick, the USB port left in computer mode: to the app's banner" "the banner \\\"USB port in computer mode\\\" has the way out" "$out"
+case "$out" in *"ADB mod"*) echo "FAIL  ... it still names the ADB mod: [$out]"; fail=1 ;; *) echo "ok    ... and not to the ADB mod" ;; esac
+mkdir -p $R/data/hmgapi/mods/adb; printf '{"id": "adb", "version": "1.0.0"}\n' > $R/data/hmgapi/mods/adb/mod.json
+eng usb-scan
+has "... with the ADB mod on (its choice, so no banner): to that mod" "turn it off in HMG-API (ADB mod) first" "$out"
+rm -r $R/data/hmgapi/mods/adb $R/settings.txt
 
 mkdir -p $U/HMGAPI/updates
 mod alpha 1.0.0 $T/author.key $U/HMGAPI/updates/alpha-1.0.0.zip
@@ -116,7 +125,7 @@ has "... says so" "no USB stick written" "$out"
 rm -f $R/data/hmgapi/uninstall.sh
 eng uninstall-hmgapi
 check "uninstall-hmgapi: no uninstaller on the unit: refused" 1 $rc
-has "... says to use the stick" "an empty file named UNINSTALL" "$out"
+has "... says to use the uninstall stick" "the uninstall stick instead (hmgapi-<version>-uninstall.zip" "$out"
 eng uninstall-hmgapi --all
 check "uninstall-hmgapi: an unknown option: usage" 2 $rc
 cat > $R/data/hmgapi/uninstall.sh <<EOF
@@ -134,6 +143,10 @@ has "... with the engine lock free for its own engine commands" "its own engine 
 check "... it ran" yes "$([ -e $R/uninstalled ] && echo yes)"
 eng uninstall-hmgapi --purge
 has "uninstall-hmgapi --purge: passed on" "ran with [--purge]" "$out"
+eng uninstall-hmgapi --purge --keep-nothing
+has "... --keep-nothing too" "ran with [--purge --keep-nothing]" "$out"
+rm -f $R/uninstalled; eng uninstall-hmgapi --keep-nothing
+check "... but not without --purge: usage, the uninstaller never ran" "2 no" "$rc $([ -e $R/uninstalled ] && echo yes || echo no)"
 # only in P, from the app (the stick and adb only warn): a gear stand-in through HMGAPI_HMGAPID
 printf '#!/bin/sh\necho "gear.park $(cat %s/gear)"\n' "$T" > $T/hmgapid; chmod +x $T/hmgapid
 rm -f $R/uninstalled

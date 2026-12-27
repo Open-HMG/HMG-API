@@ -6,7 +6,8 @@ Most of what follows works without the car's screen, over adb. **Turn adb on bef
 need it**, while everything works: the [adb mod](Community-mods) (or NEMESIS's Enable ADB),
 then check from a computer that `adb shell hmgapid ping` answers `ok`. adb keeps working
 when Android doesn't start (adbd runs before it), and it doesn't ask for keys. While adb
-over USB is on, the USB port is in computer mode and doesn't read sticks.
+over USB is on, the USB port is in computer mode and
+[doesn't read sticks or phones](#the-car-reads-no-usb-stick-and-no-phone).
 
 **1. Safe mode: every mod off, nothing removed.** No mod's hooks, services (the ones that
 start at boot too), apps or network rules; HMG-API and its app stay on, so you can turn
@@ -42,8 +43,9 @@ Turning it off also resets the boot guard's counters, so HMG-API's hooks get ano
 adb shell "hmgapid sh ': > /data/hmgapi/hook/disable'"
 ```
 
-then restart. Back on: `adb shell "hmgapid sh 'rm /data/hmgapi/hook/disable'"`. This
-leaves mods' services, apps and network rules running; use safe mode first.
+then restart. Back on: `adb shell "hmgapid sh 'rm /data/hmgapi/hook/disable'"`. Installing
+HMG-API again, from any stick, turns them back on too. This leaves mods' services, apps and
+network rules running; use safe mode first.
 
 **`hmgapid: not running`?** HMG-API's daemon didn't start. Use NEMESIS's root instead (a
 copy of its tool, so it goes through NEMESIS's daemon):
@@ -78,18 +80,20 @@ Car Reports and problem logs are in `/data/hmgapi/public/reports/` (the newest 5
 kept); `adb pull` them first if you still need them. `hmgapid.log` grew without a limit
 before 2.0; 2.0 keeps it at 256 KB (and a `.1`), and empties one that grew past that.
 
-**Back to stock.** Uninstall over adb, no screen needed: `./hmgapi-adb.sh uninstall` from
-the adb zip, or what it runs: `adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"`.
+**Back to stock.** Uninstall over adb, no screen needed:
+`adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"`.
 Every file HMG-API or its mods changed goes back to the stock bytes. A few steps need
 Android up (the HMG-API app and the mods' apps out, the ★ keys back); with Android down
-those are skipped. See [Uninstalling](Uninstalling).
+those are skipped. If it stops with a FAIL line:
+[When the uninstall stops](Uninstalling#when-the-uninstall-stops).
 
 ## The HMG-API app isn't there, or there's no tile for it
 
 - **No tile, no ★ choice:** those come from HMG-API's hooks, which need your car's hook
   map. After an install or update the app opens once by itself at the first restart
-  (with the car in P), so installing the same release again with the USB stick opens it
-  (your mods stay). Over adb: `adb shell "hmgapid sh 'sh /data/hmgapi/open.sh'"`.
+  (with the car in P). If the tile was there before, the boot guard may have turned the hooks
+  off: see [The head unit restarted over and over](#the-head-unit-restarted-over-and-over).
+  Over adb: `adb shell "hmgapid sh 'sh /data/hmgapi/open.sh'"`.
 - **The app didn't install** (a message says so; `/data/hmgapi/install.log` has the
   reason): restart the head unit and HMG-API tries again. The adb command above also
   installs it first and then opens it.
@@ -109,6 +113,11 @@ system: see [Updating the head unit software](Updating-the-head-unit-software).)
 1.0.2 and 1.1.0-beta.1 can't uninstall after a firmware update (NEMESIS says
 "Operation failed"): install HMG-API 1.1.0 or newer over it first, then uninstall
 it if you want to.
+
+## After a factory reset: a mod won't apply, or "maybe not stock"
+
+A factory reset deletes HMG-API's stock copies and its list of changed system files, but not
+the changes themselves. What to do: [Uninstalling](Uninstalling#after-a-factory-reset).
 
 ## The top bar says "Hooks off for this car"
 
@@ -155,15 +164,30 @@ adb shell "hmgapid engine safe off"
 ```
 
 If Android still fails in safe mode, the guard turns HMG-API's hooks off too, and
-they stay off through restarts until you reset it. The app says "Hooks off: boot
-guard" at the top; tap it to see which limit was reached, then **Reset and
-restart**. Turning safe mode off or reinstalling HMG-API resets it too, or over adb:
+they stay off through restarts until you reset it. HMG-API's tile and ★ choice are gone
+then, so with the car in P the app opens by itself, once (and once more if the head unit then
+restarts by itself to finish putting back an unfinished apply). It says "Hooks off: boot
+guard" at the top; tap it (or **What happened**) to see which limit was reached, then **Reset
+and restart**. If the app can't open (the car's gear can't be read, for one), a message on the
+screen says so instead.
+
+**If you closed the app without resetting it**, install the same release (or a newer one)
+again with either USB stick: it resets the guard, and your mods, settings and safe mode stay
+as they are. For 2.0.0-beta.1 and older, use the [Engineering Mode](Installing-with-Engineering-Mode)
+stick: the other one only said that HMG-API was already installed. While adb over USB is on, the
+port reads no stick: use the adb command below, or turn adb over USB off first. With NEMESIS on
+the head unit the install is refused: wipe NEMESIS and restart first. Over adb:
 
 ```
 adb shell hmgapid engine boot-guard reset
 ```
 
-and restart the head unit. A [Car Report](Car-Report) helps find which mod.
+and restart the head unit. Turning safe mode off resets the guard too. A
+[Car Report](Car-Report) helps find which mod.
+
+The guard keeps its count of failed starts in a file. If that file is empty or damaged (power
+lost while it was written, a full `/data`), it can't tell and keeps the hooks off too: the app
+opens the same way, says that the count can't be read, and the same reset puts it right.
 
 Releases before 1.1.0 have no safe mode: reset the counter by reinstalling HMG-API, or
 `adb shell "hmgapid sh 'echo 0 > /data/hmgapi/hook/starts; rm -f /data/hmgapi/hook/boot'"`.
@@ -174,11 +198,46 @@ Releases before 1.1.0 have no safe mode: reset the counter by reinstalling HMG-A
 - Look at the plan for a `problem` line about it.
 - Its log: the Mods tab, or the Logs tab.
 
+## Apply says a mod's file "can't be read", "is empty" or "is all zeros"
+
+The mod's files were damaged, most likely by the head unit losing power soon after the mod
+was installed (older HMG-API versions allowed that). Nothing is changed until it's sorted
+out. Install the same mod again and tap **Apply changes**. If the catalogue shows it as
+installed, so there's no Install button, or HMG-API says the files no longer say whose it
+is, tap **Remove** under the mod first (its settings are kept), then install it. To apply
+the other mods without it, turn it off.
+
+If it's the mod's *saved settings* that can't be read, installing it again doesn't help:
+turn the mod off, or delete the file the message names (in `/data/hmgapi`) over adb. The
+mod's settings then go back to their defaults.
+
 ## Android Auto won't connect wirelessly with a USB stick in
 
 A stick in the port can make the head unit start wired Android Auto and refuse
 wireless until it times out. Take the stick out; if it stays stuck, restart the head
 unit.
+
+## The car reads no USB stick and no phone
+
+With adb over USB on, the USB port is in computer mode: the car reads no USB stick and no
+phone plugged into it, so no HMG-API stick works and wired CarPlay and Android Auto don't
+start. The setting stays until something puts it back, also after the program that turned
+it on is gone.
+
+- **With the ADB mod on:** turn off its **ADB over USB**, then apply.
+- **With HMG-API, and not the ADB mod's doing:** a banner under the app's header
+  says **USB port in computer mode**. Tap **Set it back** there, and once more to confirm. With
+  **What to do** instead, HMG-API can't put it back on your car: tap it to see where you can.
+  Over adb: `adb shell hmgapid engine usb-port` shows the port's mode on its `now` line (`host,adb`
+  is the car's own, `adb` is computer mode), and `adb shell hmgapid engine usb-port reset` puts it back; an adb
+  connection ends with it.
+- **With NEMESIS:** turn off **ADB over USB** in NEMESIS Manager. Do it before a Wipe NEMESIS.
+- **With neither on the head unit any more:** turn adb over USB off in Engineering Mode's ADB
+  settings. Many cars don't show them. Then make a [Car Report](Car-Report) and
+  [open an issue](https://github.com/Open-HMG/HMG-API/issues/new/choose) with it.
+
+Unplug the stick or phone and plug it in again afterwards, and restart the head unit if it
+still isn't read. A [Car Report](Car-Report) has the setting too, on its **USB port** line.
 
 ## NEMESIS Manager shows hmgapi/boot as "stopped" (HMG-API 1.x)
 

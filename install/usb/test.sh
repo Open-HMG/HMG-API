@@ -1,4 +1,7 @@
 #!/bin/sh
+# EH: a printf format for the smallest ARM ELF32 binary in one piece (lib.sh is_runnable): the
+# 52-byte header and one 84-byte loaded segment. The stand-ins' own text follows it.
+EH='\177ELF\001\001\001\000\000\000\000\000\000\000\000\000\002\000\050\000\001\000\000\000\000\000\000\000\064\000\000\000\000\000\000\000\000\000\000\000\064\000\040\000\001\000\000\000\000\000\000\000\001\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\124\000\000\000\124\000\000\000\005\000\000\000\000\020\000\000'
 # Off-car test of the USB stick installer (troubleShooter, as the DSP OTA runs it) on a
 # fake head unit: install, update, uninstall from the stick; and an older release's NEMESIS
 # listing uninstalled in NEMESIS Manager (HMG-API's uninstall runs).
@@ -44,12 +47,33 @@ for n in (l.rstrip("\n") for l in sys.stdin):
 ' | sort -u
 }
 check "no NEMESIS downloads any more" "" "$(ls out/dist/ | grep -i nemesis || true)"
-for z in "$UZ" "$PWD/out/dist/hmgapi-$V-adb.zip"; do
+EZ=$PWD/out/dist/hmgapi-$V.zip   # the USB-entry stick: the one install download a release has
+XZ=$PWD/out/dist/hmgapi-$V-uninstall.zip   # the uninstall stick, in a release too
+for z in "$EZ" "$XZ" "$UZ" "$PWD/out/dist/hmgapi-$V-adb.zip"; do
     check "${z##*/}: every name fits a FAT stick, any case" "" "$(names "$z")"
 done
+check "${XZ##*/}: no HMGAPI/updates (it isn't for updating)" "" "$(unzip -Z1 "$XZ" | grep '^HMGAPI/' || true)"
+check "${XZ##*/}: its README is the uninstall one" yes "$(unzip -p "$XZ" README.txt | grep -q 'uninstalling with a USB stick' && echo yes || echo no)"
+check "... and the install stick's isn't" no "$(unzip -p "$EZ" README.txt | grep -q 'uninstalling with a USB stick' && echo yes || echo no)"
+# no stick carries mods (2.0); HMGAPI/updates holds HMG-API's signed release and nothing else (none
+# when the release key isn't here), the same file on both, so the app finds the update on either
+for z in "$EZ" "$UZ"; do
+    check "${z##*/}: HMGAPI/updates has no mods, only HMG-API's release" "" "$(unzip -Z1 "$z" | grep '^HMGAPI/updates/.' | grep -vx "HMGAPI/updates/hmgapi-$V-update.zip" || true)"
+done
+# named as the release attaches it (hmgapi-<v>-update.zip), never the stick's own hmgapi-<v>.zip
+rel() { unzip -p "$1" "HMGAPI/updates/hmgapi-$V-update.zip" 2>/dev/null | md5sum | cut -c1-32; }
+check "... the same signed release on both sticks" "$(rel "$UZ")" "$(rel "$EZ")"
+if [ -f "out/releases/hmgapi-$V.zip" ] && unzip -Z1 "$EZ" | grep -qx "HMGAPI/updates/hmgapi-$V-update.zip"; then
+    check "... byte for byte the release's -update.zip" "$(md5sum < "out/releases/hmgapi-$V.zip" | cut -c1-32)" "$(rel "$EZ")"
+fi
 
 mkdir -p $T/bin
-printf '#!/bin/sh\n[ -f "$1" ] || exit 1\nset -- $(md5sum "$1"); echo "$1 $2"\n' > $T/bin/md5
+cat > $T/bin/md5 <<'MD5'
+#!/bin/sh
+# the unit's toolbox md5: any number of files, "<md5>  <path>" each (two spaces, toolbox/md5.c, as
+# md5sum), an error on stderr and no line for one it can't read
+exec md5sum "$@"
+MD5
 printf '#!/bin/sh\nexit 0\n' > $T/bin/chown
 chmod +x $T/bin/*
 run() { set +e; out=$(cd ${CWD:-$T} && env PATH="$T/bin:$PATH" ROOT=$R CAPCHECK=0 HMGAPI_USB_DIRS="$T/none $S" $SH "$@" 2>&1); rc=$?; set -e; }
@@ -59,7 +83,7 @@ installed() { [ -f $R/system/bin/hmgapid ] && [ -f $R/system/bin/app_process.hmg
 mkdir -p $R/system/bin $R/system/lib $R/system/framework $R/system/etc $R/data/dalvik-cache $R/data/local/tmp
 # a car's own app_process when tools/cars.py runs this on its stock tree (HMGAPI_CAR, docs/car-trees.md)
 STOCK=${HMGAPI_CAR:+$HMGAPI_CAR/bin/app_process}
-if [ -f "$STOCK" ]; then cp $STOCK $R/system/bin/app_process; else { printf '\177ELF'; head -c 9000 /dev/urandom; } > $R/system/bin/app_process; fi
+if [ -f "$STOCK" ]; then cp $STOCK $R/system/bin/app_process; else { printf "$EH"''; head -c 9000 /dev/urandom; } > $R/system/bin/app_process; fi
 chmod 755 $R/system/bin/app_process
 printf 'echo qb stock\n' > $R/system/etc/qb_runtime.sh
 BEFORE=$(tree)
@@ -68,7 +92,7 @@ mkdir -p $S/HMGAPI/install
 P=$S/HMGAPI/install/payload; mkdir -p "${P%/*}"; cp -r out/payload $P
 cp install/common/install.sh install/common/uninstall.sh install/common/lib.sh install/common/stock.txt install/common/app-pending.sh install/common/app-open.sh install/common/hook-check.sh install/common/after-nemesis.sh install/common/boot.sh $P/
 [ -f "$STOCK" ] || echo "$(md5sum < $R/system/bin/app_process | cut -c1-32) test stock" > $P/stock.txt
-(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh MAPS.md5 > MANIFEST)
+(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
 TS=$PWD/install/usb/troubleShooter
 
 mv $S/HMGAPI $S/X
@@ -93,7 +117,7 @@ has "NEMESIS and HMG-API 1.1.0: the plain toast" "Uninstall NEMESIS first (NEMES
 check "... no word of updating first" "" "$(echo "$out" | grep 'before you wipe' || true)"
 # ... with #397's window (an older uninstall ran under NEMESIS: the wrapper, no stock copy): don't restart
 echo "version 1.0.2" > $R/data/hmgapi/installed.txt
-cp $R/system/bin/app_process $T/ap.keep; printf '\177ELFwrapper app_process.hmgapi-stock' > $R/system/bin/app_process; NB4=$(tree)
+cp $R/system/bin/app_process $T/ap.keep; printf "$EH"'wrapper app_process.hmgapi-stock' > $R/system/bin/app_process; NB4=$(tree)
 run $TS
 has "NEMESIS, an older wrapper with no stock copy: the toast says don't restart, 1.1.0 now" "HMG-API: don't restart the head unit. Android may not start again: install HMG-API 1.1.0 now" "$out"
 check "... nothing changed" "yes" "$([ "$(tree)" = "$NB4" ] && echo yes || echo no)"
@@ -201,6 +225,28 @@ run $TS
 check "install.sh refused by the lock (77): no restart, nothing changed" "77 no yes" "$rc $(case "$out" in *"(restart)"*) echo yes ;; *) echo no ;; esac) $([ "$(tree)" = "$LB4" ] && echo yes || echo no)"
 has "... the stick says so" "another install or uninstall is running on this unit" "$out"
 mv $T/install.real $P/install.sh
+# the restart after it all (the script finish leaves in /data): not while another install or
+# uninstall runs, one from the app that started while it waited for P, say. Its paths under $F
+F=$T/fin; mkdir -p $F/dev/.hmgapi-install $F/proc/4242 $F/data/local/tmp $F/system/bin $F/storage/upgrade $F/bin
+sed -n "/^    cat > .*hmgapi-ota-finish.sh << 'END'\$/,/^END\$/p" $TS | sed -e 1d -e '$d' \
+    -e "s#/dev/\.hmgapi#$F&#g" -e "s#/proc/#$F&#g" -e "s#/data/#$F&#g" -e "s#/system/bin/hmgapid#$F&#g" -e "s#/storage/#$F&#g" > $F/finish.sh
+printf '#!/bin/sh\necho restarted >> %s/calls\n' $F > $F/bin/reboot
+# each sleep is a step: at the third the other run ends, its lock left behind (killed)
+printf '#!/bin/sh\necho "sleep $1" >> %s/calls\n[ "$(grep -c sleep %s/calls)" -lt 3 ] || rm -f %s/proc/4242/cmdline\n' $F $F $F > $F/bin/sleep
+printf '#!/bin/sh\n' > $F/bin/sync; chmod +x $F/bin/*
+fin() { rm -f $F/calls; env PATH="$F/bin:$PATH" $SH $F/finish.sh; tr '\n' '|' < $F/calls; }
+echo 4242 > $F/dev/.hmgapi-install/pid; printf 'sh\0/data/hmgapi/uninstall.sh\0' > $F/proc/4242/cmdline
+check "the stick's restart waits for an uninstall that's running, then comes" "sleep 8|sleep 5|sleep 5|restarted|" "$(fin)"
+printf '/system/bin/surfaceflinger\0' > $F/proc/4242/cmdline
+check "... a lock whose pid is another process now doesn't hold it up" "sleep 8|restarted|" "$(fin)"
+rm -r $F/dev/.hmgapi-install
+check "... nor does no lock" "sleep 8|restarted|" "$(fin)"
+printf '#!/bin/sh\n[ "$(grep -c sleep %s/calls)" -lt 3 ] && echo "gear.park 0" || echo "gear.park 1"\n' $F > $F/system/bin/hmgapid; chmod +x $F/system/bin/hmgapid
+check "... and out of P it still waits for P" "sleep 8|sleep 5|sleep 5|restarted|" "$(fin)"
+# one that starts while the gear is being read (its answer can take seconds): not cut off either
+printf '#!/bin/sh\n[ -e %s/once ] || { : > %s/once; mkdir -p %s/dev/.hmgapi-install; echo 4242 > %s/dev/.hmgapi-install/pid; printf "sh /data/hmgapi/uninstall.sh" > %s/proc/4242/cmdline; }\necho "gear.park 1"\n' $F $F $F $F $F > $F/system/bin/hmgapid
+check "... nor does it cut off an uninstall that started while the gear was read" "sleep 8|sleep 5|sleep 5|restarted|" "$(fin)"
+check "... (it did start then)" yes "$([ -e $F/once ] && echo yes || echo no)"
 # a success that leaves a unit which wouldn't start again: the don't-restart toast alone, never
 # "installed, restarting" before it (AwsomeFox on #590)
 cp $P/install.sh $T/install.real; cp $R/system/bin/app_process $T/ap.keep
@@ -240,7 +286,14 @@ check "UNINSTALL, the car not in P: uninstalled all the same" "0|no" "$rc|$(inst
 has "... saying it isn't restarting" "the head unit isn't restarting: with the car in P, restart it to finish" "$out"
 has "... and the log warns" "warning: the car doesn't read as in P; going on, since the uninstall goes back to stock" "$(cat $S/HMGAPI/install.log)"
 check "... /system byte-identical to stock" "$BEFORE" "$(tree)"
-rm -r $R/data/hmgapi
+# HMG-API gone, its data kept over a cut-off apply's damaged record: KEEP-NOTHING is the way past it
+mv $S/HMGAPI/UNINSTALL $S/HMGAPI/UNINSTALL-PURGE; mkdir -p $R/data/hmgapi/state; echo '{"trial": fal' > $R/data/hmgapi/state/journal.bad.json
+run $TS
+check "UNINSTALL-PURGE, a damaged apply record: the data stays" "0 yes" "$rc $([ -e $R/data/hmgapi ] && echo yes || echo no)"
+has "... and the log names the way out" "uninstall with --purge --keep-nothing" "$(cat $S/HMGAPI/install.log)"
+: > $S/HMGAPI/KEEP-NOTHING; run $TS; rm $S/HMGAPI/KEEP-NOTHING
+check "... with KEEP-NOTHING next to it: gone" "0 no" "$rc $([ -e $R/data/hmgapi ] && echo yes || echo no)"
+mv $S/HMGAPI/UNINSTALL-PURGE $S/HMGAPI/UNINSTALL; rm -rf $R/data/hmgapi
 run $TS
 has "UNINSTALL with nothing installed: says so" "HMG-API isn't installed. Nothing was changed" "$out"
 rm $S/HMGAPI/UNINSTALL
@@ -338,16 +391,38 @@ mv $T/uninstall.real $P/uninstall.sh; mv $T/version.real $P/VERSION
 # same trees: whether the next start runs a zygote, which decides every restart the sticks make.
 # 1.x's wrapper names the stock copy only; 2.0's also names the /data backup it falls back to.
 Z=$T/zl; ZB=$Z/system/bin; ZK=$Z/data/hmgapi/stock/system/bin
-sed -n '/^ts_elf() /,/^}$/p' "$TS" > $T/ts-zygote.sh
-zl() {   # zl <name> <want: lost|ok>: both answers on the tree as it is now, then it's emptied
+sed -n '/^# ts_elf FILE/,/^# no_restart_toast/p' "$TS" > $T/ts-zygote.sh
+# hd as the unit's toolbox prints it (AOSP system/core/toolbox/hd.c): "%08x: ", "%02x " per byte,
+# "s %x" (the line's sum) every 16 bytes and at the end, then "sum %x". The units have no od, so
+# the copies read the bytes with hd there: HMGAPI_TEST_HD=1 makes them use this one.
+mkdir -p $T/hdbin
+cat > $T/hdbin/hd <<'HD'
+#!/bin/sh
+b=0 c=0
+while getopts b:c:r: o; do case $o in b) b=$OPTARG ;; c) c=$OPTARG ;; esac; done
+shift $((OPTIND - 1))
+i=0 l= ls=0 sum=0
+for x in $(od -An -tx1 -v -j "$b" -N "$c" "$1" 2>/dev/null); do
+    [ $((i % 16)) = 0 ] && l=$(printf '%08x: ' $((b + i)))
+    l="$l$x "; ls=$((ls + 0x$x)); sum=$((sum + 0x$x)); i=$((i + 1))
+    [ $((i % 16)) = 0 ] && { printf '%ss %x\n' "$l" $ls; l= ls=0; }
+done
+[ -n "$l" ] && printf '%ss %x\n' "$l" $ls
+printf 'sum %x\n' $sum
+HD
+chmod +x $T/hdbin/hd
+zl() {   # zl <name> <want: lost|ok>: both answers on the tree as it is now, with od and with hd, then it's emptied
     a=$(env ROOT=$Z $SH -c ". $PWD/install/common/lib.sh; zygote_lost >/dev/null && echo lost || echo ok")
     b=$(env ROOT=$Z $SH -c ". $T/ts-zygote.sh; zygote_lost >/dev/null && echo lost || echo ok")
-    check "zygote_lost: $1" "$2 $2" "$a $b"
+    c=$(env ROOT=$Z HMGAPI_TEST_HD=1 PATH=$T/hdbin:$PATH $SH -c ". $PWD/install/common/lib.sh; zygote_lost >/dev/null && echo lost || echo ok")
+    d=$(env ROOT=$Z HMGAPI_TEST_HD=1 PATH=$T/hdbin:$PATH $SH -c ". $T/ts-zygote.sh; zygote_lost >/dev/null && echo lost || echo ok")
+    check "zygote_lost: $1" "$2 $2 $2 $2" "$a $b $c $d"
     rm -rf $Z; mkdir -p $ZB $ZK $Z/system/xbin
 }
-ELF() { printf '\177ELFstock' > "$1"; }
-W1() { printf '\177ELFwrapper app_process.hmgapi-stock' > "$1"; }
-W2() { printf '\177ELFwrapper app_process.hmgapi-stock /data/hmgapi/stock/system/bin/app_process' > "$1"; }
+patch() { printf "$2" | dd of="$1" bs=1 seek="$3" conv=notrunc 2>/dev/null; }   # patch <file> <printf bytes> <offset>
+ELF() { printf "$EH"'stock' > "$1"; }
+W1() { printf "$EH"'wrapper app_process.hmgapi-stock' > "$1"; }
+W2() { printf "$EH"'wrapper app_process.hmgapi-stock /data/hmgapi/stock/system/bin/app_process' > "$1"; }
 LP() { printf '#!/system/bin/sh\n# NEMESIS LivePatch\nexec /system/bin/app_process.real "$@"\n' > "$1"; }
 rm -rf $Z; mkdir -p $ZB $ZK $Z/system/xbin
 ELF $ZB/app_process;                                              zl "stock app_process" ok
@@ -365,4 +440,13 @@ LP $ZB/app_process;                                               zl "LivePatch'
 LP $ZB/app_process; W1 $ZB/app_process.real;                      zl "LivePatch's script, .real a 1.x wrapper with no stock copy (#397)" lost
 : > $Z/system/xbin/nemesis; ELF $ZB/app_process; W1 $ZB/app_process.real; zl "NEMESIS, stock app_process, .real a 1.x wrapper with no stock copy (#396)" lost
 ELF $ZB/app_process; W1 $ZB/app_process.real;                    zl "no NEMESIS, stock app_process, .real left (nothing runs it)" ok
+# a binary counts only in one piece (Isaac on #602)
+printf '\177ELFstock' > $ZB/app_process;                          zl "only an ELF's first bytes (a write cut off)" lost
+W1 $ZB/app_process; printf '\177ELF' > $ZB/app_process.hmgapi-stock; zl "1.x wrapper, its stock copy cut off" lost
+W2 $ZB/app_process; printf "$EH" | dd bs=60 count=1 2>/dev/null > $ZK/app_process; zl "2.0 wrapper, the /data backup cut off in its program headers" lost
+ELF $ZB/app_process; patch $ZB/app_process '\000\004' 68;         zl "a loaded segment past the end" lost
+ELF $ZB/app_process; patch $ZB/app_process '\003' 18;              zl "not ARM" lost
+ELF $ZB/app_process; patch $ZB/app_process '\006' 52;              zl "no loaded segment" lost
+ELF $ZB/app_process; patch $ZB/app_process '\003' 16;              zl "a shared object (ET_DYN)" ok
+ELF $ZB/app_process; patch $ZB/app_process '\002' 44; head -c 40 /dev/zero >> $ZB/app_process; zl "two program headers, both in the file" ok
 exit $fail

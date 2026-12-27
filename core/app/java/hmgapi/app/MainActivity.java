@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
     private Rail rail;
     private TextView heading;
     private LinearLayout banner;
+    private LinearLayout notices;   // under the banner: the USB port in computer mode, NEMESIS installed too (notices())
     int current;   // the tab shown (ProblemPage redraws only its own)
     private boolean pendingChanges;
     private boolean planning;   // plan() is running: the status pill comes from its answer
@@ -49,7 +50,7 @@ public class MainActivity extends Activity {
     SettingsForm form;
     private int statusRun;
     /** the last engine plan's output (the Mods screen shows a mod's hook point limits from it), or null */
-    static String lastPlan;   // the newest plan; written on the UI thread only (status() and plan(), in done())
+    static String lastPlan;   // the newest plan; written on the UI thread only (planned())
 
     @Override
     protected void onCreate(Bundle state) {
@@ -83,14 +84,11 @@ public class MainActivity extends Activity {
         LinearLayout main = Ui.column(this);
         main.setPadding(Ui.dp(this, 32), Ui.dp(this, 22), Ui.dp(this, 32), Ui.dp(this, 24));
         // header: the screen's name over HMG-API's version and car; the status pills; Restart, Apply
-        LinearLayout top = Ui.row(this);
         LinearLayout title = Ui.column(this);
         heading = Ui.title(title, "");
         Ui.text(title, subtitle(), 18, false, Ui.GREY).setPadding(0, 0, 0, 0);
-        top.addView(title);
-        pills = new Ui.FitRow(this);   // only pills that fit whole: the first ("changes not applied") is kept
+        pills = new FitRow(this);   // only pills that fit whole: the first ("Don't restart", "changes not applied") is kept
         pills.setPadding(Ui.dp(this, 28), 0, Ui.dp(this, 12), 0);
-        top.addView(pills, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         LinearLayout actions = Ui.row(this);
         Ui.button(actions, "Restart unit", new View.OnClickListener() {
             @Override
@@ -109,11 +107,12 @@ public class MainActivity extends Activity {
                 }, false);
             }
         }).setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        top.addView(actions);
-        main.addView(top);
+        main.addView(new HeaderRow(this, title, pills, actions));   // no text in it takes the screen's room (#495)
         // safe mode or the boot guard: said under the header on every screen, with the way out
         banner = Ui.column(this);
         main.addView(banner);
+        notices = Ui.column(this);
+        main.addView(notices);
         content = new FrameLayout(this);
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1);
         cl.topMargin = Ui.dp(this, 18);
@@ -197,19 +196,13 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** "(usa 260903)" -> "(USA 260903)" */
-    static String upRegion(String car) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\(([a-z]{2,4}) ").matcher(car);
-        return m.find() ? car.substring(0, m.start(1)) + m.group(1).toUpperCase(java.util.Locale.ROOT) + car.substring(m.end(1)) : car;
-    }
-
     /** "1.0.0 · Kia EV6 (USA 260507)" from the hook runtime's status */
     static String subtitle() {
         try {
             JSONObject s = new JSONObject(HmgApiStatus.json);
             JSONObject map = s.optJSONObject("map");
             // "Kia EV6 (usa 260903)": the region as people write it, USA
-            String car = map != null && map.has("car") ? upRegion(map.optString("car")) : null;
+            String car = map != null && map.has("car") ? MapLine.upRegion(map.optString("car")) : null;
             return s.optString("hmgapi") + (car != null ? "  ·  " + car : "");
         } catch (Exception e) {
             return "hooks not running";
@@ -227,9 +220,17 @@ public class MainActivity extends Activity {
         hooksPill(run);
         gearPill(run);
         afterNemesisPill();
+        notices();
         boolean safe = safeMode();
         if (safe) Ui.pill(pills, "Safe mode: mods off", Ui.WARN);
-        if (restartNeeded()) Ui.pill(pills, "Restart needed", Ui.WARN);
+        lost = restartLost();
+        if (lost) {
+            // first, before the changes too: the first always shows, and this one must (a 1280 px screen has room for one)
+            TextView p = Ui.pill(pills, "Don't restart: ask for help first", Ui.ERROR);
+            pills.removeView(p);
+            pills.addView(p, 0);
+        }
+        else if (restartNeeded()) Ui.pill(pills, "Restart needed", Ui.WARN);
         banner(safe);
         mark();
         if (planning) return;   // back from Updates: plan() asks already (two at once only wait on each other)
@@ -243,7 +244,7 @@ public class MainActivity extends Activity {
             void done(Hmgapid.Result r, Exception e) {
                 if (run != statusRun) return;   // an older check that finished late: a newer plan stands
                 // here, after that check and on the UI thread: lastPlan is only ever the newest plan
-                if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) lastPlan = r.output;   // a problem's plan still has the hook lines
+                if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) planned(r.output);   // a problem's plan still has the hook lines
                 pendingChanges = e == null && r.code == 0 && changes(r.output);
                 changesPill();
                 mark();
@@ -253,6 +254,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView changesPill;
+    private boolean lost;   // "Don't restart" is the first pill
 
     /** "N changes not applied", from the last plan (one pill, replaced) */
     private void changesPill() {
@@ -261,9 +263,88 @@ public class MainActivity extends Activity {
         if (!pendingChanges) return;
         int n = changeCount(lastPlan);
         changesPill = Ui.pill(pills, n == 1 ? "1 mod's changes not applied" : n > 1 ? n + " mods' changes not applied" : "Changes not applied", Ui.WARN);
-        // first: the one to act on stays in view when the row is full (it doesn't wrap)
+        // first (after "Don't restart"): the one to act on stays in view when the row is full (it doesn't wrap)
         pills.removeView(changesPill);
-        pills.addView(changesPill, 0);
+        pills.addView(changesPill, lost ? 1 : 0);
+    }
+
+    private static int usbPort;     // PlanLines.usbPort of the last plan; 0 once the app set the port back
+    private String nemesisPresent;  // NEMESIS is on the unit too: the ways out (afterNemesisPill), or null
+
+    /** a new plan. A check that failed brings none: a port set back since the last one stays so */
+    private void planned(String out) {
+        lastPlan = out;
+        usbPort = PlanLines.usbPort(out);
+        notices();
+    }
+
+    /**
+     * What stays true until the owner acts, each a banner under the header on every screen: not
+     * pills, which a narrow screen hides. A column of their own, drawn whole each time: banner()
+     * and guardBanner() empty theirs.
+     */
+    private void notices() {
+        notices.removeAllViews();
+        if (usbPort != 0) {
+            alert(notices, "USB port in computer mode", "The car reads no USB stick and no phone plugged into it: no wired CarPlay or Android Auto.",
+                    Ui.WARN, usbPort == 2 ? "Set it back" : "What to do", new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            usbPortAsk();
+                        }
+                    });
+        }
+        if (nemesisPresent != null) {
+            final String text = nemesisPresent;
+            alert(notices, "NEMESIS is installed too", "HMG-API can't be updated until one of the two is removed.", Ui.WARN, "What to do",
+                    new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            message("NEMESIS is installed too", text);
+                        }
+                    });
+        }
+    }
+
+    /** the USB port left in computer mode (hmgapi.engine.UsbPort): what it means, and the way back */
+    private void usbPortAsk() {
+        String what = "The USB port is in computer mode: adb over USB is on, and the ADB mod isn't what turned it on. "
+                + "Until it's set back, the car reads no USB stick (HMG-API's sticks too) and no phone plugged into it, "
+                + "so wired CarPlay and Android Auto don't start.\n\n";
+        if (usbPort != 2) {
+            message("The USB port reads no sticks or phones", what + "Turn adb over USB off where it was turned on: NEMESIS Manager or Engineering Mode.\n\n"
+                    + "If neither has it, make a Car Report here in HMG-API and ask for help at github.com/Open-HMG/HMG-API/issues.");
+            return;
+        }
+        new Ui.Ask(this).setTitle("The USB port reads no sticks or phones")
+                .setMessage(what + "Set it back returns it to the car's own setting. A computer connected with adb loses its connection.")
+                .setNegativeButton("Leave it", null)
+                .setPositiveButton("Set it back", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        resetUsbPort();
+                    }
+                }).show();
+    }
+
+    private void resetUsbPort() {
+        new Ui.Job<Hmgapid.Result>() {
+            @Override
+            Hmgapid.Result work() throws Exception {
+                return Hmgapid.call("engine", "usb-port", "reset");
+            }
+
+            @Override
+            void done(Hmgapid.Result r, Exception e) {
+                if (e == null && r.code == 0) {
+                    message("The USB port reads sticks and phones again", "Unplug what's in it and plug it in again. If the car still doesn't read it, restart the head unit.");
+                    usbPort = 0;   // the banner goes now, not once the next plan is in
+                    refreshStatus();
+                } else {
+                    message("Couldn't set the USB port back", e != null ? Hmgapid.unreachable(e) : r.output.trim());
+                }
+            }
+        }.start(this);
     }
 
     /** how many mods the plan's changes are for (a mod patching 5 files counts once) */
@@ -392,10 +473,20 @@ public class MainActivity extends Activity {
                 });
     }
 
+    /** engine boot-guard's answer: the guard keeps the hooks off until its reset (tripped, or a count it can't read) */
+    static boolean guardOff(String out) {
+        return out.contains("boot guard: tripped") || guardUnreadable(out);
+    }
+
+    static boolean guardUnreadable(String out) {
+        return out.contains("boot guard: unreadable");
+    }
+
     private void guardBanner(final String out) {
         banner.removeAllViews();
-        alert("The boot guard turned HMG-API's hooks off", "Android didn't finish starting several times in a row. Mods with code "
-                + "don't run until you reset it.", Ui.ERROR, "What happened", new View.OnClickListener() {
+        alert("The boot guard turned HMG-API's hooks off", (guardUnreadable(out) ? "Its count of failed starts can't be read. "
+                : "Android didn't finish starting several times in a row. ") + "Mods with code don't run until you reset it.",
+                Ui.ERROR, "What happened", new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         bootGuard(out, true);
@@ -404,6 +495,10 @@ public class MainActivity extends Activity {
     }
 
     private void alert(String head, String text, int color, String button, View.OnClickListener click) {
+        alert(banner, head, text, color, button, click);
+    }
+
+    private void alert(LinearLayout in, String head, String text, int color, String button, View.OnClickListener click) {
         LinearLayout row = Ui.row(this);
         row.setBackground(Ui.box(this, android.graphics.Color.argb(28, android.graphics.Color.red(color), android.graphics.Color.green(color),
                 android.graphics.Color.blue(color)), android.graphics.Color.argb(120, android.graphics.Color.red(color),
@@ -418,7 +513,7 @@ public class MainActivity extends Activity {
         Ui.button(row, button, click);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = Ui.dp(this, 16);
-        banner.addView(row, lp);
+        in.addView(row, lp);
     }
 
     /** the public state (state.json, written by the engine), or an empty one */
@@ -442,17 +537,20 @@ public class MainActivity extends Activity {
      * hidden; HMG-API's own problems stay until a later start finds them gone. The script checks
      * again at each start while anything is off, and rewrites the file (a new "when", so a hidden
      * notice shows again) only when what it found changes.
+     * While NEMESIS is on the unit the file says "result present" with the two ways out: a banner
+     * (notices()) that can't be hidden, and no pill. HMG-API changes nothing for it.
      */
     static final String AFTER_NEMESIS = "/data/hmgapi/public/after-nemesis";
 
     private void afterNemesisPill() {
+        nemesisPresent = null;
         final java.util.List<String> lines = new java.util.ArrayList<String>();
         java.io.BufferedReader r = null;
         try {
             r = new java.io.BufferedReader(new java.io.InputStreamReader(new java.io.FileInputStream(AFTER_NEMESIS), "UTF-8"));
             for (String l; (l = r.readLine()) != null; ) lines.add(l);
         } catch (Exception e) {
-            return;   // no file: NEMESIS never left this unit (or never was on it)
+            return;   // no file: NEMESIS never was on this unit
         } finally {
             try {
                 if (r != null) r.close();
@@ -471,6 +569,12 @@ public class MainActivity extends Activity {
             else if ("problem".equals(k)) { own.append("✗ ").append(v).append('\n'); n++; }
             else if ("leftover".equals(k)) { left.append("• ").append(v).append('\n'); n++; }
             else if ("note".equals(k)) notes.append("• ").append(v).append('\n');
+        }
+        if ("present".equals(result)) {
+            // wiped since the last start: the next start checks HMG-API's state and rewrites the file
+            if (!new java.io.File("/system/xbin/nemesis").exists() && !new java.io.File("/system/app/NEMESIS.apk").exists()) return;
+            nemesisPresent = own.append('\n').append(notes).toString().trim();
+            return;
         }
         final boolean ok = "ok".equals(result);
         final boolean hideable = !"problems".equals(result);   // only what NEMESIS left, or nothing: the owner may hide it
@@ -506,7 +610,7 @@ public class MainActivity extends Activity {
 
     /**
      * Hooks not running: the boot guard says whether it turned them off and why (engine
-     * boot-guard). Tapping the pill shows that, with a reset (then a restart) when it tripped.
+     * boot-guard). Tapping the pill shows that, with a reset (then a restart) when it did.
      */
     private void whyNotRunning(final int run, final TextView pill) {
         new Ui.Job<Hmgapid.Result>() {
@@ -519,9 +623,9 @@ public class MainActivity extends Activity {
             void done(Hmgapid.Result r, Exception e) {
                 if (run != statusRun || e != null || r.code != 0) return;
                 final String out = r.output.trim();
-                final boolean tripped = out.contains("boot guard: tripped");
+                final boolean off = guardOff(out);
                 TextView p = pill;
-                if (tripped) {
+                if (off) {
                     // in the place of the pill it replaces, ahead of the pills added after it
                     int at = pills.indexOfChild(pill);
                     pills.removeView(pill);
@@ -535,25 +639,26 @@ public class MainActivity extends Activity {
                 p.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        bootGuard(out, tripped);
+                        bootGuard(out, off);
                     }
                 });
             }
         }.start(this);
     }
 
-    private void bootGuard(String out, boolean tripped) {
+    private void bootGuard(String out, boolean off) {
         String why = null;
         StringBuilder counts = new StringBuilder();
         for (String l : out.split("\n")) {
             if (l.startsWith("why: ")) why = l.substring(5);
             else if (l.startsWith("starts ") || l.startsWith("hook/disable")) counts.append(l).append('\n');
         }
-        Ui.Ask d = new Ui.Ask(this).setTitle(tripped ? "HMG-API's boot guard turned its hooks off" : "Hooks not running");
-        if (tripped) {
+        Ui.Ask d = new Ui.Ask(this).setTitle(off ? "HMG-API's boot guard turned its hooks off" : "Hooks not running");
+        if (off) {
             d.setMessage((why != null ? why + "\n\n" : "")
-                    + "Mods with code don't run until you reset it. Turn off or remove the mod you added or changed last, "
-                    + "then reset: hooks are back on after the restart. If Android fails again, the guard turns them off again.\n\n"
+                    + "Mods with code don't run until you reset it. " + (guardUnreadable(out) ? "Reset it: " : "Turn off or remove "
+                    + "the mod you added or changed last, then reset: ")
+                    + "hooks are back on after the restart. If Android fails again, the guard turns them off again.\n\n"
                     + counts.toString().trim())
                     .setNegativeButton("Not now", null)
                     .setPositiveButton("Reset and restart", new DialogInterface.OnClickListener() {
@@ -588,7 +693,13 @@ public class MainActivity extends Activity {
         return (System.currentTimeMillis() - SystemClock.elapsedRealtime()) / 10000;
     }
 
+    /** boot.sh's restart was refused by hmgapid (78): the next start would run no zygote (#397) */
+    static boolean restartLost() {
+        return new java.io.File("/data/hmgapi/public/restart-lost").isFile();
+    }
+
     boolean restartNeeded() {
+        if (restartLost()) return false;   // never asked for then, whatever else wants one
         // boot.sh rolled a cut-off apply back and waits for the car to be parked to restart, or left it to the owner
         if (new java.io.File("/data/hmgapi/public/restart-needed").isFile()) return true;
         return getSharedPreferences("hmgapi", MODE_PRIVATE).getLong("restart_boot", -1) == boot();
@@ -626,7 +737,8 @@ public class MainActivity extends Activity {
                 try {
                     ask.addAll(CommandOk.pending());
                 } catch (Exception e) {
-                    // not readable now: the Mods tab still has them
+                    // not readable now: the Mods tab still has them, but this Apply doesn't ask
+                    android.util.Log.w(UsbFolders.TAG, "app: car commands to ask about not read: " + e.getClass().getName());
                 }
                 return r;
             }
@@ -637,7 +749,7 @@ public class MainActivity extends Activity {
                 planning = false;
                 statusRun++;   // this answer is newer than any check still running
                 boolean changed = e == null && r.code == 0 && changes(r.output);
-                if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) lastPlan = r.output;
+                if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) planned(r.output);
                 pendingChanges = changed;
                 changesPill();
                 mark();

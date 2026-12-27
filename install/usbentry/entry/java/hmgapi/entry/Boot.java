@@ -120,7 +120,9 @@ public class Boot extends BroadcastReceiver {
         // stop here instead and say what to do.
         if (new File(NEMESIS).exists()) {
             note("NEMESIS is installed on this unit -- not arming. Nothing has been changed.");
-            note("Uninstall NEMESIS first (NEMESIS Manager: Wipe NEMESIS), restart, then use the stick again.");
+            note("If HMG-API older than 1.1.0 is on this unit, update it to 1.1.0 first: an older one's uninstall, "
+                    + "which the wipe runs, can stop the head unit from starting (github.com/Open-HMG/HMG-API/issues/397).");
+            note("Then uninstall NEMESIS (NEMESIS Manager: Wipe NEMESIS), restart, and use the stick again.");
             return;
         }
         // If the stick is still in, the updater has re-extracted the staged files this

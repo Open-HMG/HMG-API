@@ -7,8 +7,10 @@ Takes about 15 minutes, most of it waiting. Park the car, keep it in P, and leav
 switched on until the end. [Uninstalling](Uninstalling) puts every file back exactly
 as it was.
 
-**Download** `hmgapi-<version>-usbentry.zip` from the
-[Releases](https://github.com/Open-HMG/HMG-API/releases) page.
+**Download** `hmgapi-<version>.zip` from the
+[Releases](https://github.com/Open-HMG/HMG-API/releases) page. It's the one file you need,
+for installing and for updating. (`hmgapi-<version>-update.zip` beside it is what the app
+downloads by itself; you don't need it.)
 
 **Put the car in P first, and keep it there until the install is done and the head unit
 has restarted.** Shifting into reverse while an install runs can cut it off half done.
@@ -70,6 +72,14 @@ With the car in P:
    once more, the same way. Taking it out and putting it back into a running unit
    will not work. Nothing has been changed, so a retry costs nothing but the restart.
 
+   Still no file after a few restarts? If the car doesn't find a stick with music on it
+   either, the USB port may be in computer mode: see
+   [Troubleshooting](Troubleshooting#the-car-reads-no-usb-stick-and-no-phone). Otherwise
+   your car may not read this stick yet: it isn't confirmed on every car
+   ([#468](https://github.com/Open-HMG/HMG-API/issues/468)). Use the
+   [Engineering Mode stick](Installing-with-Engineering-Mode) instead, and tell us your
+   car in #468.
+
 3. **Take the stick out.** Leave it out — with it still in, the head unit reads it
    again and holds the new files open, and the install waits for another restart.
 
@@ -94,8 +104,8 @@ With the car in P:
 If the install fails at step 5, HMG-API says so on the screen. Put the stick back in
 **within ten minutes**: HMG-API copies its log onto it as `HMGAPI-usbentry.log`. Send
 that file with a report at [Issues](https://github.com/Open-HMG/HMG-API/issues). The
-log is also at `/data/hmgapi/usbentry.log` on the head unit, and in HMG-API's own
-**Logs** once the app is there.
+log is also at `/data/hmgapi/usbentry.log` on the head unit (HMG-API's **Logs** tab
+doesn't show it).
 
 If **nothing shows at all** at step 5, the install didn't start, and nothing was
 changed. If the stick was still in, take it out and restart the head unit: the install
@@ -111,14 +121,27 @@ Remove NEMESIS first, then install HMG-API, in that order and with a restart in
 between. That way anything NEMESIS's removal leaves behind shows up before HMG-API is
 installed, and isn't mixed up with the install:
 
-1. **NEMESIS Manager → Wipe NEMESIS.**
-2. **Restart the head unit** once, and let it start fully.
-3. **Install HMG-API with the stick**, from step 1 above.
+1. **Turn off ADB over USB**, if it's on: in NEMESIS Manager (**ADB over USB**), or in the ADB
+   mod if you have it. While it's on, the USB port is in computer mode and reads no stick, so the
+   install stick can't work, and once NEMESIS is gone its switch is gone too. Then plug in
+   any USB stick with music on it and check that the car finds it.
+2. **NEMESIS Manager → Wipe NEMESIS.**
+3. **Restart the head unit** once, and let it start fully.
+4. **Install HMG-API with the stick**, from step 1 of [Install it](#install-it).
+
+**Wiped already, and the car reads no stick and no phone?** The port may still be in computer
+mode: see [Troubleshooting](Troubleshooting#the-car-reads-no-usb-stick-and-no-phone).
 
 The same goes for a head unit with **HMG-API 1.x and NEMESIS** together: HMG-API 2.0
 doesn't update it while NEMESIS is there. Wipe NEMESIS and restart first. The wipe
 uninstalls HMG-API 1.x too, and the stick then installs HMG-API 2.0 fresh. Afterwards,
 check **HMG-API → Mods** and get any mod that's missing again from **Get mods**.
+
+**NEMESIS installed after HMG-API 2.0:** from the next start on, a banner under the app's
+header says **NEMESIS is installed too**; tap **What to do** for the two ways out. HMG-API
+changes nothing by itself, but it can't be updated until one of the two is gone. To keep
+HMG-API: **NEMESIS Manager → Wipe NEMESIS**. To keep NEMESIS: **HMG-API → Settings →
+Uninstall**. Restart the head unit afterwards.
 
 > [!WARNING]
 > **HMG-API older than 1.1.0 with NEMESIS 1.17?** Update HMG-API to
@@ -167,18 +190,36 @@ hooks, so a car without a hook map yet doesn't get them. HMG-API opens its own a
 once after an install, so you should see it then; if you need it again later and have
 no tile, a Car Report is the way to get your car's map added.
 
-**Wi-Fi is turned on for mods.** On every head unit with Wi-Fi, HMG-API turns on the car's
-Wi-Fi hotspot feature (some cars ship with it off, so the Wi-Fi chip never powers up) and
-makes the car's own Wi-Fi client available. Nothing connects until you or a mod use it.
-Uninstalling puts both back as they were. To keep Wi-Fi as the car had it, turn off
-**HMG-API → Settings → Wi-Fi → Turn on the car's Wi-Fi** (then apply and restart); mods that
-need Wi-Fi may then not work.
+**Wi-Fi is made available for mods.** On every head unit with Wi-Fi, HMG-API turns on the
+car's Wi-Fi hotspot feature (some cars ship with it off, so they never offer Wi-Fi) and makes
+the car's own Wi-Fi client available. HMG-API doesn't switch the radio on: you, home Wi-Fi or
+a mod do, and a wireless CarPlay and Android Auto mod brings its hotspot up at start. On the
+older Hyundai and Kia software the car turns its Wi-Fi client back on if it was still on
+before a restart. Uninstalling puts both back as they were. To keep Wi-Fi as
+the car had it, turn off **HMG-API → Settings → Wi-Fi → Make the car's Wi-Fi available**
+(then apply and restart); mods that need Wi-Fi may then not work.
 
 A USB stick left in the port can start wired Android Auto and keep wireless from
 connecting, so keep it out once you're done.
 
 ## Updating later
 
-Updates come through the app: **HMG-API → Updates**. They keep your mods and
-settings, and show the same progress screen. You only need a stick for the first
-install, or to repair a head unit whose system files a firmware update removed.
+Updates come through the app: **HMG-API → Mods → Updates**, over home Wi-Fi. They keep
+your mods and settings, and show the same progress screen. Without home Wi-Fi in reach of
+the car, use a stick:
+
+- **With the app:** put the new release's `hmgapi-<version>.zip` on the stick as for an
+  install, plug it in, and tap **Check the USB stick** in Updates. For this, the stick only
+  needs the small `hmgapi-<version>-update.zip` (about 2 MB, also on the release page) on its
+  own in an `HMGAPI/updates/` folder, against about 340 MB for the whole stick.
+- **Without the app:** follow the install steps above with the new release's stick: they
+  update an installed HMG-API the same way.
+
+**Take the stick out before the restart that finishes the update.** Left in, the head unit
+reads the whole stick again as it starts, and that start only says HMG-API is already
+installed.
+
+The full stick also repairs a head unit whose system files a firmware update removed.
+
+Mods aren't on the stick: get them from **Get mods**, or put a mod's own release zip in
+`HMGAPI/updates/` on the stick ([Installing and removing mods](Installing-and-removing-mods)).

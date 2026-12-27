@@ -18,12 +18,12 @@ carries the list. The wiki's Community mods page is made from the entries.
         whether head is only a version bump of one existing entry (same author key, newer
         version, a release of the entry's repo, signed; nothing else changed): the
         Catalogue auto-merge workflow merges such a pull request
-  tools/catalog.py fetch <dir> <id>... | --list tools/release-mods.txt
+  tools/catalog.py fetch <dir> <id>... | --list <file>
         each entry's download into <dir>/<id>-<version>.zip, after the same checks as
-        check --download (the release bundles the mods tools/release-mods.txt names so).
-        A list line "<id> <version> <url> <sha256>" pins a pre-release of a catalogue
-        mod instead, for a HMG-API pre-release only: from the entry's repo's releases,
-        newer than the entry, signed with the entry's author key
+        check --download (a test unit's mods: docs/car-test.md; releases attach no mods).
+        A list file's lines are ids, or "<id> <version> <url> <sha256>" to pin a
+        pre-release of a catalogue mod instead, for a HMG-API pre-release only: from the
+        entry's repo's releases, newer than the entry, signed with the entry's author key
   tools/catalog.py updates [--apply <id>]
         each entry whose repo has a newer final release: "<id> <old> <new> <download>"
         lines (the zip named as the entry's download, or <id>-<version>.zip /
@@ -149,6 +149,18 @@ def handover(moddir, from_uuid, mid=None):
     return r.returncode == 0, (r.stdout + r.stderr).strip()
 
 
+def boot_files(moddir):
+    """hmgapi.engine.BootLibs: what the head unit would refuse in the mod's patches.json (boot-critical files,
+    unless the owner's overrides.allow_critical lists them), and what it would only warn about"""
+    verify(moddir)   # the engine compiled
+    r = subprocess.run(['java', '-cp', _engine, 'hmgapi.engine.BootLibs', moddir], capture_output=True, text=True,
+                       env=dict(os.environ, HMGAPI_ROOT=os.path.join(moddir, 'no-unit')))
+    said = {w: [x[9:] for x in r.stdout.splitlines() if x.startswith(w + '  ')] for w in ('refused', 'warning')}
+    if r.returncode not in (0, 3) or (r.returncode == 3) != bool(said['refused']):
+        said['refused'].append(f'patches.json can\'t be checked: {(r.stdout + r.stderr).strip()}')
+    return said['refused'], said['warning']
+
+
 def package(zpath):
     """mod.json, the signed manifest and the SHA-256 of a package, after its signature checks"""
     work = tempfile.mkdtemp(prefix='catalog-pkg-')
@@ -157,6 +169,11 @@ def package(zpath):
         ok, out = verify(d)
         if not ok:
             die(f'{zpath}: {out}')
+        no, look = boot_files(d)
+        for x in look:
+            print(f'warning: {x}')
+        if no:
+            die('\n'.join(f'{zpath}: head units refuse this change: {x}' for x in no))
         mod = load(os.path.join(d, 'mod.json'))
         man = load(os.path.join(d, 'META-HMGAPI', 'manifest.json'))
     finally:
@@ -298,8 +315,10 @@ def cmd_add(a):
     rk = replaces_keys(a.zip, mod, uuid)
     if rk:
         e['replaces_keys'] = rk
-    if isinstance(mod.get('wifi'), dict) and mod['wifi'].get('hotspot') is True:
-        e['wifi'] = {'hotspot': True}   # so the head unit judges "system" as the install will (an unpowered chip will do)
+    w = mod.get('wifi')
+    if isinstance(w, dict) and (w.get('hotspot') is True or w.get('projection') is True):
+        e['wifi'] = {'hotspot': True}   # so the head unit judges "system" as the install will (an unpowered chip will do;
+                                        # the projection AP brings the hotspot feature with it, as Engine.wifiAsk)
     if key_from:
         e['key_from'] = list(dict.fromkeys(key_from))
     if not e['license']:
@@ -529,8 +548,11 @@ def cmd_bump(a):
                 work = tempfile.mkdtemp(prefix='catalog-bump-')
                 try:
                     z, why = download(n, new, work)
+                    look = [] if why else boot_files(unpack(z, os.path.join(work, 'boot')))[1]
                     if why:
                         no.append(why)
+                    elif look:   # allowed on a head unit, but not merged unseen
+                        no += [f'{files[0]}: a maintainer has to look: {x}' for x in look]
                     elif changed & {'description', 'requires', 'conflicts', 'wifi'}:
                         pm = load(os.path.join(unpack(z, os.path.join(work, 'mod')), 'mod.json'))
                         if 'description' in changed and pm.get('description', '') != new['description']:
@@ -566,6 +588,11 @@ def download(n, e, work):
     ok, out = verify(d, e['uuid'])
     if not ok:
         return None, f'catalog/{n}.json: {out}'
+    no, look = boot_files(d)
+    for x in look:
+        print(f'warning: catalog/{n}.json: {x}')
+    if no:
+        return None, '\n'.join(f'catalog/{n}.json: head units refuse this change: {x}' for x in no)
     man = load(os.path.join(d, 'META-HMGAPI', 'manifest.json'))
     if (man['id'], man['version']) != (e['id'], e['version']):
         return None, f'catalog/{n}.json: the download is {man["id"]} {man["version"]}, the entry says {e["id"]} {e["version"]}'
@@ -592,7 +619,7 @@ def hmgapi_version():
 
 
 def release_list(path):
-    """[(id, None | {version, download, sha256})] from tools/release-mods.txt"""
+    """[(id, None | {version, download, sha256})] from a fetch --list file"""
     out = []
     for i, line in enumerate(open(path).read().split('\n'), 1):
         w = line.split('#', 1)[0].split()
@@ -605,12 +632,12 @@ def release_list(path):
     return out
 
 
-def check_pin(n, e, pin, core):
-    """why a release-mods.txt pin of a pre-release isn't allowed, or []"""
+def check_pin(n, e, pin, core, src):
+    """why a list file's pin (src) of a pre-release isn't allowed, or []"""
     v, url, base = pin['version'], pin['download'], e.get('repo', '').rstrip('/') + '/releases/download/'
-    say = lambda m: [f'tools/release-mods.txt: {n} {v}: {m}']
+    say = lambda m: [f'{src}: {n} {v}: {m}']
     if '-' not in core:
-        return say(f'HMG-API {core} is a final release, which bundles catalogue entries only (list {n} {v} in the catalogue)')
+        return say(f'HMG-API {core} is a final release, which takes catalogue entries only (list {n} {v} in the catalogue)')
     if not VERSION.match(v) or '-' not in v:
         return say('a pin outside the catalogue is for a pre-release (x.y.z-tag); a final goes in the catalogue')
     if vkey(v) <= vkey(str(e.get('version', ''))):
@@ -633,7 +660,7 @@ def cmd_fetch(a):
         if n in es:
             p += check_entry(n, es[n], authors)
             if pin:
-                p += check_pin(n, es[n], pin, core)
+                p += check_pin(n, es[n], pin, core, a.list)
     if not p:
         os.makedirs(a.dir, exist_ok=True)
         work = tempfile.mkdtemp(prefix='catalog-fetch-')
@@ -642,10 +669,10 @@ def cmd_fetch(a):
                 e = dict(es[n], **pin) if pin else es[n]   # a pin: the entry's id and author key, its own file
                 z, why = download(n, e, work)
                 if why:
-                    p.append(why.replace(f'catalog/{n}.json', f'tools/release-mods.txt: {n}') if pin else why)
+                    p.append(why.replace(f'catalog/{n}.json', f'{a.list}: {n}') if pin else why)
                 else:
                     if pin:
-                        print(f'ok    {n} {e["version"]}: pinned by tools/release-mods.txt, not the catalogue ({es[n]["version"]})')
+                        print(f'ok    {n} {e["version"]}: pinned by {a.list}, not the catalogue ({es[n]["version"]})')
                     shutil.copyfile(z, os.path.join(a.dir, f'{n}-{e["version"]}.zip'))
         finally:
             shutil.rmtree(work, ignore_errors=True)
@@ -845,7 +872,7 @@ def main():
     s = sub.add_parser('fetch')
     s.add_argument('dir')
     s.add_argument('ids', nargs='*')
-    s.add_argument('--list', help='the ids (and pre-release pins) from this file, e.g. tools/release-mods.txt')
+    s.add_argument('--list', help='the ids (and pre-release pins) from this file')
     s = sub.add_parser('updates')
     s.add_argument('--apply', metavar='ID', help='write this entry from its newer release (as add does)')
     s = sub.add_parser('wiki')

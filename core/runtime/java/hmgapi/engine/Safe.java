@@ -114,6 +114,25 @@ public final class Safe {
             + "HMG-API and its app stay on";
 
     /** engine safe [on|off]: prints the state; on/off change it and publish the new state */
+    /**
+     * Safe mode on or off, the file and nothing more (run, and the setting command's "safe": its
+     * caller tells the running apps). Off also resets the boot guard: a trip in safe mode left
+     * HMG-API's hooks off until the owner resets it. False: the file couldn't be removed.
+     */
+    static boolean set(Engine e, boolean on) throws Exception {
+        File f = file(e.data);
+        if (on) {
+            if (!f.isFile()) {
+                e.data.mkdirs();
+                Engine.write(f, "owner\n");
+            }
+            return true;
+        }
+        if (f.exists() && !f.delete()) return false;
+        if (new File(e.data, "hook").isDirectory()) BootGuard.reset(e);   // tripped too (#429), as the owner's reset
+        return true;
+    }
+
     static int run(Engine e, String[] args) throws Exception {
         String arg = args.length > 1 ? args[1] : "status";
         File f = file(e.data);
@@ -126,21 +145,14 @@ public final class Safe {
             return 2;
         }
         boolean was = on(e.data);
+        if (!set(e, "on".equals(arg))) {
+            e.out.add("can't remove " + f);
+            return 1;
+        }
         if ("on".equals(arg)) {
-            if (!was) {
-                e.data.mkdirs();
-                Engine.write(f, "owner\n");
-            }
             e.out.add("safe mode on: " + WHAT + ".");
             e.out.add("Turn it off with the switch in HMG-API's Settings, or hmgapid engine safe off.");
         } else {
-            if (was && !f.delete()) {
-                e.out.add("can't remove " + f);
-                return 1;
-            }
-            // the boot guard counts from 0 again and isn't tripped: a trip in safe mode left HMG-API's
-            // hooks off until the owner resets it
-            if (new File(e.data, "hook").isDirectory()) BootGuard.reset(e);   // tripped too (#429), as the owner's reset
             e.out.add("safe mode off: the mods run again (their hooks from the next restart).");
         }
         // what hmgapid acts on; it also notices the file by itself within a second

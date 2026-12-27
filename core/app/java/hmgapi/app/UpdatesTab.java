@@ -125,8 +125,9 @@ final class UpdatesTab {
                 when.setText(CatalogFlow.connection(d, refresh));
                 JSONArray mods = d.optJSONArray("mods");
                 int n = d.optInt("count");
-                if (online && d.has("error")) message.setText("Not checked: " + d.optString("error"));
-                else if (n == 0) message.setText(d.optLong("checked", 0) > 0 ? "No updates found at the last check."
+                if (d.has("error")) message.setText(CatalogFlow.failed(d, n > 0 || d.optJSONArray("withdrawn") != null ? null : "no updates"));
+                else if (!online && d.has("offline")) message.setText(d.optString("offline"));
+                else if (n == 0) message.setText(d.optLong("checked", 0) > 0 ? "Everything is up to date."
                         : online ? "Tap Check now to check for updates." : "No saved update check.");
                 else message.setText(n + (n == 1 ? " update" : " updates") + " available" + (online ? "." : " (offline: connect to install)."));
                 JSONArray wd = d.optJSONArray("withdrawn");
@@ -312,15 +313,7 @@ final class UpdatesTab {
                     d.setNegativeButton("Later", null).setPositiveButton("Restart now", new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface x, int w) {
-                            new Ui.Job<Hmgapid.Result>() {
-                                @Override
-                                Hmgapid.Result work() throws Exception {
-                                    return Hmgapid.call("reboot");
-                                }
-
-                                @Override
-                                void done(Hmgapid.Result rr, Exception ee) {}
-                            }.start(a);
+                            Park.restartNow(a, false);   // what hmgapid refuses (the gear, #397's window) is said
                         }
                     });
                 } else if (!force && r.output.contains("engine update hmgapi --force")) {   // mods that wouldn't load with it: the owner decides

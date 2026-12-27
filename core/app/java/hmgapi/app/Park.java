@@ -11,13 +11,18 @@ import android.content.DialogInterface;
  * the owner is told to shift to P, and nothing starts. No reading on this car: the warning
  * plus override (the owner says the car is in P, and the step runs with --gear-unknown-ok).
  * hmgapid's reboot and the engine check again (hmgapi.engine.ParkGate: exit codes 75 and 76), so
- * a shift between the check here and the step still stops it.
+ * a shift between the check here and the step still stops it. Both also refuse while an HMG-API
+ * install or uninstall runs (77, UpdatesActivity.LOCK_HELD).
  */
 final class Park {
     private Park() {}
 
     static final int NOT_PARKED = 75;
     static final int UNKNOWN = 76;
+    /** hmgapid reboot: the next start would run no zygote (#397), so it doesn't restart */
+    static final int LOST = 78;
+    static final String LOST_TEXT = "Don't restart the head unit: Android may not start again as it is now. "
+            + "Ask for help at github.com/Open-HMG/HMG-API before any restart.";
     static final String OVERRIDE = "--gear-unknown-ok";
     static final String STAY = "Keep the car in P until it's done.";
 
@@ -109,8 +114,10 @@ final class Park {
     }
 
     /**
-     * An op the engine or hmgapid refused for the gear (75, 76): said here, true. For 76 the
-     * owner may go on: retry runs the step again with OVERRIDE.
+     * An op the engine or hmgapid refused for the gear (75, 76), or a restart hmgapid refused
+     * because the next start would run no zygote (78), or either because an install or uninstall
+     * is running (77): said here, true. For 76 the owner may go on: retry runs the step again with
+     * OVERRIDE.
      */
     static boolean refused(Activity a, Hmgapid.Result r, String what, Go retry) {
         if (r == null) return false;
@@ -120,6 +127,18 @@ final class Park {
         }
         if (r.code == UNKNOWN) {
             unknown(a, what, retry);
+            return true;
+        }
+        if (r.code == UpdatesActivity.LOCK_HELD) {
+            new Ui.Ask(a).setTitle("An install or uninstall is running")
+                    .setMessage(what + " waits until HMG-API's install, update or uninstall is done: now, it could leave "
+                            + "the head unit half changed. Nothing was changed: try again once it has finished.")
+                    .setPositiveButton("OK", null).show();
+            return true;
+        }
+        if (r.code == LOST) {
+            new Ui.Ask(a).setTitle("Don't restart the head unit").setMessage(LOST_TEXT + "\n\n" + r.output.trim())
+                    .setPositiveButton("OK", null).show();
             return true;
         }
         return false;

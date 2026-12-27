@@ -93,8 +93,7 @@ If the install fails at step 5, HMG-API says so on the screen. Put the stick
 back in within ten minutes: HMG-API copies its log onto it as
 HMGAPI-usbentry.log. Send that file with a report at
 github.com/Open-HMG/HMG-API/issues. The log is also at
-/data/hmgapi/usbentry.log on the head unit, and in HMG-API's own Logs once the
-app is there.
+/data/hmgapi/usbentry.log on the head unit (HMG-API's Logs tab doesn't show it).
 
 If nothing shows at all at step 5, the install didn't start, and nothing was
 changed. If the stick was still in, take it out and restart the head unit: the
@@ -105,8 +104,14 @@ On a car it doesn't know it stays off and says why; nothing is changed.
 
 NEMESIS: HMG-API is never installed alongside it. On a head unit that has
 NEMESIS this stick changes nothing: the install doesn't start, so nothing shows
-at step 5. Remove NEMESIS first (NEMESIS Manager: Wipe NEMESIS), restart, then
-use the stick.
+at step 5. Remove NEMESIS first: if HMG-API older than 1.1.0 is on the head
+unit, update it to 1.1.0 before anything else, since the wipe runs its uninstall,
+and before 1.1.0 that can stop the head unit from starting
+(github.com/Open-HMG/HMG-API/issues/397). Then turn off ADB over USB if it's on
+(in NEMESIS Manager, or in the ADB mod): while it's on, the USB port reads no
+stick, and after the wipe NEMESIS's switch is gone. Check that the car finds a
+stick with music on it. Then NEMESIS Manager: Wipe NEMESIS, restart, and use the
+stick.
 
 What it puts on the head unit at step 2, and nothing else:
 

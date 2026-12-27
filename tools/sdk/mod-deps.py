@@ -24,7 +24,7 @@ goes to stderr. Exit 1 with the reasons if any can't be had.
              for a pre-release the catalogue doesn't list yet (it lists final releases).
              A pin keeps the catalogue entry's author key, and its download must be a
              release of the entry's own repo (<repo>/releases/download/...), as
-             tools/release-mods.txt pins in HMG-API.
+             tools/catalog.py fetch --list pins in HMG-API.
 """
 import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request, zipfile
 

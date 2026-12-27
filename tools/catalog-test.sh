@@ -67,7 +67,7 @@ F fetch $T/pk4 hello; check "fetch: signed by another key than the entry's refus
 G checkout -q -- .
 cp $T/h1.zip $T/dl/hello.zip
 
-# fetch --list (tools/release-mods.txt): ids, and a HMG-API pre-release's pins of mod pre-releases
+# fetch --list <file>: ids, and a HMG-API pre-release's pins of mod pre-releases (messages name the file)
 PB=https://github.com/example/hello/releases/download/v1.1.0-beta.1
 pkg hp 1.1.0-beta.1 $T/a.key $T/dl/hello-1.1.0-beta.1.zip
 SP=$(sha256sum $T/dl/hello-1.1.0-beta.1.zip | cut -d' ' -f1)
@@ -80,8 +80,8 @@ core 1.0.2
 L "hello 1.1.0-beta.1 $PB/hello-1.1.0-beta.1.zip $SP"
 F fetch $T/pl2 --list $T/list.txt; check "pin: refused for a final HMG-API" 1 $rc; has "says why" "HMG-API 1.0.2 is a final release" "$out"
 core 1.1.0-beta.1
-F fetch $T/pl3 --list $T/list.txt; check "pin: a HMG-API pre-release bundles the mod pre-release" 0 $rc
-has "says it's pinned outside the catalogue" "hello 1.1.0-beta.1: pinned by tools/release-mods.txt, not the catalogue (1.0.0)" "$out"
+F fetch $T/pl3 --list $T/list.txt; check "pin: a HMG-API pre-release takes the mod pre-release" 0 $rc
+has "says it's pinned outside the catalogue" "hello 1.1.0-beta.1: pinned by $T/list.txt, not the catalogue (1.0.0)" "$out"
 check "... the pinned bytes, named <id>-<version>.zip" "$(sha256sum < $T/dl/hello-1.1.0-beta.1.zip)" "$(sha256sum < $T/pl3/hello-1.1.0-beta.1.zip)"
 check "... the catalogue unchanged" "" "$(G status --porcelain catalog)"
 L "hello 1.1.0 $PB/hello-1.1.0-beta.1.zip $SP"
@@ -91,7 +91,7 @@ F fetch $T/pl4 --list $T/list.txt; check "pin: not newer than the entry refused"
 L "hello 1.1.0-beta.1 https://github.com/example/hello-fork/releases/download/v1/hello-1.1.0-beta.1.zip $SP"
 F fetch $T/pl4 --list $T/list.txt; check "pin: a download outside the entry's repo releases refused" 1 $rc; has "says why" "a release of the mod's own repo" "$out"
 L "hello 1.1.0-beta.1 $PB/hello-1.1.0-beta.1.zip $(sha256sum < $T/h1.zip | cut -d' ' -f1)"
-F fetch $T/pl4 --list $T/list.txt; check "pin: other bytes than the pin's refused" 1 $rc; has "says why" "tools/release-mods.txt: hello: the download's SHA-256 is" "$out"
+F fetch $T/pl4 --list $T/list.txt; check "pin: other bytes than the pin's refused" 1 $rc; has "says why" "$T/list.txt: hello: the download's SHA-256 is" "$out"
 L "hello 1.1.0-beta.2 $PB/hello-1.1.0-beta.1.zip $SP"
 F fetch $T/pl4 --list $T/list.txt; check "pin: a zip of another version refused" 1 $rc; has "says why" "the download is hello 1.1.0-beta.1" "$out"
 pkg hq 1.1.0-beta.1 $T/b.key $T/dl/hello-1.1.0-beta.1.zip
@@ -121,6 +121,30 @@ echo x > $T/h1/extra.txt; (cd $T/h1 && zip -qr $T/bad.zip .)
 C add $T/bad.zip --download $DL; check "unsigned package refused" 1 $rc; has "says why" "file not in the manifest: extra.txt" "$out"
 python3 -c "import zipfile; z = zipfile.ZipFile('$T/evil.zip', 'w'); z.writestr('../x', 'x'); z.close()"
 C add $T/evil.zip --download $DL; check "path out of the folder refused" 1 $rc; has "says why" "refused entry '../x'" "$out"
+
+# boot-critical files: what a head unit refuses never gets in; a patch for an exact stock file is a warning
+pkgb() {   # pkgb <version> <zip> <change>: hello with that patches.json change, signed
+    pkg hb1 $1 $T/a.key $2
+    rm -rf $T/hb1/META-HMGAPI; printf '{"changes": [%s]}\n' "$3" > $T/hb1/patches.json; echo x > $T/hb1/x
+    S sign $T/hb1 $T/a.key >/dev/null
+    (cd $T/hb1 && rm -f $2 && zip -qr $2 .)
+}
+for p in lib/libandroid_servers.so vendor/lib/libssl.so priv-app/SettingsProvider.apk lib/libc.so; do
+    pkgb 1.1.0 $T/hcrit.zip '{"type": "add", "path": "/system/'$p'", "src": "x", "stock": "any"}'
+    C add $T/hcrit.zip --download $DL; check "replaces /system/$p: refused" 1 $rc
+    has "... says why" "head units refuse this change: /system/$p: the unit needs this file to boot" "$out"
+done
+pkgb 1.1.0 $T/hbind.zip '{"type": "bind", "src": "x", "target": "/system/bin/vold", "service": "vold"}'
+C add $T/hbind.zip --download $DL; check "a bind over a boot program refused" 1 $rc
+check "... the catalogue unchanged" "" "$(G status --porcelain catalog)"
+pkgb 1.1.0 $T/hwarn.zip '{"type": "delta", "path": "/system/lib/libmedia.so", "delta": "x", "stock": "0123456789abcdef0123456789abcdef"}'
+C add $T/hwarn.zip --download $DL; check "a patch for an exact stock library: added" 0 $rc
+has "... with a warning" "warning: /system/lib/libmedia.so is boot-critical" "$out"
+G checkout -q -- .
+pkgb 1.1.0 $T/hown.zip '{"type": "add", "path": "/system/lib/libhello.so", "src": "x"}, {"type": "lines", "path": "/system/onebin/{onebin}/featurexml.cfg", "add": ["x"], "stock": "any"}'
+C add $T/hown.zip --download $DL; check "a mod's own library and a merge: added" 0 $rc
+case "$out" in *warning*) check "... with no warning" "" "$out" ;; *) check "... with no warning" "" "" ;; esac
+G checkout -q -- .
 
 # hand edits a pull request could make
 J $R/catalog/hello.json "d['uuid']='$UB'"
@@ -183,6 +207,15 @@ check "... its wifi.hotspot in the entry" "{'hotspot': True}" "$(python3 -c 'imp
 J $R/catalog/hello.json "d['wifi']={'hotspot': 'yes'}"
 C check; check "check: another wifi shape refused" 1 $rc
 G checkout -q -- .
+# "projection" only: the hotspot comes with it, so the entry says hotspot too
+python3 - $T/h1/mod.json <<'P'
+import json, sys
+m = json.load(open(sys.argv[1])); m['wifi'] = {'projection': True}; json.dump(m, open(sys.argv[1], 'w'))
+P
+S sign $T/h1 $T/a.key >/dev/null; (cd $T/h1 && rm -f $T/hw.zip && zip -qr $T/hw.zip .)
+C add $T/hw.zip --download $DL; check "add: a projection-only mod" 0 $rc
+check "... the hotspot in the entry (it comes with the projection AP)" "{'hotspot': True}" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("wifi"))' $R/catalog/hello.json)"
+G checkout -q -- .
 
 # index.json, once the repo keeps one: add writes it again, check refuses a stale one
 C index; check "index" 0 $rc
@@ -226,6 +259,10 @@ G checkout -q main; G checkout -qb pr9; cp $R/catalog/hello.json $R/catalog/hi.j
 B new; check "bump: a new entry refused" 1 $rc; has "says why" "a new or removed entry" "$out"
 G checkout -q main; G checkout -qb pr10; J $R/catalog/hello.json "d['description']='x'"
 B onlydesc; check "bump: no new release refused" 1 $rc; has "says why" "not a new release" "$out"
+G checkout -q main; G checkout -qb pr11; bump_entry $T/hwarn.zip
+B bootfile; check "bump: a patch of a boot-critical library waits for a maintainer" 1 $rc; has "says why" "a maintainer has to look: /system/lib/libmedia.so" "$out"
+G checkout -q main; G checkout -qb pr12; bump_entry $T/hcrit.zip
+B bootfile2; check "bump: a boot-critical file refused" 1 $rc; has "says why" "head units refuse this change: /system/lib/libc.so" "$out"
 G checkout -q main; cp $T/h1.zip $T/dl/hello.zip
 
 J $R/catalog/hello.json "d['description']='Says <b>hi</b> [x](https://evil)'"
