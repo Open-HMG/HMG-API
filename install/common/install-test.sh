@@ -869,14 +869,14 @@ check "... the new wrapper in app_process.real" "$(md5sum < $P/app_process)" "$(
 nemesis_boot
 check "... after NEMESIS's next boot the zygote start ends at stock" "$STK" "$(chain)"
 old_uninstall_restart
-HMGAPI_FORCE=1 run $P/install.sh $P
+HMGAPI_FORCE=1 run $P/install.sh $P; unset HMGAPI_FORCE
 has "... forced: rescued the same way" "its stock copy is gone (an older uninstall, #397): putting it back" "$out"
 check "... forced: the stock backup kept, not replaced by the wrapper" "$STK" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
 check "... forced: the stock copy is stock" "$STK" "$(md5sum < $R/system/bin/app_process.hmgapi-stock)"
 old_uninstall_restart
 rm -rf $R/data/hmgapi
 B4=$(tree)
-HMGAPI_FORCE=1 run $P/install.sh $P
+HMGAPI_FORCE=1 run $P/install.sh $P; unset HMGAPI_FORCE
 has "... purged and forced: refused, pointing at #397" "there's no stock backup to take it from, so nothing was changed" "$out"
 check "... /system unchanged" "$B4" "$(tree)"
 rm -f $R/system/bin/app_process.real; cp $T/newfw $R/system/bin/app_process; nemesis_boot
@@ -1028,7 +1028,7 @@ check "... now stock" "$STK" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_pro
 # (m) a stock copy that is itself a wrapper: refused even when forced, nothing changed
 w5; cp $T/w5 $R/system/bin/app_process.hmgapi-stock
 B4=$(tree)
-HMGAPI_FORCE=1 run $P/install.sh $P
+HMGAPI_FORCE=1 run $P/install.sh $P; unset HMGAPI_FORCE
 has "stock copy that is a wrapper: refused even forced" "is itself an HMG-API wrapper, so nothing was changed" "$out"
 check "... /system unchanged" "$B4" "$(tree)"
 cp $T/newfw $R/system/bin/app_process.hmgapi-stock; run $R/data/hmgapi/uninstall.sh
