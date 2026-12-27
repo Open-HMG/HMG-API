@@ -309,7 +309,9 @@ final class Undo {
         File base = new File(d, "files.json"), lost = new File(d, "lost");
         List<String> paths = new ArrayList<String>();
         if (u.read(new File(d, "list"), false)) paths.addAll(u.files.keySet());
-        if (lost.isFile()) for (String l : Engine.read(lost).split("\n")) paths.remove(l);   // couldn't go back: still the later apply's
+        Set<String> stay = new TreeSet<String>();   // couldn't go back: still the later apply's
+        if (lost.isFile()) stay.addAll(java.util.Arrays.asList(Engine.read(lost).split("\n")));
+        paths.removeAll(stay);
         Map<String, Object> was = new LinkedHashMap<String, Object>();
         if (!paths.isEmpty()) try {
             was = Json.object(Engine.read(base));
@@ -322,10 +324,14 @@ final class Undo {
         Map<String, Object> j = e.journalFile.exists() ? e.journal() : null;
         if (j != null) {
             // an apply cut off, or a trial: its files are further back already, so recover only does its settings
-            // and staged updates. A cut-off restore's (never undone) aren't in the list: those stay recover's
+            // and staged updates. A cut-off restore's (never undone) aren't in the list: those stay recover's, and so
+            // does one the undo couldn't put back, as the journal may have a good copy of it
             File binds = new File(e.stateDir, "binds.txt");
             List<Object> rest = new ArrayList<Object>();
-            for (Object o : (List<?>) j.get("entries")) if (!u.files.containsKey(((Map<?, ?>) o).get("path"))) rest.add(o);
+            for (Object o : (List<?>) j.get("entries")) {
+                Object path = ((Map<?, ?>) o).get("path");
+                if (!u.files.containsKey(path) || stay.contains(path)) rest.add(o);
+            }
             j.put("entries", rest);
             j.put("binds", binds.isFile() ? Engine.read(binds) : null);
             back((Map<?, ?>) j.get("state"), was, u.files.keySet(), paths);

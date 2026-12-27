@@ -382,8 +382,9 @@ U resume cut; check "... and a try that was about to begin leaves it alone" "1 $
 rm -rf "$T/keep" "$T/stuck"
 # /data full (nothing noted but that it began), and the power goes with the files back, the mods still on
 unit; mod_a; mod_b; eng apply; mkdir "$D/state/undo/changed.new"
-printf '#!/bin/sh\n[ ! -e "%s" ] || kill -9 $(/bin/cat "%s")\nexec /bin/cat "$@"\n' "$D/mods/a/.disabled" "$R/dev/.hmgapi-undo/pid" > "$T/bin/cat"
-chmod +x "$T/bin/cat"; U 2>/dev/null; rm "$T/bin/cat" "$D/mods/a/.disabled"
+# (the last command before it's called done; not cat, which is mksh's own)
+printf '#!/bin/sh\n[ "$2" != "%s" ] || kill -9 $(cat "%s")\nexec /bin/chmod "$@"\n' "$D/public/undone" "$R/dev/.hmgapi-undo/pid" > "$T/bin/chmod"
+/bin/chmod +x "$T/bin/chmod"; U 2>/dev/null; rm "$T/bin/chmod" "$D/mods/a/.disabled" "$D/mods/b/.disabled"
 check "/data full and the power goes with the files back: it had begun, and isn't done" "$BEFORE yes no" "$(SYS) $(yes_no "$D/state/undo/by-owner") $(yes_no "$D/state/undone")"
 boot 2; U resume
 check "... finished: every mod it's about is off" "0 yes yes yes" "$rc $(yes_no "$D/mods/a/.disabled") $(yes_no "$D/mods/b/.disabled") $(yes_no "$D/state/undone")"
@@ -651,6 +652,18 @@ for i in "was apk" "was odex" "now apk" "now odex"; do
     check "an app half undone (its mod on $i back): a restore gives both their stock" "0 stock apk stock odex no" \
         "$rc $(cat "$R/system/app/T.apk") $(cat "$R/system/app/T.odex") $(yes_no "$D/state/undo")"
 done
+
+# ---- a file whose copy of the last good start is damaged, changed twice since and the second apply cut off: the undo
+# can't put it back, but that apply's journal can put back what was there before it
+echo "library a3" > "$T/m/lib.a3"
+unit; mod_a; eng apply; boot 2; U proven; mod_a a2; eng apply
+mod_a a3; export HMGAPI_TEST_CUT=settings; eng apply; unset HMGAPI_TEST_CUT
+echo x >> "$D/state/undo/files/$(sed -n 's,^file .* \([0-9]*\) [^ ]* /system/lib/libtest.so$,\1,p' "$D/state/undo/list")"
+boot 3; guard; U guard
+check "a file's copy damaged, an apply cut off: the undo leaves that file" "0 library a3 library a" "$rc $(cat "$R/system/lib/libtest.so" "$R/system/lib/libnew.so" | tr '\n' ' ' | sed 's/ $//')"
+eng recover
+check "... and recover puts it back from the journal" "0 library a2 no" "$rc $(cat "$R/system/lib/libtest.so") $(yes_no "$D/state/journal.json")"
+eng status; check "... as recorded" 0 $rc
 
 # ---- the apply's journal damaged: recover goes by the undo's list
 cut_apply() { export HMGAPI_TEST_FAIL="halt:/system/lib/libtest.so"; eng apply; unset HMGAPI_TEST_FAIL; }
