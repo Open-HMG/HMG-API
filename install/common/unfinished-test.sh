@@ -38,6 +38,7 @@ PM
 cat > $T/bin/engine <<ENG
 #!/bin/sh
 echo "\$*" >> $T/engine.calls
+[ -e $R/system/bin/hmgapid ] || { echo "hmgapid: not found"; exit 127; }   # it runs through hmgapid
 [ -z "\$NO_ENGINE" ] || exit 1   # app_process can't run it: Dalvik doesn't start
 exec env HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=CVEV.USA.0000.V015 HMGAPI_ONEBIN=cvev_us \\
     HMGAPI_PM=$T/bin/pm HMGAPI_PROPS="sys.boot_completed=\$UP" java -cp $CP hmgapi.engine.Engine "\$@"
@@ -111,6 +112,19 @@ cutoff; echo '{"trial": fal' > $S/journal.json; UP=1 un --purge
 check "the journal itself damaged: uninstalled, the data kept" "0 changed yes" "$(unit)"
 has "... said" "may still be changed" "$out"
 hasnt "... not called stock" "mods' changes back to stock" "$out"
+has "... and the way to delete it all the same" "uninstall with --purge --keep-nothing" "$out"
+UP=1 un --purge
+check "... another --purge doesn't get past it" "0 changed yes" "$(unit)"
+UP=1 un --keep-nothing
+check "... nor --keep-nothing without --purge" "0 changed yes" "$(unit)"
+UP=1 un --purge --keep-nothing
+check "... --purge --keep-nothing does" "0 changed no" "$(unit)"
+has "... with a warning" "warning: deleting /data/hmgapi as asked (--keep-nothing), though a /system file may still be changed" "$out"
+cutoff; echo x >> "$(saved /system/lib/a.so)"; echo x >> $D/stock/system/lib/a.so; UP=1 un --keep-nothing --purge
+check "... the same at once, with a file that has no good copy left" "0 changed no" "$(unit)"
+cutoff; UP=1 un --purge --keep-nothing
+check "--keep-nothing with nothing damaged: as --purge" "0 stock no" "$(unit)"
+hasnt "... no warning" "as asked (--keep-nothing)" "$out"
 
 # ---- the rollback fails: nothing of HMG-API goes while Android is up
 cutoff; WAS=$(tree); export HMGAPI_TEST_FAIL="remount:rw"; UP=1 un --purge; unset HMGAPI_TEST_FAIL
@@ -165,6 +179,11 @@ cutoff; PM_REFUSE=com.test.app UP=1 un --purge
 check "pm refuses to start the app: uninstalled, the list kept in spite of --purge" "0 stock yes com.test.app" "$(unit) $(cat $S/held.txt)"
 has "... said" "warning: still turned off, from an apply that was cut off: com.test.app" "$out"
 has "... why the data stays" "isn't deleted (--purge), because apps are still turned off" "$out"
+hasnt "... no --keep-nothing for that" "keep-nothing" "$out"
+cutoff; PM_REFUSE=com.test.app UP=1 un --purge --keep-nothing
+check "... which doesn't delete the list either" "0 stock yes com.test.app" "$(unit) $(cat $S/held.txt)"
+UP=1 un --purge
+check "... again, HMG-API already gone, pm fine now: the app on, the data gone" "0 stock no |" "$(unit) $(cat $T/pm.off)|"
 # after a firmware update there's no engine: the uninstall starts them itself
 update() { cutoff; rm -f $R/system/bin/hmgapid $R/system/bin/lpatch $R/system/lib/libhmgapi_hook.so $R/system/framework/hmgapi-hook.jar $R/system/bin/app_process.hmgapi-stock $R/system/lib/n.so
     { printf "$EH"; echo "new firmware"; } > $R/system/bin/app_process; echo "new a" > $R/system/lib/a.so; NEW=$(tree); }
@@ -184,6 +203,18 @@ check "files.json still names files after the restore: stopped, nothing removed"
 fresh; UP=1 eng apply; UP=1 un --purge
 check "a finished apply: stock, the data gone" "0 stock no" "$(unit)"
 check "... no recover asked for" "restore --gear-unknown-ok" "$(cat $T/engine.calls)"
+# ... uninstalled with the data kept, then again (the stick, say): no engine is there to ask
+fresh; UP=1 eng apply; UP=1 un
+check "a finished apply, no --purge: stock, the data kept" "0 stock yes" "$(unit)"
+UP=1 un
+check "... uninstalled again: fine, nothing new on /system" "0 stock yes" "$(unit)"
+UP= un --purge
+check "... and with --purge, Android down: the data gone" "0 stock no" "$(unit)"
+check "... the engine not asked" "" "$(cat $T/engine.calls)"
+# ... but hmgapid lost while a mod's setting is still changed: not taken for that, nothing deleted
+fresh; printf '{"changes": [{"type": "prop", "key": "persist.sys.x", "value": "1"}]}\n' > $D/mods/m/patches.json
+UP=1 eng apply; rm $R/system/bin/hmgapid; UP=1 un --purge
+check "hmgapid lost, a setting still changed: stopped, its record kept" "1 yes 1" "$rc $(yn $D) $(grep -c '"prop/persist.sys.x"' $S/files.json)"
 fresh; UP= un
 check "no apply ever, Android down: stock" "0 stock yes" "$(unit)"
 
