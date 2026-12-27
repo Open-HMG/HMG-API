@@ -1979,6 +1979,7 @@ final class Catalog {
             if (!p.problems.isEmpty()) return join(p.problems, "; ");
             Packages.Verdict v = Packages.check(e, s.dir, have, false, false);
             if (v.code != 0) return v.reason;
+            Packages.flush(e, s.dir);   // an apply moves it into mods/ as it is
             File pend = new File(e.data, "pending/" + id);
             Engine.rm(pend);
             pend.getParentFile().mkdirs();

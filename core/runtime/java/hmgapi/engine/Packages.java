@@ -59,9 +59,12 @@ final class Packages {
                 e.out.add("refused: " + v.reason);
                 return v.code;
             }
-            // swap in, keeping on/off
+            // swap in, keeping on/off: the new version whole on disk before it's moved in, and the
+            // old one deleted only once that move is on disk too
             File installed = new File(e.data, "mods/" + v.id);
             boolean wasOff = new File(installed, ".disabled").exists();
+            if (wasOff) new File(dir, ".disabled").createNewFile();
+            flush(e, dir);
             File prev = new File(e.stageDir, "package-prev");
             Engine.rm(prev);
             new File(e.data, "mods").mkdirs();
@@ -70,7 +73,7 @@ final class Packages {
                 if (prev.isDirectory()) prev.renameTo(installed);
                 throw new IOException("can't put " + v.id + " in place");
             }
-            if (wasOff) new File(installed, ".disabled").createNewFile();
+            sync(e);
             Engine.rm(prev);
             Engine.rm(new File(e.data, "pending/" + v.id));   // an update staged by the automatic check: this one replaces it
             if (anyCar && v.otherCar != null) ignoreSystem(e, v.id, true);
@@ -127,8 +130,7 @@ final class Packages {
         if (pp != null) return refuse(v, v.id + " " + v.version + ": " + pp);
         File installed = new File(e.data, "mods/" + v.id);
         String haveUuid = installedUuid(installed);
-        File old = new File(installed, "mod.json");
-        v.installedVersion = old.isFile() ? String.valueOf(Json.object(Engine.read(old)).get("version")) : null;
+        v.installedVersion = installedVersion(installed);
 
         // signature and author: the installed key, or a key it handed the mod over to
         Signing.Result sig = Signing.verify(dir, null);
@@ -153,6 +155,10 @@ final class Packages {
                 return refuse(v, v.id + " " + v.version + ": " + sig.error
                         + (unsigned ? " (unsigned packages need hmgapi.json overrides.allow_unsigned and --force)" : ""));
             }
+        }
+        if (sig.ok && haveUuid == null && new File(installed, Signing.DIR + "/manifest.json").isFile() && !force) {
+            return refuse(v, "the installed " + v.id + "'s files are damaged (a power cut, say) and no longer say whose it is, so this"
+                    + " package can't be checked against it; remove it first (its settings stay), or use --force");
         }
         if (sig.ok && haveUuid == null && installed.isDirectory() && !force) {
             return refuse(v, "the installed " + v.id + " isn't signed, so this signed package can't be checked against it;"
@@ -186,8 +192,7 @@ final class Packages {
             }
         }
         for (Version.Dep d : Version.deps(mod.get("requires"))) {
-            File dm = new File(e.data, "mods/" + d.id + "/mod.json");
-            String dv = dm.isFile() ? String.valueOf(Json.object(Engine.read(dm)).get("version")) : null;
+            String dv = Catalog.installedVersion(e, d.id);   // null for a damaged one too: installing it again is the fix
             if (d.optional) {
                 String adds = d.adds == null ? "" : " (it adds: " + d.adds + ")";
                 if (dv == null) v.notes.add("note     " + v.id + " works with " + d + adds + ", which isn't installed: it runs without it");
@@ -329,6 +334,59 @@ final class Packages {
         }
     }
 
+    /**
+     * The version of the mod installed there; null: none, or it can't be told. A mod.json that can't be
+     * read (emptied by a power cut) doesn't stop its reinstall: its signed manifest names the version
+     * too, so an older one is still refused.
+     */
+    static String installedVersion(File installed) {
+        if (!new File(installed, "mod.json").isFile()) return null;
+        String v = Catalog.versionIn(installed);
+        if (isVersion(v)) return v;
+        try {
+            v = String.valueOf(Json.object(Engine.read(new File(installed, Signing.DIR + "/manifest.json"))).get("version"));
+        } catch (Exception x) {
+            return null;
+        }
+        return isVersion(v) ? v : null;
+    }
+
+    static boolean isVersion(String v) {
+        if (v == null) return false;
+        try {
+            new Version(v);
+            return true;
+        } catch (IllegalArgumentException x) {
+            return false;
+        }
+    }
+
+    /** what a power cut leaves of a file that wasn't on disk yet: "empty" or "all zeros" (#470); null: it has something in it */
+    static String blank(File f) throws IOException {
+        if (f.length() == 0) return "empty";
+        FileInputStream in = new FileInputStream(f);
+        try {
+            byte[] b = new byte[65536];
+            int n;
+            while ((n = in.read(b)) > 0) for (int i = 0; i < n; i++) if (b[i] != 0) return null;
+        } finally {
+            in.close();
+        }
+        return "all zeros";
+    }
+
+    /** is this file of the mod in dir as its signed manifest lists it (so meant to be empty, if it is)? */
+    @SuppressWarnings("unchecked")
+    static boolean asSigned(File dir, File f) {
+        try {
+            Object files = Json.object(Engine.read(new File(dir, Signing.DIR + "/manifest.json"))).get("files");
+            String rel = f.getCanonicalPath().substring(dir.getCanonicalPath().length() + 1);   // a src may say "./x"
+            return Signing.sha256(f).equals(((Map<String, Object>) files).get(rel));
+        } catch (Exception x) {
+            return false;
+        }
+    }
+
     @SuppressWarnings("unchecked")
     static boolean allowUnsigned(Engine e) {
         Object o = e.hmgapi.get("overrides");
@@ -368,6 +426,45 @@ final class Packages {
             }
         } finally {
             in.close();
+        }
+    }
+
+    /**
+     * A mod's folder whole on disk, before it's renamed into place: /data writes files out up to half
+     * a minute after the rename, so a power cut in between left them empty or all zeros (as the hook maps, #470).
+     */
+    static void flush(Engine e, File dir) throws IOException {
+        flushFiles(e, dir);
+        sync(e);
+    }
+
+    static void flushFiles(Engine e, File dir) throws IOException {
+        File[] fs = dir.listFiles();
+        if (fs == null) throw new IOException("can't list " + dir);
+        for (File f : fs) {
+            if (f.isDirectory()) {
+                flushFiles(e, f);
+                continue;
+            }
+            e.testFail("flush", f.getName());
+            FileInputStream in = new FileInputStream(f);   // fsync writes out the file, whoever wrote it
+            try {
+                in.getFD().sync();
+            } finally {
+                in.close();
+            }
+        }
+    }
+
+    /**
+     * The folders and renames: Java on 4.4 can't open a folder to fsync it, so `sync`, as install.sh
+     * does. It says nothing when it fails; the files' own fsyncs do.
+     */
+    static void sync(Engine e) {
+        try {
+            Engine.exec(e.host ? "sync" : "/system/bin/sync");
+        } catch (Exception x) {
+            // the files are on disk already
         }
     }
 

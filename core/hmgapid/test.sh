@@ -36,7 +36,7 @@ build() {
     chmod +x "$T/$1/logcat" "$T/$1/app_process" "$T/$1/getprop"
     mkdir -p "$T/$1/system/bin"; printf "$EH"'stock' > "$T/$1/system/bin/app_process"   # what the next start runs (zygote_lost)
     OUT="$T/$1" sh build.sh -DNOCAPCHECK -DROOTDIR="\"$T/$1/root\"" -DSH="\"/bin/sh\"" -DLOGCAT="\"$T/$1/logcat\"" \
-        -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DSYSTEMDIR="\"$T/$1/system\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
+        -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DINSTALL_LOCK="\"$T/$1/install-lock\"" -DSYSTEMDIR="\"$T/$1/system\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
         -DSHELL_UID="$2" $(case " $4" in *" -DSYSTEM_UID="*) ;; *) echo -DSYSTEM_UID=99998 ;; esac) $4 >/dev/null
 }
 run() { b=$1; shift; "$T/$b/hmgapid" "$@" 2>&1; }
@@ -165,6 +165,7 @@ check "... and says which it takes (ENGINE_OPS, the same text as before it was a
 check "engine: audio-effects (the guard's step and the owner's way back) runs" "0" "$(code root engine audio-effects off)"
 check "engine: report-options (a Car Report's late options) runs" "0" "$(code root engine report-options car-report-x)"
 check "engine: a command listed but not in the usage (probe) runs" "0" "$(code root engine probe)"
+check "engine: release-held (boot.sh starts the apps a cut-off apply left stopped) runs" "0" "$(code root engine release-held)"
 check "engine: a command with its arguments (map-car --local) runs" "0" "$(code root engine map-car --local)"
 check "engine: a longer name than a listed one (map-carx) is refused" "2" "$(code root engine map-carx)"
 check "engine: the table's hidden mark isn't part of a name (-probe)" "2" "$(code root engine -probe)"
@@ -287,6 +288,40 @@ check "wifi: anyone else may not" 13 "$(code other wifi saved)"
 check "wifi: unknown verb" 2 "$(code root wifi up)"
 check "wifi: now, minutes passed on" "verb=now net=20 key= args=2" "$(run app wifi now 20)"
 check "wifi: back" "verb=back net= key= args=1" "$(run app wifi back)"
+# wifi projection: the one verb also for the projection apps (the CarPlay app runs as the system user)
+# and mods that ask for "wifi": {"projection": true}. Only with a script that knows it: an older one
+# would take the word for the service's argument and run a second keeper
+check "wifi: projection with a keeper's script from before it: refused" 1 "$(code root wifi projection)"
+has "... and says why" "from an older HMG-API" "$(run root wifi projection)"
+mkdir -p "$T/mod/root/state" "$T/sys/root/state" "$T/other/root/state"
+for d in "$S" "$T/app/root" "$T/mod/root" "$T/sys/root" "$T/other/root"; do cat > "$d/state/wifi.sh" <<'W'
+projection() { echo "projection [$1] args=$n"; }
+n=$#
+case $1 in
+    projection) projection "$2"; exit $? ;;
+esac
+echo "verb=$1"
+W
+done
+check "wifi: projection, the app" "projection [] args=1" "$(run app wifi projection)"
+check "wifi: projection anyway, root" "projection [anyway] args=2" "$(run root wifi projection anyway)"
+check "wifi: projection, the system user" "projection [] args=1" "$(run sys wifi projection)"
+check "... anyway" "projection [anyway] args=2" "$(run sys wifi projection anyway)"
+check "... off" "projection [off] args=2" "$(run sys wifi projection off)"
+check "... another word: refused" 2 "$(code sys wifi projection now)"
+check "... too many" 2 "$(code sys wifi projection anyway off)"
+for v in saved seen now back "now 5" "forget Home" "join Home sekret-key"; do check "... no other wifi verb ($v)" 13 "$(code sys wifi $v)"; done
+rm -f "$T/mod/root/state/wifi.txt"
+check "wifi: projection, a mod with no Wi-Fi keeper's asks" 13 "$(code mod wifi projection)"
+printf 'home\nprojection demo2\nprojection dem\n' > "$T/mod/root/state/wifi.txt"
+check "... a mod that didn't ask for projection" 13 "$(code mod wifi projection)"
+printf 'home\nprojection other\nprojection demo\n' > "$T/mod/root/state/wifi.txt"
+check "... a mod that did" "projection [] args=1" "$(run mod wifi projection)"
+check "... anyway" "projection [anyway] args=2" "$(run mod wifi projection anyway)"
+check "... another word: refused" 2 "$(code mod wifi projection now)"
+for v in saved seen now back "now 5" "forget Home"; do check "... no other wifi verb ($v)" 13 "$(code mod wifi $v)"; done
+rm -f "$T/mod/root/state/wifi.txt"
+check "wifi: projection, anyone else" 13 "$(code other wifi projection)"
 has "HMG-API's network keeper runs from state/net.sh" "keeper 1a2b" "$(run root service-log hmgapi net)"
 check "... no other HMG-API script" "" "$(run root services hmgapi | awk '$2 == "netx"')"
 check "... and a mod can't run it" "" "$(st netsteal)"
@@ -498,18 +533,21 @@ cp "$T/mod/root/state/usb.txt" "$S/state/usb.txt"
 check "root: every mod's" "demo /storage/usb1/Dashcam other /storage/usb0/Other" "$(run root usb | sort | tr '\n' ' ' | sed 's/ $//')"
 # --- vehicle readings: relayed to HMG-API's vehicle service, only what the mod declared
 check "vehicle: service not running" 69 "$(code root vehicle speed)"
-python3 - "hmgapi-vehicle-test-$$" "$T/vehicle.req" "$T/gear" <<'PY' &
+python3 - "hmgapi-vehicle-test-$$" "$T/vehicle.req" "$T/gear" "$T/app/install-lock" <<'PY' &
 import os, socket, sys
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.bind("\0" + sys.argv[1]); s.listen(4); s.settimeout(30)
 held = []
-for _ in range(16):   # every request the tests below make, with room
+for _ in range(26):   # every request the tests below make, with room
     try: c, _ = s.accept()
     except socket.timeout: break
     line = c.makefile().readline()
     open(sys.argv[2], "a").write(line)
     if line.startswith("do "): c.sendall(("ok %s\n" % line.strip()).encode()); c.close(); continue
     gear = open(sys.argv[3]).read().strip() if os.path.exists(sys.argv[3]) else "42"
+    if gear.startswith("lock "):   # "lock <pid> <gear>": an install takes the lock while the gear is read
+        _, pid, gear = gear.split()
+        os.mkdir(sys.argv[4]); open(sys.argv[4] + "/pid", "w").write(pid + "\n")
     c.sendall("".join("%s %s\n" % (n, gear if n == "gear.park" else "42") for n in line.split()[1:]).encode())
     if "speed.held" in line: held.append(c); continue   # the car's service: its close never reached hmgapid (#145)
     c.close()
@@ -530,8 +568,42 @@ check "reboot: in P, restarts" "0 restarting" "$(set +e; o=$(run app reboot); ec
 echo 0 > "$T/gear"
 check "reboot: not in P, refused" 75 "$(code app reboot)"
 check "reboot: not in P, refused even with the override" 75 "$(code app reboot --gear-unknown-ok)"
-# never when the next start would run no zygote (#397): lib.sh's zygote_lost, in hmgapid
+# never while an HMG-API install or uninstall runs (lib.sh's install_lock): 77, in P or not
 echo 1 > "$T/gear"
+IL=$T/app/install-lock
+sh -c "$SLEEP 60; :" x-uninstall.sh & HOLDER=$!
+mkdir "$IL"; echo $HOLDER > "$IL/pid"
+check "reboot: an uninstall running, refused" 77 "$(code app reboot)"
+has "... says why" "not restarting: an HMG-API install or uninstall is running" "$(run app reboot)"
+check "... with --gear-unknown-ok too" 77 "$(code app reboot --gear-unknown-ok)"
+check "... before the gear" 77 "$(echo 0 > "$T/gear"; code app reboot; echo 1 > "$T/gear")"
+mv "$T/app/system/bin/app_process" "$T/app/ap.keep"
+check "... and before the zygote (half-way through an uninstall there may be none)" 77 "$(code app reboot)"
+mv "$T/app/ap.keep" "$T/app/system/bin/app_process"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true
+check "reboot: a lock whose holder was killed: restarts" 0 "$(code app reboot)"
+"$SLEEP" 60 & HOLDER=$!
+echo $HOLDER > "$IL/pid"
+check "reboot: a lock whose pid is another process now: restarts" 0 "$(code app reboot)"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true
+for p in '' '../../x' 0 99999999999999999999; do
+    printf '%s\n' "$p" > "$IL/pid"
+    check "reboot: a lock with [$p] for a pid: restarts" 0 "$(code app reboot)"
+done
+rm "$IL/pid"
+check "reboot: a lock with no pid (cut off right after it was taken): restarts" 0 "$(code app reboot)"
+rmdir "$IL"
+# one that takes the lock while the gear is being read (the answer can take seconds): refused too
+sh -c "$SLEEP 60; :" x-install.sh & HOLDER=$!
+echo "lock $HOLDER 1" > "$T/gear"
+check "reboot: an install that starts during the gear's reading, refused" 77 "$(code app reboot)"
+check "... (it did start then)" "$HOLDER" "$(cat "$IL/pid" 2>/dev/null)"
+rm -rf "$IL"; echo "lock $HOLDER 42" > "$T/gear"
+check "... with no reading and --gear-unknown-ok too" 77 "$(code app reboot --gear-unknown-ok)"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true
+rm -rf "$IL"; echo 1 > "$T/gear"
+check "... and once it's gone: restarts" 0 "$(code app reboot)"
+# never when the next start would run no zygote (#397): lib.sh's zygote_lost, in hmgapid
 Z=$T/app/system
 zy() {   # zy <app_process> [.real] [nemesis] [/data stock]: a fresh /system/bin
     rm -rf "$Z" "$T/app/root/stock/system"; mkdir -p "$Z/bin" "$Z/xbin"
@@ -632,7 +704,7 @@ check "park-rule: a mod's app can't" 13 "$(code mod park-rule closed)"
 check "park-rule: the HMG-API app can" closed "$(run app park-rule closed)"
 check "park-rule: back to door" door "$(run root park-rule door)"
 kill $VP 2>/dev/null || true; wait $VP 2>/dev/null || true
-check "vehicle: nothing reached the service for refused asks (5, and the 8 restarts' gear: none for a restart refused as 78)" 13 "$(wc -l < "$T/vehicle.req" | tr -d ' ')"
+check "vehicle: nothing reached the service for refused asks (5, and the 18 restarts' gear: none for a restart refused as 78)" 23 "$(wc -l < "$T/vehicle.req" | tr -d ' ')"
 
 : > "$T/mod/root/state/apps.txt"
 check "mod turned off: its app is anyone again" 13 "$(code mod whoami)"
