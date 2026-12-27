@@ -82,7 +82,8 @@ before 2.0; 2.0 keeps it at 256 KB (and a `.1`), and empties one that grew past 
 `adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh'"`.
 Every file HMG-API or its mods changed goes back to the stock bytes. A few steps need
 Android up (the HMG-API app and the mods' apps out, the ★ keys back); with Android down
-those are skipped. See [Uninstalling](Uninstalling).
+those are skipped. If it stops with a FAIL line:
+[When the uninstall stops](Uninstalling#when-the-uninstall-stops).
 
 ## The HMG-API app isn't there, or there's no tile for it
 
