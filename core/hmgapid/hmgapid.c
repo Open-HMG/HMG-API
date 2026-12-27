@@ -2902,13 +2902,17 @@ static char req[MAX_REQ + MAX_ARGS];
 /* Requests that only read, answered: not in hmgapid.log. Keepers and mods poll them every few
  * seconds (home Wi-Fi's "vehicle parked"/"power"), which filled the log with nothing and wrote the
  * flash for it. A refusal or a failure is still logged. */
-static int quiet_op(const char *op, int code)
+static int quiet_op(int argc, char **argv, int code)
 {
     static const char *const reads[] = { "version", "whoami", "vehicle", "setting-get", "log", "service-log", "micom-log", 0 };
+    const char *op = argv[0];
     int i;
     if (seq(op, "ping")) return 1;
     if (code != 0) return 0;
     for (i = 0; reads[i]; i++) if (seq(op, reads[i])) return 1;
+    /* the home Wi-Fi keeper reads the driver's settings at every check (wifi dhd get, wifi wl get): only the
+       changes and the failures are logged */
+    if (seq(op, "wifi") && argc >= 3 && (seq(argv[1], "dhd") || seq(argv[1], "wl")) && seq(argv[2], "get")) return 1;
     return 0;
 }
 
@@ -2935,7 +2939,7 @@ static void serve(int fd)
     g_peer = cr.pid;
     whoami = who(cr.uid, cr.pid);
     code = handle(fd, whoami, (int)argc, argv);
-    if (!quiet_op(argv[0], code)) {   /* "<time> uid <n> (<who>) <op> -> <code>" */
+    if (!quiet_op((int)argc, argv, code)) {   /* "<time> uid <n> (<who>) <op> -> <code>" */
         line_t l; l.n = 0; l.b[0] = 0;
         lnum(&l, cr.uid);
         lput(&l, whoami == WHO_ROOT ? " (root) " : whoami == WHO_APP ? " (app) " : whoami == WHO_SYSTEM ? " (system) " : " (other) ");
