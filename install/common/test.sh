@@ -123,6 +123,28 @@ check "hook_restore: a backup that has the block itself is never put back" "1" "
 : > "$T/bak/absent"; : > "$T/bak/absent.absent"
 LM hook_restore /system/etc/qb_runtime.sh "$T/bak/absent" && r=0 || r=$?
 check "hook_restore: the file wasn't there at install: not restored (hook_remove deletes it)" "1" "$r"
+# boot_backup_stale (the install, #511): is the kept backup of a boot script still this file's?
+SQ=$T/data/hmgapi/stock/system/etc/qb_runtime.sh; mkdir -p "${SQ%/*}"
+stale() { LM "$1 boot_backup_stale /system/etc/qb_runtime.sh" && echo stale || echo keep; }
+rm -f "$SQ"*; printf 'echo new\nexit 0' > "$Q"
+check "boot_backup_stale: no backup yet: nothing to replace" keep "$(stale)"
+cp "$Q" "$SQ"; check "... the file's own bytes: kept" keep "$(stale)"
+printf 'echo old\nexit 0' > "$SQ"; check "... another version: stale" stale "$(stale)"
+L hook_add /system/etc/qb_runtime.sh end
+check "... another version, HMG-API's block in the file: kept (maybe the only stock copy)" keep "$(stale)"
+cp "$Q" "$SQ"; printf 'echo new\nexit 0' > "$Q"
+check "... a backup with the block in it, the file without: stale" stale "$(stale)"
+printf 'echo new\nexit 0' > "$SQ"; printf 'echo new\nexit 0\n' > "$Q"
+check "... only a last newline more in the file: kept" keep "$(stale)"
+check "... unless the file is a stock version: stale" stale "$(stale "QB_STOCK=$(md5sum < "$Q" | cut -c1-32);")"
+printf 'echo new\nexit 0\n' > "$SQ"; printf 'echo new\nexit 0' > "$Q"
+check "... a last newline less in the file: no uninstall does that, so another version: stale" stale "$(stale)"
+check "... can't be compared (nothing writes lines exactly, or no room): kept, never set aside on a guess" keep "$(stale 'hook_line() { return 1; };')"
+check "... no work files left" "qb_runtime.sh" "$(ls "${SQ%/*}" | grep qb | xargs)"
+: > "$SQ"; : > "$SQ.absent"; check "... marked as not there, and it is there: stale" stale "$(stale)"
+rm -f "$Q"; check "... marked as not there, and it isn't: kept" keep "$(stale)"
+rm -f "$SQ.absent"; echo old > "$SQ"; check "... a backup, and the file is gone: stale" stale "$(stale)"
+rm -rf "$T/data/hmgapi/stock"
 printf 'echo qb stock\n# NEMESIS_QB_HOOK\nnemesis watchdog\n' > "$Q"
 
 # hook-check.sh at boot: a NEMESIS install or update rewrites install-recovery.sh as a whole
@@ -634,6 +656,7 @@ case "\$1" in
     vehicle) cat "$T/vehicle.out" 2>/dev/null || echo "the vehicle service isn't running (yet)"; exit 0 ;;
     reboot) r=\$(cat "$T/reboot.rc" 2>/dev/null || echo 0)
             [ "\$r" = 78 ] && echo "not restarting: Android may not start again as the head unit is now (test)"
+            [ "\$r" = 77 ] && echo "not restarting: an HMG-API install or uninstall is running (test)"
             exit \$r ;;
     binds) exit \$(cat "$T/binds.rc" 2>/dev/null || echo 0) ;;
 esac
@@ -701,6 +724,17 @@ echo 0 > "$T/reboot.rc"
 i=0; while [ $i -lt 20 ] && [ "$(grep -c '^reboot' "$T/hmgapid.calls")" -lt 2 ]; do sleep 0.5; i=$((i + 1)); done
 check "boot: hmgapid's reboot refused: tried again" "2" "$(grep -c '^reboot' "$T/hmgapid.calls")"
 sleep 1
+
+# hmgapid refuses because an install or uninstall is running (77): waits for it, then restarts
+echo 77 > "$T/reboot.rc"
+BOOT "unfinished apply rolled back" 0
+i=0; while [ $i -lt 20 ] && [ "$(grep -c '^reboot' "$T/hmgapid.calls")" -lt 2 ]; do sleep 0.5; i=$((i + 1)); done
+check "boot: an install or uninstall running (77): keeps waiting" "yes|yes no" "$([ "$(grep -c '^reboot' "$T/hmgapid.calls")" -ge 2 ] && echo yes)|$([ -f "$D/public/restart-needed" ] && echo yes) $([ -f "$D/public/restart-lost" ] && echo yes || echo no)"
+check "... boot.log says why" yes "$(grep -q 'not restarting: an HMG-API install or uninstall is running (test) (exit 77): waiting again' "$T/boot.out" && echo yes)"
+n=$(grep -c '^reboot' "$T/hmgapid.calls"); echo 0 > "$T/reboot.rc"
+i=0; while [ $i -lt 20 ] && [ "$(grep -c '^reboot' "$T/hmgapid.calls")" -le "$n" ]; do sleep 0.5; i=$((i + 1)); done
+sleep 2; n2=$(grep -c '^reboot' "$T/hmgapid.calls"); sleep 2
+check "... and restarts once it has finished, once" "yes $n2" "$([ "$n2" -gt "$n" ] && echo yes) $(grep -c '^reboot' "$T/hmgapid.calls")"
 
 # hmgapid refuses because the next start would run no zygote (78, #397's window): no retry, and
 # the app's notice says not to restart instead of "Restart needed"
@@ -956,7 +990,13 @@ echo damaged > "$K/maps/a/f77.json"
 check "... and still names a damaged one" "maps/a/f77.json|1" "$(L "md5_check '$K' '$K/list'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
 echo "file 77" > "$K/maps/a/f77.json"
 mv "$T/bin/md5.real" "$T/bin/md5"
-check "... an empty list: 0" "|0" "$(: > "$K/empty"; L "md5_check '$K' '$K/empty'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+# a list that's empty, missing or cut off says nothing about the files: named itself, 1 (#624)
+check "... an empty list: the list named, 1" "empty|1" "$(: > "$K/empty"; L "md5_check '$K' '$K/empty'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+check "... one of blank lines: the same" "blank|1" "$(printf '\n\n' > "$K/blank"; L "md5_check '$K' '$K/blank'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+check "... a missing list: the same" "none|1" "$(L "md5_check '$K' '$K/none' 2>/dev/null; echo \"|\$?\"" | tr -d '\n')"
+check "... cut off inside an md5: the same" "cut|1" "$({ sed -n 1,3p "$K/list"; printf 0123abcd; } > "$K/cut"; L "md5_check '$K' '$K/cut'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+check "... a last line with no newline is still checked" "maps/a/none|1" "$({ sed -n 1,3p "$K/list"; printf '%s  maps/a/none' 0123abcd; } > "$K/cut"; L "md5_check '$K' '$K/cut'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
+check "... exactly 64 files: all good, 0" "|0" "$(sed -n 1,64p "$K/list" > "$K/l64"; L "md5_check '$K' '$K/l64'; echo \"|\$?\"" 2>&1 | tr -d '\n')"
 
 # uninstall.sh's remount on a unit: the unit's hmgapid, or (a firmware update took it) the one
 # beside the script, as the USB-entry uninstall stick runs the payload's; toolbox's remount is

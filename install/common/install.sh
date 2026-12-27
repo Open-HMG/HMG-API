@@ -66,12 +66,14 @@ remount() {
     mount -o remount,"$1" /system >/dev/null 2>&1
 }
 
-# put <payload file> <path> <mode> <group>: copy, md5 check, rename into place
+# put <payload file> <path> <mode> <group>: copy, md5 check, rename into place. A missing or empty
+# source is refused first: its md5 would match a missing or empty target ("already in")
 put() {
     local src=$P/$1 dst=$ROOT$2 want
     want=$(sum "$src")
+    [ -s "$src" ] && [ -n "$want" ] || fail "payload file $1 is missing or empty (copy the payload again)"
     [ "$(sum "$dst")" = "$want" ] && return 0
-    cp "$src" "$dst.hmgapi-new" || fail "copy $1"
+    cp "$src" "$dst.hmgapi-new" || { rm -f "$dst.hmgapi-new"; fail "copy $1"; }   # a full /system: not its last room too
     chmod "$3" "$dst.hmgapi-new"; chown root:"$4" "$dst.hmgapi-new" 2>/dev/null
     [ "$(sum "$dst.hmgapi-new")" = "$want" ] || { rm -f "$dst.hmgapi-new"; fail "md5 mismatch after copying $1"; }
     sync   # on disk before the rename: a reset right after it never leaves an empty file (no zygote)
@@ -89,7 +91,8 @@ backup() {
         # copied beside it, checked, then renamed: a copy that fails or is cut off never leaves a
         # short file under the backup's own name, which the next install would keep ("once") and
         # an uninstall could put back
-        rm -f "$bak.hmgapi-new"
+        # the mark that there was no file goes first: beside a real backup, the uninstall wouldn't use it
+        rm -f "$bak.hmgapi-new" "$bak.absent"
         cp "$src" "$bak.hmgapi-new" || { rm -f "$bak.hmgapi-new"; fail "backup $1"; }
         [ "$(sum "$bak.hmgapi-new")" = "$(sum "$src")" ] || { rm -f "$bak.hmgapi-new"; fail "backup md5 mismatch for $1"; }
         mv "$bak.hmgapi-new" "$bak" || { rm -f "$bak.hmgapi-new"; fail "backup $1"; }
@@ -97,6 +100,23 @@ backup() {
         : > "$bak.absent"
         : > "$bak"
     fi
+}
+
+# boot_backup <path>: a boot script's backup, taken again when the one kept from an earlier install is
+# of another version of the file (lib.sh, boot_backup_stale). That one is set aside, never deleted.
+# /system isn't changed yet: cut off anywhere in here, the next install finds the same and does it again
+boot_backup() {
+    local b=$D/stock$1 s
+    if boot_backup_stale "$1"; then
+        rm -f "$b.absent"   # first: never left beside a new backup, wherever this is cut off
+        if [ -s "$b" ]; then
+            s=$(sum "$b")
+            mv "$b" "$b.old-$s" || fail "set the old backup of $1 aside, so nothing on /system was changed"
+            log "$1: the backup from an earlier install is another version (a firmware update since?): taking a new one, the old one stays as ${b#$ROOT}.old-$s"
+        fi
+        rm -f "$b"
+    fi
+    backup "$1"
 }
 
 capcheck
@@ -128,11 +148,22 @@ w=$(nemesis_folder_left) && log "warning: $w"
 
 # the payload is whole
 f=$(md5_check "$P" "$P/MANIFEST") || fail "payload file $f is damaged or missing (copy it again)"
+# ... and so is its list: it names every file build.sh puts beside it (install-test.sh compares the
+# two). One cut short at the end of a line passes above, with the files after that line unchecked (#624)
+PAYLOAD_FILES="hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5"
+for f in $PAYLOAD_FILES; do
+    grep -q " $f\$" "$P/MANIFEST" || fail "payload file MANIFEST doesn't list $f, so it's damaged (copy the payload again). Nothing was changed."
+done
 # ... the hook maps too (MAPS.md5, in the MANIFEST, lists them), before anything changes
-if [ -s "$P/MAPS.md5" ]; then
+if [ -s "$P/MAPS.md5" ] || [ -d "$P/maps" ]; then
     [ -d "$P/maps" ] || fail "the hook maps folder (payload/maps) is missing: unzip the download again, onto the stick itself (see the README). Nothing was changed."
     f=$(md5_check "$P" "$P/MAPS.md5") || fail "hook map file $f is damaged or missing (copy the payload again). Nothing was changed."
 fi
+# ... and its app_process is HMG-API's wrapper, in one piece: the zygote's start is this file once
+# it's in, and a payload packed damaged has a MANIFEST that fits. By what's in the file, without
+# $WRAP (its own md5, set below), which any file here would match. Asked again right before it goes in
+wrapper_whole() { is_runnable "$P/app_process" && (WRAP=; is_wrapper "$P/app_process"); }
+wrapper_whole || fail "payload file app_process isn't HMG-API's wrapper in one piece (copy the payload again). Nothing was changed."
 
 # a dev build from before the rename (Leafia) has its own wrapper in place: it uninstalls itself first
 if [ -f "$ROOT/system/bin/app_process.leafia-stock" ]; then
@@ -341,8 +372,8 @@ fi
 # the zygote wrapper falls back to the backup for every app_process caller, the shell user's
 # am and pm too: anyone may reach and run it (folders traversable, not listable), as on /system
 [ -s "$BAK" ] && { chmod 711 "$D/stock" "$D/stock/system" "$D/stock/system/bin"; chmod 755 "$BAK"; }
-backup /system/etc/install-recovery.sh
-backup /system/etc/qb_runtime.sh
+boot_backup /system/etc/install-recovery.sh
+boot_backup /system/etc/qb_runtime.sh
 # the engine's HTTPS (the catalogue and updates over home Wi-Fi, Catalog): in /data, nothing on
 # /system for it. Before /system changes: a failure here would otherwise stop the install with
 # the wrapper and boot hook in but the maps, the app and the records after it skipped
@@ -381,13 +412,13 @@ put hmgapi-hook.jar /system/framework/hmgapi-hook.jar 644 root
 rm -f "$ROOT/data/dalvik-cache/system@framework@hmgapi-hook.jar@classes.dex"
 if [ -z "$UPDATE" ]; then
     not_stock "$B" && fail "${Z#/system/bin/} is an HMG-API wrapper or NEMESIS LivePatch's script, not a stock app_process, so it can't be kept as the stock copy; nothing was changed"
-    cp "$B" "$KEEP.hmgapi-new" || fail "copy app_process"
+    cp "$B" "$KEEP.hmgapi-new" || { rm -f "$KEEP.hmgapi-new"; fail "copy app_process"; }
     chmod 755 "$KEEP.hmgapi-new"; chown root:shell "$KEEP.hmgapi-new" 2>/dev/null
     [ "$(sum "$KEEP.hmgapi-new")" = "$HAVE" ] || { rm -f "$KEEP.hmgapi-new"; fail "app_process copy md5 mismatch"; }
     sync
     mv "$KEEP.hmgapi-new" "$KEEP" || fail "keep stock app_process"
 elif [ -n "$RESCUE" ]; then
-    cp "$BAK" "$KEEP.hmgapi-new" || fail "copy the app_process backup"
+    cp "$BAK" "$KEEP.hmgapi-new" || { rm -f "$KEEP.hmgapi-new"; fail "copy the app_process backup"; }
     chmod 755 "$KEEP.hmgapi-new"; chown root:shell "$KEEP.hmgapi-new" 2>/dev/null
     [ "$(sum "$KEEP.hmgapi-new")" = "$RBAK" ] || { rm -f "$KEEP.hmgapi-new"; fail "app_process backup copy md5 mismatch"; }
     sync
@@ -403,6 +434,8 @@ sync
 # the last word before the wrapper goes in: it runs app_process.hmgapi-stock, which must be a
 # stock binary, or no zygote starts
 [ -f "$KEEP" ] && ! not_stock "$KEEP" || fail "app_process.hmgapi-stock isn't a stock binary, so the wrapper wasn't written (HMG-API's other files are, harmless without it). Please send this line to the HMG-API maintainers."
+# ... and the wrapper itself must still be one, whole (#624)
+wrapper_whole || fail "payload file app_process isn't HMG-API's wrapper in one piece any more, so it wasn't written: the unit's app_process stays as it was (HMG-API's other files are on /system). Copy the payload again."
 for z in $ZS; do put app_process "$z" 755 shell; done
 progress 4 "Adding HMG-API's boot step"
 hook_add /system/etc/install-recovery.sh top || fail "boot hook in install-recovery.sh"

@@ -20,18 +20,21 @@ log_text() { echo "$1"; echo "$1" >> "$LOG" 2>/dev/null; }
 sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 # md5_check <dir> <list> [<prefix>]: each "<md5> <name>" line of <list> (MANIFEST, MAPS.md5) against
 # <dir>/<name>, <prefix> taken off the name first. Nothing and 0 when every file matches; else the
-# first name that doesn't (damaged or missing) and 1. 64 files per md5 call: Android 4.4's toolbox
-# md5 takes many and writes "<md5>  <path>" for each, two spaces (toolbox/md5.c: "  %s\n"), as
-# md5sum does. One call per file was most of an install's time, about 2,500 for the hook maps. A
-# batch whose output isn't exactly that is checked again a file at a time, which finds the one to
-# name, and passes if only md5's output differed: then the install log says so, once per list,
-# since it's the old speed. Runs in $(...): nothing but the name goes to stdout, the log line
-# straight to $LOG.
+# first name that doesn't (damaged or missing) and 1. A list that's missing, empty or cut off inside
+# an md5 is named itself, and 1: it says nothing about the files (#624).
+# 64 files per md5 call: Android 4.4's toolbox md5 takes many and writes "<md5>  <path>" for each,
+# two spaces (toolbox/md5.c: "  %s\n"), as md5sum does. One call per file was most of an install's
+# time, about 2,500 for the hook maps. A batch whose output isn't exactly that is checked again a
+# file at a time, which finds the one to name, and passes if only md5's output differed: then the
+# install log says so, once per list, since it's the old speed. Runs in $(...): nothing but the name
+# goes to stdout, the log line straight to $LOG.
 md5_check() {
-    local d=$1 list=$2 pre=${3:-} m f n=0 want= exp= bad= rc slow=
+    local d=$1 list=$2 pre=${3:-} m f n=0 any= want= exp= bad= rc slow=
     set --
-    while read -r m f; do
-        [ -n "$f" ] || continue
+    while read -r m f || [ -n "$m" ]; do   # a last line with no newline (cut short) counts too
+        [ -n "$m" ] || continue
+        [ -n "$f" ] || { echo "${list##*/}"; return 1; }
+        any=1
         set -- "$@" "$d/${f#"$pre"}"
         want="$want$m $f
 "
@@ -45,6 +48,7 @@ md5_check() {
             set --; want=; exp=; n=0
         fi
     done < "$list"
+    [ -n "$any" ] || { echo "${list##*/}"; return 1; }
     [ $n = 0 ] && return 0
     bad=$(md5_batch "$d" "$pre" "$want" "$exp" "$@"); rc=$?
     [ $rc = 1 ] && { echo "$bad"; return 1; }
@@ -85,7 +89,9 @@ lock_pid() {
     echo $$ > "$INSTALL_LOCK/pid.$$" && mv "$INSTALL_LOCK/pid.$$" "$INSTALL_LOCK/pid"
 }
 # a pid that's one of these scripts (install.sh or uninstall.sh; the USB stick runs install.sh
-# as its own process). boot.sh has the same test for a progress file left running (keep the two alike)
+# as its own process). boot.sh has the same test for a progress file left running, and so have the
+# engine's apply (InstallLock) and hmgapid's reboot (install_running), which stop while one runs, and
+# the USB stick's restart (troubleShooter). Keep them alike
 lock_live() {
     [ -n "$1" ] && [ "$1" != $$ ] && grep -q install.sh "/proc/$1/cmdline" 2>/dev/null
 }
@@ -984,6 +990,30 @@ hook_restore() {
     [ "$(sum "$_f.hmgapi-new")" = "$(sum "$_b")" ] || { rm -f "$_f.hmgapi-new"; return 1; }
     sync
     mv "$_f.hmgapi-new" "$_f"
+}
+
+# boot_backup_stale <file>: 0 when the kept backup of this boot script is from another time (#511): an
+# uninstall keeps the backups, and a firmware update after it can change the boot scripts and leave
+# app_process the same, so nothing else tells. Without HMG-API's block in it, the file is what the
+# unit has now, and what the next uninstall has to give back: a backup of anything else is stale,
+# whatever build or release it came from. With the block in (an update, an install that was cut off)
+# the backup may be the only exact copy: never stale. Nor when the file is the backup plus a last
+# newline, as an uninstall that only took the block out leaves it: the backup is the exact one then,
+# unless the file is a stock version. When the two can't be compared, the backup stays (an uninstall
+# compares again, and never writes another version).
+boot_backup_stale() {
+    local f=$ROOT$1 b=$ROOT/data/hmgapi/stock$1 m a r=0
+    [ -f "$b" ] || return 1
+    if [ ! -f "$f" ]; then [ ! -f "$b.absent" ]; return; fi
+    grep -q -e "^$HOOK_BEGIN" -e "^# HMGAPI_CREATED" "$f" && return 1
+    [ -f "$b.absent" ] || grep -q "^$HOOK_BEGIN" "$b" && return 0   # hook_restore puts neither back
+    a=$(sum "$f")
+    [ -n "$a" ] && [ -n "$(sum "$b")" ] || return 1
+    hook_same "$f" "$b" && return 1
+    for m in $QB_STOCK; do [ "$m" = "$a" ] && return 0; done
+    if ! hook_strip "$b" > "$b.now" || hook_same "$f" "$b.now"; then r=1; fi
+    rm -f "$b.now"
+    return $r
 }
 
 # hook_remove <file>: take the block out; delete the file if HMG-API created it

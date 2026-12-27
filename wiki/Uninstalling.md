@@ -62,6 +62,17 @@ why, and HMG-API stays installed, because it has the stock copies:
 
 "Also delete my mods and settings" (`--purge`) keeps HMG-API's data while something in it is
 still needed: a changed file or a stopped app that isn't back yet. The uninstall says so.
+Usually a restart and another uninstall settle it. If the warning says that a file *may* still be
+changed, the record of the cut-off Apply is damaged and neither helps. Installing the head unit's
+own firmware again (the same version, by USB) puts every system file back. To delete the data
+without that, while HMG-API is installed:
+
+```
+adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh --purge --keep-nothing'"
+```
+
+This also deletes the last stock copies on the head unit. If HMG-API is already uninstalled,
+install it again first, because the command needs it.
 
 **Android still doesn't start?** First undo the last change, over adb. (The uninstall tries that
 too; if it worked, this says there's nothing to undo.)
@@ -81,7 +92,8 @@ adb shell "hmgapid sh 'ls -R /data/hmgapi/stock/system'"
 ```
 
 Leave `bin/app_process` (already stock), `etc/install-recovery.sh` and `etc/qb_runtime.sh`
-(they start HMG-API, which you need for these commands). For each of the others, here
+(they start HMG-API, which you need for these commands), and anything with `.old-` in its name
+(from an earlier install, maybe an older firmware's). For each of the others, here
 `lib/example.so`:
 
 ```

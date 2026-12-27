@@ -42,6 +42,9 @@ turn safe mode off or apply a change.
 HMG-API's tile in the app menu shows the same H. While something waits for you (safe mode
 on, updates found) its centre is hollow.
 
+**Restart unit** and **Apply changes** don't run while HMG-API is being installed, updated or
+uninstalled: try again once that has finished.
+
 ## Mods
 
 ![Mods](images/mods.png)
@@ -87,7 +90,9 @@ with the car in P.
   giving back what a mod took never needs it. When the car counts as parked (for mods that tidy
   up when you leave), the startup notice and ambient light switches.
 - **Wi-Fi**: home Wi-Fi (the switch, where it is now, **Connect now** with a time limit),
-  saved networks and those seen last time, and the car's own Wi-Fi switch.
+  saved networks and those seen last time, and the car's own Wi-Fi switch. With the car off but
+  its screen still on, home Wi-Fi waits while your phone uses wireless CarPlay or Android Auto,
+  or a mod's Reconnect asked for them back, for up to 30 minutes.
 - **Phone projection**: what mods change in Android Auto and CarPlay.
 - **Updates**: the automatic check when home Wi-Fi connects, downloading mod updates ahead,
   the car's own over-the-air updates (blocked by default, so an update can't replace what

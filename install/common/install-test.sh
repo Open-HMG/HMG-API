@@ -104,6 +104,18 @@ run $R/data/hmgapi/uninstall.sh
 RL=$(md5sum < $R/system/bin/app_process.real 2>/dev/null || echo none); rm -f $R/system/bin/app_process.real
 check "... the uninstall: .real stock again, and the rest of /system as before the install" "0|$(md5sum < $T/root.keep/system/bin/app_process)|$NB4" "$rc|$RL|$(tree)"
 rm -rf $R; mv $T/root.keep $R
+# a copy onto /system that fails part-way (it's full): the half-written file doesn't stay, using up
+# the room that's left
+CP=$(command -v cp)
+for f in lpatch app_process.hmgapi-stock; do
+    cp -a $R $T/root.keep
+    printf '#!/bin/sh\nfor a; do :; done\ncase "$a" in */%s.hmgapi-new) echo half > "$a"; exit 1 ;; esac\nexec %s "$@"\n' $f "$CP" > $T/bin/cp; chmod +x $T/bin/cp
+    run $P/install.sh $P
+    rm $T/bin/cp
+    has "a copy onto /system that fails ($f): the install stops" "FAIL: copy ${f%.hmgapi-stock}" "$out"
+    check "... no half-written file left" "" "$(cd $R/system && find . -name '*.hmgapi-new')"
+    rm -rf $R; mv $T/root.keep $R
+done
 ln -s toolbox $R/system/bin/ls; ln -s /data/nemesis/livepatch/stock/system/lib/libc.so $R/system/lib/libm.so
 run $P/install.sh $P
 has "... a link from /system into /data (LivePatch's farm) left: refused, the stock-style link not counted" "1 files in /system are links into /data, as NEMESIS LivePatch makes them (the first: /system/lib/libm.so)" "$out"
@@ -132,6 +144,68 @@ run $P/install.sh $P
 has "payload without its hook maps refused" "the hook maps folder (payload/maps) is missing" "$out"
 has "... before anything changed" "Nothing was changed." "$out"
 mv $T/maps.away $P/maps
+# #624: a MANIFEST that's empty, missing or cut short says nothing about the files, so a damaged
+# wrapper beside it went over app_process
+cp $P/MANIFEST $T/manifest.keep; cp $P/app_process $T/wrapper.keep
+refused_as_was() {   # <what> <words of the refusal>: the install stops there and /system is as it was
+    run $P/install.sh $P
+    check "$1: refused" 1 $rc
+    has "... saying why" "$2" "$out"
+    check "... /system unchanged" "$BEFORE" "$(tree)"
+}
+: > $P/app_process
+: > $P/MANIFEST
+refused_as_was "an empty MANIFEST, a 0-byte wrapper" "payload file MANIFEST is damaged or missing"
+rm $P/MANIFEST
+refused_as_was "no MANIFEST" "payload file MANIFEST is damaged or missing"
+sed -n '1,2p' $T/manifest.keep > $P/MANIFEST
+refused_as_was "a MANIFEST cut short after a line" "payload file MANIFEST doesn't list app_process, so it's damaged"
+{ sed -n '1,2p' $T/manifest.keep; printf 50e8763781; } > $P/MANIFEST
+refused_as_was "... inside an md5" "payload file MANIFEST is damaged or missing"
+{ sed -n '1,2p' $T/manifest.keep; sed -n 3p $T/manifest.keep | tr -d '\n'; } > $P/MANIFEST
+refused_as_was "... before a line's end: that line is still checked" "payload file app_process is damaged or missing"
+cp $T/wrapper.keep $P/app_process
+# every file the installer uses has to be listed, and it asks for exactly what build.sh lists
+for f in hmgapid lpatch libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar boot.sh MAPS.md5; do
+    grep -v " $f\$" $T/manifest.keep > $P/MANIFEST
+    run $P/install.sh $P
+    has "a MANIFEST without $f: refused" "payload file MANIFEST doesn't list $f, so it's damaged" "$out"
+done
+check "... /system unchanged" "$BEFORE" "$(tree)"
+check "the files install.sh wants listed: build.sh's MANIFEST, bar nemesis/" "$(cut -c35- $PL/MANIFEST | grep -v / | xargs)" "$(sed -n 's/^PAYLOAD_FILES="\(.*\)"$/\1/p' install/common/install.sh)"
+# the hook maps with an empty list of their own: before anything changes, not once the wrapper is in
+cp $P/MAPS.md5 $T/maps.keep; : > $P/MAPS.md5
+sed "s/.* MAPS.md5\$/$(md5sum < $P/MAPS.md5 | cut -c1-32)  MAPS.md5/" $T/manifest.keep > $P/MANIFEST
+refused_as_was "hook maps with an empty MAPS.md5" "hook map file MAPS.md5 is damaged or missing"
+cp $T/maps.keep $P/MAPS.md5
+# a payload whose MANIFEST fits a file that isn't a whole wrapper (packed damaged)
+bad_wrapper() {   # <what>: $P/app_process is that file
+    sed "s/.* app_process\$/$(md5sum < $P/app_process | cut -c1-32)  app_process/" $T/manifest.keep > $P/MANIFEST
+    refused_as_was "$1 as the payload's app_process" "payload file app_process isn't HMG-API's wrapper in one piece (copy the payload again). Nothing was changed."
+}
+: > $P/app_process; bad_wrapper "a 0-byte file"
+{ head -c 3000 $T/wrapper.keep; printf app_process.hmgapi-stock; } > $P/app_process; bad_wrapper "a wrapper cut short"
+cp $T/real $P/app_process; echo x >> $P/app_process; bad_wrapper "another binary"
+cp $T/wrapper.keep $P/app_process; cp $T/manifest.keep $P/MANIFEST
+# ... and one that goes bad after those checks (a stand-in sync empties it once the stock copy is
+# in): asked again right before it would go over app_process
+cp -a $R $T/root.keep; mv $T/bin/sync $T/bin/sync.real
+printf '#!/bin/sh\n[ -f "%s/system/bin/app_process.hmgapi-stock" ] && : > "%s/app_process"\nexit 0\n' "$R" "$P" > $T/bin/sync; chmod +x $T/bin/sync
+run $P/install.sh $P
+check "the payload's app_process emptied during the install: refused" 1 $rc
+has "... saying why" "payload file app_process isn't HMG-API's wrapper in one piece any more, so it wasn't written" "$out"
+check "... the unit's app_process as it was" "$(md5sum < $T/root.keep/system/bin/app_process)" "$(md5sum < $R/system/bin/app_process)"
+check "... hooks not turned on" no "$([ -e $R/data/hmgapi/hook/enable ] && echo yes || echo no)"
+rm -rf $R; mv $T/root.keep $R; mv $T/bin/sync.real $T/bin/sync
+cp $T/wrapper.keep $P/app_process
+# put on its own: a missing or empty source never counts as "already in"
+sed -n '/^put() {/,/^}/p' $P/install.sh > $T/put.sh; mkdir -p $T/put/d; : > $T/put/empty; : > $T/put/d/empty; echo x > $T/put/file
+put_one() {   # <payload file>
+    env PATH="$T/bin:$PATH" $SH -c '. "$1/lib.sh"; . "$2/put.sh"; P=$2/put; ROOT=$2/put; LOG=/dev/null; fail() { echo "FAIL: $1"; exit 1; }; put "$3" "/d/$3" 644 root; echo in' sh "$P" "$T" "$1" 2>/dev/null
+}
+check "put: a missing file, its target missing too: refused" "FAIL: payload file none is missing or empty (copy the payload again)" "$(put_one none)"
+check "... an empty one, its target empty too: refused" "FAIL: payload file empty is missing or empty (copy the payload again)" "$(put_one empty)"
+check "... a file: in" "installed /d/file|in|x" "$(put_one file | tr '\n' '|')$(cat $T/put/d/file)"
 # the engine's HTTPS library goes into /data before /system changes: when it can't, the
 # install stops with /system as it was (not with the wrapper in and the maps and app skipped)
 if [ -f $P/libhmgapi_fetch.so ]; then
@@ -412,6 +486,98 @@ cp $T/real $R/data/hmgapi/stock/system/bin/app_process; cp $T/newfw $R/system/bi
 run $P/install.sh $P
 check "uninstalled, then a firmware update: the stale backup found, reset" "engine firmware-reset" "$(calls | grep '^engine firmware' || true)"
 check "... new backup" "$(md5sum < $T/newfw)" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
+
+# (d) the same, with the same app_process in both builds (#511): nothing says "a firmware update", so
+# the boot scripts' own backups have to tell. Old build: NEMESIS's install-recovery.sh, an older
+# qb_runtime.sh. New one: no install-recovery.sh, and a qb_runtime.sh with no newline at its end
+IR=$R/system/etc/install-recovery.sh; QB=$R/system/etc/qb_runtime.sh; SB=$R/data/hmgapi/stock/system/etc
+IRO='#!/system/bin/sh\n# NEMESIS\nnemesis watchdog\nexit 0\n'; QBO='echo qb old build\n'; QBN='echo "qb \\x1b new build"\nexit 0'
+# what the boot scripts' backups are: "absent" or the md5, each
+baks() { for f in install-recovery.sh qb_runtime.sh; do if [ -f $SB/$f.absent ]; then [ -s $SB/$f ] && echo "$f both" || echo "$f absent"; elif [ -f $SB/$f ]; then echo "$f $(md5sum < $SB/$f | cut -c1-32)"; else echo "$f none"; fi; done | xargs; }
+m5() { printf "$1" | md5sum | cut -c1-32; }
+old_scripts() { printf "$IRO" > $IR; printf "$QBO" > $QB; }
+new_scripts() { rm -f $IR; printf "$QBN" > $QB; }
+OLDB="install-recovery.sh $(m5 "$IRO") qb_runtime.sh $(m5 "$QBO")"; NEWB="install-recovery.sh absent qb_runtime.sh $(m5 "$QBN")"
+run $R/data/hmgapi/uninstall.sh --purge
+old_scripts
+run $P/install.sh $P
+check "same app_process in the next build: the old build's backups taken" "0 $OLDB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+run $P/install.sh $P
+check "... uninstalled and installed again, same build: the backups kept, none set aside" "0 $OLDB 0" "$rc $(baks) $(ls $SB | grep -c '\.old-' || true)"
+run $R/data/hmgapi/uninstall.sh
+new_scripts; NEW=$(tree); cp -a $R $T/root.d; calls >/dev/null
+run $P/install.sh $P
+check "... uninstalled, new build, installed: the backups are the new build's" "0 $NEWB" "$rc $(baks)"
+check "... app_process alone couldn't tell" "" "$(calls | grep '^engine firmware' || true)"
+has "... said" "/system/etc/qb_runtime.sh: the backup from an earlier install is another version" "$out"
+check "... the old ones set aside, not deleted" "$(m5 "$IRO") $(m5 "$QBO")" "$(md5sum < $SB/install-recovery.sh.old-$(m5 "$IRO") | cut -c1-32) $(md5sum < $SB/qb_runtime.sh.old-$(m5 "$QBO") | cut -c1-32)"
+run $P/install.sh $P
+check "... an update keeps them (HMG-API's block is in the scripts now)" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: /system is the new build's, byte for byte" "0|$NEW" "$rc|$(tree)"
+# and back: a script that wasn't there is there now
+old_scripts; OLD=$(tree)
+run $P/install.sh $P
+check "a boot script the backup says wasn't there: a real backup now" "0 $OLDB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: byte for byte" "0|$OLD" "$rc|$(tree)"
+
+# power cut at each step of taking the new backup (every mv and rm in the backup folder): /system
+# isn't changed yet, and the next install ends with the new build's backups all the same
+printf '#!/bin/sh\ncase "$*" in *hmgapi/stock/system/etc/*) echo x >> "$CUT.n"; [ $(($(wc -l < "$CUT.n"))) = "$(cat "$CUT")" ] && kill -9 $PPID ;; esac\nexec /bin/%s "$@"\n' mv > $T/cut.mv
+sed 's,/bin/mv,/bin/rm,' $T/cut.mv > $T/cut.rm; chmod +x $T/cut.mv $T/cut.rm
+CUT=$T/cut; export CUT
+n=0; cutok=; done=
+while [ -z "$done" ] && [ $n -lt 20 ]; do
+    n=$((n + 1))
+    rm -rf $R; cp -a $T/root.d $R; echo $n > $CUT; : > $CUT.n
+    cp $T/cut.mv $T/bin/mv; cp $T/cut.rm $T/bin/rm
+    run $P/install.sh $P
+    /bin/rm -f $T/bin/mv $T/bin/rm
+    if [ $rc = 0 ]; then done=1; break; fi   # past the last step: this install wasn't cut
+    a=$(tree)
+    run $P/install.sh $P
+    b="$rc $(baks)"; o=$(ls $SB/*.old-* | wc -l | xargs)
+    run $R/data/hmgapi/uninstall.sh
+    [ "$a" = "$NEW" ] && [ "$b" = "0 $NEWB" ] && [ $o = 2 ] && [ "$(tree)" = "$NEW" ] || cutok="$cutok $n:[$b][$o old]"
+done
+unset CUT
+check "a power cut at any of the $((n - 1)) steps of taking new backups: the next install puts it right" "yes|" "$([ $n -gt 4 ] && [ -n "$done" ] && echo yes)|$cutok"
+rm -rf $R; mv $T/root.d $R
+
+# a unit where an earlier release already installed on the new build with the old build's backups
+run $P/install.sh $P
+rm -f $SB/*; printf "$IRO" > $SB/install-recovery.sh; printf "$QBO" > $SB/qb_runtime.sh
+run $P/install.sh $P
+check "stale backups, HMG-API's block already in: an update leaves them (they may be the only stock copy)" "0 $OLDB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall never writes them" "no|$(m5 "$QBN\n")" "$([ -e $IR ] && echo yes || echo no)|$(md5sum < $QB | cut -c1-32)"
+run $P/install.sh $P
+check "... and the next install takes new ones" "0 install-recovery.sh absent qb_runtime.sh $(m5 "$QBN\n")" "$rc $(baks)"
+# an older release's uninstall wrote the lines back through the shell (a newline more at the end):
+# the exact stock copy is the backup, and stays it
+run $R/data/hmgapi/uninstall.sh
+printf "$QBN" > $SB/qb_runtime.sh; printf "$QBN\n" > $QB
+run $P/install.sh $P
+check "only a last newline differs: the exact backup kept" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... and put back" "$(m5 "$QBN")" "$(md5sum < $QB | cut -c1-32)"
+# the other way round, the old build's file ends with a newline and this one's doesn't: an uninstall
+# never takes one away, so that's another version, and the old one's newline mustn't come back
+printf "$QBN\n" > $SB/qb_runtime.sh
+run $P/install.sh $P
+check "a last newline less than in the backup: a new backup" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: byte for byte" "$(m5 "$QBN")" "$(md5sum < $QB | cut -c1-32)"
+# a mark that the file wasn't there, left alone by a cut between two deletes: gone once there's a
+# real backup, or the uninstall wouldn't use that one
+rm -f $SB/*; : > $SB/qb_runtime.sh.absent
+run $P/install.sh $P
+check "only the mark of a missing file left, and it is there: a real backup, no mark" "0 $NEWB" "$rc $(baks)"
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall: byte for byte" "$(m5 "$QBN")" "$(md5sum < $QB | cut -c1-32)"
+firmware_update   # the boot scripts the rest of these tests start from
 
 # ---- the base state (#528) and the mods' changes: an engine apply before the restart the install asks for
 run $R/data/hmgapi/uninstall.sh --purge
@@ -1053,7 +1219,7 @@ rm -f $R/system/bin/app_process.real $R/system/bin/app_process.hmgapi-stock
 cp $T/newfw $R/system/bin/app_process
 rm -rf $R/data/hmgapi
 # The historical cases finish by restoring the original wrapper in the payload.
-(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh boot.sh MAPS.md5 > MANIFEST)
+(cd $P && md5sum hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5 > MANIFEST)
 # Directory preflight: a destination that cannot take a new file must stop the
 # installer before hmgapid/lpatch go in (#477). Directory permissions simulate
 # read-only mounts without privileged mounts; root skips these checks.

@@ -24,7 +24,8 @@ import java.util.TreeMap;
  *   engine plan                what would change, conflicts, restarts (writes nothing)
  *   engine apply [--trial]     build and install; --trial: undone at the next start unless kept
  *                              (a change to /system only starts in P: ParkGate; --gear-unknown-ok
- *                              when the car gives no gear reading)
+ *                              when the car gives no gear reading; never while an HMG-API install
+ *                              or uninstall runs: InstallLock)
  *   engine keep                keep a trial apply
  *   engine restore             every file and setting HMG-API changed back to stock
  *   engine status              files HMG-API owns: stock, mods, expected and live md5
@@ -46,8 +47,9 @@ import java.util.TreeMap;
  *
  * Safety (the unit must always boot): /system/build.prop only takes "props"
  * changes, never to ro.*, dalvik.* or persist.sys.dalvik.* keys (CRITICAL_PROPS),
- * and every edit must keep every other line; boot-critical files (see critical())
- * are refused unless hmgapi.json overrides.allow_critical lists the path
+ * and every edit must keep every other line; boot-critical files (see critical(), and
+ * BootLibs: only patches made for the exact stock file, with a warning) are refused
+ * unless hmgapi.json overrides.allow_critical lists the path
  * ("/system/build.prop:<key>" for a key, "prop:<key>" for a live property); files
  * HMG-API's installer owns are always refused. Live properties ("prop") are
  * persist.* only (not persist.sys.dalvik.*: the runtime switch): they live in
@@ -87,7 +89,7 @@ public final class Engine {
         "boot-guard [reset]",
         "usb-scan",
         "update-hmgapi <zip>",
-        "uninstall-hmgapi [--purge] [--gear-unknown-ok]",
+        "uninstall-hmgapi [--purge [--keep-nothing]] [--gear-unknown-ok]",
         "publish-state",
         "apps",
         "sites",
@@ -598,6 +600,9 @@ public final class Engine {
         }
         boolean installer = java.util.Arrays.asList(args).contains("--installer");   // install.sh's, not one the owner asked for
         planOnly = "plan".equals(cmd);
+        // after lock(): an apply that waited for an uninstall's restore gets here once that has ended
+        int held = "apply".equals(cmd) ? InstallLock.check(this) : 0;
+        if (held != 0) return held;
         // updates the automatic check staged (pending/): in place right before an apply plans, never earlier
         List<String> staged = "apply".equals(cmd) ? Catalog.stagedIn(this) : new ArrayList<String>();
         stagedNow = staged;
@@ -642,6 +647,12 @@ public final class Engine {
                     Catalog.stagedBack(this, stagedNow);
                     return g;
                 }
+            }
+            // again: planning can take a minute, and one may have started since
+            held = restoreAll ? 0 : InstallLock.check(this);
+            if (held != 0) {
+                Catalog.stagedBack(this, stagedNow);
+                return held;
             }
             // a staged update stays in mods/ only if the apply that takes it goes through: its code loads
             // from there at boot, and must never run on the /system files of the version before it
@@ -724,9 +735,9 @@ public final class Engine {
             m.id = d.getName();
             m.dir = d;
             try {
-                m.json = Json.object(read(mj));
+                m.json = modFile(mj);
                 if (!pj.isFile() && m.json.get("feature_flags") == null && m.json.get("probe") == null && m.json.get("wifi") == null) continue;   // nothing for the patch engine
-                m.patches = pj.isFile() ? Json.object(read(pj)) : new LinkedHashMap<String, Object>();
+                m.patches = pj.isFile() ? modFile(pj) : new LinkedHashMap<String, Object>();
                 features(m);
                 probe(m);
             } catch (IllegalArgumentException e) {
@@ -764,7 +775,12 @@ public final class Engine {
                 }
                 out.add("WARNING: " + m.id + ": " + sys + "; overrides.ignore_system is set, going on at your own risk");
             }
-            settings(m);
+            try {
+                settings(m);
+            } catch (IllegalArgumentException e) {
+                problems.add(m.id + ": " + e.getMessage());
+                continue;
+            }
             Object parts = m.json.get("parts");
             if (parts instanceof List) {
                 for (Object o : (List<Object>) parts) {
@@ -813,6 +829,16 @@ public final class Engine {
             }
         }
         return order(all);
+    }
+
+    /** one of a mod's own JSON files; one that can't be read (emptied by a power cut) is named, with the way out */
+    static Map<String, Object> modFile(File f) throws IOException {
+        try {
+            return Json.object(read(f));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("its " + f.getName() + " can't be read (" + e.getMessage()
+                    + "): install the mod again, or turn it off or remove it so the other mods apply");
+        }
     }
 
     static final String FEATURE = "(com\\.hkmc|android\\.hardware|android\\.software)(\\.[a-z0-9_]+)+";
@@ -1090,7 +1116,7 @@ public final class Engine {
         Map<String, Object> out = new LinkedHashMap<String, Object>();
         File sj = new File(modDir, "settings.json");
         if (sj.isFile()) {
-            Object list = Json.object(read(sj)).get("settings");
+            Object list = modFile(sj).get("settings");
             if (list instanceof List) {
                 for (Object o : (List<Object>) list) {
                     Map<String, Object> s = (Map<String, Object>) o;
@@ -1099,7 +1125,14 @@ public final class Engine {
             }
         }
         File own = new File(data, "settings/" + id + ".json");
-        if (own.isFile()) out.putAll(Json.object(read(own)));
+        if (own.isFile()) {
+            try {
+                out.putAll(Json.object(read(own)));
+            } catch (IllegalArgumentException e) {   // kept over a reinstall and a remove, so neither helps
+                throw new IllegalArgumentException("its saved settings (settings/" + own.getName() + ") can't be read (" + e.getMessage()
+                        + "): turn it off so the other mods apply, or delete that file (its settings go back to their defaults)");
+            }
+        }
         return out;
     }
 
@@ -1162,6 +1195,7 @@ public final class Engine {
         File odexSrc;            // app: the stock odex its delta was built from (backed up at apply); restore: what's written back
         String odexStock;        // app: that odex's md5 (recorded in files.json "odex"; null in an older engine's records)
         Set<String> mods = new LinkedHashSet<String>();
+        String refused;          // guard()'s refusal, unless the build comes out as the file already on the unit
         boolean restore;         // no mod wants it any more: back to stock
         String held;             // its stock backup is damaged and no NEMESIS copy fits: left as it is, and why
         String fix;              // held: what the owner can do about it
@@ -1275,6 +1309,7 @@ public final class Engine {
         p.state = loadState();
         Map<String, Object> files = (Map<String, Object>) p.state.get("files");
         Map<String, Object> st = (Map<String, Object>) p.state.get("settings");
+        ownedFiles = files;
 
         // files HMG-API owns must still be what it wrote (changed outside: settled below, once the mods' changes are known)
         Map<String, String> outside = new TreeMap<String, String>();
@@ -1641,8 +1676,10 @@ public final class Engine {
         "/system/lib/libz.so", "/system/lib/libcrypto.so", "/system/lib/libssl.so", "/system/lib/libicuuc.so",
         "/system/lib/libicui18n.so", "/system/usr/icu/icudt51l.dat", "/system/lib/libgui.so", "/system/lib/libui.so",
         "/system/lib/libEGL.so", "/system/lib/libGLESv2.so", "/system/lib/libhardware.so", "/system/lib/libsqlite.so",
-        "/system/lib/libexpat.so",
+        "/system/lib/libexpat.so",   // and what these and the programs above link: BootLibs
         "/system/framework/framework-res.apk",
+        // system_server and the package manager: the settings provider, every app's permission groups
+        "/system/priv-app/SettingsProvider.apk", "/system/priv-app/SettingsProvider.odex", "/system/etc/permissions/platform.xml",
         "/system/etc/init.sh", "/system/etc/mkshrc",
     };
     /** Folders whose every file is boot-critical: the hardware modules and the GPU's EGL drivers. */
@@ -1650,8 +1687,14 @@ public final class Engine {
     /** Property prefixes a mod can't set (build.prop keys, live props) without overrides.allow_critical. */
     static final String[] CRITICAL_PROPS = { "ro.", "dalvik.", "persist.sys.dalvik." };
 
-    /** Whether the unit needs this file to boot (CRITICAL, CRITICAL_DIRS, the boot class path). */
+    /** A /system/vendor/lib path as the /system/lib one it stands in for: Android looks in /system/vendor/lib first. */
+    static String asSystemLib(String path) {
+        return path.startsWith("/system/vendor/lib/") ? "/system/lib/" + path.substring("/system/vendor/lib/".length()) : path;
+    }
+
+    /** Whether the unit needs this file to boot (CRITICAL, CRITICAL_DIRS, the boot class path); BootLibs has the rest of the libraries. */
     static boolean critical(String path) {
+        path = asSystemLib(path);
         for (String x : CRITICAL) if (x.equals(path)) return true;
         for (String d : CRITICAL_DIRS) if (path.startsWith(d)) return true;
         for (String j : BOOT_JARS) {
@@ -1693,7 +1736,7 @@ public final class Engine {
                 && !path.contains("/./") && !path.endsWith("/.");
     }
 
-    String guard(Target t) {
+    String guard(Target t, Map<String, Object> owned) throws IOException {
         for (String x : HMGAPI_OWNED) if (x.equals(t.path)) return t.path + ": belongs to HMG-API's own install; mods can't change it";
         for (Ch ch : t.changes) {
             Object mode = ch.c.get("mode");
@@ -1731,13 +1774,58 @@ public final class Engine {
             }
             return null;
         }
-        boolean critical = critical(t.path);
-        if (critical && !allowedCritical(t.path)) {
-            return t.path + ": the unit needs this file to boot, so mods can't change it (hmgapi.json overrides.allow_critical"
-                    + " lists paths allowed anyway, at your own risk)";
+        boolean critical = critical(t.path), linked = !critical && linkedAtBoot(t.path, owned),
+                hides = !critical && !linked && hidesSystemLib(t.path, owned);
+        if (!critical && !linked && !hides) return null;
+        if (allowedCritical(t.path)) {
+            out.add("WARNING: " + t.path + " is boot-critical; changing it because overrides.allow_critical lists it");
+            return null;
         }
-        if (critical) out.add("WARNING: " + t.path + " is boot-critical; changing it because overrides.allow_critical lists it");
-        return null;
+        if (linked && patchesStock(t)) {
+            out.add("WARNING: " + t.path + " is boot-critical; " + t.mods + " patches the exact stock file it was made for, so it may");
+            return null;
+        }
+        String why = t.path + ": " + (hides ? "Android would use this new file instead of " + asSystemLib(t.path) : "the unit needs this file to boot")
+                + ", so mods can't change it (hmgapi.json overrides.allow_critical lists paths allowed anyway, at your own risk)";
+        if (owned != null && md5(sys(t.path)).equals(owned.get("result"))) {
+            t.refused = why;   // already on the unit (from before this check, say), and it starts: only a new version is refused (build)
+            return null;
+        }
+        return why;
+    }
+
+    Set<String> bootLibs;            // BootLibs.linked, read when a mod first changes a stock library
+    Map<String, Object> ownedFiles;  // files.json's files, for hidesSystemLib
+
+    /** Whether the zygote, system_server or a program init starts loads this library (BootLibs); never one HMG-API added. */
+    boolean linkedAtBoot(String path, Map<String, Object> owned) {
+        String lib = asSystemLib(path);
+        if (BootLibs.FIXED.contains(lib)) return true;
+        if (!lib.startsWith("/system/lib/") || lib.indexOf('/', 12) >= 0 || addedHere(path, owned)) return false;
+        if (bootLibs == null) bootLibs = BootLibs.linked(root);
+        return bootLibs.contains(lib);
+    }
+
+    /** Whether this is a new file in /system/vendor/lib with the name of a stock one in /system/lib. */
+    @SuppressWarnings("unchecked")
+    boolean hidesSystemLib(String path, Map<String, Object> owned) {
+        String lib = asSystemLib(path);
+        return !lib.equals(path) && lib.indexOf('/', 12) < 0 && addedHere(path, owned)
+                && !addedHere(lib, ownedFiles == null ? null : (Map<String, Object>) ownedFiles.get(lib));
+    }
+
+    /** not a stock file of this unit: HMG-API added it, or it isn't there */
+    boolean addedHere(String path, Map<String, Object> owned) {
+        return owned != null ? "absent".equals(owned.get("stock")) : !sys(path).isFile();
+    }
+
+    /** Whether every change to this file is a patch made for stock bytes it names, not a whole new file, and all can still read it. */
+    static boolean patchesStock(Target t) {
+        for (Ch ch : t.changes) {
+            if (!("recipe".equals(ch.type) || "delta".equals(ch.type)) || "any".equals(ch.c.get("stock"))) return false;
+        }
+        String mode = modeOf(t);
+        return mode == null || (Integer.parseInt(mode, 8) & 0444) == 0444;
     }
 
     /** whether every change to it adds a file, and all the same bytes */
@@ -1768,7 +1856,7 @@ public final class Engine {
 
     @SuppressWarnings("unchecked")
     void build(Target t, Map<String, Object> owned) throws Exception {
-        String refused = guard(t);
+        String refused = guard(t, owned);
         if (refused != null) {
             problems.add(refused);
             return;
@@ -1909,7 +1997,14 @@ public final class Engine {
         for (Ch ch : t.changes) {
             String type = ch.type;
             if ("add".equals(type)) {
-                copy(new File(ch.src("src")), work);
+                File src = new File(ch.src("src"));
+                String blank = src.isFile() ? Packages.blank(src) : null;
+                if (blank != null && !Packages.asSigned(ch.mod.dir, src)) {
+                    problems.add(t.path + ": " + ch.mod.id + "'s " + src.getName() + " is " + blank + " (a power cut after its install can do that):"
+                            + " install the mod again, or turn it off or remove it so the other mods apply");
+                    return;
+                }
+                copy(src, work);
             } else if ("props".equals(type)) {
                 Map<String, Object> set = (Map<String, Object>) ch.c.get("set");
                 if (set != null) for (Map.Entry<String, Object> e : set.entrySet()) mergeKey(props, t.path, e.getKey(), String.valueOf(e.getValue()), ch.mod.id);
@@ -2084,6 +2179,12 @@ public final class Engine {
                 t.result = null;
                 return;
             }
+        }
+        if (t.refused != null && !t.result.equals(owned.get("result"))) {
+            problems.add(t.refused);
+            t.result = null;
+        } else if (t.refused != null) {
+            out.add("WARNING: " + t.path + " is boot-critical; " + t.mods + "'s change is already on this unit, so it stays as it is");
         }
     }
 
@@ -3269,23 +3370,48 @@ public final class Engine {
      * The car's ADB TCP switch (persist.service.adb.tcp.enable=1: Engineering Mode, or
      * NEMESIS's Enable ADB) also runs `ifconfig eth0 192.168.0.123` (init.daudio.rc),
      * in the hotspot's 192.168.0.0/24: the hotspot's DHCP offers then leave by eth0 and
-     * phones get no address, so wireless CarPlay and Android Auto never start. Said
-     * when a mod on wants wireless projection and the adb mod (which holds the switch
-     * at 0) isn't on.
+     * phones get no address, so wireless CarPlay and Android Auto never start. Turning the
+     * switch off doesn't take the address away, a restart does (#453). Said when a mod on
+     * wants wireless projection: the switch, unless the adb mod (which holds it at 0) is on,
+     * and the address itself, whatever the switch says. Only said: someone may be using adb
+     * over that very address.
      */
     void adbTcpWarning(Map<String, Map<String, Object>> all, Set<String> on) {
-        if (!"1".equals(getprop("persist.service.adb.tcp.enable")) || on.contains("adb")) return;
         for (String id : on) {
             Map<String, Object> m = all.get(id);
             Object f = m == null ? null : m.get("feature_flags");
-            if (f != null && String.valueOf(f).contains("_wireless")) {
+            if (!(f != null && String.valueOf(f).contains("_wireless")) && !HomeWifi.asksProjection(m)) continue;
+            if ("1".equals(getprop("persist.service.adb.tcp.enable")) && !on.contains("adb")) {
                 out.add("WARNING: the car's ADB TCP switch is on (persist.service.adb.tcp.enable=1). It puts the internal eth0 on "
                         + "192.168.0.123, in the hotspot's range, so phones get no address and wireless CarPlay/Android Auto "
                         + "(" + id + ") can't connect. Turn on the adb mod: it holds that switch off and has its own adb over "
                         + "Wi-Fi switch that leaves eth0 alone (a restart clears eth0)");
                 return;
             }
+            String a = eth0InHotspot();
+            if (a != null) {
+                out.add("WARNING: the internal eth0 has the address " + a.replaceFirst("/.*", "") + ", in the hotspot's range, so phones get no "
+                        + "address and wireless CarPlay/Android Auto (" + id + ") can't connect. The car's ADB TCP switch puts 192.168.0.123 there, "
+                        + "and it stays after that switch is off: restart the head unit to clear it. Without a restart: "
+                        + "hmgapid sh 'ip addr del " + a + " dev eth0' (this ends adb over that address)");
+            }
+            return;
         }
+    }
+
+    /** eth0's address in the hotspot's 192.168.0.0/24 (wlan0 is 192.168.0.1 on stock) with its prefix length, or null */
+    private String eth0InHotspot() {
+        String t;
+        try {   // tests: HMGAPI_TEST_ETH0, what ip prints
+            t = host ? env("HMGAPI_TEST_ETH0", "") : exec("/system/bin/ip", "addr", "show", "dev", "eth0").text;
+        } catch (Exception e) {
+            return null;
+        }
+        for (String l : t.split("\n")) {
+            String[] w = l.trim().split(" +");
+            if (w.length > 1 && "inet".equals(w[0]) && w[1].startsWith("192.168.0.")) return w[1];
+        }
+        return null;
     }
 
     int keep() throws Exception {

@@ -17,7 +17,8 @@
  *
  * HMG-API ops: mods, enable <id>, disable <id>, setting-get <id>,
  * setting-set <id> <json> [<profile>], setting list|get|set|reset (one setting by key, docs/settings.md),
- * log, reboot [--gear-unknown-ok] (only in P, never when the next start would run no zygote),
+ * log, reboot [--gear-unknown-ok] (only in P, never while an HMG-API install or uninstall runs or
+ * when the next start would run no zygote),
  * engine <plan|apply|keep|restore|
  * status|recover> (the patch engine, run as root with app_process and the
  * runtime jar). Root ops: sh <command>, remount rw|ro.
@@ -92,6 +93,12 @@ typedef long sl;
 #endif
 #ifndef BOOTMARK
 #define BOOTMARK "/dev/.hmgapi-boot"   /* tmpfs: empty again at every boot */
+#endif
+#ifndef INSTALL_LOCK
+#define INSTALL_LOCK "/dev/.hmgapi-install"   /* tmpfs: a running install.sh or uninstall.sh (lib.sh, install_lock) */
+#endif
+#ifndef PROCDIR
+#define PROCDIR "/proc"
 #endif
 #ifndef USBROOT
 #define USBROOT ""
@@ -2116,17 +2123,48 @@ static const char *zygote_lost(void)
     return 0;
 }
 
+/* An HMG-API install or uninstall is running: its lock names a live process whose command line has
+   one of the two scripts, lib.sh's lock_live (the engine's InstallLock and boot.sh have the same
+   test). A lock left by a script that was killed, or whose pid is another process now, is none. */
+static int install_running(void)
+{
+    char pid[16], p[64];
+    int i = 0;
+    if (!exists(INSTALL_LOCK)) return 0;
+    if (read_small(INSTALL_LOCK "/pid", pid, sizeof pid) <= 0) {
+        sleep_ms(1000);   /* just taken, or cut off before its pid was written: asked once more, as install_lock does */
+        if (read_small(INSTALL_LOCK "/pid", pid, sizeof pid) <= 0) return 0;
+    }
+    while (pid[i] >= '0' && pid[i] <= '9') i++;
+    pid[i] = 0;
+    if (!i) return 0;
+    path3(p, sizeof p, PROCDIR "/", pid, "/cmdline");
+    return file_has(p, "install.sh");
+}
+
+static int install_held(int fd)
+{
+    say(fd, "not restarting: an HMG-API install or uninstall is running, and a restart would cut it off half done. Wait for it to finish, then restart.\n");
+    return 77;
+}
+
 /* A restart only in P: it takes the reverse camera's picture away for about a minute (Android
    shows it on these units), and a driver may be about to reverse. Not in P: refused (75), no
    override. No reading: refused (76) unless the caller says to go on, after asking the owner
    (the HMG-API app) or deciding it can't (boot.sh waits instead). Never when the next start
    would run no zygote (78, no override: the head unit wouldn't come back, #397); the owner's
-   help request comes first, and a restart by hand stays the owner's. */
+   help request comes first, and a restart by hand stays the owner's.
+   Never while an install or uninstall runs (77, lib.sh's LOCK_HELD, no override): it would be cut
+   off half done. Asked first: until it has ended, what zygote_lost sees isn't how it leaves the
+   unit, and 78 would end boot.sh's wait for good. And again right before the restart: the gear's
+   answer can take seconds, and one may have started since. */
 static int op_reboot(int fd, int unknown_ok)
 {
     char *a[] = { REBOOT, 0 };
-    const char *lost = zygote_lost();
+    const char *lost;
     int g;
+    if (install_running()) return install_held(fd);
+    lost = zygote_lost();
     if (lost) {
         say(fd, "not restarting: Android may not start again as the head unit is now (");
         say(fd, lost);
@@ -2142,6 +2180,7 @@ static int op_reboot(int fd, int unknown_ok)
         say(fd, "not restarting: the gear can't be read, so hmgapid can't check that the car is in P. With the car in P: reboot --gear-unknown-ok\n");
         return 76;
     }
+    if (install_running()) return install_held(fd);
     say(fd, "restarting\n");
     return run(fd, a);
 }
@@ -2260,8 +2299,20 @@ static int forget_answers(int fd)
     return 0;
 }
 
+/* Does the keeper's script (state/wifi.sh) know "projection"? One from an older HMG-API, still there
+ * until the engine writes the new one, takes a word it doesn't know for the service's own argument:
+ * it would run a second keeper here. */
+#define WIFI_PROJECTION "    projection) projection \"$2\"; exit $? ;;"   /* the script's line (HomeWifi.java) */
+static int wifi_projection_known(void)
+{
+    static char script[128 * 1024];
+    return read_small(ROOTDIR "/state/wifi.sh", script, sizeof script) > 0 && has_line(script, WIFI_PROJECTION);
+}
+
 /* home Wi-Fi for HMG-API's app: wifi saved | seen | join <ssid> [key] | forget <ssid> | now [minutes] | back
- * (on request, in P; now 0: until out of P. The updater's way in later). The keeper's
+ * (on request, in P; now 0: until out of P. The updater's way in later). projection [anyway|off]: the
+ * radio for wireless CarPlay and Android Auto, the only one that isn't the app's or root's alone
+ * (hmgapi.hook.Wifi.takeForProjection: a projection app's process, and mods that ask). The keeper's
  * script does it (state/wifi.sh); the key goes in its environment (HMGAPI_WIFI_PSK), never on a command
  * line, which any process on the unit can read. */
 static int op_wifi(int fd, int argc, char **argv)
@@ -2272,11 +2323,13 @@ static int op_wifi(int fd, int argc, char **argv)
     int n = 0;
     const char *v = argv[1];
     if (!((seq(v, "saved") && argc == 2) || (seq(v, "seen") && argc == 2) || (seq(v, "join") && (argc == 3 || argc == 4))
-          || (seq(v, "forget") && argc == 3) || (seq(v, "now") && argc <= 3) || (seq(v, "back") && argc == 2))) {
-        say(fd, "usage: wifi saved | seen | join <network> [key] | forget <network> | now [minutes] | back\n");
+          || (seq(v, "forget") && argc == 3) || (seq(v, "now") && argc <= 3) || (seq(v, "back") && argc == 2)
+          || (seq(v, "projection") && (argc == 2 || (argc == 3 && (seq(argv[2], "anyway") || seq(argv[2], "off"))))))) {
+        say(fd, "usage: wifi saved | seen | join <network> [key] | forget <network> | now [minutes] | back | projection [anyway|off]\n");
         return 2;
     }
     if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "home Wi-Fi is off (HMG-API settings)\n"); return 1; }
+    if (seq(v, "projection") && !wifi_projection_known()) { say(fd, "home Wi-Fi's keeper is from an older HMG-API (restart the head unit)\n"); return 1; }
     if (argc == 4 && slen(argv[3]) > 100) { say(fd, "that key is too long\n"); return 2; }
     a[n++] = SH; a[n++] = ROOTDIR "/state/wifi.sh"; a[n++] = argv[1];
     if (argc >= 3) a[n++] = argv[2];
@@ -2373,6 +2426,12 @@ static int handle_mod(int fd, int argc, char **argv)
     if (seq(op, "usb") && argc == 1) return op_usb(fd, g_mod);
     if (seq(op, "vehicle") && argc >= 2) return op_vehicle(fd, g_mod, argc, argv);
     if (seq(op, "vehicle-do") && argc >= 2 && argc <= 5) return op_vehicle_do(fd, g_mod, argc, argv);
+    if (seq(op, "wifi") && argc >= 2 && seq(argv[1], "projection")) {   /* only a mod with "wifi": {"projection": true} */
+        static char asks[4096];
+        char l[96];
+        path3(l, sizeof l, "projection ", g_mod, "");
+        if (read_small(ROOTDIR "/state/wifi.txt", asks, sizeof asks) > 0 && has_line(asks, l)) return op_wifi(fd, argc, argv);
+    }
     say(fd, "not allowed for a mod's app\n");
     return 13;
 }
@@ -2386,6 +2445,7 @@ static int handle(int fd, int whoami, int argc, char **argv)
     if (whoami == WHO_OTHER) { say(fd, "not allowed\n"); return 13; }
     if (seq(op, "profile") && argc == 1) return op_profile(fd);
     if (seq(op, "profile-event") && argc == 2 && (whoami == WHO_SYSTEM || whoami == WHO_ROOT)) return op_profile_event(fd, argv[1]);
+    if (seq(op, "wifi") && argc >= 2 && seq(argv[1], "projection") && whoami == WHO_SYSTEM) return op_wifi(fd, argc, argv);   /* the CarPlay app runs as system */
     if (whoami == WHO_SYSTEM) { say(fd, "not allowed\n"); return 13; }
 
     if (seq(op, "mods") && argc == 1) return op_mods(fd);
