@@ -337,6 +337,30 @@ if [ -z "$ROOT" ] && [ "$(getprop sys.boot_completed)" = 1 ]; then
     done
 fi
 
+# Android's settings can't be written with Android down: the ones engine restore had to leave
+# (files.json: the stock value) or a cut-off apply's rollback (settings-pending.json: the value
+# before it). Their names in the warning, their values only here and in install.log: the warning
+# goes to HMG-API's log too, which the Car Report takes
+if [ -z "$RESET" ]; then
+    left= vals=
+    for f in "$D/state/files.json" "$D/state/settings-pending.json"; do
+        [ -f "$f" ] || continue
+        k=
+        while read -r a b; do
+            case "$a" in
+                '"global/'*|'"secure/'*|'"system/'*) k=${a#\"}; k=${k%\":} ;;
+                '"stock":'|'"value":')
+                    [ -n "$k" ] || continue
+                    case "$left " in *" $k "*) ;; *) left="$left $k"; vals="$vals${vals:+$NL}  $k before the mod: ${b%,}" ;; esac
+                    k= ;;
+            esac
+        done < "$f"
+    done
+    if [ -n "$left" ]; then
+        log "warning: Android settings a mod changed, still as the mod set them (Android isn't up?):$left"
+        log_text "$vals"
+    fi
+fi
 # mods' services stop (hmgapid keeps running until the restart; an empty list stops them)
 if [ -f "$D/state/services.txt" ]; then
     : > "$D/state/services.txt"
@@ -422,6 +446,7 @@ if [ -z "$ROOT" ]; then
 fi
 rm -f "$D/installed.txt" "$D/hook/enable" "$D/public/HmgApi.apk" "$D/HmgApi.apk" "$D/open.sh" "$D/hook-check.sh" "$D/after-nemesis.sh" "$D/boot.sh" \
     "$D/public/after-nemesis" "$D/state/nemesis.seen" "$ROOT/data/data/com.android.launcher3/files/hmgapi-seeded-menu.json"
+rm -rf "$D/record.new"   # what an install that stopped before its record went in staged (install.sh)
 
 # 6. NEMESIS's package list: HMG-API and its mods off it too, the mods first (they depend on
 # HMG-API's package). HMGAPI_NEMESIS_SYNC=1: their scripts only unlist (refreshed first: an

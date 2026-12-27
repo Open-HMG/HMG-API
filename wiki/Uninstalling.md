@@ -39,6 +39,8 @@ gear). The steps that need Android (removing the HMG-API app and turning the mod
 ★ keys back to None) are skipped while it's down. If it stops with a FAIL line, see
 [below](#when-the-uninstall-stops). Before uninstalling, try safe mode, which turns every
 mod off without removing anything: [Troubleshooting](Troubleshooting#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing).
+An Android setting a mod changed can't go back with Android down either: the uninstall names it,
+with its stock value.
 
 **After a firmware update:** the update already put the system files back to stock,
 and the uninstall leaves the new firmware's files as they are. Settings mods changed

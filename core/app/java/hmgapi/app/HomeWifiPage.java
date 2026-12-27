@@ -55,9 +55,12 @@ final class HomeWifiPage {
                 });
         tab.rule(k);
         String now = now();
-        boolean up = now.startsWith("connected");
+        // joined with a step refused (failed) is up here too: the hotspot is off all the same, and Back is
+        // the way to end it (with no time limit, nothing else on this page does)
+        String st = state();
+        boolean up = joined(st);
         LinearLayout state = Ui.row(a);
-        state.addView(Ui.dot(a, up ? Ui.ACCENT : Ui.GREY, 12));
+        state.addView(Ui.dot(a, "failed".equals(st) ? Ui.WARN : up ? Ui.ACCENT : Ui.GREY, 12));
         LinearLayout words = Ui.column(a);
         Ui.text(words, "Now: " + now, 20, true, Ui.TEXT).setPadding(0, 0, 0, 0);
         Ui.text(words, up ? "Wireless CarPlay and Android Auto are off until this ends." : "Wireless CarPlay and Android Auto work as usual.",
@@ -89,7 +92,7 @@ final class HomeWifiPage {
         Ui.button(state, up ? "Back to the car's Wi-Fi" : "Connect now", !up, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (now().startsWith("connected")) {
+                if (joined(state())) {
                     request("back", null);
                     return;
                 }
@@ -202,6 +205,20 @@ final class HomeWifiPage {
                 .setNegativeButton("Cancel", null).show();
     }
 
+    /** wifi.json's state ("off" when it can't be read) */
+    static String state() {
+        try {
+            return new JSONObject(UsbFolders.read(new File("/data/hmgapi/public/wifi.json"))).optString("state");
+        } catch (Exception e) {
+            return "off";
+        }
+    }
+
+    /** home Wi-Fi's client is on a network, the hotspot off: up, or joined with a route or DNS step refused */
+    static boolean joined(String state) {
+        return "up".equals(state) || "failed".equals(state);
+    }
+
     static String now() {
         try {
             JSONObject w = new JSONObject(UsbFolders.read(new File("/data/hmgapi/public/wifi.json")));
@@ -213,6 +230,7 @@ final class HomeWifiPage {
             if ("paused".equals(s)) return "paused: your network's channel can't be shared with the CarPlay and Android Auto hotspot, and the network shows no 2.4 GHz side. It joins again when projection ends";
             if ("nonetworks".equals(s)) return "no saved networks yet";
             if ("nolease".equals(s)) return "joined, waiting for an address";
+            if ("failed".equals(s)) return "joined, but its routes or DNS couldn't be set up, so mods have no internet through it (tried again at every check)";
             if ("stock".equals(s)) return "the car's own Wi-Fi settings have the Wi-Fi";
             if ("clash".equals(s)) return "a network uses 192.168.0.x, the car Wi-Fi's own addresses: it can't be used";
             if ("off".equals(s)) return "off";
