@@ -4,6 +4,34 @@
 
 ## 2.0.0-beta.1 (2026-12-25)
 
+- **When the boot guard has turned HMG-API's hooks off, the app opens by itself and the USB
+  stick turns them back on.** The tile and the ★ choice go with the hooks, so there was no way
+  to the reset. Now the app opens once for each time the guard does this, with the car in P,
+  and its first screen says what happened and has **Reset and restart**; when it can't open
+  (no gear reading), a message on the screen says what to do. If the head unit then restarts by
+  itself to finish putting back an unfinished apply, the app opens once more. The USB-entry
+  stick of the same release no longer stops with "already installed" while the hooks are off: it
+  installs again, which resets the guard and turns the hooks back on (a `hook/disable` set by
+  hand goes too; safe mode stays as it is). A failed-start count that is empty or damaged, which
+  also keeps the hooks off, is no longer shown as "OK": the app says it can't be read and offers
+  the same reset, and an install writes that file whole or not at all. Off-car only.
+- **The app says when NEMESIS is installed next to HMG-API.** NEMESIS put on a head unit that has
+  HMG-API 2.0 was only remembered for a later check, and nothing told the owner, while every
+  HMG-API update was refused. From the next start on, a banner under the app's header now says
+  **NEMESIS is installed too**, and its **What to do** button gives the two ways out: NEMESIS
+  Manager > Wipe NEMESIS to keep HMG-API, or HMG-API > Settings > Uninstall to keep NEMESIS.
+  HMG-API changes nothing on the unit for it. Off-car tested only.
+- **HMG-API says when the USB port is left in computer mode.** adb over USB sets the port
+  (`persist.sys.usb.config`) to `adb` instead of the car's own `host,adb`, and the car then reads
+  no USB stick and no phone: no HMG-API stick, no wired CarPlay or Android Auto. With the ADB mod
+  on that's the owner's choice, but left behind by anything else, nothing said so. `engine plan`
+  and `engine status` now warn, and a banner under the app's header says **USB port in computer
+  mode**, with a **Set it back** button (`hmgapid engine usb-port reset`), offered only when the
+  head unit's own `/default.prop` says `host,adb`. **Check the USB stick** points there when it
+  finds no stick because of it. It goes by the mode the port is in now, and by the saved setting when that can't be read. Where
+  HMG-API can't put it back, it says where to turn it off, and to ask for help with a Car Report
+  if nothing there has the switch. The Car Report has the setting. The install page and the sticks'
+  READMEs say to turn ADB over USB off before Wipe NEMESIS. Off-car tested only.
 - **The hotspot comes back after a restart again.** When the head unit restarted while home Wi-Fi
   was on, HMG-API put the car's hotspot back as soon as Android's Wi-Fi service appeared. That
   service then loads and unloads the Wi-Fi driver once to check it ("Load & Unload Driver to check
