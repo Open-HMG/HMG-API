@@ -164,6 +164,17 @@ refused_as_was "a MANIFEST cut short after a line" "payload file MANIFEST doesn'
 refused_as_was "... inside an md5" "payload file MANIFEST is damaged or missing"
 { sed -n '1,2p' $T/manifest.keep; sed -n 3p $T/manifest.keep | tr -d '\n'; } > $P/MANIFEST
 refused_as_was "... before a line's end: that line is still checked" "payload file app_process is damaged or missing"
+cp $T/manifest.keep $P/MANIFEST; cp $T/wrapper.keep $P/app_process
+# a bad stick: whole on every read but one, the one install.sh goes by
+short_read() {   # <exit>: cat's first read of MANIFEST ends after two lines
+    printf '#!/bin/sh\ncase $1 in */MANIFEST) [ -e "%s/short.done" ] || { : > "%s/short.done"; head -2 "$1"; exit %s; } ;; esac\nexec /bin/cat "$@"\n' "$T" "$T" "$1" > $T/bin/cat
+    chmod +x $T/bin/cat; rm -f $T/short.done
+}
+short_read 0
+refused_as_was "MANIFEST read short once, by the install itself" "payload file MANIFEST doesn't list app_process, so it's damaged"
+short_read 1
+refused_as_was "... with a read error" "payload file MANIFEST is damaged or missing"
+rm -f $T/bin/cat $T/short.done
 cp $T/wrapper.keep $P/app_process
 # every file the installer uses has to be listed, and it asks for exactly what build.sh lists
 for f in hmgapid lpatch libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar boot.sh MAPS.md5; do

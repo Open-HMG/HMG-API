@@ -151,13 +151,14 @@ w=$(nemesis_real_left) && log "warning: $w"
 w=$(nemesis_folder_left) && log "warning: $w"
 
 # the payload is whole
-f=$(md5_check "$P" "$P/MANIFEST") || fail "payload file $f is damaged or missing (copy it again)"
-LISTED=$(cat "$P/MANIFEST")
+# (its list read once: the copies below go by the one checked here, whatever a bad stick reads later)
+LISTED=$(cat "$P/MANIFEST" 2>/dev/null) || fail "payload file MANIFEST is damaged or missing (copy it again)"
+f=$(echo "$LISTED" | md5_listed "$P" MANIFEST) || fail "payload file $f is damaged or missing (copy it again)"
 # ... and so is its list: it names every file build.sh puts beside it (install-test.sh compares the
 # two). One cut short at the end of a line passes above, with the files after that line unchecked (#624)
 PAYLOAD_FILES="hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5"
 for f in $PAYLOAD_FILES; do
-    grep -q " $f\$" "$P/MANIFEST" || fail "payload file MANIFEST doesn't list $f, so it's damaged (copy the payload again). Nothing was changed."
+    [ -n "$(listed "$f")" ] || fail "payload file MANIFEST doesn't list $f, so it's damaged (copy the payload again). Nothing was changed."
 done
 # ... the hook maps too (MAPS.md5, in the MANIFEST, lists them), before anything changes
 if [ -s "$P/MAPS.md5" ] || [ -d "$P/maps" ]; then
