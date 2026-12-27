@@ -1249,6 +1249,12 @@ wk >/dev/null; wk >/dev/null
 check "... parked checks later: still paused (no restart loop)" yes "$([ -f "$A2/paused" ] && echo yes || echo no)"
 wk >/dev/null
 check "... wifi.json says paused, not searching" paused "$(sed 's/.*"state": "\([a-z]*\)".*/\1/' "$X/data/hmgapi/public/wifi.json")"
+# ... then a drive and a park somewhere else, the projection hotspot still up: not paused there
+echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; sedi 's/^wpa_state=.*/wpa_state=SCANNING/' "$F/fw/wpa.status"; wk >/dev/null
+check "... driving: not searching until parked" yes "$([ -f "$A2/nosearch" ] && echo yes || echo no)"
+sedi 's/^freq=.*/freq=2437/;s/^wpa_state=.*/wpa_state=COMPLETED/' "$F/fw/wpa.status"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
+park; : > "$F/fw/wpa.cmds"; wk >/dev/null
+check "... parked at the next stop after a drive: home Wi-Fi joins again (the radar pause was for the last stop)" "RECONNECT no" "$(grep -x RECONNECT "$F/fw/wpa.cmds" | head -1) $([ -f "$A2/paused" ] && echo yes || echo no)"
 verb ap2 down >/dev/null
 check "... projection over: no longer paused" no "$([ -f "$A2/paused" ] && echo yes || echo no)"
 # parked on a radar channel, the network's 2.4 GHz side in the scan: home Wi-Fi there, the hotspot shares it (not paused)
