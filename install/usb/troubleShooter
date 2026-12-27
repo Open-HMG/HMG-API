@@ -136,7 +136,8 @@ no_restart_toast() {
 # /storage/upgrade cuts off this script, which lives there). Not out of P: a restart takes the
 # reverse camera's picture away for about a minute, so while HMG-API's vehicle reading says
 # the car isn't in P, it waits (no reading, as on a first install: restarts as before). That
-# wait has no time limit, on purpose: the restart happens the next time the car is in P.
+# wait has no time limit, on purpose: the restart happens the next time the car is in P. Nor while
+# another install or uninstall runs (one from the app or adb, started during that wait).
 # Never when the next start would run no zygote (zygote_lost: #397's window, or what an
 # install or uninstall that stopped left): that restart is what loses the unit, whatever the
 # result was, so it's checked here, on every way out, and the owner is told not to restart.
@@ -159,11 +160,17 @@ sleep 8
 rm -rf /storage/upgrade/*
 sync
 if [ -f /data/local/tmp/hmgapi-ota-norestart ]; then rm -f /data/local/tmp/hmgapi-ota-norestart; exit 0; fi
-while [ -x /system/bin/hmgapid ]; do
+held() {   # another install or uninstall is running (lib.sh, lock_live)
+    p=$(cat /dev/.hmgapi-install/pid 2>/dev/null)
+    [ -n "$p" ] && grep -q install.sh /proc/$p/cmdline 2>/dev/null
+}
+out_of_p() {
+    [ -x /system/bin/hmgapid ] || return 1
     set -- $(/system/bin/hmgapid vehicle gear.park 2>/dev/null)
-    [ "$1 $2" = "gear.park 0" ] || break
-    sleep 5
-done
+    [ "$1 $2" = "gear.park 0" ]
+}
+# held again after the gear: its answer can take seconds, and one may have started since
+while held || out_of_p || held; do sleep 5; done
 reboot
 END
     chmod 755 /data/local/tmp/hmgapi-ota-finish.sh
