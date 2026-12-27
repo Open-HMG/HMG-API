@@ -10,6 +10,7 @@ import java.io.OutputStream;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -3657,7 +3658,13 @@ public final class Engine {
 
     File sys(String path) { return new File(root + path); }
 
-    File backup(String path) { return new File(stockDir, path); }
+    File backup(String path) {
+        File kept = keptStock.get(path);
+        return kept != null ? kept : new File(stockDir, path);
+    }
+
+    /** engine plan, with takenOver: that record's stock backups, still where the undo keeps them (Undo.stockBack) */
+    final Map<String, File> keptStock = new HashMap<String, File>();
 
 
     String settingGet(String k) throws Exception {

@@ -341,7 +341,13 @@ unit; mod_a; eng apply; boot 2; U proven; mod_a a2; echo "tool a2" > "$D/mods/a/
 cp "$D/state/undo/files/$(sed -n 's,^file .* \([0-9]*\) [^ ]* /system/bin/tool$,\1,p' "$D/state/undo/list")" "$R/system/bin/tool"
 : > "$D/state/undo/by-owner"; REC=$(m5 "$D/state/files.json"); eng plan
 check "a mod's update half undone: a plan goes through, and writes nothing" "0 $REC yes" "$rc $(m5 "$D/state/files.json") $(yes_no "$D/state/undo/by-owner")"
-eng apply; check "... and the apply after it" "0 $AFTER no" "$rc $(SYS) $(yes_no "$D/state/undo/by-owner")"
+# (the stock backup of then was replaced since: the undo's folder has it)
+mkdir -p "$D/state/undo/stock/system/bin"; mv "$D/stock/system/bin/tool" "$D/state/undo/stock/system/bin/tool"; echo other > "$D/stock/system/bin/tool"
+: > "$D/mods/a/.disabled"; eng plan
+has "... with the stock backup of then" "restore  /system/bin/tool (stock)" "$out"; hasnt "... not called damaged" WARNING "$out"
+check "... which stays where it is" "other yes" "$(cat "$D/stock/system/bin/tool") $(yes_no "$D/state/undo/stock/system/bin/tool")"
+rm "$D/mods/a/.disabled"; eng apply; check "... and the apply after it" "0 $AFTER no" "$rc $(SYS) $(yes_no "$D/state/undo/by-owner")"
+: > "$D/mods/a/.disabled"; eng apply; check "... the mod off: stock" "0 $BEFORE" "$rc $(SYS)"
 again; cat > "$T/bin/cp" <<'E'
 #!/bin/sh
 case $1 in */undo/files/*) [ "$(cat "$1")" != "library a" ] || { echo short > "$2"; exit 1; } ;; esac

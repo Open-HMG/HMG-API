@@ -144,12 +144,16 @@ final class Undo {
         }
     }
 
-    /** the stock backups kept by keepStock for these paths, back in their place */
+    /** the stock backups kept by keepStock for these paths, back in their place (a plan moves nothing: read from here) */
     private static void stockBack(Engine e, File undo, Iterable<String> paths) {
         for (String p : paths) {
             for (String f : p.endsWith(".apk") ? new String[] { p, odex(p) } : new String[] { p }) {
                 File kept = new File(undo, "stock" + f);
                 if (!kept.isFile()) continue;
+                if (e.planOnly) {
+                    e.keptStock.put(f, kept);
+                    continue;
+                }
                 e.backup(f).getParentFile().mkdirs();
                 if (!kept.renameTo(e.backup(f))) e.out.add("WARNING: couldn't put HMG-API's stock backup of " + f + " back");
             }
@@ -226,12 +230,9 @@ final class Undo {
         }
         Map<String, Object> state = e.loadState();
         paths.addAll(back(state, was, u.files.keySet(), paths));
-        if (e.planOnly) {
-            e.takenOver = state;
-        } else {
-            stockBack(e, u.dir, paths);
-            Engine.write(e.stateFile, Json.write(state));
-        }
+        stockBack(e, u.dir, paths);
+        if (e.planOnly) e.takenOver = state;
+        else Engine.write(e.stateFile, Json.write(state));
         e.out.add("note     an undo of the last change wasn't finished: " + n + " of its " + u.files.size() + " file(s) are back, and this goes on from there");
     }
 
