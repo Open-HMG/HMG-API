@@ -79,6 +79,8 @@ latest release" box is clear when publishing such a draft.
 2. **rc.1 = feature freeze.** A cutoff date for maintainers goes out first (a tracking
    issue). From rc.1, the branch takes only fixes for the release until the final is out;
    features wait in their PRs (or go to the release after).
+   Run every install order on its code first: Actions > CI > Run workflow on the release
+   branch, job `orders-full` (about 15 minutes).
 3. **rc.N+1 only for a blocker:** something that would make the final worse than the
    release before it (install or uninstall fails, a car that worked stops working, a
    crash loop, data loss). Small fixes that aren't blockers wait for the next patch.

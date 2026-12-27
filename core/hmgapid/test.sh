@@ -10,7 +10,9 @@ cd "$(dirname "$0")"
 # what the daemon runs gets the unit's PATH (/sbin:/system/bin:...): host commands by full path
 SLEEP=$(command -v sleep); CAT=$(command -v cat); SH=$(command -v sh)
 T=$(mktemp -d)
+RUNAS=   # how the root daemon below is started (and ended)
 cleanup() {
+    [ -z "$RUNAS" ] || grp_end
     pkill -f "$T/" 2>/dev/null || true   # the test daemons (their paths contain $T)
     rm -rf "$T"
 }
@@ -34,7 +36,7 @@ build() {
     chmod +x "$T/$1/logcat" "$T/$1/app_process" "$T/$1/getprop"
     mkdir -p "$T/$1/system/bin"; printf "$EH"'stock' > "$T/$1/system/bin/app_process"   # what the next start runs (zygote_lost)
     OUT="$T/$1" sh build.sh -DNOCAPCHECK -DROOTDIR="\"$T/$1/root\"" -DSH="\"/bin/sh\"" -DLOGCAT="\"$T/$1/logcat\"" \
-        -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DSYSTEMDIR="\"$T/$1/system\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
+        -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DINSTALL_LOCK="\"$T/$1/install-lock\"" -DSYSTEMDIR="\"$T/$1/system\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
         -DSHELL_UID="$2" $(case " $4" in *" -DSYSTEM_UID="*) ;; *) echo -DSYSTEM_UID=99998 ;; esac) $4 >/dev/null
 }
 run() { b=$1; shift; "$T/$b/hmgapid" "$@" 2>&1; }
@@ -140,6 +142,11 @@ check "... and the file is gone after it (the engine busy or failing leaves none
 o=$(run root setting-set prof '{"p": 4}'); in2=${o#*settings-store prof }; in2=${in2%% *}
 check "... another call, another file" "yes IN={\"p\": 4}" "$([ "$in1" != "$in2" ] && echo yes) $(printf '%s\n' "$o" | grep '^IN=')"
 check "... none left in settings/" "" "$(ls -a "$T/root/root/settings" | grep '\.json\.in$' || true)"
+# the profile the values were read for (the app sends it): passed on to the engine, which refuses a
+# save once the car is on another; a mod without per-profile settings doesn't need it (#591 follow-ups)
+has "... with the profile they were read for: passed to settings-store" ".json.in 2 CLASSPATH=" "$(run root setting-set prof '{"p": 5}' 2)"
+check "... -2 to 2 only" "2" "$(code root setting-set prof '{"p": 5}' 7)"
+check "... not a profile mod: taken, not needed" "saved (live settings change now; apply for file changes)" "$(run root setting-set demo '{"a": 1}' 1)"
 rm -f "$in1" "$in2"
 check "... and the global file as it was (the engine writes it)" '{"g": 1}' "$(cat "$T/root/root/settings/prof.json")"
 check "... not an object: refused before the engine" "2" "$(code root setting-set prof 'nope')"
@@ -158,6 +165,7 @@ check "... and says which it takes (ENGINE_OPS, the same text as before it was a
 check "engine: audio-effects (the guard's step and the owner's way back) runs" "0" "$(code root engine audio-effects off)"
 check "engine: report-options (a Car Report's late options) runs" "0" "$(code root engine report-options car-report-x)"
 check "engine: a command listed but not in the usage (probe) runs" "0" "$(code root engine probe)"
+check "engine: release-held (boot.sh starts the apps a cut-off apply left stopped) runs" "0" "$(code root engine release-held)"
 check "engine: a command with its arguments (map-car --local) runs" "0" "$(code root engine map-car --local)"
 check "engine: a longer name than a listed one (map-carx) is refused" "2" "$(code root engine map-carx)"
 check "engine: the table's hidden mark isn't part of a name (-probe)" "2" "$(code root engine -probe)"
@@ -280,6 +288,40 @@ check "wifi: anyone else may not" 13 "$(code other wifi saved)"
 check "wifi: unknown verb" 2 "$(code root wifi up)"
 check "wifi: now, minutes passed on" "verb=now net=20 key= args=2" "$(run app wifi now 20)"
 check "wifi: back" "verb=back net= key= args=1" "$(run app wifi back)"
+# wifi projection: the one verb also for the projection apps (the CarPlay app runs as the system user)
+# and mods that ask for "wifi": {"projection": true}. Only with a script that knows it: an older one
+# would take the word for the service's argument and run a second keeper
+check "wifi: projection with a keeper's script from before it: refused" 1 "$(code root wifi projection)"
+has "... and says why" "from an older HMG-API" "$(run root wifi projection)"
+mkdir -p "$T/mod/root/state" "$T/sys/root/state" "$T/other/root/state"
+for d in "$S" "$T/app/root" "$T/mod/root" "$T/sys/root" "$T/other/root"; do cat > "$d/state/wifi.sh" <<'W'
+projection() { echo "projection [$1] args=$n"; }
+n=$#
+case $1 in
+    projection) projection "$2"; exit $? ;;
+esac
+echo "verb=$1"
+W
+done
+check "wifi: projection, the app" "projection [] args=1" "$(run app wifi projection)"
+check "wifi: projection anyway, root" "projection [anyway] args=2" "$(run root wifi projection anyway)"
+check "wifi: projection, the system user" "projection [] args=1" "$(run sys wifi projection)"
+check "... anyway" "projection [anyway] args=2" "$(run sys wifi projection anyway)"
+check "... off" "projection [off] args=2" "$(run sys wifi projection off)"
+check "... another word: refused" 2 "$(code sys wifi projection now)"
+check "... too many" 2 "$(code sys wifi projection anyway off)"
+for v in saved seen now back "now 5" "forget Home" "join Home sekret-key"; do check "... no other wifi verb ($v)" 13 "$(code sys wifi $v)"; done
+rm -f "$T/mod/root/state/wifi.txt"
+check "wifi: projection, a mod with no Wi-Fi keeper's asks" 13 "$(code mod wifi projection)"
+printf 'home\nprojection demo2\nprojection dem\n' > "$T/mod/root/state/wifi.txt"
+check "... a mod that didn't ask for projection" 13 "$(code mod wifi projection)"
+printf 'home\nprojection other\nprojection demo\n' > "$T/mod/root/state/wifi.txt"
+check "... a mod that did" "projection [] args=1" "$(run mod wifi projection)"
+check "... anyway" "projection [anyway] args=2" "$(run mod wifi projection anyway)"
+check "... another word: refused" 2 "$(code mod wifi projection now)"
+for v in saved seen now back "now 5" "forget Home"; do check "... no other wifi verb ($v)" 13 "$(code mod wifi $v)"; done
+rm -f "$T/mod/root/state/wifi.txt"
+check "wifi: projection, anyone else" 13 "$(code other wifi projection)"
 has "HMG-API's network keeper runs from state/net.sh" "keeper 1a2b" "$(run root service-log hmgapi net)"
 check "... no other HMG-API script" "" "$(run root services hmgapi | awk '$2 == "netx"')"
 check "... and a mod can't run it" "" "$(st netsteal)"
@@ -324,6 +366,64 @@ check "... its process ended" no "$(kill -0 "$pid" 2>/dev/null && echo yes || ec
 check "app may list services" 0 "$(code app services)"
 check "other may not" 13 "$(code other services)"
 check "bad names refused" 2 "$(code root service-restart ../x loop)"
+
+# --- services' users and groups (svc_start): only a daemon running as root switches, so this one
+# does. CI has sudo; anywhere else only when this already runs as root. Each service says who it is
+# to hmgapid, its groups (real, effective, saved, file system; then the supplementary ones), the
+# library path its shell was left with (the C library drops it when the kernel marks the exec
+# secure, as Android's linker does: #378) and the group of a file it makes.
+grp_end() {   # as root: its processes and most of its files are root's or its services' users'
+    for p in $(pgrep -f "$T/grp/"); do $RUNAS kill -9 "$p" 2>/dev/null || true; done
+    $RUNAS rm -rf "$T/grp" || true
+    RUNAS=
+}
+if [ "$ME" = 0 ]; then RUNAS=env; elif [ -n "${CI:-}" ]; then RUNAS="sudo -n"; fi
+if [ -z "$RUNAS" ]; then
+    echo "skip  services' users and groups (needs root: CI runs them)"
+else
+    build grp "$ME" "com.example.demo2 10098 0 /data/data/com.example.demo2 default 3002
+com.example.demo 10099 0 /data/data/com.example.demo default 3003,1015
+com.example.none 10100 0 /data/data/com.example.none default none
+com.example.old 10101 0 /data/data/com.example.old default"
+    G=$T/grp/root
+    mkdir -p "$G/state"
+    for m in asroot assys asapp asnone asold cell home; do mkdir -p "$G/mods/$m"; done
+    cat > "$G/mods/asroot/ids.sh" <<EOS
+me=\$("\$1" whoami); : > made
+while read -r k v; do case "\$k" in Uid:) u=\$v ;; Gid:) g=\$v ;; Groups:) s=\$v ;; esac; done < /proc/self/status
+set -- \$u; u="\$*"; set -- \$g; g="\$*"; set -- \$s; s="\$*"
+set -- \$($(command -v ls) -n made)
+echo "mod=\$me uid=\$u gid=\$g groups=\$s made=\$4 ld=\$LD_LIBRARY_PATH."
+EOS
+    for m in assys asapp asnone asold cell home; do cp "$G/mods/asroot/ids.sh" "$G/mods/$m/"; done
+    printf 'home 2951\ncell 0\n' > "$G/state/service-gids.txt"   # (not listed: 2950; 0: mobile data allowed)
+    printf '%s script ids.sh - '"$T/grp/hmgapid"'\n' "asroot ids root boot no" "assys ids system boot no" \
+        "asapp ids app:com.example.demo boot no" "asnone ids app:com.example.none boot no" \
+        "asold ids app:com.example.old boot no" "cell ids app:com.example.demo boot no" "home ids root boot no" > "$G/state/services.txt"
+    chmod 711 "$T" "$T/grp" "$G"; chmod -R a+rX "$G/mods" "$T/grp/hmgapid"   # the services' users pass through
+    check "daemon as root starts" "hmgapid: started" "$($RUNAS "$T/grp/hmgapid" daemon 2>&1 || true)"
+    for m in asroot assys asapp asnone asold cell home; do
+        waitfor 'case "$(run grp service-log $m ids)" in *ld=*) true ;; *) false ;; esac' || true
+    done
+    libs=/vendor/lib:/system/lib.
+    has "a root service: the firewall's group all through, keeps LD_LIBRARY_PATH" \
+        "mod=asroot uid=0 0 0 0 gid=2950 2950 2950 2950 groups= made=2950 ld=$libs" "$(run grp service-log asroot ids)"
+    has "a system service: the same, its own group a supplementary one" \
+        "mod=assys uid=1000 1000 1000 1000 gid=2950 2950 2950 2950 groups=1000 1000 1007 1015 1023 1028 3001 3002 3003 made=2950 ld=$libs" "$(run grp service-log assys ids)"
+    # its app's groups (packages.list; 3003: the internet) only as supplementary ones: the firewall
+    # goes by the effective group, so they don't get it onto mobile data
+    has "a service as the mod's app: the same, with its app's groups" \
+        "mod=asapp uid=10099 10099 10099 10099 gid=2950 2950 2950 2950 groups=1015 3003 10099 made=2950 ld=$libs" "$(run grp service-log asapp ids)"
+    has "... an app with no groups: only its own" \
+        "mod=asnone uid=10100 10100 10100 10100 gid=2950 2950 2950 2950 groups=10100 made=2950 ld=$libs" "$(run grp service-log asnone ids)"
+    has "... a packages.list line without the groups: the same" \
+        "mod=asold uid=10101 10101 10101 10101 gid=2950 2950 2950 2950 groups=10101 made=2950 ld=$libs" "$(run grp service-log asold ids)"
+    has "... mobile data allowed by the owner: the app's own group, and its groups" \
+        "mod=cell uid=10099 10099 10099 10099 gid=10099 10099 10099 10099 groups=1015 3003 10099 made=10099 ld=$libs" "$(run grp service-log cell ids)"
+    has "a mod with home Wi-Fi: its group" \
+        "mod=home uid=0 0 0 0 gid=2951 2951 2951 2951 groups= made=2951 ld=$libs" "$(run grp service-log home ids)"
+    grp_end
+fi
 
 # --- service logs while the service runs, priority, safe mode: a daemon of its own with small
 # limits (a looping echo under hmgapid wrote 885 MB in 8 s when the log was only checked at start)
@@ -412,6 +512,7 @@ pkill -f "$T/logs/" 2>/dev/null || true
 # --- a mod's own app (its uid is an app an enabled mod declared)
 check "mod app: whoami" demo "$(run mod whoami)"
 check "mod app: own settings" 0 "$(code mod setting-set '{"x": 2}')"
+check "mod app: own settings, with the profile" 0 "$(code mod setting-set '{"x": 2}' -1)"
 check "mod app: reads them" '{"x": 2}' "$(run mod setting-get)"
 check "mod app: not another mod's" 13 "$(code mod setting-get other)"
 check "mod app: profile" "-1" "$(run mod profile)"
@@ -432,18 +533,21 @@ cp "$T/mod/root/state/usb.txt" "$S/state/usb.txt"
 check "root: every mod's" "demo /storage/usb1/Dashcam other /storage/usb0/Other" "$(run root usb | sort | tr '\n' ' ' | sed 's/ $//')"
 # --- vehicle readings: relayed to HMG-API's vehicle service, only what the mod declared
 check "vehicle: service not running" 69 "$(code root vehicle speed)"
-python3 - "hmgapi-vehicle-test-$$" "$T/vehicle.req" "$T/gear" <<'PY' &
+python3 - "hmgapi-vehicle-test-$$" "$T/vehicle.req" "$T/gear" "$T/app/install-lock" <<'PY' &
 import os, socket, sys
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.bind("\0" + sys.argv[1]); s.listen(4); s.settimeout(30)
 held = []
-for _ in range(16):   # every request the tests below make, with room
+for _ in range(26):   # every request the tests below make, with room
     try: c, _ = s.accept()
     except socket.timeout: break
     line = c.makefile().readline()
     open(sys.argv[2], "a").write(line)
     if line.startswith("do "): c.sendall(("ok %s\n" % line.strip()).encode()); c.close(); continue
     gear = open(sys.argv[3]).read().strip() if os.path.exists(sys.argv[3]) else "42"
+    if gear.startswith("lock "):   # "lock <pid> <gear>": an install takes the lock while the gear is read
+        _, pid, gear = gear.split()
+        os.mkdir(sys.argv[4]); open(sys.argv[4] + "/pid", "w").write(pid + "\n")
     c.sendall("".join("%s %s\n" % (n, gear if n == "gear.park" else "42") for n in line.split()[1:]).encode())
     if "speed.held" in line: held.append(c); continue   # the car's service: its close never reached hmgapid (#145)
     c.close()
@@ -464,8 +568,42 @@ check "reboot: in P, restarts" "0 restarting" "$(set +e; o=$(run app reboot); ec
 echo 0 > "$T/gear"
 check "reboot: not in P, refused" 75 "$(code app reboot)"
 check "reboot: not in P, refused even with the override" 75 "$(code app reboot --gear-unknown-ok)"
-# never when the next start would run no zygote (#397): lib.sh's zygote_lost, in hmgapid
+# never while an HMG-API install or uninstall runs (lib.sh's install_lock): 77, in P or not
 echo 1 > "$T/gear"
+IL=$T/app/install-lock
+sh -c "$SLEEP 60; :" x-uninstall.sh & HOLDER=$!
+mkdir "$IL"; echo $HOLDER > "$IL/pid"
+check "reboot: an uninstall running, refused" 77 "$(code app reboot)"
+has "... says why" "not restarting: an HMG-API install or uninstall is running" "$(run app reboot)"
+check "... with --gear-unknown-ok too" 77 "$(code app reboot --gear-unknown-ok)"
+check "... before the gear" 77 "$(echo 0 > "$T/gear"; code app reboot; echo 1 > "$T/gear")"
+mv "$T/app/system/bin/app_process" "$T/app/ap.keep"
+check "... and before the zygote (half-way through an uninstall there may be none)" 77 "$(code app reboot)"
+mv "$T/app/ap.keep" "$T/app/system/bin/app_process"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true
+check "reboot: a lock whose holder was killed: restarts" 0 "$(code app reboot)"
+"$SLEEP" 60 & HOLDER=$!
+echo $HOLDER > "$IL/pid"
+check "reboot: a lock whose pid is another process now: restarts" 0 "$(code app reboot)"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true
+for p in '' '../../x' 0 99999999999999999999; do
+    printf '%s\n' "$p" > "$IL/pid"
+    check "reboot: a lock with [$p] for a pid: restarts" 0 "$(code app reboot)"
+done
+rm "$IL/pid"
+check "reboot: a lock with no pid (cut off right after it was taken): restarts" 0 "$(code app reboot)"
+rmdir "$IL"
+# one that takes the lock while the gear is being read (the answer can take seconds): refused too
+sh -c "$SLEEP 60; :" x-install.sh & HOLDER=$!
+echo "lock $HOLDER 1" > "$T/gear"
+check "reboot: an install that starts during the gear's reading, refused" 77 "$(code app reboot)"
+check "... (it did start then)" "$HOLDER" "$(cat "$IL/pid" 2>/dev/null)"
+rm -rf "$IL"; echo "lock $HOLDER 42" > "$T/gear"
+check "... with no reading and --gear-unknown-ok too" 77 "$(code app reboot --gear-unknown-ok)"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true
+rm -rf "$IL"; echo 1 > "$T/gear"
+check "... and once it's gone: restarts" 0 "$(code app reboot)"
+# never when the next start would run no zygote (#397): lib.sh's zygote_lost, in hmgapid
 Z=$T/app/system
 zy() {   # zy <app_process> [.real] [nemesis] [/data stock]: a fresh /system/bin
     rm -rf "$Z" "$T/app/root/stock/system"; mkdir -p "$Z/bin" "$Z/xbin"
@@ -566,7 +704,7 @@ check "park-rule: a mod's app can't" 13 "$(code mod park-rule closed)"
 check "park-rule: the HMG-API app can" closed "$(run app park-rule closed)"
 check "park-rule: back to door" door "$(run root park-rule door)"
 kill $VP 2>/dev/null || true; wait $VP 2>/dev/null || true
-check "vehicle: nothing reached the service for refused asks (5, and the 8 restarts' gear: none for a restart refused as 78)" 13 "$(wc -l < "$T/vehicle.req" | tr -d ' ')"
+check "vehicle: nothing reached the service for refused asks (5, and the 18 restarts' gear: none for a restart refused as 78)" 23 "$(wc -l < "$T/vehicle.req" | tr -d ' ')"
 
 : > "$T/mod/root/state/apps.txt"
 check "mod turned off: its app is anyone again" 13 "$(code mod whoami)"

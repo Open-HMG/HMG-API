@@ -45,6 +45,7 @@ final class HomeWifiPage {
         LinearLayout k = tab.card(page);
         tab.toggle(k, "Home Wi-Fi", "When the car has been off for 30 seconds, the head unit joins your home Wi-Fi, for the catalogue "
                 + "and updates. The car's Wi-Fi for wireless CarPlay and Android Auto goes off meanwhile and comes back when you switch on. "
+                + "If your phone is still using it with the car's screen on, home Wi-Fi waits, for up to 30 minutes. "
                 + "Only HMG-API and mods that ask use it. Turning it on needs applying and a restart.", "home_wifi", false, new Runnable() {
                     @Override
                     public void run() {
@@ -133,10 +134,11 @@ final class HomeWifiPage {
         two[1].addView(found);
 
         LinearLayout car = tab.card(page);
-        tab.toggle(car, "Turn on the car's Wi-Fi", "On (the default): HMG-API makes sure the car's Wi-Fi can be used: it turns on the "
-                + "hotspot feature (some cars ship with it off, so their Wi-Fi never powers up) and the car's own Wi-Fi client. Nothing "
-                + "connects until you or a mod use it. Off: Wi-Fi stays as the car had it, and mods that need it may not work. Needs "
-                + "applying and a restart.", "no_base_state", true, new Runnable() {
+        tab.toggle(car, "Make the car's Wi-Fi available", "On (the default): every car gets the same Wi-Fi: HMG-API turns on the "
+                + "hotspot feature (some cars ship with it off, so they never offer Wi-Fi) and the car's own Wi-Fi client. HMG-API "
+                + "doesn't switch the radio on: you, home Wi-Fi or a mod do (on the older Hyundai and Kia software the car turns its "
+                + "Wi-Fi client back on if it was on before a restart). Off: Wi-Fi stays as the car had it, and mods that need it may "
+                + "not work. Needs applying and a restart.", "no_base_state", true, new Runnable() {
                     @Override
                     public void run() {
                         a.needRestart();   // feature files: read at boot
@@ -203,6 +205,7 @@ final class HomeWifiPage {
             String s = w.optString("state");
             if ("up".equals(s)) return "connected, " + w.optInt("rssi") + " dBm, " + w.optInt("freq") + " MHz";
             if ("waiting".equals(s)) return "the car is on: home Wi-Fi waits until it's off";
+            if ("projection".equals(s)) return "waiting: the car's Wi-Fi is kept for CarPlay and Android Auto, for up to 30 minutes";
             if ("searching".equals(s)) return "the car is off: looking for a saved network";
             if ("nonetworks".equals(s)) return "no saved networks yet";
             if ("nolease".equals(s)) return "joined, waiting for an address";

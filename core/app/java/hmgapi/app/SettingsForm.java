@@ -67,6 +67,8 @@ final class SettingsForm {
     private int profile = -1;
     /** does the form show a setting with "scope": "profile"? */
     private boolean perProfile;
+    /** has the mod one at all, shown or not (its hidden per-profile values are sent back too)? */
+    private boolean anyProfile;
     /** a setting-set is running / another is wanted after it */
     private boolean saving, again;
     /** what runs once the current values are saved (flush) */
@@ -168,6 +170,21 @@ final class SettingsForm {
         return t;
     }
 
+    /**
+     * Do a choice's n options (chars letters in all, wide()) go beside its title? Only where they
+     * leave the title room: on a 1280 px screen the form is half as wide as on a 1920 one.
+     */
+    static boolean beside(int n, int chars, boolean narrow) {
+        return narrow ? n <= 3 && chars <= 20 : n <= 4 && chars <= 48;
+    }
+
+    /** a label's length in Latin letters: a Korean, Japanese or Chinese one is about two wide */
+    static int wide(String s) {
+        int n = s.length();
+        for (int i = 0; i < s.length(); i++) if (s.charAt(i) >= 0x1100 && !(s.charAt(i) >= 0x2000 && s.charAt(i) < 0x2e80)) n++;
+        return n;
+    }
+
     static String applies(String a) {
         if ("live".equals(a)) return "Takes effect at once.";
         if ("apply".equals(a)) return "Takes effect when you apply changes.";
@@ -178,7 +195,10 @@ final class SettingsForm {
     private void draw(JSONArray settings, JSONObject values, boolean v1) {
         for (int i = 0; i < settings.length(); i++) {
             JSONObject s = settings.optJSONObject(i);
-            if (shown(s, v1) && "profile".equals(s.optString("scope"))) perProfile = true;
+            if (s != null && "profile".equals(s.optString("scope"))) {
+                anyProfile = true;
+                if (shown(s, v1)) perProfile = true;
+            }
         }
         if (perProfile && profile == -2) {
             Ui.text(list, "This car hasn't said which driver profile it's on since it started, so HMG-API treats it as having one: "
@@ -221,10 +241,10 @@ final class SettingsForm {
                 for (int k = 0; k < n; k++) {
                     vals[k] = opts.get(k)[0];
                     labels[k] = opts.get(k)[1];
-                    chars += labels[k].length();
+                    chars += wide(labels[k]);
                 }
                 // beside the title only when they fit there: long labels squeeze the title to nothing
-                boolean side = n <= 4 && chars <= 48;
+                boolean side = beside(n, chars, Ui.narrow(a));
                 LinearLayout holder = side ? Ui.row(a) : list;
                 TextView head = Ui.text(side ? holder : list, title, 19, false, Ui.TEXT);
                 if (side) head.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
@@ -378,7 +398,7 @@ final class SettingsForm {
         }
         saving = true;
         // what this save is for, fixed now: reload() changes these while the job runs
-        final boolean forProfile = perProfile;
+        final boolean forProfile = perProfile, sendProfile = anyProfile;
         final int readFor = profile;
         final java.util.Set<String> mine = new java.util.HashSet<String>(inputs.keySet());
         mine.removeAll(locked);
@@ -409,7 +429,22 @@ final class SettingsForm {
                     String k = ks.next();
                     send.put(k, out.get(k));
                 }
-                return Hmgapid.call("setting-set", id, send.toString());
+                // with the profile those were read for, for a mod with per-profile settings: a switch
+                // since then is refused under the engine's lock (3), not saved into the new profile.
+                // Others keep the two-word form every hmgapid takes
+                Hmgapid.Result r = sendProfile ? Hmgapid.call("setting-set", id, send.toString(), String.valueOf(now))
+                        : Hmgapid.call("setting-set", id, send.toString());
+                // an hmgapid from before an update (it runs until the restart) refuses the profile
+                // word (13): save as it takes it, the check above being the one it has
+                if (sendProfile && r.code == 13) r = Hmgapid.call("setting-set", id, send.toString());
+                if (r.code == 3) {
+                    String to = profileName(profileNow());
+                    throw new Moved(to != null
+                            ? "the car switched to " + to + " while this was being saved. " + to
+                              + "'s settings are shown now; make the change again if you still want it."
+                            : r.output.trim());
+                }
+                return r;
             }
 
             @Override
@@ -468,6 +503,7 @@ final class SettingsForm {
         stored = null;
         profile = -1;
         perProfile = false;
+        anyProfile = false;
         again = false;
         notice = why;
         // only now: taking the views away takes the focus from a field, and Android calls its

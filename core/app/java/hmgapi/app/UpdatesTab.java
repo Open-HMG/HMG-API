@@ -124,7 +124,7 @@ final class UpdatesTab {
                 when.setText(CatalogFlow.checked(d));
                 JSONArray mods = d.optJSONArray("mods");
                 int n = d.optInt("count");
-                if (d.has("error")) message.setText("Not checked: " + d.optString("error"));
+                if (d.has("error")) message.setText(CatalogFlow.failed(d, n > 0 || d.optJSONArray("withdrawn") != null ? null : "no updates"));
                 else if (n == 0) message.setText(d.optLong("checked", 0) > 0 ? "Everything is up to date." : "Not checked yet: tap Check now"
                         + (online ? "." : " (home Wi-Fi isn't connected: Connect to home Wi-Fi, in P)."));
                 else message.setText(n + (n == 1 ? " update" : " updates") + " available" + (online ? "." : " (offline: connect to install)."));

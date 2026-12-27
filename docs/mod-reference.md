@@ -767,8 +767,8 @@ sysctl comes back).
 ## Internet: home Wi-Fi, never the car's mobile data
 
 A mod never uses the car's cellular link (`rmnet`), DNS lookups included. Its apps (by
-uid) and its services (hmgapid runs them with HMG-API's group 2950 or 2951 as their
-effective group) are refused there by the network keeper, and their lookups can't reach
+uid) and its services (hmgapid runs them in HMG-API's group 2950 or 2951, by which
+the firewall knows them) are refused there by the network keeper, and their lookups can't reach
 the car's DNS servers: an app's go through `wlan0` in netd (no servers there unless home Wi-Fi is up), a service's run in its own
 process (`ANDROID_DNS_MODE=local`). The owner can let one mod use mobile data anyway, at
 their own risk: `"overrides": {"allow_cellular": ["<mod>"]}` in `hmgapi.json` (the plan
@@ -787,10 +787,17 @@ projection then), or `parked` (car events), whichever comes first. Then the hots
 CarPlay and Android Auto use goes off and the car's own Wi-Fi client joins; the moment the car
 is switched on again, the client goes off and the hotspot comes back as it was. (A client
 next to the hotspot, on a second interface, didn't hold up on these units' Wi-Fi driver.)
+A power status that can't be read doesn't count as off: home Wi-Fi then only comes on with
+"Connect now".
+While the car is off but its screen still on (`power` `adm`), home Wi-Fi also waits for a phone
+that's using the hotspot, and for an owner who asked for projection back (`takeForProjection`,
+under Projection AP below): 30 minutes at most, and never once the screen is off.
 While joined, the traffic of the mods that ask (their apps, and their services) goes through
 home Wi-Fi; the car's own stays on mobile data. A mod that asks while the switch is off has no
-internet (the plan says so). IPv4 only for now. HMG-API itself checks its catalogue and
-updates this way (`Catalog`), each time home Wi-Fi comes up.
+internet (the plan says so). A service with `"user": "app"` has its app's groups, so it needs the
+app to have `android.permission.INTERNET`; `root` and `system` services don't. IPv4 only for
+now. HMG-API itself checks its catalogue and updates this way (`Catalog`), each time home Wi-Fi
+comes up.
 
 How it's routed, for a mod that wants to know: its packets are marked (`0x2951`) and go out by
 table 95 (home Wi-Fi's default; an unreachable default while home Wi-Fi is down), masqueraded
@@ -803,6 +810,7 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
 
 - Check before a download: `HmgApi.homeWifiUp()`, or `HmgApi.homeWifi()`
   (`{"state": "up", "rssi": -61, "freq": 2437}`; `state` up, waiting (the car is on),
+  projection (the car is off, its Wi-Fi kept for wireless CarPlay or Android Auto a while),
   searching, failed (joined, but its routes or DNS couldn't be set up: no internet), nonetworks,
   stock (the car's own Wi-Fi settings have the Wi-Fi), off). It never
   gives the network's name. Car events' `parked` is a good moment to start one; switching the
@@ -824,8 +832,15 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   HMG-API writes the same permissions file for every mod that asks and comments out
   its `featurexml.cfg` line; it stays while any mod wants it.
 - **Base state (HMG-API's own, no mod needed):** on every unit with Wi-Fi (the Broadcom
-  driver, its firmware and `hostapd` in `/system`), HMG-API itself turns on the Wi-Fi
-  hotspot feature and the Wi-Fi client feature below, the same changes a mod would ask for.
+  driver, its firmware and `hostapd` in `/system`, and the `com.hkmc.software.wifi.module`
+  feature), HMG-API itself turns on the Wi-Fi hotspot feature and the Wi-Fi client feature
+  below, the same changes a mod would ask for. That makes Wi-Fi available, the same on every
+  car; HMG-API's base state doesn't switch the radio on. On most builds the car's Wi-Fi
+  service only checks the chip at each start (the driver loads for about a second, then
+  unloads), and the client and hotspot stay off; with a wireless CarPlay or Android Auto
+  feature on, it starts the projection AP instead. The older generic Hyundai and Kia software
+  skips that check, and turns the car's Wi-Fi client back on if it was still on before a
+  restart (Apply and restart or a power cut; a normal shutdown turns it off first).
   So a mod no longer needs `"wifi": {"hotspot": true}` or `{"client": true}` just to have
   Wi-Fi, and `"features": ["hmgapi.wifi"]` in `"system"` is met on a unit where the chip
   hasn't been seen yet. Asking anyway is fine (shared, nothing changes), and keeps the mod
@@ -839,7 +854,8 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   client switch while the hotspot is up); for internet, ask for home Wi-Fi instead (above),
   which switches between them while parked.
 - **Wi-Fi hotspot:** `"wifi": {"hotspot": true}`: the stock hotspot feature
-  (`com.hkmc.software.wifihotspot`), without which the unit never powers its Wi-Fi chip.
+  (`com.hkmc.software.wifihotspot`), without which the car's software doesn't offer the
+  hotspot (its settings page, the AP mode its apps ask about).
   Korean units and some US trims ship without it, or delete it at boot from
   `featurexml.cfg`. Where the stock file is there, HMG-API only comments out its
   `featurexml.cfg` line; where it isn't, HMG-API's own file goes in. Shared by every mod
@@ -850,13 +866,22 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   turns it on. Once the chip has shown on SDIO, it's `hmgapi.wifi` for every mod. The
   Car Report's `unit.wifi` says which: `seen`, `stock hotspot`, `unpowered` or `none`.
 - **Projection AP:** `"wifi": {"projection": true}`: HMG-API brings up the access point
-  wireless CarPlay and Android Auto join (HKMC's connectivity AP, apMode 2) as soon as
-  Android's Wi-Fi service is there, once each boot, so it's up before the phone's Bluetooth
-  reconnects. Some builds' stock apps never start it for Android Auto (the US Sorento PHEV
+  wireless CarPlay and Android Auto join (HKMC's connectivity AP, apMode 2) once Android
+  has finished booting and has been up 30 s (its Wi-Fi service checks the driver once at
+  boot, which would take an AP down with it), once each boot. With that wait it may come up after
+  the phone's Bluetooth has reconnected, so a mod that connects a phone should try again once it's
+  up (the Wireless mod does). Some builds' stock apps never start it for Android Auto (the US Sorento PHEV
   on 260507, #314), and they don't look again when it comes up later. It comes with
   `"hotspot": true`. It's left alone when it's already up (in either mode), while a Wi-Fi
   client is on (the car's own, or home Wi-Fi's while parked, which brings it back itself),
   and once it's been up this boot: if the car turns it off later, that's the car's choice.
+  One case isn't left alone: Android says the projection AP is on (mode 2), but no `hostapd` runs,
+  so there's no network to join (seen when a USB Wi-Fi adapter is plugged in after boot). It's then
+  turned off and on, once, and not again until `hostapd` has been seen; never while a phone is
+  using it, and never when `/proc` can't tell. With no `wlan0` at all it's looked at again once
+  there is one. `projectionAp` below does the same, so it can take a few seconds then, up to 25
+  when Android doesn't answer: call it off the main thread. It returns false when the hotspot
+  didn't go off, or didn't come back on.
   The keeper checks Android's Wi-Fi state, waits out transitions, and lets a saved Wi-Fi
   client restore at boot.
   The name and key are the ones the phone is told (HMG-API's projection AP hook, rc.5).
@@ -868,6 +893,22 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   do, even over a plain hotspot or the car's own Wi-Fi client, since a phone is connecting;
   only home Wi-Fi keeps the radio while parked. It returns false when it left the radio
   alone or failed, and logs either way.
+  When the owner asks for projection (a Reconnect button, say), call
+  `hmgapi.hook.Wifi.takeForProjection("<mod>", anyway)` first, every time, also when home Wi-Fi
+  doesn't have the radio: with the car just off it would take it a few seconds later, while the
+  phone is still connecting. If home Wi-Fi has the radio, it lets go (some seconds, at most about
+  a minute) and the AP comes up in mode 2. With the car off the radio is then kept for projection
+  for up to 30 minutes. That ends sooner when the car's screen goes off, a door opened and closed
+  with no phone in use, the owner taps "Connect now", or the car is switched on (then nothing
+  takes it anyway). It returns `switching` (then call `projectionAp` until it's true), `held`
+  (home Wi-Fi didn't have it, and won't take it: `projectionAp`, then attach), `busy` (HMG-API is
+  downloading over home Wi-Fi, or checking for updates with "Download mod updates when checking"
+  on: ask the owner, then again with `anyway` true) or `no: <why>` (home Wi-Fi is off, say:
+  carry on with `projectionAp`); not on the main thread. Only for something the
+  owner did, never by itself: home Wi-Fi is how HMG-API gets its updates. It's `hmgapid wifi projection
+  [anyway | off]`, which hmgapid answers for apps running as the system user (the CarPlay app
+  does), mods that ask for `"projection"`, HMG-API's app and root; no other `wifi` command is a
+  mod's.
 - **`media_codecs.xml` by codec name** (patches.json):
   `{"type": "codecs", "path": "/system/etc/media_codecs.xml", "stock": "any",
   "remove": ["OMX.google.h264.decoder"], "add": [{"name": "OMX.google.vp9.decoder",
@@ -875,6 +916,23 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   (lowest priority); comments are never touched; one mod adding what another
   removes is a conflict, with the reason.
 - **Audio effects** (patches.json): see Audio effects below.
+- **Files the unit needs to boot** (patches.json): a plan with a change to one is refused,
+  so no other mod's change applies either: the boot programs in `/system/bin`, the boot
+  class path, `framework-res.apk`, `SettingsProvider`, `etc/permissions/platform.xml`, every
+  file in `/system/lib/hw` and `/system/lib/egl`, and the libraries those programs, the
+  zygote and `system_server` load. The engine has a fixed list, and (HMG-API 2.0 and later)
+  also reads what this unit's own files link. Files in `/system/vendor/lib` count the same,
+  since Android looks there first; a new one there with the name of a `/system/lib` library
+  is refused too, so give your library a name of its own. A `recipe` or `delta` made for the
+  exact stock file (`"stock"` with its md5s, not `"any"`) may change such a library, with a
+  warning in the plan (a `"mode"` must leave it readable for all), but not the core ones
+  (`libc.so`, `libdvm.so`, `libbinder.so`...: `Engine.CRITICAL`). Prefer a hook or a memory
+  recipe: the boot guard can turn those off, but don't count on it to put a changed file
+  back. It can't when the unit stops before Android begins to start, as nothing counts the
+  failed starts then. An owner can allow one file with `overrides.allow_critical`; a mod
+  can't count on that, and the catalogue takes no mod that needs it (`tools/catalog.py` runs
+  the same check). To run it yourself:
+  `java -cp hmgapi-engine.jar hmgapi.engine.BootLibs <mod folder>`.
 - **File modes** (patches.json): a change's `"mode"` (`"644"`, `"755"`; no setuid,
   setgid or sticky bits) is the mode the file is written with. Without one, a file
   keeps the mode, owner and SELinux label it had before HMG-API first wrote it; a
@@ -882,6 +940,9 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   A **new** file under `/system/bin` or `/system/xbin` must give a `"mode"` (`"755"`
   for a program), or it's refused. Restore and rollback put back each file's own
   mode, owner and label.
+- **Empty files** (patches.json): an `add` whose file is empty or all zero bytes is refused,
+  since a power cut can leave a mod's files that way. To add one on purpose, sign the mod:
+  its manifest then says the file is meant to be so.
 - **List settings** (enabled keyboards): `{"type": "setting", "namespace": "secure",
   "key": "enabled_input_methods", "add": ["org.pocketworkstation.pckeyboard/.LatinIME"]}`
   (separator `:` by default). Every mod's entries on top of the stock list; the stock

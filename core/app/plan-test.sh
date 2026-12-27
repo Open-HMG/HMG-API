@@ -232,3 +232,27 @@ else
     echo "FAIL  hmgapid's 78 (no zygote next start) must be Park.LOST, and Park, ProgressActivity and UpdatesTab must handle it"
     exit 1
 fi
+
+# the engine's apply and hmgapid's reboot refuse while an install or uninstall runs: lib.sh's code
+# for it in all of them, and the app's words for it (never "restart the head unit yourself")
+if grep -q '^LOCK_HELD=77$' install/common/lib.sh && grep -q 'return 77;' core/hmgapid/hmgapid.c \
+    && grep -q 'static final int HELD = 77;' core/runtime/java/hmgapi/engine/InstallLock.java \
+    && grep -q 'static final int LOCK_HELD = 77;' $J/UpdatesActivity.java \
+    && grep -q 'r.code == UpdatesActivity.LOCK_HELD' $J/Park.java \
+    && grep -q 'e == null && r.code == UpdatesActivity.LOCK_HELD' $J/ProgressActivity.java; then
+    echo "ok    an apply or a restart refused while an install or uninstall runs (77) has its own words"
+else
+    echo "FAIL  77 (an install or uninstall is running) must be the same in lib.sh, hmgapid, InstallLock and the app, and Park and ProgressActivity must handle it"
+    exit 1
+fi
+
+# the progress screen writes its note again at every poll (0.5 s): what Restart now answers goes
+# through say(), which show() keeps, or nobody gets to read it
+if sed -n '/private void restart() {/,/^    }/p' $J/ProgressActivity.java | grep -q 'say(' \
+    && ! sed -n '/private void restart() {/,/^    }/p' $J/ProgressActivity.java | grep -q 'note.setText' \
+    && grep -q 'if (said != null) say(said, saidColor);' $J/ProgressActivity.java; then
+    echo "ok    the progress screen keeps what Restart now answered"
+else
+    echo "FAIL  ProgressActivity's restart must say its answer with say(), and show() must keep it: the next poll writes over the note"
+    exit 1
+fi

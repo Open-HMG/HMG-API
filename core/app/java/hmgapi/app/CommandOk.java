@@ -97,6 +97,7 @@ final class CommandOk {
             if (r.code == 0) r = Hmgapid.call("allow", (yes ? "cmd." : "nocmd.") + mod + "." + cmd, "on");
             return r.code == 0 ? null : r.output.trim();
         } catch (Exception e) {
+            android.util.Log.w(UsbFolders.TAG, "app: a car command's answer not saved: " + e);   // hmgapid unreachable (I/O)
             return Hmgapid.unreachable(e);
         }
     }

@@ -18,9 +18,11 @@
   the car is on. Guest works as it does in the car's own apps: when Guest logs off its values
   go back to defaults, and when Guest is copied to Profile 1 they're copied over. Both show
   in HMG-API's log. A setting a mod update makes per-profile keeps the owner's value for
-  Profile 1 and Profile 2, even if other settings are saved before the car says its profile,
-  and the app won't save a form opened before then, or across a profile switch, into the
-  profile the car says: it says the change wasn't saved and shows that profile's values. On a car
+  Profile 1 and Profile 2, even if settings are saved before the car says its profile or before
+  the update's values have moved, and the app won't save a form opened before then, or across
+  a profile switch (even one in the middle of a save), into the profile the car says: it says
+  the change wasn't saved and shows that profile's values. When a catalogue mod replaces
+  another, per-profile values are carried over too, profile by profile. On a car
   that never says which profile it's on, per-profile settings become one value for everyone
   after 3 minutes, so they can still be changed. For mod authors there are `mod.profile()`,
   `onProfileChanged`, `onGuestCleared`, `onGuestCopiedToProfile1`, an optional switch

@@ -36,6 +36,8 @@ public class UpdatesActivity extends Activity {
         Ui.title(words, "Updates from a USB stick");
         message = Ui.text(words, "", 19, false, Ui.GREY);
         message.setPadding(0, 0, 0, 0);
+        message.setMaxLines(4);   // above the list: it can't take the list's room (what the engine says at length: failed())
+        message.setEllipsize(android.text.TextUtils.TruncateAt.END);
         top.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         Ui.button(top, "Check the stick again", new View.OnClickListener() {
             @Override
@@ -66,6 +68,12 @@ public class UpdatesActivity extends Activity {
         super.finish();
     }
 
+    /** what failed in the header, why in a dialog that scrolls: the engine's words can be longer than the screen */
+    private void failed(String what, String why) {
+        message.setText(what + ".");
+        new Ui.Ask(this).setTitle(what).setMessage(why).setPositiveButton("OK", null).show();
+    }
+
     private void scan() {
         message.setText("Looking at the USB stick…");
         rows.removeAllViews();
@@ -78,7 +86,7 @@ public class UpdatesActivity extends Activity {
             @Override
             void done(Hmgapid.Result r, Exception e) {
                 if (e != null || r.code != 0) {
-                    message.setText("Couldn't read the stick: " + (e != null ? e.getMessage() : r.output.trim()));
+                    failed("Couldn't read the stick", e != null ? e.getMessage() : r.output.trim());
                     return;
                 }
                 try {
@@ -246,7 +254,7 @@ public class UpdatesActivity extends Activity {
             @Override
             void done(Hmgapid.Result r, Exception e) {
                 if (e != null || r.code != 0) {
-                    message.setText("Not installed: " + (e != null ? e.getMessage() : MainActivity.readable(r.output)));
+                    failed("Not installed", e != null ? e.getMessage() : MainActivity.readable(r.output));
                     return;
                 }
                 installedMods = true;

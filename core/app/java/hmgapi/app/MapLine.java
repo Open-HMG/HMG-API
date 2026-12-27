@@ -35,6 +35,12 @@ final class MapLine {
         return m;
     }
 
+    /** "(usa 260903)" -> "(USA 260903)": the bracket before the version, not "Tucson (and Hybrid, …)" */
+    static String upRegion(String car) {
+        Matcher m = Pattern.compile("\\(([a-z]{2,4}) (?=\\d)").matcher(car);
+        return m.find() ? car.substring(0, m.start(1)) + m.group(1).toUpperCase(java.util.Locale.ROOT) + car.substring(m.end(1)) : car;
+    }
+
     /** the map's state for people */
     String state() {
         if ("verified".equals(status)) return "Checked on a car";
