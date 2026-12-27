@@ -6,7 +6,9 @@
   is built from the mods' changes as last applied, which the engine now records, so a mod the
   new release leaves out, or one turned off but not applied, keeps its feature lines. A pending
   mod's problem (a refused prop, a missing file, a change that can't be read) waits with it
-  instead of stopping the install. What waits is one line on the progress screen's result and
-  the last line of install.log, naming the mods and why one can't apply. A first install, one
-  over 1.x or after a firmware update, and the next install after one whose full apply didn't
-  go through, still apply everything. Off-car only.
+  instead of stopping the install, a problem on a file HMG-API's own changes build too included.
+  What waits is one line on the progress screen's result and near the end of install.log, naming
+  the mods and why one can't apply, also when the install's apply is refused out of P. A first
+  install, one over 1.x or after a firmware update, and the next install after one whose full
+  apply didn't go through (stopped at any point after it began, or after an uninstall that
+  stopped), still apply everything. Off-car only.

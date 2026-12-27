@@ -395,6 +395,15 @@ if [ -f "$P/libhmgapi_fxprobe.so" ]; then
         && mv "$D/lib/libhmgapi_fxprobe.so.new" "$D/lib/libhmgapi_fxprobe.so" || fail "keep the audio effects test-load library in $D/lib, so nothing on /system was changed"
 fi
 
+# which apply this install runs (below): HMG-API's own change set only (engine apply --own) for an
+# update from 2.x, else everything. A full one is owed until it goes through: its mark goes in
+# before anything on /system changes, and so before the install record (the engine drops it once
+# a full apply exits 0). A run that stops after the wrapper goes in (the next run is an update by
+# the wrapper), or after the record, or whose apply fails, isn't taken for an update from 2.x then
+OWN=
+[ -n "$UPDATE" ] && [ -n "$WAS" ] && [ ! -f "$D/state/full-apply-owed" ] && case "$(version_cmp "$WAS" 2.0.0-0)" in "="|">") OWN=--own ;; esac
+[ -n "$OWN" ] || { mkdir -p "$D/state" && true 2>/dev/null > "$D/state/full-apply-owed"; } || log "note: couldn't mark the full apply as owed"
+
 progress 3 "Putting HMG-API's files on /system"
 # NEMESIS may take farms down before its underlying remount fails. fail()
 # must restore them even when no writable remount ultimately succeeds.
@@ -457,13 +466,6 @@ echo 0 > "$D/hook/starts.new"; sync   # whole or not at all: an empty one keeps 
 rm -f "$D/hook/boot" "$D/hook/tripped" "$D/hook/disable"
 : > "$D/hook/enable"
 
-# which apply this install runs (below): HMG-API's own change set only (engine apply --own) for an
-# update from 2.x, else everything. A full one is owed until it goes through: its mark goes in
-# before the install record (the engine drops it once a full apply exits 0), so a run that stops
-# after writing the record, or whose apply fails, isn't taken for an update from 2.x next time
-OWN=
-[ -n "$UPDATE" ] && [ -n "$WAS" ] && [ ! -f "$D/state/full-apply-owed" ] && case "$(version_cmp "$WAS" 2.0.0-0)" in "="|">") OWN=--own ;; esac
-[ -n "$OWN" ] || { mkdir -p "$D/state" && true 2>/dev/null > "$D/state/full-apply-owed"; } || log "note: couldn't mark the full apply as owed"
 # what's installed, for uninstall.sh and the app
 {
     echo "version $VERSION"
@@ -552,7 +554,7 @@ fi
 # Apply, rather than running mid-install (apps rebuilt, services restarted, a USB configuration
 # prop that drops the adb link the install came over). A first install, one over 1.x (no base
 # state yet), one after a firmware update (UPDATE unset) or one after a run whose full apply didn't
-# go through (full-apply-owed) applies everything: OWN, set before the install record.
+# go through (full-apply-owed) applies everything: OWN, set before /system changes.
 r=; PENDING=
 gear_still "the install"   # GEAR_OK: gear_gate's go-ahead (a first install has no vehicle service the engine could ask)
 if [ -z "$ROOT" ]; then
@@ -564,18 +566,22 @@ elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
 else
     rc=skip
 fi
+# the engine's "pending" line (the owner's changes that wait for their Apply), whatever the exit
+# (an --own apply refused out of P says it too): on the progress screen's result, and last in
+# install.log, once
+rest=
+if [ "$rc" != skip ]; then
+    set -f; o=$IFS; IFS=$NL
+    for l in $r; do case "$l" in "pending  "*) PENDING=${l#pending  } ;; *) rest="$rest$l$NL" ;; esac; done
+    IFS=$o; set +f
+    rest=${rest%$NL}
+fi
 case $rc in
     0) if [ -n "$OWN" ]; then log "engine apply (HMG-API's own changes, an update from $WAS):"; else log "engine apply (the base state and the mods' changes):"; fi
-       # the engine's "pending" line (the owner's changes that wait for their Apply): on the
-       # progress screen's result, and last in install.log, once
-       PENDING=; rest=
-       set -f; o=$IFS; IFS=$NL
-       for l in $r; do case "$l" in "pending  "*) PENDING=${l#pending  } ;; *) rest="$rest$l$NL" ;; esac; done
-       IFS=$o; set +f
-       log_text "${rest%$NL}"
+       log_text "$rest"
        [ -n "$OWN" ] || rm -f "$D/state/full-apply-owed" ;;
     skip) ;;
-    *) log "WARNING: engine apply didn't finish (exit $rc); what it said:"; log_text "$r"
+    *) log "WARNING: engine apply didn't finish (exit $rc); what it said:"; log_text "$rest"
        # an engine that was killed, or whose own rollback failed, leaves its journal: the next start uses it
        if [ -f "$D/state/journal.json" ] || [ -f "$D/state/staged-swap.json" ]; then
            log "HMG-API itself is installed. What the engine changed is put back at the next start; after that, Apply changes in the HMG-API app to try again."
@@ -590,7 +596,7 @@ WAITS=
 case $rc in
     0|skip) ;;
     *)  if echo "$r" | grep -e '^change .*[[, ]hmgapi[],]' -e '^update .*[[, ]hmgapi[],]' -e '^setting .*[[, ]hmgapi[],]' >/dev/null; then
-            WAITS=" The car's Wi-Fi isn't set up for mods yet: with the car in P, open HMG-API and tap Apply changes."
+            WAITS=" The car's Wi-Fi isn't set up for mods yet: with the car in P, open HMG-API and tap Apply changes.$WAITS"
             log "the base state (the car's Wi-Fi, for mods) isn't in yet: it waits for Apply changes in the HMG-API app, with the car in P"
         fi
         if [ -z "$ROOT" ]; then

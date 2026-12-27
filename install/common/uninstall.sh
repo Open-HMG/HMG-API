@@ -258,6 +258,10 @@ elif { [ -z "$ROOT" ] || [ -n "$HMGAPI_TEST_ENGINE" ]; } \
                 "Restart the head unit (HMG-API tries again at every start), then uninstall again. $BYHAND"
         fi
     fi
+    # a full apply owed from here (install.sh's mark): an uninstall that stops after the restore
+    # leaves HMG-API in with the mods' changes gone, and the install after it must put them back,
+    # not take it for an update from 2.x (HMG-API's own changes only)
+    true 2>/dev/null > "$S/full-apply-owed" || log "note: couldn't mark the full apply as owed"
     # --gear-unknown-ok: gear_gate above warned when it couldn't read the gear (the restore, back
     # to stock, warns out of P and goes on, like gear_gate)
     if ! r=$(engine restore --gear-unknown-ok 2>&1) || files_left; then

@@ -320,9 +320,11 @@ adb shell "while true; do hmgapid service-log hmgapi vehicle; sleep 5; done" | g
    - **Expect:** the progress screen's result ends with "... wait for Apply in the HMG-API
      app: wireless-carplay-aa", and so does the last line of `/data/hmgapi/install.log`
      (once); install.log has "engine apply (HMG-API's own changes, an update from ...)".
-     Nothing was rebuilt mid-install: after `adb shell hmgapid reboot`, wireless
-     CarPlay/Android Auto still connects (its files are as before). Then `adb shell
-     hmgapid enable wireless-carplay-aa` and `adb shell hmgapid engine apply`: "nothing to do".
+     Nothing was rebuilt mid-install: `adb shell hmgapid engine status` says `ok` for
+     every file, with wireless-carplay-aa still among the mods of its files (they're as
+     before; with the mod off its code doesn't load, so wireless CarPlay/Android Auto
+     doesn't connect until it's back on). Then `adb shell hmgapid enable wireless-carplay-aa` and `adb shell
+     hmgapid engine apply`: "nothing to do".
 3. Remove Car Check:
    ```
    adb shell hmgapid engine remove car-check

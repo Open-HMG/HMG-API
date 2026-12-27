@@ -743,13 +743,13 @@ public final class Engine {
         }
         if (own) {
             p.own(problems);
-            for (String id : Catalog.stagedIds(this)) p.wait("the update to " + id + " " + Catalog.stagedVersion(this, id), Collections.singleton(id), null);
+            for (String id : Catalog.stagedIds(this)) p.wait(null, "the update to " + id + " " + Catalog.stagedVersion(this, id), Collections.singleton(id), null);
         }
         p.report(this);
         if (own) {
             out.add("own      HMG-API's own changes only (the base state, home Wi-Fi's client)");
             out.addAll(p.waits);
-            String line = pendingLine(p.waits.size(), p.waiting);
+            String line = pendingLine(p.counted, p.waiting);
             if (line != null) out.add("pending  " + line);
         }
         if (!restoreAll && !own) {
@@ -780,6 +780,12 @@ public final class Engine {
         int rc = 0;
         if (p.isEmpty()) {
             out.add("nothing to do");
+            // the files as they are: their record has the mods and changes that make them now
+            if ("apply".equals(cmd) && !restoreAll) {
+                Map<String, Object> was = loadState();
+                recordSame(p, Collections.<Target>emptySet());
+                if (!Json.write(was).equals(Json.write(p.state))) write(stateFile, Json.write(p.state));
+            }
             if ("apply".equals(cmd)) Catalog.stagedDone(this, stagedNow);   // the staged updates changed no /system file: they're in for good
             if ("apply".equals(cmd)) LiveState.publish(this);   // a switch with no file change still reaches running apps
         } else {
@@ -839,6 +845,11 @@ public final class Engine {
      * so a run that stopped after writing its record, or whose apply failed, isn't taken for an update.
      */
     static final String FULL_APPLY_OWED = "full-apply-owed";
+
+    /** text on one line (a problem's, in apply --own's waits and pending lines, which are read line by line) */
+    static String flat(String s) {
+        return s.replaceAll("\\s*[\r\n]+\\s*", " ");
+    }
 
     /**
      * apply --own's one line for the owner (install.sh shows it on the progress screen and puts it
@@ -1448,7 +1459,7 @@ public final class Engine {
                 if (!t.mods.contains(CORE) && !modsOf(f).contains(CORE) && !rebased.containsKey(path)) {
                     if (t.restore || t.result == null || !t.result.equals(owned(path))) {
                         Set<String> d = differing(t, f);
-                        wait(t.restore ? path + " back to stock" : path, d.isEmpty() ? others : d, null);
+                        wait("path " + path, t.restore ? path + " back to stock" : path, d.isEmpty() ? others : d, null);
                     }
                     targets.remove(path);
                     letBe(path, f);
@@ -1469,7 +1480,7 @@ public final class Engine {
                     }
                     Set<String> all = new LinkedHashSet<String>(t.mods);
                     all.addAll(modsOf(f));
-                    wait(path + " (recorded by an older release: built with every mod's changes)", all, null);
+                    wait("path " + path, path + " (recorded by an older release: built with every mod's changes)", all, null);
                     targets.remove(path);
                     letBe(path, f);
                     continue;
@@ -1485,7 +1496,7 @@ public final class Engine {
                 if (want.isEmpty() && owned == null) {
                     // changed outside, and nothing kept changes it: its record stays as it was
                     problems.ctx = null;
-                    wait(path, differing(t, f), null);
+                    wait("path " + path, path, differing(t, f), null);
                     targets.remove(path);
                     letBe(path, f);
                     continue;
@@ -1509,7 +1520,7 @@ public final class Engine {
                 } else targets.put(path, n);
                 kept.add(path);
                 Set<String> d = differing(t, f);
-                if (!d.isEmpty()) wait(path, d, null);
+                if (!d.isEmpty()) wait("path " + path, path, d, null);
             }
             // a file changed outside that no mod changes now: HMG-API lets it go only if that's its own change set's doing
             for (String path : new ArrayList<String>(rebased.keySet())) {
@@ -1517,7 +1528,7 @@ public final class Engine {
                 Map<String, Object> f = (Map<String, Object>) recorded.get(path);
                 Set<String> o = others(Collections.<String>emptySet(), f);
                 if (o.isEmpty()) continue;
-                wait(path, o, null);
+                wait("path " + path, path, o, null);
                 letBe(path, f);
             }
             for (java.util.Iterator<Map.Entry<String, Object[]>> it = settings.entrySet().iterator(); it.hasNext(); ) {
@@ -1525,26 +1536,26 @@ public final class Engine {
                 Map<String, Object> was = (Map<String, Object>) st.get(e.getKey());
                 if (ids(e.getValue()[1]).contains(CORE) || (was != null && ids(was.get("mod")).contains(CORE))) continue;
                 String v = String.valueOf(e.getValue()[0]);
-                if (!v.equals(ownedSetting(e.getKey()))) wait("setting " + e.getKey() + " = " + (v.isEmpty() ? "(unset)" : v), ids(e.getValue()[1]), null);
+                if (!v.equals(ownedSetting(e.getKey()))) wait("setting " + e.getKey(), "setting " + e.getKey() + " = " + (v.isEmpty() ? "(unset)" : v), ids(e.getValue()[1]), null);
                 it.remove();
             }
             for (java.util.Iterator<String> it = settingsRestore.iterator(); it.hasNext(); ) {
                 String k = it.next();
                 Map<String, Object> was = (Map<String, Object>) st.get(k);
                 if (was != null && ids(was.get("mod")).contains(CORE)) continue;
-                wait("setting " + k + " back to stock", was == null ? new ArrayList<String>() : ids(was.get("mod")), null);
+                wait("setting " + k, "setting " + k + " back to stock", was == null ? new ArrayList<String>() : ids(was.get("mod")), null);
                 it.remove();
             }
             if (!keepBinds) {
                 String now = currentBinds();
                 for (Map.Entry<String, String> b : binds.entrySet()) {
                     String[] w = b.getKey().split(" ");
-                    if (!now.contains(b.getKey() + "\n")) wait("bind " + w[0] + " over " + w[1] + " (service " + w[2] + ")", Collections.singleton(b.getValue()), null);
+                    if (!now.contains(b.getKey() + "\n")) wait(null, "bind " + w[0] + " over " + w[1] + " (service " + w[2] + ")", Collections.singleton(b.getValue()), null);
                 }
                 for (String l : now.split("\n")) {
                     if (l.isEmpty() || binds.containsKey(l)) continue;
                     String m = l.startsWith("/data/hmgapi/mods/") ? l.substring(18).replaceAll("/.*", "") : null;
-                    wait("unbind " + l.split(" ")[1], m == null ? new ArrayList<String>() : Collections.singleton(m), null);
+                    wait(null, "unbind " + l.split(" ")[1], m == null ? new ArrayList<String>() : Collections.singleton(m), null);
                 }
             }
             keepBinds = true;
@@ -1552,32 +1563,57 @@ public final class Engine {
                 String x = it.next();
                 Set<String> about = problems.about(x);
                 boolean ours = about.isEmpty() || about.contains("mod " + CORE);
-                Set<String> who = new LinkedHashSet<String>();
+                Set<String> who = new LinkedHashSet<String>(), on = new LinkedHashSet<String>();
                 for (String k : about) {
                     String path = k.startsWith("path ") ? k.substring(5) : k.startsWith("build ") ? k.substring(6) : null;
                     if (path != null && kept.contains(path)) ours = true;
                     if (k.startsWith("setting ") && (settings.containsKey(k.substring(8)) || settingsRestore.contains(k.substring(8)))) ours = true;
                     if (k.startsWith("mod ")) who.add(k.substring(4));
                     if (path != null && pathMods.containsKey(path)) who.addAll(pathMods.get(path));
+                    if (path != null) on.add("path " + path);
+                    if (k.startsWith("setting ")) on.add(k);
                 }
                 if (ours) continue;
-                wait("problem: " + x, who, x);
+                // counted once: not again when the change it's about waits already (a file's own line),
+                // nor for a mod whose changes wait already when it's about the mod as a whole
+                Set<String> w = new LinkedHashSet<String>(who);
+                w.remove(CORE);
+                boolean again = on.isEmpty() ? !w.isEmpty() && waiting.keySet().containsAll(w) : waitedOn.containsAll(on);
+                waits.add(line("problem: " + x, who));
+                if (!again) counted++;
+                waitedOn.addAll(on);
+                whose(who, x);
                 it.remove();
             }
-            return waits.size();
+            return counted;
         }
 
         Map<String, Object> recorded;    // files.json's files as plan() found them (before a file changed outside was let go): own()
         List<String> waits = new ArrayList<String>();   // own(): what waits for the owner's Apply, one line each
+        int counted;             // own(): how many changes wait (a problem with the change it's about counts once)
+        Set<String> waitedOn = new LinkedHashSet<String>();   // own(): "path <file>", "setting <key>": what has a line in waits
         Map<String, String> waiting = new LinkedHashMap<String, String>();   // own(): mod -> why it can't apply now (null: its changes just wait)
 
-        /** one change that waits for the owner's Apply, and whose it is; why: a problem that keeps the mod from applying */
-        void wait(String what, java.util.Collection<String> mods, String why) {
+        /** one change that waits for the owner's Apply, and whose it is; on: what it changes ("path <file>", "setting <key>"; null: neither) */
+        void wait(String on, String what, java.util.Collection<String> mods, String why) {
+            waits.add(line(what, mods));
+            counted++;
+            if (on != null) waitedOn.add(on);
+            whose(mods, why);
+        }
+
+        /** a line of waits: what, and whose (HMG-API's own left out); one line, whatever a problem's text has in it */
+        String line(String what, java.util.Collection<String> mods) {
             Set<String> ids = new LinkedHashSet<String>(mods);
             ids.remove(CORE);
-            waits.add("waits    " + what + (ids.isEmpty() ? "" : " " + ids));
-            for (String id : ids) {
-                if (why != null && waiting.get(id) == null) waiting.put(id, reason(id, why));
+            return "waits    " + flat(what) + (ids.isEmpty() ? "" : " " + ids);
+        }
+
+        /** the mods that wait; why: a problem that keeps the mod from applying */
+        void whose(java.util.Collection<String> mods, String why) {
+            for (String id : mods) {
+                if (CORE.equals(id)) continue;
+                if (why != null && waiting.get(id) == null) waiting.put(id, flat(reason(id, why)));
                 else if (!waiting.containsKey(id)) waiting.put(id, null);
             }
         }
@@ -1935,11 +1971,12 @@ public final class Engine {
         List<String> skipped = new ArrayList<String>();
         for (Target t : p.targets.values()) {
             if (t.restore) {
+                problems.ctx = "build " + t.path;
                 restoreFrom(t, (Map<String, Object>) files.get(t.path));
                 continue;
             }
             int before = problems.size();
-            problems.ctx = "path " + t.path;
+            problems.ctx = "build " + t.path;   // what own() drops when it builds the file again
             try {
                 build(t, (Map<String, Object>) files.get(t.path));
             } catch (RuntimeException | IOException x) {   // a mod's file missing (apply --own: that file's problem)
@@ -1976,7 +2013,9 @@ public final class Engine {
             else {   // owned before, can't be built now: back to stock
                 Target t = p.targets.get(path);
                 t.restore = true;
+                problems.ctx = "build " + path;
                 restoreFrom(t, f);
+                problems.ctx = null;
             }
         }
         // a damaged stock backup with no NEMESIS copy that fits: only that file waits (as it is, never
@@ -2964,6 +3003,29 @@ public final class Engine {
     List<String> stagedNow = new ArrayList<String>();
 
     /**
+     * A file or setting whose result stays the same: its record keeps up with the mods and changes
+     * that make it now (files.json "mods" and "changes", a setting's "mod"), as apply --own reads
+     * them at the next update (Plan.own). In every apply, "nothing to do" too.
+     */
+    @SuppressWarnings("unchecked")
+    static void recordSame(Plan p, java.util.Collection<Target> changed) {
+        Map<String, Object> files = (Map<String, Object>) p.state.get("files");
+        Map<String, Object> st = (Map<String, Object>) p.state.get("settings");
+        for (Target t : p.targets.values()) {
+            Map<String, Object> f = (Map<String, Object>) files.get(t.path);
+            if (t.restore || changed.contains(t) || f == null) continue;
+            f.put("mods", new ArrayList<Object>(t.mods));
+            List<Object> rec = recordOf(t);
+            if (rec != null) f.put("changes", rec);
+            else f.remove("changes");
+        }
+        for (Map.Entry<String, Object[]> e : p.settings.entrySet()) {
+            Map<String, Object> s = (Map<String, Object>) st.get(e.getKey());
+            if (s != null && String.valueOf(e.getValue()[0]).equals(String.valueOf(s.get("value")))) s.put("mod", e.getValue()[1]);
+        }
+    }
+
+    /**
      * One transaction. The journal (what each file was, its bytes in prev/, its mode, owner and
      * label) goes down before anything changes, the apps holding changed files are written into
      * it before they're stopped, and any failure (a rename, a dexopt, a remount, a full disk)
@@ -3139,13 +3201,7 @@ public final class Engine {
                 if (rec != null) f.put("changes", rec);
                 files.put(t.path, f);
             }
-            for (Target t : p.targets.values()) {   // the same result: its record keeps up with the changes that build it
-                Map<String, Object> f = (Map<String, Object>) files.get(t.path);
-                if (t.restore || changed.contains(t) || f == null) continue;
-                List<Object> rec = recordOf(t);
-                if (rec != null) f.put("changes", rec);
-                else f.remove("changes");
-            }
+            recordSame(p, changed);
             for (Map.Entry<String, Object> e : files.entrySet()) {   // left as it is: named until it can be built or put back
                 Map<String, Object> f = (Map<String, Object>) e.getValue();
                 if (p.held.containsKey(e.getKey())) {

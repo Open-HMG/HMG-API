@@ -659,15 +659,46 @@ calls >/dev/null
 run $R/data/hmgapi/uninstall.sh --purge
 printf '#!/bin/sh\necho "engine $* $([ -f %s/data/hmgapi/state/full-apply-owed ] && echo owed)" >> "%s/calls.log"\n[ "$1" = apply ] && exit 3\nexit 0\n' "$R" "$T" > $T/bin/engine
 calls >/dev/null
+# date: run as the install record is written (its last use), saying whether the mark is there yet
+printf '#!/bin/sh\n[ -f %s/data/hmgapi/state/full-apply-owed ] && echo owed >> "%s/date.log" || echo none >> "%s/date.log"\nexec %s "$@"\n' "$R" "$T" "$T" "$(command -v date)" > $T/bin/date; chmod +x $T/bin/date; rm -f $T/date.log
 run $P/install.sh $P
+rm -f $T/bin/date
 check "a first install whose apply fails: the full apply marked as owed while it runs" "engine apply owed" "$(calls | grep '^engine apply' || true)"
 check "... and after" yes "$([ -f $R/data/hmgapi/state/full-apply-owed ] && echo yes)"
+check "... marked before the install record is written" owed "$(while read -r l; do d=$l; done < $T/date.log; echo "$d")"
 printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\nexit 0\n' "$T" > $T/bin/engine
 run $P/install.sh $P
 check "... the next run (an update from 2.x by its record): the full apply again" "engine apply" "$(calls | grep '^engine apply' || true)"
 check "... through: the mark gone" no "$([ -f $R/data/hmgapi/state/full-apply-owed ] && echo yes || echo no)"
 run $P/install.sh $P
 check "... the run after that: HMG-API's own only" "engine apply --own" "$(calls | grep '^engine apply' || true)"
+# --own refused out of P (exit 75): what waits is still on the progress screen and last in install.log
+printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1 $2" = "apply --own" ] && { echo "pending  2 changes to your mods wait for Apply in the HMG-API app: m"; echo "not in P"; exit 75; }\nexit 0\n' "$T" > $T/bin/engine
+run $P/install.sh $P
+has "--own refused out of P: warned" "engine apply didn't finish (exit 75)" "$out"
+check "... what waits last in install.log" "2 changes to your mods wait for Apply in the HMG-API app: m" "$(tail -n 1 $R/data/hmgapi/install.log)"
+has "... and on the progress screen's result" "2 changes to your mods wait for Apply in the HMG-API app: m." "$(pv result)"
+printf '#!/bin/sh\necho "engine $* $([ -f %s/data/hmgapi/state/full-apply-owed ] && echo owed)" >> "%s/calls.log"\nexit 0\n' "$R" "$T" > $T/bin/engine
+# a firmware update, then an install that stops right after the wrapper goes in (its boot hook,
+# here): the mark is in already, so the next run, an update by the wrapper, applies everything
+firmware_update; calls >/dev/null
+mkdir $R/system/etc/install-recovery.sh.hmgapi-new
+run $P/install.sh $P
+rmdir $R/system/etc/install-recovery.sh.hmgapi-new
+check "after a firmware update, stopped after the wrapper went in" "1 yes" "$rc $([ -f $R/system/bin/app_process.hmgapi-stock ] && echo yes)"
+check "... the full apply marked as owed already" yes "$([ -f $R/data/hmgapi/state/full-apply-owed ] && echo yes)"
+run $P/install.sh $P
+check "... the next run: the full apply" "engine apply owed" "$(calls | grep '^engine apply' || true)"
+# an uninstall whose restore fails (HMG-API stays in, the mods' changes partly gone): the
+# install after it applies everything again
+printf '#!/bin/sh\necho "engine $* $([ -f %s/data/hmgapi/state/full-apply-owed ] && echo owed)" >> "%s/calls.log"\n[ "$1" = restore ] && exit 1\nexit 0\n' "$R" "$T" > $T/bin/engine
+echo '{"files": {}, "settings": {}}' > $R/data/hmgapi/state/files.json; calls >/dev/null
+run $R/data/hmgapi/uninstall.sh
+check "an uninstall whose engine restore fails: stops, the full apply marked as owed before it" "1 engine restore --gear-unknown-ok owed" "$rc $(calls | grep '^engine restore' || true)"
+printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\nexit 0\n' "$T" > $T/bin/engine
+run $P/install.sh $P
+check "... the install after it: the full apply" "0 engine apply" "$rc $(calls | grep '^engine apply' || true)"
+rm -f $R/data/hmgapi/state/files.json
 # an update from 1.x: no base state yet, so everything (the record says which release it replaces)
 sed -i.bak 's/^version .*/version 1.1.0/' $R/data/hmgapi/installed.txt
 run $P/install.sh $P
