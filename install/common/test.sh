@@ -671,7 +671,8 @@ mkdir -p "$T/logbin"; printf '#!/bin/sh\necho "$*" >> "%s/log.calls"\n' "$T" > "
 # the car: gear.park, power, parked (what hmgapid's vehicle reading answers)
 car() { printf 'gear.park %s\npower %s\nparked %s\n' "$1" "$2" "$3" > "$T/vehicle.out"; }
 BOOT() { rm -f "$T/hmgapid.calls"; : > "$D/state/journal.json"; printf '%s\n' "$1" > "$T/recover.out"; echo "$2" > "$T/recover.rc"
-         env PATH="$T/logbin:$PATH" ROOT="$T" HMGAPI_PARK_POLL=1 HMGAPI_PARK_TRIES=${TRIES:-60} HMGAPI_PARK_HOLD=${HOLD:-120} $SH "$PWD/boot.sh" > "$T/boot.out" 2>&1; }
+         env PATH="$T/logbin:$PATH" ROOT="$T" HMGAPI_PARK_POLL=1 HMGAPI_PARK_TRIES=${TRIES:-60} HMGAPI_PARK_HOLD=${HOLD:-120} $SH "$PWD/boot.sh" > "$T/boot.out" 2>&1
+         unset TRIES HOLD; }   # macOS's sh (bash 3.2) keeps X=1 of "X=1 BOOT" set after the function: not for the next case
 calls() { [ ! -f "$T/hmgapid.calls" ] || tr '\n' '|' < "$T/hmgapid.calls"; }
 # the calls but the readings
 once() { [ ! -f "$T/hmgapid.calls" ] || grep -v '^vehicle' "$T/hmgapid.calls" | tr '\n' '|'; }
@@ -869,6 +870,7 @@ echo 'echo opened >> "$ROOT/opened"' > "$D/open.sh"
 OB() {
     rm -f "$T/opened" "$D/open-once.log"
     env PATH="$T/bin:$PATH" ROOT="$T" HMGAPI_TEST_STEP=0.1 HMGAPI_TEST_TRIES=${1:-20} HMGAPI_TEST_SETTLE=${SETTLE:-0} $SH "$PWD/boot.sh" > /dev/null 2>&1; wait
+    unset SETTLE   # as in BOOT
     [ -f "$D/state/open-once" ] || return 0
     i=0; while [ $i -lt 300 ] && ! grep -q -e "open-once: opened" -e "next start" "$D/open-once.log" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
     sleep 0.3
@@ -923,6 +925,7 @@ chmod +x "$T/bin/am" "$T/bin/pm"; : > "$T/pm_up"
 GB() {   # one start; waits for the log line $1 (15 s), or, with none, 1.5 s
     rm -f "$T/opened" "$T/am.calls" "$D/open-once.log"
     env PATH="$T/bin:$PATH" ROOT="$T" HMGAPI_TEST_STEP=0.1 HMGAPI_TEST_TRIES=${TRIES:-20} HMGAPI_TEST_SETTLE=0 HMGAPI_TEST_WATCH=0.1 HMGAPI_TEST_UNREAD=${UNREAD:-60} $SH "$PWD/boot.sh" > /dev/null 2>&1
+    unset TRIES UNREAD   # as in BOOT
     glog "$1"
 }
 glog() { i=0; if [ -z "$1" ]; then sleep 1.5; else while [ $i -lt 150 ] && ! grep -q -e "$1" "$D/open-once.log" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done; sleep 0.5; fi; }
