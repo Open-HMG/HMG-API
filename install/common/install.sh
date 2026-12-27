@@ -456,7 +456,7 @@ rm -f "$D/hook/boot" "$D/hook/tripped" "$D/hook/disable"
 # after writing the record, or whose apply fails, isn't taken for an update from 2.x next time
 OWN=
 [ -n "$UPDATE" ] && [ -n "$WAS" ] && [ ! -f "$D/state/full-apply-owed" ] && case "$(version_cmp "$WAS" 2.0.0-0)" in "="|">") OWN=--own ;; esac
-[ -n "$OWN" ] || { mkdir -p "$D/state" && : > "$D/state/full-apply-owed"; } || log "note: couldn't mark the full apply as owed"
+[ -n "$OWN" ] || { mkdir -p "$D/state" && true 2>/dev/null > "$D/state/full-apply-owed"; } || log "note: couldn't mark the full apply as owed"
 # what's installed, for uninstall.sh and the app
 {
     echo "version $VERSION"
