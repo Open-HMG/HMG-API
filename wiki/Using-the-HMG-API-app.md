@@ -77,7 +77,15 @@ for it there.
 
 ## Get mods
 
-The catalogue on the left (mods the HMG-API project lists, downloaded over home Wi-Fi), as
+Manual checks and downloads prefer home Wi-Fi. If it isn't available and your phone
+already shares its connection over Bluetooth PAN, they can use your phone's data.
+Wireless projection can keep using Wi-Fi. HMG-API doesn't pair or reconnect your phone.
+If the link drops, reconnect and try again. Automatic checks and staging stay on home Wi-Fi.
+
+Opening either tab reads saved results. Tap **Check now** to verify internet access.
+**Connect to home Wi-Fi (15 min)** stays available until home Wi-Fi is connected.
+
+The catalogue on the left shows mods the HMG-API project lists as
 cards with a search box and filters (works on this car, all, updates, installed, not
 installed); tap a card for everything about it. Updates on the right: newer versions of your
 mods and of HMG-API, **Update all** (a mod that can't be updated is left as it is, and the

@@ -167,7 +167,7 @@ final class CatalogFlow {
             return;
         }
         for (int i = 0; notes != null && i < notes.length(); i++) msg.append('\n').append(notes.optString(i)).append('\n');
-        msg.append("\nDownloaded over home Wi-Fi from each mod's GitHub release, checked against the catalogue's checksum and "
+        msg.append("\nDownloaded from each mod's GitHub release, checked against the catalogue's checksum and "
                 + "the author's signature, all before the first one is installed. Nothing changes on the head unit until you apply.");
         if (untrusted) {
             msg.append("\n\nYou chose to install mods by authors who aren't on HMG-API's trusted author list. A mod's code runs inside "
@@ -282,6 +282,17 @@ final class CatalogFlow {
                 }
             }
         }.start(a);
+    }
+
+    // A cached read detects a route without sending traffic over the phone.
+    static String connection(JSONObject d, boolean refresh) {
+        String status;
+        if (!d.optBoolean("online")) status = "No internet connection";
+        else if (!refresh) status = "Internet access unverified";
+        else if (d.has("error")) status = "Couldn’t verify internet access";
+        else status = "Connected to the internet";
+        if ("bluetooth-pan".equals(d.optString("transport"))) status += " · Using your phone’s data";
+        return d.has("error") ? status : status + " · " + checked(d);
     }
 
     /** "checked …" for a time the engine saved, when the unit's clock was plausible */

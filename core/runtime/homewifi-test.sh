@@ -468,6 +468,8 @@ check "forget while home Wi-Fi is on: forgotten" "0 forgotten: Other" "$rc $out"
 check "... out of the file and the running client, the others kept" "0 0 2" "$(grep -c Other "$NET" || true) $(grep -c Other "$F/fw/nets" || true) $(grep -c . "$F/fw/nets")"
 
 # joined: the car's own traffic on mobile data, the mods that asked on home Wi-Fi
+pan_route="default via 172.20.10.1 dev bt-pan metric 209"
+FW=$F/fw PATH=$F/bin:$PATH ip route add $pan_route
 printf 'wpa_state=COMPLETED\nfreq=2437\n' > "$F/fw/wpa.status"
 # ... but no gateway yet (Android's DHCP still coming: no default route, no lease): searching, not failed
 log=$(wk)
@@ -703,6 +705,7 @@ has "the car on: back" "back to the car's Wi-Fi (the car is on): the car's Wi-Fi
 check "... the failed step's reason gone with the client" no "$([ -f "$WH/upfail" ] && echo yes || echo no)"
 check "... the projection hotspot, in its mode" 2 "$(cat "$F/fw/ap")"
 check "... netd's DNS servers for wlan0 cleared first (the hotspot's wlan0 never keeps the home ones)" "resolver setifdns wlan0  255.255.255.255" "$(grep setifdns "$F/fw/ndc.log" | tail -1)"
+has "switching back to projection preserves the phone's route" "$pan_route table main" "$(cat "$F/fw/ip4.route")"
 check "... client off, then the hotspot" "client off
 start 2" "$(grep -o 'client off\|start [12]' "$F/fw/apps.log")"
 check "... table 95: unreachable, never the main table's mobile data" "unreachable default table 95" "$(grep 'table 95' "$F/fw/ip4.route" || true)"

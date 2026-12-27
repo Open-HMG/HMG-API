@@ -101,6 +101,7 @@ final class UpdatesTab {
     }
 
     private void load(final boolean refresh) {
+        when.setText("");
         message.setText(refresh ? "Checking for updates…" : "Loading…");
         new Ui.Job<Hmgapid.Result>() {
             @Override
@@ -120,18 +121,16 @@ final class UpdatesTab {
                     return;
                 }
                 final boolean online = d.optBoolean("online");
-                // joined but with a route or DNS step refused (failed): connecting again isn't the way
-                final boolean failed = !online && "failed".equals(HomeWifiPage.state());
-                connect.setVisibility(online || failed ? View.GONE : View.VISIBLE);
-                when.setText(CatalogFlow.checked(d));
+                boolean failed = !online && "failed".equals(HomeWifiPage.state());
+                connect.setVisibility(failed || "home-wifi".equals(d.optString("transport")) ? View.GONE : View.VISIBLE);
+                when.setText(CatalogFlow.connection(d, refresh));
                 JSONArray mods = d.optJSONArray("mods");
                 int n = d.optInt("count");
                 if (d.has("error")) message.setText(CatalogFlow.failed(d, n > 0 || d.optJSONArray("withdrawn") != null ? null : "no updates"));
-                else if (n == 0) message.setText(d.optLong("checked", 0) > 0 ? "Everything is up to date." : "Not checked yet: tap Check now"
-                        + (online ? "." : failed ? " (home Wi-Fi is joined, but its routes or DNS couldn't be set up, so HMG-API has no internet "
-                                + "through it: tried again at every check)." : " (home Wi-Fi isn't connected: Connect to home Wi-Fi, in P)."));
-                else message.setText(n + (n == 1 ? " update" : " updates") + " available" + (online ? "." : failed
-                        ? " (home Wi-Fi is joined, but has no internet for HMG-API yet: tried again at every check)." : " (offline: connect to install)."));
+                else if (!online && d.has("offline")) message.setText(d.optString("offline"));
+                else if (n == 0) message.setText(d.optLong("checked", 0) > 0 ? "Everything is up to date."
+                        : online ? "Tap Check now to check for updates." : "No saved update check.");
+                else message.setText(n + (n == 1 ? " update" : " updates") + " available" + (online ? "." : " (offline: connect to install)."));
                 JSONArray wd = d.optJSONArray("withdrawn");
                 for (int i = 0; wd != null && i < wd.length(); i++) {
                     JSONObject w = wd.optJSONObject(i);
@@ -246,7 +245,7 @@ final class UpdatesTab {
             public void onClick(View v) {
                 new Ui.Ask(a)
                         .setTitle("Update HMG-API to " + h.optString("version") + "?")
-                        .setMessage("It's downloaded over home Wi-Fi and checked against its release's checksums and HMG-API's release "
+                        .setMessage("It's downloaded and checked against its release's checksums and HMG-API's release "
                                 + "key. Then HMG-API's installer runs (a minute; leave the head unit on) and the head unit needs a restart. "
                                 + "Your mods and settings stay.")
                         .setNegativeButton("Cancel", null)
