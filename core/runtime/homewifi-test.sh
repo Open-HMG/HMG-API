@@ -936,7 +936,9 @@ case "$1 $2" in
             "SET_NETWORK "*" freq_list "*) v=${3#SET_NETWORK * freq_list }
                 [ "$v" = '""' ] && [ -f "$FW/emptyfail" ] && { echo FAIL; exit 0; }
                 echo "$v" > "$FW/freqlist"; echo OK; exit 0 ;;
-            RECONNECT) nf=2437; case $(cat "$FW/freqlist" 2>/dev/null) in 5[0-9][0-9][0-9]) nf=$(cat "$FW/freqlist") ;; esac
+            RECONNECT) nf=2437; fl=" $(cat "$FW/freqlist" 2>/dev/null) "   # limited to 5 GHz: the strongest listed one it sees
+                ns=$(sed -n 's/^ssid=//p' "$FW/wpa.status")   # its own network only, the strongest it may join
+                case $fl in *" 5"[0-9][0-9][0-9]" "*) bs=-999; [ -f "$FW/scan5" ] && while IFS=$(printf '\t') read -r b f sg fg nm; do [ "$nm" = "$ns" ] || continue; case $fl in *" $f "*) [ "$sg" -gt "$bs" ] 2>/dev/null && { bs=$sg; nf=$f; } ;; esac; done < "$FW/scan5" ;; esac
                 sed -i "s/^freq=.*/freq=$nf/" "$FW/wpa.status"
                 [ -f "$FW/model_disc" ] && sed -i "s/^wpa_state=.*/wpa_state=COMPLETED/" "$FW/wpa.status"; echo OK; exit 0 ;;
             DISCONNECT) [ -f "$FW/model_disc" ] && sed -i "s/^wpa_state=.*/wpa_state=DISCONNECTED/" "$FW/wpa.status"; echo OK; exit 0 ;;
@@ -1131,10 +1133,13 @@ rm -f "$F/fw/dhd.fail" "$A2/active"
 printf 'bssid / frequency / signal level / flags / ssid\naa:01\t2437\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:02\t5500\t-50\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:03\t5180\t-75\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:04\t5745\t-62\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:05\t5765\t-40\t[WPA2-PSK-CCMP][ESS]\tOther\n' > "$F/fw/scan5"
 : > "$F/fw/wpa.cmds"; rm -f "$F/fw/ping.fail" "$F/fw/netfreq" "$A2/freqlist.orig"
 has "client5: the strong non-radar 5 GHz side (DFS and weak ones skipped, other networks too)" "on 5 GHz: 5745 MHz (-62 dBm)" "$(verb client5)"
-check "... limited to it in memory" 5745 "$(cat "$F/fw/freqlist")"
+check "... limited in memory to its non-radar 5 GHz channels (the router may change channel)" "5180 5200 5220 5240 5745 5765 5785 5805 5825" "$(cat "$F/fw/freqlist")"
 check "... the network's own limit kept first (none: FAIL)" "0 FAIL" "$(cat "$A2/freqlist.orig")"
 check "... never RECONFIGURE or SAVE_CONFIG" "" "$(grep -E 'RECONFIGURE|SAVE_CONFIG' "$F/fw/wpa.cmds" || true)"
 check "client5 again on 5 GHz: nothing to do" "already on 5 GHz (5745 MHz)" "$(verb client5)"
+sed -i 's/^freq=.*/freq=5500/' "$F/fw/wpa.status"
+has "client5 on a radar channel (100): moved off it, not \"already on 5 GHz\"" "on 5 GHz: 5745 MHz" "$(verb client5)"
+sed -i 's/^freq=.*/freq=5745/' "$F/fw/wpa.status"
 has "client24: no limit before: cleared (an empty list)" "both bands again: COMPLETED 2437 MHz" "$(verb client24)"
 check "... SET_NETWORK freq_list \"\"" '""' "$(cat "$F/fw/freqlist")"
 check "... the kept limit gone" no "$([ -f "$A2/freqlist.orig" ] && echo yes || echo no)"
@@ -1543,6 +1548,19 @@ echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/failn" "$A2/fallbac
 verb ap2 up projection >/dev/null || true; verb ap2 up projection >/dev/null || true; rm -f "$F/fw/dhd.fail"; verb ap2 up projection >/dev/null
 check "two failures, then a start that works: the count starts again" no "$([ -f "$A2/failn" ] && echo yes || echo no)"
 verb ap2 down >/dev/null; rm -f "$DEF"; : > "$AL/wifi_ap2"; wk >/dev/null
+# home Wi-Fi joins a network on the hotspot's subnet after the hotspot started: the hotspot moves to a free one
+bootnow > "$A2/hooks"; rm -f "$A2/fallback" "$A2/failn" "$A2/nohooks"; printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"; cp "$F/fw/a2.addr" "$F/fw/a2.addr.keep"
+printf '    inet 10.1.0.156/16 brd 10.1.255.255 scope global wlan0\n' > "$F/fw/a2.addr"; verb ap2 up projection >/dev/null
+s0=$(cat "$A2/subnet"); printf '    inet 192.168.0.50/24 brd 192.168.0.255 scope global wlan0\n    inet %s.1/24 brd %s.255 scope global wlan1\n' "$s0" "$s0" > "$F/fw/a2.addr"
+out=$(wk)
+has "home Wi-Fi now on 192.168.0.x, the hotspot's subnet: it moves" "overlaps the hotspot's subnet ($s0.0/24)" "$out"
+check "... to another subnet" yes "$([ "$(cat "$A2/subnet")" != "$s0" ] && echo yes || echo no)"
+verb ap2 down >/dev/null; mv "$F/fw/a2.addr.keep" "$F/fw/a2.addr"
+# something else turns the car's client off while home Wi-Fi has it (ap2 mode): on again
+echo home > "$X/data/hmgapi/state/wifi.txt"; bootnow > "$WS/mode"; echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; sed -i 's/^wpa_state=.*/wpa_state=SCANNING/' "$F/fw/wpa.status"; park
+has "the client turned off by something else in ap2 mode: on again" "turned off by something else: on again" "$(wk)"
+check "... running" running "$(cat "$F/fw/props/init.svc.wpa_supplicant")"
+sed -i 's/^wpa_state=.*/wpa_state=COMPLETED/' "$F/fw/wpa.status"; echo home > "$X/data/hmgapi/state/wifi.txt"
 # the owner's own hotspot asked for while projection's is up: projection gives way; HMG-API's key only while it's used
 printf 'ssid=MyCar\nkey=ownpassword1\nsecurity=wpa2\nband=2\nchannel=6\n' > "$F/fw/plainconf"; echo made > "$A2/plain.key"
 verb ap2 up projection >/dev/null; out=$(verb ap2 up plain)
