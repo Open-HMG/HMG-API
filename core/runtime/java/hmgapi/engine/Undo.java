@@ -207,12 +207,13 @@ final class Undo {
      * An apply or a restore while boot.sh's undo has begun and isn't finished (cut off, or a file that wouldn't go
      * back; boot.sh, undo_cut): it goes ahead, as the undo may never get to its end. The files that are back already
      * get their record of then, or it wouldn't know them for HMG-API's. An apply that changes files then ends that
-     * undo (end()), and a restore drops it. Cut off before that, or taken back, the undo still goes on, to the same end.
+     * undo (end()), and a restore drops it. A plan only looks, by the same record (the app applies nothing without
+     * one). Cut off before that, or taken back, the undo still goes on, to the same end.
      */
     static void takeOver(Engine e) throws Exception {
         Undo u = new Undo(e);
         if (!(new File(u.dir, "by-owner").exists() || new File(u.dir, "changed").exists()) || !u.read(new File(u.dir, "list"), true)) return;
-        u.whole();
+        if (!e.planOnly) u.whole();
         List<String> paths = new ArrayList<String>();
         for (Map.Entry<String, Entry> f : u.files.entrySet()) if (f.getValue().md5.equals(Engine.md5(e.sys(f.getKey())))) paths.add(f.getKey());
         int n = paths.size();
@@ -225,8 +226,12 @@ final class Undo {
         }
         Map<String, Object> state = e.loadState();
         paths.addAll(back(state, was, u.files.keySet(), paths));
-        stockBack(e, u.dir, paths);
-        Engine.write(e.stateFile, Json.write(state));
+        if (e.planOnly) {
+            e.takenOver = state;
+        } else {
+            stockBack(e, u.dir, paths);
+            Engine.write(e.stateFile, Json.write(state));
+        }
         e.out.add("note     an undo of the last change wasn't finished: " + n + " of its " + u.files.size() + " file(s) are back, and this goes on from there");
     }
 

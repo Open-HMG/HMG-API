@@ -140,13 +140,13 @@ undo_put() {   # <file> <md5> <mode> <uid> <gid> <label|-> <path> <name>
             rm -f "$now"
             return 1
         fi
-        rm -f "$now"
     fi
     chown $4:$5 "$new" 2>/dev/null || [ -n "$ROOT" ] || { rm -f "$new"; return 1; }
     chmod $3 "$new" || { rm -f "$new"; return 1; }   # after chown, which clears setuid bits
     [ "$6" = - ] || chcon $6 "$new" 2>/dev/null || echo "$(date) undo: couldn't label $7 $6"
     sync
-    mv "$new" "$ROOT$7"
+    mv "$new" "$ROOT$7" || return 1
+    [ ! -f "$now" ] || { sync; rm -f "$now"; }   # only now: until then it's the one whole copy of what was there
 }
 # the Dalvik cache entries of an app or jar (its .odex too): the changed file's. Android makes them again
 undo_cache() {

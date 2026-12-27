@@ -330,14 +330,32 @@ check "... the guard's mark taken away after its tries: they end too" "$n1" "$(c
 again; mv "$R/system/lib/libtest.so" "$D/state/undo/now.$(sed -n 's,^file .* \([0-9]*\) [^ ]* /system/lib/libtest.so$,\1,p' "$D/state/undo/list")"
 echo half > "$R/system/lib/libtest.so.hmgapi-new"; eng restore
 check "a file taken away to make room when the power went: a restore has it back" "0 $BEFORE no" "$rc $(SYS) $(yes_no "$D/state/undo")"
+# ... or a moment later, its saved copy in its place but for the name
+again; rm "$T/bin/cp"; printf '#!/bin/sh\n[ -e "$2" ] || [ ! -e "${2%%.hmgapi-new}" ] || case $1 in */undo/files/*) echo short > "$2"; exit 1 ;; esac\nexec /bin/cp "$@"\n' > "$T/bin/cp"
+printf '#!/bin/sh\n[ -e "%s" ] || kill -9 $(cat "%s")\n' "$R/system/lib/libtest.so" "$R/dev/.hmgapi-undo/pid" > "$T/bin/sync"; chmod +x "$T/bin/cp" "$T/bin/sync"
+U 2>/dev/null; rm "$T/bin/cp" "$T/bin/sync"
+check "the power goes with a file away and its saved copy written beside it" "no yes" "$(yes_no "$R/system/lib/libtest.so") $(yes_no "$R/system/lib/libtest.so.hmgapi-new")"
+eng restore; check "... a restore has it back all the same" "0 $BEFORE no" "$rc $(SYS) $(yes_no "$D/state/undo")"
+# a mod's update half undone: neither stock nor what's on record is there. The app asks for a plan before it applies
+unit; mod_a; eng apply; boot 2; U proven; mod_a a2; echo "tool a2" > "$D/mods/a/files/tool"; eng apply; AFTER=$(SYS)
+cp "$D/state/undo/files/$(sed -n 's,^file .* \([0-9]*\) [^ ]* /system/bin/tool$,\1,p' "$D/state/undo/list")" "$R/system/bin/tool"
+: > "$D/state/undo/by-owner"; REC=$(m5 "$D/state/files.json"); eng plan
+check "a mod's update half undone: a plan goes through, and writes nothing" "0 $REC yes" "$rc $(m5 "$D/state/files.json") $(yes_no "$D/state/undo/by-owner")"
+eng apply; check "... and the apply after it" "0 $AFTER no" "$rc $(SYS) $(yes_no "$D/state/undo/by-owner")"
+again; cat > "$T/bin/cp" <<'E'
+#!/bin/sh
+case $1 in */undo/files/*) [ "$(cat "$1")" != "library a" ] || { echo short > "$2"; exit 1; } ;; esac
+exec /bin/cp "$@"
+E
+chmod +x "$T/bin/cp"
 # an engine at work the whole time isn't a try
-again; mkdir -p "$R/proc/77"; echo "hmgapi.engine.Engine apply" > "$R/proc/77/cmdline"; echo "apply 77" > "$D/state/engine.lock"
+mkdir -p "$R/proc/77"; echo "hmgapi.engine.Engine apply" > "$R/proc/77/cmdline"; echo "apply 77" > "$D/state/engine.lock"
 boot 3; up; sleep 17; check "an engine at work: no try, and none used up" "0 no" "$(calls "remount rw") $(yes_no "$T/log.calls")"
 rm "$D/state/engine.lock" "$T/bin/cp"; undone_
 check "... finished once that one is" "no $PROVEN" "$(yes_no "$D/state/undo") $(SYS)"
 quit; rm "$T/bin/rm"
 # an undo by hand that isn't finished, and an apply over it that doesn't last: the undo goes on, the mods off
-unit; mod_a; mod_b; eng apply; : > "$T/no-remount"; U; rm "$T/no-remount"; cp -p "$D/state/undo/files/$(sed -n 's,^file .* \([0-9]*\) [^ ]* /system/etc/zz.xml$,\1,p' "$D/state/undo/list")" "$R/system/etc/zz.xml"
+unit; mod_a; mod_b; BEFORE=$(SYS); eng apply; : > "$T/no-remount"; U; rm "$T/no-remount"; cp -p "$D/state/undo/files/$(sed -n 's,^file .* \([0-9]*\) [^ ]* /system/etc/zz.xml$,\1,p' "$D/state/undo/list")" "$R/system/etc/zz.xml"
 HALF=$(SYS); marks() { echo "$(yes_no "$D/state/undo/by-owner") $(tail -1 "$D/state/undo/changed" 2>/dev/null)"; }; M=$(marks)
 check "an undo by hand, one file back" "yes mod a,b" "$(echo "$M" | sed 's/b,a/a,b/')"
 rm -rf "$T/keep"; cp -Rp "$R" "$T/keep"

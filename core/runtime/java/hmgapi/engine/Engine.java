@@ -612,7 +612,7 @@ public final class Engine {
         if (planOnly) Catalog.stagedReport(this);
         Plan p;
         try {
-            if (!planOnly) Undo.takeOver(this);
+            Undo.takeOver(this);
             endsUndo = true;
             p = plan(restoreAll, force);
         } catch (Exception x) {
@@ -1317,7 +1317,7 @@ public final class Engine {
     Plan plan(boolean restoreAll, boolean force) throws Exception {
         Plan p = new Plan();
         p.force = force;
-        p.state = loadState();
+        p.state = takenOver != null ? takenOver : loadState();
         Map<String, Object> files = (Map<String, Object>) p.state.get("files");
         Map<String, Object> st = (Map<String, Object>) p.state.get("settings");
         ownedFiles = files;
@@ -2469,6 +2469,9 @@ public final class Engine {
 
     /** this run applies everything, so an undo that wasn't finished ends with it (Undo.takeOver); not AudioEffects.takeOut's one file */
     boolean endsUndo;
+
+    /** engine plan over an undo that isn't finished: the record an apply would go by (Undo.takeOver), not written */
+    Map<String, Object> takenOver;
 
     /** the staged updates this apply put in place (Catalog.stagedIn): its journal carries them */
     List<String> stagedNow = new ArrayList<String>();
