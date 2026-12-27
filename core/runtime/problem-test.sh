@@ -181,6 +181,21 @@ has "... ok now" "boot guard: ok" "$out"
 check "... starts 0, boot and tripped gone" "0 no no" "$(cat "$D/hook/starts") $([ -e "$D/hook/boot" ] && echo yes || echo no) $([ -e "$D/hook/tripped" ] && echo yes || echo no)"
 printf '7\n' > "$D/hook/starts"
 has "boot-guard: 6 in a row not yet tripped by the wrapper counts as tripped" "boot guard: tripped" "$(eng boot-guard)"
+# a count the zygote wrapper can't read (empty, zeros, garbled) keeps the hooks off at every start: its own state
+for c in empty zeros garbled space; do
+    case $c in empty) : ;; zeros) printf '\000\000' ;; garbled) echo x3 ;; space) echo ' 0' ;; esac > "$D/hook/starts"
+    out=$(eng boot-guard)
+    has "boot-guard: hook/starts $c: unreadable, not ok" "boot guard: unreadable" "$out"
+    has "... why, for the owner" "why: HMG-API can't read its count of failed starts" "$out"
+    has "... and the count says so" "starts in a row that didn't boot: can't be read" "$out"
+done
+printf 'row 6 0\n' > "$D/hook/tripped"
+has "boot-guard: tripped wins over an unreadable count" "boot guard: tripped" "$(eng boot-guard)"
+out=$(eng boot-guard reset)
+has "boot-guard reset: an unreadable count is ok again" "boot guard: ok" "$out"
+check "... and 0" "0" "$(cat "$D/hook/starts")"
+rm -f "$D/hook/starts"
+has "boot-guard: no count yet is ok (the wrapper counts it as 0)" "boot guard: ok" "$(eng boot-guard)"
 rm -rf "$R/proc"
 rm -rf "$R/data/system/dropbox" "$D/hook" "$R/system/bin/dmesg"
 

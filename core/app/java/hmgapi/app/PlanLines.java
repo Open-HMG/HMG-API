@@ -79,6 +79,15 @@ final class PlanLines {
         return mods;
     }
 
+    /** hmgapi.engine.UsbPort's words in a plan: SAID, and RESET when it can put the port back */
+    static final String USB_PORT = "the USB port is in computer mode", USB_RESET = "engine usb-port reset";
+
+    /** the USB port left in computer mode (it reads no stick and no phone): 0 no, 1 yes, 2 yes and the engine can put it back */
+    static int usbPort(String out) {
+        if (out != null) for (String l : out.split("\n")) if (l.startsWith("WARNING: " + USB_PORT)) return l.contains(USB_RESET) ? 2 : 1;
+        return 0;
+    }
+
     /** test: the groups for a plan read from stdin, one "heading: line" each */
     public static void main(String[] a) throws Exception {
         StringBuilder b = new StringBuilder();
@@ -87,6 +96,7 @@ final class PlanLines {
         for (Map.Entry<String, List<String>> e : groups(b.toString()).entrySet()) {
             for (String l : e.getValue()) System.out.println(e.getKey() + ": " + l);
         }
+        if (a.length > 0 && a[0].equals("--usb-port")) System.out.println("usb port: " + usbPort(b.toString()));
         if (a.length > 0 && a[0].equals("--mods")) System.out.println("mods: " + changedMods(b.toString()));
     }
 }

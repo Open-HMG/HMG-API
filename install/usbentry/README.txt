@@ -107,8 +107,11 @@ NEMESIS this stick changes nothing: the install doesn't start, so nothing shows
 at step 5. Remove NEMESIS first: if HMG-API older than 1.1.0 is on the head
 unit, update it to 1.1.0 before anything else, since the wipe runs its uninstall,
 and before 1.1.0 that can stop the head unit from starting
-(github.com/Open-HMG/HMG-API/issues/397). Then NEMESIS Manager: Wipe NEMESIS,
-restart, and use the stick.
+(github.com/Open-HMG/HMG-API/issues/397). Then turn off ADB over USB if it's on
+(in NEMESIS Manager, or in the ADB mod): while it's on, the USB port reads no
+stick, and after the wipe NEMESIS's switch is gone. Check that the car finds a
+stick with music on it. Then NEMESIS Manager: Wipe NEMESIS, restart, and use the
+stick.
 
 What it puts on the head unit at step 2, and nothing else:
 

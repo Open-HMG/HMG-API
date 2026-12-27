@@ -231,6 +231,14 @@ check "... and opens then" "1 no" "$(opened)"
 unit; : > "$D/state/open-once"; mod_a; eng apply; echo 1 > "$T/booted"; : > "$T/refuse"; SETTLE=8 BOOT; guard
 until_ '[ -f "$D/public/restart-lost" ]'; until_ '[ ! -f "$D/state/open-once" ]'; sleep 9
 check "... with an install's own open still waiting: opened once, not by both" "1 no" "$(opened)"
+: > "$D/state/open-once"; sleep 3
+check "... an install later in that same start: its open left for after its own restart" "1 yes" "$(opened)"
+# the guard tripped with nothing to undo: the hooks stay off, so the app opens in this start to say so
+unit; boot 2; echo 1 > "$T/booted"; BOOT; sleep 1; echo "row 6 1" > "$D/hook/tripped"; until_ '[ -s "$T/opened" ]'; sleep 2
+check "tripped in the middle of a start, nothing to undo: opened once, for the reset" "1 no yes 0" "$(opened) $(yes_no "$D/hook/tripped") $(calls reboot)"
+# with something to undo, the undo resets the guard and its restart comes first
+unit; mod_a; eng apply; boot 2; echo 1 > "$T/booted"; SETTLE=4 BOOT; sleep 1; guard; echo "row 6 1" > "$D/hook/tripped"; undone_; sleep 4
+check "... with a change to undo: not opened before the undo's restart" "0 yes no" "$(opened) $(yes_no "$D/hook/tripped")"
 # an apply cut off, rolled back by the engine: its restart closes the app the same way
 unit; mod_a; export HMGAPI_TEST_FAIL="halt:/system/lib/libtest.so"; eng apply; unset HMGAPI_TEST_FAIL
 boot 2; : > "$D/state/open-once"; echo 1 > "$T/booted"; SETTLE=8 BOOT; undone_; sleep 8

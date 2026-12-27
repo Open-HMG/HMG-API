@@ -59,6 +59,17 @@ else
     exit 1
 fi
 
+# the USB port left in computer mode: the engine's own words (UsbPort.java) are what the app looks for
+up() { java -cp "$CP" hmgapi.app.PlanLines --usb-port | grep '^usb port'; }
+said=$(sed -n 's/.*SAID = "\([^"]*\)", RESET = "\([^"]*\)".*/WARNING: \1 (x), so: `\2` puts it back/p' core/runtime/java/hmgapi/engine/UsbPort.java)
+got="$(echo "$said" | up) | $(echo "${said%%\`*}" | up) | $(echo 'note     the USB port is fine' | up)"
+if [ "$got" = "usb port: 2 | usb port: 1 | usb port: 0" ]; then
+    echo "ok    the USB port in computer mode: seen in a plan, with the button only when the engine can put it back"
+else
+    echo "FAIL  the USB port's warning in a plan: got [$got] for [$said]"
+    exit 1
+fi
+
 # one mod's facts on the Mods screen (ModFacts): its lines (not another mod's, not a path holding its
 # id), its files and settings, and a row per hook point it asks for with its state from the hooks lines
 got=$(ALIASES=core/hookpoints-aliases.json java -cp "$CP" hmgapi.app.ModFacts dmm framework.Gear.state=change framework.ModeManager.currentMode=observe \
@@ -215,6 +226,50 @@ if [ "$fit" = 1 ] \
     echo "ok    the panel/dialog buttons are pinned below a FitColumn scroll, not inside it"
 else
     echo "FAIL  a full-screen panel's buttons must sit below a Ui.FitColumn scroll (see ProgressActivity), so a tall panel can't clip them"
+    exit 1
+fi
+
+# the USB port in computer mode and NEMESIS on the unit too (after-nemesis.sh's "result present"):
+# banners under the header, not pills (a 1280 px header has no room for those), with a button each,
+# in a column of their own: safe mode's and the boot guard's banner empty theirs, and come later
+M=core/app/java/hmgapi/app/MainActivity.java
+part() { sed -n "/^    $1/,/^    }/p" $M; }   # part <a method's first line, from its start>: the method
+n=$(part 'private void notices()') a=$(part 'private void afterNemesisPill()')
+r=$(part 'void refreshStatus()') b="$(part 'private void banner(')$(part 'private void guardBanner(')"
+why=
+printf '%s\n' "$n" | sed -n 2p | grep -q 'notices\.removeAllViews();' || why="$why; notices() must empty its column first"
+printf '%s\n' "$n" | grep -q 'alert(notices, "USB port in computer mode",' || why="$why; no USB port banner in notices()"
+printf '%s\n' "$n" | grep -q 'usbPort == 2 ? "Set it back" : "What to do"' || why="$why; the USB port banner's button: Set it back only when the engine can"
+printf '%s\n' "$n" | grep -q 'alert(notices, "NEMESIS is installed too",.*"What to do"' || why="$why; no NEMESIS banner in notices()"
+if grep 'Ui\.pill(' $M | grep -q -e 'computer mode' -e 'NEMESIS is installed too'; then why="$why; one of the two is a pill"; fi
+if printf '%s\n' "$b" | grep -q 'notices'; then why="$why; banner() and guardBanner() must leave notices alone"; fi
+[ "$(grep -c 'notices\.removeAllViews();' $M)" = 1 ] || why="$why; notices must be emptied in notices() only"
+grep -q 'main\.addView(notices);' $M || why="$why; notices isn't on the screen"
+printf '%s\n' "$r" | grep -A1 'afterNemesisPill();' | grep -q 'notices();' || why="$why; refreshStatus() must draw them after reading after-nemesis"
+p=$(part 'private void planned(')
+[ "$(grep -c 'planned(r\.output);' $M)" = 2 ] && printf '%s\n' "$p" | grep -q 'notices();' || why="$why; a new plan (refreshStatus, Apply) must redraw them"
+# after Set it back, a check that fails must not bring the banner back from the plan before it
+[ "$(grep -c 'PlanLines\.usbPort(' $M)" = 1 ] && printf '%s\n' "$p" | grep -q 'usbPort = PlanLines\.usbPort(out);' \
+    && part 'private void resetUsbPort()' | grep -q 'usbPort = 0;' || why="$why; the USB port comes from a new plan only"
+if [ -z "$why" ]; then
+    echo "ok    the USB port in computer mode, NEMESIS installed too: banners with a button, in a column of their own"
+else
+    echo "FAIL  MainActivity: ${why#; }"
+    exit 1
+fi
+# NEMESIS's comes from "result present", ahead of the "after removing NEMESIS" pill and its "Hide this"
+if printf '%s\n' "$a" | sed -n '/"present"\.equals(result)/,/^        }/p' | grep -q 'nemesisPresent = own' \
+    && printf '%s\n' "$a" | sed -n 2p | grep -q 'nemesisPresent = null;' && grep -q '^    publish present ' install/common/after-nemesis.sh; then
+    echo "ok    NEMESIS installed next to HMG-API: said while it's there, and it can't be hidden"
+else
+    echo "FAIL  the app must show after-nemesis.sh's \"result present\" as a banner, with no Hide"
+    exit 1
+fi
+# the USB stick screen, no stick found because of the port: it names that banner as the banner names itself
+if grep -q 'the banner \\"USB port in computer mode\\"' core/runtime/java/hmgapi/engine/UsbPort.java; then
+    echo "ok    no stick because of the port: the stick screen points to the banner"
+else
+    echo "FAIL  UsbPort.noStick must point to the app's banner \"USB port in computer mode\""
     exit 1
 fi
 

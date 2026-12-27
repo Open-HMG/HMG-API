@@ -53,6 +53,7 @@ final class Report {
         unit.put("wifi", e.facts.wifi());   // seen, stock hotspot, unpowered (the hotspot feature off) or none
         unit.put("features", new ArrayList<Object>(e.facts.features()));
         r.put("unit", unit);
+        r.put("usb_port", UsbPort.describe(e));   // left at "adb", the car reads no stick and no phone
 
         CarMap map = CarMap.load(e.root, e.facts, e.hmgapi);
         Map<String, Object> mj = new LinkedHashMap<String, Object>();
@@ -500,6 +501,10 @@ final class Report {
         s.append("- HMG-API ").append(r.get("hmgapi")).append(r.get("build") != null ? " (build " + r.get("build") + ")" : "").append(", product `").append(unit.get("product")).append("`, platform ")
                 .append(unit.get("platform")).append(", Android ").append(unit.get("android")).append(", Wi-Fi chip: ")
                 .append(Boolean.TRUE.equals(unit.get("wifi_chip")) ? "yes" : "no").append("\n");
+        Map<String, Object> up = (Map<String, Object>) r.get("usb_port");
+        if (up != null) s.append("- USB port: `").append(up.get("setting")).append("` (now `").append(up.get("now")).append("`, the car's own `")
+                .append(up.get("stock")).append("`)").append(Boolean.FALSE.equals(up.get("reads_sticks_and_phones"))
+                        ? ": computer mode, reads no USB stick and no phone" : "").append("\n");
         s.append("- ").append(map.get("summary")).append("\n");
         Map<String, Object> nf = (Map<String, Object>) pj.get("not_found");
         s.append("- Mapped from this car's files: ").append(mapCarError(pj) != null ? mapCarError(pj)
