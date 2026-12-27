@@ -478,11 +478,15 @@ REMOUNTED=
 # with the previous record, or none: the hooks of a new install stay off (the wrapper only runs
 # the stock app_process without hook/enable), and the owner is told the two ways out, both of
 # which work with no record on the unit: the install again (it writes every file again), or the
-# USB stick's uninstall (the payload's own uninstaller when the unit has none, #477)
+# USB stick's uninstall (the payload's own uninstaller when the unit has none, #477). What it says
+# goes by what's on the unit, not by $UPDATE: after a firmware start-over a new install can find
+# an old hook/enable, and an update (the wrapper in) can find no record
 for f in $REC_FILES installed.txt; do
     mv "$REC/$f" "$D/$f" || {
-        if [ -n "$UPDATE" ]; then w="the previous release's install record and uninstaller stay"
-        else w="HMG-API's hooks weren't turned on"; fi
+        if [ -f "$D/installed.txt" ]; then w="the previous install record stays"
+        else w="there's no install record on the unit"; fi
+        if [ -f "$D/hook/enable" ]; then w="$w, and HMG-API's hooks are on from before (they run at the next restart)"
+        else w="$w, and HMG-API's hooks weren't turned on"; fi
         fail "HMG-API's files are on /system, but its install record and uninstaller couldn't be saved in $D (is /data full or read-only?); $w. Run the install again once /data takes files, or uninstall with the HMG-API USB stick (HMGAPI/UNINSTALL)."
     }
 done
