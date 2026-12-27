@@ -122,6 +122,30 @@ C add $T/bad.zip --download $DL; check "unsigned package refused" 1 $rc; has "sa
 python3 -c "import zipfile; z = zipfile.ZipFile('$T/evil.zip', 'w'); z.writestr('../x', 'x'); z.close()"
 C add $T/evil.zip --download $DL; check "path out of the folder refused" 1 $rc; has "says why" "refused entry '../x'" "$out"
 
+# boot-critical files: what a head unit refuses never gets in; a patch for an exact stock file is a warning
+pkgb() {   # pkgb <version> <zip> <change>: hello with that patches.json change, signed
+    pkg hb1 $1 $T/a.key $2
+    rm -rf $T/hb1/META-HMGAPI; printf '{"changes": [%s]}\n' "$3" > $T/hb1/patches.json; echo x > $T/hb1/x
+    S sign $T/hb1 $T/a.key >/dev/null
+    (cd $T/hb1 && rm -f $2 && zip -qr $2 .)
+}
+for p in lib/libandroid_servers.so vendor/lib/libssl.so priv-app/SettingsProvider.apk lib/libc.so; do
+    pkgb 1.1.0 $T/hcrit.zip '{"type": "add", "path": "/system/'$p'", "src": "x", "stock": "any"}'
+    C add $T/hcrit.zip --download $DL; check "replaces /system/$p: refused" 1 $rc
+    has "... says why" "head units refuse this change: /system/$p: the unit needs this file to boot" "$out"
+done
+pkgb 1.1.0 $T/hbind.zip '{"type": "bind", "src": "x", "target": "/system/bin/vold", "service": "vold"}'
+C add $T/hbind.zip --download $DL; check "a bind over a boot program refused" 1 $rc
+check "... the catalogue unchanged" "" "$(G status --porcelain catalog)"
+pkgb 1.1.0 $T/hwarn.zip '{"type": "delta", "path": "/system/lib/libmedia.so", "delta": "x", "stock": "0123456789abcdef0123456789abcdef"}'
+C add $T/hwarn.zip --download $DL; check "a patch for an exact stock library: added" 0 $rc
+has "... with a warning" "warning: /system/lib/libmedia.so is boot-critical" "$out"
+G checkout -q -- .
+pkgb 1.1.0 $T/hown.zip '{"type": "add", "path": "/system/lib/libhello.so", "src": "x"}, {"type": "lines", "path": "/system/onebin/{onebin}/featurexml.cfg", "add": ["x"], "stock": "any"}'
+C add $T/hown.zip --download $DL; check "a mod's own library and a merge: added" 0 $rc
+case "$out" in *warning*) check "... with no warning" "" "$out" ;; *) check "... with no warning" "" "" ;; esac
+G checkout -q -- .
+
 # hand edits a pull request could make
 J $R/catalog/hello.json "d['uuid']='$UB'"
 C check; check "key not listed refused" 1 $rc; has "says why" "author key $UB isn't in maps/authors.json" "$out"
@@ -235,6 +259,10 @@ G checkout -q main; G checkout -qb pr9; cp $R/catalog/hello.json $R/catalog/hi.j
 B new; check "bump: a new entry refused" 1 $rc; has "says why" "a new or removed entry" "$out"
 G checkout -q main; G checkout -qb pr10; J $R/catalog/hello.json "d['description']='x'"
 B onlydesc; check "bump: no new release refused" 1 $rc; has "says why" "not a new release" "$out"
+G checkout -q main; G checkout -qb pr11; bump_entry $T/hwarn.zip
+B bootfile; check "bump: a patch of a boot-critical library waits for a maintainer" 1 $rc; has "says why" "a maintainer has to look: /system/lib/libmedia.so" "$out"
+G checkout -q main; G checkout -qb pr12; bump_entry $T/hcrit.zip
+B bootfile2; check "bump: a boot-critical file refused" 1 $rc; has "says why" "head units refuse this change: /system/lib/libc.so" "$out"
 G checkout -q main; cp $T/h1.zip $T/dl/hello.zip
 
 J $R/catalog/hello.json "d['description']='Says <b>hi</b> [x](https://evil)'"

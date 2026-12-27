@@ -20,18 +20,21 @@ log_text() { echo "$1"; echo "$1" >> "$LOG" 2>/dev/null; }
 sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 # md5_check <dir> <list> [<prefix>]: each "<md5> <name>" line of <list> (MANIFEST, MAPS.md5) against
 # <dir>/<name>, <prefix> taken off the name first. Nothing and 0 when every file matches; else the
-# first name that doesn't (damaged or missing) and 1. 64 files per md5 call: Android 4.4's toolbox
-# md5 takes many and writes "<md5>  <path>" for each, two spaces (toolbox/md5.c: "  %s\n"), as
-# md5sum does. One call per file was most of an install's time, about 2,500 for the hook maps. A
-# batch whose output isn't exactly that is checked again a file at a time, which finds the one to
-# name, and passes if only md5's output differed: then the install log says so, once per list,
-# since it's the old speed. Runs in $(...): nothing but the name goes to stdout, the log line
-# straight to $LOG.
+# first name that doesn't (damaged or missing) and 1. A list that's missing, empty or cut off inside
+# an md5 is named itself, and 1: it says nothing about the files (#624).
+# 64 files per md5 call: Android 4.4's toolbox md5 takes many and writes "<md5>  <path>" for each,
+# two spaces (toolbox/md5.c: "  %s\n"), as md5sum does. One call per file was most of an install's
+# time, about 2,500 for the hook maps. A batch whose output isn't exactly that is checked again a
+# file at a time, which finds the one to name, and passes if only md5's output differed: then the
+# install log says so, once per list, since it's the old speed. Runs in $(...): nothing but the name
+# goes to stdout, the log line straight to $LOG.
 md5_check() {
-    local d=$1 list=$2 pre=${3:-} m f n=0 want= exp= bad= rc slow=
+    local d=$1 list=$2 pre=${3:-} m f n=0 any= want= exp= bad= rc slow=
     set --
-    while read -r m f; do
-        [ -n "$f" ] || continue
+    while read -r m f || [ -n "$m" ]; do   # a last line with no newline (cut short) counts too
+        [ -n "$m" ] || continue
+        [ -n "$f" ] || { echo "${list##*/}"; return 1; }
+        any=1
         set -- "$@" "$d/${f#"$pre"}"
         want="$want$m $f
 "
@@ -45,6 +48,7 @@ md5_check() {
             set --; want=; exp=; n=0
         fi
     done < "$list"
+    [ -n "$any" ] || { echo "${list##*/}"; return 1; }
     [ $n = 0 ] && return 0
     bad=$(md5_batch "$d" "$pre" "$want" "$exp" "$@"); rc=$?
     [ $rc = 1 ] && { echo "$bad"; return 1; }
@@ -85,7 +89,9 @@ lock_pid() {
     echo $$ > "$INSTALL_LOCK/pid.$$" && mv "$INSTALL_LOCK/pid.$$" "$INSTALL_LOCK/pid"
 }
 # a pid that's one of these scripts (install.sh or uninstall.sh; the USB stick runs install.sh
-# as its own process). boot.sh has the same test for a progress file left running (keep the two alike)
+# as its own process). boot.sh has the same test for a progress file left running, and so have the
+# engine's apply (InstallLock) and hmgapid's reboot (install_running), which stop while one runs, and
+# the USB stick's restart (troubleShooter). Keep them alike
 lock_live() {
     [ -n "$1" ] && [ "$1" != $$ ] && grep -q install.sh "/proc/$1/cmdline" 2>/dev/null
 }
@@ -298,6 +304,51 @@ hmgapi_half_install() {
         [ -e "$ROOT$f" ] && { echo "$f"; return 0; }
     done
     return 1
+}
+# hmgapi_record_lost: HMG-API's wrapper is on /system (its stock copy is there), but /data was wiped
+# since (a factory reset): no install record, no stock backup, no record of the files the engine
+# changed. An install that stopped part-way has the backup, which goes down first. Kept as
+# state/record-lost (install.sh, uninstall.sh), for the engine and later runs, until HMG-API is off
+# /system.
+hmgapi_record_lost() {
+    local d=$ROOT/data/hmgapi
+    [ -f "$d/state/record-lost" ] && return 0
+    [ -f "$ROOT/system/bin/app_process.hmgapi-stock" ] || return 1
+    [ ! -f "$d/installed.txt" ] && [ ! -f "$d/state/files.json" ] && [ ! -f "$d/stock/system/bin/app_process" ]
+}
+# half_uninstalled MD5: MD5, the live app_process's, is the stock backup's and HMG-API's own files are
+# still on /system: an uninstall that stopped or was cut off, not a firmware update (which takes those
+# files away too), so its records and stock copies are still good
+half_uninstalled() {
+    [ -n "$1" ] && [ -f "$ROOT/system/bin/hmgapid" ] && [ -f "$ROOT/system/framework/hmgapi-hook.jar" ] \
+        && [ "$(sum "$ROOT/data/hmgapi/stock/system/bin/app_process")" = "$1" ]
+}
+RECORD_LOST="/data was wiped (a factory reset?) while HMG-API was on /system, and with it the stock copies and the record of the /system files HMG-API and mods changed. HMG-API can't tell those files from stock ones, so they stay as they are, except HMG-API's own Wi-Fi feature files"
+FIRMWARE_BACK="Installing the head unit's own firmware again (the same version, by USB) puts every /system file back."
+# hmgapi_own_features: the base state's two Wi-Fi feature files, when they have exactly the bytes
+# HMG-API writes (the engine's featureXml, ownFeature), one path per line. They count as HMG-API's
+# only when hmgapi_record_lost says it was here before. Never another feature's file: stock builds
+# ship some with these very bytes (com.hkmc.hardware.ev), and those must stay
+hmgapi_own_features() {
+    local f n
+    for n in com.hkmc.software.wifihotspot android.hardware.wifi; do
+        f=/system/etc/permissions/$n.xml
+        # the "." keeps the last newline, which $(...) would drop
+        [ "$(cat "$ROOT$f" 2>/dev/null; echo .)" = "<permissions>
+    <feature name=\"$n\" />
+</permissions>
+." ] && echo "$f"
+    done
+    return 0
+}
+# hmgapi_commented_features: this car's featurexml.cfg when feature lines in it are commented out, or
+# 1. HMG-API and mods comment them out just like that, but the firmware may have had some that way,
+# so it's only named, never edited
+hmgapi_commented_features() {
+    local o f
+    o=$(getprop ro.mobis.onebindir 2>/dev/null)
+    f=/system/onebin/$o/featurexml.cfg
+    [ -n "$o" ] && grep -q '^#-/system/etc/permissions/' "$ROOT$f" 2>/dev/null && echo "$f"
 }
 # The boot scripts: what's in them besides the stock lines and HMG-API's block, as one line, or 1.
 # Only a warning: another tool's boot steps still run at every start, next to HMG-API's.
@@ -609,8 +660,14 @@ fail() {
 # reading from either: a warning to keep the car in P, and on: these routes (USB stick,
 # NEMESIS, adb) have no one to ask, and the owner who started it is the override. HMGAPI_HMGAPID: a stand-in, for off-car
 # tests (with ROOT and none, no check).
+# GEAR_OK: its go-ahead for the engine's own check (ParkGate), which reads the gear only through
+# hmgapid: --gear-unknown-ok once it read P, or warned with no reading and went on; else empty.
+# Not with Android down either (adb on a unit that doesn't start, say): an apply there reads
+# Android's settings wrong and would record that as stock. It waits for Apply changes.
+# The engine still refuses when hmgapid reads "not in P".
 gear_gate() {
     local what=$1 mode=${2:-} h=${HMGAPI_HMGAPID:-} g=
+    GEAR_OK=
     if [ -z "$h" ]; then
         [ -n "$ROOT" ] && return 0
         h=/system/bin/hmgapid
@@ -618,7 +675,7 @@ gear_gate() {
     [ -x "$h" ] && set -- $("$h" vehicle gear.park 2>/dev/null) && [ "$1" = gear.park ] && g=$2
     case "$g" in 0|1) ;; *) if type stock_gear_park >/dev/null 2>&1; then g=$(stock_gear_park); fi ;; esac
     case "$g" in
-        1) log "in P: keep the car in P until $what is done" ;;
+        1) log "in P: keep the car in P until $what is done"; GEAR_OK=--gear-unknown-ok ;;
         0) if [ "$mode" = warn ]; then
                log "warning: the car doesn't read as in P; going on, since $what goes back to stock (a wrong reading mustn't keep a car from stock). Shift to P and keep it there until $what is done."
                return 0
@@ -626,8 +683,16 @@ gear_gate() {
            log "FAIL: the car isn't in P, and $what only starts in P (shifting into reverse while it runs can cut it off half done). Shift to P, stay there, and start again. Nothing was changed."
            progress_end failed "The car isn't in P: shift to P and start again. Nothing was changed."
            exit 75 ;;
-        *) log "warning: the gear can't be read, so HMG-API can't check that the car is in P: keep it in P until $what is done" ;;
+        *) log "warning: the gear can't be read, so HMG-API can't check that the car is in P: keep it in P until $what is done"
+           if [ "$(getprop sys.boot_completed 2>/dev/null)" = 1 ]; then GEAR_OK=--gear-unknown-ok; fi ;;
     esac
+}
+# gear_still <what>: before a later step that takes GEAR_OK (minutes after gear_gate): the car's
+# own system service reading "not in P" by now takes the go-ahead back
+gear_still() {
+    [ -n "$GEAR_OK" ] && [ "$(stock_gear_park)" = 0 ] || return 0
+    GEAR_OK=
+    log "warning: the car doesn't read as in P any more: shift to P and keep it there until $1 is done"
 }
 
 # ---- Progress: what the HMG-API app's progress screen (ProgressActivity) shows, for
@@ -908,6 +973,30 @@ hook_restore() {
     [ "$(sum "$_f.hmgapi-new")" = "$(sum "$_b")" ] || { rm -f "$_f.hmgapi-new"; return 1; }
     sync
     mv "$_f.hmgapi-new" "$_f"
+}
+
+# boot_backup_stale <file>: 0 when the kept backup of this boot script is from another time (#511): an
+# uninstall keeps the backups, and a firmware update after it can change the boot scripts and leave
+# app_process the same, so nothing else tells. Without HMG-API's block in it, the file is what the
+# unit has now, and what the next uninstall has to give back: a backup of anything else is stale,
+# whatever build or release it came from. With the block in (an update, an install that was cut off)
+# the backup may be the only exact copy: never stale. Nor when the file is the backup plus a last
+# newline, as an uninstall that only took the block out leaves it: the backup is the exact one then,
+# unless the file is a stock version. When the two can't be compared, the backup stays (an uninstall
+# compares again, and never writes another version).
+boot_backup_stale() {
+    local f=$ROOT$1 b=$ROOT/data/hmgapi/stock$1 m a r=0
+    [ -f "$b" ] || return 1
+    if [ ! -f "$f" ]; then [ ! -f "$b.absent" ]; return; fi
+    grep -q -e "^$HOOK_BEGIN" -e "^# HMGAPI_CREATED" "$f" && return 1
+    [ -f "$b.absent" ] || grep -q "^$HOOK_BEGIN" "$b" && return 0   # hook_restore puts neither back
+    a=$(sum "$f")
+    [ -n "$a" ] && [ -n "$(sum "$b")" ] || return 1
+    hook_same "$f" "$b" && return 1
+    for m in $QB_STOCK; do [ "$m" = "$a" ] && return 0; done
+    if ! hook_strip "$b" > "$b.now" || hook_same "$f" "$b.now"; then r=1; fi
+    rm -f "$b.now"
+    return $r
 }
 
 # hook_remove <file>: take the block out; delete the file if HMG-API created it
