@@ -140,6 +140,18 @@ export HMGAPI_TEST_CUT=binds; eng apply; unset HMGAPI_TEST_CUT
 check "cut off after the binds" 137 $rc
 eng recover
 check "... binds as before" "" "$(cat $D/state/binds.txt 2>/dev/null)"
+# an apply that fails after the binds list, and the list can't be put back (a full /data): the files still go back
+mod cut '{"type": "bind", "src": "files/x", "target": "/sbin/adbd", "service": "adbd"}, {"type": "recipe", "path": "/system/lib/libtest.so", "recipe": "rb.recipe"}'
+BEFORE_LIB=$(md5 $R/system/lib/libtest.so); echo "an earlier line" > $D/state/binds.failed
+export HMGAPI_TEST_FAIL="state:files.json"; eng apply; unset HMGAPI_TEST_FAIL
+check "an apply that fails after the binds list: undone" "1||no" "$rc|$(cat $D/state/binds.txt)|$(yes_no $D/state/journal.json)"
+check "... with the binds that failed before still marked" "an earlier line" "$(cat $D/state/binds.failed)"
+export HMGAPI_TEST_FAIL="state:files.json undo:binds.txt"; eng apply; unset HMGAPI_TEST_FAIL
+check "... the list can't be put back: the files still are" "1|$BEFORE_LIB" "$rc|$(md5 $R/system/lib/libtest.so)"
+has "... said" "the binds list goes back at the next start" "$out"
+eng recover
+check "... and it does" "0||no" "$rc|$(cat $D/state/binds.txt)|$(yes_no $D/state/journal.json)"
+rm -f $D/state/binds.failed
 rm -r $D/mods/cut
 
 # ---- room: checked before anything is written

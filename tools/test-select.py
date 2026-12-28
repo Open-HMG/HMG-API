@@ -21,6 +21,7 @@ ENGINE = [
     'core/runtime/signing-test.sh',
     'core/runtime/system-test.sh',
     'core/runtime/safety-test.sh',
+    'core/runtime/android-settings-test.sh',
     'core/runtime/journal-test.sh',
     'core/runtime/wiped-test.sh',
     'core/runtime/undo-test.sh',

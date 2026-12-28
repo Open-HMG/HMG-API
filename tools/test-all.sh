@@ -82,6 +82,10 @@ fi
 
 R=$(mktemp -d); trap 'rm -rf "$R"' EXIT
 START=$(date +%s)
+# No test may reach this machine's system bus: a head unit's reboot that misses its stand-in
+# (an on-unit script run with PATH stand-ins that are gone) would otherwise restart the machine,
+# as systemd lets the logged-in user do that with no password
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent
 # hmgapi.engine compiled once for every test (tools/engine-classes.sh); if it doesn't compile,
 # each test tries and says so
 . tools/env.sh   # javac: JDK 17 where there is one, as engine-classes.sh
