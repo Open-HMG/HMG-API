@@ -1701,13 +1701,37 @@ out=$(wk)
 hasnt "ap2 mode, the car on: home Wi-Fi stays up" "back to the car's Wi-Fi" "$out"
 check "... still HMG-API's client" "$(bootnow)" "$(cat "$WS/mode")"
 sedi 's/^wpa_state=.*/wpa_state=SCANNING/' "$F/fw/wpa.status"; : > "$F/fw/wpa.cmds"
-has "driving, home Wi-Fi lost: no searching until parked" "home Wi-Fi lost while driving: not searching until the car parks" "$(wk)"
+has "driving, home Wi-Fi lost: no searching until parked" "home Wi-Fi lost with the car on: not searching until the car parks (or Connect now, in P)" "$(wk)"
 check "... disconnected once" DISCONNECT "$(grep -x DISCONNECT "$F/fw/wpa.cmds")"
 : > "$F/fw/wpa.cmds"; wk >/dev/null
 check "... not again at the next check" "" "$(grep -x DISCONNECT "$F/fw/wpa.cmds" || true)"
 park; : > "$F/fw/wpa.cmds"
 has "parked: searching again" "parked: home Wi-Fi searching again" "$(wk)"
 check "... reconnected" RECONNECT "$(grep -x RECONNECT "$F/fw/wpa.cmds" | head -1)"
+# in P with the car on (not "parked": the driver hasn't left), home Wi-Fi lost: nosearch, as on the road. Connect now
+# is the owner asking for home Wi-Fi there: it counts as parked (seen on a US EV6: it searched, then stopped "while driving")
+caron; echo 1 > "$F/fw/veh.gear.park"; sedi 's/^wpa_state=.*/wpa_state=SCANNING/' "$F/fw/wpa.status"; : > "$F/fw/wpa.cmds"; wk >/dev/null
+check "in P, the car on, home Wi-Fi lost: not searching" yes "$([ -f "$A2/nosearch" ] && echo yes || echo no)"
+has "Connect now in ap2 mode: projection said to stay on" "wireless CarPlay and Android Auto stay on, sharing home Wi-Fi's channel" "$(verb now 5)"
+: > "$F/fw/wpa.cmds"
+has "... the next check: the car-on marks gone, searching again" "Connect now: home Wi-Fi searching again" "$(wk)"
+check "... nosearch gone, reconnected" "no RECONNECT" "$([ -f "$A2/nosearch" ] && echo yes || echo no) $(grep -x RECONNECT "$F/fw/wpa.cmds" | head -1)"
+: > "$F/fw/wpa.cmds"; out=$(wk)
+hasnt "... still not joined during Connect now: no nosearch (it isn't a drive)" "not searching until the car parks" "$out"
+check "... searching, not disconnected" "no " "$([ -f "$A2/nosearch" ] && echo yes || echo no) $(grep -x DISCONNECT "$F/fw/wpa.cmds" || true)"
+check "... wifi.json says searching" searching "$(sed 's/.*"state": "\([a-z]*\)".*/\1/' "$X/data/hmgapi/public/wifi.json")"
+# ... a projection start then, on a 2.4 GHz home with no 5 GHz side: shared, as parked, not paused as on the road
+sedi 's/^freq=.*/freq=2437/;s/^wpa_state=.*/wpa_state=COMPLETED/' "$F/fw/wpa.status"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
+printf 'bssid / frequency / signal level / flags / ssid\naa:01\t2437\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\n' > "$F/fw/scan5"
+verb ap2 down >/dev/null; : > "$F/fw/wpa.cmds"; out=$(verb ap2 up projection)
+has "... Connect now, projection on 2.4 GHz: home Wi-Fi stays, the hotspot shares its channel" "parked, so home Wi-Fi stays and the hotspot shares its channel" "$out"
+check "... not paused" "no " "$([ -f "$A2/paused" ] && echo yes || echo no) $(grep -x DISCONNECT "$F/fw/wpa.cmds" || true)"
+# ... out of P: Connect now over (it counted as parked), then the drive's rules: back to 5 GHz for the drive, once
+echo 0 > "$F/fw/veh.gear.park"; out=$(wk)
+has "... out of P: Connect now over" "Connect now over: out of P" "$out"
+check "... the request gone" no "$([ -f "$X/data/hmgapi/wifi/manual" ] && echo yes || echo no)"
+has "... and the hotspot back to 5 GHz for the drive" "driving: the projection hotspot back to 5 GHz (it was on channel 6" "$out$(wk)"
+echo 1 > "$F/fw/veh.gear.park"; verb ap2 down >/dev/null; rm -f "$A2/paused" "$A2/bandmove" "$A2/nosearch"; park
 # tcc897x: its hostapd has no apple_device_ie (projection-config says ie_via=driver): Apple's element goes on
 # through the driver once hostapd is up, never into hostapd's config (it would refuse the whole file)
 verb ap2 down >/dev/null; cp "$F/fw/projconf" "$F/fw/projconf.a"
