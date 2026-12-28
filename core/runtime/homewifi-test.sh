@@ -2162,7 +2162,7 @@ check "the hotspot being started or stopped: not now, said" "1 the car's hotspot
 check "... the other's lock left alone" $other "$(cat "$A2/lock/pid")"
 kill $other 2>/dev/null; wait $other 2>/dev/null || true; rm -rf "$A2/lock"
 # the hooks' word still due (just after a restart)
-mv "$A2/hooks" "$A2/hooks.keep"; rm -f "$A2/hookwait"; asked scan; mv "$A2/hooks.keep" "$A2/hooks"
+up=$(cat "$X/proc/uptime"); at_s 60; mv "$A2/hooks" "$A2/hooks.keep"; rm -f "$A2/hookwait"; asked scan; mv "$A2/hooks.keep" "$A2/hooks"; echo "$up" > "$X/proc/uptime"
 check "ap2 mode, the hooks not heard from yet: not now" "1 the car's Wi-Fi is still starting: try again in half a minute" "$r $out"
 # a chosen network: beside the hotspot, and the others usable again once it's over, the client idle
 : > "$F/fw/wpa.cmds"; asked use Willows
