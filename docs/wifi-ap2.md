@@ -236,10 +236,24 @@ to Android's file and also gives it to the running client. No restart is needed,
 that the answer names: the client refuses the change, or a name with letters outside ASCII is
 changed or forgotten. Then it counts after a restart.
 
-**The car's client is never turned off in ap2 mode.** Turning it off can reload the Wi-Fi driver
-(seen on a car), which takes `tether` with it. If the driver reloads anyway (`tether` gone, or the
-hotspot's program gone while the hotspot should be up), HMG-API says so in its log and builds the
-hotspot again, at most once a minute, and tells the projection apps as for a restart.
+**A search you ask for** (`hmgapid wifi scan`, in P only) looks at every channel once. While the
+hotspot is up, the idle client is otherwise limited to the hotspot's channel; that limit is lifted for
+the search and put back right after. The hotspot stays up, but the radio leaves its channel for a few
+seconds, so with a phone on it HMG-API asks first (`wifi scan anyway`). Without ap2 mode the hotspot
+goes off for the search, about half a minute (not timed on a car yet), and comes back afterwards. If
+the head unit is too slow to answer within 20 seconds, the search still finishes, and the next
+`wifi scan` within a minute gets its list without turning the hotspot off again.
+
+**One network you choose** (`hmgapid wifi use <network>`, in P only) is the only one the client tries,
+until that request ends or you tap Connect now. If you shift out of P before it has started, it waits
+until the car is in P again, as long as the request lasts.
+
+**The car's client is never turned off in ap2 mode**, with one exception. Turning it off can reload
+the Wi-Fi driver (seen on a car), which takes `tether` with it. The exception is a search you ask for
+while no hotspot is up: a client that was off before it goes off again afterwards. If the driver
+reloads anyway (`tether` gone, or the hotspot's program gone while the hotspot should be up), HMG-API
+says so in its log and builds the hotspot again, at most once a minute, and tells the projection
+apps as for a restart.
 
 ## Your own hotspot
 
@@ -462,6 +476,8 @@ its interface was still named `wlan1`. On a car, still to check:
 - the firewall rules for `tether` on an Ioniq 6;
 - your own hotspot from Settings and from the app, the key made for it, and an open one;
 - mobile data sharing, on a car with a hotspot data plan;
+- a search for networks (`hmgapid wifi scan`): with nothing saved, beside the hotspot, and without ap2
+  mode, where the hotspot has to come back; and joining one chosen network (`hmgapid wifi use`);
 - the rebuild after the Wi-Fi driver reloads;
 - the hotspot's address server (dnsmasq) idle while the hotspot is up, and phones still getting an
   address: `top` shows it near 0% (it used a whole core before).

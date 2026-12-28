@@ -846,10 +846,12 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   most 240; `0`: no time limit, until out of P). In ap2 mode projection keeps its hotspot, and
   home Wi-Fi may stay joined out of P: "back" ends it, or the minutes while in P
   ([wifi-ap2.md](wifi-ap2.md#at-projection-start-while-driving-when-parked)).
-  It's how HMG-API's updater is meant to get online later.
+  It's how HMG-API's updater is meant to get online later. `hmgapid wifi use <network>` does the same
+  with one saved network and no other, until that request ends.
 - The networks: in Android's own Wi-Fi config, added and forgotten in the HMG-API app (typing
-  a key needs P; the page lists what home Wi-Fi saw while parked), also while home Wi-Fi is on:
-  the running client gets the change too. Keys are never in a log or
+  a key needs P; the page lists what home Wi-Fi saw while parked; `hmgapid wifi scan` searches on
+  request, in P, also with no network saved yet), also while home Wi-Fi is on: the running client
+  gets the change too. Keys are never in a log or
   Car Report.
 - The keeper: `hmgapi wifi` (`/data/hmgapi/state/wifi.sh`), its log
   `/data/hmgapi/logs/hmgapi/wifi.log`; routing table 95, rule priority 900, mark 0x2951.

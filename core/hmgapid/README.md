@@ -20,6 +20,9 @@ hmgapid <op> [args...]    # any user: asks the daemon, prints its output, exits 
 
 | Op | Who | What |
 |---|---|---|
+| `wifi scan [anyway]` | root, shell, the HMG-API app | searches for networks now, in P only, up to 20 s, also with no saved network: one line each, `<MHz>\t<dBm>\t<flags>\t<name>`, as `wifi seen` (which has them too from then on). 3 when a phone may be using the car's hotspot (`anyway` searches all the same; the hotspot is back afterwards), 1 when refused or failed, each with a sentence saying why. A search that ends after the 20 s: the next `wifi scan` within a minute gets its list, with no new search |
+| `wifi current` | root, shell, the HMG-API app | the network the car's client is joined to under home Wi-Fi; nothing when none |
+| `wifi use <network>` | root, shell, the HMG-API app | in P: home Wi-Fi on, as `wifi now` (a running request keeps its limit), with this saved network and no other, in the client's memory only. 0: started; 1 with a sentence: refused |
 | `wifi iface list` | root, shell | the wireless interfaces: name, index, type, radio, MAC as its last two bytes only |
 | `wifi iface add <parent> <name>` | root, shell | adds an interface on `<parent>`'s radio, always as a station (hostapd switches it to AP), with the parent's MAC, locally administered; says so when the driver leaves its MAC all zero |
 | `wifi iface del <name>` | root, shell | removes it ("not there" is no error) |
