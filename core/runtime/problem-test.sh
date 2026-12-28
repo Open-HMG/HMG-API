@@ -74,9 +74,9 @@ printf 'network={\n\tssid="Maple Street 12"\n\tpsk="maple-secret-1"\n}\nnetwork=
 printf '2437\t-60\t[WPA2-PSK-CCMP][ESS]\tNeighbour_5G\n' > "$D/wifi/seen"
 printf '12-28 11:19:52 older line: home Wi-Fi on\n' > "$D/logs/hmgapi/wifi.log.1"
 cat > "$D/logs/hmgapi/wifi.log" <<'EOF'
-12-28 11:23:12 home Wi-Fi on: the idle client joins again (the projection hotspot stays on wlan1: OK)
+12-28 11:23:12 home Wi-Fi on: the idle client joins again (the projection hotspot stays on tether: OK)
 12-28 11:23:23 home Wi-Fi moved to channel 1: the projection hotspot follows from channel 36 (1 phone(s) drop for a moment)
-12-28 11:23:30 the hotspot on wlan1 is back: up: channel 1 (20 MHz); client COMPLETED 2412 MHz; subnet 192.168.77.0/24; gateway: 10.1.0.1
+12-28 11:23:30 the hotspot on tether is back: up: channel 1 (20 MHz); client COMPLETED 2412 MHz; subnet 192.168.77.0/24; gateway: 10.1.0.1
 12-28 11:23:30 home Wi-Fi uses the same addresses as the hotspot (192.168.77.x), and moving the hotspot would keep Android Auto from connecting
 12-28 11:23:31 a tool said: Line 4: bad network Maple Street 12 near Neighbour_5G, ssid="Hidden Net" psk="hidden-secret-9"
 12-28 11:23:32 a tool said: joined 3c:22:fb:12:34:56 at fe80::3e22:fbff:fe12:3456 and 2001:db8:0:1:2:3:4:5

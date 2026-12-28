@@ -87,10 +87,10 @@ public final class CoreSettings {
                 "Joins your home Wi-Fi while the car is off, for HMG-API and the mods that ask. With \"no_base_state\" on, turning it on "
                 + "also needs Apply changes and a restart. Also on with hmgapi.json \"home_wifi\": true.");
         ALSO.put("home_wifi", "home_wifi");
-        // the hotspot on wlan1 next to the car's Wi-Fi client (docs/wifi-ap2.md). Its default is the unit's
+        // the hotspot on its own interface (tether) next to the car's Wi-Fi client (docs/wifi-ap2.md). Its default is the unit's
         // (state/ap2.default): on on tcc803x head units, off on the others; never on with no Wi-Fi
         add("wifi_ap2", "toggle", true, "live", true, "ap2", "Second hotspot for wireless CarPlay and Android Auto",
-                "Wireless CarPlay and Android Auto use a second hotspot (wlan1), so home Wi-Fi can stay connected; your own "
+                "Wireless CarPlay and Android Auto use a second hotspot, so home Wi-Fi can stay connected; your own "
                 + "hotspot uses it too. Off: the car's own hotspot. On by default on tcc803x head units; off on the others, "
                 + "where turning it on is at your own risk (not yet tested there). Never on a head unit with no Wi-Fi. If the "
                 + "second hotspot can't start, the car's own is used until the next restart.");

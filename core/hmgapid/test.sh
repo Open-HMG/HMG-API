@@ -238,7 +238,7 @@ mkdir -p "$T/sys/root/state" && echo none > "$T/sys/root/state/profile"
 check "profile: -2 for a car with no profiles" "-2" "$(run sys profile)"
 rm -f "$T/sys/root/state/profile"
 mkdir -p "$T/sys/root/state"; printf 'echo "keeper verb=$* args=$#"\n' > "$T/sys/root/state/wifi.sh"
-check "system: ap2 up refused while ap2 mode is off" "ap2 mode is off (hmgapid allow wifi_ap2 on): the hotspot on wlan1 isn't started" "$(run sys ap2 up)"
+check "system: ap2 up refused while ap2 mode is off" "ap2 mode is off (hmgapid allow wifi_ap2 on): the second hotspot isn't started" "$(run sys ap2 up)"
 check "... plain too" "1" "$(code sys ap2 plain)"
 check "... a stop still runs" "keeper verb=ap2 down args=2" "$(run sys ap2 down)"
 # ap2 mode's default is the unit's (state/ap2.default, written by the engine): on on tcc803x

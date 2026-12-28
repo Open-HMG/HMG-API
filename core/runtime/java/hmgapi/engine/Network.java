@@ -24,7 +24,8 @@ import java.util.Set;
  * forward (filter), prerouting, postrouting, output (nat), prerouting, output,
  * postrouting (mangle); "in" / "out": an interface ("rmnet+" for all of them) or
  * "hotspot" (wlan0, and only from/to the hotspot's addresses: 192.168.0.0/24 and
- * link-local fe80::/10; in the home Wi-Fi keeper's ap2 mode wlan1 and its own subnet
+ * link-local fe80::/10; in the home Wi-Fi keeper's ap2 mode its second hotspot's interface
+ * (HomeWifi.AP2_IF, tether, as public/ap2.json names it) and its own subnet
  * instead, never wlan0, which is the car's Wi-Fi client then: the keeper fills it in,
  * net.rules says @HS@ and @HS4@); "from" / "to": "hotspot" or an address/prefix; "ip" 4, 6 or
  * both (default: what the addresses say, else both); "proto" tcp, udp, tcp+udp, icmp,
@@ -52,13 +53,14 @@ import java.util.Set;
  * The enabled mods' asks go to state/net.rules; HMG-API's network keeper
  * (state/net.sh, run by hmgapid as the service "hmgapi net") applies them, checks them
  * every 10 s, and puts back what the stock firewall or a Wi-Fi restart took away.
- * In ap2 mode, on cars with the stock whitelist firewall, it also opens wlan1 while the
+ * In ap2 mode, on cars with the stock whitelist firewall, it also opens the second hotspot's
+ * interface while the
  * projection hotspot is up there (HMGAPI_A2IN, HMGAPI_A2OUT: see the script).
  */
 final class Network {
     private Network() {}
 
-    /** "hotspot" in net.rules: the keeper puts wlan0 and 192.168.0.0/24 in, or wlan1 and its subnet in ap2 mode */
+    /** "hotspot" in net.rules: the keeper puts wlan0 and 192.168.0.0/24 in, or the second hotspot's interface and its subnet in ap2 mode */
     static final String HOTSPOT_IF = "@HS@", HOTSPOT4 = "@HS4@", HOTSPOT6 = "fe80::/10";
     static final String SCRIPT_PATH = "/data/hmgapi/state/net.sh";
     static final int MAX_LINES = 600;
@@ -598,7 +600,7 @@ final class Network {
         "# a rule ahead of HMG-API's jump that can't drop a packet (accept, return, log, mark, or a jump to a",
         "# chain of only those): HMG-API's rules still see all it lets past, so another tool may stay first",
         "# (or HMG-API's own: the cellular block only refuses mods on rmnet; home Wi-Fi's 127.x guard only drops",
-        "# 127.x arriving on wlan0; the mods' chains are meant to come before wlan1's)",
+        "# 127.x arriving on wlan0; the mods' chains are meant to come before the second hotspot's)",
         "harmless() {",
         "    case $3 in *\" -j HMGAPI_CELL\"|*\" -j HMGAPI_HOMELO\"|*\" -j HMGAPI_IN\"|*\" -j HMGAPI_OUT\"|*\" -j HMGAPI_FWD\") return 0 ;; esac",
         "    case $3 in *\" -j \"*) ;; *) return 1 ;; esac",
@@ -779,13 +781,14 @@ final class Network {
         "    mods_ok || { mods_fw_down; mods_up; say \"mods' cellular block put back (moved or removed since)\"; }",
         "    tick=$((tick + 1)); [ $((tick % 6)) = 0 ] && mods_dns   # netd forgets it when it restarts",
         "}",
-        "# ---- the projection hotspot on wlan1 (the home Wi-Fi keeper's ap2 mode: hmgapi.engine.HomeWifi). There",
-        "# wlan0 is the car's Wi-Fi client, so \"hotspot\" in the mods' asks (@HS@ and @HS4@ in net.rules) is wlan1",
-        "# and its subnet ($A2D/subnet while it's up this boot; until then the stock 192.168.0.0/24, on wlan1),",
+        "# ---- the projection hotspot on its own interface (the home Wi-Fi keeper's ap2 mode: hmgapi.engine.HomeWifi;",
+        "# tether, or wlan1 where the driver wouldn't make that: a2if). There",
+        "# wlan0 is the car's Wi-Fi client, so \"hotspot\" in the mods' asks (@HS@ and @HS4@ in net.rules) is that",
+        "# and its subnet ($A2D/subnet while it's up this boot; until then the stock 192.168.0.0/24, on it),",
         "# never wlan0. Without ap2 mode: wlan0 and 192.168.0.0/24, as always.",
         "# The stock whitelist firewall (on the cars that have it: WLIST_IN sends each interface it knows to its",
-        "# own chain; policy DROP in and out) knows nothing of wlan1, so everything new on it is dropped both",
-        "# ways, DHCP included. While the hotspot is up there, wlan1 gets what the stock hotspot gets on wlan0",
+        "# own chain; policy DROP in and out) knows nothing of that interface, so everything new on it is dropped both",
+        "# ways, DHCP included. While the hotspot is up there, it gets what the stock hotspot gets on wlan0",
         "# (DHCP, DNS and Bonjour in, everything out) and the ports wireless CarPlay and Android Auto use (IPv4",
         "# from its subnet, IPv6 link-local): HMGAPI_A2IN and HMGAPI_A2OUT, after the mods' own chains. On a",
         "# car without that firewall, nothing of the sort. Gone again when the hotspot goes down.",
@@ -800,17 +803,23 @@ final class Network {
         "    case $(cat $PUB2 2>/dev/null) in *\"\\\"mode\\\": \\\"on\\\", \\\"boot\\\": \\\"$b\\\"\"*) return 0 ;; esac",
         "    return 1",
         "}",
+        "# the second hotspot's interface, as the keeper published it (public/ap2.json \"iface\"; this boot's, as a2mode",
+        "# checks): " + HomeWifi.AP2_IF + ", or " + HomeWifi.AP2_IF_ALT + " where the driver wouldn't make that",
+        "a2if() {",
+        "    j=$(cat $PUB2 2>/dev/null); i=${j#*\\\"iface\\\": \\\"}; i=${i%%\\\"*}",
+        "    case $i in \"\"|*[!a-z0-9]*) echo " + HomeWifi.AP2_IF + " ;; *) echo $i ;; esac",
+        "}",
         "a2sub() {   # the hotspot's subnet (a.b.c) while it's up this boot",
         "    [ -f $A2D/active ] && [ \"$(cat $A2D/active 2>/dev/null)\" = \"$(cat $P/kernel/random/boot_id 2>/dev/null)\" ] || return 0",
         "    s=$(cat $A2D/subnet 2>/dev/null)",
         "    case $s in *[!0-9.]*|\"\") ;; *) echo $s ;; esac",
         "}",
         "a2l() { al=\"$al$1 -j ACCEPT$nl\"; an=$((an + 1)); }",
-        "a2fw() {   # wlan1's own lines, their chains' counts first; $1 its subnet",
-        "    al= ah= pp=$CPP pp6=\"$CPP 6031\"",
+        "a2fw() {   # the second hotspot's own lines, their chains' counts first; $1 its subnet",
+        "    al= ah= pp=$CPP pp6=\"$CPP 6031\" ai=$(a2if)",
         "    [ \"$(cat $A2D/apmode 2>/dev/null)\" = 1 ] && pp= pp6=   # the owner's own hotspot: no projection ports",
         "    if ipt 4 -S WLIST_IN >/dev/null 2>&1; then",
-        "        an=0 c=\"ipt 4 filter HMGAPI_A2IN -i wlan1\"",
+        "        an=0 c=\"ipt 4 filter HMGAPI_A2IN -i $ai\"",
         "        for p in udp tcp; do",
         "            a2l \"$c -p $p --dport 67\"   # DHCP: the phone has no address yet",
         "            for d in 53 5353 $pp; do a2l \"$c -s $1.0/24 -p $p --dport $d\"; done",
@@ -818,16 +827,16 @@ final class Network {
         "        done",
         "        [ -n \"$pp\" ] && a2l \"$c -s $1.0/24 -p tcp --dport 40515\"   # Android Auto's",
         "        ah=\"${ah}chain 4 filter HMGAPI_A2IN $an$nl\"",
-        "        a2l \"ipt 4 filter HMGAPI_A2OUT -o wlan1\"; ah=\"${ah}chain 4 filter HMGAPI_A2OUT 1$nl\"",
+        "        a2l \"ipt 4 filter HMGAPI_A2OUT -o $ai\"; ah=\"${ah}chain 4 filter HMGAPI_A2OUT 1$nl\"",
         "        # the owner's hotspot sharing the car's hotspot connection (wifi.sh's a2data_tick: $A2D/data.up,",
         "        # \"iface subnet\"): the phones' traffic forwarded to it, only while it's shared; replies as stock",
         "        if [ -f $A2D/data.up ] && ipt 4 -S WLIST_FW >/dev/null 2>&1; then",
         "            read -r ui us < $A2D/data.up",
-        "            case $ui in ''|*[!a-z0-9_]*) ;; *) [ \"$us\" = \"$1\" ] && { a2l \"ipt 4 filter HMGAPI_A2FWD -i wlan1 -s $1.0/24 -o $ui\"; ah=\"${ah}chain 4 filter HMGAPI_A2FWD 1$nl\"; } ;; esac",
+        "            case $ui in ''|*[!a-z0-9_]*) ;; *) [ \"$us\" = \"$1\" ] && { a2l \"ipt 4 filter HMGAPI_A2FWD -i $ai -s $1.0/24 -o $ui\"; ah=\"${ah}chain 4 filter HMGAPI_A2FWD 1$nl\"; } ;; esac",
         "        fi",
         "    fi",
         "    if ipt 6 -S WLIST_IN >/dev/null 2>&1; then",
-        "        an=0 c=\"ipt 6 filter HMGAPI_A2IN -i wlan1 -s fe80::/10\"",
+        "        an=0 c=\"ipt 6 filter HMGAPI_A2IN -i $ai -s fe80::/10\"",
         "        a2l \"$c -p icmpv6\"   # neighbour discovery",
         "        for p in udp tcp; do",
         "            for d in 5353 $pp6; do a2l \"$c -p $p --dport $d\"; done",
@@ -836,15 +845,15 @@ final class Network {
         "        ah=\"${ah}chain 6 filter HMGAPI_A2IN $an$nl\"",
         "        # out to the phones too, as for IPv4: a whitelist that drops IPv6 out would drop the car's own neighbour",
         "        # discovery and its connections to the phone's link-local address (isaacwisdom's review of #661)",
-        "        a2l \"ipt 6 filter HMGAPI_A2OUT -o wlan1\"; ah=\"${ah}chain 6 filter HMGAPI_A2OUT 1$nl\"",
+        "        a2l \"ipt 6 filter HMGAPI_A2OUT -o $ai\"; ah=\"${ah}chain 6 filter HMGAPI_A2OUT 1$nl\"",
         "    fi",
         "    al=$ah$al; [ -n \"$al\" ] && echo \"${al%$nl}\"",
         "}",
-        "# what's wanted: wlan1's own lines first (so the mods' chains' jumps go in ahead of theirs), then",
+        "# what's wanted: the second hotspot's own lines first (so the mods' chains' jumps go in ahead of theirs), then",
         "# net.rules with \"hotspot\" filled in",
         "wanted() {",
         "    hi=wlan0 h4=192.168.0.0/24 s=",
-        "    if a2mode; then hi=wlan1; s=$(a2sub); [ -n \"$s\" ] && h4=$s.0/24; fi",
+        "    if a2mode; then hi=$(a2if); s=$(a2sub); [ -n \"$s\" ] && h4=$s.0/24; fi",
         "    [ -n \"$s\" ] && a2fw $s",
         "    [ -f \"$R\" ] && while IFS= read -r l; do l=${l//@HS@/$hi}; echo \"${l//@HS4@/$h4}\"; done < \"$R\"",
         "}",
@@ -855,11 +864,11 @@ final class Network {
         "    mods_keep",
         "    want=$(wanted)",
         "    if [ \"$want\" != \"$(cat \"$A\" 2>/dev/null)\" ]; then",
-        "        [ -f \"$A\" ] && { fw_down; others_down; rm -f \"$A\"; say \"the network asks changed (the mods', or the hotspot on wlan1): everything out\"; }",
+        "        [ -f \"$A\" ] && { fw_down; others_down; rm -f \"$A\"; say \"the network asks changed (the mods', or the second hotspot): everything out\"; }",
         "        [ -n \"$want\" ] || return",
         "        echo \"$want\" > \"$A\"",
         "        fw_up; others_up",
-        "        n=$(grep -c '^ipt .* HMGAPI_A2' \"$A\"); w=; [ \"$n\" = 0 ] || w=\", $n of them wlan1's own (the projection hotspot, subnet $(a2sub).0/24)\"",
+        "        n=$(grep -c '^ipt .* HMGAPI_A2' \"$A\"); w=; [ \"$n\" = 0 ] || w=\", $n of them $(a2if)'s own (the projection hotspot, subnet $(a2sub).0/24)\"",
         "        say \"in: $(grep -c '^ipt ' \"$A\") firewall rule(s), $(grep -c '^route ' \"$A\") route(s), $(grep -c '^rule ' \"$A\") routing rule(s), $(grep -c '^sysctl ' \"$A\") setting(s)$w\"",
         "        return",
         "    fi",
@@ -868,7 +877,7 @@ final class Network {
         "    others_up",
         "}",
         "# one pass at a time: the service's, and the home Wi-Fi keeper's when it starts or stops the hotspot on",
-        "# wlan1 (sh net.sh once, so wlan1's rules are in before hostapd starts, not up to 10 s later). The",
+        "# the second hotspot (sh net.sh once, so its rules are in before hostapd starts, not up to 10 s later). The",
         "# lock holds \"<boot> <pid>\" of its pass; one from another boot (its pid may be another process's by now), a",
         "# dead one's, or one with no pid for 5 s is taken over",
         "LK=$S/.net.lock",

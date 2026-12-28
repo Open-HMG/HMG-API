@@ -332,7 +332,7 @@ public final class WifiAp {
      * builds add to WifiConfiguration (the map's framework.WifiConfiguration.connectivitySsid /
      * connectivityPsk, by their names on this build), its band and channel, and Apple's element. Builds without them
      * give the hotspot's own name and key (the projection AP runs with those there). Written to
-     * <file>, owner-only (0600), never printed: a second hotspot on wlan1 runs with it.
+     * <file>, owner-only (0600), never printed: a second hotspot (ap2 mode) runs with it.
      */
     static int projectionConfig(Class<?> type, Object wifi, java.io.File out) throws ReflectiveOperationException {
         Object c = type.getMethod("getWifiApConfiguration").invoke(wifi);

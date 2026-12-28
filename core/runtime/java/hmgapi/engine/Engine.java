@@ -4011,7 +4011,7 @@ public final class Engine {
      * over that very address.
      */
     void adbTcpWarning(Map<String, Map<String, Object>> all, Set<String> on) {
-        // ap2 mode this boot: the hotspot is wlan1, on a subnet clear of every address on the unit, eth0's too
+        // ap2 mode this boot: the hotspot is on its own interface (tether), on a subnet clear of every address on the unit, eth0's too
         if (ap2Now()) return;
         for (String id : on) {
             Map<String, Object> m = all.get(id);
