@@ -267,7 +267,7 @@ final class HomeWifiPage {
     }
 
     /**
-     * The owner's own hotspot on wlan1 (ap2 mode, hmgapid allow wifi_ap2): start, stop, and the key HMG-API made
+     * The owner's own hotspot on the second hotspot's interface (ap2 mode, hmgapid allow wifi_ap2): start, stop, and the key HMG-API made
      * when its settings have none (hmgapid hotspot-key; shown only when asked). Minimal until the settings page.
      */
     void hotspot() {

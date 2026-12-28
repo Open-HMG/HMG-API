@@ -1172,7 +1172,7 @@ wk >/dev/null
 echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"
 has "the AP off before, a projection mod: back in mode 2 when the car is on" "the hotspot back" "$(wk)"
 check "... mode 2" 2 "$(cat "$F/fw/ap")"
-# ---- a second hotspot on wlan1 next to the car's client (root verbs: ap2, client5, client24)
+# ---- a second hotspot on tether next to the car's client (root verbs: ap2, client5, client24)
 A2=$X/data/hmgapi/wifi/ap2 WS=$X/data/hmgapi/wifi
 mkdir -p "$X/sys/class/net/wlan0"; echo 00:90:4c:11:22:33 > "$X/sys/class/net/wlan0/address"
 mv "$F/bin/hmgapid" "$F/bin/hmgapid.base"; mv "$F/bin/ip" "$F/bin/ip.base"; mv "$F/bin/app_process" "$F/bin/app_process.base"
@@ -1188,7 +1188,8 @@ case "$1 $2" in
             echo "$5" > "$FW/proptx"; echo "proptx $5" ;;
         esac; exit 0 ;;
     "wifi iface") case $3 in
-        add) echo "iface add $4 $5" >> "$FW/a2.log"; mkdir -p "$HMGAPI_TEST_ROOT/sys/class/net/$5"
+        add) echo "iface add $4 $5" >> "$FW/a2.log"; [ -f "$FW/iface.refuse.$5" ] && { echo "wifi iface add: error -22 (EINVAL)"; exit 1; }
+            mkdir -p "$HMGAPI_TEST_ROOT/sys/class/net/$5"
             echo 00:00:00:00:00:00 > "$HMGAPI_TEST_ROOT/sys/class/net/$5/address"; echo "added, with no MAC (all zero): set one before using it" ;;
         del) echo "iface del $4" >> "$FW/a2.log"; echo "the kernel said yes, but the interface is still listed (the driver may keep it until a restart)" ;;
         esac; exit 0 ;;
@@ -1319,23 +1320,23 @@ bootnow() { cat "$X/proc/sys/kernel/random/boot_id"; }
 bootnow > "$WS/mode"   # home Wi-Fi joined (HMG-API's client)
 : > "$F/fw/a2.log"; : > "$F/fw/wpa.cmds"; : > "$F/fw/apps.log"
 out=$(verb ap2 up)
-has "ap2 up, home Wi-Fi joined: on the client's channel and width (its chanspec)" "up: wlan1 on the car's client's channel, channel 6 (20 MHz)" "$out"
+has "ap2 up, home Wi-Fi joined: on the client's channel and width (its chanspec)" "up: tether on the car's client's channel, channel 6 (20 MHz)" "$out"
 has "... the stock 192.168.0.0/24 skipped (eth0 has 192.168.0.123): 192.168.77.0/24" "subnet 192.168.77.0/24" "$out"
 at2() { grep -n -m1 -- "$1" "$F/fw/a2.log" | cut -d: -f1; }
-check "... in order: proptx off, the interface added, its MAC, hostapd, then DHCP" yes "$([ "$(at2 'dhd set proptx 0')" -lt "$(at2 'iface add wlan0 wlan1')" ] && [ "$(at2 'iface add')" -lt "$(at2 'ip link set wlan1 address')" ] && [ "$(at2 'ip link set wlan1 address')" -lt "$(at2 '^hostapd')" ] && [ "$(at2 '^hostapd')" -lt "$(at2 '^dnsmasq')" ] && echo yes || echo no)"
-check "... the all-zero MAC: wlan0's, locally administered" 02:90:4c:91:22:33 "$(cat "$X/sys/class/net/wlan1/address")"
+check "... in order: proptx off, the interface added, its MAC, hostapd, then DHCP" yes "$([ "$(at2 'dhd set proptx 0')" -lt "$(at2 'iface add wlan0 tether')" ] && [ "$(at2 'iface add')" -lt "$(at2 'ip link set tether address')" ] && [ "$(at2 'ip link set tether address')" -lt "$(at2 '^hostapd')" ] && [ "$(at2 '^hostapd')" -lt "$(at2 '^dnsmasq')" ] && echo yes || echo no)"
+check "... the all-zero MAC: wlan0's, locally administered" 02:90:4c:91:22:33 "$(cat "$X/sys/class/net/tether/address")"
 check "... proptx off" 0 "$(cat "$F/fw/proptx")"
 check "... the client left joined (home Wi-Fi wanted)" "" "$(grep -x DISCONNECT "$F/fw/wpa.cmds" || true)"
 check "... hostapd's config readable by its wifi user only (640)" 640 "$(cat "$F/fw/hostapd.conf.mode")"
 check "... the projection network as it is (a backslash and a \$ kept), WPA2, Apple's element from Android's settings" "apple_device_ie=00000200aa|rsn_pairwise=CCMP|ssid=Kia_Ab3d|wpa=2|wpa_key_mgmt=WPA-PSK|wpa_passphrase=k\\ey\$HOME12" "$(grep -E '^(ssid|wpa_passphrase|apple_device_ie|wpa|wpa_key_mgmt|rsn_pairwise)=' "$F/fw/hostapd.conf.seen" | LC_ALL=C sort | paste -sd'|' -)"
-check "... interface, control socket and radio ours (2.4 GHz, 20 MHz)" "interface=wlan1|ctrl_interface=$X/data/misc/wifi/hmgapi-ap2/ctrl|hw_mode=g|channel=6|ht_capab=[SHORT-GI-20]" "$(grep -E '^(interface|ctrl_interface|channel|hw_mode|ht_capab)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)"
+check "... interface, control socket and radio ours (2.4 GHz, 20 MHz)" "interface=tether|ctrl_interface=$X/data/misc/wifi/hmgapi-ap2/ctrl|hw_mode=g|channel=6|ht_capab=[SHORT-GI-20]" "$(grep -E '^(interface|ctrl_interface|channel|hw_mode|ht_capab)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)"
 hasnt "... nothing of the stock hotspot's own name or key" "Car_AP" "$(cat "$F/fw/hostapd.conf.seen")"
-has "... DHCP only, on wlan1, the chosen subnet, no pidfile (no /var/run on the unit)" "--port=0 --pid-file --bind-interfaces --interface=wlan1" "$(grep '^dnsmasq' "$F/fw/a2.log")"
+has "... DHCP only, on tether, the chosen subnet, no pidfile (no /var/run on the unit)" "--port=0 --pid-file --bind-interfaces --interface=tether" "$(grep '^dnsmasq' "$F/fw/a2.log")"
 has "... its range" "--dhcp-range=192.168.77.10,192.168.77.30,1h" "$(grep '^dnsmasq' "$F/fw/a2.log")"
-has "... wlan1 addressed" "ifconfig wlan1 192.168.77.1 netmask 255.255.255.0 up" "$(cat "$F/fw/a2.log")"
+has "... tether addressed" "ifconfig tether 192.168.77.1 netmask 255.255.255.0 up" "$(cat "$F/fw/a2.log")"
 check "... ap2 mode, this boot" "$(bootnow)" "$(cat "$A2/active")"
 check "ap2 up again while up: already up (the hooks' and the keeper's requests meet here)" "already up, channel 6" "$(verb ap2 up)"
-check "ap2 status" "client COMPLETED 2437 MHz | hotspot ENABLED channel 6, phones 1 | subnet 192.168.77 | mobile data off: local only" "$(verb ap2 status)"
+check "ap2 status" "client COMPLETED 2437 MHz | hotspot on tether ENABLED channel 6, phones 1 | subnet 192.168.77 | mobile data off: local only" "$(verb ap2 status)"
 # ap2 mode: the keeper never starts the stock wlan0 hotspot, and keeps the client on (idle when home Wi-Fi isn't wanted)
 mkdir -p "$X/data/hmgapi/settings/allow"; : > "$X/data/hmgapi/settings/allow/wifi_ap2"   # (ap2 mode on for this part)
 mkdir -p "$A2"; bootnow > "$A2/hooks"   # (HMG-API's Wi-Fi hooks said they're in, as system_server does: hmgapid ap2 hooks)
@@ -1344,11 +1345,11 @@ echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; rm -f "$X/data/hmgapi/
 : > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"
 out=$(wk)
 check "ap2 mode, the car on: no stock hotspot started, no client off, no projection start" "" "$(grep -E 'start [12]|client off|ensure-projection' "$F/fw/apps.log" || true)"
-check "... home Wi-Fi stays up (the hotspot is on wlan1)" "$(bootnow)" "$(cat "$WS/mode" 2>/dev/null)"
+check "... home Wi-Fi stays up (the hotspot is on tether)" "$(bootnow)" "$(cat "$WS/mode" 2>/dev/null)"
 hasnt "... the client isn't taken for the owner's own" "stock" "$(state)"
 : > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"; hp=$(cat "$A2/hostapd.pid")
 out=$(verb down)
-has "the keeper stopped (or HMG-API uninstalled): the hotspot on wlan1 down too" "the hotspot on wlan1 down" "$out"
+has "the keeper stopped (or HMG-API uninstalled): the hotspot on tether down too" "the hotspot on tether down" "$out"
 sleep 0.3; check "... hostapd stopped, proptx back, no ap2.json left (later boots' hooks don't wait on it), no hostapd config" "no 1 gone gone" "$(kill -0 "$hp" 2>/dev/null && echo yes || echo no) $(cat "$F/fw/proptx") $([ -f "$X/data/hmgapi/public/ap2.json" ] && echo there || echo gone) $([ -d "$X/data/misc/wifi/hmgapi-ap2" ] && echo there || echo gone)"
 check "... handed back as without ap2: the client ap2 kept on goes off (the car's own hotspot can start)" yes "$(grep -q 'client off' "$F/fw/apps.log" && echo yes || echo no)"
 bootnow > "$WS/mode"; verb ap2 up >/dev/null; rm -f "$WS/mode"   # (home Wi-Fi not wanted now)
@@ -1359,7 +1360,7 @@ mv "$A2/active.now" "$A2/active"; rm -f "$A2/active.keep"
 cp "$X/data/hmgapi/state/wifi.txt.keep" "$X/data/hmgapi/state/wifi.txt"; rm -f "$X/data/hmgapi/state/wifi.txt.keep" "$X/data/hmgapi/state/wifi.txt.a2"
 hp=$(cat "$A2/hostapd.pid"); : > "$F/fw/apps.log"
 out=$(verb ap2 down)
-has "ap2 down: the driver keeping wlan1 is said, not an error" "still listed" "$out"
+has "ap2 down: the driver keeping tether is said, not an error" "still listed" "$out"
 check "... proptx back as it was" 1 "$(cat "$F/fw/proptx")"
 sleep 0.5; check "... hostapd stopped" no "$(kill -0 "$hp" 2>/dev/null && echo yes || echo no)"
 check "... no pids, no ap2 mode, no projection file" "" "$(ls "$A2"/*.pid "$A2/active" "$A2/projection" 2>/dev/null)"
@@ -1382,9 +1383,9 @@ has "home Wi-Fi not joined: its own channel" "its own channel (home Wi-Fi isn't 
 check "... the client disconnected (idle)" DISCONNECT "$(grep -x DISCONNECT "$F/fw/wpa.cmds")"
 check "... 44 at 40 MHz" "channel=44|ht_capab=[HT40+][SHORT-GI-20][SHORT-GI-40]" "$(grep -E '^(channel|ht_capab)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)"
 verb ap2 down >/dev/null
-# the client off: turned on for wlan1 first (the stock wlan0 hotspot off for it)
+# the client off: turned on for tether first (the stock wlan0 hotspot off for it)
 echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; rm -f "$F/fw/client"; : > "$F/fw/apps.log"
-has "the client off: on first, for wlan1" "the car's client on for wlan1" "$(verb ap2 up 36 40)"
+has "the client off: on first, for tether" "the car's client on for tether" "$(verb ap2 up 36 40)"
 check "... the stock hotspot stopped, then the client on" "stop|client on" "$(grep -o -E 'WifiAp (stop|client on)$' "$F/fw/apps.log" | sed 's/WifiAp //' | paste -sd'|' -)"
 verb ap2 down >/dev/null
 echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"; bootnow > "$WS/mode"
@@ -1393,7 +1394,7 @@ sedi 's/^freq=.*/freq=2437/' "$F/fw/wpa.status"; echo "chanspec 0x1006 channel 6
 rm -f "$F/fw/projconf"
 out=$(verb ap2 up || true)
 has "no projection network: a warning" "warning: the projection network couldn't be read" "$out"
-has "... and up" "up: wlan1 on the car's client's channel" "$out"
+has "... and up" "up: tether on the car's client's channel" "$out"
 check "... the stock settings instead, a backslash and a \$ kept" "ssid=Car_AP|wpa_passphrase=st\\ock\$pass1" "$(grep -E '^(ssid|wpa_passphrase)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)"
 verb ap2 down >/dev/null
 # refusals
@@ -1413,13 +1414,33 @@ rm -f "$F/fw/dhd.fail" "$A2/active"
 : > "$X/data/hmgapi/settings/allow/wifi_ap2"; verb ap2 up >/dev/null; verb ap2 down >/dev/null
 check "a stop within ap2: proptx stays off" 0 "$(cat "$F/fw/proptx")"
 : > "$F/fw/dhd.fail"; : > "$F/fw/a2.log"; out=$(verb ap2 up || true)
-has "... the start after it: up, though the driver would refuse proptx again" "up: wlan1 on" "$out"
+has "... the start after it: up, though the driver would refuse proptx again" "up: tether on" "$out"
 check "... the driver not asked" "" "$(grep 'dhd set proptx' "$F/fw/a2.log" || true)"
 rm -f "$F/fw/dhd.fail"; verb ap2 down >/dev/null; rm -f "$A2/active"
 # ... and leaving ap2 (its switch off: the car's own hotspot next): proptx back as it was before ap2
 verb ap2 up >/dev/null; rm -f "$X/data/hmgapi/settings/allow/wifi_ap2"; verb ap2 down >/dev/null
 check "ap2 switched off, then its stop: proptx back as it was" 1 "$(cat "$F/fw/proptx")"
 rm -f "$A2/active"
+# the second hotspot's interface is "tether" (CarPlay's own code takes a link on any other name than wlan0 or tether for
+# a wired one); a driver that won't make an interface by that name: wlan1 for the rest of the boot, everything on it
+: > "$X/data/hmgapi/settings/allow/wifi_ap2"; rm -rf "$X/sys/class/net/tether" "$X/sys/class/net/wlan1"
+: > "$F/fw/iface.refuse.tether"; : > "$F/fw/a2.log"; out=$(verb ap2 up)
+has "tether refused by the driver: up on wlan1" "up: wlan1 on" "$out"
+has "... said" "ap2: the driver didn't make tether (wifi iface add: error -22 (EINVAL)): the hotspot is on wlan1 this boot" "$out"
+check "... tried tether first, then wlan1" "iface add wlan0 tether|iface add wlan0 wlan1" "$(grep '^iface add' "$F/fw/a2.log" | paste -sd'|' -)"
+check "... the name kept for the boot" "$(bootnow) wlan1" "$(cat "$A2/iface")"
+has "... and published" '"iface": "wlan1"' "$(cat "$X/data/hmgapi/public/ap2.json")"
+check "... hostapd on it" "interface=wlan1" "$(grep '^interface=' "$F/fw/hostapd.conf.seen")"
+out=$(verb ap2 status)
+has "... another process (the keeper's next pass, a status) finds it on wlan1" "| hotspot on wlan1 " "$out"
+verb ap2 down >/dev/null
+check "... the stop takes wlan1 down (not tether)" "iface del wlan1" "$(grep '^iface del' "$F/fw/a2.log" | tail -1)"
+rm -f "$F/fw/iface.refuse.tether"; rm -rf "$X/sys/class/net/wlan1"
+bk0=$(bootnow); echo boot-tether > "$X/proc/sys/kernel/random/boot_id"; : > "$F/fw/a2.log"; out=$(verb ap2 up)
+has "a new boot: tether again" "up: tether on" "$out"
+check "... recorded" "boot-tether tether" "$(cat "$A2/iface")"
+verb ap2 down >/dev/null; echo "$bk0" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/active"; rm -f "$X/data/hmgapi/settings/allow/wifi_ap2"
+: > "$F/fw/client"; echo running > "$F/fw/props/init.svc.wpa_supplicant"   # (that boot's stop handed back as without ap2: the client on again for what follows)
 # client5: a good 5 GHz side (strong, not DFS) picked, in memory only; client24 puts the network's own limit back
 printf 'bssid / frequency / signal level / flags / ssid\naa:01\t2437\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:02\t5500\t-50\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:03\t5180\t-75\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:04\t5745\t-62\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:05\t5765\t-40\t[WPA2-PSK-CCMP][ESS]\tOther\n' > "$F/fw/scan5"
 : > "$F/fw/wpa.cmds"; rm -f "$F/fw/ping.fail" "$F/fw/netfreq" "$A2/freqlist.orig"
@@ -1456,15 +1477,15 @@ printf 'ssid=Kia_Ab3d\nkey=projkey12345\nband=5\nchannel=149\nsource=connectivit
 printf 'bssid=aa:aa\nfreq=2437\nssid=Willows\nid=0\nwpa_state=COMPLETED\n' > "$F/fw/wpa.status"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
 echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"; bootnow > "$WS/mode"; echo 1 > "$F/fw/proptx"
 park; wk >/dev/null
-check "ap2 mode: published for the Wi-Fi hooks (on, this boot, the hotspot off, its start count)" "{\"mode\": \"on\", \"boot\": \"$(bootnow)\", \"state\": 11, \"iface\": \"wlan1\", \"channel\": 0, \"gen\": $(cat "$A2/gen"), \"apmode\": 2, \"ready\": true}" "$(cat "$PUB2")"
+check "ap2 mode: published for the Wi-Fi hooks (on, this boot, the hotspot off, its start count)" "{\"mode\": \"on\", \"boot\": \"$(bootnow)\", \"state\": 11, \"iface\": \"tether\", \"channel\": 0, \"gen\": $(cat "$A2/gen"), \"apmode\": 2, \"ready\": true}" "$(cat "$PUB2")"
 check "... readable by system_server and the apps (644)" 644 "$(perm "$PUB2")"
 # a projection start with home Wi-Fi on 2.4 GHz: moved to its 5 GHz side, the hotspot there
 printf 'bssid / frequency / signal level / flags / ssid\naa:01\t2437\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:04\t5745\t-62\t[WPA2-PSK-CCMP][ESS]\tWillows\n' > "$F/fw/scan5"
 echo "chanspec 0xd897 channel 149 width 40 band 5" > "$F/fw/chanspec"; : > "$F/fw/wpa.cmds"
 out=$(verb ap2 up projection)
 has "projection on 2.4 GHz home Wi-Fi: moved to its 5 GHz side" "projection: home Wi-Fi moved to 5 GHz for the hotspot" "$out"
-has "... the hotspot on the client's new channel" "up: wlan1 on the car's client's channel, channel 149 (40 MHz)" "$out"
-check "... published: on (13) on channel 149" "\"state\": 13, \"iface\": \"wlan1\", \"channel\": 149" "$(sed 's/.*"boot": "[^"]*", //;s/, "gen".*//' "$PUB2")"
+has "... the hotspot on the client's new channel" "up: tether on the car's client's channel, channel 149 (40 MHz)" "$out"
+check "... published: on (13) on channel 149" "\"state\": 13, \"iface\": \"tether\", \"channel\": 149" "$(sed 's/.*"boot": "[^"]*", //;s/, "gen".*//' "$PUB2")"
 g0=$(sed 's/.*"gen": \([0-9]*\).*/\1/' "$PUB2")
 check "... a start counted" "$(cat "$A2/gen")" "$g0"
 verb ap2 up projection >/dev/null
@@ -1584,15 +1605,15 @@ hasnt "no width kept (an older keeper's start): the channel only" "follows" "$(w
 echo "chanspec 0xd826 channel 36 band 5" > "$F/fw/chanspec"; echo 20 > "$A2/width"
 hasnt "no width in the chanspec: the channel only" "follows" "$(wk)"
 echo "chanspec 0xd826 channel 36 width 40 band 5" > "$F/fw/chanspec"; echo 40 > "$A2/width"
-# the Wi-Fi driver reloaded anyway (an ACC change can do it): wlan1 gone, proptx back to 1: rebuilt
+# the Wi-Fi driver reloaded anyway (an ACC change can do it): tether gone, proptx back to 1: rebuilt
 pubst() { sed 's/.*"state": \([0-9]*\).*"gen": \([0-9]*\).*/\2 \1/' "$PUB2"; }
 g1=$(cat "$A2/gen"); hp=$(cat "$A2/hostapd.pid"); rm -f "$A2/heal.t"
-rm -rf "$X/sys/class/net/wlan1"; echo 1 > "$F/fw/proptx"; : > "$F/fw/a2.log"
+rm -rf "$X/sys/class/net/tether"; echo 1 > "$F/fw/proptx"; : > "$F/fw/a2.log"
 out=$(wk)
-has "the driver reloaded (wlan1 gone): said" "the hotspot on wlan1 needs rebuilding: wlan1 is gone (the Wi-Fi driver reloaded?)" "$out"
-has "... rebuilt" "the hotspot on wlan1 rebuilt: up: wlan1" "$out"
-check "... wlan1 back, with its MAC; proptx 0; a new hostapd" "yes 02:90:4c:91:22:33 0 yes" "$([ -d "$X/sys/class/net/wlan1" ] && echo yes) $(cat "$X/sys/class/net/wlan1/address") $(cat "$F/fw/proptx") $([ "$(cat "$A2/hostapd.pid")" != "$hp" ] && kill -0 "$(cat "$A2/hostapd.pid")" && echo yes)"
-check "... in order: proptx off, wlan1 added, hostapd, DHCP" "dhd set proptx 0|iface add wlan0 wlan1|hostapd|dnsmasq" "$(grep -o -E '^(dhd set proptx 0|iface add wlan0 wlan1|hostapd|dnsmasq)' "$F/fw/a2.log" | paste -sd'|' -)"
+has "the driver reloaded (tether gone): said" "the hotspot on tether needs rebuilding: tether is gone (the Wi-Fi driver reloaded?)" "$out"
+has "... rebuilt" "the hotspot on tether rebuilt: up: tether" "$out"
+check "... tether back, with its MAC; proptx 0; a new hostapd" "yes 02:90:4c:91:22:33 0 yes" "$([ -d "$X/sys/class/net/tether" ] && echo yes) $(cat "$X/sys/class/net/tether/address") $(cat "$F/fw/proptx") $([ "$(cat "$A2/hostapd.pid")" != "$hp" ] && kill -0 "$(cat "$A2/hostapd.pid")" && echo yes)"
+check "... in order: proptx off, tether added, hostapd, DHCP" "dhd set proptx 0|iface add wlan0 tether|hostapd|dnsmasq" "$(grep -o -E '^(dhd set proptx 0|iface add wlan0 tether|hostapd|dnsmasq)' "$F/fw/a2.log" | paste -sd'|' -)"
 check "... the apps told of a new start, on again" "$((g1 + 1)) 13" "$(pubst)"
 hasnt "... the next check: nothing more" "rebuild" "$(wk)"
 echo 1 > "$F/fw/proptx"
@@ -1621,20 +1642,20 @@ kill $holder; wait $holder 2>/dev/null || true; rm -f "$A2/heal.t"; wk >/dev/nul
 # a stop wins over a start that's running: the start gives way before hostapd (and before DHCP)
 sleep 30 & stopper=$!; echo $stopper > "$A2/downwanted"
 check "a stop waiting: a new start isn't begun" "a stop is waiting: not started" "$(verb ap2 up projection)"
-rm -rf "$X/sys/class/net/wlan1"; rm -f "$A2/heal.t"
-has "... a rebuild in the middle gives way to it too" "a stop came in: the hotspot on wlan1 stays off" "$(wk)"
+rm -rf "$X/sys/class/net/tether"; rm -f "$A2/heal.t"
+has "... a rebuild in the middle gives way to it too" "a stop came in: the hotspot on tether stays off" "$(wk)"
 check "... nothing left up" "no 11" "$([ -f "$A2/active" ] && echo yes || echo no) $(sed 's/.*"state": \([0-9]*\).*/\1/' "$PUB2")"
 kill $stopper; wait $stopper 2>/dev/null || true
 check "a stop's flag from a dead stop: no longer in the way" "up" "$(verb ap2 up projection | grep -o '^up' )"
 rm -f "$A2/downwanted"
-# wlan1's MAC: never one another interface has (p2p0 has wlan0's locally administered one)
-verb ap2 down >/dev/null; rm -rf "$X/sys/class/net/wlan1" "$X/sys/class/net/p2p0"; mkdir -p "$X/sys/class/net/p2p0"; echo 02:90:4c:91:22:33 > "$X/sys/class/net/p2p0/address"
+# tether's MAC: never one another interface has (p2p0 has wlan0's locally administered one)
+verb ap2 down >/dev/null; rm -rf "$X/sys/class/net/tether" "$X/sys/class/net/p2p0"; mkdir -p "$X/sys/class/net/p2p0"; echo 02:90:4c:91:22:33 > "$X/sys/class/net/p2p0/address"
 verb ap2 up projection >/dev/null
-check "wlan1's MAC differs from p2p0's (another byte flipped)" 02:90:4c:11:a2:33 "$(cat "$X/sys/class/net/wlan1/address")"
-verb ap2 down >/dev/null; rm -rf "$X/sys/class/net/p2p0" "$X/sys/class/net/wlan1"
+check "tether's MAC differs from p2p0's (another byte flipped)" 02:90:4c:11:a2:33 "$(cat "$X/sys/class/net/tether/address")"
+verb ap2 down >/dev/null; rm -rf "$X/sys/class/net/p2p0" "$X/sys/class/net/tether"
 # the car's client that doesn't come on: said, not started without it
 echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; rm -f "$F/fw/client"; : > "$F/fw/client.fail"
-has "the client doesn't come on: refused (wlan1 needs it)" "the car's client didn't come on" "$(verb ap2 up projection || true)"
+has "the client doesn't come on: refused (tether needs it)" "the car's client didn't come on" "$(verb ap2 up projection || true)"
 rm -f "$F/fw/client.fail"; echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"
 # hostapd can't reach a config under /data/hmgapi (root-only folders; it drops to the wifi user)
 mkdir -p "$WS/ap2"; cp "$X/data/misc/wifi/hmgapi-ap2/hostapd.conf" "$WS/ap2/hostapd.conf.old"; : > "$F/fw/a2.log"
@@ -1643,20 +1664,20 @@ has "hostapd's stand-in: a config under /data/hmgapi is out of the wifi user's r
 rm -f "$WS/ap2/hostapd.conf.old"
 verb ap2 up projection >/dev/null
 verb ap2 down >/dev/null
-# the stock whitelist firewall: wlan1's rules go in with ap2 up, before hostapd starts, and out with ap2 down
+# the stock whitelist firewall: tether's rules go in with ap2 up, before hostapd starts, and out with ap2 down
 NS=$X/data/hmgapi/state/net.sh NL=$X/data/hmgapi/logs/hmgapi/net.log
 cp "$D/state/net.sh" "$NS"; mkdir -p "${NL%/*}"; : > "$NL"
 wl=; ipt -S WLIST_IN >/dev/null 2>&1 || { ipt -N WLIST_IN; wl=1; }
 mv "$F/bin/hostapd" "$F/bin/hostapd.real"
-printf '#!/bin/bash\n[ -s "$FW/4/filter/HMGAPI_A2IN" ] && echo "wlan1 rules before hostapd" >> "$FW/a2.log"\nexec "$FW/../bin/hostapd.real" "$@"\n' > "$F/bin/hostapd"; chmod +x "$F/bin/hostapd"
+printf '#!/bin/bash\n[ -s "$FW/4/filter/HMGAPI_A2IN" ] && echo "tether rules before hostapd" >> "$FW/a2.log"\nexec "$FW/../bin/hostapd.real" "$@"\n' > "$F/bin/hostapd"; chmod +x "$F/bin/hostapd"
 export HMGAPI_TEST_SH=$UNIT_SH
 bootnow > "$WS/mode"; : > "$F/fw/a2.log"
-has "stock firewall: ap2 up" "up: wlan1" "$(verb ap2 up projection)"
-check "... wlan1's rules in before hostapd started" "wlan1 rules before hostapd" "$(grep 'before hostapd' "$F/fw/a2.log")"
+has "stock firewall: ap2 up" "up: tether" "$(verb ap2 up projection)"
+check "... tether's rules in before hostapd started" "tether rules before hostapd" "$(grep 'before hostapd' "$F/fw/a2.log")"
 check "... all of them" 35 "$(grep -c . "$F/fw/4/filter/HMGAPI_A2IN")"
-has "... on its subnet" "-i wlan1 -s $(cat "$A2/subnet").0/24 -p tcp --dport 7000 -j ACCEPT" "$(cat "$F/fw/4/filter/HMGAPI_A2IN")"
+has "... on its subnet" "-i tether -s $(cat "$A2/subnet").0/24 -p tcp --dport 7000 -j ACCEPT" "$(cat "$F/fw/4/filter/HMGAPI_A2IN")"
 check "... jumped to once" 1 "$(grep -c -x -- '-j HMGAPI_A2IN' "$F/fw/4/filter/INPUT")"
-has "... the network keeper's pass in its own log" "wlan1's own (the projection hotspot" "$(cat "$NL")"
+has "... the network keeper's pass in its own log" "tether's own (the projection hotspot" "$(cat "$NL")"
 nkeep() { HMGAPI_PROCSYS=$X/proc/sys PATH=$F/bin:$PATH $UNIT_SH "$NS" once 2>&1; }
 : > "$F/fw/order.log"
 check "the keeper's next pass right after: nothing to do" "" "$(nkeep)"
@@ -1664,7 +1685,7 @@ check "... nothing added or taken out" "" "$(grep -E ' (-A|-I|-D|-F|-X) ' "$F/fw
 check "... still one jump, every rule once" "1 35" "$(grep -c -x -- '-j HMGAPI_A2IN' "$F/fw/4/filter/INPUT") $(grep -c . "$F/fw/4/filter/HMGAPI_A2IN")"
 check "... no lock left" no "$([ -d "$X/data/hmgapi/state/.net.lock" ] && echo yes || echo no)"
 verb ap2 down >/dev/null
-check "ap2 down: wlan1's rules out" "no 0" "$([ -f "$F/fw/4/filter/HMGAPI_A2IN" ] && echo yes || echo no) $(grep -c -x -- '-j HMGAPI_A2IN' "$F/fw/4/filter/INPUT")"
+check "ap2 down: tether's rules out" "no 0" "$([ -f "$F/fw/4/filter/HMGAPI_A2IN" ] && echo yes || echo no) $(grep -c -x -- '-j HMGAPI_A2IN' "$F/fw/4/filter/INPUT")"
 check "... and out of IPv4 OUTPUT" 0 "$(grep -c -x -- '-j HMGAPI_A2OUT' "$F/fw/4/filter/OUTPUT" 2>/dev/null)"
 : > "$F/fw/order.log"
 check "... the next pass: nothing to do" "" "$(nkeep)$(grep -E ' (-A|-I|-D|-F|-X) ' "$F/fw/order.log" || true)"
@@ -1693,25 +1714,25 @@ verb ap2 down >/dev/null; cp "$F/fw/projconf" "$F/fw/projconf.a"
 printf 'ssid=Kia_Ab3d\nkey=k\\ey$HOME12\nband=5\nchannel=149\nsource=connectivity\nie=00000200aa\nie_via=driver\n' > "$F/fw/projconf"
 : > "$F/fw/a2.log"
 out=$(verb ap2 up)
-has "tcc897x: up, Apple's element through the driver (said, its size only)" "Apple's element (5 bytes) on wlan1: beacon ok, probe response ok, association response ok" "$out"
+has "tcc897x: up, Apple's element through the driver (said, its size only)" "Apple's element (5 bytes) on tether: beacon ok, probe response ok, association response ok" "$out"
 hasnt "... the element itself never in the answer" "00000200aa" "$out"
 check "... not in hostapd's config" "" "$(grep '^apple_device_ie=' "$F/fw/hostapd.conf.seen" || true)"
-check "... after hostapd, before DHCP" yes "$([ "$(at2 '^hostapd')" -lt "$(at2 'wifi ie add wlan1')" ] && [ "$(at2 'wifi ie add wlan1')" -lt "$(at2 '^dnsmasq')" ] && echo yes || echo no)"
+check "... after hostapd, before DHCP" yes "$([ "$(at2 '^hostapd')" -lt "$(at2 'wifi ie add tether')" ] && [ "$(at2 'wifi ie add tether')" -lt "$(at2 '^dnsmasq')" ] && echo yes || echo no)"
 : > "$F/fw/a2.log"; verb ap2 down >/dev/null
-check "... ap2 down: taken off, off the record" "wifi ie del wlan1|none" "$(grep -o 'wifi ie del wlan1' "$F/fw/a2.log")|$(cat "$A2/ie.sent" 2>/dev/null || echo none)"
+check "... ap2 down: taken off, off the record" "wifi ie del tether|none" "$(grep -o 'wifi ie del tether' "$F/fw/a2.log")|$(cat "$A2/ie.sent" 2>/dev/null || echo none)"
 cp "$F/fw/projconf.a" "$F/fw/projconf"
-printf 'wlan1 00000200aa' > "$A2/ie.sent"   # one left by a start that was cut off
+printf 'tether 00000200aa' > "$A2/ie.sent"   # one left by a start that was cut off
 : > "$F/fw/a2.log"; verb ap2 up >/dev/null
 check "tcc803x (no ie_via=driver): in hostapd's config as before, none added through the driver" "1|0" "$(grep -c '^apple_device_ie=' "$F/fw/hostapd.conf.seen")|$(grep -c 'wifi ie add' "$F/fw/a2.log")"
-check "... one left from before taken off before hostapd starts" yes "$([ -n "$(at2 'wifi ie del wlan1')" ] && [ "$(at2 'wifi ie del wlan1')" -lt "$(at2 '^hostapd')" ] && echo yes || echo no)"
+check "... one left from before taken off before hostapd starts" yes "$([ -n "$(at2 'wifi ie del tether')" ] && [ "$(at2 'wifi ie del tether')" -lt "$(at2 '^hostapd')" ] && echo yes || echo no)"
 verb ap2 down >/dev/null
-# the owner's own hotspot (Settings, Enable Hotspot) in ap2 mode: on wlan1 too, with its own name and key
+# the owner's own hotspot (Settings, Enable Hotspot) in ap2 mode: on tether too, with its own name and key
 printf 'home\n' > "$X/data/hmgapi/state/wifi.txt"
 sedi 's/^wpa_state=.*/wpa_state=COMPLETED/;s/^freq=.*/freq=5745/' "$F/fw/wpa.status"; echo "chanspec 0xd897 channel 149 width 40 band 5" > "$F/fw/chanspec"; bootnow > "$WS/mode"
 printf 'ssid=Kia_Hotspot_1\nkey=plain-key-1\nband=5\nchannel=149\nsource=hotspot\nsecurity=wpa2\n' > "$F/fw/plainconf"
 : > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"
 out=$(verb ap2 up plain)
-has "the owner's hotspot in ap2 mode: up on wlan1" "up (the owner's own hotspot): wlan1 on the car's client's channel, channel 149" "$out"
+has "the owner's hotspot in ap2 mode: up on tether" "up (the owner's own hotspot): tether on the car's client's channel, channel 149" "$out"
 check "... its own settings read, not the projection ones" "plain-config|" "$(grep -o -E 'plain-config|projection-config' "$F/fw/apps.log" | paste -sd'|' -)|"
 check "... its own name and key (WPA2), no Apple element" "ssid=Kia_Hotspot_1|wpa=2|wpa_passphrase=plain-key-1" "$(grep -E '^(ssid|wpa|wpa_passphrase|apple_device_ie)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)"
 check "... published as apMode 1 (the plain hotspot), on" "13 1" "$(sed 's/.*"state": \([0-9]*\).*"apmode": \([0-9]*\).*/\1 \2/' "$PUB2")"
@@ -1728,13 +1749,13 @@ printf 'ssid=Kia_Ab3d\nkey=k\\ey$HOME12\nband=5\nchannel=149\nsource=connectivit
 verb ap2 up >/dev/null; : > "$F/fw/a2.log"
 out=$(verb ap2 up plain)
 has "tcc897x projection up, then the owner's own: projection gives way" "the projection hotspot gave way to your own" "$out"
-check "... Apple's element off before the owner's hostapd starts, not added again, off the record" "yes|0|none" "$([ -n "$(at2 'wifi ie del wlan1')" ] && [ "$(at2 'wifi ie del wlan1')" -lt "$(at2 '^hostapd')" ] && echo yes || echo no)|$(grep -c 'wifi ie add' "$F/fw/a2.log")|$(cat "$A2/ie.sent" 2>/dev/null || echo none)"
+check "... Apple's element off before the owner's hostapd starts, not added again, off the record" "yes|0|none" "$([ -n "$(at2 'wifi ie del tether')" ] && [ "$(at2 'wifi ie del tether')" -lt "$(at2 '^hostapd')" ] && echo yes || echo no)|$(grep -c 'wifi ie add' "$F/fw/a2.log")|$(cat "$A2/ie.sent" 2>/dev/null || echo none)"
 verb ap2 down >/dev/null; cp "$F/fw/projconf.a" "$F/fw/projconf"
 # its settings open (or no key): by default WPA2 with a key HMG-API makes and keeps; open only if chosen
 export HW_CP=$CP
 printf 'ssid=Kia_Hotspot_1\nkey=\nband=2.4\nchannel=6\nsource=hotspot\nsecurity=open\n' > "$F/fw/plainconf"; rm -f "$WS/mode" "$A2/plain.key"
 out=$(verb ap2 up plain)
-has "an open hotspot, home Wi-Fi not joined: its own 2.4 GHz channel" "up (the owner's own hotspot): wlan1 on its own channel (home Wi-Fi isn't joined), channel 6 (20 MHz)" "$out"
+has "an open hotspot, home Wi-Fi not joined: its own 2.4 GHz channel" "up (the owner's own hotspot): tether on its own channel (home Wi-Fi isn't joined), channel 6 (20 MHz)" "$out"
 has "... no key in its settings: HMG-API made one (said, not shown)" "HMG-API made a WPA2 key for it" "$out"
 pk=$(cat "$A2/plain.key")
 check "... WPA2 with that key" "ssid=Kia_Hotspot_1|wpa=2|wpa_passphrase=$pk" "$(grep -E '^(ssid|wpa|wpa_passphrase)=' "$F/fw/hostapd.conf.seen" | paste -sd'|' -)"
@@ -1774,13 +1795,13 @@ has "mobile data on, a plan: the car's hotspot connection asked for" "asking the
 sleep 0.3
 has "... once it's up: shared through it" "shares the car's hotspot connection (rmnet1)" "$(wk)"
 s2=$(cat "$A2/subnet")
-check "... through netd: forwarding, then NAT wlan1 to rmnet1 for the hotspot's subnet" "ipfwd enable|nat enable wlan1 rmnet1 1 $s2.0/24" "$(paste -sd'|' "$F/fw/ndc.log")"
+check "... through netd: forwarding, then NAT tether to rmnet1 for the hotspot's subnet" "ipfwd enable|nat enable tether rmnet1 1 $s2.0/24" "$(paste -sd'|' "$F/fw/ndc.log")"
 has "... the phones get its DNS servers" "--dhcp-option=6,10.0.0.53,10.0.0.54" "$(grep '^dnsmasq' "$F/fw/a2.log" | sed -n '$p')"
 hasnt "the next tick: nothing again" "shares" "$(wk)"
 has "... status" "mobile data shared (rmnet1 $s2)" "$(verb ap2 status)"
 : > "$F/fw/ndc.log"; hp=$(cat "$A2/data.pid")
 verb ap2 down >/dev/null; sleep 0.3
-check "ap2 down: NAT and forwarding off, the connection let go" "nat disable wlan1 rmnet1 1 $s2.0/24|ipfwd disable|no" "$(paste -sd'|' "$F/fw/ndc.log")|$(kill -0 "$hp" 2>/dev/null && echo yes || echo no)"
+check "ap2 down: NAT and forwarding off, the connection let go" "nat disable tether rmnet1 1 $s2.0/24|ipfwd disable|no" "$(paste -sd'|' "$F/fw/ndc.log")|$(kill -0 "$hp" 2>/dev/null && echo yes || echo no)"
 : > "$F/fw/data.fail"; : > "$F/fw/ndc.log"
 verb ap2 up plain >/dev/null; sleep 0.3
 has "the connection doesn't come up: said plainly, local only" "did not come up in a minute: the hotspot is local only" "$(wk)"
@@ -1810,23 +1831,23 @@ hasnt "ap2 mode, the car on, a hotspot owed from before it: not retried (never t
 check "... no wlan0 hotspot retry or start" "" "$(grep -E 'retry|start [12]' "$F/fw/apps.log" || true)"
 rm -f "$WS/apowed"
 verb ap2 down >/dev/null; park
-# a mod's projection ask in ap2 mode: up on wlan1 (never the stock wlan0 hotspot)
+# a mod's projection ask in ap2 mode: up on tether (never the stock wlan0 hotspot)
 printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
 sedi 's/^wpa_state=.*/wpa_state=COMPLETED/;s/^freq=.*/freq=5745/' "$F/fw/wpa.status"; echo "chanspec 0xd897 channel 149 width 40 band 5" > "$F/fw/chanspec"; : > "$F/fw/apps.log"
-has "a mod asks for the projection AP: up on wlan1" "projection hotspot on wlan1: up: wlan1" "$(wk)"
+has "a mod asks for the projection AP: up on tether" "projection hotspot on tether: up: tether" "$(wk)"
 check "... no stock hotspot or projection start" "" "$(grep -E 'start [12]|ensure-projection' "$F/fw/apps.log" || true)"
 verb ap2 down >/dev/null; echo 1 > "$F/fw/proptx"; : > "$F/fw/dhd.fail"   # proptx on, as after a restart or a driver reload
-has "... it fails: said, tried again in a minute" "projection hotspot on wlan1: not up yet, trying again in a minute" "$(wk)"
+has "... it fails: said, tried again in a minute" "projection hotspot on tether: not up yet, trying again in a minute" "$(wk)"
 check "... published: failed (14)" "14" "$(sed 's/.*"state": \([0-9]*\).*/\1/' "$PUB2")"
-hasnt "... not again within the minute" "projection hotspot on wlan1" "$(wk)"
+hasnt "... not again within the minute" "projection hotspot on tether" "$(wk)"
 rm -f "$F/fw/dhd.fail"
 # a failed start's mark from before a restart (bare uptime, from a longer boot): never holds off the next boot's start
-echo 99999 > "$A2/failed.t"; has "a failed start's mark from another boot (an older keeper's bare uptime): tried at once" "up: wlan1 on" "$(wk)"
+echo 99999 > "$A2/failed.t"; has "a failed start's mark from another boot (an older keeper's bare uptime): tried at once" "up: tether on" "$(wk)"
 verb ap2 down >/dev/null; echo "old-boot $(cat "$X/proc/uptime" | cut -d. -f1)" > "$A2/failed.t"
-has "... and one stamped with another boot" "up: wlan1 on" "$(wk)"
+has "... and one stamped with another boot" "up: tether on" "$(wk)"
 verb ap2 down >/dev/null; echo home > "$X/data/hmgapi/state/wifi.txt"
 # the car's idle client while the hotspot is up: it scans only the hotspot's channel (full scans broke up the
-# projection audio); DHCP on wlan1 kept running
+# projection audio); DHCP on tether kept running
 rm -f "$WS/mode"; : > "$F/fw/wpa.cmds"; out=$(verb ap2 up projection)
 hasnt "ap2 up: DHCP started (no pidfile asked for)" "DHCP didn't start" "$out"
 check "... DHCP running" yes "$(kill -0 "$(cat "$A2/dnsmasq.pid")" 2>/dev/null && echo yes || echo no)"
@@ -1834,7 +1855,7 @@ has "... said in its answer" "scans only the hotspot's channel" "$out"
 check "... the client idle: its scans on the hotspot's channel only" "SET freq_list $(cat "$F/fw/hapd.freq")" "$(grep '^SET freq_list' "$F/fw/wpa.cmds" | tail -1)"
 kill "$(cat "$A2/dnsmasq.pid")"; sleep 0.3; rm -f "$A2/heal.t"; : > "$F/fw/wpa.cmds"; echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"   # (driving: home Wi-Fi not joining)
 out=$(wk)
-has "DHCP on wlan1 gone, hostapd fine: started again at the next check" "DHCP on wlan1 wasn't running: started again" "$out"
+has "DHCP on tether gone, hostapd fine: started again at the next check" "DHCP on tether wasn't running: started again" "$out"
 check "... running again" yes "$(kill -0 "$(cat "$A2/dnsmasq.pid")" 2>/dev/null && echo yes || echo no)"
 check "... the scan limit set again at the check (a restarted wpa_supplicant forgets it)" yes "$(grep -q -x "SET freq_list $(cat "$F/fw/hapd.freq")" "$F/fw/wpa.cmds" && echo yes || echo no)"
 : > "$F/fw/wpa.cmds"; verb ap2 down >/dev/null
@@ -1893,7 +1914,7 @@ check "a new boot, Android's Wi-Fi not up yet: ap2.json for this boot at once, n
 : > "$F/fw/wifisvc"; echo boot-early > "$A2/hooks"; wk >/dev/null
 check "... ready once it's up (and the hooks said they're in)" true "$(sed 's/.*"ready": \([a-z]*\).*/\1/' "$PUB2")"
 echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; wk >/dev/null
-# a word from the hooks that comes after the keeper gave up on them this boot: too late, no wlan1 for this boot
+# a word from the hooks that comes after the keeper gave up on them this boot: too late, no tether for this boot
 echo boot-late > "$X/proc/sys/kernel/random/boot_id"; echo boot-late > "$A2/nohooks"; echo boot-late > "$A2/hooks"; wk >/dev/null
 check "the hooks' word after the keeper gave up on them: ap2 mode stays off this boot" off "$(sed 's/.*"mode": "\([a-z]*\)".*/\1/' "$PUB2")"
 echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/nohooks"; bootnow > "$A2/hooks"; wk >/dev/null
@@ -1906,14 +1927,14 @@ echo "20031.00 0" > "$X/proc/uptime"; out=$(wk)
 has "... 30 s on: not this boot, said" "HMG-API's Wi-Fi hooks aren't running this boot" "$out"
 check "... ap2 mode off for the hooks' sake, the car's own projection hotspot up" "off 2" "$(sed 's/.*"mode": "\([a-z]*\)".*/\1/' "$PUB2") $(cat "$F/fw/ap" 2>/dev/null)"
 echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/nohooks" "$A2/hookwait"; printf 'home\n' > "$X/data/hmgapi/state/wifi.txt"; park; wk >/dev/null
-# wlan1 doesn't start 3 times in a row: the car's own hotspot for the rest of the boot
+# tether doesn't start 3 times in a row: the car's own hotspot for the rest of the boot
 echo 1 > "$F/fw/proptx"; : > "$F/fw/dhd.fail"; rm -f "$A2/failn" "$A2/fallback" "$WS/mode" "$F/fw/ap"; printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
 echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; rm -f "$F/fw/client"; bootnow > "$WS/ap.boot"   # (the client off; the stock start already counted this boot)
 verb ap2 up projection >/dev/null || true; verb ap2 up projection >/dev/null || true
 hasnt "two failures: not fallen back yet" "fallback" "$(cat "$PUB2")"
 out=$(verb ap2 up projection || true)
 check "the third: fallen back (ap2.json says so; the hooks stand aside)" fallback "$(mode2)"
-has "... said once" "ap2: couldn't start the hotspot on wlan1, using the car's own hotspot until the next restart" "$out"
+has "... said once" "ap2: couldn't start the hotspot on tether, using the car's own hotspot until the next restart" "$out"
 check "... the client ap2 turned on is off again (the car's own hotspot can't start next to it)" stopped "$(cat "$F/fw/props/init.svc.wpa_supplicant")"
 : > "$F/fw/apps.log"; echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; wk >/dev/null   # (the car on: home Wi-Fi does not take the radio)
 check "... the next check starts the car's own projection hotspot on wlan0 (really on)" "2 yes" "$(cat "$F/fw/ap" 2>/dev/null) $(grep -q 'ensure-projection' "$F/fw/apps.log" && echo yes || echo no)"
@@ -1928,7 +1949,7 @@ verb ap2 down >/dev/null; rm -f "$DEF"; : > "$AL/wifi_ap2"; wk >/dev/null
 # home Wi-Fi joins a network on the hotspot's subnet after the hotspot started: the hotspot moves to a free one
 bootnow > "$A2/hooks"; rm -f "$A2/fallback" "$A2/failn" "$A2/nohooks"; printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"; cp "$F/fw/a2.addr" "$F/fw/a2.addr.keep"
 printf '    inet 10.1.0.156/16 brd 10.1.255.255 scope global wlan0\n' > "$F/fw/a2.addr"; verb ap2 up projection >/dev/null
-s0=$(cat "$A2/subnet"); printf '    inet 192.168.0.50/24 brd 192.168.0.255 scope global wlan0\n    inet %s.1/24 brd %s.255 scope global wlan1\n' "$s0" "$s0" > "$F/fw/a2.addr"
+s0=$(cat "$A2/subnet"); printf '    inet 192.168.0.50/24 brd 192.168.0.255 scope global wlan0\n    inet %s.1/24 brd %s.255 scope global tether\n' "$s0" "$s0" > "$F/fw/a2.addr"
 out=$(wk)
 has "home Wi-Fi now on 192.168.0.x, the hotspot's subnet: it moves" "overlaps the hotspot's subnet ($s0.0/24)" "$out"
 check "... to another subnet" yes "$([ "$(cat "$A2/subnet")" != "$s0" ] && echo yes || echo no)"
@@ -1944,7 +1965,7 @@ verb ap2 up projection >/dev/null; hp=$(cat "$A2/hostapd.pid"); kill "$hp" 2>/de
 has "the apps' own projection hotspot gone (hostapd died): rebuilt" "needs rebuilding" "$(wk)"
 verb ap2 down >/dev/null
 check "... the apps stopped it themselves: not wanted any more" no "$([ -f "$A2/asked" ] && echo yes || echo no)"
-hasnt "... and not brought back" "projection hotspot on wlan1" "$(wk)"
+hasnt "... and not brought back" "projection hotspot on tether" "$(wk)"
 # the owner's own hotspot asked for while projection's is up: projection gives way; HMG-API's key only while it's used
 printf 'ssid=MyCar\nkey=ownpassword1\nsecurity=wpa2\nband=2\nchannel=6\n' > "$F/fw/plainconf"; echo made > "$A2/plain.key"
 verb ap2 up projection >/dev/null; out=$(verb ap2 up plain)
@@ -1952,12 +1973,12 @@ has "the owner's own while projection's is up: projection gives way" "the projec
 check "... the owner's own up (apMode 1)" 1 "$(cat "$A2/apmode")"
 check "... it has its own key: the one HMG-API made is gone (Show key)" no "$([ -f "$A2/plain.key" ] && echo yes || echo no)"
 verb ap2 down >/dev/null; rm -f "$F/fw/plainconf"
-# ap2 mode switched off with wlan1 already down, the stock start already counted this boot: still handed back
+# ap2 mode switched off with tether already down, the stock start already counted this boot: still handed back
 printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"; : > "$AL/wifi_ap2"; bootnow > "$A2/hooks"; rm -f "$WS/mode" "$F/fw/ap"
 echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; wk >/dev/null; verb ap2 down >/dev/null; bootnow > "$WS/ap.boot"
 echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"; : > "$F/fw/apps.log"
 rm -f "$AL/wifi_ap2"; wk >/dev/null; wk >/dev/null
-check "switched off with wlan1 down: the client off and the car's own projection hotspot up" "yes 2" "$(grep -q 'client off' "$F/fw/apps.log" && echo yes || echo no) $(cat "$F/fw/ap" 2>/dev/null)"
+check "switched off with tether down: the client off and the car's own projection hotspot up" "yes 2" "$(grep -q 'client off' "$F/fw/apps.log" && echo yes || echo no) $(cat "$F/fw/ap" 2>/dev/null)"
 # ... the same with no mod asking (the car's own projection apps had asked): the stock hotspot back too
 printf 'home\n' > "$X/data/hmgapi/state/wifi.txt"; : > "$AL/wifi_ap2"; bootnow > "$A2/hooks"; rm -f "$WS/mode" "$F/fw/ap"
 wk >/dev/null; verb ap2 up projection >/dev/null; echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"
@@ -1967,7 +1988,7 @@ check "switched off, no mod asking, the apps had asked: the car's own projection
 # DHCP's stdin: Android's dnsmasq waits on it too, so it must be silent (a named pipe stands in for the unit's /proc/self/fd/0)
 verb ap2 down >/dev/null; mkdir -p "$X/proc/self/fd"; mkfifo "$X/proc/self/fd/0"; : > "$F/fw/dns.look"; verb ap2 up projection >/dev/null
 n=0; while [ ! -s "$F/fw/dns.stdin" ] && [ $n -lt 80 ]; do sleep 0.1; n=$((n + 1)); done
-check "DHCP on wlan1: nothing to read on its stdin, and no end either (it used a whole CPU core)" silent "$(cat "$F/fw/dns.stdin" 2>/dev/null)"
+check "DHCP on tether: nothing to read on its stdin, and no end either (it used a whole CPU core)" silent "$(cat "$F/fw/dns.stdin" 2>/dev/null)"
 dp=$(cat "$A2/dnsmasq.pid"); has "... dnsmasq.pid is dnsmasq's own" dnsmasq "$(ps -p "$dp" -o command=)"
 g0=$(cat "$A2/gen"); wk >/dev/null; check "... so the next check leaves it alone" "$dp $g0" "$(cat "$A2/dnsmasq.pid") $(cat "$A2/gen")"
 verb ap2 down >/dev/null; sleep 0.5; check "... gone with the hotspot" no "$(kill -0 "$dp" 2>/dev/null && echo yes || echo no)"
