@@ -1029,6 +1029,12 @@ final class Ui {
 
     /** an owner switch kept by hmgapid (allow <name> on|off); inverted: the switch shows the opposite */
     static void allowSwitch(final Activity a, final Switch sw, final String name, final boolean inverted, final Runnable changed) {
+        allowSwitch(a, sw, name, inverted, changed, null);
+    }
+
+    /** askOn: asked first when the owner turns it on (Cancel puts the switch back, nothing saved); null: not asked */
+    static void allowSwitch(final Activity a, final Switch sw, final String name, final boolean inverted, final Runnable changed,
+            final String askOn) {
         sw.setEnabled(false);
         new Job<Hmgapid.Result>() {
             @Override
@@ -1043,11 +1049,39 @@ final class Ui {
                 sw.setEnabled(true);
                 sw.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
                     @Override
-                    public void onCheckedChanged(android.widget.CompoundButton b, final boolean checked) {
+                    public void onCheckedChanged(final android.widget.CompoundButton b, final boolean checked) {
+                        if (askOn != null && (checked ^ inverted)) {
+                            final android.widget.CompoundButton.OnCheckedChangeListener self = this;
+                            new Ask(a).setTitle("Turn it on?").setMessage(askOn)
+                                    .setPositiveButton("Turn on", new DialogInterface.OnClickListener() {
+                                        @Override
+                                        public void onClick(DialogInterface d, int w) {
+                                            save(a, name, checked ^ inverted, changed);
+                                        }
+                                    })
+                                    .setNegativeButton("Cancel", new DialogInterface.OnClickListener() {
+                                        @Override
+                                        public void onClick(DialogInterface d, int w) {
+                                            b.setOnCheckedChangeListener(null);
+                                            b.setChecked(!checked);
+                                            b.setOnCheckedChangeListener(self);
+                                        }
+                                    }).show();
+                            return;
+                        }
+                        save(a, name, checked ^ inverted, changed);
+                    }
+                });
+            }
+        }.start(a);
+    }
+
+    /** an allow switch's new value, saved through hmgapid */
+    static void save(final Activity a, final String name, final boolean on, final Runnable changed) {
                         new Job<Hmgapid.Result>() {
                             @Override
                             Hmgapid.Result work() throws Exception {
-                                return Hmgapid.call("allow", name, (checked ^ inverted) ? "on" : "off");
+                                return Hmgapid.call("allow", name, on ? "on" : "off");
                             }
 
                             @Override
@@ -1059,9 +1093,5 @@ final class Ui {
                                 }
                             }
                         }.start(a);
-                    }
-                });
-            }
-        }.start(a);
     }
 }

@@ -3464,6 +3464,8 @@ public final class Engine {
      * over that very address.
      */
     void adbTcpWarning(Map<String, Map<String, Object>> all, Set<String> on) {
+        // ap2 mode this boot: the hotspot is wlan1, on a subnet clear of every address on the unit, eth0's too
+        if (ap2Now()) return;
         for (String id : on) {
             Map<String, Object> m = all.get(id);
             Object f = m == null ? null : m.get("feature_flags");
@@ -3483,6 +3485,18 @@ public final class Engine {
                         + "hmgapid sh 'ip addr del " + a + " dev eth0' (this ends adb over that address)");
             }
             return;
+        }
+    }
+
+    /** ap2 mode on this boot, as the keeper says it (public/ap2.json; a file from an earlier boot or a fall back: off) */
+    boolean ap2Now() {
+        try {
+            File f = new File(data, "public/ap2.json");
+            if (!f.isFile()) return false;
+            String boot = read(new File(root + "/proc/sys/kernel/random/boot_id")).trim();
+            return Boolean.TRUE.equals(Ap2State.parse(read(f), boot)[0]);
+        } catch (Exception e) {
+            return false;
         }
     }
 

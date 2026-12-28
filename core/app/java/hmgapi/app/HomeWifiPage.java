@@ -118,6 +118,8 @@ final class HomeWifiPage {
         tab.note(k, "Connect now works in P, until you shift out of P, tap Back, the head unit restarts, or the minutes are up. You can "
                 + "leave this app meanwhile.");
 
+        hotspot();
+
         LinearLayout[] two = tab.pair(page);
         LinearLayout sh = Ui.row(a);
         tab.head(sh, "Saved networks").setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
@@ -148,6 +150,7 @@ final class HomeWifiPage {
                         a.plan();
                     }
                 });
+        ap2Switch(car);
         tab.footnote("Mods never use the car's mobile data, DNS included: only home Wi-Fi, for the mods that ask. To let one mod use it "
                 + "anyway, at your own risk, list it in hmgapi.json overrides.allow_cellular.", Ui.GREY);
         loadSaved();
@@ -224,6 +227,7 @@ final class HomeWifiPage {
             if ("waiting".equals(s)) return "the car is on: home Wi-Fi waits until it's off";
             if ("projection".equals(s)) return "waiting: the car's Wi-Fi is kept for CarPlay and Android Auto, for up to 30 minutes";
             if ("searching".equals(s)) return "the car is off: looking for a saved network";
+            if ("paused".equals(s)) return "paused: your network's channel can't be shared with the CarPlay and Android Auto hotspot, and the network shows no 2.4 GHz side. It joins again when projection ends";
             if ("nonetworks".equals(s)) return "no saved networks yet";
             if ("nolease".equals(s)) return "joined, waiting for an address";
             if ("failed".equals(s)) return "joined, but its routes or DNS couldn't be set up, so mods have no internet through it (tried again at every check)";
@@ -234,6 +238,77 @@ final class HomeWifiPage {
         } catch (Exception e) {
             return "off";
         }
+    }
+
+    /**
+     * The second hotspot (wifi_ap2, docs/wifi-ap2.md), live: on by default on tcc803x head units; on the others off,
+     * and turning it on asks first (not yet tested there). No switch on a head unit with no Wi-Fi (hmgapid ap2 default:
+     * none), nor with an hmgapid from before it.
+     */
+    void ap2Switch(final LinearLayout card) {
+        new Ui.Job<Hmgapid.Result>() {
+            @Override
+            Hmgapid.Result work() throws Exception {
+                return Hmgapid.call("ap2", "default");
+            }
+
+            @Override
+            void done(Hmgapid.Result r, Exception e) {
+                String d = e == null && r.code == 0 ? r.output.trim() : "";
+                if (!d.equals("on") && !d.equals("off")) return;
+                tab.rule(card);
+                tab.toggle(card, "Second hotspot for wireless CarPlay and Android Auto", "Wireless CarPlay and Android Auto use a second "
+                        + "hotspot so home Wi-Fi can stay connected; turn off to use the car's own hotspot."
+                        + (d.equals("off") ? " Off by default on this head unit type." : ""), "wifi_ap2", false, null,
+                        d.equals("off") ? "Not yet tested on this head unit type. If the second hotspot can't start, the car's own hotspot "
+                                + "is used until the next restart." : null);
+            }
+        }.start(a);
+    }
+
+    /**
+     * The owner's own hotspot on wlan1 (ap2 mode, hmgapid allow wifi_ap2): start, stop, and the key HMG-API made
+     * when its settings have none (hmgapid hotspot-key; shown only when asked). Minimal until the settings page.
+     */
+    void hotspot() {
+        LinearLayout h = tab.card(page);
+        tab.head(h, "Your hotspot (ap2 mode)");
+        tab.note(h, "With the second hotspot on (Car Wi-Fi, above): your own hotspot, with its own name. If it has no key, "
+                + "HMG-API makes one and keeps it. It doesn't use the car's mobile data unless you turn that on.");
+        LinearLayout row = Ui.row(a);
+        Ui.button(row, "Start", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hotspotCall("Hotspot", "ap2", "plain");
+            }
+        });
+        Ui.button(row, "Stop", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hotspotCall("Hotspot", "ap2", "down");
+            }
+        });
+        Ui.button(row, "Show key", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hotspotCall("Hotspot key", "hotspot-key");
+            }
+        });
+        h.addView(row);
+    }
+
+    void hotspotCall(final String title, final String... args) {
+        new Ui.Job<Hmgapid.Result>() {
+            @Override
+            Hmgapid.Result work() throws Exception {
+                return Hmgapid.call(120000, args);
+            }
+
+            @Override
+            void done(Hmgapid.Result r, Exception e) {
+                a.message(title, e != null ? "HMG-API isn't answering." : r.output.trim());
+            }
+        }.start(a);
     }
 
     /** hmgapid wifi now [minutes] | back: home Wi-Fi on request (in P; 0 minutes: until out of P), and back */
