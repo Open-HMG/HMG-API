@@ -150,7 +150,9 @@ warnings and errors.
 Switching a mod on or off and changing its settings are saved at once, and many mods
 pick the change up right away. Anything that changes files waits for **Apply
 changes**, which first shows what will change, grouped: warnings, mod updates, system
-files, settings, hook limits, network and notes. In the engine's own words (adb, `hmgapid
+files, settings, hook limits, network and notes. The first check after adding mods can take
+several minutes; **Hide** lets you use the app meanwhile, and the result shows when it's done.
+Nothing in the car changes before you confirm. In the engine's own words (adb, `hmgapid
 engine plan`), for example:
 
 ```

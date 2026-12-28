@@ -111,6 +111,8 @@ if grep -n 'Log\.' $A/HomeWifiPage.java $A/WifiConnect.java $A/WifiNets.java $A/
     echo "FAIL  the Wi-Fi pages log nothing (names, passwords)"; fail=1
 else echo "ok    the Wi-Fi pages log nothing (names, passwords)"; fi
 has "a stopped or given-up connection is taken back" 'Hmgapid.call("wifi", "back");   // stopped, or given up' WifiConnect.java
+has "the change check: one at a time" 'if (planning || planRuns) {' MainActivity.java
+has "... says nothing has changed yet, with Hide" 'true, "Hide"' MainActivity.java
 
 [ $fail = 0 ] && echo "all Wi-Fi page checks passed"
 exit $fail

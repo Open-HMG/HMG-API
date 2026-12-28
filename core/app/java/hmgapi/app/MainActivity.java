@@ -42,6 +42,11 @@ public class MainActivity extends Activity {
     int current;   // the tab shown (ProblemPage redraws only its own)
     private boolean pendingChanges;
     private boolean planning;   // plan() is running: the status pill comes from its answer
+    private boolean planAgain;  // something changed while it ran: its answer is of before
+    private boolean planHidden; // the owner tapped Hide: a pill instead of the dialog
+    private Ui.Wait planWait;   // its dialog, or null
+    private long planSince;
+    private static volatile boolean planRuns;   // the check itself, which outlives a closed screen
     private boolean hooksDown;   // hooks not running, or the boot guard turned them off
     private boolean hooksOff;    // hooks off for this car (no usable map): the light is yellow
     /** the Mods screen while it's shown: redrawn when a plan arrives (its stats and hook points come from it) */
@@ -125,7 +130,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        boolean again = planAgain;
         refreshStatus();
+        planAgain = again;   // coming back changes nothing by itself
     }
 
     @Override
@@ -234,7 +241,11 @@ public class MainActivity extends Activity {
         else if (restartNeeded()) Ui.pill(pills, "Restart needed", Ui.WARN);
         banner(safe);
         mark();
-        if (planning) return;   // back from Updates: plan() asks already (two at once only wait on each other)
+        if (planning) {   // back from Updates: plan() asks already (two at once only wait on each other)
+            planAgain = true;   // asked for after a change (a mod's switch, a setting)
+            changesPill();
+            return;
+        }
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
@@ -261,6 +272,18 @@ public class MainActivity extends Activity {
     private void changesPill() {
         if (changesPill != null) pills.removeView(changesPill);
         changesPill = null;
+        if (planning && planHidden) {
+            changesPill = Ui.pill(pills, "Checking changes…", Ui.WARN);
+            changesPill.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (planning) showPlanWait();
+                }
+            });
+            pills.removeView(changesPill);
+            pills.addView(changesPill, lost ? 1 : 0);
+            return;
+        }
         if (!pendingChanges) return;
         int n = changeCount(lastPlan);
         changesPill = Ui.pill(pills, n == 1 ? "1 mod's changes not applied" : n > 1 ? n + " mods' changes not applied" : "Changes not applied", Ui.WARN);
@@ -748,16 +771,52 @@ public class MainActivity extends Activity {
         if (request == UPDATES && result == RESULT_OK) plan();   // mods were installed: apply them (plan first)
     }
 
+    /** the wait for plan(): the time it has taken, and Hide, which leaves it running (its answer shows when it's in) */
+    private void showPlanWait() {
+        planHidden = false;
+        if (planWait != null) planWait.close();
+        planWait = new Ui.Wait(this, null, "Checking what would change…", "The first check after adding mods can take several minutes. "
+                + "Nothing in the car has been changed yet.", planSince, true, "Hide", new Runnable() {
+                    @Override
+                    public void run() {
+                        planHidden = planning;   // (waiting for another screen's: given up)
+                        changesPill();   // the way back to it
+                    }
+                }, null, null, new Runnable() {
+                    @Override
+                    public void run() {
+                        if (planning || planRuns) return;
+                        planWait.close();   // another screen's, closed since: over, so this one's can start
+                        plan();
+                    }
+                });
+        changesPill();
+    }
+
     void plan() {
-        final android.app.Dialog wait = new Ui.Ask(this).setMessage("Checking what would change…").show();
-        planning = true;
+        if (planning || planRuns) {   // one at a time. Asked for again: what it's finding may be out of date
+            planAgain = planning;
+            if (!planning) planSince = SystemClock.elapsedRealtime();
+            showPlanWait();
+            return;
+        }
+        planSince = SystemClock.elapsedRealtime();
+        planning = planRuns = true;
+        planAgain = false;
+        if (planHidden) changesPill();   // done again after a change, still hidden
+        else showPlanWait();
         // the turned-on mods' car commands with no answer yet (a new mod, an update that lists a new
         // one): asked here, with the changes (CommandOk), never by the vehicle service on screen
         final List<CommandOk.Pending> ask = new ArrayList<CommandOk.Pending>();
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
-                Hmgapid.Result r = Hmgapid.call(600000, "engine", "plan");
+                Hmgapid.Result r;
+                try {
+                    r = Hmgapid.call(600000, "engine", "plan");
+                } finally {
+                    planRuns = false;
+                }
                 try {
                     ask.addAll(CommandOk.pending());
                 } catch (Exception e) {
@@ -769,8 +828,10 @@ public class MainActivity extends Activity {
 
             @Override
             void done(Hmgapid.Result r, Exception e) {
-                wait.dismiss();
+                boolean again = planAgain;
+                planWait.close();
                 planning = false;
+                planHidden &= again;
                 statusRun++;   // this answer is newer than any check still running
                 boolean changed = e == null && r.code == 0 && changes(r.output);
                 if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) planned(r.output);
@@ -778,6 +839,10 @@ public class MainActivity extends Activity {
                 changesPill();
                 mark();
                 if (modsTab != null) modsTab.planArrived();
+                if (again) {   // the owner sees, and says yes to, what's true now
+                    plan();
+                    return;
+                }
                 if (e != null) {
                     message("Couldn't check", e.getMessage());
                     return;

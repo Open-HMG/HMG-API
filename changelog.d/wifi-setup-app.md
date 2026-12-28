@@ -13,3 +13,6 @@
   Android Auto go off: they keep working, and can drop for a moment. Off-car only.
 - **Get mods and Updates have a Connect to Wi-Fi button when offline.** It connects to a saved
   network, or opens the Wi-Fi page when there's none yet or home Wi-Fi is off. Off-car only.
+- **"Checking what would change" says how long it has taken and can be hidden.** The first check
+  after adding mods can take several minutes, which looked like a hang. **Hide** leaves it running
+  while you use the app, and the result shows when it's done. Off-car only.
