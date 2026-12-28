@@ -31,6 +31,9 @@ import java.util.regex.Pattern;
  *  - HMG-API's recent errors (as in the Car Report), and its state: the hook switches and the
  *    boot guard (/data/hmgapi/hook), and HMG-API's own lines in the kernel log ("hmgapi-hook":
  *    each zygote start, hooks on or off and why);
+ *  - the end of the home Wi-Fi keeper's own log (logs/hmgapi/wifi.log, at most MAX_WIFI bytes): what home Wi-Fi and
+ *    the second hotspot did and why. Scrubbed as the rest, and of IP addresses, the saved and seen
+ *    networks' names, and anything after "ssid=", "psk=" and the like;
  *  - each mod's added system files and whether they're on the unit (md5 or absent);
  *  - with --crash-dumps: the newest crash dumps in /data/tombstones (an exception to
  *    "nothing from /data", which the owner turns on knowingly): per dump only the
@@ -59,6 +62,7 @@ final class ProblemLog {
     static final int MAX_REPORTS = 10;
     static final int MAX_REPORT_LINES = 150;
     static final int MAX_KERNEL = 256 << 10;
+    static final int MAX_WIFI = 64 << 10;
     /** problem logs kept in public/reports (each up to MAX_BYTES and more); a new one deletes the oldest past this */
     static final int KEEP_PROBLEMS = 3;
     /** dropbox entries kept with --crash-reports: crashes, freezes, watchdog, native crashes */
@@ -193,7 +197,7 @@ final class ProblemLog {
         s.append("crash reports: ").append(reports ? "included (header and stack trace)" : "not included").append("\n");
         s.append("kernel log: ").append(kernel ? "included" : "not included (HMG-API's own lines only)").append("\n");
         s.append("\nThis file holds only what's listed above and below: ").append(record ? "logcat lines from crash, CarPlay, Android Auto,\n"
-                + "audio, Bluetooth, Wi-Fi hotspot and HMG-API tags, " : "").append("installed mods and their files, HMG-API's state and errors")
+                + "audio, Bluetooth, Wi-Fi hotspot and HMG-API tags, " : "").append("installed mods and their files, HMG-API's state and errors, its home Wi-Fi log")
                 .append(dumps ? ", trimmed crash dumps" : "").append(reports ? ", Android's crash reports" : "").append(kernel ? ", the kernel log" : "")
                 .append(".\nEverything is scrubbed of addresses, numbers and device ids.\n");
 
@@ -202,6 +206,8 @@ final class ProblemLog {
         String dmesg = dmesg(e);   // HMG-API's own lines always; the whole log only with --kernel
         s.append("\n== HMG-API state\n");
         hmgapiState(e, s, dmesg);
+        s.append("\n== Home Wi-Fi log\n");
+        wifiLog(e, s);
         s.append("\n== HMG-API errors\n");
         for (Object o : Report.errors(e)) s.append(o).append('\n');
         if (dumps) {
@@ -303,6 +309,69 @@ final class ProblemLog {
         } catch (Exception x) {
             return "[dmesg: " + x.getMessage() + "]";
         }
+    }
+
+    static final Pattern WIFI_TIME = Pattern.compile("^\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d ");   // the keeper's own (its say), kept as it is
+    static final Pattern[] WIFI_IDS = {
+        Pattern.compile("(?i)\\b(ssid|psk|key|wpa_passphrase|passphrase|password|identity)=.*"),   // a config line in an error: to its end
+        Pattern.compile("\\b\\d{1,3}(\\.\\d{1,3}){3}(/\\d{1,2})?\\b"),                                // IPv4, a subnet
+        Pattern.compile("(?i)(?<![0-9a-z:])([0-9a-f]{0,4}:){3,7}[0-9a-f]{0,4}(?![0-9a-z:])"),      // IPv6
+        Pattern.compile("(?i)(?<![0-9a-z:])[0-9a-f]{1,4}::([0-9a-f]{1,4})?(?![0-9a-z:])"),
+    };
+
+    /** the end of the home Wi-Fi keeper's log. The keeper writes no network name or key there; a tool's error it quotes might */
+    static void wifiLog(Engine e, StringBuilder s) {
+        StringBuilder t = new StringBuilder();
+        for (String n : new String[] {"wifi.log.1", "wifi.log"}) {   // hmgapid's one older file first
+            File f = new File(e.data, "logs/hmgapi/" + n);
+            try {
+                if (f.isFile()) t.append(Engine.read(f));
+            } catch (Exception x) {
+                s.append("(").append(n).append(" can't be read)\n");
+            }
+        }
+        int from = Math.max(0, t.length() - MAX_WIFI);
+        if (from > 0) from = t.indexOf("\n", from) + 1;   // whole lines
+        String tail = t.substring(from).trim();
+        if (tail.isEmpty()) { s.append("(none: home Wi-Fi hasn't run)\n"); return; }
+        List<String> names = networkNames(e);
+        for (String l : tail.split("\n")) {
+            Matcher m = WIFI_TIME.matcher(l);
+            String time = m.find() ? m.group() : "";
+            s.append(time).append(scrubWifi(l.substring(time.length()), names)).append('\n');
+        }
+    }
+
+    static String scrubWifi(String l, List<String> names) {
+        for (String n : names) l = l.replaceAll("(?<![\\p{L}\\p{N}])" + Pattern.quote(n) + "(?![\\p{L}\\p{N}])", "[network]");
+        for (Pattern p : WIFI_IDS) l = p.matcher(l).replaceAll("[removed]");
+        return scrub(l);
+    }
+
+    /** the names of the networks the unit has saved or seen, the longest first (one can be part of another) */
+    static List<String> networkNames(Engine e) {
+        List<String> r = new ArrayList<>();
+        try {
+            for (String l : Engine.read(new File(e.root + "/data/misc/wifi/wpa_supplicant.conf")).split("\n")) {
+                l = l.trim();
+                if (l.startsWith("ssid=\"") && l.endsWith("\"") && l.length() > 7) r.add(l.substring(6, l.length() - 1));
+            }
+        } catch (Exception ignored) {
+            // no saved networks
+        }
+        try {
+            for (String l : Engine.read(new File(e.data, "wifi/seen")).split("\n")) {   // frequency, level, flags, name
+                String[] c = l.split("\t", 4);
+                if (c.length == 4 && !c[3].trim().isEmpty()) r.add(c[3]);
+            }
+        } catch (Exception ignored) {
+            // none seen yet
+        }
+        java.util.Collections.sort(r, new Comparator<String>() {
+            @Override
+            public int compare(String a, String b) { return b.length() - a.length(); }
+        });
+        return r;
     }
 
     /** the hook switches, the boot guard, and HMG-API's own kernel lines (its zygote wrapper's, one per start) */
