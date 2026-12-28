@@ -161,6 +161,12 @@ Mods that ask for home Wi-Fi keep using it while it's joined.
 **When parked.** Home Wi-Fi searches and joins again, as it does without ap2 mode. When home
 Wi-Fi isn't wanted, the car's client stays on but idle: it neither joins nor scans.
 
+**A search you ask for** (`hmgapid wifi scan`, in P only) looks at every channel once. While the
+hotspot is up, the idle client is otherwise limited to the hotspot's channel; that limit is lifted for
+the search and put back right after. The hotspot stays up, but the radio leaves its channel for a few
+seconds, so with a phone on it HMG-API asks first (`wifi scan anyway`). Without ap2 mode the hotspot
+goes off for the search, about half a minute, and comes back afterwards.
+
 **The car's client is never turned off in ap2 mode.** Turning it off can reload the Wi-Fi driver
 (seen on a car), which takes `wlan1` with it. If the driver reloads anyway (`wlan1` gone, or the
 hotspot's program gone while the hotspot should be up), HMG-API says so in its log and builds the
@@ -362,4 +368,6 @@ to check:
 - the firewall rules for `wlan1` on an Ioniq 6;
 - your own hotspot from Settings and from the app, the key made for it, and an open one;
 - mobile data sharing, on a car with a hotspot data plan;
+- a search for networks (`hmgapid wifi scan`): with nothing saved, beside the hotspot, and without ap2
+  mode, where the hotspot has to come back; and joining one chosen network (`hmgapid wifi use`);
 - the rebuild after the Wi-Fi driver reloads.

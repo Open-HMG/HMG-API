@@ -837,9 +837,11 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   switches the same way with the car on, in P only (wireless CarPlay and Android Auto are off
   meanwhile); it ends on "back", out of P, a restart, or after the minutes (30 by default, at
   most 240; `0`: no time limit, until out of P).
-  It's how HMG-API's updater is meant to get online later.
+  It's how HMG-API's updater is meant to get online later. `hmgapid wifi use <network>` does the same
+  with one saved network and no other, until that request ends.
 - The networks: in Android's own Wi-Fi config, added and forgotten in the HMG-API app (typing
-  a key needs P; the page lists what home Wi-Fi saw while parked). Keys are never in a log or
+  a key needs P; the page lists what home Wi-Fi saw while parked; `hmgapid wifi scan` searches on
+  request, in P, also with no network saved yet). Keys are never in a log or
   Car Report.
 - The keeper: `hmgapi wifi` (`/data/hmgapi/state/wifi.sh`), its log
   `/data/hmgapi/logs/hmgapi/wifi.log`; routing table 95, rule priority 900, mark 0x2951.
