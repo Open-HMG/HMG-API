@@ -30,6 +30,7 @@ hmgapid <op> [args...]    # any user: asks the daemon, prints its output, exits 
 | `ap2 up\|plain\|down\|status` | root, shell, the system uid; the HMG-API app all but `up` | runs the Wi-Fi keeper's `ap2` verb (`state/wifi.sh`): `up` the projection hotspot, `plain` the owner's own, `down`, `status`. 1 when the keeper isn't set up. `status` ends with the `hotspot-key` line, except for the system uid |
 | `ap2 hooks` | system_server, root, shell | HMG-API's Wi-Fi hooks are in this boot: the keeper runs ap2 mode only after this (without it 30 s after Android's Wi-Fi is up: the car's own hotspot) |
 | `ap2 default` | root, shell, the HMG-API app, the system uid | this head unit's ap2 default as the engine wrote it (`state/ap2.default`): `on` (tcc803x), `off` (the others, an unreadable platform), `none` (no Wi-Fi: no switch) |
+| `ap2 waiting` | root, shell, the HMG-API app, the system uid | whether ap2 mode is still to come: `after-wifi` (on by default, but no home Wi-Fi connection yet: with the restart after the first), `after-restart` (with the next restart: that connection was made in this boot, or ap2 mode is on and the keeper only first started in this boot), `no` (it's on, or it's off and stays off) |
 | `hotspot-key` | root, shell, the HMG-API app | `hotspot key: <key>`, the WPA2 key HMG-API made for the owner's hotspot when its settings have none; 1 when none was made. Never for system_server or a mod |
 
 Other callers are refused. `hotspot_data` and `hotspot_open` are `allow` switches, like the

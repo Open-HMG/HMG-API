@@ -103,7 +103,8 @@ with the car in P.
   its screen still on, home Wi-Fi waits while your phone uses wireless CarPlay or Android Auto,
   or a mod's Reconnect asked for them back, for up to 30 minutes. **Second hotspot
   for wireless CarPlay and Android Auto** keeps home Wi-Fi connected next to projection (ap2
-  mode): on by default on tcc803x head units; on others it's off and asks you to confirm before
+  mode): on by default on tcc803x head units, from the restart after home Wi-Fi first connects
+  (turn it on yourself to have it sooner, or without home Wi-Fi); on others it's off and asks you to confirm before
   turning on, as it isn't tested there yet. **Your hotspot (ap2 mode)** starts and stops your
   own hotspot and shows the key HMG-API made for it
   ([ap2 mode](https://github.com/Open-HMG/HMG-API/blob/main/docs/wifi-ap2.md)).

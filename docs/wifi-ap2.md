@@ -16,9 +16,10 @@ the rest of that boot and says so in its log ("the hotspot is on wlan1 this boot
 CarPlay may not start there. The interface a boot's hotspot uses is in `public/ap2.json`
 (`"iface"`); HMG-API's firewall rules and Wi-Fi hooks read it from there.
 
-**On by default on tcc803x head units** (the EV6's type); every other head unit keeps the car's
-own hotspot unless you turn ap2 mode on, at your own risk. It comes from extensive on-car testing;
-see [What's still to be checked on a car](#whats-still-to-be-checked-on-a-car).
+**On by default on tcc803x head units** (the EV6's type), from the restart after HMG-API first
+connects to your home Wi-Fi; every other head unit keeps the car's own hotspot unless you turn ap2
+mode on, at your own risk. It comes from extensive on-car testing; see
+[What's still to be checked on a car](#whats-still-to-be-checked-on-a-car).
 
 - [What it needs](#what-it-needs)
 - [Turning it on and off](#turning-it-on-and-off)
@@ -37,9 +38,11 @@ see [What's still to be checked on a car](#whats-still-to-be-checked-on-a-car).
 
 - HMG-API's Wi-Fi keeper running: home Wi-Fi on (HMG-API app, Settings > Wi-Fi), or a mod that
   asks for the projection hotspot (the Wireless CarPlay + Android Auto mod does). Without either,
-  `hmgapid ap2 ...` says the Wi-Fi keeper isn't set up. The first time either is turned on, the
-  second hotspot starts with the next restart; until then the car's own
-  hotspot is used, and starting your own from HMG-API's app is refused.
+  `hmgapid ap2 ...` says the Wi-Fi keeper isn't set up. In the boot where either is first turned on,
+  the car's own hotspot is used, and starting your own from HMG-API's app is refused: the second
+  hotspot can start with the next restart at the earliest.
+- Where it's on by default, one connection to your home Wi-Fi, then a restart
+  ([Turning it on and off](#turning-it-on-and-off)). Without home Wi-Fi, turn it on yourself.
 - The car's map with the Wi-Fi service hook points (`framework.WifiService.*` and
   `framework.WifiConfiguration.apMode`, [hook-points.md](hook-points.md)). Every build mapped from
   stock files has them; the Korean EV6 260902 map lacks `apMode`, so leave ap2 mode off there.
@@ -51,8 +54,31 @@ it off. On the others (tcc897x, and any head unit whose type can't be read) it's
 turn it on: it hasn't been tested there yet. A head unit with no Wi-Fi never has it, and shows no
 switch.
 
+**Where it's on by default, it waits for your first home Wi-Fi connection.** Until HMG-API has
+connected to a home Wi-Fi once, there's nothing for the second hotspot to run beside, and setting
+Wi-Fi up is simpler with one thing on the radio. So the first setup uses the older mode: wireless
+CarPlay and Android Auto are off while home Wi-Fi is on.
+
+- A saved network doesn't count, only a connection: Android's list of networks can be older than
+  HMG-API.
+- ap2 mode then starts with the head unit's next restart. In the boot where home Wi-Fi was first
+  switched on it can't start earlier: HMG-API's Wi-Fi hooks look for the keeper only at a start. And
+  Android Auto keeps the hotspot address it found first in a boot, so the second hotspot had better
+  start there, clear of your home network's addresses. Switching the car off and on may not be a
+  restart: the head unit can resume the same boot.
+- Your own switch doesn't wait for the connection. On or off, it counts at once; only in the boot
+  where home Wi-Fi (or a mod that asks for the projection hotspot) was first turned on, "on" starts
+  with the next restart.
+- It turns on by itself: there's no switch to find. `hmgapid ap2 status` says what it waits for, the
+  first connection or the restart.
+- A head unit that used ap2 mode, or connected to home Wi-Fi, before this rule keeps it. After an uninstall, HMG-API waits again.
+
+`/data/hmgapi/wifi/joined` holds it: `no`, the id of the boot it first connected in, or `before`.
+
 **In HMG-API's app:** Settings > Wi-Fi, under Car Wi-Fi, "Second hotspot for wireless CarPlay
-and Android Auto". It takes effect at once, no restart. Where it's off by default, turning it on
+and Android Auto". It takes effect at once, except in the boot where home Wi-Fi was first turned
+on (then with the next restart). While it waits for the first connection the switch shows off:
+turn it on to have it sooner. Where it's off by default, turning it on
 first asks you to confirm: "Not yet tested on this head unit type. If the second hotspot can't
 start, the car's own hotspot is used until the next restart."
 
@@ -64,7 +90,9 @@ hmgapid allow wifi_ap2 on
 ```
 
 `hmgapid allow wifi_ap2` alone says whether it's on now, and `hmgapid ap2 default` gives this
-head unit's default (`on`, `off`, or `none` with no Wi-Fi). Where the default is off, `on` works
+head unit's default (`on`, `off`, or `none` with no Wi-Fi). `hmgapid ap2 waiting` says whether it's
+still to come: `after-wifi` (with the restart after the first home Wi-Fi connection),
+`after-restart` (with the next restart), or `no`. Where the default is off, `on` works
 too and prints the same warning. It's the `wifi_ap2` setting ([settings.md](settings.md)), so
 `hmgapid setting get hmgapi wifi_ap2` shows the real state as well.
 
@@ -87,7 +115,7 @@ Nothing else changes when ap2 mode is off. HMG-API's Wi-Fi hooks pass every call
 Android's own Wi-Fi service. "On" means what the keeper last said for this boot
 (`public/ap2.json`): the switch alone doesn't move anything, so with no keeper running the stock
 hotspot and its firewall rules stay on `wlan0`. `hmgapid ap2 up` and `ap2 plain` are refused
-while ap2 mode is off.
+while ap2 mode is off or waits for a restart.
 
 ## At boot, and when tether can't start
 
@@ -107,7 +135,8 @@ hooks look for the keeper only in the first half minute or so after system_serve
 keeper that starts for the first time later (home Wi-Fi just switched on) can't get their word
 this boot, so it says so in its log and uses the car's own hotspot until the next restart.
 
-The hold only happens on a head unit that has had ap2 mode before. If ap2 mode is off this
+The hold only happens on a head unit that has had ap2 mode before, or connected to its first home
+Wi-Fi in the last boot. If ap2 mode is off this
 boot, the held start goes to the car's own hotspot as soon as the keeper says so, and if the
 keeper says nothing within 90 s, it goes there anyway.
 
@@ -417,6 +446,7 @@ its interface was still named `wlan1`. On a car, still to check:
   and wireless CarPlay and Android Auto both start on it (the keeper's log says when it had to use
   `wlan1` instead);
 
+- the first setup: home Wi-Fi in the older mode, then ap2 mode from the next restart;
 - the boot hold: after a restart, the phone joining `tether` once, with no stock hotspot first;
 - the fall back to the car's own hotspot when `tether` can't start;
 - any head unit other than tcc803x (where ap2 mode is off by default), and there wireless CarPlay

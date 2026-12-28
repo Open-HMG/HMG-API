@@ -52,8 +52,8 @@ final class HomeWifiPage {
                 : "The car's Wi-Fi for wireless CarPlay and Android Auto goes off meanwhile and comes back when you switch on. "
                 + "If your phone is still using it with the car's screen on, home Wi-Fi waits, for up to 30 minutes. ")
                 + "Only HMG-API and mods that ask use it. The switch takes effect by itself; only with \"Make the car's Wi-Fi available\" "
-                + "(below) off does turning it on need applying and a restart. The first time, the second hotspot (below) starts with "
-                + "the next restart.", "home_wifi", false, new Runnable() {
+                + "(below) off does turning it on need applying and a restart. Where the second hotspot (below) is on by "
+                + "default, it starts with the restart after home Wi-Fi first connects.", "home_wifi", false, new Runnable() {
                     @Override
                     public void run() {
                         switched(sw[0].isChecked());
@@ -285,9 +285,10 @@ final class HomeWifiPage {
     }
 
     /**
-     * The second hotspot (wifi_ap2, docs/wifi-ap2.md), live: on by default on tcc803x head units; on the others off,
-     * and turning it on asks first (not yet tested there). No switch on a head unit with no Wi-Fi (hmgapid ap2 default:
-     * none), nor with an hmgapid from before it.
+     * The second hotspot (wifi_ap2, docs/wifi-ap2.md), live: on by default on tcc803x head units, from the
+     * restart after home Wi-Fi first connects (the switch shows off until then); on the others off, and turning it on
+     * asks first (not yet tested there). No switch on a head unit with no Wi-Fi (hmgapid ap2 default: none), nor with an
+     * hmgapid from before it.
      */
     void ap2Switch(final LinearLayout card) {
         new Ui.Job<Hmgapid.Result>() {
