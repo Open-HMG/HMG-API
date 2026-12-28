@@ -79,7 +79,7 @@ final class CatalogTab {
         connect = Ui.button(buttons, "Connect to home Wi-Fi (15 min)", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                message.setText("Connecting to home Wi-Fi… (wireless CarPlay and Android Auto are off meanwhile)");
+                message.setText(CatalogFlow.connecting());
                 CatalogFlow.connect(a, new Runnable() {
                     @Override
                     public void run() {

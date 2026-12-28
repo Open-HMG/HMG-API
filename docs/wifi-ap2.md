@@ -155,11 +155,18 @@ come up. A failed start is tried again each minute. If home Wi-Fi moves to anoth
 width, the hotspot follows: a phone on it drops for a moment and joins again.
 
 **While driving.** Home Wi-Fi may stay joined (without ap2 mode it goes off when the car is
-switched on). Once it's lost on the road, the car's client stops searching until the car parks.
-Mods that ask for home Wi-Fi keep using it while it's joined.
+switched on). Once it's lost with the car on, the car's client stops searching until the car
+parks. Mods that ask for home Wi-Fi keep using it while it's joined.
 
-**When parked.** Home Wi-Fi searches and joins again, as it does without ap2 mode. When home
-Wi-Fi isn't wanted, the car's client stays on but idle: it neither joins nor scans.
+**When parked.** Home Wi-Fi searches and joins again, as it does without ap2 mode. Parked
+means switched off, in P, with a door opened and closed (the owner's rule in Settings). Sitting
+in P with the car on counts as driving here. When home Wi-Fi isn't wanted, the car's client
+stays on but idle: it neither joins nor scans.
+
+**Connect now** (the HMG-API app's Home Wi-Fi page, or the Catalogue and Updates tabs' Connect
+button) counts as parked while it lasts, with the car on too: home Wi-Fi searches, joins, and
+isn't paused for projection. On 2.4 GHz the hotspot shares its channel, so a phone on it drops
+for a moment. Shifting out of P ends Connect now, and the drive's rules apply again.
 
 **The car's client is never turned off in ap2 mode.** Turning it off can reload the Wi-Fi driver
 (seen on a car), which takes `wlan1` with it. If the driver reloads anyway (`wlan1` gone, or the
@@ -310,9 +317,12 @@ The parts, for testing and Car Reports:
   directly as an AP doesn't; the hotspot's WPA handshake fails unless the driver's `proptx` is
   off; the driver leaves the new interface's MAC all zero (HMG-API gives it `wlan0`'s, locally
   administered and with one more byte changed, since `p2p0` already has the locally administered
-  one; never one another interface has). `ap2 up` sets `proptx` to 0 and `ap2 down` puts back
-  what it was. hostapd drops to the wifi user before it reads its config, so its config and
-  control socket live in `/data/misc/wifi/hmgapi-ap2/` (root:wifi), not under `/data/hmgapi`.
+  one; never one another interface has). `ap2 up` sets `proptx` to 0, and it stays off for
+  the rest of the boot: turned on again, the driver refused the next `0` while the last start's
+  interface was still there, so a stop and start fell back to the car's own hotspot (seen on a
+  US EV6). It's put back to what it was only when the hotspot leaves `wlan1` for the stock path:
+  the fall back, ap2 switched off, or the keeper stopping. hostapd drops to the wifi user before
+  it reads its config, so its config and control socket live in `/data/misc/wifi/hmgapi-ap2/` (root:wifi), not under `/data/hmgapi`.
 - **Apple's element (wireless CarPlay) on tcc897x**: the car's hostapd there has no
   `apple_device_ie` setting (a config with it fails to start), and Android's hotspot settings keep
   the element empty, though the framework has its own builder for it that the stock service never
@@ -362,4 +372,6 @@ to check:
 - the firewall rules for `wlan1` on an Ioniq 6;
 - your own hotspot from Settings and from the app, the key made for it, and an open one;
 - mobile data sharing, on a car with a hotspot data plan;
-- the rebuild after the Wi-Fi driver reloads.
+- the rebuild after the Wi-Fi driver reloads;
+- the hotspot's address server (dnsmasq) idle while the hotspot is up, and phones still getting an
+  address: `top` shows it near 0% (it used a whole core before).

@@ -1282,7 +1282,10 @@ cat > "$F/bin/dnsmasq" <<'S'
 #!/bin/bash
 # as on the unit: no /var/run, so without --pid-file (no path) it exits at once
 case " $* " in *" --pid-file "*) ;; *) echo "dnsmasq: failed to open pidfile /var/run/dnsmasq.pid: No such file or directory" >&2; exit 5 ;; esac
-echo "dnsmasq $*" >> "$FW/a2.log"; trap 'exit 0' TERM; while :; do sleep 0.2; done
+echo "dnsmasq $*" >> "$FW/a2.log"; trap 'exit 0' TERM
+# its stdin, as Android's dnsmasq waits on it: at its end (or readable) at once it spins, silent it sleeps
+if [ -f "$FW/dns.look" ]; then t=$SECONDS; read -r -t 3 _; if [ $((SECONDS - t)) -ge 2 ]; then echo silent; else echo ready; fi > "$FW/dns.stdin"; fi
+while :; do sleep 0.2; done
 S
 cat > "$F/bin/ping" <<'S'
 #!/bin/sh
@@ -1396,14 +1399,27 @@ verb ap2 down >/dev/null
 # refusals
 mv "$X/data/misc/wifi/hostapd.conf" "$X/data/misc/wifi/hostapd.conf.keep"; : > "$F/fw/a2.log"; bootnow > "$WS/mode"; echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"
 has "no projection network and no stock settings: refused" "no projection network and no stock hotspot settings" "$(verb ap2 up || true)"
-check "... proptx put back" 1 "$(cat "$F/fw/proptx")"
+check "... proptx left off (ap2 keeps it off for the boot: turned on again, the driver may refuse the next off)" 0 "$(cat "$F/fw/proptx")"
 check "... no hostapd started" "" "$(grep '^hostapd' "$F/fw/a2.log" || true)"
 mv "$X/data/misc/wifi/hostapd.conf.keep" "$X/data/misc/wifi/hostapd.conf"
 printf 'ssid=Kia_Ab3d\nkey=k\\ey$HOME12\nband=5\nchannel=149\nsource=connectivity\n' > "$F/fw/projconf"
-: > "$F/fw/dhd.fail"; : > "$F/fw/a2.log"
+# the driver refusing proptx 0 while it's on (the first start of a boot)
+echo 1 > "$F/fw/proptx"; : > "$F/fw/dhd.fail"; : > "$F/fw/a2.log"
 has "proptx can't be turned off: refused (the handshake would fail)" "the driver's proptx isn't off" "$(verb ap2 up || true)"
 check "... nothing added" "" "$(grep 'iface add' "$F/fw/a2.log" || true)"
 rm -f "$F/fw/dhd.fail" "$A2/active"
+# a stop and start within ap2 (seen on a US EV6: the driver refused the second proptx 0 with EINVAL, and ap2 fell
+# back to the car's own hotspot): proptx stays off at the stop, so the start doesn't ask the driver again
+: > "$X/data/hmgapi/settings/allow/wifi_ap2"; verb ap2 up >/dev/null; verb ap2 down >/dev/null
+check "a stop within ap2: proptx stays off" 0 "$(cat "$F/fw/proptx")"
+: > "$F/fw/dhd.fail"; : > "$F/fw/a2.log"; out=$(verb ap2 up || true)
+has "... the start after it: up, though the driver would refuse proptx again" "up: wlan1 on" "$out"
+check "... the driver not asked" "" "$(grep 'dhd set proptx' "$F/fw/a2.log" || true)"
+rm -f "$F/fw/dhd.fail"; verb ap2 down >/dev/null; rm -f "$A2/active"
+# ... and leaving ap2 (its switch off: the car's own hotspot next): proptx back as it was before ap2
+verb ap2 up >/dev/null; rm -f "$X/data/hmgapi/settings/allow/wifi_ap2"; verb ap2 down >/dev/null
+check "ap2 switched off, then its stop: proptx back as it was" 1 "$(cat "$F/fw/proptx")"
+rm -f "$A2/active"
 # client5: a good 5 GHz side (strong, not DFS) picked, in memory only; client24 puts the network's own limit back
 printf 'bssid / frequency / signal level / flags / ssid\naa:01\t2437\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:02\t5500\t-50\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:03\t5180\t-75\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:04\t5745\t-62\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:05\t5765\t-40\t[WPA2-PSK-CCMP][ESS]\tOther\n' > "$F/fw/scan5"
 : > "$F/fw/wpa.cmds"; rm -f "$F/fw/ping.fail" "$F/fw/netfreq" "$A2/freqlist.orig"
@@ -1664,13 +1680,37 @@ out=$(wk)
 hasnt "ap2 mode, the car on: home Wi-Fi stays up" "back to the car's Wi-Fi" "$out"
 check "... still HMG-API's client" "$(bootnow)" "$(cat "$WS/mode")"
 sedi 's/^wpa_state=.*/wpa_state=SCANNING/' "$F/fw/wpa.status"; : > "$F/fw/wpa.cmds"
-has "driving, home Wi-Fi lost: no searching until parked" "home Wi-Fi lost while driving: not searching until the car parks" "$(wk)"
+has "driving, home Wi-Fi lost: no searching until parked" "home Wi-Fi lost with the car on: not searching until the car parks (or Connect now, in P)" "$(wk)"
 check "... disconnected once" DISCONNECT "$(grep -x DISCONNECT "$F/fw/wpa.cmds")"
 : > "$F/fw/wpa.cmds"; wk >/dev/null
 check "... not again at the next check" "" "$(grep -x DISCONNECT "$F/fw/wpa.cmds" || true)"
 park; : > "$F/fw/wpa.cmds"
 has "parked: searching again" "parked: home Wi-Fi searching again" "$(wk)"
 check "... reconnected" RECONNECT "$(grep -x RECONNECT "$F/fw/wpa.cmds" | head -1)"
+# in P with the car on (not "parked": the driver hasn't left), home Wi-Fi lost: nosearch, as on the road. Connect now
+# is the owner asking for home Wi-Fi there: it counts as parked (seen on a US EV6: it searched, then stopped "while driving")
+caron; echo 1 > "$F/fw/veh.gear.park"; sedi 's/^wpa_state=.*/wpa_state=SCANNING/' "$F/fw/wpa.status"; : > "$F/fw/wpa.cmds"; wk >/dev/null
+check "in P, the car on, home Wi-Fi lost: not searching" yes "$([ -f "$A2/nosearch" ] && echo yes || echo no)"
+has "Connect now in ap2 mode: projection said to stay on" "wireless CarPlay and Android Auto stay on, sharing home Wi-Fi's channel" "$(verb now 5)"
+: > "$F/fw/wpa.cmds"
+has "... the next check: the car-on marks gone, searching again" "Connect now: home Wi-Fi searching again" "$(wk)"
+check "... nosearch gone, reconnected" "no RECONNECT" "$([ -f "$A2/nosearch" ] && echo yes || echo no) $(grep -x RECONNECT "$F/fw/wpa.cmds" | head -1)"
+: > "$F/fw/wpa.cmds"; out=$(wk)
+hasnt "... still not joined during Connect now: no nosearch (it isn't a drive)" "not searching until the car parks" "$out"
+check "... searching, not disconnected" "no " "$([ -f "$A2/nosearch" ] && echo yes || echo no) $(grep -x DISCONNECT "$F/fw/wpa.cmds" || true)"
+check "... wifi.json says searching" searching "$(sed 's/.*"state": "\([a-z]*\)".*/\1/' "$X/data/hmgapi/public/wifi.json")"
+# ... a projection start then, on a 2.4 GHz home with no 5 GHz side: shared, as parked, not paused as on the road
+sedi 's/^freq=.*/freq=2437/;s/^wpa_state=.*/wpa_state=COMPLETED/' "$F/fw/wpa.status"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
+printf 'bssid / frequency / signal level / flags / ssid\naa:01\t2437\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\n' > "$F/fw/scan5"
+verb ap2 down >/dev/null; : > "$F/fw/wpa.cmds"; out=$(verb ap2 up projection)
+has "... Connect now, projection on 2.4 GHz: home Wi-Fi stays, the hotspot shares its channel" "parked, so home Wi-Fi stays and the hotspot shares its channel" "$out"
+check "... not paused" "no " "$([ -f "$A2/paused" ] && echo yes || echo no) $(grep -x DISCONNECT "$F/fw/wpa.cmds" || true)"
+# ... out of P: Connect now over (it counted as parked), then the drive's rules: back to 5 GHz for the drive, once
+echo 0 > "$F/fw/veh.gear.park"; out=$(wk)
+has "... out of P: Connect now over" "Connect now over: out of P" "$out"
+check "... the request gone" no "$([ -f "$X/data/hmgapi/wifi/manual" ] && echo yes || echo no)"
+has "... and the hotspot back to 5 GHz for the drive" "driving: the projection hotspot back to 5 GHz (it was on channel 6" "$out$(wk)"
+echo 1 > "$F/fw/veh.gear.park"; verb ap2 down >/dev/null; rm -f "$A2/paused" "$A2/bandmove" "$A2/nosearch"; park
 # tcc897x: its hostapd has no apple_device_ie (projection-config says ie_via=driver): Apple's element goes on
 # through the driver once hostapd is up, never into hostapd's config (it would refuse the whole file)
 verb ap2 down >/dev/null; cp "$F/fw/projconf" "$F/fw/projconf.a"
@@ -1799,7 +1839,7 @@ printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
 sedi 's/^wpa_state=.*/wpa_state=COMPLETED/;s/^freq=.*/freq=5745/' "$F/fw/wpa.status"; echo "chanspec 0xd897 channel 149 width 40 band 5" > "$F/fw/chanspec"; : > "$F/fw/apps.log"
 has "a mod asks for the projection AP: up on wlan1" "projection hotspot on wlan1: up: wlan1" "$(wk)"
 check "... no stock hotspot or projection start" "" "$(grep -E 'start [12]|ensure-projection' "$F/fw/apps.log" || true)"
-verb ap2 down >/dev/null; : > "$F/fw/dhd.fail"
+verb ap2 down >/dev/null; echo 1 > "$F/fw/proptx"; : > "$F/fw/dhd.fail"   # proptx on, as after a restart or a driver reload
 has "... it fails: said, tried again in a minute" "projection hotspot on wlan1: not up yet, trying again in a minute" "$(wk)"
 check "... published: failed (14)" "14" "$(sed 's/.*"state": \([0-9]*\).*/\1/' "$PUB2")"
 hasnt "... not again within the minute" "projection hotspot on wlan1" "$(wk)"
@@ -1891,7 +1931,7 @@ has "... 30 s on: not this boot, said" "HMG-API's Wi-Fi hooks aren't running thi
 check "... ap2 mode off for the hooks' sake, the car's own projection hotspot up" "off 2" "$(sed 's/.*"mode": "\([a-z]*\)".*/\1/' "$PUB2") $(cat "$F/fw/ap" 2>/dev/null)"
 echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/nohooks" "$A2/hookwait"; printf 'home\n' > "$X/data/hmgapi/state/wifi.txt"; park; wk >/dev/null
 # wlan1 doesn't start 3 times in a row: the car's own hotspot for the rest of the boot
-: > "$F/fw/dhd.fail"; rm -f "$A2/failn" "$A2/fallback" "$WS/mode" "$F/fw/ap"; printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
+echo 1 > "$F/fw/proptx"; : > "$F/fw/dhd.fail"; rm -f "$A2/failn" "$A2/fallback" "$WS/mode" "$F/fw/ap"; printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
 echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; rm -f "$F/fw/client"; bootnow > "$WS/ap.boot"   # (the client off; the stock start already counted this boot)
 verb ap2 up projection >/dev/null || true; verb ap2 up projection >/dev/null || true
 hasnt "two failures: not fallen back yet" "fallback" "$(cat "$PUB2")"
@@ -1905,7 +1945,7 @@ r=0; out=$(verb ap2 up projection) || r=$?
 check "... ap2 up refused for the rest of the boot" "1 yes" "$r $(echo "$out" | grep -q "fell back to the car's own hotspot" && echo yes || echo no)"
 echo boot-next > "$X/proc/sys/kernel/random/boot_id"; rm -f "$F/fw/dhd.fail"; wk >/dev/null
 check "a restart: ap2 mode again" on "$(mode2)"
-echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/failn" "$A2/fallback"; : > "$F/fw/dhd.fail"
+echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/failn" "$A2/fallback"; echo 1 > "$F/fw/proptx"; : > "$F/fw/dhd.fail"
 verb ap2 up projection >/dev/null || true; verb ap2 up projection >/dev/null || true; rm -f "$F/fw/dhd.fail"; verb ap2 up projection >/dev/null
 check "two failures, then a start that works: the count starts again" no "$([ -f "$A2/failn" ] && echo yes || echo no)"
 verb ap2 down >/dev/null; rm -f "$DEF"; : > "$AL/wifi_ap2"; wk >/dev/null
@@ -1948,6 +1988,14 @@ wk >/dev/null; verb ap2 up projection >/dev/null; echo running > "$F/fw/props/in
 rm -f "$AL/wifi_ap2"; wk >/dev/null; wk >/dev/null
 check "switched off, no mod asking, the apps had asked: the car's own projection hotspot back" 2 "$(cat "$F/fw/ap" 2>/dev/null)"
 : > "$AL/wifi_ap2"; echo home > "$X/data/hmgapi/state/wifi.txt"; park; wk >/dev/null
+# DHCP's stdin: Android's dnsmasq waits on it too, so it must be silent (a named pipe stands in for the unit's /proc/self/fd/0)
+verb ap2 down >/dev/null; mkdir -p "$X/proc/self/fd"; mkfifo "$X/proc/self/fd/0"; : > "$F/fw/dns.look"; verb ap2 up projection >/dev/null
+n=0; while [ ! -s "$F/fw/dns.stdin" ] && [ $n -lt 80 ]; do sleep 0.1; n=$((n + 1)); done
+check "DHCP on wlan1: nothing to read on its stdin, and no end either (it used a whole CPU core)" silent "$(cat "$F/fw/dns.stdin" 2>/dev/null)"
+dp=$(cat "$A2/dnsmasq.pid"); has "... dnsmasq.pid is dnsmasq's own" dnsmasq "$(ps -p "$dp" -o command=)"
+g0=$(cat "$A2/gen"); wk >/dev/null; check "... so the next check leaves it alone" "$dp $g0" "$(cat "$A2/dnsmasq.pid") $(cat "$A2/gen")"
+verb ap2 down >/dev/null; sleep 0.5; check "... gone with the hotspot" no "$(kill -0 "$dp" 2>/dev/null && echo yes || echo no)"
+rm -f "$F/fw/dns.look" "$F/fw/dns.stdin" "$X/proc/self/fd/0"; rmdir "$X/proc/self/fd" "$X/proc/self"
 # ap2 mode switched off with the hotspot up: taken down at the next tick (no restart needed), told off
 verb ap2 up projection >/dev/null; hp=$(cat "$A2/hostapd.pid")
 rm -f "$AL/wifi_ap2"; out=$(wk)
