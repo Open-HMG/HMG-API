@@ -165,12 +165,20 @@ Wi-Fi isn't wanted, the car's client stays on but idle: it neither joins nor sca
 hotspot is up, the idle client is otherwise limited to the hotspot's channel; that limit is lifted for
 the search and put back right after. The hotspot stays up, but the radio leaves its channel for a few
 seconds, so with a phone on it HMG-API asks first (`wifi scan anyway`). Without ap2 mode the hotspot
-goes off for the search, about half a minute, and comes back afterwards.
+goes off for the search, about half a minute (not timed on a car yet), and comes back afterwards. If
+the head unit is too slow to answer within 20 seconds, the search still finishes, and the next
+`wifi scan` within a minute gets its list without turning the hotspot off again.
 
-**The car's client is never turned off in ap2 mode.** Turning it off can reload the Wi-Fi driver
-(seen on a car), which takes `wlan1` with it. If the driver reloads anyway (`wlan1` gone, or the
-hotspot's program gone while the hotspot should be up), HMG-API says so in its log and builds the
-hotspot again, at most once a minute, and tells the projection apps as for a restart.
+**One network you choose** (`hmgapid wifi use <network>`, in P only) is the only one the client tries,
+until that request ends or you tap Connect now. If you shift out of P before it has started, it waits
+until the car is in P again, as long as the request lasts.
+
+**The car's client is never turned off in ap2 mode**, with one exception. Turning it off can reload
+the Wi-Fi driver (seen on a car), which takes `wlan1` with it. The exception is a search you ask for
+while no hotspot is up: a client that was off before it goes off again afterwards. If the driver
+reloads anyway (`wlan1` gone, or the hotspot's program gone while the hotspot should be up), HMG-API
+says so in its log and builds the hotspot again, at most once a minute, and tells the projection
+apps as for a restart.
 
 ## Your own hotspot
 
