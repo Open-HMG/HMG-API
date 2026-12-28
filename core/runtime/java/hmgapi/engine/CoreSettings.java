@@ -63,6 +63,9 @@ public final class CoreSettings {
                 "Lets a mod dismiss the notice the car shows at start (only in P, once per start).");
         add("block_ambient_light", "toggle", false, "live", true, "allow:block_ambient_light", "Block mod light control",
                 "Keeps every mod off the ambient light.");
+        add("ble", "toggle", false, "restart", true, "allow:ble", "Bluetooth LE (testing)",
+                "Off: HMG-API starts no Bluetooth LE code in the car's Bluetooth app. On: mods that declare Bluetooth LE can scan and connect alongside phone calls and audio. Also on with hmgapi.json \"ble\": true.");
+        ALSO.put("ble", "ble");
         add("safe", "toggle", false, "restart", true, "safe", "Safe mode",
                 "Every mod off at once, without removing anything: their services, apps and network rules within "
                 + "seconds, their hooks from the next restart. HMG-API turns it on by itself when Android keeps failing to start.");
