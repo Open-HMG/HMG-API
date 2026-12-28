@@ -236,7 +236,8 @@ to Android's file and also gives it to the running client. No restart is needed,
 that the answer names, on a line that starts with `after-restart:`: the client refuses the change, or
 a name with letters outside ASCII is changed or forgotten. Then it counts after a restart. A new
 password for the network it's on makes the client leave and join again at once (the answer's second line
-starts with `reconnecting:`), so whether it's connected after that says whether the password is right.
+starts with `reconnecting:`), so whether it's connected after that says whether the password is right. Forgetting
+the last saved network ends Connect now, as Back does.
 
 **A search you ask for** (`hmgapid wifi scan`, in P only) looks at every channel once. While the
 hotspot is up, the idle client is otherwise limited to the hotspot's channel; that limit is lifted for

@@ -7,7 +7,8 @@
   Off-car only.
 - **Networks can be added, corrected and forgotten while home Wi-Fi is on.** This was refused, and
   next to the second hotspot a new network or key only counted after a restart. The app says so when
-  a change still needs one. Off-car only.
+  a change still needs one. Forgetting the last one ends Connect now, so the car's hotspot comes back.
+  Off-car only.
 - **A phone isn't dropped for nothing when home Wi-Fi joins on 2.4 GHz.** The second hotspot restarted
   to follow it, paused home Wi-Fi and came back on the channel it had. HMG-API now decides first.
   On 2.4 GHz the phone still drops once as home Wi-Fi joins, and once more when you shift out of P,

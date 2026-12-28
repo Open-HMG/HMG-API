@@ -800,6 +800,14 @@ r=0; out=$(verb now 5) || r=$?; check "now with home Wi-Fi off: said" "1 home Wi
 mkdir -p "$X/data/hmgapi/settings/allow"; : > "$X/data/hmgapi/settings/allow/home_wifi"
 r=0; out=$(verb now 5) || r=$?; has "... just switched on: what to do, not \"off\"" "1 home Wi-Fi is on, but not set up yet: try again in a few seconds" "$r $out"
 rm -f "$X/data/hmgapi/settings/allow/home_wifi"; printf 'home\n' > "$X/data/hmgapi/state/wifi.txt"
+# every saved network forgotten during a request: nothing to look for, so the hotspot doesn't wait for the time to be up
+cp "$NET" "$NET.keep"; cp "$F/fw/nets" "$F/fw/nets.keep"; first=$(verb saved | sed -n 1p); verb now 0 >/dev/null; wk >/dev/null
+verb forget "$first" >/dev/null; wk >/dev/null
+check "one of two networks forgotten during Connect now: still looking for the other" "searching off" "$(state) $(ap)"
+verb saved | while IFS= read -r n; do verb forget "$n" </dev/null >/dev/null; done; log=$(wk)
+has "... the last one too: over, the hotspot again" "the car's Wi-Fi client off, the hotspot back" "$log"
+check "... the request gone" "waiting 2 no" "$(state) $(ap) $([ -f "$X/data/hmgapi/wifi/manual" ] && echo yes || echo no)"
+mv "$NET.keep" "$NET"; mv "$F/fw/nets.keep" "$F/fw/nets"
 mv "$NET" "$NET.keep"; check "now with no saved networks: refused" "no saved networks: add one first" "$(verb now 5 || true)"; mv "$NET.keep" "$NET"
 
 # a restart while parked: Android remembers Wi-Fi on; the hotspot comes back first
@@ -2364,6 +2372,8 @@ printf '%s\n' "$keep" > "$NET"; printf '%s\n' "$netsk" > "$F/fw/nets"
 # joined to the network that's forgotten
 wst COMPLETED; at_s 51820; wk >/dev/null; keep=$(cat "$NET"); echo "0 " > "$A2/freqlist.orig"; verb forget Willows >/dev/null
 check "forget the network it's joined to: left, its band limit forgotten too" "SCANNING 0 no" "$(sed -n 's/^wpa_state=//p' "$F/fw/wpa.status") $(grep -c Willows "$F/fw/nets" || true) $(yn test -f "$A2/freqlist.orig")"
+verb saved | while IFS= read -r n; do verb forget "$n" </dev/null >/dev/null; done; hp=$(cat "$A2/hostapd.pid"); : > "$F/fw/wpa.cmds"; wk >/dev/null
+check "... the last network forgotten: the request ends as with Back, the projection hotspot kept" "DISCONNECT  waiting off no yes" "$(cmds) $(state) $(home_on) $(yn test -f "$WS/manual") $(yn kill -0 "$hp")"
 printf '%s\n' "$keep" > "$NET"
 # home Wi-Fi off, the client idle beside the hotspot: known at once, but not joined
 fresh_p; wk >/dev/null; : > "$F/fw/wpa.cmds"; HMGAPI_WIFI_PSK=idle-key-123 verb join Idle >/dev/null

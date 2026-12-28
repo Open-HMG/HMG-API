@@ -462,6 +462,8 @@ final class HomeWifi {
         "    [ $live != 2 ] || { echo \"not forgotten: $starting\"; return 1; }",
         "    [ ! -f $NET ] || put_net \"$(without \"$1\")$nl\" || { echo \"not forgotten: $not_written\"; return 1; }",
         "    echo \"forgotten: $1\"",
+        "    # the last one: a request (Connect now) ends as with Back, or without ap2 mode the hotspot stays off for nothing",
+        "    [ -n \"$(saved)\" ] || ! manual || back >/dev/null",
         "    [ $live = 0 ] || return 0",
         "    if net_drop \"$1\"; then net_look",
         "    else echo \"after-restart: the car's Wi-Fi client still has it while it runs: gone after a restart\"; fi",
