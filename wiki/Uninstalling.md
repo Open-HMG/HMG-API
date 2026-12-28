@@ -39,6 +39,8 @@ gear). The steps that need Android (removing the HMG-API app and turning the mod
 ★ keys back to None) are skipped while it's down. If it stops with a FAIL line, see
 [below](#when-the-uninstall-stops). Before uninstalling, try safe mode, which turns every
 mod off without removing anything: [Troubleshooting](Troubleshooting#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing).
+An Android setting a mod changed can't go back with Android down either: the uninstall names it,
+with its stock value.
 
 **After a firmware update:** the update already put the system files back to stock,
 and the uninstall leaves the new firmware's files as they are. Settings mods changed
@@ -55,7 +57,8 @@ why, and HMG-API stays installed, because it has the stock copies:
 - **With Android up,** nothing of HMG-API is removed. Do what the line says, usually restart
   and uninstall again.
 - **With Android down,** the file Android starts from (`app_process`) goes back to stock all
-  the same, and HMG-API's hooks are off. Restart, in P
+  the same, and HMG-API's hooks are off. Before that, HMG-API also tries to put back what your
+  mods changed since the last good start, which works without any part of Android. Restart, in P
   (`adb shell "hmgapid reboot --gear-unknown-ok"`): at every start HMG-API tries
   again to undo an Apply that was cut off. Then uninstall again.
 
@@ -73,7 +76,18 @@ adb shell "hmgapid sh 'sh /data/hmgapi/uninstall.sh --purge --keep-nothing'"
 This also deletes the last stock copies on the head unit. If HMG-API is already uninstalled,
 install it again first, because the command needs it.
 
-**Android still doesn't start?** Put the stock copies back yourself, over adb. This lists them:
+**Android still doesn't start?** First undo the last change, over adb. (The uninstall tries that
+too; if it worked, this says there's nothing to undo.)
+
+```
+adb shell "hmgapid sh 'sh /data/hmgapi/boot.sh undo'"
+```
+
+It puts the system files back as they were at the last good start and removes the ones that mods
+added since. Then restart, in P (`adb shell "hmgapid reboot --gear-unknown-ok"`), and uninstall
+again.
+
+If that doesn't help, put the stock copies back yourself. This lists them:
 
 ```
 adb shell "hmgapid sh 'ls -R /data/hmgapi/stock/system'"
@@ -89,8 +103,18 @@ adb shell "hmgapid remount rw"
 adb shell "hmgapid sh 'cd /system/lib && cp /data/hmgapi/stock/system/lib/example.so example.so.new && chmod 644 example.so.new && sync && mv example.so.new example.so'"
 ```
 
-Use `chmod 755` instead of `644` for a file in `bin` or `xbin`. Then, in P,
-`adb shell "hmgapid reboot --gear-unknown-ok"`.
+Use `chmod 755` instead of `644` for a file in `bin` or `xbin`.
+
+A file that a mod **added** has no stock copy, so it isn't in that list: delete it. The first
+command shows the files HMG-API changed, with `"stock": "absent"` under the added ones; the
+second deletes one, here `lib/added.so`:
+
+```
+adb shell "hmgapid sh 'grep -e /system/ -e absent /data/hmgapi/state/files.json'"
+adb shell "hmgapid sh 'rm /system/lib/added.so'"
+```
+
+Then, in P, `adb shell "hmgapid reboot --gear-unknown-ok"`.
 
 **A warning that a file may still be changed** means its stock copy was damaged too. Installing
 the head unit's own software again, the same version, puts it back

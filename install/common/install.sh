@@ -66,16 +66,20 @@ remount() {
     mount -o remount,"$1" /system >/dev/null 2>&1
 }
 
-# put <payload file> <path> <mode> <group>: copy, md5 check, rename into place. A missing or empty
-# source is refused first: its md5 would match a missing or empty target ("already in")
+# listed <payload file>: its md5 in the MANIFEST the payload was checked against ($LISTED, below)
+listed() { echo "$LISTED" | while read -r m f; do [ "$f" = "$1" ] && { echo "$m"; break; }; done; }
+
+# put <payload file> <path> <mode> <group>: copy, md5 check, rename into place. By the MANIFEST's md5,
+# not one taken from the file now: a payload file that goes bad after the payload's check would match
+# its own. A missing or empty source is refused first, before anything is said about its target
 put() {
     local src=$P/$1 dst=$ROOT$2 want
-    want=$(sum "$src")
+    want=$(listed "$1")
     [ -s "$src" ] && [ -n "$want" ] || fail "payload file $1 is missing or empty (copy the payload again)"
     [ "$(sum "$dst")" = "$want" ] && return 0
     cp "$src" "$dst.hmgapi-new" || { rm -f "$dst.hmgapi-new"; fail "copy $1"; }   # a full /system: not its last room too
     chmod "$3" "$dst.hmgapi-new"; chown root:"$4" "$dst.hmgapi-new" 2>/dev/null
-    [ "$(sum "$dst.hmgapi-new")" = "$want" ] || { rm -f "$dst.hmgapi-new"; fail "md5 mismatch after copying $1"; }
+    [ "$(sum "$dst.hmgapi-new")" = "$want" ] || { rm -f "$dst.hmgapi-new"; fail "md5 mismatch after copying $1: it isn't the file MANIFEST lists, so $2 stays as it was (copy the payload again)"; }
     sync   # on disk before the rename: a reset right after it never leaves an empty file (no zygote)
     mv "$dst.hmgapi-new" "$dst" || { rm -f "$dst.hmgapi-new"; fail "rename onto $2"; }
     log "installed $2"
@@ -124,6 +128,7 @@ install_lock
 log "HMG-API $VERSION install $(date)"
 # the progress screen (lib.sh, progress_begin): 6 steps
 if [ -f "$D/installed.txt" ]; then progress_begin update 6; else progress_begin install 6; fi
+WAS=$(hmgapi_version_on_unit)   # the release this one replaces (its install record), before this install writes its own
 gear_gate "the install"   # only in P, before anything changes (lib.sh); a refusal shows on the progress screen
 progress 1 "Checking the download and this head unit"
 
@@ -147,12 +152,14 @@ w=$(nemesis_real_left) && log "warning: $w"
 w=$(nemesis_folder_left) && log "warning: $w"
 
 # the payload is whole
-f=$(md5_check "$P" "$P/MANIFEST") || fail "payload file $f is damaged or missing (copy it again)"
+# (its list read once: the copies below go by the one checked here, whatever a bad stick reads later)
+LISTED=$(cat "$P/MANIFEST" 2>/dev/null) || fail "payload file MANIFEST is damaged or missing (copy it again)"
+f=$(echo "$LISTED" | md5_listed "$P" MANIFEST) || fail "payload file $f is damaged or missing (copy it again)"
 # ... and so is its list: it names every file build.sh puts beside it (install-test.sh compares the
 # two). One cut short at the end of a line passes above, with the files after that line unchecked (#624)
 PAYLOAD_FILES="hmgapid lpatch app_process libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar HmgApi.apk install.sh uninstall.sh lib.sh stock.txt app-pending.sh app-open.sh hook-check.sh after-nemesis.sh boot.sh MAPS.md5"
 for f in $PAYLOAD_FILES; do
-    grep -q " $f\$" "$P/MANIFEST" || fail "payload file MANIFEST doesn't list $f, so it's damaged (copy the payload again). Nothing was changed."
+    [ -n "$(listed "$f")" ] || fail "payload file MANIFEST doesn't list $f, so it's damaged (copy the payload again). Nothing was changed."
 done
 # ... the hook maps too (MAPS.md5, in the MANIFEST, lists them), before anything changes
 if [ -s "$P/MAPS.md5" ] || [ -d "$P/maps" ]; then
@@ -186,7 +193,7 @@ done
 B=$ROOT$Z
 KEEP=$ROOT/system/bin/app_process.hmgapi-stock
 BAK=$D/stock/system/bin/app_process
-WRAP=$(sum "$P/app_process")
+WRAP=$(listed app_process)
 HAVE=$(sum "$B")
 known=
 while read m label; do [ "$m" = "$HAVE" ] && known=$label; done < "$P/stock.txt"
@@ -387,6 +394,49 @@ if [ -f "$P/libhmgapi_fxprobe.so" ]; then
     mkdir -p "$D/lib" && cp "$P/libhmgapi_fxprobe.so" "$D/lib/libhmgapi_fxprobe.so.new" && chmod 644 "$D/lib/libhmgapi_fxprobe.so.new" \
         && mv "$D/lib/libhmgapi_fxprobe.so.new" "$D/lib/libhmgapi_fxprobe.so" || fail "keep the audio effects test-load library in $D/lib, so nothing on /system was changed"
 fi
+# The install record (installed.txt: what's installed, for uninstall.sh, the app and the USB
+# routes) and the on-unit uninstaller with the scripts it needs, written in full now, beside
+# their places (record.new), before anything on /system changes: a full or read-only /data
+# then stops the install with /system untouched. After the swap they only move into place
+# (renames in /data, which need no room): the scripts before the hooks are turned on, uninstall.sh
+# the last of them (one cut off before lib.sh or stock.txt is in never leaves an uninstaller that
+# can't start: the USB stick's uninstall then uses its own), and the record itself the very last
+# step, after the hook maps: a record on the unit always has its uninstaller, its hooks turned on
+# and its maps, and an install stopped before then is no "already installed". By the MANIFEST
+# ($LISTED, as put), never a file's own md5: put below checks each file it writes against the
+# same, and fails otherwise.
+REC=$D/record.new
+REC_FILES="lib.sh stock.txt app-pending.sh hook-check.sh after-nemesis.sh boot.sh uninstall.sh"
+rec_stage() {
+    local f
+    rm -rf "$REC" && mkdir -p "$REC" || return 1
+    for f in $REC_FILES; do
+        cp "$P/$f" "$REC/$f" && [ "$(sum "$REC/$f")" = "$(listed "$f")" ] || return 1
+    done
+    chmod 700 "$REC/uninstall.sh" "$REC/app-pending.sh" "$REC/hook-check.sh" "$REC/after-nemesis.sh" "$REC/boot.sh" || return 1
+    {
+        echo "version $VERSION"
+        echo "build $(cat "$P/BUILD" 2>/dev/null)"
+        echo "date $(date)"
+        for f in hmgapid:/system/bin/hmgapid lpatch:/system/bin/lpatch libhmgapi_hook.so:/system/lib/libhmgapi_hook.so hmgapi-hook.jar:/system/framework/hmgapi-hook.jar; do
+            echo "file $(listed "${f%%:*}") ${f#*:}"
+        done
+        echo "file $WRAP /system/bin/app_process"   # the wrapper, wherever it goes ($ZS)
+    } > "$REC/installed.txt" || return 1
+    # whole: the last line is there (a write that ran out of room stops short)
+    grep -q "^file $WRAP /system/bin/app_process\$" "$REC/installed.txt"
+}
+rec_stage || { rm -rf "$REC"; fail "can't save HMG-API's install record and uninstaller in $D (is /data full or read-only?), so nothing on /system was changed. Free some space and run the install again."; }
+
+# which apply this install runs (below): HMG-API's own change set only (engine apply --own) for an
+# update from 2.x, else everything. A full one is owed until it goes through: its mark goes in
+# before anything on /system changes, and so before the install record (the engine drops it once
+# a full apply exits 0). A run that stops after the wrapper goes in (the next run is an update by
+# the wrapper), or after the record, or whose apply fails, isn't taken for an update from 2.x then
+# (nor is one while boot.sh's undo has begun and isn't finished: only a full apply ends that)
+OWN=
+[ -n "$UPDATE" ] && [ -n "$WAS" ] && [ ! -f "$D/state/full-apply-owed" ] && [ ! -e "$D/state/undo/changed" ] && [ ! -e "$D/state/undo/by-owner" ] && case "$(version_cmp "$WAS" 2.0.0-0)" in "="|">") OWN=--own ;; esac
+[ -n "$OWN" ] || { mkdir -p "$D/state" && true 2>/dev/null > "$D/state/full-apply-owed"; } || log "note: couldn't mark the full apply as owed"
 
 progress 3 "Putting HMG-API's files on /system"
 # NEMESIS may take farms down before its underlying remount fails. fail()
@@ -444,23 +494,36 @@ sync
 remount ro || log "note: /system stays rw until the next restart (it's busy; NEMESIS also mounts it rw at boot)"
 REMOUNTED=
 
+# the uninstaller and its scripts (staged above) into place before the hooks go on, the record at
+# the very end. A rename that fails (/data went read-only during the install) leaves HMG-API's
+# files on /system with the previous record, or none, and the owner is told the two ways out,
+# both of which work with no record on the unit: the install again (it writes every file again),
+# or the USB stick's uninstall (the payload's own uninstaller when the unit has none, #477). What
+# it says goes by what's on the unit, not by $UPDATE: after a firmware start-over a new install
+# can find an old hook/enable, and an update (the wrapper in) can find no record. Hooks on means
+# hook/enable with neither hook/disable (the owner's switch) nor hook/tripped (the boot guard):
+# the wrapper goes by the three (core/zygote)
+# rec_put <what> <files>: renamed into place, or the install stops with what's on the unit
+rec_put() {
+    local what=$1 f w
+    shift
+    for f in "$@"; do
+        mv "$REC/$f" "$D/$f" && continue
+        if [ -f "$D/installed.txt" ]; then w="the previous install record stays"
+        else w="there's no install record on the unit"; fi
+        if [ ! -f "$D/hook/enable" ]; then w="$w, and HMG-API's hooks weren't turned on"
+        elif [ -f "$D/hook/disable" ] || [ -f "$D/hook/tripped" ]; then w="$w, and HMG-API's hooks stay off (turned off on the unit: hook/disable, or the boot guard's hook/tripped)"
+        else w="$w, and HMG-API's hooks are on (they run at the next restart)"; fi
+        fail "HMG-API's files are on /system, but $what couldn't be saved in $D (is /data full or read-only?); $w. Run the install again once /data takes files, or uninstall with the HMG-API USB stick (HMGAPI/UNINSTALL)."
+    done
+}
+rec_put "its uninstaller and the scripts it needs" $REC_FILES
+
 # hooks on at the next restart (the zygote wrapper's boot guard counts from 0)
 echo 0 > "$D/hook/starts.new"; sync   # whole or not at all: an empty one keeps the hooks off, none counts as 0
 { [ -s "$D/hook/starts.new" ] && mv "$D/hook/starts.new" "$D/hook/starts"; } || rm -f "$D/hook/starts.new" "$D/hook/starts"
 rm -f "$D/hook/boot" "$D/hook/tripped" "$D/hook/disable"
 : > "$D/hook/enable"
-
-# what's installed, for uninstall.sh and the app
-{
-    echo "version $VERSION"
-    echo "build $(cat "$P/BUILD" 2>/dev/null)"
-    echo "date $(date)"
-    for f in /system/bin/hmgapid /system/bin/lpatch /system/lib/libhmgapi_hook.so /system/framework/hmgapi-hook.jar; do
-        echo "file $(sum "$ROOT$f") $f"
-    done
-    echo "file $(sum "$B") /system/bin/app_process"   # the wrapper, wherever it is ($Z)
-} > "$D/installed.txt"
-cp "$P/uninstall.sh" "$P/lib.sh" "$P/stock.txt" "$P/app-pending.sh" "$P/hook-check.sh" "$P/after-nemesis.sh" "$P/boot.sh" "$D/" && chmod 700 "$D/uninstall.sh" "$D/app-pending.sh" "$D/hook-check.sh" "$D/after-nemesis.sh" "$D/boot.sh"
 # NEMESIS on the unit now (an update of a unit that has both): after-nemesis.sh checks HMG-API once
 # it's gone
 { [ -e "$ROOT/system/xbin/nemesis" ] || [ -e "$ROOT/system/app/NEMESIS.apk" ]; } && mkdir -p "$D/state" && : > "$D/state/nemesis.seen"
@@ -490,6 +553,9 @@ if [ -d "$P/maps" ]; then
     sync   # the swap too
     log "hook maps: $(grep -c car.json "$P/MAPS.md5") car(s)"
 fi
+# the install record, the very last step of HMG-API's own install (above, at rec_stage)
+rec_put "its install record" installed.txt
+rmdir "$REC" 2>/dev/null
 
 # start hmgapid now if none runs. A running one (maybe an older build) is left
 # alone: this script may be its child (hmgapid sh), and the restart swaps it.
@@ -532,22 +598,41 @@ fi
 # now, so they're in at the restart the install asks for anyway (new feature files are read at
 # boot). HMG-API's own files are in already, so this never fails the install: a failed apply is
 # rolled back by the engine itself (and a cut-off one by boot.sh's recover), and the owner's next
-# Apply tries again. The base state's switch: the app's Settings > Wi-Fi, or hmgapi.json "base": false.
-r=
+# Apply tries again. --installer: what an undo turned off (public/undone) stays said, as the owner hasn't
+# applied anything. The base state's switch: the app's Settings > Wi-Fi, or hmgapi.json "base": false.
+# An update from 2.x applies HMG-API's own change set only (engine apply --own): what the owner
+# changed and hasn't applied yet (mods installed, removed or turned off, settings) waits for their
+# Apply, rather than running mid-install (apps rebuilt, services restarted, a USB configuration
+# prop that drops the adb link the install came over). A first install, one over 1.x (no base
+# state yet), one after a firmware update (UPDATE unset) or one after a run whose full apply didn't
+# go through (full-apply-owed) applies everything: OWN, set before /system changes.
+r=; PENDING=
 gear_still "the install"   # GEAR_OK: gear_gate's go-ahead (a first install has no vehicle service the engine could ask)
 if [ -z "$ROOT" ]; then
-    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine apply $GEAR_OK 2>&1)
+    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine apply $OWN --installer $GEAR_OK 2>&1)
     rc=$?
 elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
-    r=$($HMGAPI_TEST_ENGINE apply $GEAR_OK 2>&1)
+    r=$($HMGAPI_TEST_ENGINE apply $OWN --installer $GEAR_OK 2>&1)
     rc=$?
 else
     rc=skip
 fi
+# the engine's "pending" line (the owner's changes that wait for their Apply), whatever the exit
+# (an --own apply refused out of P says it too): on the progress screen's result, and last in
+# install.log, once
+rest=
+if [ "$rc" != skip ]; then
+    set -f; o=$IFS; IFS=$NL
+    for l in $r; do case "$l" in "pending  "*) PENDING=${l#pending  } ;; *) rest="$rest$l$NL" ;; esac; done
+    IFS=$o; set +f
+    rest=${rest%$NL}
+fi
 case $rc in
-    0) log "engine apply (the base state and the mods' changes):"; log_text "$r" ;;
+    0) if [ -n "$OWN" ]; then log "engine apply (HMG-API's own changes, an update from $WAS):"; else log "engine apply (the base state and the mods' changes):"; fi
+       log_text "$rest"
+       [ -n "$OWN" ] || rm -f "$D/state/full-apply-owed" ;;
     skip) ;;
-    *) log "WARNING: engine apply didn't finish (exit $rc); what it said:"; log_text "$r"
+    *) log "WARNING: engine apply didn't finish (exit $rc); what it said:"; log_text "$rest"
        # an engine that was killed, or whose own rollback failed, leaves its journal: the next start uses it
        if [ -f "$D/state/journal.json" ] || [ -f "$D/state/staged-swap.json" ]; then
            log "HMG-API itself is installed. What the engine changed is put back at the next start; after that, Apply changes in the HMG-API app to try again."
@@ -558,10 +643,11 @@ esac
 # check goes on without a reading. The screen and the log say it when the base state is among
 # what waits (the plan's lines for HMG-API's own changes)
 WAITS=
+[ -n "$PENDING" ] && WAITS=" $PENDING."
 case $rc in
     0|skip) ;;
     *)  if echo "$r" | grep -e '^change .*[[, ]hmgapi[],]' -e '^update .*[[, ]hmgapi[],]' -e '^setting .*[[, ]hmgapi[],]' >/dev/null; then
-            WAITS=" The car's Wi-Fi isn't set up for mods yet: with the car in P, open HMG-API and tap Apply changes."
+            WAITS=" The car's Wi-Fi isn't set up for mods yet: with the car in P, open HMG-API and tap Apply changes.$WAITS"
             log "the base state (the car's Wi-Fi, for mods) isn't in yet: it waits for Apply changes in the HMG-API app, with the car in P"
         fi
         if [ -z "$ROOT" ]; then
@@ -599,3 +685,4 @@ if [ "$P_OP" = update ]; then progress_end done "HMG-API $VERSION updated. Your 
 else progress_end done "HMG-API $VERSION installed.$WAITS" $RESTART_BY; fi
 if [ -n "$P_LOST" ]; then log "HMG-API $VERSION installed, but don't restart the head unit: Android may not start again. Ask for help at github.com/Open-HMG/HMG-API."
 else log "HMG-API $VERSION installed. Restart the head unit to turn it on."; fi
+[ -z "$PENDING" ] || log "$PENDING"

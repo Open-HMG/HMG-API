@@ -35,7 +35,9 @@ Over each screen, the header:
 - **Restart unit** and **Apply changes** (shows what will change, then applies it).
 
 With safe mode on, or after the boot guard turned the hooks off, a banner under the header
-says so on every screen, with the way out.
+says so on every screen, with the way out. After HMG-API undid a change Android didn't start
+with, the app opens by itself once, and the banner says which mods were turned off, until you
+turn safe mode off or apply a change.
 
 Two more have a banner there, until they're sorted out: **USB port in computer mode** (the car
 [reads no USB stick and no phone](Troubleshooting#the-car-reads-no-usb-stick-and-no-phone); its
@@ -78,8 +80,9 @@ for it there.
 The catalogue on the left (mods the HMG-API project lists, downloaded over home Wi-Fi), as
 cards with a search box and filters (works on this car, all, updates, installed, not
 installed); tap a card for everything about it. Updates on the right: newer versions of your
-mods and of HMG-API, **Update all**, and **Check the USB stick** (HMG-API releases and mod zips
-in `HMGAPI/updates/` on a USB stick). The catalogue shows up to three cards per row and
+mods and of HMG-API, **Update all** (a mod that can't be updated is left as it is, and the
+result says why; the others are updated), and **Check the USB stick** (HMG-API releases and mod
+zips in `HMGAPI/updates/` on a USB stick). The catalogue shows up to three cards per row and
 the USB list up to two. You can install a single ZIP on its own. Installs start only
 with the car in P.
 
@@ -95,7 +98,12 @@ with the car in P.
 - **Wi-Fi**: home Wi-Fi (the switch, where it is now, **Connect now** with a time limit),
   saved networks and those seen last time, and the car's own Wi-Fi switch. With the car off but
   its screen still on, home Wi-Fi waits while your phone uses wireless CarPlay or Android Auto,
-  or a mod's Reconnect asked for them back, for up to 30 minutes.
+  or a mod's Reconnect asked for them back, for up to 30 minutes. **Second hotspot
+  for wireless CarPlay and Android Auto** keeps home Wi-Fi connected next to projection (ap2
+  mode): on by default on tcc803x head units; on others it's off and asks you to confirm before
+  turning on, as it isn't tested there yet. **Your hotspot (ap2 mode)** starts and stops your
+  own hotspot and shows the key HMG-API made for it
+  ([ap2 mode](https://github.com/Open-HMG/HMG-API/blob/main/docs/wifi-ap2.md)).
 - **Phone projection**: what mods change in Android Auto and CarPlay.
 - **Updates**: the automatic check when home Wi-Fi connects, downloading mod updates ahead,
   the car's own over-the-air updates (blocked by default, so an update can't replace what

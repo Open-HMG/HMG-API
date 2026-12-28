@@ -309,7 +309,23 @@ adb shell "while true; do hmgapid service-log hmgapi vehicle; sleep 5; done" | g
 
 1. `adb shell hmgapid reboot`: everything above still works (bindings, panel page,
    services: `adb shell hmgapid services`).
-2. Remove Car Check:
+2. An update with a change waiting: turn the wireless mod off without applying, then
+   install the same release over it:
+   ```
+   adb shell hmgapid disable wireless-carplay-aa
+   ```
+   ```
+   ./hmgapi-adb.sh install
+   ```
+   - **Expect:** the progress screen's result ends with "... wait for Apply in the HMG-API
+     app: wireless-carplay-aa", and so does the last line of `/data/hmgapi/install.log`
+     (once); install.log has "engine apply (HMG-API's own changes, an update from ...)".
+     Nothing was rebuilt mid-install: `adb shell hmgapid engine status` says `ok` for
+     every file, with wireless-carplay-aa still among the mods of its files (they're as
+     before; with the mod off its code doesn't load, so wireless CarPlay/Android Auto
+     doesn't connect until it's back on). Then `adb shell hmgapid enable wireless-carplay-aa` and `adb shell
+     hmgapid engine apply`: "nothing to do".
+3. Remove Car Check:
    ```
    adb shell hmgapid engine remove car-check
    ```
@@ -320,7 +336,7 @@ adb shell "while true; do hmgapid service-log hmgapi vehicle; sleep 5; done" | g
      car's again, Android Auto back to stock DPI on the next connection. The app's
      Remove button does the same; tap it for one of the other mods if you want to
      see it work.
-3. Optional, at the very end: `./hmgapi-adb.sh uninstall`, then `adb reboot`: the
+4. Optional, at the very end: `./hmgapi-adb.sh uninstall`, then `adb reboot`: the
    unit is stock (the menu has no HMG-API tile; CarPlay/AA wired as stock).
 
 ## 10b. Only in P, and what reverse does to a running install

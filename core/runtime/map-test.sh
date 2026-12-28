@@ -11,7 +11,8 @@ java -cp "$CP" hmgapi.engine.MapProbeTest "$T/probe"
 javac --release 8 -cp "$CP" -d "$CP" core/runtime/test/hmgapi/engine/MapCheckTest.java
 java -cp "$CP" hmgapi.engine.MapCheckTest
 javac --release 8 -cp "$CP" -d "$CP" core/runtime/test/hmgapi/engine/MapProbeMethodTest.java
-java -cp "$CP" hmgapi.engine.MapProbeMethodTest "$T/probe-method" "$(python3 -I -c 'import sys; sys.path.insert(0, "tools"); import dexsig; print(dexsig.SAMPLE_SIG)')"
+java -cp "$CP" hmgapi.engine.MapProbeMethodTest "$T/probe-method" "$(python3 -I -c 'import sys; sys.path.insert(0, "tools"); import dexsig; print(dexsig.SAMPLE_SIG)')" \
+    "$(python3 -I -c 'import sys; sys.path.insert(0, "tools"); import dexsig; print(dexsig.SAMPLE_OPSIG)')"
 # a field's accesses: tools/map-car.py and MapProbe agree on a real dex (the engine's own classes,
 # and a bridge method: the same name and parameters as another, another return type)
 D8=$(. tools/env.sh; echo "$D8"); AJ=$(. tools/env.sh; echo "$ANDROID_JAR")

@@ -164,6 +164,17 @@ refused_as_was "a MANIFEST cut short after a line" "payload file MANIFEST doesn'
 refused_as_was "... inside an md5" "payload file MANIFEST is damaged or missing"
 { sed -n '1,2p' $T/manifest.keep; sed -n 3p $T/manifest.keep | tr -d '\n'; } > $P/MANIFEST
 refused_as_was "... before a line's end: that line is still checked" "payload file app_process is damaged or missing"
+cp $T/manifest.keep $P/MANIFEST; cp $T/wrapper.keep $P/app_process
+# a bad stick: whole on every read but one, the one install.sh goes by
+short_read() {   # <exit>: cat's first read of MANIFEST ends after two lines
+    printf '#!/bin/sh\ncase $1 in */MANIFEST) [ -e "%s/short.done" ] || { : > "%s/short.done"; head -2 "$1"; exit %s; } ;; esac\nexec /bin/cat "$@"\n' "$T" "$T" "$1" > $T/bin/cat
+    chmod +x $T/bin/cat; rm -f $T/short.done
+}
+short_read 0
+refused_as_was "MANIFEST read short once, by the install itself" "payload file MANIFEST doesn't list app_process, so it's damaged"
+short_read 1
+refused_as_was "... with a read error" "payload file MANIFEST is damaged or missing"
+rm -f $T/bin/cat $T/short.done
 cp $T/wrapper.keep $P/app_process
 # every file the installer uses has to be listed, and it asks for exactly what build.sh lists
 for f in hmgapid lpatch libhmgapi_hook.so libhmgapi_fetch.so libhmgapi_fxprobe.so hmgapi-hook.jar boot.sh MAPS.md5; do
@@ -196,16 +207,28 @@ check "the payload's app_process emptied during the install: refused" 1 $rc
 has "... saying why" "payload file app_process isn't HMG-API's wrapper in one piece any more, so it wasn't written" "$out"
 check "... the unit's app_process as it was" "$(md5sum < $T/root.keep/system/bin/app_process)" "$(md5sum < $R/system/bin/app_process)"
 check "... hooks not turned on" no "$([ -e $R/data/hmgapi/hook/enable ] && echo yes || echo no)"
+# ... or changes but still looks like a whole wrapper: the MANIFEST's md5 is what counts, not its own
+rm -rf $R; cp -a $T/root.keep $R; cp $T/wrapper.keep $P/app_process
+printf '#!/bin/sh\n[ -f "%s/system/bin/app_process.hmgapi-stock" ] && echo x >> "%s/app_process"\nexit 0\n' "$R" "$P" > $T/bin/sync
+run $P/install.sh $P
+check "the payload's app_process changed during the install, still a wrapper by its looks: refused" 1 $rc
+has "... saying why" "md5 mismatch after copying app_process: it isn't the file MANIFEST lists, so /system/bin/app_process stays as it was (copy the payload again)" "$out"
+check "... the unit's app_process as it was" "$(md5sum < $T/root.keep/system/bin/app_process)" "$(md5sum < $R/system/bin/app_process)"
+check "... no half copy left, hooks not turned on" "no no" "$([ -e $R/system/bin/app_process.hmgapi-new ] && echo yes || echo no) $([ -e $R/data/hmgapi/hook/enable ] && echo yes || echo no)"
 rm -rf $R; mv $T/root.keep $R; mv $T/bin/sync.real $T/bin/sync
 cp $T/wrapper.keep $P/app_process
 # put on its own: a missing or empty source never counts as "already in"
-sed -n '/^put() {/,/^}/p' $P/install.sh > $T/put.sh; mkdir -p $T/put/d; : > $T/put/empty; : > $T/put/d/empty; echo x > $T/put/file
+sed -n -e '/^listed() {/p' -e '/^put() {/,/^}/p' $P/install.sh > $T/put.sh; mkdir -p $T/put/d; : > $T/put/empty; : > $T/put/d/empty; echo x > $T/put/file
 put_one() {   # <payload file>
-    env PATH="$T/bin:$PATH" $SH -c '. "$1/lib.sh"; . "$2/put.sh"; P=$2/put; ROOT=$2/put; LOG=/dev/null; fail() { echo "FAIL: $1"; exit 1; }; put "$3" "/d/$3" 644 root; echo in' sh "$P" "$T" "$1" 2>/dev/null
+    env PATH="$T/bin:$PATH" $SH -c '. "$1/lib.sh"; . "$2/put.sh"; P=$2/put; ROOT=$2/put; LOG=/dev/null; LISTED=$(cd "$P" && md5sum empty file; echo "d41d8cd98f00b204e9800998ecf8427e  none"; echo "d41d8cd98f00b204e9800998ecf8427e  other"); fail() { echo "FAIL: $1"; exit 1; }; put "$3" "/d/$3" 644 root; echo in' sh "$P" "$T" "$1" 2>/dev/null
 }
 check "put: a missing file, its target missing too: refused" "FAIL: payload file none is missing or empty (copy the payload again)" "$(put_one none)"
 check "... an empty one, its target empty too: refused" "FAIL: payload file empty is missing or empty (copy the payload again)" "$(put_one empty)"
 check "... a file: in" "installed /d/file|in|x" "$(put_one file | tr '\n' '|')$(cat $T/put/d/file)"
+echo y > $T/put/other
+check "... a file that isn't the one listed: refused, nothing left behind" "FAIL: md5 mismatch after copying other: it isn't the file MANIFEST lists, so /d/other stays as it was (copy the payload again)|no" "$(put_one other)|$(ls $T/put/d | grep other || echo no)"
+echo z > $T/put/unlisted
+check "... one that isn't listed at all: refused" "FAIL: payload file unlisted is missing or empty (copy the payload again)" "$(put_one unlisted)"
 # the engine's HTTPS library goes into /data before /system changes: when it can't, the
 # install stops with /system as it was (not with the wrapper in and the maps and app skipped)
 if [ -f $P/libhmgapi_fetch.so ]; then
@@ -416,9 +439,11 @@ run $P/install.sh $P
 mkdir -p $R/data/data/com.android.launcher3/files
 echo '{"seeded":{}}' > $R/data/data/com.android.launcher3/files/hmgapi-seeded-menu.json
 mkdir -p $R/data/nemesis/apps/hmgapi/scripts; printf '[nemesis]\nid=hmgapi\n' > $R/data/nemesis/apps/hmgapi/NEMESIS.data; : > $T/nemesis.log
+mkdir -p $R/data/hmgapi/state/undo $R/data/hmgapi/state/undone $R/data/hmgapi/public; : > $R/data/hmgapi/state/undo/list; : > $R/data/hmgapi/public/undone; : > $R/data/hmgapi/state/open-once
 export HMGAPI_FROM_NEMESIS=1; run $R/data/hmgapi/uninstall.sh; unset HMGAPI_FROM_NEMESIS
 check "uninstall run by NEMESIS: NEMESIS isn't called (it's unlisting it already)" "" "$(cat $T/nemesis.log)"
 check "uninstall removes launcher seeded-menu state file" no "$([ -e $R/data/data/com.android.launcher3/files/hmgapi-seeded-menu.json ] && echo yes || echo no)"
+check "... and the undo of a change not started with yet (boot.sh)" "" "$(ls -d $R/data/hmgapi/state/undo $R/data/hmgapi/state/undone $R/data/hmgapi/public/undone $R/data/hmgapi/state/open-once 2>/dev/null || true)"
 rm -rf $R/data/nemesis/apps/hmgapi
 run $P/install.sh $P
 run $R/data/hmgapi/uninstall.sh --purge
@@ -447,7 +472,9 @@ firmware_update; NEWFW=$(tree); calls >/dev/null
 # (a) installed again over it
 run $P/install.sh $P
 has "firmware update, then install: found" "a firmware update replaced /system since HMG-API was installed" "$out"
-check "... the engine drops its old-firmware records first" "engine firmware-reset" "$(calls | grep '^engine firmware' || true)"
+C=$(calls)
+check "... the engine drops its old-firmware records first" "engine firmware-reset" "$(echo "$C" | grep '^engine firmware' || true)"
+check "... then applies everything, not only HMG-API's own (the records start again)" "engine apply --installer" "$(echo "$C" | grep '^engine apply' || true)"
 has "... said" "file(s) are the new firmware's stock now" "$out"
 has "... installs" "installed. Restart the head unit" "$out"
 check "... the new firmware's app_process is the backup now" "$(md5sum < $T/newfw)" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
@@ -479,6 +506,27 @@ check "... new backup" "$(md5sum < $T/newfw)" "$(md5sum < $R/data/hmgapi/stock/s
 check "... mark gone" no "$([ -f $R/data/hmgapi/firmware-reset ] && echo yes || echo no)"
 run $R/data/hmgapi/uninstall.sh --purge
 check "... uninstall: /system is the new firmware's stock" "$NEWFW" "$(tree)"
+
+# Android settings engine restore had to leave (Android down): the uninstall goes on, and says which
+run $P/install.sh $P
+mkdir -p $R/data/hmgapi/state
+printf '{\n  "files": {},\n  "settings": {\n    "global/a": {\n      "stock": "0 1",\n      "value": "1"\n    },\n    "secure/b": {\n      "stock": null,\n      "value": "1"\n    },\n    "prop/persist.x": {\n      "stock": null\n    }\n  }\n}\n' > $R/data/hmgapi/state/files.json
+printf '{\n  "global/a": {\n    "value": "7"\n  },\n  "system/c": {\n    "value": "x"\n  }\n}\n' > $R/data/hmgapi/state/settings-pending.json
+printf '#!/bin/sh\necho "$*" >> "%s/logcat.txt"\n' "$T" > $R/system/bin/log; chmod +x $R/system/bin/log; : > $T/logcat.txt
+run $R/data/hmgapi/uninstall.sh
+rm $R/system/bin/log
+check "settings left with Android down: the uninstall still finishes" "0|$NEWFW" "$rc|$(tree)"
+has "... named, a cut-off apply's too" "still as the mod set them (Android isn't up?): global/a secure/b system/c
+" "$out"
+has "... with their values, the stock one first" '  global/a before the mod: "0 1"
+  secure/b before the mod: null
+  system/c before the mod: "x"' "$out"
+has "... HMG-API's log has the names" "Android settings a mod changed" "$(cat $T/logcat.txt)"
+hasnt "... but no value (the Car Report takes it)" "0 1" "$(cat $T/logcat.txt)"
+rm $R/data/hmgapi/state/settings-pending.json
+echo '{"files": {}, "settings": {}}' > $R/data/hmgapi/state/files.json
+run $P/install.sh $P; run $R/data/hmgapi/uninstall.sh
+hasnt "... none left: not said" "still as the mod set them" "$out"
 
 # (c) a firmware update after an uninstall (only the backup tells): reinstall takes a new one
 run $P/install.sh $P
@@ -590,11 +638,86 @@ firmware_update   # the boot scripts the rest of these tests start from
 run $R/data/hmgapi/uninstall.sh --purge
 calls >/dev/null
 run $P/install.sh $P
-check "fresh install: engine apply runs" "engine apply" "$(calls | grep '^engine apply' || true)"
+check "fresh install: engine apply runs" "engine apply --installer" "$(calls | grep '^engine apply' || true)"
 has "... logged" "engine apply (the base state and the mods' changes)" "$out"
 has "... installs" "installed. Restart the head unit" "$out"
+# an update from 2.x: HMG-API's own change set only (#528 notes: the owner's pending mod changes
+# wait for their Apply, not run mid-install); the engine's "pending" line said on its own
+printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1 $2" = "apply --own" ] && echo "pending  3 changes to your mods wait for Apply in the HMG-API app"\nexit 0\n' "$T" > $T/bin/engine; chmod +x $T/bin/engine
 run $P/install.sh $P
-check "update: engine apply runs again" "engine apply" "$(calls | grep '^engine apply' || true)"
+check "update from 2.x: HMG-API's own changes only" "engine apply --own --installer" "$(calls | grep '^engine apply' || true)"
+has "... logged as such" "engine apply (HMG-API's own changes, an update from $(cat $P/VERSION)" "$out"
+check "... what waits for the owner's Apply: once in install.log" 1 "$(grep -c 'wait for Apply' $R/data/hmgapi/install.log)"
+check "... and last" "3 changes to your mods wait for Apply in the HMG-API app" "$(tail -n 1 $R/data/hmgapi/install.log)"
+check "... on the progress screen's result too" "HMG-API $(cat $P/VERSION) updated. Your mods and settings stay. 3 changes to your mods wait for Apply in the HMG-API app." "$(pv result)"
+has "... installs" "installed. Restart the head unit" "$out"
+printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\nexit 0\n' "$T" > $T/bin/engine
+run $P/install.sh $P
+hasnt "... nothing pending: no such line" "wait for Apply" "$out"
+check "... nor on the progress screen" "HMG-API $(cat $P/VERSION) updated. Your mods and settings stay." "$(pv result)"
+calls >/dev/null
+# a full apply that didn't go through (a first install's, here) is owed until one does: marked
+# before the install record, so the next run applies everything rather than HMG-API's own
+run $R/data/hmgapi/uninstall.sh --purge
+printf '#!/bin/sh\necho "engine $* $([ -f %s/data/hmgapi/state/full-apply-owed ] && echo owed)" >> "%s/calls.log"\n[ "$1" = apply ] && exit 3\nexit 0\n' "$R" "$T" > $T/bin/engine
+calls >/dev/null
+# mv: as the install record goes into place (record.new/installed.txt renamed into $D), saying
+# whether the mark is there yet
+printf '#!/bin/sh\ncase "$2" in */data/hmgapi/installed.txt) [ -f %s/data/hmgapi/state/full-apply-owed ] && echo owed >> "%s/mv.log" || echo none >> "%s/mv.log" ;; esac\nexec %s "$@"\n' "$R" "$T" "$T" "$(command -v mv)" > $T/bin/mv; chmod +x $T/bin/mv; rm -f $T/mv.log
+run $P/install.sh $P
+rm -f $T/bin/mv
+check "a first install whose apply fails: the full apply marked as owed while it runs" "engine apply --installer owed" "$(calls | grep '^engine apply' || true)"
+check "... and after" yes "$([ -f $R/data/hmgapi/state/full-apply-owed ] && echo yes)"
+check "... marked before the install record is written" owed "$(cat $T/mv.log 2>/dev/null)"
+printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\nexit 0\n' "$T" > $T/bin/engine
+run $P/install.sh $P
+check "... the next run (an update from 2.x by its record): the full apply again" "engine apply --installer" "$(calls | grep '^engine apply' || true)"
+check "... through: the mark gone" no "$([ -f $R/data/hmgapi/state/full-apply-owed ] && echo yes || echo no)"
+run $P/install.sh $P
+check "... the run after that: HMG-API's own only" "engine apply --own --installer" "$(calls | grep '^engine apply' || true)"
+# boot.sh's undo of the last change has begun and isn't finished: only a full apply ends that
+for m in changed by-owner; do
+    mkdir -p $R/data/hmgapi/state/undo; : > $R/data/hmgapi/state/undo/$m
+    run $P/install.sh $P
+    check "an update over an undo that isn't finished ($m): the full apply" "engine apply --installer" "$(calls | grep '^engine apply' || true)"
+    rm -rf $R/data/hmgapi/state/undo
+done
+# --own refused out of P (exit 75): what waits is still on the progress screen and last in install.log
+printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1 $2" = "apply --own" ] && { echo "pending  2 changes to your mods wait for Apply in the HMG-API app: m"; echo "not in P"; exit 75; }\nexit 0\n' "$T" > $T/bin/engine
+run $P/install.sh $P
+has "--own refused out of P: warned" "engine apply didn't finish (exit 75)" "$out"
+check "... what waits last in install.log" "2 changes to your mods wait for Apply in the HMG-API app: m" "$(tail -n 1 $R/data/hmgapi/install.log)"
+has "... and on the progress screen's result" "2 changes to your mods wait for Apply in the HMG-API app: m." "$(pv result)"
+printf '#!/bin/sh\necho "engine $* $([ -f %s/data/hmgapi/state/full-apply-owed ] && echo owed)" >> "%s/calls.log"\nexit 0\n' "$R" "$T" > $T/bin/engine
+# a firmware update, then an install that stops right after the wrapper goes in (its boot hook,
+# here): the mark is in already, so the next run, an update by the wrapper, applies everything
+firmware_update; calls >/dev/null
+mkdir $R/system/etc/install-recovery.sh.hmgapi-new
+run $P/install.sh $P
+rmdir $R/system/etc/install-recovery.sh.hmgapi-new
+check "after a firmware update, stopped after the wrapper went in" "1 yes" "$rc $([ -f $R/system/bin/app_process.hmgapi-stock ] && echo yes)"
+check "... the full apply marked as owed already" yes "$([ -f $R/data/hmgapi/state/full-apply-owed ] && echo yes)"
+run $P/install.sh $P
+check "... the next run: the full apply" "engine apply --installer owed" "$(calls | grep '^engine apply' || true)"
+# an uninstall whose restore fails (HMG-API stays in, the mods' changes partly gone): the
+# install after it applies everything again
+printf '#!/bin/sh\necho "engine $* $([ -f %s/data/hmgapi/state/full-apply-owed ] && echo owed)" >> "%s/calls.log"\n[ "$1" = restore ] && exit 1\nexit 0\n' "$R" "$T" > $T/bin/engine
+echo '{"files": {}, "settings": {}}' > $R/data/hmgapi/state/files.json; calls >/dev/null
+run $R/data/hmgapi/uninstall.sh
+check "an uninstall whose engine restore fails: stops, the full apply marked as owed before it" "1 engine restore --gear-unknown-ok owed" "$rc $(calls | grep '^engine restore' || true)"
+printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\nexit 0\n' "$T" > $T/bin/engine
+run $P/install.sh $P
+check "... the install after it: the full apply" "0 engine apply --installer" "$rc $(calls | grep '^engine apply' || true)"
+rm -f $R/data/hmgapi/state/files.json
+# an update from 1.x: no base state yet, so everything (the record says which release it replaces)
+sed -i.bak 's/^version .*/version 1.1.0/' $R/data/hmgapi/installed.txt
+run $P/install.sh $P
+check "update from 1.x: the full apply" "engine apply --installer" "$(calls | grep '^engine apply' || true)"
+# an install record with no readable version: the full apply too
+sed -i.bak 's/^version .*/version ?/' $R/data/hmgapi/installed.txt
+run $P/install.sh $P
+check "... a record with no readable version: the full apply" "engine apply --installer" "$(calls | grep '^engine apply' || true)"
+rm -f $R/data/hmgapi/installed.txt.bak
 printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1" = apply ] && { echo "setting  persist.my.key = my-secret-setting [m]"; echo "refused: something"; exit 3; }\nexit 0\n' "$T" > $T/bin/engine; chmod +x $T/bin/engine
 # the unit's log command (HMG-API's log, the HMG-API tag), for these two cases only (it isn't stock /system)
 printf '#!/bin/sh\necho "$*" >> "%s/logcat.txt"\n' "$T" > $R/system/bin/log; chmod +x $R/system/bin/log; : > $T/logcat.txt
@@ -869,14 +992,14 @@ check "... the new wrapper in app_process.real" "$(md5sum < $P/app_process)" "$(
 nemesis_boot
 check "... after NEMESIS's next boot the zygote start ends at stock" "$STK" "$(chain)"
 old_uninstall_restart
-HMGAPI_FORCE=1 run $P/install.sh $P
+HMGAPI_FORCE=1 run $P/install.sh $P; unset HMGAPI_FORCE
 has "... forced: rescued the same way" "its stock copy is gone (an older uninstall, #397): putting it back" "$out"
 check "... forced: the stock backup kept, not replaced by the wrapper" "$STK" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
 check "... forced: the stock copy is stock" "$STK" "$(md5sum < $R/system/bin/app_process.hmgapi-stock)"
 old_uninstall_restart
 rm -rf $R/data/hmgapi
 B4=$(tree)
-HMGAPI_FORCE=1 run $P/install.sh $P
+HMGAPI_FORCE=1 run $P/install.sh $P; unset HMGAPI_FORCE
 has "... purged and forced: refused, pointing at #397" "there's no stock backup to take it from, so nothing was changed" "$out"
 check "... /system unchanged" "$B4" "$(tree)"
 rm -f $R/system/bin/app_process.real; cp $T/newfw $R/system/bin/app_process; nemesis_boot
@@ -1028,7 +1151,7 @@ check "... now stock" "$STK" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_pro
 # (m) a stock copy that is itself a wrapper: refused even when forced, nothing changed
 w5; cp $T/w5 $R/system/bin/app_process.hmgapi-stock
 B4=$(tree)
-HMGAPI_FORCE=1 run $P/install.sh $P
+HMGAPI_FORCE=1 run $P/install.sh $P; unset HMGAPI_FORCE
 has "stock copy that is a wrapper: refused even forced" "is itself an HMG-API wrapper, so nothing was changed" "$out"
 check "... /system unchanged" "$B4" "$(tree)"
 cp $T/newfw $R/system/bin/app_process.hmgapi-stock; run $R/data/hmgapi/uninstall.sh
@@ -1426,4 +1549,175 @@ rm $R/data/hmgapi/uninstall.sh
 preuninstall
 check "package older but on-unit script missing: payload recovery selected" payload-uninstaller "$out"
 mv $T/uninstall.real $P/uninstall.sh; mv $T/version.real $P/VERSION
+
+# The install record and the on-unit uninstaller: a /data that can't take them fails the install,
+# never "installed" with HMG-API's files on /system and nothing to uninstall them with. A full
+# /data (a stand-in cp that runs out of room copying the uninstaller): before /system changes
+rm -rf $R/data/hmgapi
+B4=$(tree)
+printf '#!/bin/sh\nif [ "$FAKE_CP_FULL" = 1 ]; then case "$*" in *uninstall.sh*/data/hmgapi*) echo "cp: write error: No space left on device" >&2; exit 1 ;; esac; fi\nexec %s "$@"\n' "$(command -v cp)" > $T/bin/cp
+chmod +x $T/bin/cp
+FAKE_CP_FULL=1; export FAKE_CP_FULL
+run $P/install.sh $P
+unset FAKE_CP_FULL
+check "/data can't take the uninstaller: install fails" 1 $rc
+has "... saying so, and that /system wasn't changed" "can't save HMG-API's install record and uninstaller in $R/data/hmgapi (is /data full or read-only?), so nothing on /system was changed" "$out"
+check "... /system unchanged" "$B4" "$(tree)"
+check "... no install record, nothing staged left" no "$([ -e $R/data/hmgapi/installed.txt ] || [ -e $R/data/hmgapi/record.new ] && echo yes || echo no)"
+check "... the progress screen says failed" failed "$(pv state)"
+rm -f $T/bin/cp
+# /data read-only once /system changed (a stand-in sync makes /data/hmgapi unwritable once the
+# wrapper is in): failed, the hooks off, and the two ways out it names both work
+mv $T/bin/sync $T/bin/sync.real
+printf '#!/bin/sh\nif [ "$FAKE_RO_DATA" = 1 ] && [ "$(md5sum < %s/system/bin/app_process)" = "$(md5sum < %s/app_process)" ]; then chmod a-w %s/data/hmgapi; fi\nexec %s/bin/sync.real\n' "$R" "$P" "$R" "$T" > $T/bin/sync
+chmod +x $T/bin/sync
+mkdir -p $T/rocheck; chmod a-w $T/rocheck
+if [ ! -w $T/rocheck ]; then
+    rm -rf $R/data/hmgapi
+    FAKE_RO_DATA=1; export FAKE_RO_DATA
+    run $P/install.sh $P
+    unset FAKE_RO_DATA
+    chmod u+w $R/data/hmgapi
+    check "/data read-only after the swap: install fails" 1 $rc
+    has "... names the ways out" "couldn't be saved in $R/data/hmgapi (is /data full or read-only?); there's no install record on the unit, and HMG-API's hooks weren't turned on. Run the install again once /data takes files, or uninstall with the HMG-API USB stick (HMGAPI/UNINSTALL)." "$out"
+    check "... the hooks stay off" no "$([ -e $R/data/hmgapi/hook/enable ] && echo yes || echo no)"
+    check "... no record" no "$([ -e $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
+    check "... the progress screen says failed" failed "$(pv state)"
+    cp -a $R $T/root.ro
+    run $P/install.sh $P
+    check "... the install again: installed" 0 $rc
+    check "... with its record and uninstaller" yes "$([ -s $R/data/hmgapi/installed.txt ] && [ -x $R/data/hmgapi/uninstall.sh ] && echo yes || echo no)"
+    check "... the record's md5s are the files on /system" "$(md5sum < $P/hmgapid | cut -c1-32)|$(md5sum < $P/app_process | cut -c1-32)" "$(while read k m f; do [ "$k $f" = "file /system/bin/hmgapid" ] && echo "$m"; done < $R/data/hmgapi/installed.txt)|$(while read k m f; do [ "$k $f" = "file /system/bin/app_process" ] && echo "$m"; done < $R/data/hmgapi/installed.txt)"
+    check "... nothing left staged" no "$([ -e $R/data/hmgapi/record.new ] && echo yes || echo no)"
+    run $R/data/hmgapi/uninstall.sh
+    check "... then the uninstall: /system as before" "0|$B4" "$rc|$(tree)"
+    # ... or, from the failed one, the USB stick's way: the payload's uninstaller, none on the unit
+    rm -rf $R; mv $T/root.ro $R
+    check "... (the failed install left no uninstaller on the unit)" no "$([ -e $R/data/hmgapi/uninstall.sh ] && echo yes || echo no)"
+    run $P/uninstall.sh
+    check "... the payload's uninstall: /system as before" "0|$B4" "$rc|$(tree)"
+else
+    echo "skip  /data read-only after the swap (root ignores directory mode bits)"
+fi
+chmod u+w $T/rocheck
+mv $T/bin/sync.real $T/bin/sync
+
+# the staged copies are checked before /system changes: one that isn't the payload's (a stand-in
+# cp that writes boot.sh short and says it worked) stops the install with nothing changed
+rm -rf $R/data/hmgapi
+B4=$(tree)
+printf '#!/bin/sh\n%s "$@" || exit 1\nif [ "$FAKE_CP_SHORT" = 1 ]; then case "$*" in *record.new/boot.sh*) eval "f=\\${$#}"; printf x > "$f" ;; esac; fi\nexit 0\n' "$(command -v cp)" > $T/bin/cp
+chmod +x $T/bin/cp
+FAKE_CP_SHORT=1; export FAKE_CP_SHORT
+run $P/install.sh $P
+unset FAKE_CP_SHORT
+rm -f $T/bin/cp
+check "a staged script that isn't the payload's (md5): install fails" 1 $rc
+has "... saying so" "can't save HMG-API's install record and uninstaller in $R/data/hmgapi" "$out"
+check "... /system unchanged" "$B4" "$(tree)"
+check "... nothing staged left, no record" no "$([ -e $R/data/hmgapi/record.new ] || [ -e $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
+# ... by the MANIFEST, never by the payload file's own md5: one that went bad after the payload's check
+# (a stand-in cp that changes the stick's stock.txt and its staged copy alike) stops it the same way
+cp $P/stock.txt $T/stock.txt.good
+printf '#!/bin/sh\n%s "$@" || exit 1\nif [ "$FAKE_CP_BAD" = 1 ]; then case "$*" in *record.new/stock.txt*) eval "f=\\${$#}"; echo "# bad" >> "$f"; echo "# bad" >> %s/stock.txt ;; esac; fi\nexit 0\n' "$(command -v cp)" "$P" > $T/bin/cp
+chmod +x $T/bin/cp
+FAKE_CP_BAD=1; export FAKE_CP_BAD
+run $P/install.sh $P
+unset FAKE_CP_BAD
+rm -f $T/bin/cp; cp $T/stock.txt.good $P/stock.txt
+check "a staged script that went bad with its payload file alike (not the MANIFEST's md5): install fails" 1 $rc
+has "... saying so" "can't save HMG-API's install record and uninstaller in $R/data/hmgapi" "$out"
+check "... /system unchanged" "$B4" "$(tree)"
+check "... nothing staged left, no record" no "$([ -e $R/data/hmgapi/record.new ] || [ -e $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
+# ... and the staged record is checked whole: one whose writes went nowhere (a stand-in chmod puts it
+# on /dev/null just before it's written) stops the install the same way
+printf '#!/bin/sh\nif [ "$FAKE_REC_NULL" = 1 ]; then case "$*" in *record.new/uninstall.sh*) ln -s /dev/null "${2%%/uninstall.sh}/installed.txt" ;; esac; fi\nexec %s "$@"\n' "$(command -v chmod)" > $T/bin/chmod
+chmod +x $T/bin/chmod
+FAKE_REC_NULL=1; export FAKE_REC_NULL
+run $P/install.sh $P
+unset FAKE_REC_NULL
+rm -f $T/bin/chmod
+check "an install record that didn't land whole: install fails" 1 $rc
+has "... saying so" "can't save HMG-API's install record and uninstaller in $R/data/hmgapi" "$out"
+check "... /system unchanged" "$B4" "$(tree)"
+check "... no record" no "$([ -e $R/data/hmgapi/installed.txt ] || [ -L $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
+# the record goes in last: a rename that fails before it (a stand-in mv refusing boot.sh, a script
+# before the uninstaller) leaves no record on the unit, so a record there always has its uninstaller,
+# and no uninstaller without the scripts it needs. What's said goes by what's on the unit.
+# FAKE_MV_LOG: each rename into /data/hmgapi, in order
+printf '#!/bin/sh\nif [ -n "$FAKE_MV_FAIL" ]; then case "$1" in *record.new/$FAKE_MV_FAIL) echo "mv: Read-only file system" >&2; exit 1 ;; esac; fi\n[ -n "$FAKE_MV_LOG" ] && case "$2" in %s/data/hmgapi/*) echo "${2##*/}" >> "$FAKE_MV_LOG" ;; esac\nexec %s "$@"\n' "$R" "$(command -v mv)" > $T/bin/mv
+chmod +x $T/bin/mv
+FAKE_MV_FAIL=boot.sh; export FAKE_MV_FAIL
+run $P/install.sh $P
+check "a rename refused before the record's: install fails" 1 $rc
+check "... no record without its uninstaller: the record not in" no "$([ -e $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
+check "... the uninstaller, moved last of the scripts, not in either (the USB stick's own then runs)" no "$([ -e $R/data/hmgapi/uninstall.sh ] && echo yes || echo no)"
+check "... the scripts before it in" yes "$([ -f $R/data/hmgapi/lib.sh ] && [ -f $R/data/hmgapi/stock.txt ] && echo yes || echo no)"
+has "... a new install: no record, the hooks off" "there's no install record on the unit, and HMG-API's hooks weren't turned on." "$out"
+check "... the hooks off" no "$([ -e $R/data/hmgapi/hook/enable ] && echo yes || echo no)"
+# an update (the wrapper in) with no record: never "the previous record stays"
+run $P/install.sh $P
+check "... an update after it, the same rename refused: fails" 1 $rc
+has "... no record, the hooks still off" "there's no install record on the unit, and HMG-API's hooks weren't turned on." "$out"
+unset FAKE_MV_FAIL
+run $P/install.sh $P
+check "... the install again: installed" 0 $rc
+# the record the very last of HMG-API's own steps: after the scripts, hook/enable and the hook maps
+rm -f $T/mv.log; FAKE_MV_LOG=$T/mv.log; export FAKE_MV_LOG
+run $P/install.sh $P
+unset FAKE_MV_LOG
+check "an update: installed" 0 $rc
+check "... the scripts, the uninstaller last of them, then the hook maps, then the record" "lib.sh stock.txt app-pending.sh hook-check.sh after-nemesis.sh boot.sh uninstall.sh maps installed.txt" "$(echo $(grep -x -e lib.sh -e stock.txt -e app-pending.sh -e hook-check.sh -e after-nemesis.sh -e boot.sh -e uninstall.sh -e maps -e installed.txt $T/mv.log))"
+# an update with a record, the record's own rename refused: the previous one stays, the hooks on
+FAKE_MV_FAIL=installed.txt; export FAKE_MV_FAIL
+run $P/install.sh $P
+check "an update, the record's rename refused: fails" 1 $rc
+has "... the previous record stays, the hooks on" "the previous install record stays, and HMG-API's hooks are on (they run at the next restart)" "$out"
+unset FAKE_MV_FAIL
+run $R/data/hmgapi/uninstall.sh
+check "... the uninstall from it: /system as before" "0|$B4" "$rc|$(tree)"
+# a new install over a firmware start-over (/system stock, an old hook/enable still in /data): said as it is
+rm -rf $R/data/hmgapi; mkdir -p $R/data/hmgapi/hook; true > $R/data/hmgapi/hook/enable
+FAKE_MV_FAIL=lib.sh; export FAKE_MV_FAIL
+run $P/install.sh $P
+unset FAKE_MV_FAIL
+check "a new install, an old hook/enable there, the first rename refused: fails" 1 $rc
+has "... no record, the hooks on (they run at the next restart)" "there's no install record on the unit, and HMG-API's hooks are on (they run at the next restart)" "$out"
+# ... with the boot guard tripped, or the owner's off switch: never "they run at the next restart"
+for k in tripped disable; do
+    rm -rf $R/data/hmgapi; mkdir -p $R/data/hmgapi/hook; true > $R/data/hmgapi/hook/enable; true > $R/data/hmgapi/hook/$k
+    FAKE_MV_FAIL=lib.sh; export FAKE_MV_FAIL
+    run $P/install.sh $P
+    unset FAKE_MV_FAIL
+    check "... hook/$k there too: fails" 1 $rc
+    has "... the hooks said to stay off" "there's no install record on the unit, and HMG-API's hooks stay off (turned off on the unit: hook/disable, or the boot guard's hook/tripped)" "$out"
+    hasnt "... never that they run" "they run at the next restart" "$out"
+done
+run $P/install.sh $P
+run $R/data/hmgapi/uninstall.sh
+check "... the install again, then the uninstall: /system as before" "0|$B4" "$rc|$(tree)"
+# the uninstaller's own rename refused on a new install: its scripts in, no uninstaller of the
+# unit's own, and the USB stick's (the payload's) puts /system back
+rm -rf $R/data/hmgapi
+FAKE_MV_FAIL=uninstall.sh; export FAKE_MV_FAIL
+run $P/install.sh $P
+unset FAKE_MV_FAIL
+check "a new install, the uninstaller's rename refused: fails" 1 $rc
+check "... no uninstaller, no record on the unit" no "$([ -e $R/data/hmgapi/uninstall.sh ] || [ -e $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
+run $P/uninstall.sh
+check "... the USB stick's uninstall: /system as before" "0|$B4" "$rc|$(tree)"
+# a new install, the record's rename refused (the last step): the hooks on and the maps in, no record,
+# so the USB stick never says "already installed" with the hooks off
+rm -rf $R/data/hmgapi
+FAKE_MV_FAIL=installed.txt; export FAKE_MV_FAIL
+run $P/install.sh $P
+unset FAKE_MV_FAIL
+check "a new install, the record's rename refused: fails" 1 $rc
+has "... no record, the hooks on" "there's no install record on the unit, and HMG-API's hooks are on (they run at the next restart)" "$out"
+check "... hook/enable and the hook maps in before it" "yes yes no" "$([ -f $R/data/hmgapi/hook/enable ] && echo yes || echo no) $([ -d $R/data/hmgapi/maps ] && echo yes || echo no) $([ -e $R/data/hmgapi/installed.txt ] && echo yes || echo no)"
+run $P/install.sh $P
+check "... the install again: installed" 0 $rc
+run $R/data/hmgapi/uninstall.sh
+check "... then the uninstall: /system as before" "0|$B4" "$rc|$(tree)"
+rm -f $T/bin/mv
 exit $fail

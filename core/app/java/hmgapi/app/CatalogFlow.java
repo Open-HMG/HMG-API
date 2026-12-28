@@ -61,8 +61,8 @@ final class CatalogFlow {
     /** JSON in an engine answer (it may print notes first) */
     static JSONObject json(String output) throws Exception {
         String t = output.trim();
-        int i = t.indexOf('{');
-        if (i < 0) throw new Exception(t.isEmpty() ? "no answer" : t);
+        int i = t.startsWith("{") ? 0 : t.indexOf("\n{") + 1;   // a line of its own: a note can have a brace in it
+        if (i == 0 && !t.startsWith("{")) throw new Exception(t.isEmpty() ? "no answer" : t);
         return new JSONObject(t.substring(i));
     }
 
@@ -301,17 +301,26 @@ final class CatalogFlow {
             Hmgapid.Result work() throws Exception {
                 Hmgapid.Result r = Hmgapid.call("wifi", "now", "15");
                 if (r.code != 0) return r;
+                String st = "";
+                int failed = 0;
                 for (int i = 0; i < 45; i++) {   // up to 90 s to join
                     Thread.sleep(2000);
                     java.io.File f = new java.io.File("/data/hmgapi/public/wifi.json");
                     try {
-                        if ("up".equals(new JSONObject(UsbFolders.read(f)).optString("state"))) return r;
+                        st = new JSONObject(UsbFolders.read(f)).optString("state");
                     } catch (Exception ignored) {
-                        // not written yet
+                        st = "";   // not written yet
                     }
+                    if ("up".equals(st)) return r;
+                    // joined, but a step refused: the keeper tries again at every check (10 s), so 30 s of it is
+                    // three tries, and no point waiting the rest
+                    failed = "failed".equals(st) ? failed + 1 : 0;
+                    if (failed >= 15) break;
                 }
                 r.code = 1;
-                r.output = "Home Wi-Fi didn't connect within 90 seconds. Is the car near your network, and is it saved in Settings → Wi-Fi?";
+                r.output = "failed".equals(st)
+                        ? "Home Wi-Fi joined your network, but its routes or DNS couldn't be set up, so there's no internet through it (tried again at every check)."
+                        : "Home Wi-Fi didn't connect within 90 seconds. Is the car near your network, and is it saved in Settings → Wi-Fi?";
                 return r;
             }
 

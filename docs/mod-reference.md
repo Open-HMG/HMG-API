@@ -734,7 +734,8 @@ sysctl comes back).
   output, forward (filter), prerouting, postrouting, output (nat and mangle); `in` /
   `out` an interface (`rmnet+` for all of them) or `hotspot` (wlan0, from/to the
   hotspot's own addresses only: 192.168.0.0/24 and link-local fe80::/10; iPhones use
-  IPv6 link-local for CarPlay); `from` / `to` `hotspot` or an address/prefix; `ip` 4, 6
+  IPv6 link-local for CarPlay; in ap2 mode wlan1 and its own subnet instead, below);
+  `from` / `to` `hotspot` or an address/prefix; `ip` 4, 6
   or both (default); `proto` tcp, udp, tcp+udp, icmp, icmpv6 or all; `ports`
   (destination) and `source_ports`, numbers or `"a-b"`; `both_ways` (the ports as
   source too, as the stock wired CarPlay rules do); `icmp_type`; `state` (new,
@@ -743,6 +744,18 @@ sysctl comes back).
   `dnat:<address[:port]>`, `redirect:<port>` (nat prerouting or output); `when`
   (`settings.<key>`, as for parts). Every field is checked: there is no free-form
   iptables text.
+- **`"hotspot"` in ap2 mode** ([wifi-ap2.md](wifi-ap2.md)): the hotspot runs on `wlan1`
+  and the car's Wi-Fi client stays on `wlan0`. There `"hotspot"` means `wlan1` and the
+  hotspot's own subnet (the stock 192.168.0.0/24, or another one when something on the unit
+  already uses it), never `wlan0`: nothing a mod asks for the hotspot opens the car's client.
+  That holds for `in`, `out`, `from`, `to`, routes' `dev` and route rules' `iif`. It's the
+  same for both hotspots on `wlan1`, the projection one and the owner's own; only one is up
+  at a time. Until the hotspot is up there, the rules name `wlan1` with the stock subnet.
+  When it starts on another subnet, the keeper takes the rules out and puts them back
+  with the new one. Write rules with `"hotspot"`, never `wlan0` or a fixed subnet, and they
+  work in both modes. On cars with the stock whitelist firewall, HMG-API also opens `wlan1`
+  itself while the hotspot is up there (what the stock hotspot gets on `wlan0`, and the
+  wireless CarPlay and Android Auto ports), so a mod only asks for what it adds.
 - Each rule goes in HMG-API's own chain (`HMGAPI_IN`, `HMGAPI_OUT`, `HMGAPI_FWD`,
   `HMGAPI_PRE`, `HMGAPI_POST`, ...), which the stock chain jumps to **first**, so a mod's
   rule is checked before the car's own.
@@ -786,7 +799,10 @@ the car is off**: switched off for 30 s (its screen goes dark with it, and the s
 projection then), or `parked` (car events), whichever comes first. Then the hotspot wireless
 CarPlay and Android Auto use goes off and the car's own Wi-Fi client joins; the moment the car
 is switched on again, the client goes off and the hotspot comes back as it was. (A client
-next to the hotspot, on a second interface, didn't hold up on these units' Wi-Fi driver.)
+next to the hotspot, on a second interface, didn't hold up on these units' Wi-Fi driver.
+The other way round is HMG-API's ap2 mode, on by default on tcc803x head units (off on the others): the
+client stays on `wlan0` and the hotspot runs on `wlan1`, so home Wi-Fi may stay up while
+driving: [wifi-ap2.md](wifi-ap2.md).)
 A power status that can't be read doesn't count as off: home Wi-Fi then only comes on with
 "Connect now".
 While the car is off but its screen still on (`power` `adm`), home Wi-Fi also waits for a phone
@@ -803,7 +819,8 @@ How it's routed, for a mod that wants to know: its packets are marked (`0x2951`)
 table 95 (home Wi-Fi's default; an unreachable default while home Wi-Fi is down), masqueraded
 to `wlan0`'s address; anything marked never leaves on `rmnet` (checked after the reroute,
 `mangle POSTROUTING`). A service's own lookups (its resolver asks 127.0.0.1:53) are redirected
-to home Wi-Fi's DNS server. A root service may also mark its own sockets (`SO_MARK` 0x2951) so
+to home Wi-Fi's DNS server; if that redirect is refused, the keeper's log says so and home Wi-Fi
+stays up for everything else, so a service's lookups can fail while `state` is up. A root service may also mark its own sockets (`SO_MARK` 0x2951) so
 their route is table 95's from the start; it should bind them to `wlan0` too (`SO_BINDTODEVICE`)
 and give up if either is refused, as HMG-API's own downloads do: with the mark alone, a socket
 uses the main table (mobile data) until the network keeper's fwmark rule is in.
@@ -811,7 +828,9 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
 - Check before a download: `HmgApi.homeWifiUp()`, or `HmgApi.homeWifi()`
   (`{"state": "up", "rssi": -61, "freq": 2437}`; `state` up, waiting (the car is on),
   projection (the car is off, its Wi-Fi kept for wireless CarPlay or Android Auto a while),
-  searching, nonetworks, stock (the car's own Wi-Fi settings have the Wi-Fi), off). It never
+  searching, paused (ap2 mode: kept off the radio for the projection hotspot),
+  failed (joined, but its routes or DNS couldn't be set up: no internet), nonetworks,
+  stock (the car's own Wi-Fi settings have the Wi-Fi), off). It never
   gives the network's name. Car events' `parked` is a good moment to start one; switching the
   car on ends it (the client goes off).
 - On request: the HMG-API app's "Connect now" (`hmgapid wifi now [minutes]`, `wifi back`)
@@ -873,7 +892,9 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   on 260507, #314), and they don't look again when it comes up later. It comes with
   `"hotspot": true`. It's left alone when it's already up (in either mode), while a Wi-Fi
   client is on (the car's own, or home Wi-Fi's while parked, which brings it back itself),
-  and once it's been up this boot: if the car turns it off later, that's the car's choice.
+  and once it's been up this boot: if the car turns it off later, that's the car's choice
+  (in ap2 mode it isn't left off: while a mod asks, a stop is undone at the next check,
+  [wifi-ap2.md](wifi-ap2.md)).
   One case isn't left alone: Android says the projection AP is on (mode 2), but no `hostapd` runs,
   so there's no network to join (seen when a USB Wi-Fi adapter is plugged in after boot). It's then
   turned off and on, once, and not again until `hostapd` has been seen; never while a phone is
@@ -946,6 +967,22 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   "key": "enabled_input_methods", "add": ["org.pocketworkstation.pckeyboard/.LatinIME"]}`
   (separator `:` by default). Every mod's entries on top of the stock list; the stock
   list comes back when none wants any.
+- **Android settings need Android up** (`setting` changes, list ones too): with it down, an
+  apply does the rest and leaves them, with a warning, for the next one. A live property
+  (`prop`) doesn't wait.
+- **What a change restarts** (patches.json): a `setting` or `prop` change can name an init
+  service to restart when its value changes (`"restart": "adbd"`, or a list), and a live
+  property to set to the same value (`"mirror": "sys.usb.config"`). Neither may restart
+  Android or the head unit: `restart` of `zygote`, `surfaceflinger`, `servicemanager`,
+  `ueventd` or `healthd`, a `mirror` to `sys.powerctl`, `ctl.*` or `vold.decrypt`, and a
+  `bind` whose `service` is one of those, or `media`, `netd`, `vold` or `installd` (a bind restarts
+  its service at every start, in any gear), are refused. Leave them out: the change is used from
+  the next restart. An apply that restarts any other service than `adbd` starts only in P;
+  what a cut-off apply's rollback puts back restarts it only in P too, else at the next restart.
+- **A `bind` that doesn't come up** goes back to the stock program and isn't tried again until
+  the mod's binds change (turn the mod off, Apply, on, Apply). One that takes the head unit
+  down with it is given up the same way after two such starts in a row. Safe mode leaves
+  every bind out but `/sbin/adbd`'s.
 - **Decided on the unit:** `"probe": {"script": "probe.sh"}` (or a jar and class)
   prints `{"changes": [...]}` (`codecs` changes, `add`s of the mod's own files). It
   runs once per mod version and firmware, against the unit as it was, and its
