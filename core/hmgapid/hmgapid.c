@@ -762,12 +762,13 @@ static int run(int fd, char *const argv[]) { return run_env(fd, argv, 0, 0); }
 #define PUB_LIMIT 1800
 #endif
 
-/* when what's left to publish was asked for (.doing keeps .want's time), 0 when nothing is */
-static u32 pub_left(void)
+/* when what's left to publish was asked for (.doing keeps .want's time), to the nanosecond: a new
+ * request in the second of one that failed is another one. 0 when nothing is */
+static unsigned long long pub_left(void)
 {
     u32 st[32];
     if (x_stat64(PUB_WANT, st) != 0 && x_stat64(PUB_DOING, st) != 0) return 0;
-    return st[20] ? st[20] : 1;   /* st_mtime at 80 */
+    return ((unsigned long long)st[20] << 32 | st[21]) + 1;   /* st_mtime at 80, its nanoseconds at 84 */
 }
 
 /* asked: 0 when .want couldn't be written (/data full): published all the same, as nothing says so later */
@@ -1941,7 +1942,7 @@ static void svc_tick(void)
     static long last;
     static char apps[8192];
     static long pub_check, pub_due, pub_wait;
-    static u32 pub_at;
+    static unsigned long long pub_at;
     long now = x_time();
     int i;
     if (now == last) return;
@@ -1964,7 +1965,7 @@ static void svc_tick(void)
     /* a publish that failed or was cut off (the unit restarted in it), so the state never stays old:
      * now for one not seen before, then further and further apart (pub_run) */
     if (android_up && now >= pub_check) {
-        u32 left = pub_left();
+        unsigned long long left = pub_left();
         pub_check = now + PUB_RETRY / 5;
         if (left && (left != pub_at || now >= pub_due)) {
             pub_wait = left != pub_at ? PUB_RETRY : pub_wait < PUB_RETRY_MAX / 2 ? 2 * pub_wait : PUB_RETRY_MAX;
