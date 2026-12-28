@@ -128,7 +128,7 @@ final class LiveState {
             readable(e, new File(modsDir, m.getKey()), m.getValue());
             nativeReadable(new File(modsDir, m.getKey()), m.getValue());
         }
-        SiteRecipes.run(e, false);   // mods' relocatable native recipes: kept results and bounded ones now, a whole-library search detached
+        SiteRecipes.run(e, null, new SiteFind.Found());   // mods' relocatable native recipes: kept results and bounded ones now, a whole-library search detached
         ModRuntime.publish(e, json, on);   // apps, services, USB folders: hmgapid acts on them
         List<String> notes = new java.util.ArrayList<String>();
         List<Object> input = new java.util.ArrayList<Object>();
