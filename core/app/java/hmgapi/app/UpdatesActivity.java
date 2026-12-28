@@ -241,14 +241,14 @@ public class UpdatesActivity extends Activity {
     }
 
     private void installNow(final JSONObject p, final String uuid, final boolean anyCar) {
-        message.setText("Installing " + p.optString("name") + "… " + Park.STAY);
+        message.setText("Installing " + p.optString("name") + "… " + Park.STAY + MainActivity.checkFirst());
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
                 java.util.List<String> c = new java.util.ArrayList<String>(java.util.Arrays.asList("engine", "install", p.optString("file")));
                 if (uuid != null) c.addAll(java.util.Arrays.asList("--uuid", uuid));
                 if (anyCar) c.add("--any-car");
-                return Hmgapid.call(300000, c.toArray(new String[0]));
+                return Hmgapid.call(PlanTurn.ENGINE_MS, c.toArray(new String[0]));
             }
 
             @Override

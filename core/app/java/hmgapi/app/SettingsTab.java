@@ -27,7 +27,7 @@ final class SettingsTab {
     static final String[] CATS = { "Vehicle", "Wi-Fi", "Phone projection", "Updates", "Hook map", "Safety", "Recovery stick", "Uninstall", "About" };
     final MainActivity a;
     LinearLayout cats, page;
-    static final int UPDATES = 3, SAFE = 5;   // CATS: Updates; Safety (safe mode, what no mod may touch)
+    static final int WIFI = 1, UPDATES = 3, SAFE = 5;   // CATS: Wi-Fi; Updates; Safety (safe mode, what no mod may touch)
     static int current;   // the category shown last, kept while the app runs
 
     SettingsTab(MainActivity a) {

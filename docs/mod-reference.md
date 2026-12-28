@@ -804,7 +804,7 @@ The other way round is HMG-API's ap2 mode, on by default on tcc803x head units (
 client stays on `wlan0` and the hotspot runs on `wlan1`, so home Wi-Fi may stay up while
 driving: [wifi-ap2.md](wifi-ap2.md).)
 A power status that can't be read doesn't count as off: home Wi-Fi then only comes on with
-"Connect now".
+"Connect" in the app.
 While the car is off but its screen still on (`power` `adm`), home Wi-Fi also waits for a phone
 that's using the hotspot, and for an owner who asked for projection back (`takeForProjection`,
 under Projection AP below): 30 minutes at most, and never once the screen is off.
@@ -833,16 +833,18 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   stock (the car's own Wi-Fi settings have the Wi-Fi), off). It never
   gives the network's name. Car events' `parked` is a good moment to start one; switching the
   car on ends it (the client goes off).
-- On request: the HMG-API app's "Connect now" (`hmgapid wifi now [minutes]`, `wifi back`)
-  switches the same way with the car on, in P only (wireless CarPlay and Android Auto are off
-  meanwhile); it ends on "back", out of P, a restart, or after the minutes (30 by default, at
-  most 240; `0`: no time limit, until out of P).
-  It's how HMG-API's updater is meant to get online later. `hmgapid wifi use <network>` does the same
-  with one saved network and no other, until that request ends.
+- On request: "Connect" on a saved network in the HMG-API app (`hmgapid wifi use <network>`: that
+  one and no other, until the request ends; `wifi now [minutes]` for any saved one, `wifi back`)
+  switches the same way with the car on, in P only. Wireless CarPlay and Android Auto are off
+  meanwhile; in ap2 mode they keep working on the second hotspot, and can drop for a moment while
+  home Wi-Fi connects. It ends on "back", out of P, a restart, or after the minutes (30 by
+  default, at most 240; `0`: no time limit, until out of P).
+  It's how HMG-API's updater is meant to get online later.
 - The networks: in Android's own Wi-Fi config, added and forgotten in the HMG-API app (typing
-  a key needs P; the page lists what home Wi-Fi saw while parked; `hmgapid wifi scan` searches on
-  request, in P, also with no network saved yet). Keys are never in a log or
-  Car Report.
+  a key needs P). Its list is what `hmgapid wifi scan` finds, in P, also with no network saved yet,
+  with the saved ones (`wifi saved`) and the one it's on (`wifi current`). A scan that would take the
+  radio from a phone's wireless CarPlay or Android Auto exits 3 and does nothing; the app then asks
+  the owner before `wifi scan anyway`. Keys are never in a log or Car Report.
 - The keeper: `hmgapi wifi` (`/data/hmgapi/state/wifi.sh`), its log
   `/data/hmgapi/logs/hmgapi/wifi.log`; routing table 95, rule priority 900, mark 0x2951.
 
@@ -921,7 +923,7 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   phone is still connecting. If home Wi-Fi has the radio, it lets go (some seconds, at most about
   a minute) and the AP comes up in mode 2. With the car off the radio is then kept for projection
   for up to 30 minutes. That ends sooner when the car's screen goes off, a door opened and closed
-  with no phone in use, the owner taps "Connect now", or the car is switched on (then nothing
+  with no phone in use, the owner connects in the app, or the car is switched on (then nothing
   takes it anyway). It returns `switching` (then call `projectionAp` until it's true), `held`
   (home Wi-Fi didn't have it, and won't take it: `projectionAp`, then attach), `busy` (HMG-API is
   downloading over home Wi-Fi, or checking for updates with "Download mod updates when checking"
