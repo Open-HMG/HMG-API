@@ -8,7 +8,7 @@ EH='\177ELF\001\001\001\000\000\000\000\000\000\000\000\000\002\000\050\000\001\
 set -e
 cd "$(dirname "$0")"
 # what the daemon runs gets the unit's PATH (/sbin:/system/bin:...): host commands by full path
-SLEEP=$(command -v sleep); CAT=$(command -v cat); SH=$(command -v sh)
+SLEEP=$(command -v sleep); CAT=$(command -v cat); SH=$(command -v sh); RM=$(command -v rm)
 T=$(mktemp -d)
 RUNAS=   # how the root daemon below is started (and ended)
 cleanup() {
@@ -33,8 +33,8 @@ build() {
     printf '#!/bin/sh\necho "$*" >> "%s/engine.log"\ncase "$*" in *--trial*) '"$SLEEP"' 2; : > "%s/engine.done" ;; esac\necho "app_process $* CLASSPATH=$CLASSPATH ROOT=$ANDROID_ROOT KEEP=$KEEPME PRELOAD=${LD_PRELOAD:-none}"\n' "$T/$1" "$T/$1" > "$T/$1/app_process"
     # settings-store: what's in the file hmgapid wrote (it's deleted once the engine has run)
     printf 'case "$3" in settings-store) echo "IN=$(%s "$5")" ;; esac\n' "$CAT" >> "$T/$1/app_process"
-    # publish-state: lasts while pub.hold is there, fails while pub.fail is
-    printf 'case "$3" in publish-state) while [ -e "%s/pub.hold" ]; do '"$SLEEP"' 0.1; done; [ ! -e "%s/pub.fail" ] || exit 1 ;; esac\n' "$T/$1" "$T/$1" >> "$T/$1/app_process"
+    # publish-state: fails if pub.fail is there as it starts, lasts while pub.hold is, hangs once for pub.hang
+    printf 'case "$3" in publish-state) r=0; [ ! -e "%s/pub.fail" ] || r=1; [ ! -e "%s/pub.hang" ] || { '"$RM"' "%s/pub.hang"; exec '"$SLEEP"' 60; }; while [ -e "%s/pub.hold" ]; do '"$SLEEP"' 0.1; done; exit $r ;; esac\n' "$T/$1" "$T/$1" "$T/$1" "$T/$1" >> "$T/$1/app_process"
     printf '#!/bin/sh\n'"$CAT"' "%s/bootprop" 2>/dev/null\n' "$T/$1" > "$T/$1/getprop"
     chmod +x "$T/$1/logcat" "$T/$1/app_process" "$T/$1/getprop"
     mkdir -p "$T/$1/system/bin"; printf "$EH"'stock' > "$T/$1/system/bin/app_process"   # what the next start runs (zygote_lost)
@@ -599,11 +599,9 @@ EOS
     grp_end
 fi
 
-# --- service logs while the service runs, priority, safe mode: a daemon of its own with small
-# limits (a looping echo under hmgapid wrote 885 MB in 8 s when the log was only checked at start)
 # --- publishes: one at a time, any number of changes meanwhile one more after it (15 engines of
 # 35 MB waited behind each other on a car), and one that failed or was cut off is done again
-build pub "$ME" "" "-DPUB_RETRY=5"
+build pub "$ME" "" "-DPUB_RETRY=2"
 P="$T/pub"; mkdir -p "$P/root/mods/demo"
 pubs() { grep -c publish-state "$P/engine.log" 2>/dev/null || true; }
 left() { ls "$P/root/state" | grep -E '^publish\.(want|doing)$' | tr '\n' ' '; }
@@ -622,11 +620,36 @@ waitfor '[ "$(pubs)" = 5 ]' || true
 sleep 1
 check "a publish that fails: tried three times, and not forgotten" "5 publish.doing " "$(pubs) $(left)"
 has "... logged" "the mods' state wasn't published" "$(cat "$P/root/hmgapid.log")"
-rm "$P/pub.fail"; echo 1 > "$P/bootprop"   # Android up: the daemon looks for one left over
-waitfor '[ "$(pubs)" -ge 6 ] && [ -z "$(left)" ]' || true
-check "... the daemon has it done again" "6 " "$(pubs) $(left)"
+run pub enable demo >/dev/null
+waitfor '[ "$(pubs)" = 7 ]' || true
+: > "$P/pub.hold"; waitfor '[ "$(pubs)" = 8 ]' || true
+sleep 0.5; rm "$P/pub.fail"; run pub disable demo >/dev/null; rm "$P/pub.hold"   # the third try fails all the same
+waitfor '[ "$(pubs)" = 9 ] && [ -z "$(left)" ]' || true
+check "a change during the last try that fails: published at once after it" "9 " "$(pubs) $(left)"
+: > "$P/pub.fail"; run pub enable demo >/dev/null
+waitfor '[ "$(pubs)" = 12 ]' || true
+sleep 1; echo 1 > "$P/bootprop"   # Android up: the daemon looks for one left over
+waitfor '[ "$(pubs)" -ge 13 ]' || true
+sleep 9
+check "one that keeps failing: one try at a time, after 2 s, 4 s, 8 s" "15 publish.doing " "$(pubs) $(left)"
+rm "$P/pub.fail"
+waitfor '[ -z "$(left)" ]' || true
+check "... the daemon has it done again" "16 " "$(pubs) $(left)"
+pkill -f "$P/hmgapid" 2>/dev/null || true
+# an engine that hangs as it starts: ended after PUB_LIMIT, so it doesn't keep the others waiting for good
+build hang "$ME" "" "-DPUB_LIMIT=3"
+P="$T/hang"; mkdir -p "$P/root/mods/demo"
+check "publish: a daemon with a short limit" "hmgapid: started" "$(KEEPME=yes LD_PRELOAD= "$P/hmgapid" daemon)"
+: > "$P/pub.hang"; run hang disable demo >/dev/null
+waitfor '[ ! -e "$P/pub.hang" ]' || true
+run hang enable demo >/dev/null
+check "a publish that hangs, and a change meanwhile: asked for" "1 publish.doing publish.want " "$(pubs) $(left)"
+waitfor '[ "$(pubs)" = 2 ] && [ -z "$(left)" ]' || true
+check "... published once the one that hangs is ended" "2 " "$(pubs) $(left)"
 pkill -f "$P/hmgapid" 2>/dev/null || true
 
+# --- service logs while the service runs, priority, safe mode: a daemon of its own with small
+# limits (a looping echo under hmgapid wrote 885 MB in 8 s when the log was only checked at start)
 build logs "$ME" "" "-DLOG_MAX=16384 -DLOG_RATE=16384 -DLOG_WINDOW=3"   # rate = cap, as on the unit
 L=$T/logs/root
 mkdir -p "$L/mods/spam/bin" "$L/state"

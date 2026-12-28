@@ -183,6 +183,7 @@ static long clock_sec(int clk)
 #define x_umask(m) S1(60, m)
 #define x_dup2(a, b) S2(63, a, b)
 #define x_setsid() S0(66)
+#define x_setitimer(w, v, o) S3(104, w, v, o)
 #define x_wait4(p, st, o) S4(114, p, st, o, 0)
 #define x_fsync(fd) S1(118, fd)
 #define x_flock(fd, op) S2(143, fd, op)
@@ -667,7 +668,10 @@ static char **g_env;
 
 /* Runs argv with stdout+stderr streamed to the client as frames. The child gets
    the daemon's environment (minus any LD_PRELOAD), a fixed PATH and
-   LD_LIBRARY_PATH, plus `extra` (NULL-terminated, may be 0). */
+   LD_LIBRARY_PATH, plus `extra` (NULL-terminated, may be 0). With run_limit (seconds) set,
+   the command is ended by SIGALRM after that long: the timer stays over the exec, and what
+   the command starts doesn't get it. (alarm(2) is OABI only, as time(2).) */
+static int run_limit;
 static int run_env(int fd, char *const argv[], char *const extra[], int finish)
 {
     int pfd[2];
@@ -695,6 +699,10 @@ static int run_env(int fd, char *const argv[], char *const extra[], int finish)
         /* only 0-2 go to the command: the pipe's own fd, the client's socket and the
          * services' pipes stay here */
         for (i = 3; i < 1024; i++) x_close(i);
+        if (run_limit) {
+            struct { sl every, every_us, sec, usec; } t = { 0, 0, run_limit, 0 };
+            x_setitimer(0 /* ITIMER_REAL */, &t, 0);
+        }
         x_execve(argv[0], argv, envp);
         x_exit(127);
     }
@@ -736,15 +744,31 @@ static int run(int fd, char *const argv[]) { return run_env(fd, argv, 0, 0); }
  *   state/publish.doing   started; still there when it failed or was cut off: published again
  *   state/publish.lock    held by the process that runs them (pub_run)
  * A change made while one runs is published after it: its .want comes before its look at the
- * lock, and the process holding the lock looks for .want once more after letting go. */
+ * lock, and the process holding the lock looks for .want once more after letting go. Each new
+ * request has PUB_TRIES tries of its own; after them the daemon has it tried once more at its
+ * next look (svc_tick), then after PUB_RETRY, twice that, and so on up to PUB_RETRY_MAX: what
+ * fails for good (settings/hmgapi.json broken) mustn't start an engine every few minutes. */
 #define PUB_WANT ROOTDIR "/state/publish.want"
 #define PUB_DOING ROOTDIR "/state/publish.doing"
 #define PUB_TRIES 3
 #ifndef PUB_RETRY
-#define PUB_RETRY 300   /* one that failed PUB_TRIES times, or was cut off: again after this long */
+#define PUB_RETRY 300
+#endif
+#define PUB_RETRY_MAX (12 * PUB_RETRY)
+/* An engine that hangs before it has state/engine.lock would keep every later publish waiting for
+ * good. One that works waits 15 minutes for that lock at most, 2 for an undo, and then takes
+ * seconds: past this it's ended, which counts as a try that failed. */
+#ifndef PUB_LIMIT
+#define PUB_LIMIT 1800
 #endif
 
-static int pub_left(void) { return exists(PUB_WANT) || exists(PUB_DOING); }
+/* when what's left to publish was asked for (.doing keeps .want's time), 0 when nothing is */
+static u32 pub_left(void)
+{
+    u32 st[32];
+    if (x_stat64(PUB_WANT, st) != 0 && x_stat64(PUB_DOING, st) != 0) return 0;
+    return st[20] ? st[20] : 1;   /* st_mtime at 80 */
+}
 
 /* asked: 0 when .want couldn't be written (/data full): published all the same, as nothing says so later */
 static void pub_run(int asked)
@@ -753,18 +777,23 @@ static void pub_run(int asked)
     static char *extra[] = { "CLASSPATH=" ENGINE_JAR, "ANDROID_ROOT=/system", "ANDROID_DATA=/data", 0 };
     struct { sl sec, nsec; } pause = { 2, 0 };
     sl fd = x_open(ROOTDIR "/state/publish.lock", O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-    int fails = 0, rc;
+    int fails = PUB_TRIES - 1, rc;   /* one left over, nothing new: a single try */
+    sl none;
+    run_limit = PUB_LIMIT;
     if (!asked || fd < 0) { run_env(-1, a, extra, 1); return; }
     do {
         if (x_flock(fd, 2 | 4 /* LOCK_EX | LOCK_NB */) < 0) return;   /* the one running does it */
-        while (fails < PUB_TRIES && (x_rename(PUB_WANT, PUB_DOING) == 0 || exists(PUB_DOING))) {
+        for (;;) {
+            none = x_rename(PUB_WANT, PUB_DOING);
+            if (none == 0) fails = 0;   /* a new request, also when the one before it just failed for good */
+            else if (fails >= PUB_TRIES || !exists(PUB_DOING)) break;
             rc = run_env(-1, a, extra, 1);
-            if (rc == 0) { x_unlink(PUB_DOING); fails = 0; continue; }
+            if (rc == 0) { x_unlink(PUB_DOING); fails = PUB_TRIES; continue; }
             if (++fails < PUB_TRIES) x_nanosleep(&pause, 0);
             else logline("the mods' state wasn't published, tried again later: engine publish-state exit", 0, rc, 0);
         }
         x_flock(fd, 8 /* LOCK_UN */);
-    } while (fails < PUB_TRIES && exists(PUB_WANT));
+    } while (none == -ENOENT && exists(PUB_WANT));   /* (not when it's there but can't be taken) */
 }
 
 static void pub_start(int asked)
@@ -1911,7 +1940,8 @@ static void svc_tick(void)
 {
     static long last;
     static char apps[8192];
-    static long pub_check;
+    static long pub_check, pub_due, pub_wait;
+    static u32 pub_at;
     long now = x_time();
     int i;
     if (now == last) return;
@@ -1931,11 +1961,17 @@ static void svc_tick(void)
         publish_state();          /* the engine writes the state for it: apps, network rules, the public state */
         apps_sync_pending = 1;    /* mods' apps off (or on again) once Android is up */
     }
-    /* a publish that failed or was cut off (the unit restarted in it), so the state never stays old */
+    /* a publish that failed or was cut off (the unit restarted in it), so the state never stays old:
+     * now for one not seen before, then further and further apart (pub_run) */
     if (android_up && now >= pub_check) {
-        int left = pub_left();
-        pub_check = now + (left ? PUB_RETRY : PUB_RETRY / 5);
-        if (left) pub_start(1);   /* nothing more when one is running */
+        u32 left = pub_left();
+        pub_check = now + PUB_RETRY / 5;
+        if (left && (left != pub_at || now >= pub_due)) {
+            pub_wait = left != pub_at ? PUB_RETRY : pub_wait < PUB_RETRY_MAX / 2 ? 2 * pub_wait : PUB_RETRY_MAX;
+            pub_due = now + pub_wait;
+            pub_start(1);   /* nothing more when one is running */
+        }
+        pub_at = left;
     }
     svc_reload(now);
     svc_ctl(now);
