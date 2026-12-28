@@ -735,7 +735,8 @@ sysctl comes back).
   output, forward (filter), prerouting, postrouting, output (nat and mangle); `in` /
   `out` an interface (`rmnet+` for all of them) or `hotspot` (wlan0, from/to the
   hotspot's own addresses only: 192.168.0.0/24 and link-local fe80::/10; iPhones use
-  IPv6 link-local for CarPlay; in ap2 mode wlan1 and its own subnet instead, below);
+  IPv6 link-local for CarPlay; in ap2 mode the second hotspot's interface, `tether`,
+  and its own subnet instead, below);
   `from` / `to` `hotspot` or an address/prefix; `ip` 4, 6
   or both (default); `proto` tcp, udp, tcp+udp, icmp, icmpv6 or all; `ports`
   (destination) and `source_ports`, numbers or `"a-b"`; `both_ways` (the ports as
@@ -745,17 +746,18 @@ sysctl comes back).
   `dnat:<address[:port]>`, `redirect:<port>` (nat prerouting or output); `when`
   (`settings.<key>`, as for parts). Every field is checked: there is no free-form
   iptables text.
-- **`"hotspot"` in ap2 mode** ([wifi-ap2.md](wifi-ap2.md)): the hotspot runs on `wlan1`
-  and the car's Wi-Fi client stays on `wlan0`. There `"hotspot"` means `wlan1` and the
-  hotspot's own subnet (the stock 192.168.0.0/24, or another one when something on the unit
+- **`"hotspot"` in ap2 mode** ([wifi-ap2.md](wifi-ap2.md)): the hotspot runs on its own
+  interface, `tether` (or `wlan1` for a boot where the driver wouldn't make that;
+  `public/ap2.json` `"iface"` says which), and the car's Wi-Fi client stays on `wlan0`. There
+  `"hotspot"` means that interface and the hotspot's own subnet (the stock 192.168.0.0/24, or another one when something on the unit
   already uses it), never `wlan0`: nothing a mod asks for the hotspot opens the car's client.
   That holds for `in`, `out`, `from`, `to`, routes' `dev` and route rules' `iif`. It's the
-  same for both hotspots on `wlan1`, the projection one and the owner's own; only one is up
-  at a time. Until the hotspot is up there, the rules name `wlan1` with the stock subnet.
+  same for both hotspots on `tether`, the projection one and the owner's own; only one is up
+  at a time. Until the hotspot is up there, the rules name `tether` with the stock subnet.
   When it starts on another subnet, the keeper takes the rules out and puts them back
-  with the new one. Write rules with `"hotspot"`, never `wlan0` or a fixed subnet, and they
-  work in both modes. On cars with the stock whitelist firewall, HMG-API also opens `wlan1`
-  itself while the hotspot is up there (what the stock hotspot gets on `wlan0`, and the
+  with the new one. Write rules with `"hotspot"`, never `wlan0`, `tether` or a fixed subnet,
+  and they work in both modes. On cars with the stock whitelist firewall, HMG-API also opens
+  `tether` itself while the hotspot is up there (what the stock hotspot gets on `wlan0`, and the
   wireless CarPlay and Android Auto ports), so a mod only asks for what it adds.
 - Each rule goes in HMG-API's own chain (`HMGAPI_IN`, `HMGAPI_OUT`, `HMGAPI_FWD`,
   `HMGAPI_PRE`, `HMGAPI_POST`, ...), which the stock chain jumps to **first**, so a mod's
@@ -802,7 +804,7 @@ CarPlay and Android Auto use goes off and the car's own Wi-Fi client joins; the 
 is switched on again, the client goes off and the hotspot comes back as it was. (A client
 next to the hotspot, on a second interface, didn't hold up on these units' Wi-Fi driver.
 The other way round is HMG-API's ap2 mode, on by default on tcc803x head units (off on the others): the
-client stays on `wlan0` and the hotspot runs on `wlan1`, so home Wi-Fi may stay up while
+client stays on `wlan0` and the hotspot runs on `tether`, so home Wi-Fi may stay up while
 driving: [wifi-ap2.md](wifi-ap2.md).)
 A power status that can't be read doesn't count as off: home Wi-Fi then only comes on with
 "Connect now".

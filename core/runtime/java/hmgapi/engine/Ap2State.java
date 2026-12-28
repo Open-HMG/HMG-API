@@ -3,21 +3,25 @@ package hmgapi.engine;
 import java.util.Map;
 
 /**
- * The projection hotspot on wlan1 (the home Wi-Fi keeper's ap2 mode), as HMG-API's Wi-Fi hooks read it:
+ * The projection hotspot on its own interface (the home Wi-Fi keeper's ap2 mode: HomeWifi.AP2_IF, tether), as HMG-API's
+ * Wi-Fi hooks read it:
  * the keeper's public/ap2.json ({"mode", "boot", "state", "iface", "channel", "gen"}), what the projection
  * apps have been told of it (WIFI_AP_STATE_CHANGED: Teller), and the interface names
  * Android Auto's process sees while it's on. Plain Java, so the tests run it off-car (hmgapi.hook.Ap2 uses it).
  */
 public final class Ap2State {
+    /** the second hotspot's interface where the keeper hasn't published one (HomeWifi.AP2_IF), for HMG-API's Wi-Fi hooks */
+    public static final String IFACE = HomeWifi.AP2_IF;
     private Ap2State() {}
 
     public static final int DISABLING = 10, DISABLED = 11, ENABLING = 12, ENABLED = 13, FAILED = 14;
 
-    /** {on, state, gen, apMode, fresh, ready}: on only in ap2 mode and for this boot (a file from before a restart is
+    /** {on, state, gen, apMode, fresh, ready, iface}: on only in ap2 mode and for this boot (a file from before a restart is
      *  off; "fallback": the keeper went back to the car's own hotspot this boot, off too); a state outside WifiManager's
      *  WIFI_AP_STATE_* reads as off; gen: the keeper's count of hotspot starts (null: none); apMode: WifiManager's, 1
      *  the owner's own hotspot, 2 the projection AP (none or anything else: 2); fresh: the keeper has said something
-     *  this boot; ready: it's past the start of Android's Wi-Fi this boot (a start may be asked for now) */
+     *  this boot; ready: it's past the start of Android's Wi-Fi this boot (a start may be asked for now); iface: the second
+     *  hotspot's interface as published (HomeWifi.AP2_IF where none is, or it isn't a plain name) */
     public static Object[] parse(String json, String boot) {
         Map<String, Object> m = Json.object(json);
         boolean fresh = boot != null && boot.equals(m.get("boot"));
@@ -25,10 +29,11 @@ public final class Ap2State {
         Object s = m.get("state");
         int st = s instanceof Number ? ((Number) s).intValue() : DISABLED;
         if (st < DISABLING || st > FAILED) st = DISABLED;
-        Object g = m.get("gen"), am = m.get("apmode");
+        Object g = m.get("gen"), am = m.get("apmode"), i = m.get("iface");
+        String iface = i instanceof String && ((String) i).matches("[a-z0-9]{1,15}") ? (String) i : HomeWifi.AP2_IF;
         int mode = am instanceof Number && ((Number) am).intValue() == 1 ? 1 : 2;
         return new Object[] { on, on ? st : DISABLED, g instanceof Number ? String.valueOf(((Number) g).longValue()) : null, mode,
-                fresh, fresh && Boolean.TRUE.equals(m.get("ready")) };
+                fresh, fresh && Boolean.TRUE.equals(m.get("ready")), iface };
     }
 
     /** how long a held boot-time start waits for the keeper's word before it goes to Android's own hotspot */
@@ -88,7 +93,7 @@ public final class Ap2State {
     }
 
     /**
-     * What the projection apps have been told, so every change of the hotspot on wlan1 is told once, whoever
+     * What the projection apps have been told, so every change of the second hotspot is told once, whoever
      * made it: a start or stop they asked for (Ap2.request tells them of it itself, as it runs) or the
      * keeper's own (its file read; ignored while an asked one runs). When ap2 mode goes off (switched off,
      * a file from before a restart) a hotspot the apps were told is on is told off (disabling, disabled), so
@@ -186,8 +191,9 @@ public final class Ap2State {
     /**
      * An app turning the car's Wi-Fi client off (WifiService.setWifiEnabled(false)) in ap2 mode, whatever the
      * hotspot's state: kept back, the client stays on. The stock Settings turn the client off before their own hotspot
-     * (Enable Hotspot, by touch, voice or shortcut), as only one could run; on wlan1 both do, and a client turned off
-     * can reload the Wi-Fi driver, which takes wlan1 with it. Root (the keeper's own tool) and turning it on pass.
+     * (Enable Hotspot, by touch, voice or shortcut), as only one could run; on the second hotspot both do, and a client turned off
+     * can reload the Wi-Fi driver, which takes the second hotspot's interface with it. Root (the keeper's own tool)
+     * and turning it on pass.
      */
     public static boolean keepClient(boolean on, int callingUid, boolean enable, int state) {
         // in ap2 mode whatever the hotspot's state: Enable Hotspot turns the client off just before its own start,
@@ -228,10 +234,11 @@ public final class Ap2State {
     }
 
     /** the name an interface answers in Android Auto's process while ap2 mode is on (it takes the hotspot's
-     *  address and MAC from the interface named wlan0); null: its own */
-    public static String displayName(String real, boolean on) {
+     *  address and MAC from the interface named wlan0): the second hotspot's (iface, as published) answers as wlan0,
+     *  the car's client as wlan0-client; null: its own */
+    public static String displayName(String real, boolean on, String iface) {
         if (!on || real == null) return null;
-        if (real.equals("wlan1")) return "wlan0";
+        if (real.equals(iface == null ? HomeWifi.AP2_IF : iface)) return "wlan0";
         if (real.equals("wlan0")) return "wlan0-client";
         return null;
     }

@@ -311,10 +311,10 @@ touch $R/data/hmgapi/mods/fa/.disabled $R/data/hmgapi/mods/fb/.disabled; eng pla
 hasnt "no mod for wireless projection on: no warning" "the internal eth0" "$out"
 mkdir -p $R/data/hmgapi/mods/fc; echo '{"id": "fc", "version": "1.0.0", "wifi": {"projection": true}}' > $R/data/hmgapi/mods/fc/mod.json; eng plan
 has "a mod that only asks for the projection hotspot: warned" "WARNING: the internal eth0" "$out"
-# ap2 mode this boot (#661): the hotspot is wlan1 on a subnet clear of eth0's: no warning; from an earlier boot: warned
+# ap2 mode this boot (#661): the hotspot is on its own interface (tether) on a subnet clear of eth0's: no warning; from an earlier boot: warned
 mkdir -p $R/proc/sys/kernel/random $R/data/hmgapi/public; echo boot-e1 > $R/proc/sys/kernel/random/boot_id
-echo '{"mode": "on", "boot": "boot-e1", "state": 13, "iface": "wlan1", "channel": 36, "gen": 1, "apmode": 2, "ready": true}' > $R/data/hmgapi/public/ap2.json; eng plan
-hasnt "ap2 mode this boot (the hotspot on wlan1): no eth0 warning" "the internal eth0" "$out"
+echo '{"mode": "on", "boot": "boot-e1", "state": 13, "iface": "tether", "channel": 36, "gen": 1, "apmode": 2, "ready": true}' > $R/data/hmgapi/public/ap2.json; eng plan
+hasnt "ap2 mode this boot (the hotspot on tether): no eth0 warning" "the internal eth0" "$out"
 echo boot-e2 > $R/proc/sys/kernel/random/boot_id; eng plan
 has "... ap2.json from an earlier boot: warned again" "WARNING: the internal eth0" "$out"
 rm -f $R/data/hmgapi/public/ap2.json
