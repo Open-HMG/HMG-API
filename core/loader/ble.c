@@ -751,7 +751,9 @@ static int read_cached_local_version(btm_version_info_t *out)
 {
     if (!g_BTM_ReadLocalVersion || !out) return 0;
     memset(out, 0, sizeof(*out));
-    return g_BTM_ReadLocalVersion(out) == 0 ? 1 : 0;
+    if (g_BTM_ReadLocalVersion(out) != 0) return 0;
+    if (out->hci_version == 0 && out->manufacturer == 0) return 0;
+    return 1;
 }
 
 /*

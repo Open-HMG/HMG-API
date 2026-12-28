@@ -1214,6 +1214,22 @@ public final class BleTest {
             sp.closeAll();
         }
 
+        // Early start before Bluedroid finishes reset: all-zero BTM_ReadLocalVersion is treated
+        // as unknown (not cached as mfg 0x0000 / BT 1.0b) and re-read on the next probe.
+        {
+            final FakeController ctlZero = new FakeController();
+            ctlZero.zeroLocalVersion = true;
+            final BleCentral centralZero = new BleCentral(ctlZero);
+            check("controller: early all-zero BTM_ReadLocalVersion returns null (not cached)",
+                    null, centralZero.probeOrGetController());
+            checkTrue("controller: STATUS reports controller=unknown (does not cache all-zero summary)",
+                    centralZero.buildStatusSummary().contains("controller=unknown\n"));
+            ctlZero.zeroLocalVersion = false;
+            check("controller: next probe after Bluedroid reset reads real Broadcom version",
+                    "Broadcom (0x000f), BT 5.0, HCI rev 0x0056, LMP subver 0x6606, LE buffers 27x4, stack bplus",
+                    centralZero.probeOrGetController());
+        }
+
         // STATUS summary includes cached controller string
         checkTrue("controller: STATUS includes cached controller summary",
                 central.buildStatusSummary().contains(
@@ -1454,6 +1470,7 @@ public final class BleTest {
         volatile boolean sharedAclBuffers = false;
         volatile boolean bt40Only = false;
         volatile boolean veepeakRequiresRandomAddr = false;
+        volatile boolean zeroLocalVersion = false;
         volatile String lastEventMaskHex = "";
         volatile String lastLeEventMaskHex = "";
         final AtomicBoolean ready = new AtomicBoolean(false);
@@ -1590,11 +1607,11 @@ public final class BleTest {
             if (which == STAT_LISTENING) return listening.get() ? 1 : 0;
             if (which == STAT_LE_HANDLES) return trackedHandles.size();
             if (which == STAT_CBACKS_WORDS) return 10;
-            if (which == STAT_VER_HCI) return ready.get() ? 0x09 : -1;
-            if (which == STAT_VER_HCI_REV) return ready.get() ? 0x0056 : -1;
-            if (which == STAT_VER_MFG) return ready.get() ? 0x000F : -1;
-            if (which == STAT_VER_LMP_SUB) return ready.get() ? 0x6606 : -1;
-            if (which == STAT_VER_LMP) return ready.get() ? 0x09 : -1;
+            if (which == STAT_VER_HCI) return ready.get() ? (zeroLocalVersion ? 0 : 0x09) : -1;
+            if (which == STAT_VER_HCI_REV) return ready.get() ? (zeroLocalVersion ? 0 : 0x0056) : -1;
+            if (which == STAT_VER_MFG) return ready.get() ? (zeroLocalVersion ? 0 : 0x000F) : -1;
+            if (which == STAT_VER_LMP_SUB) return ready.get() ? (zeroLocalVersion ? 0 : 0x6606) : -1;
+            if (which == STAT_VER_LMP) return ready.get() ? (zeroLocalVersion ? 0 : 0x09) : -1;
             return 0;
         }
 

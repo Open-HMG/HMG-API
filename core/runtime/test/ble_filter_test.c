@@ -62,9 +62,11 @@ static void fake_gki_freebuf(void *p_buf)
 }
 
 static int g_fake_ver_fail = 0;
+static int g_fake_ver_zero = 0;
 static u1 fake_btm_read_ver(btm_version_info_t *p)
 {
     if (g_fake_ver_fail) return 1; /* BTM_DEV_RESET */
+    if (g_fake_ver_zero) return 0; /* pre-reset: leaves zeroed struct */
     p->hci_version = 8;            /* BT 4.2 */
     p->hci_revision = 0x11ee;
     p->lmp_version = 8;
@@ -453,6 +455,11 @@ int main(void)
         check_int("native: BTM_ReadLocalVersion error returns -1", -1, n_bleStat(0, 0, 11));
 
         g_fake_ver_fail = 0;
+        g_fake_ver_zero = 1;
+        check_int("native: BTM_ReadLocalVersion all-zero hci_version returns -1", -1, n_bleStat(0, 0, 9));
+        check_int("native: BTM_ReadLocalVersion all-zero manufacturer returns -1", -1, n_bleStat(0, 0, 11));
+
+        g_fake_ver_zero = 0;
         check_int("native: BTM_ReadLocalVersion hci_version", 8, n_bleStat(0, 0, 9));
         check_int("native: BTM_ReadLocalVersion hci_revision", 0x11ee, n_bleStat(0, 0, 10));
         check_int("native: BTM_ReadLocalVersion manufacturer", 0x000f, n_bleStat(0, 0, 11));

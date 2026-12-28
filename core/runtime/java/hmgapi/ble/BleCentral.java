@@ -617,6 +617,7 @@ public final class BleCentral implements BleTransport.Receiver, BleGatt.HciComma
         int mfg = transport.stat(BleTransport.STAT_VER_MFG);
         int lmpSub = transport.stat(BleTransport.STAT_VER_LMP_SUB);
         if (hciVer < 0 || hciRev < 0 || mfg < 0 || lmpSub < 0) return null;
+        if (hciVer == 0 && mfg == 0) return null;
         int lmpVer = transport.stat(BleTransport.STAT_VER_LMP);
         if (lmpVer < 0) lmpVer = hciVer;
         return new byte[] {
