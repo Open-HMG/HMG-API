@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 2.0.0-beta.1 (2026-12-25)
+## 2.0.0-beta.1 (2026-12-28)
 
 - **When the boot guard has turned HMG-API's hooks off, the app opens by itself and the USB
   stick turns them back on.** The tile and the ★ choice go with the hooks, so there was no way
