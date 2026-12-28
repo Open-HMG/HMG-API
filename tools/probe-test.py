@@ -6,7 +6,8 @@ only a smali pattern finds, it takes "by reference" from the committed maps of o
 cars (the car's own map is left out, so that path is really tested).
 --fresh: as a build no map covers would be, with names no map has: no name set index, and
 the maps of every build sharing a name set with the car left out too, so each point is found
-by its shape or by the code other builds have (a method's "sig", a field's "access"). A point
+by its shape or by the code other builds have (a method's "sig", or its "opsig" when no method
+has that; a field's "access"). A point
 missing there is counted, not a failure; one found as another member is.
 
 usage: probe-test.py [--only CAR[,CAR]] [--fresh] [-j N]

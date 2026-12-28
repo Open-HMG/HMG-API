@@ -195,6 +195,7 @@ class Mapper:
     def __init__(self, tree, work):
         self.tree, self.work = tree, work
         self.sigs = {}
+        self.opsigs = {}   # file -> dexsig.opsigs()
         self.code = {}   # file -> dexsig.code(): what each method's field instructions name
         self.fw = os.path.join(tree, 'framework')
         self.framework = {}
@@ -352,6 +353,20 @@ class Mapper:
                 return self.sigs[f][key]
         raise MapError('%s.%s: no code in %s' % (cls, r['method'], ', '.join(cat['files'])))
 
+    def opsig(self, cat, cls, r):
+        """the same method's signature without its layout (tools/dexsig.py opsigs: no field offsets or
+        vtable slots): the on-car mapper's last try when no method of the class has another car's code
+        (MapProbe.byOpSig)"""
+        key = (cls, r['method'], tuple(r['params']), r['ret'])
+        for f in cat['files']:
+            if not os.path.isfile(self.local(f)):
+                continue
+            if f not in self.opsigs:
+                self.opsigs[f] = dexsig.opsigs(self.local(f))
+            if key in self.opsigs[f]:
+                return self.opsigs[f][key]
+        raise MapError('%s.%s: no code in %s' % (cls, r['method'], ', '.join(cat['files'])))
+
     def access(self, cat, cls, field):
         """the code that uses a smali-only field (MapProbe.access): each method of its class whose
         code names it, as "sig@n" (n: its first field instruction that does), sorted. The on-car
@@ -398,6 +413,7 @@ class Mapper:
                 out[pt['id']] = {'class': r} if pt['kind'] == 'class' else r
                 if pt['kind'] == 'method' and ('pattern' in pt['find'] or 'code' in pt['find']):
                     r['sig'] = self.sig(cat, self.found[pt['of']], r)
+                    r['opsig'] = self.opsig(cat, self.found[pt['of']], r)
                 if pt['kind'] == 'field' and ('pattern' in pt['find'] or 'code' in pt['find']):
                     acc = self.access(cat, self.found[pt['of']], r['field'])
                     if acc:   # none: only quickened code reads it (an instance field), nothing to find it by
