@@ -297,7 +297,7 @@ final class Undo {
      * Before any engine command that has the engine's lock: waits for boot.sh's undo if it's at work
      * (it checks for a running engine after taking its own lock, so never both), then makes the
      * record match an undo that finished without the engine. False: the undo is still at work.
-     * (engine sites takes the lock in between and only waits: it doesn't use the record.)
+     * (engine sites takes the lock in between and only waits, without it: it doesn't use the record.)
      */
     static boolean settle(Engine e) throws Exception {
         if (!over(e)) return false;
@@ -459,7 +459,7 @@ final class Undo {
     }
 
     /** boot.sh holds its undo lock (/dev, so never one from an earlier boot) and still runs */
-    private static boolean atWork(Engine e) {
+    static boolean atWork(Engine e) {
         try {
             String pid = Engine.read(new File(e.root + "/dev/.hmgapi-undo/pid")).trim();
             return pid.matches("[0-9]+") && Engine.read(new File(e.root + "/proc/" + pid + "/cmdline")).contains("boot.sh");

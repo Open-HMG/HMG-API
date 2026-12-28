@@ -21,6 +21,8 @@ import java.util.TreeMap;
  *   SiteFindTest --compare <lib> <recipe>...         every site of the recipes, searched for in the
  *                                                    whole library: SiteFind's answer is the one an
  *                                                    md5 at every offset gives (byEveryMd5), with times
+ *   SiteFindTest --md5s <recipes>                    engine sites on HMGAPI_ROOT's mods, all their <recipes>
+ *                                                    for libt.so: its md5 is read once, and again when it changed
  *   SiteFindTest --elf <file> <seed> <shift>         writes a synthetic library (for the engine test)
  */
 public final class SiteFindTest {
@@ -363,6 +365,30 @@ public final class SiteFindTest {
                 + " only at odd offsets): the answer an md5 at every offset gives", bad == 0 && one > 500 && many > 500 && none > 500 && oddOnly > 100);
     }
 
+    static void md5s(int recipes) throws Exception {
+        Engine e = new Engine();
+        File lib = new File(e.root + "/system/lib/libt.so");
+        SiteFind.Found f = new SiteFind.Found();
+        Thread.sleep(2100);   // the library's last change isn't in the second it's read in
+        boolean done = SiteRecipes.pass(e, new java.util.HashSet<String>(), f);
+        int stored = 0;
+        for (String l : e.out) if (l.contains("resolved (s at") || l.contains("doesn't fit: ")) stored++;
+        check("engine sites, " + recipes + " recipes for a library, each looked at, stored and looked at again: its md5 read once ("
+                + stored + " stored, read " + f.hashed + " times)", done && stored == recipes && f.hashed == 1);
+        long was = lib.lastModified();
+        byte[] b = SiteFind.bytes(lib);
+        String before = CarMap.md5(lib);
+        boolean right = true;
+        for (int i = 0; i < 3; i++) {   // the second and third in the same second as the one before, mostly
+            b[0x5800] ^= 0x55 + i;
+            FileOutputStream o = new FileOutputStream(lib);
+            o.write(b);
+            o.close();
+            right &= lib.setLastModified(was) && lib.lastModified() == was && f.md5(e, lib).equals(MemRecipe.md5(b)) && !f.md5(e, lib).equals(before);
+        }
+        check("... the library changed, its size and modified time as before: never the old md5", right);
+    }
+
     static SiteFind.Site site(byte[] lib, int off, int len, Random r) {
         SiteFind.Site s = new SiteFind.Site();
         s.name = "f";
@@ -406,6 +432,10 @@ public final class SiteFindTest {
         }
         if (a.length > 0 && a[0].equals("--compare")) {
             compare(a);
+            System.exit(fail);
+        }
+        if (a.length > 0 && a[0].equals("--md5s")) {
+            md5s(Integer.parseInt(a[1]));
             System.exit(fail);
         }
         if (a.length > 0 && a[0].equals("--app")) {   // <data dir> <mod> <name> <recipe file> <lib>: what an app gets

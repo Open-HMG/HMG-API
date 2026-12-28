@@ -126,10 +126,26 @@ public final class SiteFind {
         return true;
     }
 
-    /** what one run found, so recipes with the same site in the same library search for it once */
+    /** what one run found, so recipes with the same site in the same library search for it once; and the libraries' md5s */
     public static final class Found {
         private final Map<String, List<Integer>> hits = new java.util.HashMap<String, List<Integer>>();
-        int searched;   // searches made (the tests)
+        private final Map<String, Object[]> md5s = new java.util.HashMap<String, Object[]>();   // path -> {FileMeta.stamp, md5}
+        int searched, hashed;   // searches made, files read for their md5 (the tests)
+
+        /**
+         * a file's md5, read once a run however many recipes are for it, and again when it changed. Its last
+         * change counts in seconds: one from the very seconds it's read in isn't kept, as the next could look the same.
+         */
+        String md5(Engine e, java.io.File f) {
+            long[] is = FileMeta.stamp(e, f);
+            Object[] had = md5s.get(f.getPath());
+            if (is != null && had != null && Arrays.equals(is, (long[]) had[0])) return (String) had[1];
+            long now = System.currentTimeMillis() / 1000;
+            String m = CarMap.md5(f);
+            hashed++;
+            if (is != null && Math.abs(now - is[3]) > 1) md5s.put(f.getPath(), new Object[] { is, m });
+            return m;
+        }
 
         List<Integer> find(byte[] lib, String libMd5, Site s, int lo, int hi) {
             String k = libMd5 + " " + lo + " " + hi + " " + s.len + " " + s.md5.toLowerCase(java.util.Locale.US)

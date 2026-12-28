@@ -114,10 +114,10 @@ public final class SiteRecipes {
         }
 
         /** the mod still on, the recipe and the library as they were read? (under the engine's lock) */
-        boolean still() throws Exception {
+        boolean still(Engine e, SiteFind.Found found) throws Exception {
             File rf = new File(modDir, name);
             return new File(modDir, "mod.json").isFile() && !new File(modDir, ".disabled").exists()
-                    && rf.isFile() && text.equals(Engine.read(rf)) && lib.isFile() && libMd5.equals(CarMap.md5(lib));
+                    && rf.isFile() && text.equals(Engine.read(rf)) && lib.isFile() && libMd5.equals(found.md5(e, lib));
         }
     }
 
@@ -144,6 +144,7 @@ public final class SiteRecipes {
                     taken = again.delete();
                     if (!pass(e, tried, found)) {
                         again.createNewFile();
+                        e.out.add("sites  not done: the next start does the rest, or the next change of a mod");
                         return 4;
                     }
                 } while (taken && again.exists());
@@ -172,11 +173,22 @@ public final class SiteRecipes {
         return null;
     }
 
-    /** the engine's lock, and no undo of boot.sh's at work (as every engine run that has it: Undo.settle) */
+    static final int LOCK_TRIES = 4;
+
+    /**
+     * the engine's lock, and no undo of boot.sh's at work (as every engine run that has it: Undo.settle).
+     * What a search found took minutes, so one wait that ends without it isn't the end: an hour in all
+     * behind another run (Engine.lock: 15 minutes each), 8 minutes for an undo, without the lock meanwhile.
+     */
     static boolean lock(Engine e) throws Exception {
-        if (!e.lock("sites")) return false;
-        if (Undo.over(e)) return true;
-        Engine.release();
+        int said = e.out.size();
+        for (int i = 0; i < LOCK_TRIES; i++) {
+            while (e.out.size() > said) e.out.remove(e.out.size() - 1);   // only the last wait's "busy"
+            if (!e.lock("sites")) continue;
+            if (!Undo.atWork(e)) return true;
+            Engine.release();
+            Undo.over(e);
+        }
         return false;
     }
 
@@ -224,7 +236,7 @@ public final class SiteRecipes {
         }
         if (!lock(e)) return false;
         try {
-            if (r == null || !j.still()) {
+            if (r == null || !j.still(e, found)) {
                 tried.remove(j.key());   // back as it was later on: searched then
                 e.out.add(what + " or " + j.path + " changed meanwhile: looked at again");
             } else {
@@ -354,7 +366,7 @@ public final class SiteRecipes {
                 e.out.add("sites  " + mod + ": " + name + ": no " + path + " on this unit");
                 return false;
             }
-            String libMd5 = CarMap.md5(lib);
+            String libMd5 = found.md5(e, lib);
             File b = base(e.data, mod, name, text, libMd5);
             File ok = new File(b.getPath() + ".recipe"), no = new File(b.getPath() + ".why");
             keep.add(ok.getName());
