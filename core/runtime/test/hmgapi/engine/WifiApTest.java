@@ -464,13 +464,29 @@ public final class WifiApTest {
         java.io.File f = new java.io.File(d, "projection");
         java.io.ByteArrayOutputStream so = new java.io.ByteArrayOutputStream();
         java.io.PrintStream old = System.out;
+        java.io.File withIe = new java.io.File(d, "hostapd-803x"), noIe = new java.io.File(d, "hostapd-897x");
+        java.nio.file.Files.write(withIe.toPath(), "\0\1time_zone\0apple_device_ie\0Line %d: invalid apple_device_ie\0".getBytes("UTF-8"));
+        java.nio.file.Files.write(noIe.toPath(), "\0\1time_zone\0apple_devic\0vendor_elements\0".getBytes("UTF-8"));
+        same("hostapd with apple_device_ie (tcc803x)", true, WifiAp.hostapdHasAppleIe(withIe));
+        same("... without (tcc897x)", false, WifiAp.hostapdHasAppleIe(noIe));
+        same("... unreadable: as the stock config does", true, WifiAp.hostapdHasAppleIe(new java.io.File(d, "none")));
+        same("Apple's element: data as it is", "0000020021", WifiAp.ieData("0000020021"));
+        same("... upper case: lower", "00000200aa", WifiAp.ieData("00000200AA"));
+        same("... with Apple's OUI in front: the data", "0000020021", WifiAp.ieData("00a0400000020021"));
+        same("... a whole element (dd, length, OUI): the data", "0000020021", WifiAp.ieData("dd0800a0400000020021"));
+        same("... a dd that isn't one element's length: kept", "dd0100", WifiAp.ieData("dd0100"));
+        same("... not hex, odd, empty, none: null", "null null null null", WifiAp.ieData("00zz") + " " + WifiAp.ieData("000") + " " + WifiAp.ieData("") + " " + WifiAp.ieData(null));
+        StringBuilder big = new StringBuilder();
+        for (int i = 0; i < 253; i++) big.append("00");
+        same("... over one element (252 bytes of data): null", "null 504", WifiAp.ieData(big.toString()) + " " + WifiAp.ieData(big.substring(2)).length());
+        WifiAp.HOSTAPD = withIe;
         System.setOut(new java.io.PrintStream(so, true));
         int rc = WifiAp.projectionConfig(PSvc.class, new PSvc(new Conf()), f);
         System.setOut(old);
         String text = new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8");
         String perms = java.nio.file.attribute.PosixFilePermissions.toString(java.nio.file.Files.getPosixFilePermissions(f.toPath()));
         same("projection-config: written", 0, rc);
-        same("... the connectivity name and key, the band and channel, Apple's element", "ssid=Kia_Ab3d\nkey=k\\ey$HOME12\nband=5\nchannel=149\nsource=connectivity\nie=0000020021\n", text);
+        same("... the connectivity name and key, the band and channel, Apple's element (in hostapd's config)", "ssid=Kia_Ab3d\nkey=k\\ey$HOME12\nband=5\nchannel=149\nsource=connectivity\nie=0000020021\nie_via=hostapd\n", text);
         same("... owner-only (rw-------)", "rw-------", perms);
         same("... the key never printed", false, so.toString().contains("ey$HOME"));
         Conf two = new Conf();
@@ -489,6 +505,21 @@ public final class WifiApTest {
         System.setOut(old);
         same("... a key that can't be one line: refused, nothing written", "1 false", rc + " " + f.exists());
         same("... no settings at all: refused", 1, quiet(() -> WifiAp.projectionConfig(PSvc.class, new PSvc(null), f)));
+        // tcc897x: its hostapd has no apple_device_ie: the element goes through the driver (the keeper's hmgapid wifi ie)
+        WifiAp.HOSTAPD = noIe;
+        quiet(() -> WifiAp.projectionConfig(PSvc.class, new PSvc(new Conf()), f));
+        same("... tcc897x's hostapd: through the driver", true, new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8").endsWith("ie=0000020021\nie_via=driver\n"));
+        // ... and its settings keep the element empty: the framework's own builder (stub: its constructor throws,
+        // as the real one would without a service; the builder runs on a bare instance)
+        Conf none = new Conf();
+        none.vendorSpecific = "";
+        so.reset();
+        System.setOut(new java.io.PrintStream(so, true));
+        WifiAp.projectionConfig(PSvc.class, new PSvc(none), f);
+        System.setOut(old);
+        same("... none in the settings: the framework's builder, OUI cut off", true, new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8").endsWith("ie=0000020077\nie_via=driver\n"));
+        same("... its size said, never the element", "true false", so.toString().contains("Apple's element 5 bytes through the driver") + " " + so.toString().contains("0000020077"));
+        WifiAp.HOSTAPD = withIe;
         // the owner's own hotspot: its own name and key, never the connectivity ones, no Apple element
         rc = quiet(() -> WifiAp.plainConfig(PSvc.class, new PSvc(new Conf()), f));
         same("plain-config: the hotspot's own name, key, band, channel and security (WPA2)", "0 ssid=Kia_Hotspot_1\nkey=plain-key-1\nband=5\nchannel=149\nsource=hotspot\nsecurity=wpa2\n",

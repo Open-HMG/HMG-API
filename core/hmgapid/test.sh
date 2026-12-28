@@ -22,6 +22,7 @@ ME=$(id -u)
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
+hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] found in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
 
 # build <name> <shell uid> <packages.list line or empty> [more -D flags]
 # (system uid: 99998, no one, as this test may run as uid 1000; the sys build gives -DSYSTEM_UID itself)
@@ -407,6 +408,57 @@ check "wifi wl decode: 5 GHz ch 149, 40 MHz (center 151)" "chanspec 0xd897 chann
 check "wifi wl decode: 5 GHz ch 149 control, 80 MHz (center 155)" "chanspec 0xe09b channel 149 width 80 band 5" "$(run root wifi wl decode 0xe09b)"
 check "wifi wl decode: ch 153 control of 149-161 at 80 MHz" "chanspec 0xe19b channel 153 width 80 band 5" "$(run root wifi wl decode e19b)"
 check "wifi wl decode: not hex" "a hex number, please" "$(run root wifi wl decode 0xzz)"
+# wifi ie: Apple's element through the driver (tcc897x hostapd has no apple_device_ie); read from the keeper's
+# root-only projection file, never a command line, never printed
+IE=$T/root/root/wifi/ap2; rm -rf "$IE"
+check "wifi ie: the HMG-API app may not" 13 "$(code app wifi ie add wlan1)"
+check "wifi ie: usage" 2 "$(code root wifi ie put wlan1)"
+check "wifi ie: an odd interface name refused" 2 "$(code root wifi ie add 'wl;an1')"
+has "wifi ie add: no projection network yet" "no projection network written yet" "$(run root wifi ie add wlan1)"
+mkdir -p "$IE"; printf 'ssid=x\nkey=y\nie=00zz\n' > "$IE/projection"
+has "wifi ie add: not hex: refused" "no Apple element in the projection network" "$(run root wifi ie add wlan1)"
+printf 'ssid=x\nkey=y\nie=0000020021\nie_via=driver\n' > "$IE/projection"
+out=$(run root wifi ie add wlan1 || true)
+has "wifi ie add: no driver commands here (qemu: ENOTTY): stopped at the probe" "Apple's element not added on wlan1: " "$out"
+hasnt "... no frame tried" "beacon" "$out"
+hasnt "... the element never printed" "0000020021" "$out"
+check "... exit 1" 1 "$(code root wifi ie add wlan1)"
+check "wifi ie del: nothing was added" "no Apple element was added" "$(run root wifi ie del wlan1)"
+# ... against the driver's answers (IE_FAKE: bcmdhd's wl_android_priv_cmd returns 0 for a command it ran, one it
+# doesn't know ("OK" in the buffer) and one it ignores with Wi-Fi off (the buffer as sent); the last two print the
+# command to the kernel log, so nothing with the car's element goes to it until a probe without it has run)
+build ie "$ME" "" "-DIE_FAKE=\"$T/ie/fake\""
+KEEPME=yes LD_PRELOAD= "$T/ie/hmgapid" daemon >/dev/null
+IF=$T/ie/root/wifi/ap2; mkdir -p "$IF"; printf 'ssid=x\nkey=y\nie=0000020021\nie_via=driver\n' > "$IF/projection"
+fk() { echo "$1" > "$T/ie/fake"; : > "$T/ie/fake.log"; }
+sent() { cat "$IF/ie.sent" 2>/dev/null || echo none; }
+for m in off:"ignored the command (Wi-Fi off in it?)" unknown:"doesn't know add_ie/del_ie"; do
+    fk "${m%%:*}"; out=$(run ie wifi ie add wlan1 && echo "exit 0" || echo "exit $?")
+    has "wifi ie add, driver ${m%%:*}: said, not added" "Apple's element not added on wlan1: the Wi-Fi driver ${m#*:}" "$out"
+    has "... exit 1" "exit 1" "$out"
+    check "... only the probe, nothing of the car's to the driver" "wlan1 del_ie 0 00A040 00" "$(cat "$T/ie/fake.log")"
+    check "... nothing on record" none "$(sent)"
+done
+fk fail; out=$(run ie wifi ie add wlan1 && echo "exit 0" || echo "exit $?")
+has "wifi ie add, the driver refusing each: each frame's error" "beacon failed (error -22), probe response failed (error -22), association response failed (error -22)" "$out"
+check "... exit 1, nothing on record" "exit 1 none" "$(echo "$out" | grep -o 'exit 1') $(sent)"
+fk ok; out=$(run ie wifi ie add wlan1 && echo "exit 0" || echo "exit $?")
+has "wifi ie add, the driver running it: all three" "Apple's element (5 bytes) on wlan1: beacon ok, probe response ok, association response ok" "$out"
+has "... exit 0" "exit 0" "$out"
+hasnt "... the element never printed" "0000020021" "$out"
+check "... the probe first, then the three" "wlan1 del_ie 0 00A040 00|wlan1 add_ie 0 00A040 0000020021|wlan1 add_ie 1 00A040 0000020021|wlan1 add_ie 2 00A040 0000020021" "$(paste -sd'|' "$T/ie/fake.log")"
+check "... on record, with its interface" "wlan1 0000020021" "$(sent)"
+fk off; out=$(run ie wifi ie del wlan1 && echo "exit 0" || echo "exit $?")
+has "wifi ie del, Wi-Fi off in the driver: not taken off, said" "Apple's element added before on wlan1 not taken off: the Wi-Fi driver ignored the command (Wi-Fi off in it?) (kept on record)" "$out"
+check "... exit 1, still on record, only the probe sent" "exit 1|wlan1 0000020021|wlan1 del_ie 0 00A040 00" "$(echo "$out" | grep -o 'exit 1')|$(sent)|$(cat "$T/ie/fake.log")"
+fk off; out=$(run ie wifi ie add wlan1 && echo "exit 0" || echo "exit $?")
+check "wifi ie add over one that can't come off: stops, nothing new sent" "exit 1|wlan1 0000020021|wlan1 del_ie 0 00A040 00" "$(echo "$out" | grep -o 'exit 1')|$(sent)|$(cat "$T/ie/fake.log")"
+fk ok; out=$(run ie wifi ie del wlan0)
+check "wifi ie del: from the interface it went on, whatever is asked" "Apple's element removed from wlan1" "$out"
+check "... the three off there" "wlan1 del_ie 0 00A040 00|wlan1 del_ie 0 00A040 0000020021|wlan1 del_ie 1 00A040 0000020021|wlan1 del_ie 2 00A040 0000020021" "$(paste -sd'|' "$T/ie/fake.log")"
+check "... off the record" none "$(sent)"
+fk ok; run ie wifi ie add wlan1 >/dev/null; fk nodev
+check "wifi ie del, the interface gone: the element with it, off the record" "Apple's element: its interface is gone, and the element with it|none" "$(run ie wifi ie del wlan1)|$(sent)"
 check "the app's home Wi-Fi verbs still work" "verb=saved net= key= args=1" "$(run app wifi saved)"
 # wifi projection: the one verb also for the projection apps (the CarPlay app runs as the system user)
 # and mods that ask for "wifi": {"projection": true}. Only with a script that knows it: an older one
