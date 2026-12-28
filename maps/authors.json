@@ -43,7 +43,8 @@
       "name": "Open-HMG",
       "projects": "EV routing (egmp-aa-ev and its standalone build; the combined CarPlay + Android Auto mod keeps this id and key)",
       "repos": [
-        "https://github.com/Open-HMG/projection-ev-routing"
+        "https://github.com/Open-HMG/projection-ev-routing",
+        "https://github.com/AwsomeFox/hmgapi-car-sound"
       ]
     },
     "8a22fa1d-0cce-897e-87f9-fd6eae10b71d": {

@@ -1,0 +1,15 @@
+{
+  "id": "car-sound",
+  "name": "Car Sound",
+  "description": "Better sound on Gen5W head units: a 5-band equalizer and bass boost on everything Android plays, volume, bass and treble that follow the car's speed, a low-volume loudness lift, and a clip guard. With the car's amplifier (the default on the Bose system) the boosts are made with the car's own Bass, Mid, Treble and volume, on every source, and your own settings come back when Car Sound is off. The Car page also has the car's own speed compensation (Bose DSC or Speed Dependent Volume). Turned off or removed, the sound is as before. Open it from the Car Sound tile in the app menu.",
+  "authors": [
+    "AwsomeFox"
+  ],
+  "license": "AGPL-3.0",
+  "uuid": "839375d3-8aea-884a-a9e9-c79964fe5d88",
+  "version": "1.0.0",
+  "repo": "https://github.com/AwsomeFox/hmgapi-car-sound",
+  "download": "https://github.com/AwsomeFox/hmgapi-car-sound/releases/download/v1.0.0/car-sound-1.0.0.zip",
+  "sha256": "2e9407b88ae76b9c49df770d4d7e7ddabd4b587d87325de23aa0a02c0756c476",
+  "hmgapi": ">=1.1.0"
+}
