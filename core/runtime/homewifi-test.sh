@@ -1397,7 +1397,7 @@ check "ap2 up again while up: already up (the hooks' and the keeper's requests m
 check "ap2 status" "client COMPLETED 2437 MHz | hotspot ENABLED channel 6, phones 1 | subnet 192.168.77 | mobile data off: local only" "$(verb ap2 status)"
 # ap2 mode: the keeper never starts the stock wlan0 hotspot, and keeps the client on (idle when home Wi-Fi isn't wanted)
 mkdir -p "$X/data/hmgapi/settings/allow"; : > "$X/data/hmgapi/settings/allow/wifi_ap2"   # (ap2 mode on for this part)
-mkdir -p "$A2"; bootnow > "$A2/hooks"   # (HMG-API's Wi-Fi hooks said they're in, as system_server does: hmgapid ap2 hooks)
+mkdir -p "$A2"; bootnow > "$A2/hooks"; rm -f "$A2/nohooks" "$A2/late"   # (from this boot's start: HMG-API's Wi-Fi hooks said they're in, as system_server does: hmgapid ap2 hooks)
 printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt.a2"; cp "$X/data/hmgapi/state/wifi.txt" "$X/data/hmgapi/state/wifi.txt.keep"; cp "$X/data/hmgapi/state/wifi.txt.a2" "$X/data/hmgapi/state/wifi.txt"
 echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; rm -f "$X/data/hmgapi/wifi/manual"
 : > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"
@@ -2019,7 +2019,7 @@ newunit() {   # just installed on a tcc803x unit, the owner's switch untouched, 
     echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; echo 1 > "$F/fw/veh.gear.park"; wst SCANNING; }
 newunit boot-f1; wk >/dev/null; wk >/dev/null
 check "a new unit, ap2 on by default: not yet, the car's own hotspot" "no none 2" "$(cat "$WS/joined") $(mode2) $(ap)"
-has "... ap2 status says when" "second hotspot: comes on after your first home Wi-Fi connection" "$(verb ap2 status)"
+has "... ap2 status says when" "second hotspot: comes on with the restart after your first home Wi-Fi connection (sooner: hmgapid allow wifi_ap2 on)" "$(verb ap2 status)"
 out=$(verb now 5); has "... Connect now as without ap2: the car's hotspot goes off meanwhile" "wireless CarPlay and Android Auto are off" "$out"
 wk >/dev/null; at_s 5010; wk >/dev/null
 check "... a saved network alone, searched for: still not yet" "searching no off none" "$(state) $(cat "$WS/joined") $(ap) $(mode2)"
@@ -2043,6 +2043,25 @@ rm -f "$AL/no_wifi_ap2"
 # the owner's switch before the first connection: at once
 newunit boot-f3; wk >/dev/null; : > "$AL/wifi_ap2"; wk >/dev/null
 check "before the first connection, the owner turns it on: at once" "no on" "$(cat "$WS/joined") $(mode2)"
+# ... in the usual first setup too: home Wi-Fi first switched on long after the boot, so this boot's Wi-Fi hooks no longer look
+# for the keeper. One keeper process, the switch turned on after its second check
+sed -e 's/^while :; do$/for _k in 1 2 3 4 5 6; do keep; sh "$STEP" $_k; done; exit 0/' "$D/state/wifi.sh" > "$D/state/wifi.sh.s"
+cat > "$T/step" <<S
+[ "\$1" != 2 ] || : > "$AL/wifi_ap2"
+echo "\$((5000 + \$1 * 10)).00 0" > "$X/proc/uptime"
+echo "check \$1: \$(cat "$PUB2" 2>/dev/null)"
+S
+newunit boot-l1; rm -f "$A2/hooks"; echo home > "$X/data/hmgapi/state/wifi.txt"
+log=$(HMGAPI_TEST_ROOT=$X STEP=$T/step PATH=$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh.s" 2>&1)
+hasnt "switched on in the boot the keeper first started in, long after its start: never said on" '"mode": "on"' "$log"
+check "... the log says when it comes, once" 1 "$(printf '%s\n' "$log" | grep -c "the second hotspot starts with the next restart")"
+hasnt "... and not before it's wanted" "next restart" "${log%%check 2:*}"
+hasnt "... no wrong reason" "aren't running this boot" "$log"
+check "... the car's own hotspot stays" "off 2" "$(mode2) $(ap)"
+has "... ap2 status says it" "second hotspot: starts with the next restart" "$(verb ap2 status)"
+rm -f "$AL/wifi_ap2"; has "... and without the switch, that it needs a restart too" "(sooner: hmgapid allow wifi_ap2 on, then restart)" "$(verb ap2 status)"
+: > "$AL/wifi_ap2"; boots boot-l2; bootnow > "$A2/hooks"; wk >/dev/null; check "... after the restart: on" on "$(mode2)"
+hasnt "... nothing waits any more" "second hotspot:" "$(verb ap2 status)"
 newunit boot-f4; : > "$AL/no_wifi_ap2"; wk >/dev/null; verb now 5 >/dev/null; wk >/dev/null; wst COMPLETED; printf 'default via 10.1.0.1 dev wlan0\n' > "$F/fw/a2.show"; at_s 5020; log=$(wk)
 check "... or off: it stays off after the connection" "up boot-f4 none" "$(state) $(cat "$WS/joined") $(mode2)"
 hasnt "... and nothing's announced" "next restart" "$log"

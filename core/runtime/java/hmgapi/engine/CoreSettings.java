@@ -89,7 +89,7 @@ public final class CoreSettings {
         add("wifi_ap2", "toggle", true, "live", true, "ap2", "Second hotspot for wireless CarPlay and Android Auto",
                 "Wireless CarPlay and Android Auto use a second hotspot (wlan1), so home Wi-Fi can stay connected; your own "
                 + "hotspot uses it too. Off: the car's own hotspot. On by default on tcc803x head units, from the restart after "
-                + "home Wi-Fi first connects (turn it on to have it before); off on the others, "
+                + "home Wi-Fi first connects (turn it on to have it sooner); off on the others, "
                 + "where turning it on is at your own risk (not yet tested there). Never on a head unit with no Wi-Fi. If the "
                 + "second hotspot can't start, the car's own is used until the next restart.");
         add("hotspot_data", "toggle", false, "live", false, "allow:hotspot_data", "Share mobile data on your hotspot",

@@ -30,9 +30,11 @@ see [What's still to be checked on a car](#whats-still-to-be-checked-on-a-car).
 
 - HMG-API's Wi-Fi keeper running: home Wi-Fi on (HMG-API app, Settings > Wi-Fi), or a mod that
   asks for the projection hotspot (the Wireless CarPlay + Android Auto mod does). Without either,
-  `hmgapid ap2 ...` says the Wi-Fi keeper isn't set up. The first time either is turned on, the
-  second hotspot starts with the next restart; until then the car's own
-  hotspot is used.
+  `hmgapid ap2 ...` says the Wi-Fi keeper isn't set up. In the boot where
+  either is first turned on, the car's own hotspot is used: the second one can start with the next
+  restart at the earliest.
+- Where it's on by default, one connection to your home Wi-Fi, then a restart
+  ([Turning it on and off](#turning-it-on-and-off)). Without home Wi-Fi, turn it on yourself.
 - The car's map with the Wi-Fi service hook points (`framework.WifiService.*` and
   `framework.WifiConfiguration.apMode`, [hook-points.md](hook-points.md)). Every build mapped from
   stock files has them; the Korean EV6 260902 map lacks `apMode`, so leave ap2 mode off there.
@@ -51,10 +53,14 @@ CarPlay and Android Auto are off while home Wi-Fi is on.
 
 - A saved network doesn't count, only a connection: Android's list of networks can be older than
   HMG-API.
-- ap2 mode then starts with the head unit's next restart. The change moves the car's hotspot from
-  `wlan0` to `wlan1`, which would drop a phone that's using it. It also starts clear of your home
-  network's addresses then, and Android Auto finds it there from its first try.
-- Your own switch doesn't wait: on or off, it counts at once.
+- ap2 mode then starts with the head unit's next restart. In the boot where home Wi-Fi was first
+  switched on it can't start earlier: HMG-API's Wi-Fi hooks look for the keeper only at a start. And
+  Android Auto keeps the hotspot address it found first in a boot, so the second hotspot had better
+  start there, clear of your home network's addresses. Switching the car off and on may not be a
+  restart: the head unit can resume the same boot.
+- Your own switch doesn't wait for the connection. On or off, it counts at once; only in the boot
+  where home Wi-Fi (or a mod that asks for the projection hotspot) was first turned on, "on" starts
+  with the next restart.
 - It turns on by itself: there's no switch to find. `hmgapid ap2 status` says what it waits for, the
   first connection or the restart.
 - A head unit that used ap2 mode, or connected to home Wi-Fi, before this rule keeps it. After an uninstall, HMG-API waits again.
@@ -62,7 +68,9 @@ CarPlay and Android Auto are off while home Wi-Fi is on.
 `/data/hmgapi/wifi/joined` holds it: `no`, the id of the boot it first connected in, or `before`.
 
 **In HMG-API's app:** Settings > Wi-Fi, under Car Wi-Fi, "Second hotspot for wireless CarPlay
-and Android Auto". It takes effect at once, no restart. Where it's off by default, turning it on
+and Android Auto". It takes effect at once, except in the boot where home Wi-Fi was first turned
+on (then with the next restart). While it waits for the first connection the switch shows off:
+turn it on to have it sooner. Where it's off by default, turning it on
 first asks you to confirm: "Not yet tested on this head unit type. If the second hotspot can't
 start, the car's own hotspot is used until the next restart."
 
@@ -74,8 +82,9 @@ hmgapid allow wifi_ap2 on
 ```
 
 `hmgapid allow wifi_ap2` alone says whether it's on now, and `hmgapid ap2 default` gives this
-head unit's default (`on`, `off`, or `none` with no Wi-Fi; `after-wifi` where it's on but waits for
-the first home Wi-Fi connection, `after-restart` once that's made, until the restart). Where the default is off, `on` works
+head unit's default (`on`, `off`, or `none` with no Wi-Fi). `hmgapid ap2 waiting` says whether it's
+still to come: `after-wifi` (with the restart after the first home Wi-Fi connection),
+`after-restart` (with the next restart), or `no`. Where the default is off, `on` works
 too and prints the same warning. It's the `wifi_ap2` setting ([settings.md](settings.md)), so
 `hmgapid setting get hmgapi wifi_ap2` shows the real state as well.
 
@@ -98,7 +107,7 @@ Nothing else changes when ap2 mode is off. HMG-API's Wi-Fi hooks pass every call
 Android's own Wi-Fi service. "On" means what the keeper last said for this boot
 (`public/ap2.json`): the switch alone doesn't move anything, so with no keeper running the stock
 hotspot and its firewall rules stay on `wlan0`. `hmgapid ap2 up` and `ap2 plain` are refused
-while ap2 mode is off.
+while ap2 mode is off or waits for a restart.
 
 ## At boot, and when wlan1 can't start
 

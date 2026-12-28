@@ -2987,12 +2987,11 @@ static char ap2_default(void)
     return 'n';
 }
 
-/* a default of "on" waits for the first home Wi-Fi (wifi/joined, the keeper's: its a2first): 1 HMG-API hasn't joined one
-   yet, 2 it did for the first time in this boot (it counts from the next), 0 no longer waiting */
-static int ap2_first(void)
+/* a mark of the keeper's: 1 none (absent, empty, "no"), 2 this boot's id, 0 an earlier boot's (or "before") */
+static int boot_mark(const char *path)
 {
     char j[64], b[64];
-    int n = read_small(ROOTDIR "/wifi/joined", j, sizeof j), m = read_small("/proc/sys/kernel/random/boot_id", b, sizeof b);
+    int n = read_small(path, j, sizeof j), m = read_small("/proc/sys/kernel/random/boot_id", b, sizeof b);
     while (n > 0 && (j[n - 1] == '\n' || j[n - 1] == ' ')) n--;
     while (m > 0 && (b[m - 1] == '\n' || b[m - 1] == ' ')) m--;
     if (n <= 0) return 1;
@@ -3002,6 +3001,10 @@ static int ap2_first(void)
     b[m] = 0;
     return seq(j, b) ? 2 : 0;
 }
+
+/* a default of "on" waits for the first home Wi-Fi (wifi/joined, the keeper's: its a2first): 1 HMG-API hasn't joined one
+   yet, 2 it did for the first time in this boot (it counts from the next), 0 no longer waiting */
+static int ap2_first(void) { return boot_mark(ROOTDIR "/wifi/joined"); }
 
 /* ap2 mode as the keeper's a2rule reads it (HomeWifi): the default, then the owner's switch: settings/allow/
    no_wifi_ap2 off, settings/allow/wifi_ap2 on (where the default is on, a leftover one just means on) */
@@ -3013,6 +3016,18 @@ static int ap2_on(void)
     return x_stat64(ROOTDIR "/settings/allow/wifi_ap2", st) == 0 || (d == 'y' && !ap2_first());
 }
 
+/* not running yet, but it will by itself: 1 with the restart after the first home Wi-Fi connection, 2 with the next
+   restart (that connection was made in this boot; or it's on, and the keeper first started long after the boot, when the
+   Wi-Fi hooks no longer look for it: wifi/ap2/late, its a2late). 0: nothing's waited for (on, or off by the owner or by
+   default) */
+static int ap2_waiting(void)
+{
+    unsigned long long st[16];
+    if (ap2_on()) return boot_mark(ROOTDIR "/wifi/ap2/late") == 2 ? 2 : 0;
+    if (ap2_default() != 'y' || x_stat64(ROOTDIR "/settings/allow/no_wifi_ap2", st) == 0) return 0;
+    return ap2_first();
+}
+
 static int op_ap2(int fd, const char *v, int whoami)
 {
     unsigned long long st[16];
@@ -3021,15 +3036,17 @@ static int op_ap2(int fd, const char *v, int whoami)
        plain: the owner's own hotspot (Settings), on wlan1 with its own name and key */
     char *a[] = { SH, ROOTDIR "/state/wifi.sh", "ap2", seq(v, "plain") ? "up" : (char *)v,
                   seq(v, "up") ? "projection" : seq(v, "plain") ? "plain" : 0, 0 };
-    if (seq(v, "default")) {   /* this unit's default, for the app's switch: on, off (its warning), none (no switch);
-                                  after-wifi: on from the restart after the first home Wi-Fi connection;
-                                  after-restart: that connection was made in this boot */
+    if (seq(v, "default")) {   /* this unit's default, for the app's switch: on, off (its warning), none (no switch) */
         char d = ap2_default();
-        int w = d == 'y' ? ap2_first() : 0;
-        say(fd, w == 1 ? "after-wifi\n" : w == 2 ? "after-restart\n" : d == 'y' ? "on\n" : d == '-' ? "none\n" : "off\n");
+        say(fd, d == 'y' ? "on\n" : d == '-' ? "none\n" : "off\n");
         return 0;
     }
-    if (!seq(v, "up") && !seq(v, "plain") && !seq(v, "down") && !seq(v, "status") && !seq(v, "hooks")) { say(fd, "usage: ap2 up | plain | down | status | default | hooks\n"); return 2; }
+    if (seq(v, "waiting")) {
+        int w = ap2_waiting();
+        say(fd, w == 1 ? "after-wifi\n" : w == 2 ? "after-restart\n" : "no\n");
+        return 0;
+    }
+    if (!seq(v, "up") && !seq(v, "plain") && !seq(v, "down") && !seq(v, "status") && !seq(v, "hooks")) { say(fd, "usage: ap2 up | plain | down | status | default | waiting | hooks\n"); return 2; }
     /* hooks: HMG-API's Wi-Fi hooks are in this boot (system_server, or root); without them the keeper keeps
        the car's own hotspot */
     if (seq(v, "hooks") && whoami != WHO_SYSTEM && whoami != WHO_ROOT) { say(fd, "not allowed\n"); return 13; }
@@ -3038,8 +3055,11 @@ static int op_ap2(int fd, const char *v, int whoami)
     if (whoami == WHO_SYSTEM && !peer_is_system_server()) { say(fd, "not allowed\n"); return 13; }
     if (whoami == WHO_APP && seq(v, "up")) { say(fd, "not allowed (the app may start the owner's hotspot: ap2 plain)\n"); return 13; }
     if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "the Wi-Fi keeper isn't set up (HMG-API settings)\n"); return 1; }
-    if ((seq(v, "up") || seq(v, "plain")) && !ap2_on()) {
-        say(fd, "ap2 mode is off (hmgapid allow wifi_ap2 on): the hotspot on wlan1 isn't started\n");
+    if ((seq(v, "up") || seq(v, "plain")) && (!ap2_on() || ap2_waiting())) {
+        rc = ap2_waiting();
+        say(fd, rc == 1 ? "the second hotspot isn't on yet: it starts with the restart after home Wi-Fi first connects. To have it sooner, turn it on (Settings > Wi-Fi, or hmgapid allow wifi_ap2 on)\n"
+              : rc == 2 ? "the second hotspot isn't on yet: it starts with the next restart\n"
+              : "ap2 mode is off (hmgapid allow wifi_ap2 on): the hotspot on wlan1 isn't started\n");
         return 1;
     }
     /* finished even when the caller goes away (a timeout, a killed client): a script cut off halfway would
@@ -3069,6 +3089,7 @@ static int allow_ap2(int fd, int argc, char **argv)
     say(fd, "\n");
     if (seq(argv[2], "on") && ap2_default() == 'n')
         say(fd, "warning: not yet tested on this head unit type. If the second hotspot can't start, the car's own hotspot is used until the next restart.\n");
+    if (seq(argv[2], "on") && ap2_waiting()) say(fd, "it starts with the next restart (HMG-API's Wi-Fi keeper was only just started)\n");
     return 0;
 }
 
