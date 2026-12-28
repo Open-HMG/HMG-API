@@ -110,7 +110,8 @@ has "binds: failed line not tried again" "skip (failed before)" "$(run root bind
 # a bind that hangs the unit: its line is in binds.trying before the mount, and two such starts in a
 # row give it up. The mod's file links to the target, so there's nothing to mount, and the daemon is
 # killed while it waits for the service, as a hang and a restart would
-BT=; for f in /sbin/*; do [ -f "$f" ] && { BT=$f; break; }; done
+# (a plain name: on merged-/usr systems the first one can be "[", which grep would read as a pattern)
+BT=; for f in /sbin/*; do case ${f##*/} in *[!A-Za-z0-9._-]*) continue ;; esac; [ -f "$f" ] && { BT=$f; break; }; done
 mkdir -p "$T/root/root/mods/x/files"; ln -sf "$BT" "$T/root/root/mods/x/files/hang"
 L="$T/root/root/mods/x/files/hang $BT hangtest"
 echo "$L" > "$T/root/root/state/binds.txt"; rm -f "$T/root/root/state/binds.failed"
@@ -118,7 +119,7 @@ for n in 1 2; do
     "$T/root/hmgapid" binds > /dev/null 2>&1 &
     i=0; until [ "$(grep -c . "$T/root/root/state/binds.trying" 2>/dev/null)" = $n ] || [ $i -ge 80 ]; do sleep 0.1; i=$((i + 1)); done
     pkill -9 -f "$T/root/hmgapid" || true; sleep 0.5
-    check "binds: try $n marked before its check" "$n|no" "$(grep -cx "$L" "$T/root/root/state/binds.trying")|$([ -e "$T/root/root/state/binds.failed" ] && echo yes || echo no)"
+    check "binds: try $n marked before its check" "$n|no" "$(grep -cxF "$L" "$T/root/root/state/binds.trying")|$([ -e "$T/root/root/state/binds.failed" ] && echo yes || echo no)"
     KEEPME=yes LD_PRELOAD= "$T/root/hmgapid" daemon > /dev/null; sleep 0.5
 done
 has "binds: given up after two" "bind: given up, the unit went down during its last tries: $L" "$(run root binds)"
@@ -132,7 +133,7 @@ check "binds: a try that came to its end leaves no mark" no "$([ -e "$T/root/roo
 N="$T/root/root/mods/x/files/nope /sbin/adbd adbd"
 echo "$N" > "$T/root/root/state/binds.trying"; printf '%s\n%s\n' "$N" "$L" > "$T/root/root/state/binds.txt"; rm -f "$T/root/root/state/binds.failed"
 "$T/root/hmgapid" binds > /dev/null 2>&1 &
-i=0; until grep -qx "$L" "$T/root/root/state/binds.trying" 2>/dev/null || [ $i -ge 80 ]; do sleep 0.1; i=$((i + 1)); done
+i=0; until grep -qxF "$L" "$T/root/root/state/binds.trying" 2>/dev/null || [ $i -ge 80 ]; do sleep 0.1; i=$((i + 1)); done
 pkill -9 -f "$T/root/hmgapid" || true; sleep 0.5
 check "binds: a try that came to its end clears the cut-off ones before it" "$L" "$(cat "$T/root/root/state/binds.trying")"
 rm -f "$T/root/root/state/binds.trying"
@@ -144,8 +145,8 @@ printf '%s\n%s\n' "$L" "$L" > "$T/root/root/state/binds.trying"
 out=$(run root binds || true)
 has "binds: safe mode skips a mod's" "skip (safe mode): $L" "$out"
 has "... but tries adbd's" "bind: no $T/root/root/mods/x/files/nope" "$out"
-check "... and the skipped one isn't marked failed" "0" "$(grep -cx "$L" "$T/root/root/state/binds.failed")"
-check "... its cut-off tries still counted" 2 "$(grep -cx "$L" "$T/root/root/state/binds.trying")"
+check "... and the skipped one isn't marked failed" "0" "$(grep -cxF "$L" "$T/root/root/state/binds.failed")"
+check "... its cut-off tries still counted" 2 "$(grep -cxF "$L" "$T/root/root/state/binds.trying")"
 rm -f "$T/root/root/SAFE"
 has "... so it's given up once safe mode is off" "bind: given up, the unit went down during its last tries: $L" "$(run root binds || true)"
 check "... and then they're gone" no "$([ -e "$T/root/root/state/binds.trying" ] && echo yes || echo no)"
