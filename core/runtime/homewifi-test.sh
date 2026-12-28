@@ -1205,7 +1205,9 @@ case "$1 $2" in
     wpa\ *) echo "$3" >> "$FW/wpa.cmds"
         case $3 in
             SCAN) [ -f "$FW/client" ] || exit 1; [ -f "$FW/scan.drive" ] && echo 0 > "$FW/veh.gear.park"
+                [ -f "$FW/scan.gone" ] && rm -f "$HMGAPI_TEST_ROOT/data/hmgapi/wifi/search/"[0-9]*   # who asked gives up meanwhile
                 n=$(cat "$FW/scan.busy" 2>/dev/null || echo 0); [ "$n" -gt 0 ] && { echo $((n - 1)) > "$FW/scan.busy"; echo FAIL-BUSY; exit 0; } ;;
+            "ENABLE_NETWORK all") [ -f "$FW/enable.fail" ] && { echo FAIL; exit 0; } ;;
             LIST_NETWORKS) [ -f "$FW/client" ] || exit 1; printf 'network id / ssid / bssid / flags\n0\tWillows\tany\t\n1\tCascadia\tany\t\n2\tWillows\tany\t[DISABLED]\n'; exit 0 ;;
             SCAN_RESULTS) [ -f "$FW/scan.fail" ] && { echo FAIL; exit 0; }; [ -f "$FW/scan5" ] && { cat "$FW/scan5"; exit 0; } ;;
             "GET_NETWORK "*" freq_list") if [ -f "$FW/netfreq" ]; then cat "$FW/netfreq"; else echo FAIL; fi; exit 0 ;;
@@ -2038,6 +2040,9 @@ printf 'bssid / frequency / signal level / flags / ssid\naa:aa\t2437\t-61\t[ESS]
 check "hidden networks and a name with a line break left out" "2462	-40	[ESS]	Cafe Guest" "$out"
 rm -f "$F/fw/scan5"; echo 2 > "$F/fw/scan.busy"; asked scan
 check "Android's own search running (FAIL-BUSY): after it" "0 $two" "$r $out"
+echo 99 > "$F/fw/scan.busy"; asked scan; rm "$F/fw/scan.busy"
+check "... it never ends: said, not an old list as if searched, the hotspot back" "1 the car's Wi-Fi is busy with a search of its own: try again in a few seconds|2 " "$r $out|$(ap) $(left)"
+hasnt "... nor in the log" "searched for networks" "$klog"
 : > "$F/fw/clientoff.fail"; asked scan
 check "the client doesn't go off: the list all the same" "0 $two" "$r $out"
 check "... still known as the search's, no hotspot start under it" "searching off yes" "$(state) $(ap) $([ -f "$WS/search.on" ] && echo yes || echo no)"
@@ -2063,6 +2068,23 @@ check "a request whose time is up: not done, cleared away" "0 " "$(grep -c -x SC
 printf '#!/bin/sh\nexec /bin/sleep 0.01\n' > "$F/bin/sleep"; chmod +x "$F/bin/sleep"
 r=0; out=$(verb scan) || r=$?; rm -f "$F/bin/sleep"
 check "the keeper doesn't get to it in 18 s: said, not done later" "1 the search takes longer than usual: try again in a few seconds|" "$r $out|$(left)"
+# a unit so slow that who asked gave up before the search ended: the next request gets that list, the hotspot left on
+late_one() { mkdir -p "$WS/search"; echo "$(bootnow) 99999999 " > "$WS/search/123"; : > "$F/fw/scan.gone"; wk >/dev/null; rm "$F/fw/scan.gone"; : > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"; }
+at_s 40000; late_one; echo "192.168.0.9 lladdr aa:bb:cc:dd:ee:ff REACHABLE" > "$F/fw/neigh"
+at_s 40050; asked scan
+check "a search that ended after its caller gave up: the next request gets its list, a phone on the hotspot or not" "0 $two" "$r $out"
+check "... with no second switch or search" "|0" "$(grep -E 'stop|client' "$F/fw/apps.log" || true)|$(grep -c -x SCAN "$F/fw/wpa.cmds" || true)"
+rm "$F/fw/neigh"; asked scan
+check "... once: the one after it searches again" "0 1" "$r $(grep -c -x SCAN "$F/fw/wpa.cmds")"
+late_one; echo "$(bootnow) 99999999 " > "$WS/search/124"; wk >/dev/null
+check "... also for one asked for just as it ended" "0 $two|0" "$(cat "$WS/search/124.rc") $(cat "$WS/search/124.out")|$(grep -c -x SCAN "$F/fw/wpa.cmds" || true)"
+rm -f "$WS/search/"*; late_one; at_s 40200; asked scan
+check "... not after a minute" "0 1" "$r $(grep -c -x SCAN "$F/fw/wpa.cmds")"
+late_one; echo 0 > "$F/fw/veh.gear.park"; asked scan; echo 1 > "$F/fw/veh.gear.park"
+check "... nor out of P" 1 "$r"
+rm -f "$WS/search.late"
+asked scan; asked scan
+check "a search answered in time: the next one searches again" "0 no" "$r $([ -f "$WS/search.late" ] && echo yes || echo no)"
 # joined, or searching already (Connect now): the client is on, nothing switched
 echo "$(bootnow) 0" > "$WS/manual"; wk >/dev/null; : > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"
 printf 'bssid=aa:aa\nfreq=2437\nssid=Willows\nid=0\nwpa_state=COMPLETED\n' > "$F/fw/wpa.status"
@@ -2095,6 +2117,14 @@ check "use another one: the running request's limit kept; one saved twice: both 
 check "scan meanwhile: the choice stands" "0 $two|" "$r $out|$(sel)"
 at_s 50200; verb now 10 >/dev/null; wk >/dev/null
 check "Connect now after it: any saved network again" "ENABLE_NETWORK all|no" "$(sel)|$([ -f "$WS/use" ] && echo yes || echo no)"
+verb now 0 >/dev/null; asked use Cascadia; : > "$F/fw/wpa.cmds"; verb now 0 >/dev/null
+check "Connect now with no time limit, twice: the same request to look at" "$(bootnow) 0" "$(cat "$WS/manual")"
+wk >/dev/null
+check "... any saved network again all the same" "ENABLE_NETWORK all|no" "$(sel)|$([ -f "$WS/use" ] && echo yes || echo no)"
+: > "$F/fw/wpa.cmds"; asked use Cascadia
+check "... and a network chosen after it counts" "SELECT_NETWORK 1" "$(sel)"
+: > "$F/fw/wpa.cmds"; verb now 999 >/dev/null || true; wk >/dev/null
+check "a Connect now that's refused: the choice stands" "" "$(sel)"
 verb back >/dev/null; wk >/dev/null
 bootnow > "$WS/mode"; : > "$F/fw/client"; echo running > "$F/fw/props/init.svc.wpa_supplicant"; printf '\nnetwork={\n\tssid="Brandnew"\n\tkey_mgmt=NONE\n}\n' >> "$NET"
 asked use Brandnew
@@ -2137,7 +2167,28 @@ check "ap2 mode, the hooks not heard from yet: not now" "1 the car's Wi-Fi is st
 # a chosen network: beside the hotspot, and the others usable again once it's over, the client idle
 : > "$F/fw/wpa.cmds"; asked use Willows
 check "ap2 mode, use: joined beside the hotspot, that network only" "0 SELECT_NETWORK 0|ENABLE_NETWORK 2 yes" "$r $(sel) $(kill -0 "$hp" && echo yes)"
-verb back >/dev/null; rm -f "$WS/mode"; : > "$F/fw/wpa.cmds"; wk >/dev/null
+: > "$F/fw/wpa.cmds"; wk >/dev/null; wk 2 >/dev/null
+check "... the car on, in P, not joined yet: still searching at the next checks" "searching 0 no" "$(state) $(grep -c -x DISCONNECT "$F/fw/wpa.cmds" || true) $([ -f "$A2/nosearch" ] && echo yes || echo no)"
+# out of P before it joined: the request over, nothing started until the car is in P again
+echo 0 > "$F/fw/veh.gear.park"; wk >/dev/null
+check "... out of P, not joined: over, not searching" "waiting yes no" "$(state) $([ -f "$A2/nosearch" ] && echo yes || echo no) $([ -f "$WS/manual" ] && echo yes || echo no)"
+: > "$F/fw/wpa.cmds"; wk 2 >/dev/null
+check "... the other networks not enabled while driving" "" "$(sel)"
+echo 1 > "$F/fw/veh.gear.park"; wk >/dev/null
+check "... but once in P" "ENABLE_NETWORK all no" "$(sel) $([ -f "$WS/use" ] && echo yes || echo no)"
+# chosen in P, out of P before the keeper's next check
+sedi 's/^wpa_state=.*/wpa_state=COMPLETED/' "$F/fw/wpa.status"; wk >/dev/null
+verb now 0 >/dev/null; verb use Cascadia >/dev/null; bootnow > "$A2/paused"; echo 0 > "$F/fw/veh.gear.park"; : > "$F/fw/wpa.cmds"; wk 2 >/dev/null
+check "use, then out of P before the next check: no search, home Wi-Fi still paused for projection" "|0|yes" "$(sel)|$(grep -c '^SET freq_list $' "$F/fw/wpa.cmds" || true)|$([ -f "$A2/paused" ] && echo yes || echo no)"
+echo 1 > "$F/fw/veh.gear.park"; : > "$F/fw/wpa.cmds"; wk >/dev/null
+check "... in P again, the request still on: now" "SELECT_NETWORK 1" "$(sel)"
+rm "$F/fw/veh.gear.park"; verb use Willows >/dev/null || true; echo 1 > "$F/fw/veh.gear.park"; verb use Willows >/dev/null; rm "$F/fw/veh.gear.park"; : > "$F/fw/wpa.cmds"; wk >/dev/null
+check "... no gear reading: not then either" "" "$(sel)"
+echo 1 > "$F/fw/veh.gear.park"; sedi 's/^wpa_state=.*/wpa_state=SCANNING/' "$F/fw/wpa.status"
+# another choice not acted on yet when the request ends: the first one's others usable again all the same
+verb back >/dev/null; rm -f "$WS/mode"; : > "$F/fw/wpa.cmds"; : > "$F/fw/enable.fail"; wk >/dev/null
+check "... over, but the client refuses: kept" "ENABLE_NETWORK all yes" "$(sel) $([ -f "$WS/use" ] && echo yes || echo no)"
+rm "$F/fw/enable.fail"; : > "$F/fw/wpa.cmds"; wk >/dev/null
 check "... over: every saved network usable again, the client idle" "ENABLE_NETWORK all|DISCONNECT" "$(grep -x 'ENABLE_NETWORK all\|DISCONNECT' "$F/fw/wpa.cmds" | paste -sd'|' -)"
 # the keeper stopped (TERM) in the middle of a search, its ap2 lock held: let go first, not waited for (2 minutes)
 sed 's/^while :; do$/a2lock 0; scl=1; kill -TERM $$; sleep 1; for _k in 1; do/' "$D/state/wifi.sh" > "$D/state/wifi.sh.t"
