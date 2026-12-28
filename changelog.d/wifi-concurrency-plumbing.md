@@ -29,7 +29,8 @@
   stock 192.168.0.0/24 only when no address or route on the unit overlaps it, else 192.168.77.0/24,
   172.20.77.0/24 or 10.247.77.0/24), starts hostapd with the car's own hotspot settings (name, key,
   security, Apple's element) on the client's channel, or on its own when the client isn't joined,
-  and DHCP for it. `ap2 down` undoes it, proptx included; `ap2 status` gives both links on one line.
+  and DHCP for it. `ap2 down` undoes it (the driver's `proptx` stays off while
+  ap2 mode is on); `ap2 status` gives both links on one line.
   `client5` moves the car's client to its network's 5 GHz side (at least -70 dBm, not a radar
   channel), in memory only, and goes back when the gateway doesn't answer; `client24` lifts that
   again. The saved networks are never touched. Not reachable from the app. Off-car only.
