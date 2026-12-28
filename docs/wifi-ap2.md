@@ -310,9 +310,12 @@ The parts, for testing and Car Reports:
   directly as an AP doesn't; the hotspot's WPA handshake fails unless the driver's `proptx` is
   off; the driver leaves the new interface's MAC all zero (HMG-API gives it `wlan0`'s, locally
   administered and with one more byte changed, since `p2p0` already has the locally administered
-  one; never one another interface has). `ap2 up` sets `proptx` to 0 and `ap2 down` puts back
-  what it was. hostapd drops to the wifi user before it reads its config, so its config and
-  control socket live in `/data/misc/wifi/hmgapi-ap2/` (root:wifi), not under `/data/hmgapi`.
+  one; never one another interface has). `ap2 up` sets `proptx` to 0, and it stays off for
+  the rest of the boot: turned on again, the driver refused the next `0` while the last start's
+  interface was still there, so a stop and start fell back to the car's own hotspot (seen on a
+  US EV6). It's put back to what it was only when the hotspot leaves `wlan1` for the stock path:
+  the fall back, ap2 switched off, or the keeper stopping. hostapd drops to the wifi user before
+  it reads its config, so its config and control socket live in `/data/misc/wifi/hmgapi-ap2/` (root:wifi), not under `/data/hmgapi`.
 - **Apple's element (wireless CarPlay) on tcc897x**: the car's hostapd there has no
   `apple_device_ie` setting (a config with it fails to start), and Android's hotspot settings keep
   the element empty, though the framework has its own builder for it that the stock service never
