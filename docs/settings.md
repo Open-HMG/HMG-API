@@ -210,6 +210,7 @@ or `settings/hmgapi.json`), so `hmgapid allow` and editing `hmgapi.json` still w
 | `trust_commands` | toggle | `off` | live | app | Allow every mod's car commands. Off: a mod's car commands run only once you've allowed them, when you install or update it, at "Apply these changes?", or in Mods; one you haven't allowed is refused, and nothing pops up while you drive. The app shows it the other way round, as "Mods need your OK for car commands". |
 | `startup_notice` | toggle | `off` | live | app | Allow mods to dismiss the startup notice. Lets a mod dismiss the notice the car shows at start (only in P, once per start). |
 | `block_ambient_light` | toggle | `off` | live | app | Block mod light control. Keeps every mod off the ambient light. |
+| `ble` | toggle | `off` | restart | app | Bluetooth LE (testing). Off: HMG-API starts no Bluetooth LE code in the car's Bluetooth app. On: mods that declare Bluetooth LE can scan and connect alongside phone calls and audio. Also on with hmgapi.json "ble": true. |
 | `safe` | toggle | `off` | restart | app | Safe mode. Every mod off at once, without removing anything: their services, apps and network rules within seconds, their hooks from the next restart. HMG-API turns it on by itself when Android keeps failing to start. |
 | `park_rule` | text | `door` | live | app | When the car is parked. door (a door opened, then all closed), closed (all doors closed), or 10 to 1800: seconds all doors stay closed. Each also needs the car off and in P. |
 | `ota_updates` | toggle | `off` | restart | app | Allow over-the-air updates. Off: HMG-API blocks the car's own update downloads. Also on with hmgapi.json "updates": true. |
@@ -238,8 +239,8 @@ or `settings/hmgapi.json`), so `hmgapid allow` and editing `hmgapi.json` still w
 
 `trust_commands`, `no_update_check`, `no_base_state` and `no_local_points` show the other way round
 in the app ("Mods need your OK for car commands", "Check for updates when home Wi-Fi connects", "Turn
-on the car's Wi-Fi", "Use points mapped on this car"). `ota_updates`, `home_wifi` and `testing_maps`
-are also on when `hmgapi.json` says `"updates"`, `"home_wifi"` or `"testing_maps"` is `true`, and
+on the car's Wi-Fi", "Use points mapped on this car"). `ble`, `ota_updates`, `home_wifi` and `testing_maps`
+are also on when `hmgapi.json` says `"ble"`, `"updates"`, `"home_wifi"` or `"testing_maps"` is `true`, and
 `no_base_state` when it says `"base": false`; turning one off with the command clears that too.
 `safe` is the same switch as `hmgapid engine safe on|off`.
 

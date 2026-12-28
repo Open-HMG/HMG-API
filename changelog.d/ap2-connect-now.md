@@ -22,7 +22,5 @@
 - **Your hotspot, Start, no longer turns the car's own hotspot off for nothing.** Before the restart
   that brings the second hotspot, it said it was up, and a few seconds later there was no hotspot at
   all. It's now refused until then, with the reason. Off-car only.
-- **The second hotspot no longer keeps a CPU core busy.** Its address server (dnsmasq) used a whole
-  core from boot on a US Ioniq 5. Off-car only.
 - **The problem log has the end of the home Wi-Fi log**, without network names, keys or addresses.
   Off-car only.

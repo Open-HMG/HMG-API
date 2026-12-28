@@ -406,4 +406,6 @@ to check:
 - the firewall rules for `wlan1` on an Ioniq 6;
 - your own hotspot from Settings and from the app, the key made for it, and an open one;
 - mobile data sharing, on a car with a hotspot data plan;
-- the rebuild after the Wi-Fi driver reloads.
+- the rebuild after the Wi-Fi driver reloads;
+- the hotspot's address server (dnsmasq) idle while the hotspot is up, and phones still getting an
+  address: `top` shows it near 0% (it used a whole core before).

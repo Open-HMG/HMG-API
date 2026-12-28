@@ -342,4 +342,68 @@ touch "$D/mods/tube/.disabled"
 eng publish-state
 check "mod off: no readings" "" "$(cat $D/state/vehicle.txt)"
 check "... and the vehicle service only once (the gear check)" "1" "$(grep -c '^hmgapi vehicle ' $D/state/services.txt)"
+
+# BLE central declaration and owner testing switch (off by default)
+mkdir -p "$D/mods/batt/app" "$D/mods/badble"
+echo b > "$D/mods/batt/app/Batt.apk"
+cat > "$D/mods/batt/mod.json" <<'J'
+{"id": "batt", "version": "1.0.0",
+ "apps": [{"apk": "app/Batt.apk", "package": "dev.example.batt"}],
+ "ble": {"central": true}}
+J
+printf '{"id": "badble", "version": "1.0.0", "ble": true}\n' > "$D/mods/badble/mod.json"
+eng publish-state
+st=$(tr -d ' \n' < $D/public/state.json)
+has "state.json marks top-level BLE switch off by default" '"ble":false,"mods":' "$st"
+has "state.json marks BLE mod declaration" '"batt":{"enabled":true,"version":"1.0.0","live":false,"settings":{},"apps":["dev.example.batt"],"ble":true}' "$st"
+has "bad ble declaration reported" 'badble: ble: needs {"central": true}' "$out"
+check "no unused state/ble.txt written" no "$([ -e "$D/state/ble.txt" ] && echo yes || echo no)"
+rm -rf "$D/mods/badble"
+eng plan
+check "plan with BLE switch off is a warning, not a block" 0 $rc
+has "plan: ble shown as off in settings" "ble      BLE scanner and GATT central (BLE is off in HMG-API settings) [batt]" "$out"
+has "plan: ble owner-setting warning" "WARNING: batt: asks for Bluetooth LE, which is off (owner setting: turn on Bluetooth LE (testing) in HMG-API settings)" "$out"
+rm -rf "$D/public/reports"
+eng report
+check "report with BLE switch off succeeds" 0 $rc
+has "report output warns BLE is off" "ble: off — BLE is off (owner setting: turn on Bluetooth LE (testing) in HMG-API settings); waiting: batt" "$out"
+rj=$(cat "$D"/public/reports/*.json)
+rmd=$(cat "$D"/public/reports/*.md)
+has "report json: ble.on is false" '"ble": {' "$rj"
+has "report json: ble warning recorded" '"warning": "BLE is off (owner setting: turn on Bluetooth LE (testing) in HMG-API settings); waiting: batt"' "$rj"
+has "report json: mod ble_off_warning recorded" '"ble_off_warning": "BLE is off (owner setting)"' "$rj"
+has "report md: Bluetooth LE off warning" "Bluetooth LE (testing): off — BLE is off (owner setting" "$rmd"
+has "report md: mod line notes BLE is off" "- batt 1.0.0 (on): BLE is off (owner setting)" "$rmd"
+
+# Turn BLE on via settings/allow/ble, and verify plan + Car Report controller recording
+mkdir -p "$D/settings/allow" "$D/logs/hmgapi"
+: > "$D/settings/allow/ble"
+printf '12-06 12:00:00.000 I/HMG-API( 1234): ble: controller: Broadcom (0x000f), BT 5.0, HCI rev 0x0056, LMP subver 0x6606, LE buffers 251x8, stack bplus\n' > "$D/logs/hmgapi/log.log"
+eng publish-state
+has "state.json marks top-level BLE switch on" '"ble":true,"mods":' "$(tr -d ' \n' < $D/public/state.json)"
+eng plan
+check "plan with BLE switch on" 0 $rc
+has "plan: ble active" "ble      BLE scanner and GATT central [batt]" "$out"
+hasnt "plan: no BLE-off warning when switch is on" "asks for Bluetooth LE, which is off" "$out"
+rm -rf "$D/public/reports"
+eng report
+rj=$(cat "$D"/public/reports/*.json)
+rmd=$(cat "$D"/public/reports/*.md)
+has "report output shows BLE on and controller" "ble: on (controller: Broadcom (0x000f), BT 5.0, HCI rev 0x0056, LMP subver 0x6606, LE buffers 251x8, stack bplus)" "$out"
+has "report json: controller recorded" '"controller": "Broadcom (0x000f), BT 5.0, HCI rev 0x0056, LMP subver 0x6606, LE buffers 251x8, stack bplus"' "$rj"
+hasnt "report json: no ble_off_warning when switch is on" "ble_off_warning" "$rj"
+has "report md: Bluetooth LE controller" "- Bluetooth LE (testing): on (controller: Broadcom (0x000f), BT 5.0, HCI rev 0x0056, LMP subver 0x6606, LE buffers 251x8, stack bplus)" "$rmd"
+
+# hmgapi.json "ble": true also turns it on (for test units)
+rm -f "$D/settings/allow/ble"
+printf '{"ble": true}\n' > "$D/settings/hmgapi.json"
+eng publish-state
+has "hmgapi.json ble:true enables top-level BLE switch" '"ble":true,"mods":' "$(tr -d ' \n' < $D/public/state.json)"
+eng plan
+hasnt "hmgapi.json ble:true clears BLE-off warning" "asks for Bluetooth LE, which is off" "$out"
+rm -f "$D/settings/hmgapi.json"
+
+touch "$D/mods/batt/.disabled"
+eng publish-state
+has "mod off: state.json marks batt disabled" '"batt":{"enabled":false,"version":"1.0.0","live":false,"settings":{},"apps":["dev.example.batt"],"ble":true}' "$(tr -d ' \n' < $D/public/state.json)"
 exit $fail
