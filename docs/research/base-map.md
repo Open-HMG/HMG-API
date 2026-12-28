@@ -114,7 +114,7 @@ Carnival, Sportage, Telluride and Niro EV maps share one build, that's 4 reports
 - an Ioniq 5 on 260903;
 - an Ioniq 6 in Canada.
 
-`report-map.py` already keeps `sig`.
+`report-map.py` already keeps `sig` (and `opsig`, the same code without its layout).
 
 ## Open questions
 

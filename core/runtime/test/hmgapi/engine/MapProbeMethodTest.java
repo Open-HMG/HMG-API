@@ -140,6 +140,7 @@ public final class MapProbeMethodTest {
         units[4] = 0x0014;   // another field offset
         if (want.equals(Dex.sigHex(sign(units)))) throw new AssertionError("Dex.walk: a quickened operand didn't change the signature");
         checks++;
+        opSigs(root, args[2]);
         sites();
         nameSet(root, gate);
         fieldsByCode(new File(root, "fields"));
@@ -448,6 +449,117 @@ public final class MapProbeMethodTest {
         if (!"invoke-virtual".equals(q.op) || q.target != null) throw new AssertionError("quickened call: " + q.op + " " + q.target);
         if (!q.next.equals(Arrays.asList("move-result-object", "return-object"))) throw new AssertionError("after the quickened call: " + q.next);
         checks += 2;
+    }
+
+    /**
+     * The code without its layout ("opsig", Dex.opSig): the same as tools/dexsig.py's, blind to the
+     * field offsets and vtable slots an obfuscated build moves, not to the inline index. And the
+     * mapper's last try with it (MapProbe.byOpSig): when no method has another car's code, the one
+     * method of the point's shape with that code, under the name another map gives it; otherwise none.
+     * Seen on hyundai/nx4/kor/261103: rightscreen.AvOffView.show reads k.gW at 0x28, elsewhere 0x24.
+     */
+    static void opSigs(File root, String wantSample) throws Exception {
+        int[] units = { 0x0162, 0x0007, 0x011d, 0x10f2, 0x0010, 0x011e, 0x002b, 0x0004, 0x0000, 0x000f,
+                        0x0100, 0x0001, 0x0000, 0x0000, 0x0005, 0x0000 };
+        if (!wantSample.equals(Dex.sigHex(opsign(units)))) throw new AssertionError("Dex.opSigAt: wanted " + wantSample + ", got " + Dex.sigHex(opsign(units)));
+        checks++;
+        units[4] = 0x0014;   // the field at another offset: the same opsig, another sig
+        if (!wantSample.equals(Dex.sigHex(opsign(units)))) throw new AssertionError("Dex.opSigAt: a field offset changed the opsig");
+        checks++;
+        int[] call = { 0x20f8, 0x0005, 0x0010, 0x000e };   // invoke-virtual-quick {v0, v1}, vtable@5; return-void
+        long o = opsign(call), s0 = sign(call);
+        call[1] = 0x0006;   // another vtable slot
+        if (opsign(call) != o) throw new AssertionError("Dex.opSigAt: a vtable slot changed the opsig");
+        if (sign(call) == s0) throw new AssertionError("Dex.walk: a vtable slot didn't change the sig");
+        checks += 2;
+        int[] inline = { 0x20ee, 0x0003, 0x0010, 0x000e };   // execute-inline {v0, v1}, inline@3; return-void
+        long i0 = opsign(inline);
+        inline[1] = 0x0004;   // another inline method: other code
+        if (opsign(inline) == i0) throw new AssertionError("Dex.opSigAt: the inline index didn't change the opsig");
+        checks++;
+
+        File maps = new File(root, "opsig-maps");
+        String gate = Dex.sigHex(0x1111L), ops = Dex.sigHex(0x5151L);
+        referenceOps(maps, "us", "f", gate, ops);
+        referenceOps(maps, "ca", "f", gate, ops);
+        MapProbe p = new MapProbe(root.getPath(), null, maps);
+        Dex.opSigs = new java.util.IdentityHashMap<Dex.Member, Long>();
+        try {
+            Dex.Cls c = new Dex.Cls();
+            c.name = "sample.o";
+            Dex.Member f = method("f", 0x2222L), g = method("g", 0x3333L);
+            f.layout = g.layout = true;
+            Dex.opSigs.put(f, 0x5151L);
+            Dex.opSigs.put(g, 0x6161L);
+            c.methods.add(f);
+            c.methods.add(g);
+            found("no method with the other cars' code: the one with it once the layout is left out", p, c, "f");
+            if (!p.byReference.contains("test.gate.on")) throw new AssertionError("opsig: not recorded by reference");
+            checks++;
+            // the exact code still comes first: another method that has it is taken, not f
+            g.sig = 0x1111L;
+            g.name = "f";
+            f.name = "h";
+            found("the exact code first", p, c, "f");
+            g.sig = 0x3333L;
+            g.name = "g";
+            // under another name (names swap between builds): none
+            f.name = "h";
+            missing("the same code without its layout, under another name", p, c, "0 methods in sample.o have the other cars' code");
+            f.name = "f";
+            // two methods with that code (look-alike getters): none, even under the right name
+            Dex.opSigs.put(g, 0x5151L);
+            missing("two methods with the same code without the layout", p, c, "0 methods in sample.o have the other cars' code");
+            Dex.opSigs.put(g, 0x6161L);
+            // a method outside the point's shape doesn't count: f stays the only one
+            g.ret = "int";
+            Dex.opSigs.put(g, 0x5151L);
+            found("the shape first, then the code without its layout", p, c, "f");
+            g.ret = "boolean";
+            Dex.opSigs.put(g, 0x6161L);
+            // other code altogether: none
+            Dex.opSigs.put(f, 0x7171L);
+            missing("other code, with or without the layout", p, c, "0 methods in sample.o have the other cars' code");
+            Dex.opSigs.put(f, 0x5151L);
+            // maps with no opsig (made before it): as before, none
+            File old = new File(root, "opsig-old");
+            reference(old, "us", "f", gate);
+            missing("references without opsig", new MapProbe(root.getPath(), null, old), c, "0 methods in sample.o have the other cars' code");
+            // its point entry carries this car's opsig, as map-car.py writes it
+            Map<String, Object> pt = Json.object("{\"id\":\"test.gate.on\",\"kind\":\"method\",\"of\":\"test.gate\","
+                    + "\"find\":{\"pattern\":\"gate\",\"group\":\"m\",\"params\":[],\"ret\":\"boolean\",\"static\":true}}");
+            p.found.put("test.gate", c.name);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> e = (Map<String, Object>) p.point(java.util.Collections.singletonMap(c.name, c), pt);
+            if (!"f".equals(e.get("method")) || !Dex.sigHex(0x2222L).equals(e.get("sig")) || !ops.equals(e.get("opsig")))
+                throw new AssertionError("opsig: the point's entry " + e);
+            checks++;
+        } finally {
+            Dex.opSigs = null;
+        }
+    }
+
+    static void referenceOps(File maps, String build, String name, String sig, String opsig) throws Exception {
+        File dir = new File(maps, "make/model/region/" + build);
+        dir.mkdirs();
+        Engine.write(new File(dir, "test.json"), "{\"test.gate.on\":{\"method\":\"" + name
+                + "\",\"params\":[],\"ret\":\"boolean\",\"static\":true,\"sig\":\"" + sig + "\",\"opsig\":\"" + opsig + "\"}}");
+    }
+
+    static long opsign(int[] units) {
+        byte[] b = new byte[0x70 + 16 + units.length * 2];
+        b[0] = 'd';
+        b[1] = 'e';
+        b[2] = 'x';
+        b[3] = '\n';
+        int item = 0x70, n = units.length;
+        b[item + 12] = (byte) n;
+        b[item + 13] = (byte) (n >> 8);
+        for (int i = 0; i < n; i++) {
+            b[item + 16 + i * 2] = (byte) units[i];
+            b[item + 17 + i * 2] = (byte) (units[i] >> 8);
+        }
+        return new Dex(b).opSigAt(item);
     }
 
     /** a code item (16-byte header, then the units) after a bare dex header */

@@ -73,5 +73,32 @@ class ToNameSets(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(y, 'test.json')))
 
 
+    def test_code_signatures_stay_per_build(self):
+        # two builds with the same names but other code: each keeps its own sig and opsig (car.json),
+        # and neither reaches the shared name set file
+        go_v = dict(GO, sig='1111111111111111', opsig='5555555555555555')
+        go_w = dict(GO, sig='2222222222222222', opsig='5555555555555555')
+        v = self.build('k/v/usa/1', {}, {'test': {'test.A': {'class': 'x.A'}, 'test.A.go': go_v}})
+        w = self.build('k/w/usa/1', {}, {'test': {'test.A': {'class': 'x.A'}, 'test.A.go': go_w}})
+        before = {d: self.points(d) for d in (v, w)}
+        done, problems = maplib.to_namesets({v: {'test': 'ns1'}, w: {'test': 'ns1'}}, self.maps)
+        self.assertEqual(problems, [])
+        for d in (v, w):
+            self.assertEqual(self.points(d), before[d], d)
+        self.assertEqual(json.load(open(os.path.join(v, 'car.json')))['opsig'], {'test.A.go': '5555555555555555'})
+        shared = json.load(open(maplib.names_file(self.maps, 'test', 'ns1')))['points']['test.A.go']
+        self.assertNotIn('sig', shared)
+        self.assertNotIn('opsig', shared)
+
+    def test_compact_form_keeps_an_opsig_that_differs_from_base(self):
+        # base has one build's opsig; another build with the same sig but another opsig keeps its own
+        b = {'test': {'test.A': {'class': 'x.A'}, 'test.A.go': dict(GO, sig='1111111111111111', opsig='5555555555555555')}}
+        apps = {'test': {'test.A': {'class': 'x.A'}, 'test.A.go': dict(GO, sig='1111111111111111', opsig='6666666666666666')}}
+        names, unconfirmed = maplib.differences(apps, b)
+        self.assertEqual(names.get('test.A.go', {}).get('opsig'), '6666666666666666')
+        names, unconfirmed = maplib.differences(b, b)
+        self.assertEqual((names, unconfirmed), ({}, []))
+
+
 if __name__ == '__main__':
     unittest.main()

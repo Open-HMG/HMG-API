@@ -21,7 +21,7 @@ usage: maplib.py expand <out dir> [<maps dir>]   full per-app files for every bu
        maplib.py check [<maps dir>]              compact -> expand gives the same maps
        maplib.py namesets [CAR[,CAR]]            builds with an exact stock tree -> name set form
                                                  (maps/names/<app>/<name set>.json, car.json
-                                                 "namesets", "sig", "access")
+                                                 "namesets", "sig", "opsig", "access")
 """
 import collections, copy, glob, json, os, shutil, sys, tempfile
 
@@ -102,10 +102,10 @@ def base(maps=MAPS):
     return out
 
 
-NEW_KEYS = ('namesets', 'sig', 'access', 'changed')   # 'changed': written before 2.0's review, dropped when read
+NEW_KEYS = ('namesets', 'sig', 'opsig', 'access', 'changed')   # 'changed': written before 2.0's review, dropped when read
 # what an entry says about this build's code rather than its names: per build (car.json "sig",
-# "access" in the name set form), never in a name set file
-CODE_KEYS = ('sig', 'access')
+# "opsig", "access" in the name set form), never in a name set file
+CODE_KEYS = ('sig', 'opsig', 'access')
 NAMESET_INDEX = 'namesets.json'   # written by expand only (never in maps/ itself)     # name set form only; not in the expanded car.json
 
 
@@ -132,6 +132,7 @@ def load(folder, maps=MAPS, b=None):
     if 'namesets' in car:
         # name set form: each app's names from maps/names, this build's code signatures from car.json
         sets, sigs, accs = car.pop('namesets'), car.pop('sig', {}), car.pop('access', {})
+        ops = car.pop('opsig', {})
         car.pop('changed', None)
         missing = car.get('missing', {})
         for a in car.get('apps', []):
@@ -143,6 +144,8 @@ def load(folder, maps=MAPS, b=None):
                 e = copy.deepcopy(e)
                 if pid in sigs:
                     e['sig'] = sigs[pid]
+                if pid in ops:
+                    e['opsig'] = ops[pid]
                 if pid in accs:
                     e['access'] = accs[pid]
                 entries[pid] = e
@@ -164,6 +167,7 @@ def load(folder, maps=MAPS, b=None):
             e = copy.deepcopy(names.get(pid, e))
             if pid in unconfirmed:
                 e.pop('sig', None)
+                e.pop('opsig', None)
             entries[pid] = e
         for pid, e in names.items():
             if app_of(pid) == a and pid not in entries and pid not in missing:
@@ -237,6 +241,8 @@ def differences(apps, b):
             elif 'sig' in be and 'sig' not in e:
                 unconfirmed.append(pid)
             elif 'sig' in e and e.get('sig') != be.get('sig'):
+                names[pid] = e
+            elif e.get('opsig') != be.get('opsig') and 'sig' in e:
                 names[pid] = e
             elif e.get('access') != be.get('access'):
                 names[pid] = e
@@ -328,15 +334,19 @@ def to_namesets(sets_of, maps=MAPS):
     written = []
     for f, (car, apps) in full.items():
         car = {k: v for k, v in car.items() if k not in ('names', 'unconfirmed') + NEW_KEYS}
-        sigs, accs = {}, {}
+        sigs, ops, accs = {}, {}, {}
         for a, es in apps.items():
             for pid, e in es.items():
                 if 'access' in e:
                     accs[pid] = e['access']
                 if 'sig' in e:
                     sigs[pid] = e['sig']
+                if 'opsig' in e:
+                    ops[pid] = e['opsig']
         car['namesets'] = dict(sorted(sets_of[f].items()))
         car['sig'] = dict(sorted(sigs.items()))
+        if ops:
+            car['opsig'] = dict(sorted(ops.items()))
         if accs:
             car['access'] = dict(sorted(accs.items()))
         for a in apps:
