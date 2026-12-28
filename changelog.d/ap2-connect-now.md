@@ -15,5 +15,7 @@
   until the app was restarted. It now starts on 192.168.77.x, avoids what your home network uses, and
   stays there. If they still meet, home Wi-Fi waits for that restart, or
   `hmgapid wifi move` moves the hotspot at once. Off-car only.
+- **The second hotspot no longer keeps a CPU core busy.** Its address server (dnsmasq) used a whole
+  core from boot on a US Ioniq 5. Off-car only.
 - **The problem log has the end of the home Wi-Fi log**, without network names, keys or addresses.
   Off-car only.
