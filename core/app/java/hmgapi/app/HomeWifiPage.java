@@ -76,7 +76,7 @@ final class HomeWifiPage {
         phone = Ui.text(words, "", 18, false, Ui.GREY);
         phone.setPadding(0, 0, 0, 0);
         row.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        action = Ui.row(a);
+        action = Ui.narrow(a) ? Ui.column(a) : Ui.row(a);   // up to two buttons: beside each other they'd leave the words no room
         action.setPadding(Ui.dp(a, 16), 0, 0, 0);
         row.addView(action);
         k.addView(row);
@@ -874,30 +874,34 @@ final class HomeWifiPage {
 
             @Override
             void done(String w, Exception e) {
-                String text = e != null ? null : Ap2Wait.text(w);
-                ap2.removeAllViews();
-                if (text == null) return;
-                tab.note(ap2, text);
-                LinearLayout row = Ui.row(a);
-                if (Ap2Wait.RESTART.equals(w)) {
-                    Ui.button(row, "Restart now", true, new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            Park.confirmRestart(a);
-                        }
-                    });
-                }
-                if (Ap2Wait.refusable(w, on)) {
-                    Ui.button(row, "Don't use it", new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            ap2Refuse();
-                        }
-                    });
-                }
-                ap2.addView(row);
+                ap2Draw(e != null ? Ap2Wait.NO : w, on);
             }
         }.start(a);
+    }
+
+    private void ap2Draw(String w, boolean on) {
+        String text = Ap2Wait.text(w);
+        ap2.removeAllViews();
+        if (text == null) return;
+        tab.note(ap2, text);
+        LinearLayout row = Ui.row(a);
+        if (Ap2Wait.RESTART.equals(w)) {
+            Ui.button(row, "Restart now", true, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Park.confirmRestart(a);
+                }
+            });
+        }
+        if (Ap2Wait.refusable(w, on)) {
+            Ui.button(row, "Don't use it", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    ap2Refuse();
+                }
+            });
+        }
+        ap2.addView(row);
     }
 
     /** the switch shows off already, so it can't say this */
