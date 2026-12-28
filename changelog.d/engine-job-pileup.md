@@ -1,0 +1,8 @@
+- **HMG-API's own background work no longer slows the head unit for minutes.** After a mod with
+  native patches for the car's Android Auto library (EV routing) was installed, HMG-API searched
+  that library for minutes on one full core, and every change made meanwhile (a mod turned on, a
+  setting saved) left another copy of the engine waiting behind it: about 15 were seen on an
+  Ioniq 5, 35 MB each. The search now does about a sixth of the work, runs at the lowest priority
+  and no longer holds up anything else; and changes are passed on to running apps by one process
+  at a time, any number of them together, with nothing lost when one fails or the unit restarts
+  in it. Off-car checked only.

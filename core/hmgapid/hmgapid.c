@@ -185,6 +185,7 @@ static long clock_sec(int clk)
 #define x_setsid() S0(66)
 #define x_wait4(p, st, o) S4(114, p, st, o, 0)
 #define x_fsync(fd) S1(118, fd)
+#define x_flock(fd, op) S2(143, fd, op)
 #define x_poll(f, n, t) S3(168, f, n, t)
 #define x_sigaction(s, a, o) S4(174, s, a, o, 8)
 #define x_getdents64(fd, b, n) S3(217, fd, b, n)
@@ -729,11 +730,46 @@ static int run_env(int fd, char *const argv[], char *const extra[], int finish)
 static int run(int fd, char *const argv[]) { return run_env(fd, argv, 0, 0); }
 
 /* engine publish-state in the background (state.json + STATE_CHANGED broadcast for running
- * apps): the op that changed something returns at once */
-static void publish_state(void)
+ * apps): the op that changed something returns at once. One runs at a time, whatever asks:
+ * each is a Dalvik VM of 35 MB, and 15 were seen waiting behind each other on a car.
+ *   state/publish.want    asked for, not started: any number of changes, one publish
+ *   state/publish.doing   started; still there when it failed or was cut off: published again
+ *   state/publish.lock    held by the process that runs them (pub_run)
+ * A change made while one runs is published after it: its .want comes before its look at the
+ * lock, and the process holding the lock looks for .want once more after letting go. */
+#define PUB_WANT ROOTDIR "/state/publish.want"
+#define PUB_DOING ROOTDIR "/state/publish.doing"
+#define PUB_TRIES 3
+#ifndef PUB_RETRY
+#define PUB_RETRY 300   /* one that failed PUB_TRIES times, or was cut off: again after this long */
+#endif
+
+static int pub_left(void) { return exists(PUB_WANT) || exists(PUB_DOING); }
+
+/* asked: 0 when .want couldn't be written (/data full): published all the same, as nothing says so later */
+static void pub_run(int asked)
 {
     static char *a[] = { APP_PROCESS, "/system/bin", "hmgapi.engine.Engine", "publish-state", 0 };
     static char *extra[] = { "CLASSPATH=" ENGINE_JAR, "ANDROID_ROOT=/system", "ANDROID_DATA=/data", 0 };
+    struct { sl sec, nsec; } pause = { 2, 0 };
+    sl fd = x_open(ROOTDIR "/state/publish.lock", O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    int fails = 0, rc;
+    if (!asked || fd < 0) { run_env(-1, a, extra, 1); return; }
+    do {
+        if (x_flock(fd, 2 | 4 /* LOCK_EX | LOCK_NB */) < 0) return;   /* the one running does it */
+        while (fails < PUB_TRIES && (x_rename(PUB_WANT, PUB_DOING) == 0 || exists(PUB_DOING))) {
+            rc = run_env(-1, a, extra, 1);
+            if (rc == 0) { x_unlink(PUB_DOING); fails = 0; continue; }
+            if (++fails < PUB_TRIES) x_nanosleep(&pause, 0);
+            else logline("the mods' state wasn't published, tried again later: engine publish-state exit", 0, rc, 0);
+        }
+        x_flock(fd, 8 /* LOCK_UN */);
+    } while (fails < PUB_TRIES && exists(PUB_WANT));
+}
+
+static void pub_start(int asked)
+{
+    int i;
     sl pid = x_fork();
     if (pid != 0) {   /* parent: reap the middle child; the grandchild is init's */
         if (pid > 0) while (x_wait4(pid, 0, 0) == -EINTR) ;
@@ -741,7 +777,18 @@ static void publish_state(void)
     }
     if (x_fork() != 0) x_exit(0);
     x_setsid();
-    x_exit(run_env(-1, a, extra, 1));
+    for (i = 3; i < 1024; i++) x_close(i);   /* the client's socket: it may run for a while */
+    pub_run(asked);
+    x_exit(0);
+}
+
+static void publish_state(void)
+{
+    sl f;
+    x_mkdir(ROOTDIR "/state", 0700);
+    f = x_open(PUB_WANT, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+    if (f >= 0) x_close(f);
+    pub_start(f >= 0);
 }
 
 /* The engine commands hmgapid passes on, one per line: the command, then its arguments as
@@ -1864,6 +1911,7 @@ static void svc_tick(void)
 {
     static long last;
     static char apps[8192];
+    static long pub_check;
     long now = x_time();
     int i;
     if (now == last) return;
@@ -1882,6 +1930,12 @@ static void svc_tick(void)
         logline(safe_mode ? "safe mode on: mods' services stop" : "safe mode off: mods' services start", 0, -1, 0);
         publish_state();          /* the engine writes the state for it: apps, network rules, the public state */
         apps_sync_pending = 1;    /* mods' apps off (or on again) once Android is up */
+    }
+    /* a publish that failed or was cut off (the unit restarted in it), so the state never stays old */
+    if (android_up && now >= pub_check) {
+        int left = pub_left();
+        pub_check = now + (left ? PUB_RETRY : PUB_RETRY / 5);
+        if (left) pub_start(1);   /* nothing more when one is running */
     }
     svc_reload(now);
     svc_ctl(now);

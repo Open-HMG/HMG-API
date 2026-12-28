@@ -33,6 +33,8 @@ build() {
     printf '#!/bin/sh\necho "$*" >> "%s/engine.log"\ncase "$*" in *--trial*) '"$SLEEP"' 2; : > "%s/engine.done" ;; esac\necho "app_process $* CLASSPATH=$CLASSPATH ROOT=$ANDROID_ROOT KEEP=$KEEPME PRELOAD=${LD_PRELOAD:-none}"\n' "$T/$1" "$T/$1" > "$T/$1/app_process"
     # settings-store: what's in the file hmgapid wrote (it's deleted once the engine has run)
     printf 'case "$3" in settings-store) echo "IN=$(%s "$5")" ;; esac\n' "$CAT" >> "$T/$1/app_process"
+    # publish-state: lasts while pub.hold is there, fails while pub.fail is
+    printf 'case "$3" in publish-state) while [ -e "%s/pub.hold" ]; do '"$SLEEP"' 0.1; done; [ ! -e "%s/pub.fail" ] || exit 1 ;; esac\n' "$T/$1" "$T/$1" >> "$T/$1/app_process"
     printf '#!/bin/sh\n'"$CAT"' "%s/bootprop" 2>/dev/null\n' "$T/$1" > "$T/$1/getprop"
     chmod +x "$T/$1/logcat" "$T/$1/app_process" "$T/$1/getprop"
     mkdir -p "$T/$1/system/bin"; printf "$EH"'stock' > "$T/$1/system/bin/app_process"   # what the next start runs (zygote_lost)
@@ -599,6 +601,32 @@ fi
 
 # --- service logs while the service runs, priority, safe mode: a daemon of its own with small
 # limits (a looping echo under hmgapid wrote 885 MB in 8 s when the log was only checked at start)
+# --- publishes: one at a time, any number of changes meanwhile one more after it (15 engines of
+# 35 MB waited behind each other on a car), and one that failed or was cut off is done again
+build pub "$ME" "" "-DPUB_RETRY=5"
+P="$T/pub"; mkdir -p "$P/root/mods/demo"
+pubs() { grep -c publish-state "$P/engine.log" 2>/dev/null || true; }
+left() { ls "$P/root/state" | grep -E '^publish\.(want|doing)$' | tr '\n' ' '; }
+check "publish: the daemon" "hmgapid: started" "$(KEEPME=yes LD_PRELOAD= "$P/hmgapid" daemon)"
+: > "$P/pub.hold"
+for i in 1 2 3 4 5 6 7 8; do run pub disable demo >/dev/null; run pub enable demo >/dev/null; done
+sleep 1
+check "publish: 16 changes while one runs: only that one runs" 1 "$(pubs)"
+check "... and one more is asked for" "publish.doing publish.want " "$(left)"
+rm "$P/pub.hold"
+waitfor '[ "$(pubs)" = 2 ] && [ -z "$(left)" ]' || true
+sleep 1
+check "... one more after it, for all of them" "2 " "$(pubs) $(left)"
+: > "$P/pub.fail"; run pub disable demo >/dev/null
+waitfor '[ "$(pubs)" = 5 ]' || true
+sleep 1
+check "a publish that fails: tried three times, and not forgotten" "5 publish.doing " "$(pubs) $(left)"
+has "... logged" "the mods' state wasn't published" "$(cat "$P/root/hmgapid.log")"
+rm "$P/pub.fail"; echo 1 > "$P/bootprop"   # Android up: the daemon looks for one left over
+waitfor '[ "$(pubs)" -ge 6 ] && [ -z "$(left)" ]' || true
+check "... the daemon has it done again" "6 " "$(pubs) $(left)"
+pkill -f "$P/hmgapid" 2>/dev/null || true
+
 build logs "$ME" "" "-DLOG_MAX=16384 -DLOG_RATE=16384 -DLOG_WINDOW=3"   # rate = cap, as on the unit
 L=$T/logs/root
 mkdir -p "$L/mods/spam/bin" "$L/state"
