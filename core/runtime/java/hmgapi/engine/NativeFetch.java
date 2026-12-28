@@ -104,6 +104,11 @@ final class NativeFetch implements Http.Transport {
         return fetch(sslLib, cLib, target, "443", request, rawOut.getPath(), maxBytes, TIMEOUT_MS);
     }
 
+    /** an error of the connection (no name, no answer, dropped, too slow), not of what was asked for or of this unit */
+    static boolean network(int code) {
+        return code == -3 || code == -4 || code == -6 || code == -7 || code == -10 || code == -12 || code == CUT || code == -14 || code == -15;
+    }
+
     static String why(int code) {
         switch (code) {
             case -1: return "the TLS or C library can't be opened";

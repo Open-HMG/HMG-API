@@ -1587,11 +1587,15 @@ final class Catalog {
 
     // ---- doing it: everything downloaded and checked first, then installed in order
 
+    /** the last fetch failed on the connection, not on the mod */
+    private boolean noNetwork;
+
     /** downloads one step's mod zip into dl, checks its SHA-256 and that it is what the entry says, unzips it; null, or why not */
     @SuppressWarnings("unchecked")
     String fetch(Http http, File dl, Step s, Map<String, Map<String, Object>> pkgs) throws Exception {
         File z = new File(dl, s.id + "-" + s.version + ".zip");
         Http.Result r = http.get(String.valueOf(s.entry.get("download")), z, (int) Packages.MAX_BYTES);
+        noNetwork = r.network;
         if (!r.ok()) return "can't download " + s.id + " " + s.version + ": " + r;
         boolean rel = "release".equals(s.entry.get("source"));
         String sha = Sha256.hex(z), want = s.entry.get("sha256") == null ? null : String.valueOf(s.entry.get("sha256"));
@@ -1653,12 +1657,16 @@ final class Catalog {
     /**
      * Several updates: every mod zip downloaded and checked, and one that fails (its author's key changed
      * with no handover, a bad download) is left out with what needs it, so it doesn't hold back the others.
-     * The plan of what's left, its zips in place; null when it ends here (code[0]: the exit): nothing is
-     * left, home Wi-Fi went, or a zip needs a step the owner hasn't seen (the new plan, for a second OK).
+     * Two downloads in a row that fail on the connection: no more are tried (each can take a minute to fail),
+     * what's here already still goes in. The plan of what's left, its zips in place; null when it ends here
+     * (code[0]: the exit): 1, nothing could be updated, whatever the reasons (said before), or PLAN_CHANGED,
+     * a zip needs a step the owner hasn't seen (the new plan, for a second OK).
      */
     private Plan fetchEach(Plan p, File dl, Map<String, Map<String, Object>> pkgs, int[] code) throws Exception {
+        code[0] = 1;
         Http http = null;
-        Map<String, String> refused = new LinkedHashMap<String, String>();
+        int lost = 0;   // downloads in a row that failed on the connection
+        Map<String, String> refused = new LinkedHashMap<String, String>(), own = new LinkedHashMap<String, String>();
         Map<String, File> dirs = new LinkedHashMap<String, File>();
         Set<String> seen = new LinkedHashSet<String>();
         for (Step s : p.steps) {
@@ -1672,30 +1680,36 @@ final class Catalog {
                 if ("enable".equals(s.action) || "remove".equals(s.action)) continue;
                 s.dir = dirs.get(s.id);
                 if (s.dir != null) continue;
-                if (http == null && (http = http(dl)) == null) {
-                    code[0] = 1;
-                    return null;
+                if (lost == 2) {
+                    refused.put(s.id, "not tried, as GitHub can't be reached");
+                    continue;
                 }
+                if (http == null && (http = http(dl)) == null) return null;
                 String bad = fetch(http, dl, s, pkgs);
+                lost = bad != null && noNetwork ? lost + 1 : 0;
                 if (bad != null && offline() != null) {   // not this mod's fault: the rest wouldn't come either
                     e.out.add(bad + " (nothing was installed)");
-                    code[0] = 1;
                     return null;
                 }
-                code[0] = 1;
+                if (lost == 2) {
+                    boolean none = dirs.isEmpty();
+                    if (none) {
+                        for (Map.Entry<String, String> x : own.entrySet()) e.out.add("not updated: " + x.getKey() + ": " + x.getValue());
+                        e.out.add(bad);
+                    }
+                    e.out.add("GitHub can't be reached (two downloads in a row failed): no more are tried" + (none ? " (nothing was installed)" : ""));
+                    if (none) return null;
+                }
                 if (bad == null) {
                     try {
                         Packages.Verdict v = verdict(p, s);
-                        if (v.code != 0) {
-                            bad = v.reason;
-                            code[0] = v.code;
-                        }
+                        if (v.code != 0) bad = v.reason;
                     } catch (Exception x) {   // a file in it that can't be read: this mod's fault only
                         bad = s.id + " " + s.version + " can't be checked: " + (x.getMessage() != null ? x.getMessage() : x.toString());
-                        code[0] = 3;
                     }
                 }
                 if (bad != null) {
+                    if (lost == 0) own.put(s.id, bad.replaceAll("\\s+", " "));
                     pkgs.remove(s.id);
                     refused.put(s.id, bad);
                     continue;
@@ -1710,7 +1724,7 @@ final class Catalog {
             for (String id : new ArrayList<String>(pkgs.keySet())) if (q.planned(id) == null) pkgs.remove(id);
             if (!q.problems.isEmpty() || q.steps.isEmpty()) {
                 for (String x : q.problems) e.out.add("can't: " + x);
-                e.out.add("(nothing was installed)");
+                e.out.add("nothing could be updated (nothing was installed)");
                 return null;
             }
             for (Step s : q.steps) {

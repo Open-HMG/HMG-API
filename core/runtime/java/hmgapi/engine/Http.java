@@ -43,10 +43,17 @@ final class Http {
     static final class Result {
         final int status;
         final String error;
+        /** the connection failed (NativeFetch.network), whatever was asked for: another download would likely fail too */
+        final boolean network;
 
         Result(int status, String error) {
+            this(status, error, false);
+        }
+
+        Result(int status, String error, boolean network) {
             this.status = status;
             this.error = error;
+            this.network = network;
         }
 
         boolean ok() {
@@ -82,13 +89,13 @@ final class Http {
             File tmp = NativeFetch.fresh(tmpDir, "answer");   // one per call: gets may run at once
             int n = transport.exchange(host, request, tmp, maxBytes + OVERHEAD);
             try {
-                if (n < 0 && n != CUT) return new Result(0, host + ": " + NativeFetch.why(n));
+                if (n < 0 && n != CUT) return new Result(0, host + ": " + NativeFetch.why(n), NativeFetch.network(n));
                 boolean cut = n == CUT;
                 InputStream in = new BufferedInputStream(new FileInputStream(tmp));
                 try {
                     String statusLine = line(in);
                     String[] sp = statusLine == null ? new String[0] : statusLine.split(" ");
-                    if (sp.length < 2 || !sp[0].startsWith("HTTP/1.")) return new Result(0, cut ? host + ": " + NativeFetch.why(CUT) : "not an HTTP answer");
+                    if (sp.length < 2 || !sp[0].startsWith("HTTP/1.")) return new Result(0, cut ? host + ": " + NativeFetch.why(CUT) : "not an HTTP answer", cut);
                     int status;
                     try {
                         status = Integer.parseInt(sp[1]);
@@ -97,7 +104,7 @@ final class Http {
                     }
                     Map<String, String> headers = new HashMap<String, String>();
                     for (String l = line(in); ; l = line(in)) {
-                        if (l == null) return new Result(0, host + ": " + NativeFetch.why(CUT) + " (in its headers)");
+                        if (l == null) return new Result(0, host + ": " + NativeFetch.why(CUT) + " (in its headers)", cut);
                         if (l.isEmpty()) break;
                         int c = l.indexOf(':');
                         if (c > 0) headers.put(l.substring(0, c).trim().toLowerCase(Locale.US), l.substring(c + 1).trim());
@@ -146,13 +153,13 @@ final class Http {
                 o.close();
             }
             if (got == -1) return new Result(200, "larger than " + maxBytes + " bytes");
-            if (want >= 0 && got != want) return new Result(200, "cut off: " + got + " of " + want + " bytes");
-            if (want < 0 && !chunked && cut) return new Result(200, "cut off: the connection ended after " + got + " bytes, with no length to check");
+            if (want >= 0 && got != want) return new Result(200, "cut off: " + got + " of " + want + " bytes", cut);
+            if (want < 0 && !chunked && cut) return new Result(200, "cut off: the connection ended after " + got + " bytes, with no length to check", true);
             if (!part.renameTo(out)) return new Result(200, "can't write " + out);
             done = true;
             return new Result(200, null);
         } catch (IOException x) {
-            return new Result(200, "cut off: " + x.getMessage());
+            return new Result(200, "cut off: " + x.getMessage(), cut);
         } finally {
             if (!done) part.delete();
         }

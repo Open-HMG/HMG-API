@@ -1085,8 +1085,10 @@ has "... how many went in" "done: 2 mods." "$out"
 has "... said again at the end" "left as they were: upb, upc, upe (why: above)" "$out"
 check "... nothing downloaded twice" 1 "$(printf '%s\n' "$out" | grep -c '^downloaded upd 1.1.0')"
 eng update upb upc upe
-check "none of them can be updated: an error" yes "$([ $rc != 0 ] && echo yes || echo no)"
-has "... said so" "(nothing was installed)" "$out"
+check "none of them can be updated: exit 1" 1 $rc
+has "... said so" "nothing could be updated (nothing was installed)" "$out"
+eng update upc upb
+check "... whichever was checked last (a refused key: 3 on its own)" 1 $rc
 check "... unchanged" "1.1.0 1.0.0 1.0.0 1.1.0 1.0.0" "$(ups)"
 eng update upb
 check "one mod by name, its key changed: refused as before" 3 $rc
@@ -1115,7 +1117,7 @@ ENTRY=$RK; pkg repa 1.0.0 ', "replaces": ["oldmod"]'
 ENTRY=$RK; pkg repb 1.0.0
 listing; eng catalog --refresh
 eng update repa repb
-check "two replacements, neither handed over: refused" 3 $rc
+check "two replacements, neither handed over: refused" 1 $rc
 check "... the old mod stays" "none none 0.5.0" "$(installed repa) $(installed repb) $(installed oldmod)"
 PREPKG='sig handover $T/m $T/other.key $T/author.key.pub oldmod > /dev/null'
 ENTRY=$RK; pkg repb 1.0.0 ', "replaces": ["oldmod"]'
@@ -1137,6 +1139,37 @@ check "a zip that can't be checked: left out, the other goes in" "0 1.3.0 1.2.0"
 has "... said why" "not updated: upd: upd 1.3.0 can't be checked: " "$out"
 hasnt "... no engine error" "engine error" "$out"
 pkg upd 1.2.0 ', "requires": ["upnew"]'
+
+# GitHub not reachable while home Wi-Fi is up: two downloads in a row that fail on the connection are enough
+asked() { grep -c "^github.com/.*/up[a-e]-" $W/requests.log 2>/dev/null || true; }
+for m in upa upb upc upd; do pkg $m 1.4.0; done
+listing; eng catalog --refresh
+before=$(ups); : > $W/requests.log; : > $W/github.com.down
+eng update upa upb upc upd
+check "GitHub can't be reached: exit 1, nothing changed" "1 $before" "$rc $(ups)"
+check "... two tried, not all four" 2 "$(asked)"
+check "... said once" 1 "$(printf '%s\n' "$out" | grep -c "GitHub can't be reached (two downloads in a row failed): no more are tried (nothing was installed)")"
+check "... with the reason, once" 1 "$(printf '%s\n' "$out" | grep -c "can't download .*: github.com: no connection")"
+hasnt "... not once per mod" "not updated" "$out"
+rm $W/github.com.down
+# it goes after the first one came: that one still goes in, the third isn't tried
+echo 20 > $W/objects.githubusercontent.com/r/upb-1.4.0.zip.cut; echo 60 > $W/objects.githubusercontent.com/r/upc-1.4.0.zip.cut
+: > $W/requests.log
+eng update upa upb upc upd
+check "... after one came: that one goes in" "0 1.4.0" "$rc $(installed upa)"
+check "... three tried, not the last" 3 "$(asked)"
+check "... the others as they were" "${before#* }" "$(ups | cut -d' ' -f2-)"
+has "... said once" "GitHub can't be reached (two downloads in a row failed): no more are tried" "$out"
+has "... which failed" "not updated: upc: can't download upc 1.4.0: " "$out"
+has "... which wasn't tried" "not updated: upd: not tried, as GitHub can't be reached" "$out"
+# one drops, the next one is the mod's own fault: not in a row, all of them tried
+rm $W/objects.githubusercontent.com/r/upc-1.4.0.zip.cut; echo 404 > $W/objects.githubusercontent.com/r/upc-1.4.0.zip.status
+echo 20 > $W/objects.githubusercontent.com/r/upd-1.4.0.zip.cut; pkg clz 1.0.0; listing; eng catalog --refresh; eng catalog-install clz
+pkg clz 1.1.0; listing; eng catalog --refresh
+eng update upb upc upd clz
+check "one drops, one isn't there, one drops: the fourth is still tried" "0 1.1.0" "$rc $(installed clz)"
+hasnt "... GitHub is there" "can't be reached" "$out"
+rm $W/objects.githubusercontent.com/r/up?-1.4.0.zip.cut $W/objects.githubusercontent.com/r/upc-1.4.0.zip.status
 
 # an installed mod that's off, only to be turned on for one that's left out: updated, still off, no second OK
 pkg offlib 1.0.0; pkg offapp 1.0.0; listing; eng catalog --refresh; eng catalog-install offlib offapp
