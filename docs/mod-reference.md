@@ -746,8 +746,8 @@ sysctl comes back).
   iptables text.
 - **`"hotspot"` in ap2 mode** ([wifi-ap2.md](wifi-ap2.md)): the hotspot runs on `wlan1`
   and the car's Wi-Fi client stays on `wlan0`. There `"hotspot"` means `wlan1` and the
-  hotspot's own subnet (the stock 192.168.0.0/24, or another one when something on the unit
-  already uses it), never `wlan0`: nothing a mod asks for the hotspot opens the car's client.
+  hotspot's own subnet (192.168.77.0/24, or another one when something on the unit already
+  uses it), never `wlan0`: nothing a mod asks for the hotspot opens the car's client.
   That holds for `in`, `out`, `from`, `to`, routes' `dev` and route rules' `iif`. It's the
   same for both hotspots on `wlan1`, the projection one and the owner's own; only one is up
   at a time. Until the hotspot is up there, the rules name `wlan1` with the stock subnet.

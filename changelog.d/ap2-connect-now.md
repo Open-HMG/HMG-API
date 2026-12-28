@@ -10,5 +10,10 @@
 - **A phone isn't dropped for nothing when home Wi-Fi joins on 2.4 GHz.** The second hotspot restarted
   to follow it, paused home Wi-Fi and came back on the channel it had. HMG-API now decides first. In P
   after Connect now, home Wi-Fi stays and the hotspot shares its channel. Off-car only.
+- **The second hotspot keeps its addresses until the next restart.** With a home router on
+  192.168.0.x it had to move each time home Wi-Fi joined, and on a US Ioniq 5 Android Auto then failed
+  until the app was restarted. It now starts on 192.168.77.x, avoids what your home network uses, and
+  stays there. If they still meet, home Wi-Fi waits for that restart, or
+  `hmgapid wifi move` moves the hotspot at once. Off-car only.
 - **The problem log has the end of the home Wi-Fi log**, without network names, keys or addresses.
   Off-car only.

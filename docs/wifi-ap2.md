@@ -300,9 +300,19 @@ don't count phones on `wlan1`.
   which is why HMG-API only moves home Wi-Fi to a 5 GHz side at -70 dBm or better. Parked far
   from the router, home Wi-Fi may pause during projection instead.
 - **One hotspot at a time**, as on a stock car.
-- **The hotspot's subnet.** It's the stock 192.168.0.0/24 unless something on the unit already
-  uses addresses there (home Wi-Fi's own network, for one); then 192.168.77.0/24, 172.20.77.0/24
-  or 10.247.77.0/24, the first one free.
+- **The hotspot's subnet.** 192.168.77.0/24, 172.20.77.0/24, 10.247.77.0/24 or the stock
+  192.168.0.0/24: the first one that nothing else on the unit overlaps. The stock one comes last,
+  since many home routers use 192.168.0.x. One your home network uses is remembered, also over
+  restarts, and avoided from then on.
+- **It stays the same until the next restart.** The car's Android Auto app looks the hotspot's address
+  up once and keeps it: on a US Ioniq 5 it failed at every try after the hotspot had moved to other
+  addresses, until that app was restarted. If home Wi-Fi joins a network on the
+  hotspot's own addresses, home Wi-Fi goes off until the head unit restarts; then the hotspot starts
+  on others and both work. `hmgapid wifi move` moves the hotspot at once instead: phones drop, and
+  Android Auto may not connect until a restart. Meanwhile `wifi.json` says `"paused"`
+  with `"clash": true`. Switching ap2 mode on while the car's own hotspot has run keeps that one's
+  192.168.0.1 until the restart, for the same reason. Switching it off moves to that address, so
+  Android Auto may need a restart then.
 - Mobile data sharing needs a car with a hotspot data plan.
 
 ## For maintainers

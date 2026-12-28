@@ -408,6 +408,7 @@ check "wifi: anyone else may not" 13 "$(code other wifi saved)"
 check "wifi: unknown verb" 2 "$(code root wifi up)"
 check "wifi: now, minutes passed on" "verb=now net=20 key= args=2" "$(run app wifi now 20)"
 check "wifi: back" "verb=back net= key= args=1" "$(run app wifi back)"
+check "wifi: move" "verb=move net= key= args=1" "$(run app wifi move)"
 # wifi iface / dhd: root and shell only (a hotspot next to the car's own client); no wireless driver here,
 # and qemu-arm has no generic netlink: the error comes back cleanly, never a crash
 check "wifi iface: the HMG-API app may not" 13 "$(code app wifi iface list)"
