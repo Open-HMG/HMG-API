@@ -3,12 +3,14 @@ package hmgapi.app;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.text.InputType;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 
 import org.json.JSONObject;
 
@@ -43,14 +45,16 @@ final class HomeWifiPage {
      */
     void show() {
         LinearLayout k = tab.card(page);
-        tab.toggle(k, "Home Wi-Fi", "When the car has been off for 30 seconds, the head unit joins your home Wi-Fi, for the catalogue "
+        final Switch[] sw = new Switch[1];
+        sw[0] = tab.toggle(k, "Home Wi-Fi", "When the car has been off for 30 seconds, the head unit joins your home Wi-Fi, for the catalogue "
                 + "and updates. The car's Wi-Fi for wireless CarPlay and Android Auto goes off meanwhile and comes back when you switch on. "
                 + "If your phone is still using it with the car's screen on, home Wi-Fi waits, for up to 30 minutes. "
-                + "Only HMG-API and mods that ask use it. Turning it on needs applying and a restart.", "home_wifi", false, new Runnable() {
+                + "Only HMG-API and mods that ask use it. The switch takes effect by itself; only with \"Make the car's Wi-Fi available\" "
+                + "(below) off does turning it on need applying and a restart. The first time, the second hotspot (below) starts with "
+                + "the next restart.", "home_wifi", false, new Runnable() {
                     @Override
                     public void run() {
-                        a.needRestart();   // the car's Wi-Fi client feature: one file, read at boot
-                        a.plan();
+                        switched(sw[0].isChecked());
                     }
                 });
         tab.rule(k);
@@ -157,6 +161,25 @@ final class HomeWifiPage {
         scan();
     }
 
+    /**
+     * The switch is saved, and hmgapid has the keeper started or stopped: nothing to apply with the base state in.
+     * Still planned: with the base state off, the car's Wi-Fi client feature comes and goes with this switch (one file,
+     * read at boot).
+     */
+    void switched(final boolean on) {
+        final boolean restart = on && !a.getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI);   // this boot's
+        if (restart) a.needRestart();
+        a.plan(new Runnable() {
+            @Override
+            public void run() {
+                tab.show(SettingsTab.current);   // the networks and "Now", with the keeper there or gone
+                a.message("Home Wi-Fi", !on ? "Off. Nothing to apply, and no restart needed."
+                        : restart ? "On from the next restart: the car's Wi-Fi client only comes on then. Nothing to apply."
+                        : "On, in a few seconds. Nothing to apply, and no restart needed.");
+            }
+        });
+    }
+
     /** signal strength as four bars growing in height, lit up to the strength */
     View bars(int dbm) {
         int n = dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1;
@@ -233,6 +256,7 @@ final class HomeWifiPage {
             if ("failed".equals(s)) return "joined, but its routes or DNS couldn't be set up, so mods have no internet through it (tried again at every check)";
             if ("stock".equals(s)) return "the car's own Wi-Fi settings have the Wi-Fi";
             if ("clash".equals(s)) return "a network uses 192.168.0.x, the car Wi-Fi's own addresses: it can't be used";
+            if ("apply".equals(s)) return "on, but the car's Wi-Fi client isn't yet: tap Apply changes, then restart the head unit";
             if ("off".equals(s)) return "off";
             return s;
         } catch (Exception e) {

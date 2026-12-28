@@ -33,7 +33,9 @@ hmgapid <op> [args...]    # any user: asks the daemon, prints its output, exits 
 | `hotspot-key` | root, shell, the HMG-API app | `hotspot key: <key>`, the WPA2 key HMG-API made for the owner's hotspot when its settings have none; 1 when none was made. Never for system_server or a mod |
 
 Other callers are refused. `hotspot_data` and `hotspot_open` are `allow` switches, like the
-others. `allow wifi_ap2` is ap2 mode now (the head unit's default, then the owner's switch);
+others. `allow home_wifi on|off` also publishes the state in the background, so home Wi-Fi's
+keeper starts or stops by itself; `on` without the car's Wi-Fi client (the base state off) adds a
+line saying to apply and restart. `allow wifi_ap2` is ap2 mode now (the head unit's default, then the owner's switch);
 `on` and `off` write `settings/allow/wifi_ap2` or `settings/allow/no_wifi_ap2` and remove the
 other, and `on` where the default is off adds a warning line (not yet tested there).
 

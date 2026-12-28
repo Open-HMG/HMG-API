@@ -29,7 +29,9 @@ see [What's still to be checked on a car](#whats-still-to-be-checked-on-a-car).
 
 - HMG-API's Wi-Fi keeper running: home Wi-Fi on (HMG-API app, Settings > Wi-Fi), or a mod that
   asks for the projection hotspot (the Wireless CarPlay + Android Auto mod does). Without either,
-  `hmgapid ap2 ...` says the Wi-Fi keeper isn't set up.
+  `hmgapid ap2 ...` says the Wi-Fi keeper isn't set up. The first time either is turned on, the
+  second hotspot starts with the next restart; until then the car's own
+  hotspot is used.
 - The car's map with the Wi-Fi service hook points (`framework.WifiService.*` and
   `framework.WifiConfiguration.apMode`, [hook-points.md](hook-points.md)). Every build mapped from
   stock files has them; the Korean EV6 260902 map lacks `apMode`, so leave ap2 mode off there.
@@ -92,7 +94,10 @@ the car's own hotspot.
 ap2 mode only runs once HMG-API's Wi-Fi hooks have said they're in, in system_server, this
 boot. A car whose map lacks one of their points, or with hooks off, never says so: 30 s after
 Android's Wi-Fi is up the keeper logs it and keeps the car's own hotspot for that boot. If the
-hooks' word comes after that, it's too late for this boot: the car's own hotspot stays.
+hooks' word comes after that, it's too late for this boot: the car's own hotspot stays. The
+hooks look for the keeper only in the first half minute or so after system_server starts. A
+keeper that starts for the first time later (home Wi-Fi just switched on) can't get their word
+this boot, so it says so in its log and uses the car's own hotspot until the next restart.
 
 The hold only happens on a head unit that has had ap2 mode before. If ap2 mode is off this
 boot, the held start goes to the car's own hotspot as soon as the keeper says so, and if the

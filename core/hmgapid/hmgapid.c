@@ -124,6 +124,7 @@ typedef long sl;
 #ifndef SYSTEMDIR
 #define SYSTEMDIR "/system"   /* what zygote_lost reads (the tests: a fake /system) */
 #endif
+#define WIFI_CLIENT SYSTEMDIR "/etc/permissions/android.hardware.wifi.xml"   /* the car's Wi-Fi client feature (HomeWifi.CLIENT) */
 #ifndef ENGINE_JAR
 #define ENGINE_JAR "/system/framework/hmgapi-hook.jar"
 #endif
@@ -1273,7 +1274,7 @@ static int op_binds(int fd)
  *   ROOTDIR/state/service-priority.txt  "<mod> <name> normal": runs at normal priority; every
  *     other mod's service gets nice MOD_NICE and the lowest best-effort I/O class
  * A mod turned off is dropped from services.txt by the engine: stopped here (TERM,
- * then KILL after 5 s); turned on: started. A service that keeps exiting within a
+ * then KILL after 5 s, the home Wi-Fi keeper 45 s); turned on: started. A service that keeps exiting within a
  * minute is started again after 1, 2, 4 ... 300 s, and given up after 10 tries.
  * Safe mode (SAFEFILE): only HMG-API's own lines count, so every mod's service stops,
  * boot-start ones included. */
@@ -1684,12 +1685,26 @@ static void svc_start(struct svc *v, long now)
     if (go[0] >= 0) { x_close(go[0]); x_write(go[1], "1", 1); x_close(go[1]); }
 }
 
+/* the home Wi-Fi keeper (HomeWifi): stopped, it gives the radio back (the client off, the hotspot on) */
+static int is_wifi_keeper(const struct svc *v) { return seq(v->f[0], "hmgapi") && seq(v->f[1], "wifi"); }
+
+/* one keeper at a time: switched off and on again, the new one waits until the old one has given the radio back */
+static int wifi_ending(const struct svc *v)
+{
+    int i;
+    if (!is_wifi_keeper(v)) return 0;
+    for (i = 0; i < nsvc; i++) if (&svcs[i] != v && svcs[i].gone && svcs[i].pid > 0 && is_wifi_keeper(&svcs[i])) return 1;
+    return 0;
+}
+
 static void svc_stop(struct svc *v, long now)
 {
     if (v->pid > 0) {
         x_kill(-v->pid, SIGTERM);   /* its whole process group (setsid) */
         x_kill(v->pid, SIGTERM);
-        v->kill_at = now + 5;
+        /* the keeper waits up to 15 s each for the client to go off and the hotspot to come on (WifiAp): killed
+           in between, it would leave the car with no hotspot until a restart */
+        v->kill_at = now + (is_wifi_keeper(v) ? 45 : 5);
         v->stopping = 1;
     }
 }
@@ -1912,7 +1927,7 @@ static void svc_tick(void)
             status_dirty = 1;
             continue;
         }
-        if (v->state == S_WAIT && v->pid == 0 && v->next && now >= v->next && (seq(v->f[3], "boot") || android_up)) svc_start(v, now);
+        if (v->state == S_WAIT && v->pid == 0 && v->next && now >= v->next && (seq(v->f[3], "boot") || android_up) && !wifi_ending(v)) svc_start(v, now);
     }
     if (status_dirty) write_status();
 }
@@ -2901,7 +2916,12 @@ static int op_wifi(int fd, int argc, char **argv)
         say(fd, "usage: wifi saved | seen | join <network> [key] | forget <network> | now [minutes] | back | projection [anyway|off]\n");
         return 2;
     }
-    if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "home Wi-Fi is off (HMG-API settings)\n"); return 1; }
+    if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) {   /* never switched on, or switched on a moment ago (HomeWifi.SOON) */
+        say(fd, x_stat64(ROOTDIR "/settings/allow/home_wifi", st) == 0
+            ? "home Wi-Fi is on, but not set up yet: try again in a few seconds. If that doesn't help, turn it off and on again (HMG-API settings)\n"
+            : "home Wi-Fi is off (HMG-API settings)\n");
+        return 1;
+    }
     if (seq(v, "projection") && !wifi_projection_known()) { say(fd, "home Wi-Fi's keeper is from an older HMG-API (restart the head unit)\n"); return 1; }
     if (argc == 4 && slen(argv[3]) > 100) { say(fd, "that key is too long\n"); return 2; }
     a[n++] = SH; a[n++] = ROOTDIR "/state/wifi.sh"; a[n++] = argv[1];
@@ -3063,8 +3083,13 @@ static int op_allow(int fd, int argc, char **argv)
         say(fd, "allow <what> on|off\n");
         return 2;
     }
+    /* the keeper starts and stops by the published state (services.txt), and with the base state in no file
+       changes, so no apply would publish it. The other switches are read where they're used, or change files (an apply) */
+    if (seq(argv[1], "home_wifi")) publish_state();
     say(fd, argv[2]);
     say(fd, "\n");
+    if (seq(argv[1], "home_wifi") && seq(argv[2], "on") && x_stat64(WIFI_CLIENT, st) != 0)
+        say(fd, "the car's Wi-Fi client isn't on yet: apply the changes (hmgapid engine apply), then restart the head unit\n");
     return 0;
 }
 

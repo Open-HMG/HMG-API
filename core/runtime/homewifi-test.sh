@@ -224,6 +224,8 @@ X=$T/unit
 mkdir -p "$X/data/misc/wifi/sockets" "$X/data/hmgapi/public" "$X/proc/sys/kernel/random" "$X/proc/sys/net/ipv4/conf/wlan0"
 echo boot-1 > "$X/proc/sys/kernel/random/boot_id"
 echo "1000.00 2000.00" > "$X/proc/uptime"
+CLF=$X/system/etc/permissions/android.hardware.wifi.xml   # the car's Wi-Fi client feature, in with the base state
+mkdir -p "${CLF%/*}"; : > "$CLF"
 cat > "$F/bin/hmgapid" <<'S'
 #!/bin/bash
 case $1 in
@@ -749,6 +751,12 @@ has "... out of P: back" "out of P: the car's Wi-Fi client off, the hotspot back
 check "... the request gone" no "$([ -f "$X/data/hmgapi/wifi/manual" ] && echo yes || echo no)"
 echo 1 > "$F/fw/veh.gear.park"
 echo "2400.00 2000.00" > "$X/proc/uptime"
+# this script stays when home Wi-Fi goes off, so it answers for that; switched on and not published yet isn't "off"
+printf 'projection aa\n' > "$X/data/hmgapi/state/wifi.txt"
+r=0; out=$(verb now 5) || r=$?; check "now with home Wi-Fi off: said" "1 home Wi-Fi is off (HMG-API settings)" "$r $out"
+mkdir -p "$X/data/hmgapi/settings/allow"; : > "$X/data/hmgapi/settings/allow/home_wifi"
+r=0; out=$(verb now 5) || r=$?; has "... just switched on: what to do, not \"off\"" "1 home Wi-Fi is on, but not set up yet: try again in a few seconds" "$r $out"
+rm -f "$X/data/hmgapi/settings/allow/home_wifi"; printf 'home\n' > "$X/data/hmgapi/state/wifi.txt"
 mv "$NET" "$NET.keep"; check "now with no saved networks: refused" "no saved networks: add one first" "$(verb now 5 || true)"; mv "$NET.keep" "$NET"
 
 # a restart while parked: Android remembers Wi-Fi on; the hotspot comes back first
@@ -997,6 +1005,11 @@ home() { off; wk >/dev/null; at_s 10031; wk >/dev/null; }   # ... and home Wi-Fi
 held() { home; verb projection >/dev/null; wk >/dev/null; }   # ... and it was asked back
 door() { echo $1 > "$F/fw/veh.doors.closed"; wk; }
 phone() { echo "$1" > "$F/fw/neigh"; }
+# the client feature's file not in (the base state off, home Wi-Fi switched on, not applied yet): the radio left alone
+rm -f "$CLF"; home
+check "switched on, the client not applied yet: the hotspot left up, says so" "2 apply" "$(ap) $(state)"
+r=0; out=$(verb now 5) || r=$?; has "... Connect now: apply and restart" "1 home Wi-Fi is on, but the car's Wi-Fi client isn't yet: tap Apply changes in the HMG-API app, then restart" "$r $out"
+: > "$CLF"
 home; check "off 30 s, no phone in use: home Wi-Fi, as before" off "$(ap)"
 verb back >/dev/null; wk >/dev/null
 check "back doesn't end it with the car off, as before" off "$(ap)"
@@ -1872,11 +1885,11 @@ check "... switched off: off" off "$(mode2)"
 echo on > "$DEF"; wk >/dev/null
 check "published ready once Android's Wi-Fi is up (the hooks may ask for a start)" true "$(sed 's/.*"ready": \([a-z]*\).*/\1/' "$PUB2")"
 # from the keeper's start, before Android's Wi-Fi is up: said for this boot at once, not ready
-bk=$(bootnow); echo boot-early > "$X/proc/sys/kernel/random/boot_id"; rm -f "$F/fw/wifisvc"; wk >/dev/null
+bk=$(bootnow); ut=$(cat "$X/proc/uptime"); at_s 20; echo boot-early > "$X/proc/sys/kernel/random/boot_id"; rm -f "$F/fw/wifisvc"; wk >/dev/null
 check "a new boot, Android's Wi-Fi not up yet: ap2.json for this boot at once, not ready (the hooks hold the car's own start)" "on boot-early false" "$(sed 's/.*"mode": "\([a-z]*\)", "boot": "\([^"]*\)".*"ready": \([a-z]*\).*/\1 \2 \3/' "$PUB2")"
-: > "$F/fw/wifisvc"; echo boot-early > "$A2/hooks"; wk >/dev/null
+: > "$F/fw/wifisvc"; at_s 100; echo boot-early > "$A2/hooks"; wk >/dev/null
 check "... ready once it's up (and the hooks said they're in)" true "$(sed 's/.*"ready": \([a-z]*\).*/\1/' "$PUB2")"
-echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; wk >/dev/null
+echo "$ut" > "$X/proc/uptime"; echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; wk >/dev/null
 # a word from the hooks that comes after the keeper gave up on them this boot: too late, no wlan1 for this boot
 echo boot-late > "$X/proc/sys/kernel/random/boot_id"; echo boot-late > "$A2/nohooks"; echo boot-late > "$A2/hooks"; wk >/dev/null
 check "the hooks' word after the keeper gave up on them: ap2 mode stays off this boot" off "$(sed 's/.*"mode": "\([a-z]*\)".*/\1/' "$PUB2")"
@@ -1884,11 +1897,16 @@ echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/nohooks"; bootnow >
 # the hooks not heard from this boot (a map without one of their points, the hooks off): waited for, then not ap2
 echo boot-nohooks > "$X/proc/sys/kernel/random/boot_id"; printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
 rm -f "$F/fw/ap"; echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; rm -f "$F/fw/client" "$WS/mode"; echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"
-: > "$F/fw/apps.log"; echo "20000.00 0" > "$X/proc/uptime"; wk >/dev/null
+: > "$F/fw/apps.log"; echo "60.00 0" > "$X/proc/uptime"; wk >/dev/null
 check "no word from the hooks yet: neither hotspot started, ap2 said (not ready)" "|on false" "$(grep -E 'ensure-projection|client on' "$F/fw/apps.log" || true)|$(sed 's/.*"mode": "\([a-z]*\)".*"ready": \([a-z]*\).*/\1 \2/' "$PUB2")"
-echo "20031.00 0" > "$X/proc/uptime"; out=$(wk)
+echo "91.00 0" > "$X/proc/uptime"; out=$(wk)
 has "... 30 s on: not this boot, said" "HMG-API's Wi-Fi hooks aren't running this boot" "$out"
 check "... ap2 mode off for the hooks' sake, the car's own projection hotspot up" "off 2" "$(sed 's/.*"mode": "\([a-z]*\)".*/\1/' "$PUB2") $(cat "$F/fw/ap" 2>/dev/null)"
+# home Wi-Fi switched on for the first time long after the boot: the hooks looked for this script then and won't again
+echo boot-live > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/nohooks" "$A2/hookwait"; echo "20000.00 0" > "$X/proc/uptime"; out=$(wk)
+has "the keeper first started long after the boot: the second hotspot with the next restart, said" "the second hotspot starts with the next restart" "$out"
+check "... ap2 never said on meanwhile: the car's own hotspot" off "$(sed 's/.*"mode": "\([a-z]*\)".*/\1/' "$PUB2")"
+hasnt "... said once" "next restart" "$(wk)"
 echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/nohooks" "$A2/hookwait"; printf 'home\n' > "$X/data/hmgapi/state/wifi.txt"; park; wk >/dev/null
 # wlan1 doesn't start 3 times in a row: the car's own hotspot for the rest of the boot
 : > "$F/fw/dhd.fail"; rm -f "$A2/failn" "$A2/fallback" "$WS/mode" "$F/fw/ap"; printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
@@ -1903,8 +1921,9 @@ check "... the client ap2 turned on is off again (the car's own hotspot can't st
 check "... the next check starts the car's own projection hotspot on wlan0 (really on)" "2 yes" "$(cat "$F/fw/ap" 2>/dev/null) $(grep -q 'ensure-projection' "$F/fw/apps.log" && echo yes || echo no)"
 r=0; out=$(verb ap2 up projection) || r=$?
 check "... ap2 up refused for the rest of the boot" "1 yes" "$r $(echo "$out" | grep -q "fell back to the car's own hotspot" && echo yes || echo no)"
-echo boot-next > "$X/proc/sys/kernel/random/boot_id"; rm -f "$F/fw/dhd.fail"; wk >/dev/null
+ut=$(cat "$X/proc/uptime"); at_s 60; echo boot-next > "$X/proc/sys/kernel/random/boot_id"; rm -f "$F/fw/dhd.fail"; wk >/dev/null
 check "a restart: ap2 mode again" on "$(mode2)"
+echo "$ut" > "$X/proc/uptime"
 echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/failn" "$A2/fallback"; : > "$F/fw/dhd.fail"
 verb ap2 up projection >/dev/null || true; verb ap2 up projection >/dev/null || true; rm -f "$F/fw/dhd.fail"; verb ap2 up projection >/dev/null
 check "two failures, then a start that works: the count starts again" no "$([ -f "$A2/failn" ] && echo yes || echo no)"

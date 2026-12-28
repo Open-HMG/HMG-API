@@ -20,7 +20,8 @@ import java.util.Set;
  * Home Wi-Fi (the HMG-API app's switch, settings/allow/home_wifi, or hmgapi.json "home_wifi": true;
  * off by default): while the car is parked (car events), the keeper turns the projection hotspot
  * off and the car's own Wi-Fi client on (the stock client feature, android.hardware.wifi, is part of
- * the base state, BaseState, and comes on with the switch where that's off: one file, a restart),
+ * the base state, BaseState, so the switch takes effect by itself: hmgapid publishes the state after it.
+ * Where the base state is off the feature comes with the switch: one file, an apply and a restart),
  * which joins the networks in Android's own Wi-Fi config
  * (the HMG-API app adds and forgets them through hmgapid wifi). When the car is on again, the
  * client goes off and the hotspot comes back as it was. A client next to the hotspot (a second
@@ -46,6 +47,17 @@ final class HomeWifi {
     static final int SERVICE_GID = 2950, HOME_GID = 2951, TABLE = 95, PRIORITY = 900;
     static final String MARK = "0x2951", IFACE = "wlan0";
     static final String SCRIPT_PATH = "/data/hmgapi/state/wifi.sh";
+    /** the car's Wi-Fi client feature: HMG-API's file (no stock build has it), in with the base state, else with the switch */
+    static final String CLIENT = "/system/etc/permissions/android.hardware.wifi.xml";
+    /** switched on, and the state not published yet (hmgapid does it right after the switch, op_allow): not "off" */
+    static final String SOON = "home Wi-Fi is on, but not set up yet: try again in a few seconds. If that doesn't help, turn it off and on again (HMG-API settings)";
+    /** switched on with the base state off (or unusable): the client feature waits for Apply */
+    static final String APPLY = "home Wi-Fi is on, but the car's Wi-Fi client isn't yet: tap Apply changes in the HMG-API app, then restart the head unit";
+
+    /** is the client feature's file in? */
+    static boolean clientIn(Engine e) {
+        return new File(e.root + CLIENT).isFile();
+    }
 
     /** mod.json "wifi": {"projection": true} (the hotspot feature comes with it: Engine.wifiAsk) */
     static boolean asksProjection(Map<String, Object> mj) {
@@ -204,6 +216,7 @@ final class HomeWifi {
         "WPA=$X/data/misc/wifi/sockets/$I            # the car's own client's control socket, while it runs",
         "PUB=$X/data/hmgapi/public/wifi.json",
         "ASKS=$X/data/hmgapi/state/wifi.txt",
+        "CLIENT=$X" + CLIENT + "   # the car's Wi-Fi client feature",
         "JAR=/system/framework/hmgapi-hook.jar",
         "nl='",
         "'",
@@ -606,6 +619,10 @@ final class HomeWifi {
         "    m=${1:-30}",
         "    case $m in [0-9]|[0-9][0-9]|[0-9][0-9][0-9]) ;; *) echo \"minutes: 1 to 240, or 0 for no time limit\"; return 2 ;; esac",
         "    [ \"$m\" -le 240 ] || { echo \"minutes: 1 to 240, or 0 for no time limit\"; return 2; }",
+        "    if [ -z \"$(wants home)\" ]; then   # this script stays when home Wi-Fi goes off",
+        "        if [ -f $AL/home_wifi ]; then echo \"" + SOON + "\"; else echo \"home Wi-Fi is off (HMG-API settings)\"; fi; return 1",
+        "    fi",
+        "    client_mode || [ -f $CLIENT ] || { echo \"" + APPLY + "\"; return 1; }",
         "    [ -n \"$(saved)\" ] || { echo \"no saved networks: add one first\"; return 1; }",
         "    [ \"$(reading gear.park)\" = 1 ] || { echo \"shift to P first: home Wi-Fi turns the car's Wi-Fi for CarPlay and Android Auto off\"; return 1; }",
         "    while case $m in 0?*) true ;; *) false ;; esac; do m=${m#0}; done   # 030 is 30, not octal",
@@ -748,6 +765,8 @@ final class HomeWifi {
         "    ap_keep",
         "    [ -n \"$(wants home)\" ] || { status off; return; }",
         "    if stock_client; then status stock; return; fi",
+        "    # the client feature isn't in (the base state off, not applied yet): the radio left alone, the client may not start",
+        "    client_mode || [ -f $CLIENT ] || { status apply; return; }",
         "    pw=$(reading power) p=$(reading parked)",
         "    client_mode || { { [ \"$pw\" = on ] || held; } && ap_retry; }   # an owed hotspot, during a projection hold too",
         "    if held; then",
@@ -1571,6 +1590,12 @@ final class HomeWifi {
         "no_route",
         "# an ap2 change cut off by a restart or a stopped keeper: its lock goes once its holder is gone (a2lock)",
         "p=$(cat $A2/lock/pid 2>/dev/null); { [ -z \"$p\" ] || ! kill -0 \"$p\" 2>/dev/null; } && { rm -f $A2/lock/pid; rmdir $A2/lock 2>/dev/null; }",
+        "# started long after the boot (home Wi-Fi switched on for the first time): this boot's Wi-Fi hooks looked for this",
+        "# script in their first half minute (hmgapi.hook.Ap2.watch) and it wasn't there. No word will come, so it's the car's own",
+        "# hotspot this boot, said at once: waiting, ap2.json would say \"on\" and move a running projection's firewall rules",
+        "if a2waiting && [ \"$(getprop sys.boot_completed)\" = 1 ] && [ \"$(now)\" -ge 120 ]; then",
+        "    mkdir -p $A2; boot > $A2/nohooks; say \"ap2: the second hotspot starts with the next restart (HMG-API's Wi-Fi hooks look for this keeper only then): the car's own hotspot until then\"",
+        "fi",
         "tick() {",
         "    t0=$(now)",
         "    if client_mode; then k=0; while sleep 2; k=$((k + 2)); [ $k -lt $nap ] && [ ! -f $W/hold ]; do :; done   # a request is seen within 2 s",

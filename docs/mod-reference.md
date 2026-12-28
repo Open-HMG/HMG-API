@@ -793,8 +793,9 @@ For internet, a mod asks for **home Wi-Fi**:
 "wifi": {"home": true}
 ```
 
-With the owner's switch on (HMG-API app, Settings > Wi-Fi; it turns the car's own Wi-Fi
-client feature on: one file, a restart), the head unit joins the owner's home network **while
+With the owner's switch on (HMG-API app, Settings > Wi-Fi; it takes effect by itself. Only with
+"Make the car's Wi-Fi available" off does it change a file, the car's own Wi-Fi client feature,
+and need an apply and a restart), the head unit joins the owner's home network **while
 the car is off**: switched off for 30 s (its screen goes dark with it, and the stock apps end
 projection then), or `parked` (car events), whichever comes first. Then the hotspot wireless
 CarPlay and Android Auto use goes off and the car's own Wi-Fi client joins; the moment the car
@@ -830,7 +831,8 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   projection (the car is off, its Wi-Fi kept for wireless CarPlay or Android Auto a while),
   searching, paused (ap2 mode: kept off the radio for the projection hotspot),
   failed (joined, but its routes or DNS couldn't be set up: no internet), nonetworks,
-  stock (the car's own Wi-Fi settings have the Wi-Fi), off). It never
+  stock (the car's own Wi-Fi settings have the Wi-Fi), apply (switched on, but the car's Wi-Fi
+  client waits for Apply and a restart), off). It never
   gives the network's name. Car events' `parked` is a good moment to start one; switching the
   car on ends it (the client goes off).
 - On request: the HMG-API app's "Connect now" (`hmgapid wifi now [minutes]`, `wifi back`)

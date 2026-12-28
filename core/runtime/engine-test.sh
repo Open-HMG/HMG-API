@@ -587,6 +587,22 @@ has "... its featurexml line commented" "#-/system/etc/permissions/com.hkmc.soft
 has "... the client feature" '<feature name="android.hardware.wifi" />' "$(cat $CL 2>/dev/null)"
 check "... persist.wifi.state=3" "prop/persist.wifi.state=3" "$(grep persist.wifi.state $R/settings.txt)"
 HSB=$(md5 $HS)
+# a fresh install, no mods: the owner switches home Wi-Fi on. The base state has its client feature in, so there's
+# nothing to apply, and only the published state starts the keeper (hmgapid allow home_wifi publishes it)
+mkdir -p $R/data/hmgapi/settings/allow
+hasnt "fresh install, no mods: no home Wi-Fi keeper" "hmgapi wifi " "$(cat $R/data/hmgapi/state/services.txt)"
+touch $R/data/hmgapi/settings/allow/home_wifi
+eng plan
+hasnt "home Wi-Fi switched on: no file to change" "change   " "$out"
+hasnt "... no setting either" "setting  " "$out"
+eng publish-state
+has "... the published state alone has its keeper" "hmgapi wifi root boot yes script /data/hmgapi/state/wifi.sh" "$(cat $R/data/hmgapi/state/services.txt)"
+check "... asked for by the owner's switch" home "$(cat $R/data/hmgapi/state/wifi.txt)"
+rm -f $R/data/hmgapi/settings/allow/home_wifi
+eng plan
+hasnt "... off again: no file to change" "change   " "$out"
+eng publish-state
+hasnt "... the keeper's line gone, so hmgapid stops it" "hmgapi wifi " "$(cat $R/data/hmgapi/state/services.txt)"
 # a mod asking the same: shared, nothing new
 mkdir -p $R/data/hmgapi/mods/hw; printf '{"id": "hw", "version": "1.0.0", "wifi": {"hotspot": true, "client": true}}\n' > $R/data/hmgapi/mods/hw/mod.json
 eng apply
@@ -614,6 +630,16 @@ check "... hotspot file gone" absent "$(md5 $HS)"
 check "... client feature gone" absent "$(md5 $CL)"
 check "... featurexml.cfg stock again" "$CFG" "$(md5 $R/system/onebin/cvev_us/featurexml.cfg)"
 check "... state back" "" "$(grep persist.wifi.state $R/settings.txt)"
+# with the base state off, home Wi-Fi's client feature comes and goes with its switch: an apply (and a restart)
+touch $R/data/hmgapi/settings/allow/home_wifi
+eng plan
+has "base off, home Wi-Fi switched on: its client feature waits for Apply" "change   /system/etc/permissions/android.hardware.wifi.xml" "$out"
+eng apply
+has "... applied" '<feature name="android.hardware.wifi" />' "$(cat $CL 2>/dev/null)"
+has "... with its keeper" "hmgapi wifi " "$(cat $R/data/hmgapi/state/services.txt)"
+rm -f $R/data/hmgapi/settings/allow/home_wifi
+eng apply
+check "... off: the client feature gone again" absent "$(md5 $CL)"
 rm -f $R/data/hmgapi/settings/hmgapi.json
 # or the app's switch (hmgapid allow no_base_state)
 mkdir -p $R/data/hmgapi/settings/allow; touch $R/data/hmgapi/settings/allow/no_base_state

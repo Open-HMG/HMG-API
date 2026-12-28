@@ -376,6 +376,10 @@ has "wpa: nobody listening" "wpa_supplicant isn't answering" "$(run root wpa "$T
 # wifi: the app's home Wi-Fi verbs, through the keeper's script; the key only in its environment
 mv "$S/state/wifi.sh" "$S/state/wifi.sh.keep"
 check "wifi: off without its keeper" "home Wi-Fi is off (HMG-API settings)" "$(run root wifi saved)"
+mkdir -p "$S/settings/allow"; : > "$S/settings/allow/home_wifi"
+has "wifi: switched on, its keeper not there yet: what to do, not \"off\"" "home Wi-Fi is on, but not set up yet: try again in a few seconds" "$(run root wifi now)"
+check "... refused" 1 "$(code root wifi now)"
+rm -f "$S/settings/allow/home_wifi"
 mkdir -p "$T/app/root/state"
 for d in "$S" "$T/app/root"; do printf 'echo "verb=$1 net=$2 key=$HMGAPI_WIFI_PSK args=$#"\n' > "$d/state/wifi.sh"; done
 check "wifi: join, the key in the environment" "verb=join net=Home key=sekret-key args=2" "$(run root wifi join Home sekret-key)"
@@ -535,6 +539,24 @@ waitfor '[ -z "$(st loop)" ]' || true
 check "mod turned off (line gone): service stopped and dropped" "" "$(st loop)"
 waitfor '! kill -0 "$pid" 2>/dev/null' || true   # dropped from the list at once, TERM ends it a moment later
 check "... its process ended" no "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
+# the home Wi-Fi keeper gives the radio back when it's stopped, which can take longer than the 5 s others get;
+# switched off and on again meanwhile, the new one waits for it
+cp "$S/state/wifi.sh" "$S/state/wifi.sh.keep"
+printf 'trap "%s 7; echo back >> %s/keeper; exit 0" TERM\necho up >> %s/keeper\nwhile :; do %s 1; done\n' "$SLEEP" "$S" "$S" "$SLEEP" > "$S/state/wifi.sh"
+kline() {   # its line in services.txt: hash $1, or gone
+    grep -v '^hmgapi wifi ' "$S/state/services.txt" > "$S/state/s.tmp"; [ -z "$1" ] || echo "hmgapi wifi root boot yes script $S/state/wifi.sh - $1" >> "$S/state/s.tmp"
+    mv "$S/state/s.tmp" "$S/state/services.txt"
+}
+ks() { [ -f "$S/keeper" ] && paste -sd' ' "$S/keeper"; }
+kline 5e6f; waitfor '[ "$(ks)" = up ]' || true
+check "home Wi-Fi switched on: its keeper starts, no restart" up "$(ks)"
+kline; sleep 2; kline 7a8b; sleep 2
+check "switched off and on again: the new keeper waits for the old one" up "$(ks)"
+waitfor '[ "$(ks)" = "up back up" ]' || waitfor '[ "$(ks)" = "up back up" ]' || true
+check "... which gives the radio back first (not killed after 5 s)" "up back up" "$(ks)"
+kline; waitfor '[ "$(ks)" = "up back up back" ]' || true
+check "switched off: it gives the radio back and stays stopped" "up back up back" "$(ks)"
+mv "$S/state/wifi.sh.keep" "$S/state/wifi.sh"
 check "app may list services" 0 "$(code app services)"
 check "other may not" 13 "$(code other services)"
 check "bad names refused" 2 "$(code root service-restart ../x loop)"
@@ -860,6 +882,23 @@ check "allow: only known switches" 2 "$(code root allow everything on)"
 check "allow: block_ambient_light off by default" off "$(run root allow block_ambient_light)"
 check "allow: block_ambient_light on" on "$(run root allow block_ambient_light on)"
 run root allow block_ambient_light off >/dev/null
+# home_wifi: its keeper starts and stops by the published state, and with the base state in there's nothing to
+# apply, so the switch publishes it, both ways (the other switches are read where they're used)
+pubs() { grep -c publish-state "$T/root/engine.log" 2>/dev/null || true; }
+sleep 1; p0=$(pubs); run root allow startup_notice on >/dev/null; run root allow startup_notice off >/dev/null; sleep 1
+check "allow: a switch read where it's used publishes nothing" "$p0" "$(pubs)"
+WCL=$T/root/system/etc/permissions/android.hardware.wifi.xml; mkdir -p "${WCL%/*}"; : > "$WCL"
+check "allow: home_wifi on, the car's Wi-Fi client in (base state)" on "$(run root allow home_wifi on)"
+waitfor '[ "$(pubs)" -gt "$p0" ]' || true
+check "... publishes the live state: its keeper starts" yes "$([ "$(pubs)" -gt "$p0" ] && echo yes || echo no)"
+p0=$(pubs)
+check "allow: home_wifi read: publishes nothing" "on $p0" "$(run root allow home_wifi) $(pubs)"
+check "allow: home_wifi off" off "$(run root allow home_wifi off)"
+waitfor '[ "$(pubs)" -gt "$p0" ]' || true
+check "... publishes it too: its keeper stops" yes "$([ "$(pubs)" -gt "$p0" ] && echo yes || echo no)"
+rm -f "$WCL"
+has "allow: home_wifi on, the client not in (base state off): apply and restart, said" "then restart the head unit" "$(run root allow home_wifi on)"
+run root allow home_wifi off >/dev/null
 check "allow: no_base_state off by default (base state on)" off "$(run root allow no_base_state)"
 check "allow: the owner turns the base state off" yes "$(run root allow no_base_state on >/dev/null; [ -f "$T/root/root/settings/allow/no_base_state" ] && echo yes || echo no)"
 check "allow: and back on" no "$(run root allow no_base_state off >/dev/null; [ -f "$T/root/root/settings/allow/no_base_state" ] && echo yes || echo no)"
