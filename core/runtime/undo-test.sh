@@ -292,6 +292,19 @@ cut_ "$half"; eng apply
 check "an apply while an undo isn't finished: goes ahead, and ends it" "0 $AFTER yes no" "$rc $(SYS) $(yes_no "$D/state/undo/list") $(ls "$D/state/undo" | grep -e by-owner -e changed || echo no)"
 boot 2; guard; BOOT; undone_
 check "... still undone if Android then doesn't start" "$BEFORE" "$(SYS)"
+# an update's own apply (--own) leaves the mods' files as they are, so it can't end the undo of those
+cut_ "$half"; now=$(m5 "$R/system/lib/libtest.so") CL=$R/system/etc/permissions/android.hardware.wifi.xml
+mkdir -p "$R/system/wifi" "$R/system/etc/permissions" "$R/system/onebin/cvev_us"
+: > "$R/system/wifi/bcmdhd.ko"; : > "$R/system/wifi/fw_bcmdhd.bin"; : > "$R/system/bin/hostapd"; : > "$R/system/onebin/cvev_us/featurexml.cfg"
+echo '<permissions><feature name="com.hkmc.software.wifi.module"/></permissions>' > "$R/system/etc/permissions/com.hkmc.software.wifi.module.xml"
+eng apply --own --installer
+check "apply --own while an undo isn't finished: HMG-API's own files go in, the undo stays begun" "0 yes yes $now" \
+    "$rc $(yes_no "$CL") $(ls "$D/state/undo" | grep -q -e by-owner -e changed && echo yes || echo no) $(m5 "$R/system/lib/libtest.so")"
+boot 2; U resume
+check "... and is finished at the next start: the mods' files back, both off" "$(m5 "$T/m/lib.stock") $(m5 "$T/m/tool") $(m5 "$T/m/zz") yes yes" \
+    "$(m5 "$R/system/lib/libtest.so") $(m5 "$R/system/bin/tool") $(m5 "$R/system/etc/zz.xml") $(yes_no "$D/mods/a/.disabled") $(yes_no "$D/mods/b/.disabled")"
+eng apply --own --installer
+check "... HMG-API's own files in again at the next one" "0 yes" "$rc $(yes_no "$CL")"
 cut_ "$half"; eng restore
 check "a restore while one isn't finished: stock" "0 $BEFORE no" "$rc $(SYS) $(yes_no "$D/state/undo")"
 rm -rf "$T/keep"

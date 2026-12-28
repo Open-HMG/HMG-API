@@ -9,6 +9,11 @@ whose names differ.
 A map keeps a "sig" on each method found by a smali pattern only; the on-car mapper takes another
 car's name for such a point only when this car's method of that name has the same code.
 
+A map also keeps an "opsig" on each of those methods: the same signature without its layout
+(opsigs(): no field offsets or vtable slots, which an obfuscated build moves when it names
+fields and methods in another order). The on-car mapper uses it only when no method of the
+class has another car's code (MapProbe.byOpSig).
+
 A map keeps an "access" on each field found by a smali pattern only (code(): the fields each
 method's field instructions name, in order): the on-car mapper finds such a field by the code
 that uses it.
@@ -29,6 +34,8 @@ for lo, hi, n in ((0x00, 0x01, 1), (0x02, 0x02, 2), (0x03, 0x03, 3), (0x04, 0x04
     for op in range(lo, hi + 1):
         SIZE[op] = n
 QUICK = set(range(0xee, 0xf0)) | set(range(0xf2, 0xfc))
+# execute-inline(/range): its operand is an index into the VM's inline table, not the class's layout
+INLINE = {0xee, 0xef}
 # iget..sput-short, the volatile forms (odex): their second unit is a field index, kept by quickening
 FIELD_OPS = set(range(0x52, 0x6e)) | set(range(0xe3, 0xec)) | {0xfc, 0xfd, 0xfe}
 PRIM = {'V': 'void', 'Z': 'boolean', 'B': 'byte', 'S': 'short', 'C': 'char', 'I': 'int', 'J': 'long', 'F': 'float', 'D': 'double'}
@@ -41,9 +48,10 @@ def jtype(d):
     return (PRIM.get(t) or t[1:-1].replace('/', '.')) + '[]' * dims
 
 
-def walk(b, item, fields=None):
+def walk(b, item, fields=None, layout=True):
     """the signature of the code item at b[item:]; fields: a list to fill with the field index of
-    each field instruction, in order (Dex.walk's the same)"""
+    each field instruction, in order (Dex.walk's the same). layout=False: the "opsig" (Dex.opSigAt),
+    without the quickened field offsets and vtable slots"""
     u2 = lambda o: struct.unpack_from('<H', b, o)[0]
     n, start, sig, i = struct.unpack_from('<I', b, item + 12)[0], item + 16, 0xcbf29ce484222325, 0
     while i < n:
@@ -63,7 +71,7 @@ def walk(b, item, fields=None):
         sig = ((sig ^ op) * 0x100000001b3) & M64
         if fields is not None and op in FIELD_OPS:
             fields.append(u2(at + 2))
-        if op in QUICK:
+        if op in QUICK and (layout or op in INLINE):
             v = u2(at + 2)
             sig = ((sig ^ (v & 0xff)) * 0x100000001b3) & M64
             sig = ((sig ^ (v >> 8)) * 0x100000001b3) & M64
@@ -80,7 +88,7 @@ SAMPLE_UNITS = [0x0162, 0x0007,      # sget-object v1, field@7
                 0x002b, 0x0004, 0x0000,  # packed-switch v0, +4
                 0x000f,              # return v0
                 0x0100, 0x0001, 0x0000, 0x0000, 0x0005, 0x0000]   # packed-switch payload, 1 entry
-SAMPLE_SIG = None   # set below
+SAMPLE_SIG = SAMPLE_OPSIG = None   # set below
 
 
 def sample_item(units):
@@ -99,7 +107,12 @@ def sigs(path):
     return {k: v[0] for k, v in code(path).items()}
 
 
-def code(path):
+def opsigs(path):
+    """as sigs(), the signatures without the layout (walk layout=False: map "opsig")"""
+    return {k: v[0] for k, v in code(path, layout=False).items()}
+
+
+def code(path, layout=True):
     """{(class, method, (param types...), return type): (16-hex signature, [(field class, field name), ...])}:
     the fields its field instructions name, in order (quickened ones name none). The return type is
     part of the key: a bridge method (or an obfuscator's overload) differs from another only there"""
@@ -168,12 +181,13 @@ def code(path):
             pl = u4(proto + 8)
             params = tuple(typ(u2(base + pl + 4 + j * 2)) for j in range(u4(base + pl))) if pl else ()
             fl = []
-            sig = walk(b, base + item, fl)
+            sig = walk(b, base + item, fl, layout)
             out[(cls, string(u4(mo + 4)), params, typ(u4(proto + 4)))] = (sig, [field(i) for i in fl])
     return out
 
 
 SAMPLE_SIG = walk(sample_item(SAMPLE_UNITS), 0)
+SAMPLE_OPSIG = walk(sample_item(SAMPLE_UNITS), 0, layout=False)
 
 
 if __name__ == '__main__':

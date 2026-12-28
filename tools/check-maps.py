@@ -23,7 +23,8 @@ usage: check-maps.py [--rebuild [--only CAR[,CAR]] [-j N]]
 - a method only a smali pattern finds carries its code signature ("sig", tools/dexsig.py).
   One without it was mapped before code signatures (often borrowed by name from another
   map on the car): listed as unconfirmed, not a failure; a Car Report or the stock files
-  confirm it
+  confirm it. Its "opsig" (the same without the layout: dexsig.py opsigs) is optional (maps
+  made before it have none), never without a "sig"
 Exit 1 on any problem: a new hook point has to be mapped for every car.
 """
 import glob, json, os, re, subprocess, sys, tempfile
@@ -121,6 +122,12 @@ for cj in maps:
                 unconfirmed.setdefault(rel, []).append(pid)
             elif not re.fullmatch(r'[0-9a-f]{16}', str(e['sig'])):
                 problems.append('%s: %s has a malformed sig %r' % (rel, pid, e['sig']))
+            if 'opsig' in e and 'sig' not in e:
+                problems.append('%s: %s has an opsig but no sig' % (rel, pid))
+            elif 'opsig' in e and not re.fullmatch(r'[0-9a-f]{16}', str(e['opsig'])):
+                problems.append('%s: %s has a malformed opsig %r' % (rel, pid, e['opsig']))
+        elif 'opsig' in e:
+            problems.append('%s: %s has an opsig, but only a smali-only method carries one' % (rel, pid))
         elif p['kind'] == 'field' and ('pattern' in p['find'] or 'code' in p['find']):
             acc = e.get('access')
             if acc is not None and not (isinstance(acc, list) and all(re.fullmatch(r'[0-9a-f]{16}@[0-9]+', str(x)) for x in acc)):

@@ -442,6 +442,107 @@ public final class WifiApTest {
         System.out.println("ok    " + name);
     }
 
+    /** the projection network file: 0600, name=value lines, a key with a backslash and a $ kept, nothing printed */
+    static final class Conf {
+        String ConnectivitySSID = "Kia_Ab3d", ConnectivityPSK = "k\\ey$HOME12", SSID = "Kia_Hotspot_1", preSharedKey = "plain-key-1";
+        boolean is24GHzBand;
+        int channel = 149, channel24GHzBand = 6;
+        String vendorSpecific = "0000020021";
+        int auth = 4;
+        public int getAuthType() { return auth; }
+    }
+
+    /** Android's Wi-Fi service for projection-config: only its hotspot settings */
+    static final class PSvc {
+        Object conf;
+        PSvc(Object c) { conf = c; }
+        public Object getWifiApConfiguration() { return conf; }
+    }
+
+    private static void projectionChecks() throws Exception {
+        java.io.File d = java.nio.file.Files.createTempDirectory("projconf").toFile();
+        java.io.File f = new java.io.File(d, "projection");
+        java.io.ByteArrayOutputStream so = new java.io.ByteArrayOutputStream();
+        java.io.PrintStream old = System.out;
+        System.setOut(new java.io.PrintStream(so, true));
+        int rc = WifiAp.projectionConfig(PSvc.class, new PSvc(new Conf()), f);
+        System.setOut(old);
+        String text = new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8");
+        String perms = java.nio.file.attribute.PosixFilePermissions.toString(java.nio.file.Files.getPosixFilePermissions(f.toPath()));
+        same("projection-config: written", 0, rc);
+        same("... the connectivity name and key, the band and channel, Apple's element", "ssid=Kia_Ab3d\nkey=k\\ey$HOME12\nband=5\nchannel=149\nsource=connectivity\nie=0000020021\n", text);
+        same("... owner-only (rw-------)", "rw-------", perms);
+        same("... the key never printed", false, so.toString().contains("ey$HOME"));
+        Conf two = new Conf();
+        two.is24GHzBand = true;
+        WifiAp.projectionConfig(PSvc.class, new PSvc(two), f);
+        same("... a 2.4 GHz projection AP: its 2.4 GHz channel", true, new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8").contains("band=2.4\nchannel=6\n"));
+        Conf old2 = new Conf();
+        old2.ConnectivitySSID = null;
+        WifiAp.projectionConfig(PSvc.class, new PSvc(old2), f);
+        same("... no connectivity fields (older builds): the hotspot's own", true, new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8").startsWith("ssid=Kia_Hotspot_1\nkey=plain-key-1\n"));
+        Conf bad = new Conf();
+        bad.ConnectivityPSK = "two\nlines";
+        f.delete();
+        System.setOut(new java.io.PrintStream(new java.io.ByteArrayOutputStream(), true));
+        rc = WifiAp.projectionConfig(PSvc.class, new PSvc(bad), f);
+        System.setOut(old);
+        same("... a key that can't be one line: refused, nothing written", "1 false", rc + " " + f.exists());
+        same("... no settings at all: refused", 1, quiet(() -> WifiAp.projectionConfig(PSvc.class, new PSvc(null), f)));
+        // the owner's own hotspot: its own name and key, never the connectivity ones, no Apple element
+        rc = quiet(() -> WifiAp.plainConfig(PSvc.class, new PSvc(new Conf()), f));
+        same("plain-config: the hotspot's own name, key, band, channel and security (WPA2)", "0 ssid=Kia_Hotspot_1\nkey=plain-key-1\nband=5\nchannel=149\nsource=hotspot\nsecurity=wpa2\n",
+                rc + " " + new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8"));
+        Conf open = new Conf();
+        open.auth = 0;
+        open.is24GHzBand = true;
+        quiet(() -> WifiAp.plainConfig(PSvc.class, new PSvc(open), f));
+        same("... open (as the stock Settings may set it): no key, its 2.4 GHz channel", "ssid=Kia_Hotspot_1\nkey=\nband=2.4\nchannel=6\nsource=hotspot\nsecurity=open\n",
+                new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8"));
+        Conf shortKey = new Conf();
+        shortKey.preSharedKey = "short";
+        f.delete();
+        same("... a WPA2 key shorter than 8: refused", "1 false", quiet(() -> WifiAp.plainConfig(PSvc.class, new PSvc(shortKey), f)) + " " + f.exists());
+        Conf noKey = new Conf();
+        noKey.preSharedKey = "";
+        quiet(() -> WifiAp.plainConfig(PSvc.class, new PSvc(noKey), f));
+        same("... WPA2 with no key: written with none (the keeper makes one)", true, new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8").contains("\nkey=\n"));
+        Conf nullKey = new Conf();
+        nullKey.preSharedKey = null;
+        f.delete();
+        same("... WPA2 with no key at all (null): the same", "0 true", quiet(() -> WifiAp.plainConfig(PSvc.class, new PSvc(nullKey), f)) + " "
+                + (f.exists() && new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8").contains("\nkey=\nband=5")));
+        java.io.File k = new java.io.File(d, "plain.key");
+        java.io.ByteArrayOutputStream ko = new java.io.ByteArrayOutputStream();
+        System.setOut(new java.io.PrintStream(ko, true));
+        int kr = WifiAp.plainKey(k);
+        System.setOut(old);
+        String key = new String(java.nio.file.Files.readAllBytes(k.toPath()), "UTF-8").trim();
+        same("plain-key: made, 16 characters, never printed", "0 made 16 false", kr + " " + ko.toString().trim() + " " + key.length() + " " + ko.toString().contains(key));
+        same("... owner-only (rw-------)", "rw-------", java.nio.file.attribute.PosixFilePermissions.toString(java.nio.file.Files.getPosixFilePermissions(k.toPath())));
+        same("... kept the next time (the same after a restart)", "kept " + key, quietOut(() -> WifiAp.plainKey(k)).trim() + " "
+                + new String(java.nio.file.Files.readAllBytes(k.toPath()), "UTF-8").trim());
+    }
+
+    interface Call { int run() throws Exception; }
+    private static String quietOut(Call c) throws Exception {
+        java.io.PrintStream old = System.out;
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        System.setOut(new java.io.PrintStream(o, true));
+        try { c.run(); } finally { System.setOut(old); }
+        return o.toString();
+    }
+    private static int quiet(Call c) throws Exception {
+        java.io.PrintStream old = System.out;
+        System.setOut(new java.io.PrintStream(new java.io.ByteArrayOutputStream(), true));
+        try { return c.run(); } finally { System.setOut(old); }
+    }
+
+    private static void same(String name, Object want, Object got) {
+        if (!want.equals(got)) throw new AssertionError(name + ": wanted [" + want + "], got [" + got + "]");
+        System.out.println("ok    " + name);
+    }
+
     public static void main(String[] args) throws Exception {
         sw("retry: the projection AP already on: left alone", "retry", 2, new Svc(13, 2), 3, "");
         sw("retry: the plain hotspot on, the projection AP owed: left alone (not switched to mode 2)", "retry", 2, new Svc(13, 1), 3, "");
@@ -458,6 +559,7 @@ public final class WifiApTest {
         crcChecks();
         lookChecks();
         deadApChecks();
+        projectionChecks();
         attach("attach: projection AP already up is left alone", new Manager(true, 2), null, "already up", 0);
         attach("attach: AP off is started in mode 2", new Manager(false, 0), "off", "started in mode 2", 1);
         attach("attach: plain hotspot is switched to mode 2 (as ensureHotspot did)", new Manager(true, 1), null, "started in mode 2", 1);

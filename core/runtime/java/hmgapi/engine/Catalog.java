@@ -2009,6 +2009,17 @@ final class Catalog {
         }
     }
 
+    /** the mods with an update staged (pending/<id> with a version, for an installed mod): apply --own leaves them */
+    static List<String> stagedIds(Engine e) {
+        List<String> ids = new ArrayList<String>();
+        File[] ps = new File(e.data, "pending").listFiles();
+        if (ps != null) java.util.Arrays.sort(ps);
+        for (File p : ps == null ? new File[0] : ps) {
+            if (p.getName().matches(ID) && stagedVersion(e, p.getName()) != null && installedVersion(e, p.getName()) != null) ids.add(p.getName());
+        }
+        return ids;
+    }
+
     /** engine plan: the staged updates, which go in at apply (their own changes are planned then) */
     static void stagedReport(Engine e) {
         File[] ps = new File(e.data, "pending").listFiles();

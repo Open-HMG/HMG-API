@@ -3974,6 +3974,102 @@
         "ret": "int"
       },
       "about": "active MICOM audio mode (14 Bluetooth Audio, 22 CarPlay, 23 Android Auto on US Ioniq 5 260507/260903); read-only query, do not hook as change/replace"
+    },
+    {
+      "id": "framework.WifiService",
+      "kind": "class",
+      "find": {
+        "name": "com.android.server.wifi.WifiService"
+      },
+      "about": "Android's Wi-Fi service (services.jar, in system_server): what WifiManager calls reach, the hotspot's start, stop and state included"
+    },
+    {
+      "id": "framework.WifiService.setWifiApEnabledForConnectivity",
+      "kind": "method",
+      "of": "framework.WifiService",
+      "find": {
+        "name": "setWifiApEnabledForConnectivity",
+        "params": [
+          "android.net.wifi.WifiConfiguration",
+          "boolean"
+        ],
+        "ret": "void"
+      },
+      "allow": "observe",
+      "about": "the access point for wireless CarPlay and Android Auto (apMode 2) turned on or off (config, on): how the projection apps start it. HMG-API runs it on its own second interface while the car's Wi-Fi client is on"
+    },
+    {
+      "id": "framework.WifiService.setWifiApEnabled",
+      "kind": "method",
+      "of": "framework.WifiService",
+      "find": {
+        "name": "setWifiApEnabled",
+        "params": [
+          "android.net.wifi.WifiConfiguration",
+          "boolean"
+        ],
+        "ret": "void"
+      },
+      "allow": "observe",
+      "about": "the hotspot turned on or off (config, on): the projection apps turn the projection AP off with it"
+    },
+    {
+      "id": "framework.WifiService.getWifiApEnabledState",
+      "kind": "method",
+      "of": "framework.WifiService",
+      "find": {
+        "name": "getWifiApEnabledState",
+        "params": [],
+        "ret": "int"
+      },
+      "allow": "observe",
+      "about": "the hotspot's state (WifiManager.WIFI_AP_STATE_*: 10 disabling, 11 disabled, 12 enabling, 13 enabled, 14 failed); isWifiApEnabled is this being 13"
+    },
+    {
+      "id": "framework.WifiService.getWifiApMode",
+      "kind": "method",
+      "of": "framework.WifiService",
+      "find": {
+        "name": "getWifiApMode",
+        "params": [],
+        "ret": "int"
+      },
+      "allow": "observe",
+      "about": "HKMC's mode of the running access point: 1 the hotspot, 2 the one for wireless CarPlay and Android Auto"
+    },
+    {
+      "id": "framework.NetworkInterface",
+      "kind": "class",
+      "find": {
+        "name": "java.net.NetworkInterface"
+      },
+      "about": "a network interface (core library): apps find the hotspot's address and MAC through it"
+    },
+    {
+      "id": "framework.NetworkInterface.getDisplayName",
+      "kind": "method",
+      "of": "framework.NetworkInterface",
+      "find": {
+        "name": "getDisplayName",
+        "params": [],
+        "ret": "java.lang.String"
+      },
+      "allow": "observe",
+      "about": "an interface's display name: Android Auto picks the hotspot's address and MAC by this name being wlan0"
+    },
+    {
+      "id": "framework.WifiService.setWifiEnabled",
+      "kind": "method",
+      "of": "framework.WifiService",
+      "find": {
+        "name": "setWifiEnabled",
+        "params": [
+          "boolean"
+        ],
+        "ret": "boolean"
+      },
+      "allow": "observe",
+      "about": "the car's Wi-Fi client turned on or off (on): what WifiManager.setWifiEnabled reaches. While HMG-API's hotspot runs on its second interface the client has to stay on, so an app's turning it off is kept back"
     }
   ]
 }

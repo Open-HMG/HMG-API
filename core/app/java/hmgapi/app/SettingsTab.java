@@ -133,6 +133,11 @@ final class SettingsTab {
 
     /** a switch kept by hmgapid (allow name), with its title and words on the left */
     Switch toggle(LinearLayout parent, String title, String about, String name, boolean inverted, Runnable changed) {
+        return toggle(parent, title, about, name, inverted, changed, null);
+    }
+
+    /** askOn: a question before it's turned on (Ui.allowSwitch) */
+    Switch toggle(LinearLayout parent, String title, String about, String name, boolean inverted, Runnable changed, String askOn) {
         LinearLayout row = Ui.row(a);
         LinearLayout words = Ui.column(a);
         head(words, title);
@@ -145,7 +150,7 @@ final class SettingsTab {
         row.addView(sw, sl);
         row.setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 4));
         parent.addView(row);
-        Ui.allowSwitch(a, sw, name, inverted, changed);
+        Ui.allowSwitch(a, sw, name, inverted, changed, askOn);
         tapRow(row, sw);
         return sw;
     }

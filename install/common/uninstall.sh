@@ -251,10 +251,12 @@ elif { [ -z "$ROOT" ] || [ -n "$HMGAPI_TEST_ENGINE" ]; } \
         else echo "If Android still doesn't start, $m"; fi
     }
     # another engine run had the lock (15 minutes), or boot.sh's undo is at work: with Android down it's
-    # stuck, and mustn't keep app_process from going back
+    # stuck, and mustn't keep app_process from going back. Nothing was removed then, so a full-apply mark
+    # this run wrote goes again
+    OWED_NEW=
     busy() {
         case "$1" in *"busy: another engine run"*|*"busy: HMG-API is putting back"*)
-            android_up && fail "HMG-API is busy with another change, so nothing was removed. Run the uninstall again when it has finished." ;;
+            android_up && { [ -z "$OWED_NEW" ] || rm -f "$S/full-apply-owed"; fail "HMG-API is busy with another change, so nothing was removed. Run the uninstall again when it has finished."; } ;;
         esac
     }
     # The engine couldn't do it and Android is down: a file a mod changed may keep both from running.
@@ -283,6 +285,11 @@ elif { [ -z "$ROOT" ] || [ -n "$HMGAPI_TEST_ENGINE" ]; } \
                 "Restart the head unit (HMG-API tries again at every start), then uninstall again. If it fails again, install HMG-API again first." \
                 "Restart the head unit (HMG-API tries again at every start), then uninstall again. $(byhand)"
     fi
+    # a full apply owed from here (install.sh's mark): an uninstall that stops after the restore
+    # leaves HMG-API in with the mods' changes gone, and the install after it must put them back,
+    # not take it for an update from 2.x (HMG-API's own changes only)
+    [ -f "$S/full-apply-owed" ] || OWED_NEW=1
+    true 2>/dev/null > "$S/full-apply-owed" || log "note: couldn't mark the full apply as owed"
     # --gear-unknown-ok: gear_gate above warned when it couldn't read the gear (the restore, back
     # to stock, warns out of P and goes on, like gear_gate)
     restore() {

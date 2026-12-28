@@ -115,7 +115,7 @@ automatically. We'll announce when they open again after 2.0. Guides are in the 
 | `install/` | installers: `usb/` (DSP OTA), `adb/`, shared `common/`; `nemesis/` keeps only the uninstall hooks for older releases' NEMESIS listings |
 | `core/hookpoints`, `maps/` | the hook point catalogue (stable names; every point and the cars that have it: [docs/hook-points.md](docs/hook-points.md)) and each car's map (`maps/coverage.json`: which points every car has) |
 | `mods/examples` | API examples and test fixtures: `hello`, `hello-service`, `side-panel`, `car-check` and more. The mods HMG-API ships live in their own repos: [Wireless CarPlay + Android Auto](https://github.com/Open-HMG/hmgapi-wireless-cp-aa), [ADB](https://github.com/Open-HMG/hmgapi-adb), [adbd](https://github.com/Open-HMG/hmgapi-adbd) ([docs/mod-repos.md](docs/mod-repos.md)) |
-| `docs/` | `mod-reference.md` (the `mod.json` reference; `tools/mod-draft.py` drafts one from an existing package), `api-plan.md` (what each community project uses), `vehicle-commands.md`, `micom-map.md`, `car-test.md` (the on-car test session) |
+| `docs/` | `mod-reference.md` (the `mod.json` reference; `tools/mod-draft.py` drafts one from an existing package), `api-plan.md` (what each community project uses), `vehicle-commands.md`, `wifi-ap2.md` (the hotspot next to the car's Wi-Fi client, on by default on tcc803x head units), `micom-map.md`, `car-test.md` (the on-car test session) |
 | `wiki/` | the owners' wiki (GitHub wiki pages: installing, mods, the app, troubleshooting) |
 | `tools/` | `lpatch`, patch makers, build settings |
 

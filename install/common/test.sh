@@ -86,6 +86,48 @@ if [ "${SH##*/}" != mksh ] && command -v mksh >/dev/null 2>&1; then
 else
     echo "skip  backslashes in mksh (no mksh here)"
 fi
+# an update from 1.1.0 and older: hook_add wrote qb_runtime.sh's lines back with a plain echo, which
+# expands backslashes in mksh (the unit) and dash (the EV6's "\x1b[1;31m" became an ESC byte), so the
+# file without HMG-API's block is no stock version and no backup. Recognised as that rewrite of a
+# stock copy (lib.sh, hook_echoed): no warning at the install, the stock bytes back at the uninstall
+echoed_checks() {
+    EE=$T/eo/system/etc; ES=$T/eo/data/hmgapi/stock/system/etc; rm -rf "$T/eo"; mkdir -p "$EE" "$ES"
+    printf 'COLOR_RED="\\x1b[1;31m"\necho "a\\\\b"\nexit 0\n' > "$ES/qb_runtime.sh"; QBS=$(md5sum < "$ES/qb_runtime.sh" | cut -c1-32)
+    # 1.1.0's hook_add ... end: each line through echo (this shell's, as 1.1.0's ran in the unit's), then its block
+    old110() { { $SH -c 'while IFS= read -r l || [ -n "$l" ]; do echo "$l"; done' < "$1"; L hook_block; } > "$2"; }
+    old110 "$ES/qb_runtime.sh" "$EE/qb_runtime.sh"
+    if [ "$(grep -v HMGAPI_HOOK "$EE/qb_runtime.sh" | grep -v 'hmgapid boot' | md5sum | cut -c1-32)" = "$QBS" ]; then
+        echo "skip  [$SH] 1.1.0's rewrite: this shell's echo keeps backslashes, so it changed nothing"; return 0
+    fi
+    EO() { env PATH="$T/bin:$PATH" ROOT="$T/eo" $SH -c ". $PWD/lib.sh; QB_STOCK=\"$QBS\"; $*"; }
+    check "[$SH] 1.1.0's rewrite of a stock qb_runtime.sh: not called another tool's" "none" "$(EO 'boot_script_foreign /system/etc/qb_runtime.sh || echo none')"
+    EO "hook_restore /system/etc/qb_runtime.sh $ES/qb_runtime.sh" && r=0 || r=$?
+    check "[$SH] ... the uninstall puts the stock copy back byte for byte" "0|$QBS" "$r|$(md5sum < "$EE/qb_runtime.sh" | cut -c1-32)"
+    check "[$SH] ... no work files left" "qb_runtime.sh|" "$(ls -A "$ES" | xargs)|$(ls -A "$T/eo/data/hmgapi" | grep -v '^stock$' | xargs)"
+    # rewritten twice (two 1.x installs, each one more round): still that
+    old110 "$ES/qb_runtime.sh" "$T/eo/once"; grep -v HMGAPI_HOOK "$T/eo/once" | grep -v 'hmgapid boot' > "$T/eo/once.body"
+    old110 "$T/eo/once.body" "$EE/qb_runtime.sh"; rm -f "$T/eo/once" "$T/eo/once.body"
+    EO "hook_restore /system/etc/qb_runtime.sh $ES/qb_runtime.sh" && r=0 || r=$?
+    check "[$SH] ... rewritten by two installs: back byte for byte too" "0|$QBS" "$r|$(md5sum < "$EE/qb_runtime.sh" | cut -c1-32)"
+    # rewritten, and another tool's line since: said, and left to hook_remove (only HMG-API's block out)
+    old110 "$ES/qb_runtime.sh" "$EE/qb_runtime.sh"; echo "something else's line" >> "$EE/qb_runtime.sh"; QC=$(md5sum < "$EE/qb_runtime.sh" | cut -c1-32)
+    check "[$SH] ... with another tool's line too: said" "yes" "$(EO 'boot_script_foreign /system/etc/qb_runtime.sh' | grep -q "isn't a stock version" && echo yes)"
+    EO "hook_restore /system/etc/qb_runtime.sh $ES/qb_runtime.sh" && r=0 || r=$?
+    check "[$SH] ... and not put back over it" "1|$QC" "$r|$(md5sum < "$EE/qb_runtime.sh" | cut -c1-32)"
+    # the copy isn't a stock version: never taken for that rewrite
+    old110 "$ES/qb_runtime.sh" "$EE/qb_runtime.sh"
+    QBS=00000000000000000000000000000000
+    check "[$SH] ... a copy that isn't a stock version: said" "yes" "$(EO 'boot_script_foreign /system/etc/qb_runtime.sh' | grep -q "isn't a stock version" && echo yes)"
+    EO "hook_restore /system/etc/qb_runtime.sh $ES/qb_runtime.sh" && r=0 || r=$?
+    check "[$SH] ... and not put back" "1" "$r"
+    rm -rf "$T/eo"
+}
+echoed_checks
+if [ "${SH##*/}" != mksh ] && command -v mksh >/dev/null 2>&1; then
+    SH0=$SH; SH=mksh; echoed_checks; SH=$SH0
+else
+    echo "skip  1.1.0's rewrite in mksh (no mksh here)"
+fi
 # bash as sh (Fedora and others): its echo leaves backslashes as they are, so hook_line
 # needs its third way there
 if [ "${SH##*/}" != bash ] && command -v bash >/dev/null 2>&1; then

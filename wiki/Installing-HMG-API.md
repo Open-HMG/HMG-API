@@ -215,6 +215,13 @@ the car, use a stick:
 - **Without the app:** follow the install steps above with the new release's stick: they
   update an installed HMG-API the same way.
 
+An update puts in only HMG-API's own changes. Changes you made and haven't applied yet (a mod
+installed, removed or turned off, a setting) wait for you: the progress screen's last line, and
+a line near the end of the install log, say how many and whose, and why a mod can't apply when
+that's the reason. Open HMG-API and tap **Apply changes** with the car in P, then restart if it asks.
+A first install, one over 1.x, or one after a firmware update applies everything, and so does
+the next install after one whose apply didn't go through.
+
 **Take the stick out before the restart that finishes the update.** Left in, the head unit
 reads the whole stick again as it starts, and that start only says HMG-API is already
 installed.
