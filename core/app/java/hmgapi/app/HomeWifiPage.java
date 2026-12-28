@@ -5,30 +5,42 @@ import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.text.InputType;
 import android.view.View;
+import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.RadioGroup;
+import android.widget.Switch;
+import android.widget.TextView;
 
 import org.json.JSONObject;
 
 import java.io.File;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
- * Settings > Wi-Fi, Home Wi-Fi: the owner's switch, the saved networks (Android's own Wi-Fi config), the
- * networks seen last time home Wi-Fi was on, add and forget. Everything goes through hmgapid wifi
- * (the keeper's script, as root); a key is only ever sent to it, never shown or logged. Typing a
- * key needs the car in P.
+ * Settings > Wi-Fi: the Home Wi-Fi switch and where it is now, then one list of networks (WifiNets):
+ * tap one to connect to it, change its password or forget it; Scan looks for more. Everything goes
+ * through hmgapid wifi (the keeper's script, as root); a password is only ever sent to it, never logged
+ * or shown unless the owner ticks Show password while typing it. Typing needs the car in P.
  */
 final class HomeWifiPage {
     final MainActivity a;
     final SettingsTab tab;
     final LinearLayout page;
-    LinearLayout saved, found;
+    /** opened by Get mods or Updates (offline): connected, the way back to Get mods is offered */
+    static boolean fromGet;
+
+    private Switch home;                 // the Home Wi-Fi switch
+    private TextView now, phone;
+    private LinearLayout dot, action;
+    private LinearLayout nets, said, more;   // the list; the line above it (with its button); Scan
+    private String state = "off", shown = "";
+    private Facts facts;                 // the last answers, null until they're in
+    private boolean asking, askAgain, askOpened, scanning;
+    private Boolean wasOn;               // the switch at the last look
+    private int starting;                // looks at a keeper that was switched on a moment ago
 
     HomeWifiPage(MainActivity a, SettingsTab tab) {
         this.a = a;
@@ -37,15 +49,13 @@ final class HomeWifiPage {
     }
 
     /**
-     * The page, as in the design: Home Wi-Fi (the switch, where it is now, Connect now with its time
-     * limit), saved networks and those seen last time side by side, the car's Wi-Fi switch, and the
-     * mobile data rule.
+     * The page: Home Wi-Fi (the switch, where it is now, Connect now or Back, the time limit), the
+     * networks, the owner's own hotspot, the car's Wi-Fi switch, and the mobile data rule.
      */
     void show() {
         LinearLayout k = tab.card(page);
-        tab.toggle(k, "Home Wi-Fi", "When the car has been off for 30 seconds, the head unit joins your home Wi-Fi, for the catalogue "
-                + "and updates. The car's Wi-Fi for wireless CarPlay and Android Auto goes off meanwhile and comes back when you switch on. "
-                + "If your phone is still using it with the car's screen on, home Wi-Fi waits, for up to 30 minutes. "
+        final Switch[] sw = new Switch[1];
+        sw[0] = tab.toggle(k, "Home Wi-Fi", WifiSteps.about(beside())
                 + "Only HMG-API and mods that ask use it. Turning it on needs applying and a restart.", "home_wifi", false, new Runnable() {
                     @Override
                     public void run() {
@@ -53,90 +63,46 @@ final class HomeWifiPage {
                         a.plan();
                     }
                 });
+        home = sw[0];
         tab.rule(k);
-        String now = now();
-        // joined with a step refused (failed) is up here too: the hotspot is off all the same, and Back is
-        // the way to end it (with no time limit, nothing else on this page does)
-        String st = state();
-        boolean up = joined(st);
-        LinearLayout state = Ui.row(a);
-        state.addView(Ui.dot(a, "failed".equals(st) ? Ui.WARN : up ? Ui.ACCENT : Ui.GREY, 12));
+        LinearLayout row = Ui.row(a);
+        dot = Ui.row(a);
+        row.addView(dot);
         LinearLayout words = Ui.column(a);
-        Ui.text(words, "Now: " + now, 20, true, Ui.TEXT).setPadding(0, 0, 0, 0);
-        Ui.text(words, up ? "Wireless CarPlay and Android Auto are off until this ends." : "Wireless CarPlay and Android Auto work as usual.",
-                18, false, Ui.GREY).setPadding(0, 0, 0, 0);
-        state.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        final SharedPreferences prefs = a.getSharedPreferences("hmgapi", Context.MODE_PRIVATE);
-        final CheckBox limit = Ui.style(new CheckBox(a));
-        limit.setText("Turn off after");
-        limit.setTextColor(Ui.GREY);
-        Ui.size(limit, 18);
-        limit.setChecked(prefs.getBoolean("wifi_now_timer", true));
-        state.addView(limit);
-        final EditText minutes = Ui.field(a, "");
-        minutes.setInputType(InputType.TYPE_CLASS_NUMBER);
-        minutes.setGravity(android.view.Gravity.CENTER);
-        minutes.setText(String.valueOf(prefs.getInt("wifi_now_minutes", 30)));
-        minutes.setEnabled(limit.isChecked());
-        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(Ui.dp(a, 90), Ui.dp(a, 54));
-        ml.setMargins(Ui.dp(a, 8), 0, Ui.dp(a, 8), 0);
-        state.addView(minutes, ml);
-        Ui.text(state, "min", 18, false, Ui.GREY).setPadding(0, 0, Ui.dp(a, 14), 0);
-        limit.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(CompoundButton b, boolean on) {
-                minutes.setEnabled(on);
-                prefs.edit().putBoolean("wifi_now_timer", on).apply();
-            }
-        });
-        Ui.button(state, up ? "Back to the car's Wi-Fi" : "Connect now", !up, new View.OnClickListener() {
+        now = Ui.text(words, "", 20, true, Ui.TEXT);
+        now.setPadding(0, 0, 0, 0);
+        phone = Ui.text(words, "", 18, false, Ui.GREY);
+        phone.setPadding(0, 0, 0, 0);
+        row.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        action = Ui.row(a);
+        action.setPadding(Ui.dp(a, 16), 0, 0, 0);
+        row.addView(action);
+        k.addView(row);
+        limit(k);
+
+        LinearLayout list = tab.card(page);
+        LinearLayout top = Ui.row(a);
+        tab.head(top, "Networks").setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        more = Ui.row(a);
+        top.addView(more);
+        list.addView(top);
+        said = Ui.row(a);
+        list.addView(said);
+        nets = Ui.column(a);
+        list.addView(nets);
+        LinearLayout end = Ui.row(a);
+        end.setPadding(0, Ui.dp(a, 8), 0, 0);
+        Ui.button(end, "My network isn't listed", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (joined(state())) {
-                    request("back", null);
-                    return;
-                }
-                if (!limit.isChecked()) {
-                    request("now", "0");
-                    return;
-                }
-                int m = -1;
-                try {
-                    m = Integer.parseInt(minutes.getText().toString().trim());
-                } catch (NumberFormatException e) {
-                    // left at -1: refused below
-                }
-                if (m < 1 || m > 240) {
-                    a.message("Home Wi-Fi", "Minutes: 1 to 240. Untick the box for no time limit.");
-                    return;
-                }
-                prefs.edit().putInt("wifi_now_minutes", m).apply();
-                request("now", String.valueOf(m));
+                type(null, false);
             }
         });
-        k.addView(state);
-        tab.note(k, "Connect now works in P, until you shift out of P, tap Back, the head unit restarts, or the minutes are up. You can "
-                + "leave this app meanwhile.");
+        list.addView(end);
+        tab.note(list, "Passwords are only sent to HMG-API, never logged. A phone's hotspot works too: keep its hotspot screen open "
+                + "while the car connects. Downloads then use the phone's data.");
 
         hotspot();
-
-        LinearLayout[] two = tab.pair(page);
-        LinearLayout sh = Ui.row(a);
-        tab.head(sh, "Saved networks").setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        Ui.button(sh, "Add a network", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                add();
-            }
-        });
-        two[0].addView(sh);
-        saved = Ui.column(a);
-        two[0].addView(saved);
-        tab.note(two[0], "Typing a key needs the car in P. Keys are only sent to HMG-API, never shown or logged.");
-        tab.head(two[1], "Seen last time");
-        tab.note(two[1], "while home Wi-Fi was on (it looks while the car is off)").setPadding(0, 0, 0, Ui.dp(a, 6));
-        found = Ui.column(a);
-        two[1].addView(found);
 
         LinearLayout car = tab.card(page);
         tab.toggle(car, "Make the car's Wi-Fi available", "On (the default): every car gets the same Wi-Fi: HMG-API turns on the "
@@ -153,13 +119,432 @@ final class HomeWifiPage {
         ap2Switch(car);
         tab.footnote("Mods never use the car's mobile data, DNS included: only home Wi-Fi, for the mods that ask. To let one mod use it "
                 + "anyway, at your own risk, list it in hmgapi.json overrides.allow_cellular.", Ui.GREY);
-        loadSaved();
-        scan();
+        look();
+        say("Looking up your networks…");
+        load(true);
+        page.postDelayed(new Runnable() {   // where home Wi-Fi is now, while this page shows
+            @Override
+            public void run() {
+                if (nets.getWindowToken() == null) return;
+                if (a.hasWindowFocus()) look();
+                page.postDelayed(this, 2000);
+            }
+        }, 2000);
     }
 
-    /** signal strength as four bars growing in height, lit up to the strength */
-    View bars(int dbm) {
-        int n = dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1;
+    // ---- where it is now
+
+    /** wifi.json, off the UI thread; what changed is drawn */
+    private void look() {
+        new Ui.Job<String[]>() {
+            @Override
+            String[] work() {
+                return new String[] { state(), now(), beside() ? "" : null };
+            }
+
+            @Override
+            void done(String[] w, Exception e) {
+                if (w == null) return;
+                boolean moved = !w[0].equals(state), flipped = home.isEnabled() && wasOn != null && wasOn != home.isChecked();
+                if (home.isEnabled()) wasOn = home.isChecked();   // (greyed out until it's read)
+                state = w[0];
+                status(w[1], w[2] != null);
+                // joined, left, or the keeper just started: who's connected and what's saved are asked again
+                if (facts != null && (moved || flipped || starting > 0) && !scanning) load(flipped);
+            }
+        }.start(a);
+    }
+
+    private void status(String words, boolean beside) {
+        boolean active = WifiSteps.active(state);
+        boolean can = !active && facts != null && facts.on && !facts.saved.trim().isEmpty();
+        if (facts != null && facts.current.length() > 0 && words.startsWith("connected")) words = "connected to " + facts.current + words.substring(9);
+        String all = words + "\n" + state + beside + active + can;
+        if (all.equals(shown)) return;
+        shown = all;
+        dot.removeAllViews();
+        dot.addView(Ui.dot(a, "failed".equals(state) ? Ui.WARN : joined(state) ? Ui.ACCENT : active ? Ui.WARN : Ui.GREY, 12));
+        now.setText("Now: " + words);
+        phone.setText(WifiSteps.phone(beside, active));
+        action.removeAllViews();
+        // from the first moment it searches, not only once joined: there's always a way back
+        if (active) {
+            Ui.button(action, "Back to the car's Wi-Fi", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    back();
+                }
+            });
+        } else if (can) {
+            Ui.button(action, "Connect now", true, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    connect(null, null, false, false);
+                }
+            });
+        }
+    }
+
+    /** how long a connection asked for here lasts, tapped rather than typed (kept from last time) */
+    private void limit(LinearLayout k) {
+        final SharedPreferences prefs = a.getSharedPreferences("hmgapi", Context.MODE_PRIVATE);
+        int have = WifiConnect.minutes(a);
+        String[] labels = { "15 min", "30 min", "1 hour", "No limit" }, values = { "15", "30", "60", "0" };
+        if (java.util.Arrays.asList(values).indexOf(String.valueOf(have)) < 0) {   // typed in an earlier version
+            labels = new String[] { have + " min", "15 min", "30 min", "1 hour", "No limit" };
+            values = new String[] { String.valueOf(have), "15", "30", "60", "0" };
+        }
+        LinearLayout row = Ui.narrow(a) ? Ui.column(a) : Ui.row(a);
+        row.setPadding(0, Ui.dp(a, 12), 0, 0);
+        Ui.text(row, "When you connect here, turn off after", 19, false, Ui.GREY).setPadding(0, 0, Ui.dp(a, 18), 0);
+        final RadioGroup g = Ui.segmented(a, labels, values, String.valueOf(have), false);
+        row.addView(g, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        g.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int id) {
+                View b = group.findViewById(id);
+                if (b == null) return;
+                int m = Integer.parseInt(String.valueOf(b.getTag()));
+                SharedPreferences.Editor e = prefs.edit().putBoolean("wifi_now_timer", m > 0);
+                if (m > 0) e.putInt("wifi_now_minutes", m);
+                e.apply();
+            }
+        });
+        k.addView(row);
+        tab.note(k, "It works in P, with the car on or off, and you can leave this app meanwhile.");
+    }
+
+    private void back() {
+        say("Going back to the car's Wi-Fi…");
+        call(new Answer() {
+            @Override
+            public void got(Hmgapid.Result r, String why) {
+                say(why == null ? WifiSteps.sentence(r.output) : "Couldn't go back: " + why);
+                look();
+            }
+        }, "wifi", "back");
+    }
+
+    /** what a connect started here comes back to */
+    private final WifiConnect.Page flow = new WifiConnect.Page() {
+        @Override
+        public void over(String words) {
+            say(words == null ? "" : words);
+            look();
+            load(false);
+        }
+
+        @Override
+        public void password(String name) {
+            type(name, false);
+        }
+    };
+
+    // ---- the list
+
+    /** what the page knows: hmgapid's answers */
+    private static final class Facts {
+        boolean on;                  // the Home Wi-Fi switch
+        boolean scans;               // hmgapid has scan, use and current
+        String saved = "", seen = "", current = "";
+        String why;                  // saved couldn't be read
+    }
+
+    /** the last scan while the app runs: opening the page again soon doesn't scan again */
+    private static long scanned;
+
+    /** opened: also scan by itself, when that can't disturb anything */
+    private void load(final boolean opened) {
+        if (asking) {
+            askOpened |= opened;
+            askAgain = true;   // what changed since isn't in the answers on their way
+            return;
+        }
+        asking = true;
+        new Ui.Job<Facts>() {
+            @Override
+            Facts work() throws Exception {
+                Facts f = new Facts();
+                f.on = "on".equals(Hmgapid.call("allow", "home_wifi").output.trim()) || !"off".equals(state());
+                Hmgapid.Result r = Hmgapid.call("wifi", "current");
+                f.scans = r.code != 2;
+                if (r.code == 0) f.current = WifiNets.name(line(r.output));
+                r = Hmgapid.call("wifi", "saved");
+                if (r.code == 0) f.saved = r.output;
+                else f.why = WifiSteps.sentence(r.output);
+                r = Hmgapid.call("wifi", "seen");
+                if (r.code == 0) f.seen = r.output;
+                return f;
+            }
+
+            @Override
+            void done(Facts f, Exception e) {
+                asking = false;
+                if (askAgain) {
+                    boolean o = opened || askOpened;
+                    askAgain = askOpened = false;
+                    load(o);
+                    return;
+                }
+                if (e != null) {
+                    say(Hmgapid.unreachable(e), "Try again", new Runnable() {
+                        @Override
+                        public void run() {
+                            load(true);
+                        }
+                    });
+                    return;
+                }
+                boolean first = facts == null || opened;
+                facts = f;
+                shown = "";   // the buttons go by it
+                look();
+                draw();
+                if (!f.on) {
+                    starting = 0;
+                    say("Home Wi-Fi is off. Turn it on to find and join networks.", "Turn on home Wi-Fi", new Runnable() {
+                        @Override
+                        public void run() {
+                            if (home.isEnabled()) home.setChecked(true);   // as a tap on the switch above
+                        }
+                    });
+                } else if (f.why != null) {
+                    // switched on a moment ago: its keeper takes a few seconds (looked at again by look(), for 30 s)
+                    starting = starting >= 15 ? 0 : starting + 1;
+                    if (starting > 0) {
+                        say("Home Wi-Fi is starting…");
+                        return;
+                    }
+                    say(f.why, "Try again", new Runnable() {
+                        @Override
+                        public void run() {
+                            load(true);
+                        }
+                    });
+                } else if (starting > 0 || first) {
+                    starting = 0;
+                    boolean fresh = scanned > 0 && android.os.SystemClock.elapsedRealtime() - scanned < 60000;
+                    if (f.scans && !fresh && !WifiSteps.active(state)) scan(false, false);
+                    else say(f.scans ? "" : "These are the networks home Wi-Fi saw last time. To scan from here, restart the head unit "
+                            + "after updating HMG-API.");
+                }
+            }
+        }.start(a);
+    }
+
+    private void draw() {
+        more.removeAllViews();
+        nets.removeAllViews();
+        if (facts.scans && facts.on && !scanning) {
+            Ui.button(more, "Scan", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    scan(true, false);
+                }
+            });
+        }
+        for (final WifiNets.Net n : WifiNets.merge(facts.seen, facts.saved, facts.current)) {
+            LinearLayout row = netRow(nets, bars(n.seen ? WifiNets.bars(n.dbm) : 0), n.name, WifiNets.words(n), !n.usable() || (n.saved && !n.seen && n.looked));
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    tap(n);
+                }
+            });
+        }
+    }
+
+    /**
+     * asked: the owner tapped Scan (by itself when the page opens: only what the keeper allows without a
+     * question). anyway: they said yes to the drop.
+     */
+    private void scan(final boolean asked, final boolean anyway) {
+        if (scanning) return;
+        scanning = true;
+        draw();
+        final long began = android.os.SystemClock.elapsedRealtime();
+        new Runnable() {
+            private boolean ticked;
+
+            @Override
+            public void run() {
+                // (not over another answer that came in meanwhile, a forget's)
+                if (!scanning || (ticked && !looking()) || nets.getWindowToken() == null) return;
+                ticked = true;
+                say(LOOKING + " " + WifiSteps.clock((android.os.SystemClock.elapsedRealtime() - began) / 1000) + " (up to 20 s)");
+                nets.postDelayed(this, 1000);
+            }
+        }.run();
+        call(new Answer() {
+            @Override
+            public void got(Hmgapid.Result r, String why) {
+                scanning = false;
+                boolean own = looking(), none = r != null && r.code == 0 && WifiNets.merge(r.output, "", "").isEmpty();
+                if (r != null && r.code == 0) {
+                    scanned = android.os.SystemClock.elapsedRealtime();
+                    facts.seen = r.output;
+                    if (own || none) say(none ? "No networks found. Move closer to your router, or turn on your phone's "
+                            + "hotspot, then scan again." : "");
+                } else if (r != null && r.code == 2) {
+                    facts.scans = false;
+                    say("This HMG-API can't scan yet: restart the head unit after updating it.");
+                } else if (r != null && r.code == 3 && !asked) {
+                    say("Not scanned yet: that can disconnect wireless CarPlay or Android Auto for a moment. Tap Scan to look anyway.");
+                } else if (r != null && r.code == 3) {
+                    say("");
+                    new Ui.Ask(a).setTitle("Disconnect the phone to scan?")
+                            .setMessage(why + "\n\nWireless CarPlay or Android Auto drops while it scans, for up to 20 seconds, and can "
+                                    + "connect again afterwards.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Scan", new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface d, int w) {
+                                    scan(true, true);
+                                }
+                            }).show();
+                } else {
+                    say((asked ? "Couldn't scan: " : "Not scanned: ") + why);
+                }
+                draw();
+            }
+        }, anyway ? new String[] { "wifi", "scan", "anyway" } : new String[] { "wifi", "scan" });
+    }
+
+    private static final String LOOKING = "Looking for networks…";
+
+    /** the line above the list is the running scan's */
+    private boolean looking() {
+        return said.getChildCount() > 0 && ((TextView) said.getChildAt(0)).getText().toString().startsWith(LOOKING);
+    }
+
+    /** home Wi-Fi is on; off: said, with what to do */
+    private boolean on() {
+        if (facts == null || facts.on) return true;
+        a.message("Home Wi-Fi is off", "Turn on Home Wi-Fi at the top of this page first.");
+        return false;
+    }
+
+    private void connect(String name, String key, boolean open, boolean rejoin) {
+        if (on()) WifiConnect.start(a, name, key, open, rejoin, flow);
+    }
+
+    /** a network's own dialog: what can be done with it */
+    private void tap(final WifiNets.Net n) {
+        if (!n.usable() && !n.saved && !n.connected) {
+            a.message(n.name, WifiNets.why(n));
+            return;
+        }
+        final boolean open = n.kind == WifiNets.OPEN;
+        if (!n.saved && !n.connected) {
+            if (!open) {
+                type(n.name, false);
+                return;
+            }
+            new Ui.Ask(a).setTitle("Connect to " + n.name + "?").setMessage("This network has no password: anyone near it can use it too.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Connect", new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface d, int w) {
+                            connect(n.name, "", true, false);
+                        }
+                    }).show();
+            return;
+        }
+        LinearLayout box = Ui.column(a);
+        Ui.text(box, n.usable() ? WifiNets.words(n) + "." : WifiNets.why(n), 19, false, Ui.GREY);
+        final android.app.Dialog[] d = new android.app.Dialog[1];
+        if (n.connected) {
+            wide(box, d, "Back to the car's Wi-Fi", Ui.SECONDARY, new Runnable() {
+                @Override
+                public void run() {
+                    back();
+                }
+            });
+        } else if (n.usable() && (facts.scans || facts.saved.trim().indexOf('\n') < 0)) {   // an older hmgapid can't pick one of several
+            wide(box, d, "Connect", Ui.PRIMARY, new Runnable() {
+                @Override
+                public void run() {
+                    connect(n.name, null, open, false);
+                }
+            });
+        }
+        if (n.usable() && !open) {
+            wide(box, d, "Change password", Ui.SECONDARY, new Runnable() {
+                @Override
+                public void run() {
+                    type(n.name, n.connected);
+                }
+            });
+        }
+        wide(box, d, "Forget", Ui.DANGER, new Runnable() {
+            @Override
+            public void run() {
+                forget(n.name);
+            }
+        });
+        d[0] = new Ui.Ask(a).setTitle(n.name).setView(box).setNegativeButton("Close", null).show();
+    }
+
+    /** a button as wide as its dialog, which it closes */
+    private void wide(LinearLayout box, final android.app.Dialog[] d, String label, int kind, final Runnable go) {
+        Button b = Ui.button(box, label, kind, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                d[0].dismiss();
+                go.run();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
+        b.setLayoutParams(lp);
+    }
+
+    /** the line above the list */
+    private void say(String words) {
+        say(words, null, null);
+    }
+
+    private void say(String words, String button, final Runnable go) {
+        TextView t = said.getChildCount() == 1 ? (TextView) said.getChildAt(0) : null;
+        if (t != null && button == null) {   // the scan's clock, once a second: nothing rebuilt
+            t.setText(words);
+        } else {
+            said.removeAllViews();
+            t = Ui.text(said, words, 19, false, Ui.GREY);
+            t.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            if (button != null) {
+                Ui.button(said, button, true, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        go.run();
+                    }
+                });
+            }
+        }
+        said.setVisibility(words.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private interface Answer {
+        /** why: null when it worked, else a sentence (r is null when hmgapid didn't answer) */
+        void got(Hmgapid.Result r, String why);
+    }
+
+    private void call(final Answer to, final String... args) {
+        new Ui.Job<Hmgapid.Result>() {
+            @Override
+            Hmgapid.Result work() throws Exception {
+                return Hmgapid.call(args);
+            }
+
+            @Override
+            void done(Hmgapid.Result r, Exception e) {
+                to.got(r, e != null ? Hmgapid.unreachable(e) : r.code == 0 ? null : WifiSteps.sentence(r.output));
+            }
+        }.start(a);
+    }
+
+    /** signal strength as four bars growing in height, n of them lit (0: not in range, or not looked) */
+    View bars(int n) {
         LinearLayout b = Ui.row(a);
         b.setGravity(android.view.Gravity.BOTTOM);
         for (int i = 0; i < 4; i++) {
@@ -169,22 +554,28 @@ final class HomeWifiPage {
             lp.rightMargin = Ui.dp(a, 3);
             b.addView(v, lp);
         }
-        b.setContentDescription("Signal " + n + " of 4");
+        b.setContentDescription(n == 0 ? "Not in range" : "Signal " + n + " of 4");
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(a, 30));
         bl.rightMargin = Ui.dp(a, 16);
         b.setLayoutParams(bl);
         return b;
     }
 
-    /** a network's row: [bars,] its name and what it is, then its button */
+    /** a network's row: bars, its name and what it is, and an arrow; the whole row is the button */
     LinearLayout netRow(LinearLayout list, View lead, String name, String sub, boolean dim) {
         LinearLayout row = Ui.row(a);
-        row.setMinimumHeight(Ui.dp(a, 64));
-        if (lead != null) row.addView(lead);
+        row.setMinimumHeight(Ui.dp(a, 84));
+        row.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8));
+        android.graphics.drawable.StateListDrawable back = new android.graphics.drawable.StateListDrawable();
+        back.addState(new int[] { android.R.attr.state_pressed }, Ui.box(a, android.graphics.Color.argb(40, 255, 255, 255), 0, 12));
+        back.addState(new int[0], new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        row.setBackground(back);
+        row.addView(lead);
         LinearLayout w = Ui.column(a);
         Ui.text(w, name, 21, true, dim ? Ui.GREY : Ui.TEXT).setPadding(0, 0, 0, 0);
-        if (sub != null) Ui.text(w, sub, 18, false, Ui.GREY).setPadding(0, 0, 0, 0);
+        Ui.text(w, sub, 18, false, "Connected".equals(sub) ? Ui.GREEN : Ui.GREY).setPadding(0, 0, 0, 0);
         row.addView(w, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        Ui.text(row, "\u203a", 30, true, Ui.GREY).setPadding(Ui.dp(a, 16), 0, Ui.dp(a, 6), 0);
         list.addView(row);
         View line = new View(a);
         line.setBackgroundColor(Ui.LINE);
@@ -192,17 +583,153 @@ final class HomeWifiPage {
         return row;
     }
 
-    void add() {
-        final EditText name = Ui.field(a, "Network name");
-        new Ui.Ask(a).setTitle("Add a network").setView(name)
-                .setPositiveButton("Next", new DialogInterface.OnClickListener() {
+    // ---- typing a password (and a name)
+
+    /** what was typed and didn't work, offered again; in memory only, gone once connected */
+    private static String keptName, keptKey = "";
+
+    static void keep(String name, String key) {
+        keptName = name;
+        keptKey = key;
+    }
+
+    /** name null: it's typed too. rejoin: connected to it now, with the old password */
+    private void type(final String name, final boolean rejoin) {
+        if (!on()) return;
+        Park.toType(a, name == null ? "a network's name and password" : "a Wi-Fi password", new Runnable() {
+            @Override
+            public void run() {
+                typeBox(name, rejoin);
+            }
+        });
+    }
+
+    private void typeBox(final String name, final boolean rejoin) {
+        LinearLayout box = Ui.column(a);
+        final EditText who = name == null ? Ui.field(a, "Network name") : null;
+        LinearLayout.LayoutParams full = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(a, 64));
+        if (who != null) {
+            who.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI | android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+            who.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            if (keptName != null) who.setText(keptName);
+            full.bottomMargin = Ui.dp(a, 10);
+            box.addView(who, full);
+        }
+        LinearLayout row = Ui.row(a);
+        final EditText key = Ui.field(a, "Password");
+        key.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI | android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        secret(key, true);
+        if (name == null || name.equals(keptName)) key.setText(keptKey);
+        key.setSelection(key.length());
+        row.addView(key, new LinearLayout.LayoutParams(0, Ui.dp(a, 64), 1));
+        final CheckBox see = Ui.style(new CheckBox(a));   // off each time
+        see.setText("Show password");
+        see.setTextColor(Ui.TEXT);
+        Ui.size(see, 19);
+        see.setMinHeight(Ui.dp(a, 64));
+        see.setGravity(android.view.Gravity.CENTER_VERTICAL);   // the box beside its words
+        see.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton b, boolean on) {
+                secret(key, !on);
+                key.setSelection(key.length());
+            }
+        });
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        sl.leftMargin = Ui.dp(a, 18);
+        row.addView(see, sl);
+        box.addView(row);
+        final TextView hint = Ui.text(box, name == null ? "Type the name exactly as the router has it, capitals too. No password: leave it empty."
+                : "Wi-Fi passwords have at least 8 characters.", 18, false, Ui.GREY);
+        final boolean[] go = { false };
+        final android.app.Dialog d = new Ui.Ask(a).setTitle(name == null ? "My network isn't listed" : name).setView(box)
+                .setNegativeButton("Cancel", null)
+                .setReady(new Ui.Ask.Ready() {
                     @Override
-                    public void onClick(DialogInterface d, int w) {
-                        String n = name.getText().toString().trim();
-                        if (!n.isEmpty()) join(n, false);
+                    public boolean ok() {
+                        String wrong = who != null && who.getText().toString().trim().isEmpty() ? "Type the network's name."
+                                : WifiSteps.check(key.getText().toString(), who != null);
+                        if (wrong == null) return true;
+                        hint.setText(wrong);
+                        hint.setTextColor(Ui.WARN);
+                        return false;
                     }
                 })
-                .setNegativeButton("Cancel", null).show();
+                .setPositiveButton("Connect", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface x, int w) {
+                        String n = who != null ? who.getText().toString().trim() : name, k = key.getText().toString();
+                        keep(n, k);
+                        connect(n, k, k.isEmpty(), rejoin || (facts != null && n.equals(facts.current)));
+                    }
+                }).show();
+        // the driver's screen: the box goes when the car leaves P, what was typed is kept
+        key.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                final Runnable again = this;
+                if (!d.isShowing()) return;
+                new Ui.Job<Hmgapid.Result>() {
+                    @Override
+                    Hmgapid.Result work() throws Exception {
+                        return Hmgapid.call("vehicle", "gear.park");
+                    }
+
+                    @Override
+                    void done(Hmgapid.Result r, Exception e) {
+                        if (!d.isShowing()) return;
+                        if (e != null || r.code != 0 || Park.parse(r.output) != 0) {
+                            key.postDelayed(again, 2000);
+                            return;
+                        }
+                        keep(who != null ? who.getText().toString().trim() : name, key.getText().toString());
+                        d.dismiss();
+                        a.message("Shift to P to go on", "Typing works with the car in P. What you typed is kept.");
+                    }
+                }.start(a);
+            }
+        }, 2000);
+    }
+
+    private void secret(EditText key, boolean hide) {
+        key.setInputType(InputType.TYPE_CLASS_TEXT | (hide ? InputType.TYPE_TEXT_VARIATION_PASSWORD : InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD));
+    }
+
+    /** nothing asked, and always an answer */
+    private void forget(final String name) {
+        say("Forgetting " + name + "…");
+        call(new Answer() {
+            @Override
+            public void got(Hmgapid.Result r, String why) {
+                if (why == null) {
+                    if (name.equals(keptName)) keep(null, "");
+                    say(name + " is forgotten.");
+                } else {
+                    say(name + " couldn't be forgotten: " + why, "Try again", new Runnable() {
+                        @Override
+                        public void run() {
+                            forget(name);
+                        }
+                    });
+                }
+                load(false);
+            }
+        }, "wifi", "forget", name);
+    }
+
+    /** the second hotspot (ap2 mode) runs next to home Wi-Fi, so projection keeps working (wifi.json's "beside") */
+    static boolean beside() {
+        try {
+            return new JSONObject(UsbFolders.read(new File("/data/hmgapi/public/wifi.json"))).optBoolean("beside");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** an answer's first line, as it is but for the line break */
+    static String line(String out) {
+        int n = out.indexOf('\n');
+        return n < 0 ? out : out.substring(0, n);
     }
 
     /** wifi.json's state ("off" when it can't be read) */
@@ -223,10 +750,10 @@ final class HomeWifiPage {
         try {
             JSONObject w = new JSONObject(UsbFolders.read(new File("/data/hmgapi/public/wifi.json")));
             String s = w.optString("state");
-            if ("up".equals(s)) return "connected, " + w.optInt("rssi") + " dBm, " + w.optInt("freq") + " MHz";
+            if ("up".equals(s)) return "connected, " + (w.optInt("freq") < 3000 ? "2.4" : "5") + " GHz, " + w.optInt("rssi") + " dBm";
             if ("waiting".equals(s)) return "the car is on: home Wi-Fi waits until it's off";
             if ("projection".equals(s)) return "waiting: the car's Wi-Fi is kept for CarPlay and Android Auto, for up to 30 minutes";
-            if ("searching".equals(s)) return "the car is off: looking for a saved network";
+            if ("searching".equals(s)) return "looking for your network";
             if ("paused".equals(s)) return "paused: your network's channel can't be shared with the CarPlay and Android Auto hotspot, and the network shows no 2.4 GHz side. It joins again when projection ends";
             if ("nonetworks".equals(s)) return "no saved networks yet";
             if ("nolease".equals(s)) return "joined, waiting for an address";
@@ -309,179 +836,5 @@ final class HomeWifiPage {
                 a.message(title, e != null ? "HMG-API isn't answering." : r.output.trim());
             }
         }.start(a);
-    }
-
-    /** hmgapid wifi now [minutes] | back: home Wi-Fi on request (in P; 0 minutes: until out of P), and back */
-    void request(final String verb, final String minutes) {
-        new Ui.Job<Hmgapid.Result>() {
-            @Override
-            Hmgapid.Result work() throws Exception {
-                return minutes == null ? Hmgapid.call("wifi", verb) : Hmgapid.call("wifi", verb, minutes);
-            }
-
-            @Override
-            void done(Hmgapid.Result r, Exception e) {
-                a.message("Home Wi-Fi", e != null ? "HMG-API isn't answering." : r.output.trim());
-            }
-        }.start(a);
-    }
-
-    void loadSaved() {
-        new Ui.Job<Hmgapid.Result>() {
-            @Override
-            Hmgapid.Result work() throws Exception {
-                return Hmgapid.call("wifi", "saved");
-            }
-
-            @Override
-            void done(Hmgapid.Result r, Exception e) {
-                saved.removeAllViews();
-                if (e != null || r.code != 0) {
-                    Ui.text(saved, e != null ? "HMG-API isn't answering." : r.output.trim(), 16, false, Ui.GREY);
-                    return;
-                }
-                boolean any = false;
-                for (final String name : r.output.split("\n")) {
-                    if (name.trim().isEmpty()) continue;
-                    any = true;
-                    LinearLayout row = netRow(saved, null, name, null, false);
-                    Ui.button(row, "Forget", new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            forget(name);
-                        }
-                    });
-                }
-                if (!any) Ui.text(saved, "None yet: join one that was seen, or add one by its name.", 19, false, Ui.GREY);
-            }
-        }.start(a);
-    }
-
-    void scan() {
-        found.removeAllViews();
-
-        new Ui.Job<Hmgapid.Result>() {
-            @Override
-            Hmgapid.Result work() throws Exception {
-                return Hmgapid.call("wifi", "seen");
-            }
-
-            @Override
-            void done(Hmgapid.Result r, Exception e) {
-                found.removeAllViews();
-                if (e != null || r.code != 0) {
-                    Ui.text(found, e != null ? "HMG-API isn't answering." : r.output.trim(), 16, false, Ui.GREY);
-                    return;
-                }
-                // strongest per name; "<MHz>\t<dBm>\t<flags>\t<name>"
-                Map<String, String[]> best = new LinkedHashMap<String, String[]>();
-                for (String l : r.output.split("\n")) {
-                    String[] f = l.split("\t", 4);
-                    if (f.length < 4 || f[3].isEmpty()) continue;
-                    f[0] = f[0].trim();
-                    f[1] = f[1].trim();
-                    if (!whole(f[0]) || !whole(f[1])) continue;   // a line that doesn't parse: skipped, not a crash
-                    String[] was = best.get(f[3]);
-                    if (was == null || Integer.parseInt(f[1]) > Integer.parseInt(was[1])) best.put(f[3], f);
-                }
-                List<String[]> list = new ArrayList<String[]>(best.values());
-                java.util.Collections.sort(list, new java.util.Comparator<String[]>() {
-                    @Override
-                    public int compare(String[] x, String[] y) {
-                        return Integer.parseInt(y[1]) - Integer.parseInt(x[1]);
-                    }
-                });
-                if (list.isEmpty()) Ui.text(found, "Nothing yet: home Wi-Fi hasn't been on. Add a network by its name.", 19, false, Ui.GREY);
-                for (final String[] f : list) {
-                    final boolean open = !f[2].contains("WPA") && !f[2].contains("WEP");
-                    final boolean usable = !f[2].contains("WEP") && !f[2].contains("EAP");
-                    int mhz = Integer.parseInt(f[0]);
-                    LinearLayout row = netRow(found, bars(Integer.parseInt(f[1])), f[3], (mhz < 3000 ? "2.4" : "5") + " GHz, " + f[1] + " dBm"
-                            + (open ? ", open" : usable ? "" : ", not supported"), !usable);
-                    if (!usable) continue;
-                    Ui.button(row, "Join", new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            join(f[3], open);
-                        }
-                    });
-                }
-            }
-        }.start(a);
-    }
-
-    void join(final String name, final boolean open) {
-        if (open) {
-            save(name, "");
-            return;
-        }
-        new Ui.Job<Hmgapid.Result>() {
-            @Override
-            Hmgapid.Result work() throws Exception {
-                return Hmgapid.call("vehicle", "gear.park");
-            }
-
-            @Override
-            void done(Hmgapid.Result r, Exception e) {
-                boolean parked = e == null && r.code == 0 && r.output.trim().endsWith(" 1");
-                if (!parked) {
-                    a.message("Home Wi-Fi", "Shift to P to type a Wi-Fi key.");
-                    return;
-                }
-                final EditText key = Ui.field(a, "Key");
-                key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-                new Ui.Ask(a).setTitle(name).setView(key)
-                        .setPositiveButton("Join", new DialogInterface.OnClickListener() {
-                            @Override
-                            public void onClick(DialogInterface d, int w) {
-                                save(name, key.getText().toString());
-                            }
-                        })
-                        .setNegativeButton("Cancel", null).show();
-            }
-        }.start(a);
-    }
-
-    void save(final String name, final String key) {
-        new Ui.Job<Hmgapid.Result>() {
-            @Override
-            Hmgapid.Result work() throws Exception {
-                return key.isEmpty() ? Hmgapid.call("wifi", "join", name) : Hmgapid.call("wifi", "join", name, key);
-            }
-
-            @Override
-            void done(Hmgapid.Result r, Exception e) {
-                if (e != null || r.code != 0) {
-                    a.message("Home Wi-Fi", e != null ? "HMG-API isn't answering." : r.output.trim());
-                    return;
-                }
-                a.message("Home Wi-Fi", "Saved. The head unit joins it the next time the car is off in range.");
-                loadSaved();
-            }
-        }.start(a);
-    }
-
-    void forget(final String name) {
-        new Ui.Job<Hmgapid.Result>() {
-            @Override
-            Hmgapid.Result work() throws Exception {
-                return Hmgapid.call("wifi", "forget", name);
-            }
-
-            @Override
-            void done(Hmgapid.Result r, Exception e) {
-                loadSaved();
-            }
-        }.start(a);
-    }
-
-    /** a whole number, with a sign or not ("2437", "-61"), that fits an int */
-    static boolean whole(String s) {
-        try {
-            Integer.parseInt(s);
-            return true;
-        } catch (NumberFormatException e) {
-            return false;
-        }
     }
 }

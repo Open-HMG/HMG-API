@@ -92,6 +92,41 @@ final class Park {
         return row;
     }
 
+    /**
+     * Typing (a Wi-Fi password): only in P, as it's the driver's screen. what: "a Wi-Fi password". No
+     * reading on this car: the owner says it's in P, as for the steps above.
+     */
+    static void toType(final Activity a, final String what, final Runnable go) {
+        new Ui.Job<Integer>() {
+            @Override
+            Integer work() throws Exception {
+                Hmgapid.Result r = Hmgapid.call("vehicle", "gear.park");
+                return r.code == 0 ? parse(r.output) : -1;
+            }
+
+            @Override
+            void done(Integer g, Exception e) {
+                int v = e != null || g == null ? -1 : g;
+                if (v == 1) {
+                    go.run();
+                } else if (v == 0) {
+                    new Ui.Ask(a).setTitle("Shift to P first").setLead(gears(a, false))
+                            .setMessage("You can type " + what + " with the car in P.").setPositiveButton("OK", null).show();
+                } else {
+                    new Ui.Ask(a).setTitle("Is the car in P?").setLead(gears(a, true))
+                            .setMessage("HMG-API can't read the gear on this car. Type " + what + " only with the car in P.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("It's in P: go on", new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface d, int which) {
+                                    go.run();
+                                }
+                            }).show();
+                }
+            }
+        }.start(a);
+    }
+
     static void notParked(Activity a, String what) {
         new Ui.Ask(a).setTitle("Shift to P first").setLead(gears(a, false))
                 .setMessage(what + " only starts with the car in P: shifting into reverse while it runs can cut it off "

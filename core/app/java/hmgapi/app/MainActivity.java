@@ -164,6 +164,7 @@ public class MainActivity extends Activity {
     void show(int n) {
         if (n < 0 || n >= TABS.length) n = MODS;
         current = n;
+        if (n != SETTINGS) HomeWifiPage.fromGet = false;
         form = null;
         rail.select(n);
         heading.setText(TABS[n]);
