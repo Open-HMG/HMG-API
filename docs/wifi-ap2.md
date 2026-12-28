@@ -234,7 +234,8 @@ only Back ends it. A gear that can't be read counts as driving.
 the time in ap2 mode and reads its saved networks only when it starts, so HMG-API writes the change
 to Android's file and also gives it to the running client. No restart is needed, with two exceptions
 that the answer names: the client refuses the change, or a name with letters outside ASCII is
-changed or forgotten. Then it counts after a restart.
+changed or forgotten. Then it counts after a restart. Forgetting the last saved network ends Connect
+now, as Back does.
 
 **The car's client is never turned off in ap2 mode.** Turning it off can reload the Wi-Fi driver
 (seen on a car), which takes `tether` with it. If the driver reloads anyway (`tether` gone, or the
