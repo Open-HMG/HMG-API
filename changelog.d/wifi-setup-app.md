@@ -4,14 +4,16 @@
   range, the others by strength, saved ones out of range. **Scan** looks for networks from P. If
   that would cut a phone off wireless CarPlay or Android Auto, it asks first. Tap a new network,
   type its password (**Show password** helps) and it connects right away. **My network isn't
-  listed** still takes a typed name. Off-car only.
-- **Connecting to Wi-Fi shows what it's doing, and says why it failed.** It shows each step and
-  the time, with **Stop**, and gives up after 90 seconds with ways on: try again, change the
-  password (what you typed is kept) or choose another network. **Forget** and every other tap now
-  show their result, also when HMG-API refuses. A changed password for the network the car is on is
-  tried at once: the car leaves the network and joins it again, and the app says how that went.
-  **Back to the car's Wi-Fi** is there while it's still searching. With the second hotspot on, the page no longer says wireless CarPlay and
-  Android Auto go off: they keep working, and can drop for a moment. Off-car only.
+  listed** still takes a typed name, and now finds a hidden network too. Off-car only.
+- **Connecting to Wi-Fi shows what it's doing, and says why it failed.** It shows each step and the
+  time, with **Stop**, and gives up after 90 seconds with ways on: try again, change the password
+  (what you typed is kept) or choose another network. When the router gives the car no address, it
+  says that after 30 seconds and doesn't blame the password. **Forget** and every other tap now show
+  their result, also when HMG-API refuses. A changed password for the network the car is on is tried
+  at once: the car leaves the network and joins it again, and the app says how that went. **Back to
+  the car's Wi-Fi** is there while it's still searching. With the second hotspot on, the page no
+  longer says wireless CarPlay and Android Auto go off: they keep working, and can drop for a
+  moment. Off-car only.
 - **After the first connection the app offers the restart the second hotspot waits for.** Where
   the second hotspot is on by default, "Connected" now says it starts when the head unit restarts,
   with **Restart now**. Its switch says what it's waiting for, with **Restart now** or **Don't use

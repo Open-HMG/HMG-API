@@ -259,7 +259,7 @@ case $v in
     ADD_NETWORK) id=0; while grep -q "^$id|" "$N"; do id=$((id + 1)); done; echo "$id||||0" >> "$N"; echo $id ;;
     GET_NETWORK) [ "$f" = ssid ] || exit 1; have
         if [ -n "$(printf '%s' "$name" | LC_ALL=C tr -d ' -~')" ]; then printf '%s' "$name" | od -An -tx1 | tr -d ' \n'; echo; else echo "\"$name\""; fi ;;
-    SET_NETWORK) case $f in ssid|psk|key_mgmt|priority) ;; *) exit 1 ;; esac
+    SET_NETWORK) case $f in ssid|psk|key_mgmt|priority|scan_ssid) ;; *) exit 1 ;; esac
         have; [ ! -f "$FW/setnet.fail" ] || { echo FAIL; exit 0; }
         case $f in ssid) val=${val#\"}; name=${val%\"} ;; psk) val=${val#\"}; key=${val%\"} ;; key_mgmt) km=$val ;; esac; put ;;
     ENABLE_NETWORK) if [ "$id" = all ]; then [ -f "$FW/enable.fail" ] && { echo FAIL; exit 0; }; sed 's/[01]$/1/' "$N" > "$N.new"; mv "$N.new" "$N"; echo OK; exit 0; fi
@@ -392,6 +392,19 @@ check "join: no key for a network seen with a password: refused" "Locked has a p
 hasnt "... nothing saved" 'ssid="Locked"' "$(cat "$NET")"
 check "... an open one it saw: saved open" "saved: OpenCafe" "$(HMGAPI_WIFI_PSK= verb join OpenCafe)"
 verb forget OpenCafe >/dev/null
+# a hidden network: the client only finds it by asking for it by name (scan_ssid). One the list has isn't asked for
+scan1() { sed -n "/ssid=\"$1\"/,/^}/p" "$NET" | grep -c scan_ssid=1 || true; }
+HMGAPI_WIFI_PSK=hidden-key-1 verb join HiddenHome >/dev/null; HMGAPI_WIFI_PSK=locked-key-1 verb join Locked >/dev/null
+check "join: a name no search has shown: saved as a hidden one; one from the list isn't" "1 0" "$(scan1 HiddenHome) $(scan1 Locked)"
+printf '5745\t-68\t[WPA2-PSK-CCMP][ESS]\tHiddenHome\n' >> "$X/data/hmgapi/wifi/seen"
+HMGAPI_WIFI_PSK=hidden-key-2 verb join HiddenHome >/dev/null
+check "... found since, so it's in the list too: a new key keeps it" "1 1" "$(scan1 HiddenHome) $(grep -c 'psk="hidden-key-2"' "$NET")"
+verb forget HiddenHome >/dev/null; HMGAPI_WIFI_PSK=hidden-key-3 verb join HiddenHome >/dev/null
+check "... forgotten and picked from the list: still" "1 1" "$(scan1 HiddenHome) $(grep -c HiddenHome "$X/data/hmgapi/wifi/hidden")"
+verb forget HiddenHome >/dev/null; rm "$X/data/hmgapi/wifi/hidden"
+printf 'network={\n\tssid="HiddenHome"\n\tscan_ssid=1\n\tkey_mgmt=NONE\n}\n' >> "$NET"; HMGAPI_WIFI_PSK=hidden-key-4 verb join HiddenHome >/dev/null
+check "... saved so by the car's own settings: kept too" 1 "$(scan1 HiddenHome)"
+verb forget HiddenHome >/dev/null; verb forget Locked >/dev/null; rm -f "$X/data/hmgapi/wifi/hidden"
 # the key from a file, taken as it is ($ and the like intact; no newline needed)
 printf '%s' 'pa$$w0rd$HOME!' > "$T/keyfile"
 check "join: the key from HMGAPI_WIFI_PSK_FILE" "saved: Locked" "$(HMGAPI_WIFI_PSK_FILE=$T/keyfile verb join Locked)"
@@ -463,6 +476,7 @@ rc=0; out=$(HMGAPI_WIFI_PSK='some new $key' verb join Other) || rc=$?
 check "home Wi-Fi on, a network added: saved" "0 saved: Other" "$rc $out"
 has "... in the file" 'psk="some new $key"' "$(cat "$NET")"
 check "... and in the running client, on" '2|Other|some new $key|WPA-PSK|1' "$(grep Other "$F/fw/nets")"
+check "... never seen, so the client asks for it by name" "SET_NETWORK 2 scan_ssid 1" "$(grep scan_ssid "$F/fw/wpa.log")"
 check "... which looks for it" RECONNECT "$(grep -x -e RECONNECT -e DISCONNECT "$F/fw/wpa.log")"
 hasnt "... its key in no command line" 'new $key' "$(cat "$F/fw/args.log")"
 rc=0; out=$(verb forget Other) || rc=$?
@@ -2369,6 +2383,22 @@ check "... the client refuses the change: what a restart is needed for comes fir
 after-restart: the car's Wi-Fi client didn't take it while running: it can join after a restart" "$rc $out"
 check "... and it joins again as it was" "0|Willows|willows-key-2|WPA-PSK|1 RECONNECT " "$(grep '^0|' "$F/fw/nets") $(cmds)"
 printf '%s\n' "$keep" > "$NET"; printf '%s\n' "$netsk" > "$F/fw/nets"
+# ... with no Connect now running (joined while parked, the car on since): in P it has half a minute to be back
+rm -f "$WS/manual"; wst COMPLETED; at_s 51900; wk >/dev/null; : > "$F/fw/wpa.cmds"
+has "a new password for the network it's on, no request, the car on in P: tried" "reconnecting: " "$(HMGAPI_WIFI_PSK=willows-key-4 verb join Willows)"
+at_s 51905; wk >/dev/null; at_s 51925; wk >/dev/null
+check "... still looked for at the next checks" "searching no 0" "$(state) $(yn test -f "$A2/nosearch") $(grep -cx DISCONNECT "$F/fw/wpa.cmds" || true)"
+at_s 51931; wk >/dev/null
+check "... not back after half a minute: as when it's lost with the car on" "waiting yes" "$(state) $(yn test -f "$A2/nosearch")"
+rm -f "$A2/nosearch"; wst COMPLETED; at_s 51990; wk >/dev/null; echo 0 > "$F/fw/veh.gear.park"; : > "$F/fw/wpa.cmds"
+out=$(HMGAPI_WIFI_PSK=willows-key-5 verb join Willows); at_s 51995; wk >/dev/null
+hasnt "... while driving: not said to be tried" "reconnecting:" "$out"
+check "... it stays connected, the client has the new key for the next time" "up 0 0|Willows|willows-key-5|WPA-PSK|1" "$(state) $(grep -c DISABLE_NETWORK "$F/fw/wpa.cmds" || true) $(grep '^0|' "$F/fw/nets")"
+# joined to one network, a new key for another: not said to be tried
+echo 1 > "$F/fw/veh.gear.park"; HMGAPI_WIFI_PSK=attic-key-1 verb join Attic >/dev/null; out=$(HMGAPI_WIFI_PSK=attic-key-2 verb join Attic)
+check "a new key for a network it isn't on, joined to another: saved, not said to be tried" "saved: Attic|Willows" "$out|$(verb current)"
+verb forget Attic >/dev/null; rm -f "$A2/rejoin.t"; echo "$(bootnow) 99999" > "$WS/manual"
+printf '%s\n' "$keep" > "$NET"; printf '%s\n' "$netsk" > "$F/fw/nets"
 # joined to the network that's forgotten
 wst COMPLETED; at_s 51820; wk >/dev/null; keep=$(cat "$NET"); echo "0 " > "$A2/freqlist.orig"; verb forget Willows >/dev/null
 check "forget the network it's joined to: left, its band limit forgotten too" "SCANNING 0 no" "$(sed -n 's/^wpa_state=//p' "$F/fw/wpa.status") $(grep -c Willows "$F/fw/nets" || true) $(yn test -f "$A2/freqlist.orig")"
@@ -2743,6 +2773,13 @@ check "... and a network chosen after it counts" "SELECT_NETWORK 1" "$(sel)"
 : > "$F/fw/wpa.cmds"; verb now 999 >/dev/null || true; wk >/dev/null
 check "a Connect now that's refused: the choice stands" "" "$(sel)"
 verb back >/dev/null; wk >/dev/null
+# the chosen network forgotten: the request was for that one, so it ends (the others were off in the client for it)
+cp "$F/fw/nets" "$F/fw/nets.was"; asked use Cascadia; check "(use: the hotspot off for it)" "searching off" "$(state) $(ap)"
+verb forget Willows >/dev/null; wk >/dev/null
+check "another network forgotten: the request goes on" "searching off yes" "$(state) $(ap) $([ -f "$WS/use" ] && echo yes || echo no)"
+printf '%s\n' "$netwas" > "$NET"; printf '0|Willows||NONE|0\n1|Cascadia||NONE|1\n' > "$F/fw/nets"; : > "$F/fw/wpa.cmds"; verb forget Cascadia >/dev/null; wk >/dev/null
+check "the chosen one forgotten: the others usable again, the hotspot back at once" "waiting 2 no no|REMOVE_NETWORK 1|ENABLE_NETWORK all" "$(state) $(ap) $([ -f "$WS/use" ] && echo yes || echo no) $([ -f "$WS/manual" ] && echo yes || echo no)|$(sel)"
+printf '%s\n' "$netwas" > "$NET"; mv "$F/fw/nets.was" "$F/fw/nets"
 bootnow > "$WS/mode"; : > "$F/fw/client"; echo running > "$F/fw/props/init.svc.wpa_supplicant"; printf '\nnetwork={\n\tssid="Brandnew"\n\tkey_mgmt=NONE\n}\n' >> "$NET"
 asked use Brandnew
 check "use: saved, but the running client doesn't know it: said, nothing changed" "1 no" "$r $([ -f "$WS/use" ] && echo yes || echo no)"

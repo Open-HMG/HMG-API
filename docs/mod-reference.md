@@ -851,8 +851,10 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   It's how HMG-API's updater is meant to get online later.
 - The networks: in Android's own Wi-Fi config, added and forgotten in the HMG-API app (typing
   a key needs P), also while home Wi-Fi is on: the running client gets the change too. A new
-  password for a network the client has already makes it leave and join again, and the answer's
-  second line then starts with `reconnecting:`. A line that starts with `after-restart:` (from
+  password for the network it's on, or looks for, makes it leave and join again, and the answer's
+  second line then starts with `reconnecting:`; while driving it stays connected, and the password
+  is for the next time. A name no search has shown is saved as a hidden network. Forgetting the last
+  network, or the one chosen with `wifi use`, ends the request. A line that starts with `after-restart:` (from
   `wifi join`, `wifi forget` or `wifi use`) says what only a restart of the head unit brings; these
   two first words stay as they are, the rest of the line may change. The app's list is what
   `hmgapid wifi scan` finds, in P, also with no network saved yet, with the saved ones

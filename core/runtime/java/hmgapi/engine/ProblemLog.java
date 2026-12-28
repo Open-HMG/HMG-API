@@ -369,6 +369,11 @@ final class ProblemLog {
         } catch (Exception ignored) {
             // none seen yet
         }
+        try {
+            for (String l : Engine.read(new File(e.data, "wifi/hidden")).split("\n")) if (!l.trim().isEmpty()) r.add(l);
+        } catch (Exception ignored) {
+            // none typed
+        }
         java.util.Collections.sort(r, new Comparator<String>() {
             @Override
             public int compare(String a, String b) { return b.length() - a.length(); }

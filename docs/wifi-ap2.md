@@ -234,10 +234,20 @@ only Back ends it. A gear that can't be read counts as driving.
 the time in ap2 mode and reads its saved networks only when it starts, so HMG-API writes the change
 to Android's file and also gives it to the running client. No restart is needed, with two exceptions
 that the answer names, on a line that starts with `after-restart:`: the client refuses the change, or
-a name with letters outside ASCII is changed or forgotten. Then it counts after a restart. A new
-password for the network it's on makes the client leave and join again at once (the answer's second line
-starts with `reconnecting:`), so whether it's connected after that says whether the password is right. Forgetting
-the last saved network ends Connect now, as Back does.
+a name with letters outside ASCII is changed or forgotten. Then it counts after a restart.
+
+A new password for the network it's on makes the client leave and join again at once (the answer's
+second line starts with `reconnecting:`), so whether it's connected after that says whether the password
+is right. With the car on, in P and no Connect now running, it has 30 seconds for that; not back by then,
+it's lost as at any other time with the car on. While driving it stays connected, and the new password is
+for the next time. The same goes for a network it isn't on while it's joined to another: only saved.
+
+A network whose name no search has shown may be hidden, so it's saved with `scan_ssid=1`: the client then
+asks for it by name at each search. The name is kept in `wifi/hidden`, so a later password change, or
+picking it from the list once it was found, keeps that.
+
+Forgetting the last saved network ends Connect now, as Back does. So does forgetting the one that was
+chosen with `wifi use`; the others can be used again from then on.
 
 **A search you ask for** (`hmgapid wifi scan`, in P only) looks at every channel once. While the
 hotspot is up, the idle client is otherwise limited to the hotspot's channel; that limit is lifted for
