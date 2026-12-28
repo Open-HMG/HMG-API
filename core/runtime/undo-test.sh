@@ -46,7 +46,12 @@ echo "USER     PID   PPID  VSIZE  RSS     WCHAN    PC         NAME"
 p=\$(cat "$T/server"); [ "\$p" != crash ] || { p=\$(cat "$T/n" 2>/dev/null || echo 700); p=\$((p + 1)); echo \$p > "$T/n"; }
 echo "system    \$p   122   562200 61900 ffffffff 400e2408 S system_server"
 E
-printf '#!/bin/sh\necho "$*" >> "%s/pm.calls"\n[ ! -f "%s/no-pm" ] && echo "package:/system/framework/framework-res.apk"\n' "$T" "$T" > "$T/bin/pm"
+cat > "$T/bin/pm" <<E
+#!/bin/sh
+# each call with what boot.sh goes by at that moment: a check that fails says why it was asked
+echo "\$* (\$(cat $R/proc/sys/kernel/random/boot_id), up [\$(cat $T/booted)], failed starts [\$(cat $D/hook/starts)], hook: \$(echo \$(ls $D/hook)), dev: \$(echo \$(ls -A $R/dev)))" >> "$T/pm.calls" 2>&1
+[ ! -f "$T/no-pm" ] && echo "package:/system/framework/framework-res.apk"
+E
 chmod +x "$T"/bin/*
 for c in cp mv rm sync chmod cat; do
     real=$(command -v $c)
@@ -446,7 +451,7 @@ echo crash > "$T/server"; BOOT; echo 1 > "$T/booted"; sleep 6
 check "hooks off (nothing counts starts), system_server a new one each time: a crash loop, kept" yes "$(yes_no "$D/state/undo/list")"
 : > "$T/server"; sleep 4
 check "... no system_server: kept" yes "$(yes_no "$D/state/undo/list")"
-check "... Android not asked while it isn't a good start" no "$(yes_no "$T/pm.calls")"
+check "... Android not asked while it isn't a good start" "" "$(cat "$T/pm.calls" 2>/dev/null)"
 : > "$T/no-pm"; echo 812 > "$T/server"; sleep 6
 check "... Android not answering: kept" yes "$(yes_no "$D/state/undo/list")"
 rm "$T/no-pm"; until_ '[ ! -d "$D/state/undo" ]'
