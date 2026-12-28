@@ -153,7 +153,8 @@ check "a state publish with every result kept: nothing left for the background" 
 # what changed while it ran is looked at again. $H there: the search lasts (HMGAPI_TEST_SITES_HOLD)
 H=$T/hold
 waitfor() { i=0; until eval "$1"; do i=$((i + 1)); [ $i -lt 150 ] || return 1; sleep 0.1; done; }
-sites() { touch $H; HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_SITES_HOLD=$H java -cp "$CP" hmgapi.engine.Engine sites > $T/bg.out 2>&1 & bg=$!; waitfor '[ -e $H.on ]' || true; }
+start() { touch $H; HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_SITES_HOLD=$H java -cp "$CP" hmgapi.engine.Engine sites > $T/bg.out 2>&1 & bg=$!; }
+sites() { start; waitfor '[ -e $H.on ]' || true; }
 ended() { rm -f $H $H.on; set +e; wait $bg; rc=$?; set -e; out=$(cat $T/bg.out); }
 site() { printf 'id t\nfile /system/lib/libt.so\nsite s 32 %s\nverify s 32\npatch s+0x10 %s\n' "$(md5at $R/system/lib/libt.so 0x2164 32)" "$1"; }
 kept() { ls $D/public/sites/m 2>/dev/null | grep -c '\.recipe$'; }
@@ -207,6 +208,17 @@ has "... and gives up saying who has it, when it takes too long" "busy: another 
 check "... with the request kept for the next" "4 yes" "$rc $([ -e $D/state/sites.again ] && echo yes || echo no)"
 eng sites
 check "... which finds them" "0 2" "$rc $(kept)"
+# boot.sh putting files back (Undo.settle): a search doesn't begin, nor store what it found, until that's over
+undoing() { mkdir -p $R/dev/.hmgapi-undo $R/proc/88; echo 88 > $R/dev/.hmgapi-undo/pid; echo "sh boot.sh undo" > $R/proc/88/cmdline; }
+rm -rf $D/public/sites; undoing
+start; sleep 3
+check "engine sites while an undo is at work: waits for it" "no 0" "$([ -e $H.on ] && echo yes || echo no) $(kept)"
+rm $R/proc/88/cmdline; waitfor '[ -e $H.on ]' || true
+check "... then searches" yes "$([ -e $H.on ] && echo yes || echo no)"
+undoing; rm -f $H; sleep 1.5
+check "an undo that begins during the search: nothing stored yet" 0 "$(kept)"
+rm -r $R/proc/88 $R/dev/.hmgapi-undo; ended
+check "... stored once it's over" "0 2" "$rc $(kept)"
 
 touch $D/mods/m/.disabled
 eng sites

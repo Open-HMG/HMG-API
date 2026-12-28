@@ -297,12 +297,10 @@ final class Undo {
      * Before any engine command that has the engine's lock: waits for boot.sh's undo if it's at work
      * (it checks for a running engine after taking its own lock, so never both), then makes the
      * record match an undo that finished without the engine. False: the undo is still at work.
+     * (engine sites takes the lock in between and only waits: it doesn't use the record.)
      */
     static boolean settle(Engine e) throws Exception {
-        for (int i = 0; atWork(e); i++) {
-            if (i >= 600) return false;
-            Thread.sleep(200);
-        }
+        if (!over(e)) return false;
         File d = undone(e);
         if (!d.isDirectory()) return true;
         Undo u = new Undo(e);
@@ -348,6 +346,18 @@ final class Undo {
             LiveState.publish(e);
         } catch (Exception x) {
             e.out.add("WARNING: couldn't publish the mods' state: " + x);   // the command goes on: the next one publishes it
+        }
+        return true;
+    }
+
+    /** waits for boot.sh's undo if it's at work, two minutes at most; false: it still is, and the owner is told */
+    static boolean over(Engine e) throws InterruptedException {
+        for (int i = 0; atWork(e); i++) {
+            if (i >= 600) {
+                e.out.add("busy: HMG-API is putting back files that kept Android from starting; try again when it has");
+                return false;
+            }
+            Thread.sleep(200);
         }
         return true;
     }

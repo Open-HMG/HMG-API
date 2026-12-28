@@ -636,10 +636,7 @@ public final class Engine {
         facts = new SystemCheck.Facts(root, (Map<String, Object>) hmgapi.get("car"));
         facts.basePowersWifi = BaseState.powersWifi(this);
         if (safeCmd) return Safe.run(this, args);
-        if (locked && !settingsLocked && !Undo.settle(this)) {
-            out.add("busy: HMG-API is putting back files that kept Android from starting; try again when it has");
-            return 4;
-        }
+        if (locked && !settingsLocked && !Undo.settle(this)) return 4;
 
         if ("status".equals(cmd)) return status();
         if ("verify-map".equals(cmd)) return MapCheck.run(this);

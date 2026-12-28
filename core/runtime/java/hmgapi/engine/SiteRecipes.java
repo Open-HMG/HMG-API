@@ -172,11 +172,19 @@ public final class SiteRecipes {
         return null;
     }
 
-    /** search for whatever has no result yet, until nothing new is left; false: the engine's lock never came free */
+    /** the engine's lock, and no undo of boot.sh's at work (as every engine run that has it: Undo.settle) */
+    static boolean lock(Engine e) throws Exception {
+        if (!e.lock("sites")) return false;
+        if (Undo.over(e)) return true;
+        Engine.release();
+        return false;
+    }
+
+    /** search for whatever has no result yet, until nothing new is left; false: the engine's lock never came free, or an undo is still at work */
     static boolean pass(Engine e, Set<String> tried, SiteFind.Found found) throws Exception {
         for (boolean first = true; ; first = false) {
             List<Job> jobs = new java.util.ArrayList<Job>();
-            if (!e.lock("sites")) return false;
+            if (!lock(e)) return false;
             int said = e.out.size();
             try {
                 run(e, jobs, found);
@@ -214,7 +222,7 @@ public final class SiteRecipes {
             e.out.add(failed);
             return true;
         }
-        if (!e.lock("sites")) return false;
+        if (!lock(e)) return false;
         try {
             if (r == null || !j.still()) {
                 tried.remove(j.key());   // back as it was later on: searched then
