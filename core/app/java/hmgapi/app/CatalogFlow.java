@@ -249,14 +249,14 @@ final class CatalogFlow {
 
     private static void run(final Activity a, final List<String> ids, final boolean update, final Choice ch, final Done done) {
         final android.app.Dialog wait = new Ui.Ask(a)
-                .setMessage("Downloading and installing… (leave the head unit on)").setCancelable(false).show();
+                .setMessage("Downloading and installing… (leave the head unit on)" + MainActivity.checkFirst()).setCancelable(false).show();
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
                 List<String> c = new ArrayList<String>(Arrays.asList("engine", update ? "update" : "catalog-install"));
                 c.addAll(ids);
                 ch.args(c);
-                return Hmgapid.call(1800000, c.toArray(new String[0]));
+                return Hmgapid.call(PlanTurn.ENGINE_MS, c.toArray(new String[0]));
             }
 
             @Override
@@ -292,63 +292,6 @@ final class CatalogFlow {
     /** a check that failed ("error"): why, and that what's shown is the last check that worked; none: what it found when nothing is shown ("no updates") */
     static String failed(JSONObject d, String none) {
         return CheckLine.failed(d.optString("error"), d.optLong("checked", 0), none);
-    }
-
-    /**
-     * What the Connect button says while it works. With the second hotspot (ap2 mode, wifi.json "beside") wireless
-     * CarPlay and Android Auto stay on, on home Wi-Fi's channel; without it the car's Wi-Fi is the client meanwhile.
-     */
-    static String connecting() {
-        boolean beside = false;
-        try {
-            beside = new JSONObject(UsbFolders.read(new java.io.File("/data/hmgapi/public/wifi.json"))).optBoolean("beside");
-        } catch (Exception ignored) {
-            // not written yet: as without ap2 mode
-        }
-        return beside ? "Connecting to home Wi-Fi… (wireless CarPlay and Android Auto stay on; a phone may drop for a moment)"
-                : "Connecting to home Wi-Fi… (wireless CarPlay and Android Auto are off meanwhile)";
-    }
-
-    /** Home Wi-Fi for a while (the car in P), so a check can run now: hmgapid wifi now 15 */
-    static void connect(final Activity a, final Runnable then) {
-        new Ui.Job<Hmgapid.Result>() {
-            @Override
-            Hmgapid.Result work() throws Exception {
-                Hmgapid.Result r = Hmgapid.call("wifi", "now", "15");
-                if (r.code != 0) return r;
-                String st = "";
-                int failed = 0;
-                for (int i = 0; i < 45; i++) {   // up to 90 s to join
-                    Thread.sleep(2000);
-                    java.io.File f = new java.io.File("/data/hmgapi/public/wifi.json");
-                    try {
-                        st = new JSONObject(UsbFolders.read(f)).optString("state");
-                    } catch (Exception ignored) {
-                        st = "";   // not written yet
-                    }
-                    if ("up".equals(st)) return r;
-                    // joined, but a step refused: the keeper tries again at every check (10 s), so 30 s of it is
-                    // three tries, and no point waiting the rest
-                    failed = "failed".equals(st) ? failed + 1 : 0;
-                    if (failed >= 15) break;
-                }
-                r.code = 1;
-                r.output = "failed".equals(st)
-                        ? "Home Wi-Fi joined your network, but its routes or DNS couldn't be set up, so there's no internet through it (tried again at every check)."
-                        : "Home Wi-Fi didn't connect within 90 seconds. Is the car near your network, and is it saved in Settings → Wi-Fi?";
-                return r;
-            }
-
-            @Override
-            void done(Hmgapid.Result r, Exception e) {
-                if (e != null || r.code != 0) {
-                    new Ui.Ask(a).setTitle("Not connected").setMessage(e != null ? e.getMessage() : r.output.trim())
-                            .setPositiveButton("OK", null).show();
-                    return;
-                }
-                then.run();
-            }
-        }.start(a);
     }
 
     /** an install or update done (staged, not applied): what it did, and applying it now (the main screen's plan, then its OK) */

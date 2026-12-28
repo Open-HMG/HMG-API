@@ -42,6 +42,16 @@ final class Hmgapid {
 
     /** timeoutMs: how long to wait for output (the engine prints only when it's done). */
     static Result call(int timeoutMs, String... args) throws IOException {
+        if (!PlanTurn.changes(args)) return ask(timeoutMs, args);
+        PlanTurn.begin();   // a change check running now is of before this
+        try {
+            return ask(timeoutMs, args);
+        } finally {
+            PlanTurn.end();
+        }
+    }
+
+    private static Result ask(int timeoutMs, String... args) throws IOException {
         LocalSocket s = new LocalSocket();
         try {
             s.connect(new LocalSocketAddress("hmgapid", LocalSocketAddress.Namespace.ABSTRACT));

@@ -57,11 +57,10 @@ final class UpdatesTab {
                 load(true);
             }
         });
-        connect = Ui.button(buttons, "Connect to home Wi-Fi (15 min)", new View.OnClickListener() {
+        connect = Ui.button(buttons, "Connect to Wi-Fi", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                message.setText(CatalogFlow.connecting());
-                CatalogFlow.connect(a, new Runnable() {
+                WifiConnect.offline(a, new Runnable() {
                     @Override
                     public void run() {
                         load(true);
@@ -121,7 +120,7 @@ final class UpdatesTab {
                 }
                 final boolean online = d.optBoolean("online");
                 // joined but with a route or DNS step refused (failed): connecting again isn't the way
-                final boolean failed = !online && "failed".equals(HomeWifiPage.state());
+                final boolean failed = !online && "failed".equals(HomeWifiPage.read().state);
                 connect.setVisibility(online || failed ? View.GONE : View.VISIBLE);
                 when.setText(CatalogFlow.checked(d));
                 JSONArray mods = d.optJSONArray("mods");
@@ -129,7 +128,7 @@ final class UpdatesTab {
                 if (d.has("error")) message.setText(CatalogFlow.failed(d, n > 0 || d.optJSONArray("withdrawn") != null ? null : "no updates"));
                 else if (n == 0) message.setText(d.optLong("checked", 0) > 0 ? "Everything is up to date." : "Not checked yet: tap Check now"
                         + (online ? "." : failed ? " (home Wi-Fi is joined, but its routes or DNS couldn't be set up, so HMG-API has no internet "
-                                + "through it: tried again at every check)." : " (home Wi-Fi isn't connected: Connect to home Wi-Fi, in P)."));
+                                + "through it: tried again at every check)." : " (home Wi-Fi isn't connected: Connect to Wi-Fi, in P)."));
                 else message.setText(n + (n == 1 ? " update" : " updates") + " available" + (online ? "." : failed
                         ? " (home Wi-Fi is joined, but has no internet for HMG-API yet: tried again at every check)." : " (offline: connect to install)."));
                 JSONArray wd = d.optJSONArray("withdrawn");

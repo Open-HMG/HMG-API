@@ -5,4 +5,5 @@
   wireless CarPlay and Android Auto stays up in ap2 mode, or comes back afterwards without it; with a
   phone on it, HMG-API asks first. `hmgapid wifi use <network>` connects to one saved network and no
   other for that time, and `hmgapid wifi current` says which one is joined. Hidden networks no longer
-  show up as lines of odd characters. Off-car only.
+  show up as lines of odd characters. When only a restart gets the car to use a saved or forgotten
+  network, HMG-API's answer now starts that line with `after-restart:`, for apps and scripts. Off-car only.

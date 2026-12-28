@@ -233,8 +233,10 @@ only Back ends it. A gear that can't be read counts as driving.
 **Adding and forgetting networks** works whether home Wi-Fi is on or not. The car's client runs all
 the time in ap2 mode and reads its saved networks only when it starts, so HMG-API writes the change
 to Android's file and also gives it to the running client. No restart is needed, with two exceptions
-that the answer names: the client refuses the change, or a name with letters outside ASCII is
-changed or forgotten. Then it counts after a restart.
+that the answer names, on a line that starts with `after-restart:`: the client refuses the change, or
+a name with letters outside ASCII is changed or forgotten. Then it counts after a restart. A new
+password for the network it's on makes the client leave and join again at once (the answer's second line
+starts with `reconnecting:`), so whether it's connected after that says whether the password is right.
 
 **A search you ask for** (`hmgapid wifi scan`, in P only) looks at every channel once. While the
 hotspot is up, the idle client is otherwise limited to the hotspot's channel; that limit is lifted for
@@ -245,8 +247,9 @@ the head unit is too slow to answer within 20 seconds, the search still finishes
 `wifi scan` within a minute gets its list without turning the hotspot off again.
 
 **One network you choose** (`hmgapid wifi use <network>`, in P only) is the only one the client tries,
-until that request ends or you tap Connect now. If you shift out of P before it has started, it waits
-until the car is in P again, as long as the request lasts.
+until that request ends or you tap Connect now. As with Connect now, shifting out of P ends the
+request: joined, it may stay joined; not joined yet, it stops looking. While home Wi-Fi is off because
+your network uses the hotspot's addresses, choosing one is refused, with the ways out.
 
 **The car's client is never turned off in ap2 mode**, with one exception. Turning it off can reload
 the Wi-Fi driver (seen on a car), which takes `tether` with it. The exception is a search you ask for
@@ -478,6 +481,7 @@ its interface was still named `wlan1`. On a car, still to check:
 - mobile data sharing, on a car with a hotspot data plan;
 - a search for networks (`hmgapid wifi scan`): with nothing saved, beside the hotspot, and without ap2
   mode, where the hotspot has to come back; and joining one chosen network (`hmgapid wifi use`);
+- a new password for the network the car is on: a right one and a wrong one;
 - the rebuild after the Wi-Fi driver reloads;
 - the hotspot's address server (dnsmasq) idle while the hotspot is up, and phones still getting an
   address: `top` shows it near 0% (it used a whole core before).
