@@ -373,6 +373,25 @@ check "a keeper script only under its own name" "" "$(run root services hmgapi |
 has "a mod's service: its lookups in its own process (never netd's cellular DNS)" "dns=local" "$(run root service-log svc dnsmode)"
 has "HMG-API's own keepers: the system's DNS" "wifi keeper dns=." "$(run root service-log hmgapi wifi)"
 has "wpa: nobody listening" "wpa_supplicant isn't answering" "$(run root wpa "$T/no-such-socket" STATUS)"
+# a command from stdin ("-"): what carries a network's key, so it's in no argument
+python3 - "$T/wpa.sock" "$T/wpa.got" <<'PY' &
+import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+s.bind(sys.argv[1]); s.settimeout(30)
+for _ in range(3):
+    try: d, who = s.recvfrom(4096)
+    except socket.timeout: break
+    open(sys.argv[2], "ab").write(b"[" + d + b"]")
+    s.sendto(b"<3>CTRL-EVENT-SCAN-RESULTS", who); s.sendto(b"OK\n", who)
+PY
+WPAPY=$!
+n=0; while [ ! -S "$T/wpa.sock" ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+check "wpa: a command as an argument" OK "$(run root wpa "$T/wpa.sock" PING)"
+check "wpa -: the command from stdin" OK "$(printf '%s\n' 'SET_NETWORK 1 psk "a $ key  9"' | run root wpa "$T/wpa.sock" -)"
+check "... its first line only, no newline needed" OK "$(printf 'STATUS\nnot this' | run root wpa "$T/wpa.sock" -)"
+check "... sent as it is" '[PING][SET_NETWORK 1 psk "a $ key  9"][STATUS]' "$(cat "$T/wpa.got")"
+has "... a longer one than any command: refused" "too long" "$(head -c 600 /dev/zero | tr '\0' a | run root wpa "$T/wpa.sock" -)"
+wait $WPAPY 2>/dev/null || true
 # wifi: the app's home Wi-Fi verbs, through the keeper's script; the key only in its environment
 mv "$S/state/wifi.sh" "$S/state/wifi.sh.keep"
 check "wifi: off without its keeper" "home Wi-Fi is off (HMG-API settings)" "$(run root wifi saved)"

@@ -3469,6 +3469,8 @@ static int client(int argc, char **argv)
 
 /* ---------------- home Wi-Fi's helper (run locally, not through the daemon) ----------------
  * hmgapid wpa <ctrl socket> <cmd>  one wpa_supplicant (or hostapd) control command, its answer on stdout
+ * hmgapid wpa <ctrl socket> -      the command from stdin (its first line): one with a network's key in it, which must
+ *                                  not be in an argument (every process can read those)
  * Used by HMG-API's home Wi-Fi keeper (state/wifi.sh). */
 #define x_send(fd, b, n) S4(289, fd, b, n, 0)
 #define x_recv(fd, b, n) S4(291, fd, b, n, 0)
@@ -3481,7 +3483,22 @@ static int wpa_ctl(int argc, char **argv)
     struct { int fd; short ev, rev; } pf;
     int fd, i, r;
     sl n, pid = x_getpid();
-    if (argc != 4 || slen(argv[2]) >= sizeof to.path) { out(2, "usage: hmgapid wpa <ctrl socket> <command>\n"); return 2; }
+    static char in[512];
+    const char *cmd;
+    if (argc != 4 || slen(argv[2]) >= sizeof to.path) { out(2, "usage: hmgapid wpa <ctrl socket> <command, or - for stdin>\n"); return 2; }
+    cmd = argv[3];
+    if (seq(cmd, "-")) {
+        ul got = 0, j;
+        while (got < sizeof in - 1 && (n = x_read(0, in + got, sizeof in - 1 - got)) != 0) {
+            if (n == -EINTR) continue;
+            if (n < 0) break;
+            got += (ul)n;
+        }
+        if (got == sizeof in - 1) { out(2, "hmgapid: wpa: that command is too long\n"); return 2; }
+        for (j = 0; j < got && in[j] != '\n'; j++) ;
+        in[j] = 0;
+        cmd = in;
+    }
     mset(&to, 0, sizeof to); mset(&me, 0, sizeof me);
     to.fam = me.fam = 1;   /* AF_UNIX */
     mcpy(to.path, argv[2], slen(argv[2]));
@@ -3491,7 +3508,7 @@ static int wpa_ctl(int argc, char **argv)
     fd = (int)x_socket(1, 2, 0);   /* AF_UNIX, SOCK_DGRAM */
     if (fd < 0 || x_bind(fd, &me, 2 + 20) < 0) { out(2, "hmgapid: wpa: no socket\n"); return 1; }
     if (x_connect(fd, &to, sizeof to) < 0) { out(2, "hmgapid: wpa: wpa_supplicant isn't answering\n"); x_close(fd); return 1; }
-    if (x_send(fd, argv[3], slen(argv[3])) < 0) { out(2, "hmgapid: wpa: send failed\n"); x_close(fd); return 1; }
+    if (x_send(fd, cmd, slen(cmd)) < 0) { out(2, "hmgapid: wpa: send failed\n"); x_close(fd); return 1; }
     for (;;) {
         pf.fd = fd; pf.ev = POLLIN; pf.rev = 0;
         r = (int)x_poll(&pf, 1, 10000);

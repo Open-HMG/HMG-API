@@ -230,14 +230,44 @@ cat > "$F/bin/hmgapid" <<'S'
 #!/bin/bash
 case $1 in
     vehicle) v=$(cat "$FW/veh.$2" 2>/dev/null); [ -n "$v" ] && echo "$2 $v"; exit 0 ;;
-    wpa) c=$3; echo "$c" >> "$FW/wpa.log"
+    wpa) c=$3; echo "$*" >> "$FW/args.log"
+        [ "$c" != - ] || IFS= read -r c   # the command from stdin (one with a key in it)
+        case $c in "SET_NETWORK "*" psk "*) echo "${c%% psk *} psk (hidden)" ;; *) echo "$c" ;; esac >> "$FW/wpa.log"
         [ -f "$FW/client" ] || exit 1   # the car's client isn't running: no socket
+        "$FW/../bin/nets" "$c" && exit 0
         case $c in
             STATUS) cat "$FW/wpa.status" ;;
             SIGNAL_POLL) echo "RSSI=-61" ;;
             SCAN_RESULTS) printf 'bssid / frequency / signal level / flags / ssid\naa:aa\t2437\t-61\t[WPA2-PSK-CCMP][ESS]\tWillows\nbb:bb\t5180\t-70\t[WPA2-PSK-CCMP][ESS]\tOther\n' ;;
             *) echo OK ;;
         esac ;;
+esac
+S
+# the networks the running client knows ($FW/nets: id|name|key|key_mgmt|enabled), as wpa_supplicant answers for them
+cat > "$F/bin/nets" <<'S'
+#!/bin/bash
+N=$FW/nets; [ -f "$N" ] || : > "$N"
+c=$1; v=${c%% *}; rest=${c#"$v"}; rest=${rest# }; id=${rest%% *}; rest=${rest#"$id"}; rest=${rest# }; f=${rest%% *}; val=${rest#"$f"}; val=${val# }
+line=$(grep "^$id|" "$N"); IFS='|' read -r _ name key km en <<X
+$line
+X
+put() { grep -v "^$id|" "$N" > "$N.new"; echo "$id|$name|$key|$km|$en" >> "$N.new"; mv "$N.new" "$N"; echo OK; }
+have() { [ -n "$line" ] || { echo FAIL; exit 0; }; }
+case $v in
+    PING) [ -f "$FW/wpa.silent" ] || echo PONG ;;
+    LIST_NETWORKS) echo "network id / ssid / bssid / flags"; while IFS='|' read -r i n _; do printf '%s\t%s\tany\t\n' "$i" "$n"; done < "$N" ;;
+    ADD_NETWORK) id=0; while grep -q "^$id|" "$N"; do id=$((id + 1)); done; echo "$id||||0" >> "$N"; echo $id ;;
+    GET_NETWORK) [ "$f" = ssid ] || exit 1; have
+        if [ -n "$(printf '%s' "$name" | LC_ALL=C tr -d ' -~')" ]; then printf '%s' "$name" | od -An -tx1 | tr -d ' \n'; echo; else echo "\"$name\""; fi ;;
+    SET_NETWORK) case $f in ssid|psk|key_mgmt|priority) ;; *) exit 1 ;; esac
+        have; [ ! -f "$FW/setnet.fail" ] || { echo FAIL; exit 0; }
+        case $f in ssid) val=${val#\"}; name=${val%\"} ;; psk) val=${val#\"}; key=${val%\"} ;; key_mgmt) km=$val ;; esac; put ;;
+    ENABLE_NETWORK) have; en=1; put ;;
+    DISABLE_NETWORK) have; en=0; put ;;
+    REMOVE_NETWORK) have; grep -v "^$id|" "$N" > "$N.new"; mv "$N.new" "$N"; echo OK
+        # joined to it: left
+        [ "$(sed -n 's/^id=//p' "$FW/wpa.status")" != "$id" ] || { sed 's/^wpa_state=.*/wpa_state=SCANNING/' "$FW/wpa.status" > "$N.new"; mv "$N.new" "$FW/wpa.status"; } ;;
+    *) exit 1 ;;
 esac
 S
 cat > "$F/bin/app_process" <<'S'
@@ -423,8 +453,18 @@ has "... a checksum that can't be written: in the keeper's log, not just \"searc
 check "... the hotspot off" no "$([ -f "$F/fw/ap" ] && echo yes || echo no)"
 has "... through Android's Wi-Fi service" "hmgapi.engine.WifiAp client on" "$(cat "$F/fw/apps.log")"
 check "... looking" searching "$(state)"
-out=$(HMGAPI_WIFI_PSK=some-new-key verb join Other || true)
-has "while parked and on: networks wait for the car to be on" "add networks while the car is on" "$out"
+# a network added, changed or forgotten while home Wi-Fi is on: into the file and the running client (it reads the file
+# only when it starts). The key never in an argument, a log or the answer
+printf '0|Cascadia|cascadia-key|WPA-PSK|1\n1|Willows|new-willows-key|WPA-PSK|1\n' > "$F/fw/nets"; : > "$F/fw/wpa.log"; : > "$F/fw/args.log"
+rc=0; out=$(HMGAPI_WIFI_PSK='some new $key' verb join Other) || rc=$?
+check "home Wi-Fi on, a network added: saved" "0 saved: Other" "$rc $out"
+has "... in the file" 'psk="some new $key"' "$(cat "$NET")"
+check "... and in the running client, on" '2|Other|some new $key|WPA-PSK|1' "$(grep Other "$F/fw/nets")"
+check "... which looks for it" RECONNECT "$(grep -x -e RECONNECT -e DISCONNECT "$F/fw/wpa.log")"
+hasnt "... its key in no command line" 'new $key' "$(cat "$F/fw/args.log")"
+rc=0; out=$(verb forget Other) || rc=$?
+check "forget while home Wi-Fi is on: forgotten" "0 forgotten: Other" "$rc $out"
+check "... out of the file and the running client, the others kept" "0 0 2" "$(grep -c Other "$NET" || true) $(grep -c Other "$F/fw/nets" || true) $(grep -c . "$F/fw/nets")"
 
 # joined: the car's own traffic on mobile data, the mods that asked on home Wi-Fi
 printf 'wpa_state=COMPLETED\nfreq=2437\n' > "$F/fw/wpa.status"
@@ -1214,7 +1254,11 @@ case "$1 $2" in
         esac; exit 0 ;;
     wpa\ */hmgapi-ap2/ctrl/*) echo "$3" >> "$FW/hapd.log"; [ -f "$FW/hapd.up" ] || exit 1
         case $3 in STATUS) printf 'state=ENABLED\nfreq=%s\nchannel=%s\nnum_sta[0]=1\n' "$(cat "$FW/hapd.freq")" "$(cat "$FW/hapd.ch")" ;; *) echo OK ;; esac; exit 0 ;;
-    wpa\ *) echo "$3" >> "$FW/wpa.cmds"
+    wpa\ *) echo "$*" >> "$FW/args.log"; c=$3
+        [ "$c" != - ] || IFS= read -r c   # the command from stdin (one with a key in it)
+        case $c in "SET_NETWORK "*" psk "*) echo "${c%% psk *} psk (hidden)" ;; *) echo "$c" ;; esac >> "$FW/wpa.cmds"
+        [ ! -f "$FW/client" ] || ! "$FW/../bin/nets" "$c" || exit 0
+        [ "$3" != - ] || exit 0
         case $3 in
             SCAN_RESULTS) [ -f "$FW/scan5" ] && { cat "$FW/scan5"; exit 0; } ;;
             "GET_NETWORK "*" freq_list") if [ -f "$FW/netfreq" ]; then cat "$FW/netfreq"; else echo FAIL; fi; exit 0 ;;
