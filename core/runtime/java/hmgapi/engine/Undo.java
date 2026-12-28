@@ -234,7 +234,7 @@ final class Undo {
             return;
         }
         Map<String, Object> state = e.loadState();
-        paths.addAll(back(state, was, u.files.keySet(), paths));
+        paths.addAll(back(e, state, was, u.files.keySet(), paths));
         stockBack(e, u.dir, paths);
         if (e.planOnly) e.takenOver = state;
         else Engine.write(e.stateFile, Json.write(state));
@@ -325,7 +325,16 @@ final class Undo {
             e.out.add("WARNING: the record from the last good start can't be read (" + x.getClass().getSimpleName() + "); `engine status` shows the files that went back");
         }
         Map<String, Object> state = e.loadState();
-        List<String> halves = back(state, was, u.files.keySet(), paths);
+        // the folders made since the last good start went with the undo: one that's there again, or had someone
+        // else's file in it, isn't HMG-API's to take away (unless a file that couldn't go back is in it)
+        Set<String> made = e.folders(state, Engine.MADE);
+        for (String f : u.folders) {
+            boolean in = false;
+            for (String p : stay) in |= p.startsWith(f + "/");
+            if (!in) made.remove(f);
+        }
+        Engine.setFolders(state, Engine.MADE, made);
+        List<String> halves = back(e, state, was, u.files.keySet(), paths);
         Map<String, Object> j = e.journalFile.exists() ? e.journal() : null;
         if (j != null) {
             // an apply cut off, or a trial: its files are further back already, so recover only does its settings
@@ -339,7 +348,7 @@ final class Undo {
             }
             j.put("entries", rest);
             j.put("binds", binds.isFile() ? Engine.read(binds) : null);
-            back((Map<?, ?>) j.get("state"), was, u.files.keySet(), paths);
+            back(e, (Map<?, ?>) j.get("state"), was, u.files.keySet(), paths);
             Engine.write(e.journalFile, Json.write(j));
         }
         stagedOff(e, u, j);
@@ -413,10 +422,10 @@ final class Undo {
             if (new File(e.data, "mods/" + id).isDirectory() || new File(e.data, "pending/" + id).isDirectory()) staged.add(id);
         }
         Map<String, Object> state = e.loadState();
-        back(state, was, u.files.keySet(), u.files.keySet());
+        back(e, state, was, u.files.keySet(), u.files.keySet());
         stockBack(e, u.dir, u.files.keySet());
         j.put("entries", entries);
-        j.put("folders", new ArrayList<Object>(u.folders));
+        j.put(Engine.MADE, new ArrayList<Object>(u.folders));
         j.put("binds", binds.isEmpty() ? null : binds);
         j.put("staged", staged);
         j.put("state", state);
@@ -429,13 +438,16 @@ final class Undo {
      * "half", so the next apply or restore writes both (Engine.half). Returned: the apps with the one it had then.
      */
     @SuppressWarnings("unchecked")
-    private static List<String> back(Map<?, ?> state, Map<String, Object> was, Set<String> all, java.util.Collection<String> paths) {
+    private static List<String> back(Engine e, Map<?, ?> state, Map<String, Object> was, Set<String> all, java.util.Collection<String> paths) {
         List<String> halves = new ArrayList<String>();
         if (!(state.get("files") instanceof Map)) return halves;
         Map<String, Object> to = (Map<String, Object>) state.get("files");
-        Set<String> made = new TreeSet<String>();   // HMG-API's folders then and now (only those there count: Engine.folders)
-        for (Map<?, ?> m : new Map<?, ?>[] { was, state }) if (m.get("folders") instanceof List) for (Object o : (List<?>) m.get("folders")) made.add(String.valueOf(o));
-        Engine.setFolders((Map<String, Object>) state, made);
+        for (String key : new String[] { Engine.MADE, Engine.OPENED }) {
+            // those of then and now, but only the ones there: one the undo took away may be someone else's when it's there again
+            Set<String> there = e.folders(was, key);
+            there.addAll(e.folders(state, key));
+            Engine.setFolders((Map<String, Object>) state, key, there);
+        }
         Map<?, ?> from = was.get("files") instanceof Map ? (Map<?, ?>) was.get("files") : new LinkedHashMap<String, Object>();
         for (String p : all) {
             boolean isBack = paths.contains(p);
