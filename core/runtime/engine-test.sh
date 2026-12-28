@@ -645,6 +645,287 @@ eng apply
 check "stock hotspot file: base applies" 0 $rc
 check "... the stock file stays as it is" "$HSM" "$(md5 $HS)"
 has "... the client feature" '<feature name="android.hardware.wifi" />' "$(cat $CL 2>/dev/null)"
+# apply --own (an update's install): HMG-API's own change set only; the owner's pending mod changes
+# (a new file, a live prop such as a USB configuration) wait for their Apply, said in one line
+eng restore
+mkdir -p $R/data/hmgapi/mods/pm1
+printf '{"id": "pm1", "version": "1.0.0"}\n' > $R/data/hmgapi/mods/pm1/mod.json
+printf 'pm1 file\n' > $R/data/hmgapi/mods/pm1/p.txt
+printf '{"changes": [{"type": "add", "path": "/system/etc/pm1.txt", "src": "p.txt", "stock": "absent"}, {"type": "prop", "key": "persist.pm1.usb", "value": "mtp"}]}\n' > $R/data/hmgapi/mods/pm1/patches.json
+eng plan --own
+check "plan --own: works" 0 $rc
+has "... HMG-API's own change set in it" "[hmgapi]" "$out"
+hasnt "... the mod's file not in it" "change   /system/etc/pm1.txt" "$out"
+hasnt "... nor its prop" "setting  prop/persist.pm1.usb" "$out"
+has "... each change that waits on a line" "waits    /system/etc/pm1.txt [pm1]" "$out"
+has "... says what waits, in one line, and whose" "pending  2 changes to your mods wait for Apply in the HMG-API app: pm1" "$out"
+eng apply --own
+check "apply --own: applies" 0 $rc
+has "... the base state in" '<feature name="android.hardware.wifi" />' "$(cat $CL 2>/dev/null)"
+check "... the mod's file not written" absent "$(md5 $R/system/etc/pm1.txt)"
+check "... nor its prop set" "" "$(grep persist.pm1.usb $R/settings.txt || true)"
+has "... the pending line" "pending  2 changes to your mods wait for Apply" "$out"
+eng plan
+has "... the owner's Apply has them" "/system/etc/pm1.txt [pm1]" "$out"
+has "... and the prop" "persist.pm1.usb = mtp [pm1]" "$out"
+hasnt "... the base state applied already" "change   /system/etc/permissions/android.hardware.wifi.xml" "$out"
+eng apply --own
+has "nothing of HMG-API's own left: nothing to do" "nothing to do" "$out"
+eng apply
+check "the owner's Apply: the mod's changes" "$(md5 $R/data/hmgapi/mods/pm1/p.txt) persist.pm1.usb=mtp" "$(md5 $R/system/etc/pm1.txt) $(grep -o 'persist.pm1.usb=mtp' $R/settings.txt)"
+eng apply --own
+check "nothing pending: no pending line" "" "$(printf '%s\n' "$out" | grep '^pending' || true)"
+# the mod removed: giving its changes back is the owner's Apply too
+rm -rf $R/data/hmgapi/mods/pm1
+eng apply --own
+has "a removed mod: apply --own leaves its file" "pm1 file" "$(cat $R/system/etc/pm1.txt 2>/dev/null)"
+has "... said as pending" "pending  2 changes to your mods wait" "$out"
+eng apply
+check "... the owner's Apply gives it back" absent "$(md5 $R/system/etc/pm1.txt)"
+# a mod applied, then left out by the new engine (its "hmgapi" range): the file it shares with
+# HMG-API's own (featurexml.cfg) is built from its changes as last applied, so its feature line stays
+# commented out (the car would delete its permissions file at the next start); the line says why
+FX=$R/system/onebin/cvev_us/featurexml.cfg
+FXL='-/system/etc/permissions/com.hkmc.software.connectivity.carplay_wireless.xml'
+eng restore
+printf '%s\n' "-/system/etc/permissions/com.hkmc.software.wifihotspot.xml" "$FXL" "-/system/etc/permissions/x.xml" > $FX
+mkdir -p $R/data/hmgapi/mods/fx
+printf '{"id": "fx", "version": "1.0.0", "feature_flags": ["com.hkmc.software.connectivity.carplay_wireless"]}\n' > $R/data/hmgapi/mods/fx/mod.json
+eng apply
+check "a mod with a feature flag: applies" 0 $rc
+check "... its featurexml line commented" 1 "$(grep -cx "#$FXL" $FX)"
+FXM=$(md5 $FX)
+printf '{"id": "fx", "version": "1.0.0", "hmgapi": ">=9.0.0", "feature_flags": ["com.hkmc.software.connectivity.carplay_wireless"]}\n' > $R/data/hmgapi/mods/fx/mod.json
+eng apply
+check "... the new engine leaves it out: a full apply stops" 3 $rc
+eng apply --own
+check "... apply --own goes on" 0 $rc
+check "... and keeps its featurexml line commented" 1 "$(grep -cx "#$FXL" $FX)"
+check "... featurexml.cfg as it was" "$FXM" "$(md5 $FX)"
+has "... names the mod and why" "wait for Apply in the HMG-API app: fx (can't apply now: needs HMG-API >=9.0.0" "$out"
+hasnt "... its problem doesn't stop it" "nothing changed" "$out"
+# turned off but not applied: the same
+printf '{"id": "fx", "version": "1.0.0", "feature_flags": ["com.hkmc.software.connectivity.carplay_wireless"]}\n' > $R/data/hmgapi/mods/fx/mod.json
+: > $R/data/hmgapi/mods/fx/.disabled
+eng apply --own
+check "a mod turned off, not applied: apply --own keeps its featurexml line" "0 $FXM" "$rc $(md5 $FX)"
+has "... and says it waits" "waits    /system/onebin/cvev_us/featurexml.cfg [fx]" "$out"
+has "... with the mod named" "wait for Apply in the HMG-API app: fx" "$out"
+# a record from an older release (no "changes"): the same mods, built as now; another mod: the file waits whole
+python3 -c "
+import json,sys; p=sys.argv[1]; s=json.load(open(p))
+for f in s['files'].values(): f.pop('changes', None)
+json.dump(s, open(p,'w'))" $R/data/hmgapi/state/files.json
+eng apply --own
+check "an older record, a mod left out since: apply --own goes on" 0 $rc
+check "... featurexml.cfg waits as it is" "$FXM" "$(md5 $FX)"
+has "... said" "featurexml.cfg (recorded by an older release" "$out"
+rm -f $R/data/hmgapi/mods/fx/.disabled
+eng apply
+check "... the owner's Apply: back as before" "0 $FXM" "$rc $(md5 $FX)"
+rm -rf $R/data/hmgapi/mods/fx
+eng apply
+check "... removed and applied: its line live again" 1 "$(grep -cxe "$FXL" $FX)"
+# a pending mod with a problem that names hmgapi.json (a refused prop) or can't be read at all (a
+# missing src, a malformed change): its own problem, it waits; it never stops HMG-API's own
+mkdir -p $R/data/hmgapi/mods/pp
+printf '{"id": "pp", "version": "1.0.0"}\n' > $R/data/hmgapi/mods/pp/mod.json
+printf '{"changes": [{"type": "prop", "key": "persist.sys.dalvik.vm.lib", "value": "x"}]}\n' > $R/data/hmgapi/mods/pp/patches.json
+printf '{"base": false}\n' > $R/data/hmgapi/settings/hmgapi.json
+eng apply
+printf '{}\n' > $R/data/hmgapi/settings/hmgapi.json
+eng apply --own
+check "a pending mod's refused prop (its text names hmgapi.json): apply --own goes on" 0 $rc
+check "... the base state in" "$HSM present" "$(md5 $HS) $([ -f $CL ] && echo present)"
+has "... names the mod and why" "pp (can't apply now: prop persist.sys.dalvik.vm.lib" "$out"
+printf '{"changes": [{"type": "add", "path": "/system/etc/pp.txt", "src": "gone.txt", "stock": "absent"}]}\n' > $R/data/hmgapi/mods/pp/patches.json
+eng apply --own
+check "a pending mod's missing file: apply --own goes on" 0 $rc
+has "... names it" "pp (can't apply now: " "$out"
+check "... nothing of it written" absent "$(md5 $R/system/etc/pp.txt)"
+printf '{"changes": ["not a change"]}\n' > $R/data/hmgapi/mods/pp/patches.json
+eng apply --own
+check "a pending mod's malformed change: apply --own goes on" 0 $rc
+has "... names it" "pp (can't apply now: a change can't be read" "$out"
+rm -rf $R/data/hmgapi/mods/pp
+# a pending bind: left as it is, said as waiting, never "[applied now ...]"
+mkdir -p $R/data/hmgapi/mods/pb/files
+printf '{"id": "pb", "version": "1.0.0"}\n' > $R/data/hmgapi/mods/pb/mod.json
+printf 'x' > $R/data/hmgapi/mods/pb/files/x
+printf '{"changes": [{"type": "bind", "src": "files/x", "target": "/sbin/adbd", "service": "adbd"}]}\n' > $R/data/hmgapi/mods/pb/patches.json
+eng apply --own
+check "a pending bind: apply --own goes on" 0 $rc
+check "... the binds as they were" "" "$(cat $R/data/hmgapi/state/binds.txt 2>/dev/null)"
+has "... said as waiting" "waits    bind /data/hmgapi/mods/pb/files/x over /sbin/adbd (service adbd) [pb]" "$out"
+hasnt "... not as applied now" "applied now" "$out"
+has "... counted" "pending  1 change to your mods waits for Apply in the HMG-API app: pb" "$out"
+eng apply
+check "... the owner's Apply binds it" "/data/hmgapi/mods/pb/files/x /sbin/adbd adbd" "$(cat $R/data/hmgapi/state/binds.txt)"
+rm -rf $R/data/hmgapi/mods/pb
+eng apply --own
+has "... removed: the unbind waits" "waits    unbind /sbin/adbd [pb]" "$out"
+check "... still bound" "/data/hmgapi/mods/pb/files/x /sbin/adbd adbd" "$(cat $R/data/hmgapi/state/binds.txt)"
+eng apply
+# HMG-API's own change set turned off since its last apply (base state off): what it had goes back
+printf '{"base": false}\n' > $R/data/hmgapi/settings/hmgapi.json
+eng apply --own
+check "the base state turned off: apply --own gives HMG-API's own back" "0 absent" "$rc $(md5 $CL)"
+printf '{}\n' > $R/data/hmgapi/settings/hmgapi.json
+eng apply
+# a mod's file changed outside HMG-API: taken as found and built again from the mod's changes as
+# applied, so its record follows; an edit to the mod since then waits
+printf 'stock line\n' > $R/system/etc/rb.conf
+mkdir -p $R/data/hmgapi/mods/rb
+printf '{"id": "rb", "version": "1.0.0"}\n' > $R/data/hmgapi/mods/rb/mod.json
+printf '{"changes": [{"type": "lines", "path": "/system/etc/rb.conf", "stock": "any", "add": ["rb one"]}]}\n' > $R/data/hmgapi/mods/rb/patches.json
+eng apply
+check "a mod's merge: applied" "stock line
+rb one" "$(cat $R/system/etc/rb.conf)"
+printf 'outside\n' >> $R/system/etc/rb.conf
+printf '{"changes": [{"type": "lines", "path": "/system/etc/rb.conf", "stock": "any", "add": ["rb one", "rb two"]}]}\n' > $R/data/hmgapi/mods/rb/patches.json
+eng apply --own
+check "changed outside, the mod edited since: apply --own goes on" 0 $rc
+hasnt "... the edit isn't in" "rb two" "$(cat $R/system/etc/rb.conf)"
+has "... the outside change kept" "outside" "$(cat $R/system/etc/rb.conf)"
+has "... the edit waits, named" "waits    /system/etc/rb.conf [rb]" "$out"
+eng plan
+hasnt "... the file settled: no rebase next time" "rebase   /system/etc/rb.conf" "$out"
+has "... the owner's Apply has the edit" "update   /system/etc/rb.conf [rb]" "$out"
+eng apply
+has "... and makes it" "rb two" "$(cat $R/system/etc/rb.conf)"
+rm -rf $R/data/hmgapi/mods/rb
+eng apply
+rm -f $R/system/etc/rb.conf
+# a staged update (the automatic check's pending/): stays staged, named
+mkdir -p $R/data/hmgapi/mods/su $R/data/hmgapi/pending/su
+printf '{"id": "su", "version": "1.0.0"}\n' > $R/data/hmgapi/mods/su/mod.json
+printf '{"id": "su", "version": "1.1.0"}\n' > $R/data/hmgapi/pending/su/mod.json
+eng apply --own
+check "a staged update: apply --own leaves it staged" "0 1.0.0 1.1.0" "$rc $(grep -o '1\.[01]\.0' $R/data/hmgapi/mods/su/mod.json) $(grep -o '1\.[01]\.0' $R/data/hmgapi/pending/su/mod.json 2>/dev/null)"
+has "... said" "waits    the update to su 1.1.0 [su]" "$out"
+has "... counted" "pending  1 change to your mods waits for Apply in the HMG-API app: su" "$out"
+rm -rf $R/data/hmgapi/mods/su $R/data/hmgapi/pending/su
+# a waiting mod whose problem is on a file HMG-API's own change set builds too (a different client
+# feature file): apply --own builds that file from HMG-API's changes as last applied, so the
+# problem waits with the mod; a full apply stops on it
+CLM=$(md5 $CL)
+mkdir -p $R/data/hmgapi/mods/bw
+printf '{"id": "bw", "version": "1.0.0"}\n' > $R/data/hmgapi/mods/bw/mod.json
+printf '<other/>\n' > $R/data/hmgapi/mods/bw/w.xml
+printf '{"changes": [{"type": "add", "path": "/system/etc/permissions/android.hardware.wifi.xml", "src": "w.xml", "stock": "absent"}]}\n' > $R/data/hmgapi/mods/bw/patches.json
+eng apply
+check "a mod adding another client feature file: a full apply stops" 3 $rc
+eng apply --own
+check "... apply --own goes on, HMG-API's file as it was" "0 $CLM" "$rc $(md5 $CL)"
+has "... the file waits, named" "waits    /system/etc/permissions/android.hardware.wifi.xml [bw]" "$out"
+has "... the pending line says why" "bw (can't apply now: " "$(printf '%s\n' "$out" | grep '^pending')"
+rm -rf $R/data/hmgapi/mods/bw
+# HMG-API's own problem (its file changed outside, and can't be taken as found): apply --own stops
+cp $CL $T/cl.keep
+printf 'edited\n' > $CL
+eng apply --own
+check "HMG-API's own file changed outside: apply --own stops" 3 $rc
+has "... saying why" "android.hardware.wifi.xml: changed outside HMG-API" "$out"
+cp $T/cl.keep $CL
+# a problem with the change it's about: counted once; a line break in its text doesn't cut the line
+mkdir -p $R/data/hmgapi/mods/pc
+printf '{"id": "pc", "version": "1.0.0"}\n' > $R/data/hmgapi/mods/pc/mod.json
+printf '{"changes": [{"type": "add", "path": "/system/etc/pc.txt", "src": "gone.txt", "stock": "absent"}]}\n' > $R/data/hmgapi/mods/pc/patches.json
+eng apply --own
+has "a pending mod's missing file and its problem: one change" "pending  1 change to your mods waits for Apply in the HMG-API app: pc (can't apply now: " "$out"
+printf '{"changes": [{"type": "prop", "key": "persist.pc\\nx", "value": "1"}]}\n' > $R/data/hmgapi/mods/pc/patches.json
+eng apply --own
+has "a problem's text with a line break: on the pending line whole" "pc (can't apply now: prop persist.pc x: only persist.* properties" "$(printf '%s\n' "$out" | grep '^pending' || true)"
+has "... and on its waits line" "waits    problem: pc: prop persist.pc x: only persist.*" "$out"
+rm -rf $R/data/hmgapi/mods/pc
+# a mod's prop given back to stock is the owner's Apply too (the settings HMG-API's own change set never had)
+mkdir -p $R/data/hmgapi/mods/sr
+printf '{"id": "sr", "version": "1.0.0"}\n' > $R/data/hmgapi/mods/sr/mod.json
+printf '{"changes": [{"type": "prop", "key": "persist.sr.x", "value": "on"}]}\n' > $R/data/hmgapi/mods/sr/patches.json
+eng apply
+rm -rf $R/data/hmgapi/mods/sr
+eng apply --own
+check "a removed mod's prop: apply --own leaves it set" "0 persist.sr.x=on" "$rc $(grep -o 'persist.sr.x=on' $R/settings.txt)"
+has "... said as waiting" "waits    setting prop/persist.sr.x back to stock [sr]" "$out"
+eng apply
+check "... the owner's Apply gives it back" "" "$(grep -o 'persist.sr.x=on' $R/settings.txt || true)"
+# a mod asking for what the base state gives (the client feature): the file stays the same, and its
+# record names the mod, in an apply that changes something else and in one with nothing to do, so
+# Apply settles it, and HMG-API's own change set turned off keeps the mod's file
+WR() { python3 -c "import json,sys; print(' '.join(json.load(open(sys.argv[1]))['files']['/system/etc/permissions/android.hardware.wifi.xml']['mods']))" $R/data/hmgapi/state/files.json; }
+mkdir -p $R/data/hmgapi/mods/wc $R/data/hmgapi/mods/wd
+printf '{"id": "wc", "version": "1.0.0", "wifi": {"client": true}}\n' > $R/data/hmgapi/mods/wc/mod.json
+printf '{"changes": [{"type": "prop", "key": "persist.wc.x", "value": "1"}]}\n' > $R/data/hmgapi/mods/wc/patches.json
+eng apply
+check "a mod asking for the base state's client feature (and a prop): applies" "0 $CLM" "$rc $(md5 $CL)"
+check "... the file's record names the mod" "wc hmgapi" "$(WR)"
+printf '{"id": "wd", "version": "1.0.0", "wifi": {"client": true}}\n' > $R/data/hmgapi/mods/wd/mod.json
+eng apply
+has "another one, nothing else: nothing to do" "nothing to do" "$out"
+check "... the record names it too" "wc wd hmgapi" "$(WR)"
+eng apply --own
+check "... then an update: nothing waits" "" "$(printf '%s\n' "$out" | grep -e '^pending' -e '^waits' || true)"
+printf '{"base": false}\n' > $R/data/hmgapi/settings/hmgapi.json
+eng apply --own
+check "... the base state off, not applied: apply --own keeps the mods' file" "0 $CLM" "$rc $(md5 $CL)"
+printf '{}\n' > $R/data/hmgapi/settings/hmgapi.json
+rm -rf $R/data/hmgapi/mods/wc $R/data/hmgapi/mods/wd
+eng apply
+# the same mod never applied: the app's plan has only "same" lines, so it says there's nothing to
+# change and runs no apply. An update's apply --own then takes the file as it is: nothing waits,
+# and the record names the mod, with the base state on, turned off, and from an older record
+# (alpha.1's: "mods" HMG-API's only, no "changes")
+OLDREC() { python3 -c "
+import json,sys; p=sys.argv[1]; s=json.load(open(p))
+f=s['files']['/system/etc/permissions/android.hardware.wifi.xml']; f['mods']=['hmgapi']
+if sys.argv[2]=='old': f.pop('changes', None)
+json.dump(s, open(p,'w'))" $R/data/hmgapi/state/files.json $1; }
+mkdir -p $R/data/hmgapi/mods/wn
+printf '{"id": "wn", "version": "1.0.0", "wifi": {"client": true}}\n' > $R/data/hmgapi/mods/wn/mod.json
+eng plan
+hasnt "a mod asking only for the base state's file: the plan changes nothing" "change   " "$out"
+eng apply --own
+check "... then an update, no Apply between: nothing waits" "0 " "$rc $(printf '%s\n' "$out" | grep -e '^pending' -e '^waits' || true)"
+check "... the record names the mod" "wn hmgapi" "$(WR)"
+OLDREC new
+printf '{"base": false}\n' > $R/data/hmgapi/settings/hmgapi.json
+eng apply --own
+check "... the base state turned off since: apply --own keeps the mod's file" "0 $CLM" "$rc $(md5 $CL)"
+check "... nothing waits" "" "$(printf '%s\n' "$out" | grep -e '^pending' -e '^waits' || true)"
+check "... the record names the mod alone" "wn" "$(WR)"
+printf '{}\n' > $R/data/hmgapi/settings/hmgapi.json
+OLDREC old
+eng apply --own
+check "... an older record: apply --own keeps the file, nothing waits" "0 $CLM " "$rc $(md5 $CL) $(printf '%s\n' "$out" | grep -e '^pending' -e '^waits' || true)"
+check "... the record names the mod" "wn hmgapi" "$(WR)"
+rm -rf $R/data/hmgapi/mods/wn
+eng apply
+# install.sh's mark (a full apply owed): only a full apply that goes through drops it
+OWED=$R/data/hmgapi/state/full-apply-owed
+: > $OWED
+eng apply --own
+check "the full-apply mark: kept by apply --own" "0 yes" "$rc $([ -f $OWED ] && echo yes)"
+eng apply --trial
+check "... and by apply --trial" "0 yes" "$rc $([ -f $OWED ] && echo yes)"
+eng apply
+check "... a full apply drops it" "0 no" "$rc $([ -f $OWED ] && echo yes || echo no)"
+# what running apps see (state.json's mods): each change publishes it when it's made, so apply
+# --own publishes the same again, a pending install and a mod turned off included
+mkdir -p $R/data/hmgapi/mods/ls1 $R/data/hmgapi/mods/ls2
+printf '{"id": "ls1", "version": "1.0.0", "apps": [{"package": "x.ls1"}]}\n' > $R/data/hmgapi/mods/ls1/mod.json
+printf '{"id": "ls2", "version": "1.0.0"}\n' > $R/data/hmgapi/mods/ls2/mod.json
+printf '{"changes": [{"type": "prop", "key": "persist.ls2.x", "value": "1"}]}\n' > $R/data/hmgapi/mods/ls2/patches.json
+eng apply
+: > $R/data/hmgapi/mods/ls2/.disabled
+mkdir -p $R/data/hmgapi/mods/ls3; printf '{"id": "ls3", "version": "1.0.0"}\n' > $R/data/hmgapi/mods/ls3/mod.json
+eng publish-state
+STM() { python3 -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))['mods'], sort_keys=True))" $R/data/hmgapi/public/state.json; }
+BEFORE=$(STM)
+eng apply --own
+check "apply --own: the mods' part of state.json as before" "$BEFORE" "$(STM)"
+rm -rf $R/data/hmgapi/mods/ls1 $R/data/hmgapi/mods/ls2 $R/data/hmgapi/mods/ls3
+eng restore
+printf '%s\n' "-/system/etc/permissions/com.hkmc.software.wifihotspot.xml" "-/system/etc/permissions/x.xml" > $FX
 # uninstall: everything back to stock
 eng restore
 check "restore: hotspot file stock" "$HSM" "$(md5 $HS)"
