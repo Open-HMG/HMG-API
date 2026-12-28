@@ -15,4 +15,6 @@
   network, or opens the Wi-Fi page when there's none yet or home Wi-Fi is off. Off-car only.
 - **"Checking what would change" says how long it has taken and can be hidden.** The first check
   after adding mods can take several minutes, which looked like a hang. **Hide** leaves it running
-  while you use the app, and the result shows when it's done. Off-car only.
+  while you use the app, and the result shows when it's done. If you install, remove or switch
+  something meanwhile, it checks again first, so the list is always what Apply does. An install from
+  USB no longer says "Not installed" when it only waited for the check. Off-car only.

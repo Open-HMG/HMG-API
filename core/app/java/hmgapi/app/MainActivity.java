@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
     int current;   // the tab shown (ProblemPage redraws only its own)
     private boolean pendingChanges;
     private boolean planning;   // plan() is running: the status pill comes from its answer
-    private boolean planAgain;  // something changed while it ran: its answer is of before
+    private final PlanTurn planTurn = new PlanTurn();   // did something change while it ran?
     private boolean planHidden; // the owner tapped Hide: a pill instead of the dialog
     private Ui.Wait planWait;   // its dialog, or null
     private long planSince;
@@ -130,9 +130,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        boolean again = planAgain;
         refreshStatus();
-        planAgain = again;   // coming back changes nothing by itself
     }
 
     @Override
@@ -241,8 +239,7 @@ public class MainActivity extends Activity {
         else if (restartNeeded()) Ui.pill(pills, "Restart needed", Ui.WARN);
         banner(safe);
         mark();
-        if (planning) {   // back from Updates: plan() asks already (two at once only wait on each other)
-            planAgain = true;   // asked for after a change (a mod's switch, a setting)
+        if (planning) {   // back from Updates: plan() asks already (two at once only wait on each other), again after a change
             changesPill();
             return;
         }
@@ -793,16 +790,36 @@ public class MainActivity extends Activity {
         changesPill();
     }
 
+    /** for a wait that starts while the check runs: the engine does one thing at a time */
+    static String checkFirst() {
+        return planRuns ? "\n\nHMG-API is still checking changes: this starts when that's done, which can take a few minutes." : "";
+    }
+
+    /** something changed while it checked: again once that's done, so the owner sees, and says yes to, what's true now */
+    private void planAgain() {
+        if (isFinishing() || isDestroyed()) return;
+        if (planTurn.answer() == PlanTurn.WAIT) {   // an install on its way: nothing pops up over it
+            heading.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    planAgain();
+                }
+            }, 1000);
+            return;
+        }
+        planning = false;
+        plan();
+    }
+
     void plan() {
-        if (planning || planRuns) {   // one at a time. Asked for again: what it's finding may be out of date
-            planAgain = planning;
+        if (planning || planRuns) {   // one at a time (it checks again by itself when something changed: PlanTurn)
             if (!planning) planSince = SystemClock.elapsedRealtime();
             showPlanWait();
             return;
         }
         planSince = SystemClock.elapsedRealtime();
         planning = planRuns = true;
-        planAgain = false;
+        planTurn.start();
         if (planHidden) changesPill();   // done again after a change, still hidden
         else showPlanWait();
         // the turned-on mods' car commands with no answer yet (a new mod, an update that lists a new
@@ -828,10 +845,11 @@ public class MainActivity extends Activity {
 
             @Override
             void done(Hmgapid.Result r, Exception e) {
-                boolean again = planAgain;
-                planWait.close();
-                planning = false;
-                planHidden &= again;
+                boolean old = planTurn.answer() != PlanTurn.SHOW;
+                if (!old) {
+                    planWait.close();
+                    planning = planHidden = false;
+                }
                 statusRun++;   // this answer is newer than any check still running
                 boolean changed = e == null && r.code == 0 && changes(r.output);
                 if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) planned(r.output);
@@ -839,8 +857,8 @@ public class MainActivity extends Activity {
                 changesPill();
                 mark();
                 if (modsTab != null) modsTab.planArrived();
-                if (again) {   // the owner sees, and says yes to, what's true now
-                    plan();
+                if (old) {
+                    planAgain();
                     return;
                 }
                 if (e != null) {

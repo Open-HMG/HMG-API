@@ -1,17 +1,19 @@
 #!/bin/sh
 # Off-car test of the app's Wi-Fi page and connect flow, their plain Java parts: the one list of networks
 # from hmgapid's scan, saved and current answers (core/app/java/hmgapi/app/WifiNets.java), and what a
-# connection's progress says and when it gives up (WifiSteps.java). Then what the source has to keep: no
-# scan that drops a phone without the owner's tap, no password in a log, every wait with a way out.
+# connection's progress says and when it gives up (WifiSteps.java), and when the change
+# check has to run again (PlanTurn.java). Then what the source has to keep: no scan that drops a phone
+# without the owner's tap, no password in a log, every wait with a way out.
 set -e
 cd "$(dirname "$0")/../.."
 CP=$(mktemp -d); trap 'rm -rf "$CP"' EXIT
 A=core/app/java/hmgapi/app
-javac -encoding UTF-8 --release 8 -Xlint:-options -nowarn -d "$CP" $A/WifiNets.java $A/WifiSteps.java
+javac -encoding UTF-8 --release 8 -Xlint:-options -nowarn -d "$CP" $A/WifiNets.java $A/WifiSteps.java $A/PlanTurn.java
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 nets() { java -cp "$CP" hmgapi.app.WifiNets "$@"; }
 st() { java -cp "$CP" hmgapi.app.WifiSteps "$@"; }
+turn() { echo $(java -cp "$CP" hmgapi.app.PlanTurn "$@"); }
 T=$(printf '\t')
 
 seen="2437$T-48$T[WPA2-PSK-CCMP][ESS]${T}Neighbour
@@ -100,6 +102,18 @@ check "ap2 mode: projection keeps working, and may drop for a moment" \
     "Wireless CarPlay and Android Auto keep working on the second hotspot. They can drop for a moment while home Wi-Fi connects." "$(st phone true true)"
 check "... without it they're off" "Wireless CarPlay and Android Auto are off until this ends." "$(st phone false true)"
 
+# the change check ("Apply these changes?")
+check "nothing changed while it checked: shown" "show" "$(turn begin end check answer)"
+check "an install started meanwhile: waited for, then checked again, then shown" "wait again show" \
+    "$(turn check begin answer end answer check answer)"
+check "one over before the check was, or started before it: checked again too" "again again" "$(turn check begin end answer) $(turn begin check end answer)"
+for c in "engine install x.zip" "engine catalog-install x" "engine update x" "engine remove x" "engine safe on" "enable x" "disable x" "setting-set x {}" "allow home_wifi on"; do
+    check "changes what a check finds: $c" true "$(turn changes $c)"
+done
+for c in "engine plan" "engine catalog --refresh" "engine usb-scan" "allow home_wifi" "setting-get x" "wifi scan" "vehicle gear.park"; do
+    check "doesn't: $c" false "$(turn changes $c)"
+done
+
 # the source: what no plain Java part covers
 has() { if grep -q -- "$2" "$A/$3"; then echo "ok    $1"; else echo "FAIL  $1: $3 has no [$2]"; fail=1; fi; }
 has "scan on opening: without anyway" 'scan(false, false)' HomeWifiPage.java
@@ -111,8 +125,8 @@ if grep -n 'Log\.' $A/HomeWifiPage.java $A/WifiConnect.java $A/WifiNets.java $A/
     echo "FAIL  the Wi-Fi pages log nothing (names, passwords)"; fail=1
 else echo "ok    the Wi-Fi pages log nothing (names, passwords)"; fi
 has "a stopped or given-up connection is taken back" 'Hmgapid.call("wifi", "back");   // stopped, or given up' WifiConnect.java
-has "the change check: one at a time" 'if (planning || planRuns) {' MainActivity.java
-has "... says nothing has changed yet, with Hide" 'true, "Hide"' MainActivity.java
+has "every hmgapid call that changes something is counted" 'if (!PlanTurn.changes(args)) return ask(' Hmgapid.java
+has "an install from USB waits as long as the check before it may take" 'Hmgapid.call(PlanTurn.ENGINE_MS, c' UpdatesActivity.java
 
 [ $fail = 0 ] && echo "all Wi-Fi page checks passed"
 exit $fail

@@ -249,14 +249,14 @@ final class CatalogFlow {
 
     private static void run(final Activity a, final List<String> ids, final boolean update, final Choice ch, final Done done) {
         final android.app.Dialog wait = new Ui.Ask(a)
-                .setMessage("Downloading and installing… (leave the head unit on)").setCancelable(false).show();
+                .setMessage("Downloading and installing… (leave the head unit on)" + MainActivity.checkFirst()).setCancelable(false).show();
         new Ui.Job<Hmgapid.Result>() {
             @Override
             Hmgapid.Result work() throws Exception {
                 List<String> c = new ArrayList<String>(Arrays.asList("engine", update ? "update" : "catalog-install"));
                 c.addAll(ids);
                 ch.args(c);
-                return Hmgapid.call(1800000, c.toArray(new String[0]));
+                return Hmgapid.call(PlanTurn.ENGINE_MS, c.toArray(new String[0]));
             }
 
             @Override
