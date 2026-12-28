@@ -46,6 +46,21 @@ final class BootGuard {
         if (t.exists() && !t.delete()) throw new IOException("can't remove " + t);
     }
 
+    /**
+     * Why no failed start would be counted from the next start on, so nothing undoes a change Android doesn't start
+     * with (Undo), or null. Said by engine apply; it never stops one.
+     */
+    static String notWatching(Engine e) {
+        File hook = new File(e.data, "hook"), starts = new File(hook, "starts");
+        String now = "HMG-API's hooks are off, so nothing counts failed starts: if Android doesn't start with this change, HMG-API can't undo it by itself until ";
+        if (!new File(hook, "enable").exists()) return now + "you install HMG-API again with the USB stick, which turns them on (/data/hmgapi/hook/enable is missing)";
+        if (new File(hook, "disable").exists()) return now + "they're on again (delete /data/hmgapi/hook/disable)";
+        if (new File(hook, "tripped").exists() || (starts.exists() && number(text(starts)) < 0)) {
+            return now + "the boot guard is reset (Settings, Safety, or `hmgapid engine boot-guard reset`)";
+        }
+        return null;
+    }
+
     /** "boot guard: tripped|unreadable|ok", then why (not for ok) and the counts */
     static List<String> describe(Engine e) {
         File hook = new File(e.data, "hook");

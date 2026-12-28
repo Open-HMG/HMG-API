@@ -439,9 +439,11 @@ run $P/install.sh $P
 mkdir -p $R/data/data/com.android.launcher3/files
 echo '{"seeded":{}}' > $R/data/data/com.android.launcher3/files/hmgapi-seeded-menu.json
 mkdir -p $R/data/nemesis/apps/hmgapi/scripts; printf '[nemesis]\nid=hmgapi\n' > $R/data/nemesis/apps/hmgapi/NEMESIS.data; : > $T/nemesis.log
+mkdir -p $R/data/hmgapi/state/undo $R/data/hmgapi/state/undone $R/data/hmgapi/public; : > $R/data/hmgapi/state/undo/list; : > $R/data/hmgapi/public/undone; : > $R/data/hmgapi/state/open-once
 export HMGAPI_FROM_NEMESIS=1; run $R/data/hmgapi/uninstall.sh; unset HMGAPI_FROM_NEMESIS
 check "uninstall run by NEMESIS: NEMESIS isn't called (it's unlisting it already)" "" "$(cat $T/nemesis.log)"
 check "uninstall removes launcher seeded-menu state file" no "$([ -e $R/data/data/com.android.launcher3/files/hmgapi-seeded-menu.json ] && echo yes || echo no)"
+check "... and the undo of a change not started with yet (boot.sh)" "" "$(ls -d $R/data/hmgapi/state/undo $R/data/hmgapi/state/undone $R/data/hmgapi/public/undone $R/data/hmgapi/state/open-once 2>/dev/null || true)"
 rm -rf $R/data/nemesis/apps/hmgapi
 run $P/install.sh $P
 run $R/data/hmgapi/uninstall.sh --purge
@@ -472,7 +474,7 @@ run $P/install.sh $P
 has "firmware update, then install: found" "a firmware update replaced /system since HMG-API was installed" "$out"
 C=$(calls)
 check "... the engine drops its old-firmware records first" "engine firmware-reset" "$(echo "$C" | grep '^engine firmware' || true)"
-check "... then applies everything, not only HMG-API's own (the records start again)" "engine apply" "$(echo "$C" | grep '^engine apply' || true)"
+check "... then applies everything, not only HMG-API's own (the records start again)" "engine apply --installer" "$(echo "$C" | grep '^engine apply' || true)"
 has "... said" "file(s) are the new firmware's stock now" "$out"
 has "... installs" "installed. Restart the head unit" "$out"
 check "... the new firmware's app_process is the backup now" "$(md5sum < $T/newfw)" "$(md5sum < $R/data/hmgapi/stock/system/bin/app_process)"
@@ -636,14 +638,14 @@ firmware_update   # the boot scripts the rest of these tests start from
 run $R/data/hmgapi/uninstall.sh --purge
 calls >/dev/null
 run $P/install.sh $P
-check "fresh install: engine apply runs" "engine apply" "$(calls | grep '^engine apply' || true)"
+check "fresh install: engine apply runs" "engine apply --installer" "$(calls | grep '^engine apply' || true)"
 has "... logged" "engine apply (the base state and the mods' changes)" "$out"
 has "... installs" "installed. Restart the head unit" "$out"
 # an update from 2.x: HMG-API's own change set only (#528 notes: the owner's pending mod changes
 # wait for their Apply, not run mid-install); the engine's "pending" line said on its own
 printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1 $2" = "apply --own" ] && echo "pending  3 changes to your mods wait for Apply in the HMG-API app"\nexit 0\n' "$T" > $T/bin/engine; chmod +x $T/bin/engine
 run $P/install.sh $P
-check "update from 2.x: HMG-API's own changes only" "engine apply --own" "$(calls | grep '^engine apply' || true)"
+check "update from 2.x: HMG-API's own changes only" "engine apply --own --installer" "$(calls | grep '^engine apply' || true)"
 has "... logged as such" "engine apply (HMG-API's own changes, an update from $(cat $P/VERSION)" "$out"
 check "... what waits for the owner's Apply: once in install.log" 1 "$(grep -c 'wait for Apply' $R/data/hmgapi/install.log)"
 check "... and last" "3 changes to your mods wait for Apply in the HMG-API app" "$(tail -n 1 $R/data/hmgapi/install.log)"
@@ -664,15 +666,22 @@ calls >/dev/null
 printf '#!/bin/sh\ncase "$2" in */data/hmgapi/installed.txt) [ -f %s/data/hmgapi/state/full-apply-owed ] && echo owed >> "%s/mv.log" || echo none >> "%s/mv.log" ;; esac\nexec %s "$@"\n' "$R" "$T" "$T" "$(command -v mv)" > $T/bin/mv; chmod +x $T/bin/mv; rm -f $T/mv.log
 run $P/install.sh $P
 rm -f $T/bin/mv
-check "a first install whose apply fails: the full apply marked as owed while it runs" "engine apply owed" "$(calls | grep '^engine apply' || true)"
+check "a first install whose apply fails: the full apply marked as owed while it runs" "engine apply --installer owed" "$(calls | grep '^engine apply' || true)"
 check "... and after" yes "$([ -f $R/data/hmgapi/state/full-apply-owed ] && echo yes)"
 check "... marked before the install record is written" owed "$(cat $T/mv.log 2>/dev/null)"
 printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\nexit 0\n' "$T" > $T/bin/engine
 run $P/install.sh $P
-check "... the next run (an update from 2.x by its record): the full apply again" "engine apply" "$(calls | grep '^engine apply' || true)"
+check "... the next run (an update from 2.x by its record): the full apply again" "engine apply --installer" "$(calls | grep '^engine apply' || true)"
 check "... through: the mark gone" no "$([ -f $R/data/hmgapi/state/full-apply-owed ] && echo yes || echo no)"
 run $P/install.sh $P
-check "... the run after that: HMG-API's own only" "engine apply --own" "$(calls | grep '^engine apply' || true)"
+check "... the run after that: HMG-API's own only" "engine apply --own --installer" "$(calls | grep '^engine apply' || true)"
+# boot.sh's undo of the last change has begun and isn't finished: only a full apply ends that
+for m in changed by-owner; do
+    mkdir -p $R/data/hmgapi/state/undo; : > $R/data/hmgapi/state/undo/$m
+    run $P/install.sh $P
+    check "an update over an undo that isn't finished ($m): the full apply" "engine apply --installer" "$(calls | grep '^engine apply' || true)"
+    rm -rf $R/data/hmgapi/state/undo
+done
 # --own refused out of P (exit 75): what waits is still on the progress screen and last in install.log
 printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1 $2" = "apply --own" ] && { echo "pending  2 changes to your mods wait for Apply in the HMG-API app: m"; echo "not in P"; exit 75; }\nexit 0\n' "$T" > $T/bin/engine
 run $P/install.sh $P
@@ -689,7 +698,7 @@ rmdir $R/system/etc/install-recovery.sh.hmgapi-new
 check "after a firmware update, stopped after the wrapper went in" "1 yes" "$rc $([ -f $R/system/bin/app_process.hmgapi-stock ] && echo yes)"
 check "... the full apply marked as owed already" yes "$([ -f $R/data/hmgapi/state/full-apply-owed ] && echo yes)"
 run $P/install.sh $P
-check "... the next run: the full apply" "engine apply owed" "$(calls | grep '^engine apply' || true)"
+check "... the next run: the full apply" "engine apply --installer owed" "$(calls | grep '^engine apply' || true)"
 # an uninstall whose restore fails (HMG-API stays in, the mods' changes partly gone): the
 # install after it applies everything again
 printf '#!/bin/sh\necho "engine $* $([ -f %s/data/hmgapi/state/full-apply-owed ] && echo owed)" >> "%s/calls.log"\n[ "$1" = restore ] && exit 1\nexit 0\n' "$R" "$T" > $T/bin/engine
@@ -698,16 +707,16 @@ run $R/data/hmgapi/uninstall.sh
 check "an uninstall whose engine restore fails: stops, the full apply marked as owed before it" "1 engine restore --gear-unknown-ok owed" "$rc $(calls | grep '^engine restore' || true)"
 printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\nexit 0\n' "$T" > $T/bin/engine
 run $P/install.sh $P
-check "... the install after it: the full apply" "0 engine apply" "$rc $(calls | grep '^engine apply' || true)"
+check "... the install after it: the full apply" "0 engine apply --installer" "$rc $(calls | grep '^engine apply' || true)"
 rm -f $R/data/hmgapi/state/files.json
 # an update from 1.x: no base state yet, so everything (the record says which release it replaces)
 sed -i.bak 's/^version .*/version 1.1.0/' $R/data/hmgapi/installed.txt
 run $P/install.sh $P
-check "update from 1.x: the full apply" "engine apply" "$(calls | grep '^engine apply' || true)"
+check "update from 1.x: the full apply" "engine apply --installer" "$(calls | grep '^engine apply' || true)"
 # an install record with no readable version: the full apply too
 sed -i.bak 's/^version .*/version ?/' $R/data/hmgapi/installed.txt
 run $P/install.sh $P
-check "... a record with no readable version: the full apply" "engine apply" "$(calls | grep '^engine apply' || true)"
+check "... a record with no readable version: the full apply" "engine apply --installer" "$(calls | grep '^engine apply' || true)"
 rm -f $R/data/hmgapi/installed.txt.bak
 printf '#!/bin/sh\necho "engine $*" >> "%s/calls.log"\n[ "$1" = apply ] && { echo "setting  persist.my.key = my-secret-setting [m]"; echo "refused: something"; exit 3; }\nexit 0\n' "$T" > $T/bin/engine; chmod +x $T/bin/engine
 # the unit's log command (HMG-API's log, the HMG-API tag), for these two cases only (it isn't stock /system)

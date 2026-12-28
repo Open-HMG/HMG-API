@@ -433,8 +433,9 @@ rec_stage || { rm -rf "$REC"; fail "can't save HMG-API's install record and unin
 # before anything on /system changes, and so before the install record (the engine drops it once
 # a full apply exits 0). A run that stops after the wrapper goes in (the next run is an update by
 # the wrapper), or after the record, or whose apply fails, isn't taken for an update from 2.x then
+# (nor is one while boot.sh's undo has begun and isn't finished: only a full apply ends that)
 OWN=
-[ -n "$UPDATE" ] && [ -n "$WAS" ] && [ ! -f "$D/state/full-apply-owed" ] && case "$(version_cmp "$WAS" 2.0.0-0)" in "="|">") OWN=--own ;; esac
+[ -n "$UPDATE" ] && [ -n "$WAS" ] && [ ! -f "$D/state/full-apply-owed" ] && [ ! -e "$D/state/undo/changed" ] && [ ! -e "$D/state/undo/by-owner" ] && case "$(version_cmp "$WAS" 2.0.0-0)" in "="|">") OWN=--own ;; esac
 [ -n "$OWN" ] || { mkdir -p "$D/state" && true 2>/dev/null > "$D/state/full-apply-owed"; } || log "note: couldn't mark the full apply as owed"
 
 progress 3 "Putting HMG-API's files on /system"
@@ -597,7 +598,8 @@ fi
 # now, so they're in at the restart the install asks for anyway (new feature files are read at
 # boot). HMG-API's own files are in already, so this never fails the install: a failed apply is
 # rolled back by the engine itself (and a cut-off one by boot.sh's recover), and the owner's next
-# Apply tries again. The base state's switch: the app's Settings > Wi-Fi, or hmgapi.json "base": false.
+# Apply tries again. --installer: what an undo turned off (public/undone) stays said, as the owner hasn't
+# applied anything. The base state's switch: the app's Settings > Wi-Fi, or hmgapi.json "base": false.
 # An update from 2.x applies HMG-API's own change set only (engine apply --own): what the owner
 # changed and hasn't applied yet (mods installed, removed or turned off, settings) waits for their
 # Apply, rather than running mid-install (apps rebuilt, services restarted, a USB configuration
@@ -607,10 +609,10 @@ fi
 r=; PENDING=
 gear_still "the install"   # GEAR_OK: gear_gate's go-ahead (a first install has no vehicle service the engine could ask)
 if [ -z "$ROOT" ]; then
-    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine apply $OWN $GEAR_OK 2>&1)
+    r=$(CLASSPATH=/system/framework/hmgapi-hook.jar ANDROID_ROOT=/system ANDROID_DATA=/data /system/bin/app_process /system/bin hmgapi.engine.Engine apply $OWN --installer $GEAR_OK 2>&1)
     rc=$?
 elif [ -n "$HMGAPI_TEST_ENGINE" ]; then
-    r=$($HMGAPI_TEST_ENGINE apply $OWN $GEAR_OK 2>&1)
+    r=$($HMGAPI_TEST_ENGINE apply $OWN --installer $GEAR_OK 2>&1)
     rc=$?
 else
     rc=skip

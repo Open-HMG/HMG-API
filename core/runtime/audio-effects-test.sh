@@ -163,6 +163,24 @@ eng audio-effects on
 eng apply
 has "(eqa's effects back for what follows)" "myeq_eq {" "$(cat $R/system/etc/audio_effects.conf)"
 
+# the guard's step over an undo that isn't finished (boot.sh): a file of another mod is back that has no record, as
+# it was turned off since. That undo goes on after it, and a restore before that knows the file
+U=$R/data/hmgapi/state/undo; cp -Rp $R $T/before
+echo "tool x" > $R/system/etc/x.txt; mkdir -p $U/files; : > $U/binds.txt; : > $U/by-owner; printf 'found\nmod x\n' > $U/changed
+python3 - $R/data/hmgapi/state/files.json $U/files.json $(md5 $R/system/etc/x.txt) <<'X'
+import json, sys
+s = json.load(open(sys.argv[1])); s["files"]["/system/etc/x.txt"] = {"stock": "absent", "result": sys.argv[3], "mods": ["x"]}
+json.dump(s, open(sys.argv[2], "w"))
+X
+printf 'boot b\nfirmware -\nbinds -\nfile %s 644 0 0 - 0 x /system/etc/x.txt\n' $(md5 $R/system/etc/x.txt) > $U/list
+printf '{"eqa": "Android'"'"'s audio server crashed 2 times in one start with them loaded"}\n' > $R/data/hmgapi/state/audio-effects-off.json
+eng audio-effects off
+check "audio-effects off over an undo that isn't finished: done, and that undo still goes on" "0 $STOCK yes mod x" \
+    "$rc $(md5 $R/system/etc/audio_effects.conf) $([ -e $U/by-owner ] && echo yes) $(tail -1 $U/changed)"
+rm -r $U; eng restore
+check "... the file it had brought back is on record" "0 absent" "$rc $(md5 $R/system/etc/x.txt)"
+rm -rf $R; mv $T/before $R
+
 # the guard's step with an apply waiting (a trial, or one a power cut stopped before boot.sh's
 # recover): recovered first, as boot.sh does, never an apply over its journal (#551)
 mod eqt eqtfx eqt_eq 99999999-2222-3333-4444-555555555555

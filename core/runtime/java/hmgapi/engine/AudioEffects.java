@@ -445,6 +445,7 @@ public final class AudioEffects {
                     }
                 }
             }
+            Undo.takeOver(e);
             e.effectsInPlaceOnly = true;
             Engine.Plan p = e.plan(false, false);
             p.only(CONF, e.problems);
