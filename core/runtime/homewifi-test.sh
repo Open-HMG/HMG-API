@@ -1282,7 +1282,10 @@ cat > "$F/bin/dnsmasq" <<'S'
 #!/bin/bash
 # as on the unit: no /var/run, so without --pid-file (no path) it exits at once
 case " $* " in *" --pid-file "*) ;; *) echo "dnsmasq: failed to open pidfile /var/run/dnsmasq.pid: No such file or directory" >&2; exit 5 ;; esac
-echo "dnsmasq $*" >> "$FW/a2.log"; trap 'exit 0' TERM; while :; do sleep 0.2; done
+echo "dnsmasq $*" >> "$FW/a2.log"; trap 'exit 0' TERM
+# its stdin, as Android's dnsmasq waits on it: at its end (or readable) at once it spins, silent it sleeps
+if [ -f "$FW/dns.look" ]; then t=$SECONDS; read -r -t 3 _; if [ $((SECONDS - t)) -ge 2 ]; then echo silent; else echo ready; fi > "$FW/dns.stdin"; fi
+while :; do sleep 0.2; done
 S
 cat > "$F/bin/ping" <<'S'
 #!/bin/sh
@@ -1948,6 +1951,14 @@ wk >/dev/null; verb ap2 up projection >/dev/null; echo running > "$F/fw/props/in
 rm -f "$AL/wifi_ap2"; wk >/dev/null; wk >/dev/null
 check "switched off, no mod asking, the apps had asked: the car's own projection hotspot back" 2 "$(cat "$F/fw/ap" 2>/dev/null)"
 : > "$AL/wifi_ap2"; echo home > "$X/data/hmgapi/state/wifi.txt"; park; wk >/dev/null
+# DHCP's stdin: Android's dnsmasq waits on it too, so it must be silent (a named pipe stands in for the unit's /proc/self/fd/0)
+verb ap2 down >/dev/null; mkdir -p "$X/proc/self/fd"; mkfifo "$X/proc/self/fd/0"; : > "$F/fw/dns.look"; verb ap2 up projection >/dev/null
+n=0; while [ ! -s "$F/fw/dns.stdin" ] && [ $n -lt 80 ]; do sleep 0.1; n=$((n + 1)); done
+check "DHCP on wlan1: nothing to read on its stdin, and no end either (it used a whole CPU core)" silent "$(cat "$F/fw/dns.stdin" 2>/dev/null)"
+dp=$(cat "$A2/dnsmasq.pid"); has "... dnsmasq.pid is dnsmasq's own" dnsmasq "$(ps -p "$dp" -o command=)"
+g0=$(cat "$A2/gen"); wk >/dev/null; check "... so the next check leaves it alone" "$dp $g0" "$(cat "$A2/dnsmasq.pid") $(cat "$A2/gen")"
+verb ap2 down >/dev/null; sleep 0.5; check "... gone with the hotspot" no "$(kill -0 "$dp" 2>/dev/null && echo yes || echo no)"
+rm -f "$F/fw/dns.look" "$F/fw/dns.stdin" "$X/proc/self/fd/0"; rmdir "$X/proc/self/fd" "$X/proc/self"
 # ap2 mode switched off with the hotspot up: taken down at the next tick (no restart needed), told off
 verb ap2 up projection >/dev/null; hp=$(cat "$A2/hostapd.pid")
 rm -f "$AL/wifi_ap2"; out=$(wk)
