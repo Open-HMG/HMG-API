@@ -421,6 +421,52 @@ public final class Dex {
         return lastDex.fieldsAt(m.code);
     }
 
+    /**
+     * A method's code signature without its layout (map "opsig", tools/dexsig.py opsigs()): as walk(),
+     * minus the quickened field offsets and vtable slots (iget/iput-*-quick, invoke-*-quick), which an
+     * obfuscated build moves when it names fields and methods in another order. 0: no code. Only
+     * MapProbe.byOpSig asks, for a few methods, so it isn't kept on every Member: read again from the
+     * class's file, like fields().
+     */
+    public static long opSig(Cls c, Member m) throws Exception {
+        if (opSigs != null && opSigs.containsKey(m)) return opSigs.get(m);
+        if (m.code == 0 || c.src == null) return 0;
+        if (!c.src.equals(lastFile)) {
+            Dex d = new Dex(load(c.src));
+            d.strings = new String[d.h(0x38)];
+            d.types = new String[d.h(0x40)];
+            lastDex = d;
+            lastFile = c.src;
+        }
+        return lastDex.opSigAt(m.code);
+    }
+
+    /** tests: what opSig() gives for a Member built by hand (one with no code to read) */
+    static Map<Member, Long> opSigs;
+
+    long opSigAt(int item) {
+        int n = u4(item + 12), start = item + 16, i = 0;
+        long sig = 0xcbf29ce484222325L;
+        while (i < n) {
+            int at = start + i * 2, unit = u2(at), op = unit & 0xff;
+            if (op == 0x00 && unit != 0) {
+                if (unit == 0x0100) i += 4 + u2(at + 2) * 2;
+                else if (unit == 0x0200) i += 2 + u2(at + 2) * 4;
+                else if (unit == 0x0300) i += 4 + (int) (((long) u2(at + 2) * u4(at + 4) + 1) / 2);
+                else i += 1;
+                continue;
+            }
+            sig = (sig ^ op) * 0x100000001b3L;
+            if (op == 0xee || op == 0xef) {   // execute-inline(/range): the VM's inline table, not the class's layout
+                int v = u2(at + 2);
+                sig = (sig ^ (v & 0xff)) * 0x100000001b3L;
+                sig = (sig ^ (v >>> 8)) * 0x100000001b3L;
+            }
+            i += SIZE[op];
+        }
+        return sig;
+    }
+
     static boolean fieldOp(int op) {
         return (op >= 0x52 && op <= 0x6d) || (op >= 0xe3 && op <= 0xeb) || op == 0xfc || op == 0xfd || op == 0xfe;
     }

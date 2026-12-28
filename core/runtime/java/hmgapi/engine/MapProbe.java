@@ -351,6 +351,9 @@ public final class MapProbe {
                     Set<String> known = nameSetSigs.get(id);
                     if (known == null || !known.contains(sig)) return null;   // other code: probe it
                     out.put("sig", sig);
+                    String ops = opSigHex(c, m);   // this car's, not the name set build's
+                    if (ops != null) out.put("opsig", ops);
+                    else out.remove("opsig");
                 }
                 if (f.get("site") instanceof Map) {
                     if (!siteHolds(classes, c, m, e, f)) return null;   // the call site picks another: probe it
@@ -556,7 +559,11 @@ public final class MapProbe {
             e.put("params", new ArrayList<Object>(h.params));
             e.put("ret", h.ret);
             e.put("static", h.isStatic);
-            if (smali) e.put("sig", Dex.sigHex(h.sig));
+            if (smali) {
+                e.put("sig", Dex.sigHex(h.sig));
+                String ops = opSigHex(c, h);
+                if (ops != null) e.put("opsig", ops);   // as map-car.py writes it (tools/dexsig.py opsigs)
+            }
             memberOwner.put(id, String.valueOf(owner));
             return e;
         }
@@ -592,14 +599,69 @@ public final class MapProbe {
             byReference.add(id);
             return m;
         }
+        if (same.isEmpty()) {
+            Dex.Member m = byOpSig(c, l, f);
+            if (m != null) {
+                byReference.add(id);
+                return m;
+            }
+        }
         throw new Miss("found by a smali pattern only; " + same.size() + " methods in " + c.name
             + " have the other cars' code for it" + (same.size() > 1 ? " (needs this car's map)" : ""), false);
+    }
+
+    /**
+     * No method here has another car's code for a smali-only point: the one whose code is the same
+     * once the layout is left out (map "opsig", Dex.opSig: no field offsets or vtable slots). An
+     * obfuscated build orders a class's fields by its own names, so code that didn't change can read
+     * a field at another offset: on hyundai/nx4/kor/261103 rightscreen.AvOffView.show reads the
+     * boolean k.gW at 0x28, every other build at 0x24, because a kept name (viewId) sorts between
+     * that build's obfuscated ones. Taken only when exactly one method of the point's shape in the
+     * class has that code, and another map has that code under that method's name: look-alike
+     * getters share their code once the offsets are gone, and their names can swap between builds
+     * (isCheck and isCheckOne). Otherwise null: missing, as before, never a guess.
+     */
+    Dex.Member byOpSig(Dex.Cls c, List<Map<String, Object>> l, Map<String, Object> f) throws Miss {
+        Set<String> ops = new java.util.HashSet<String>();
+        for (Map<String, Object> e : l) if (e.get("opsig") != null) ops.add(String.valueOf(e.get("opsig")));
+        if (ops.isEmpty()) return null;
+        Dex.Member hit = null;
+        try {
+            for (Dex.Member x : c.methods) {
+                if (!methodOk(x, f)) continue;
+                long o = Dex.opSig(c, x);
+                if (o == 0 || !ops.contains(Dex.sigHex(o))) continue;
+                if (hit != null) return null;   // two methods with that code: none
+                hit = x;
+            }
+            return hit != null && namedOps(l, Dex.sigHex(Dex.opSig(c, hit)), hit.name) ? hit : null;
+        } catch (Miss x) {
+            throw x;
+        } catch (Exception x) {
+            return null;   // its code can't be read again: as before
+        }
     }
 
     /** a map entry has this code under this name */
     static boolean named(List<Map<String, Object>> l, String sig, String name) {
         for (Map<String, Object> e : l) if (sig.equals(String.valueOf(e.get("sig"))) && name.equals(e.get("method"))) return true;
         return false;
+    }
+
+    /** a map entry has this code without its layout under this name */
+    static boolean namedOps(List<Map<String, Object>> l, String opsig, String name) {
+        for (Map<String, Object> e : l) if (opsig.equals(String.valueOf(e.get("opsig"))) && name.equals(e.get("method"))) return true;
+        return false;
+    }
+
+    /** a method's opsig for its map entry, or null when its code can't be read again */
+    static String opSigHex(Dex.Cls c, Dex.Member m) {
+        try {
+            long o = Dex.opSig(c, m);
+            return o == 0 ? null : Dex.sigHex(o);
+        } catch (Exception x) {
+            return null;
+        }
     }
 
     /** methods by id: the class they're in (for a "site" hint's then_calls) */

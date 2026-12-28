@@ -84,6 +84,11 @@ final class HmgApi {
             e("projection AP", t);
         }
         try {
+            Ap2.zygote();   // the projection hotspot on wlan1 (the Wi-Fi keeper's ap2 mode), in system_server
+        } catch (Throwable t) {
+            e("projection hotspot on wlan1", t);
+        }
+        try {
             ProfileWatch.zygote();   // the car's driver profile, for per-profile settings, in system_server
         } catch (Throwable t) {
             e("driver profiles", t);
@@ -178,7 +183,18 @@ final class HmgApi {
             } else if ("com.android.settings".equals(app.packageName)) {
                 if (Points.need("split-screen settings", "systemsettings")) Panel.settings(app.classLoader);
             } else if ("com.google.android.projection.sink".equals(app.packageName)) {
+                try {
+                    Ap2.gpm(app);   // ap2 mode: the hotspot's address and MAC from wlan1
+                } catch (Throwable t) {
+                    e("projection hotspot on wlan1 (Android Auto)", t);
+                }
                 ProjectionHooks.gpm(app);   // needs only the points it hooks (ProjectionHooks.GPM_POINTS)
+            } else if (hmgapi.engine.Ap2State.WIFI_SETTINGS.equals(app.packageName)) {
+                try {
+                    Ap2.wifiSettings(app);   // ap2 mode: the client's tab reads "Wi-Fi Client"
+                } catch (Throwable t) {
+                    e("the car's Wi-Fi settings (ap2 mode)", t);
+                }
             } else if ("com.daudio.app.dipo".equals(app.packageName)) {
                 if (Points.need("CarPlay projection", "carplay")) ProjectionHooks.dipo(app);
             } else if (BleHooks.PACKAGE.equals(app.packageName)) {

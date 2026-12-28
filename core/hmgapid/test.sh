@@ -22,6 +22,7 @@ ME=$(id -u)
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: wanted [$2], got [$3]"; fail=1; fi; }
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in [$3]"; fail=1 ;; esac; }
+hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] found in [$3]"; fail=1 ;; *) echo "ok    $1" ;; esac; }
 
 # build <name> <shell uid> <packages.list line or empty> [more -D flags]
 # (system uid: 99998, no one, as this test may run as uid 1000; the sys build gives -DSYSTEM_UID itself)
@@ -48,7 +49,7 @@ build other 99999 "hmgapi.app 12345 0 /data/data/hmgapi.app default 3003"
 build mod 99999 "hmgapi.app 12345 0 /data/data/hmgapi.app default 3003
 com.example.demo $ME 0 /data/data/com.example.demo default 3003,1015"
 # system_server's uid (HMG-API's driver profile watcher): this test's uid, not shell's
-build sys 99999 "hmgapi.app 12345 0 /data/data/hmgapi.app default 3003" "-DSYSTEM_UID=$ME"
+build sys 99999 "hmgapi.app 12345 0 /data/data/hmgapi.app default 3003" "-DSYSTEM_UID=$ME -DSYSTEM_SERVER_CMD=\"$T/sys/hmgapid\" -DPEER_CMD_PAST_QEMU"
 mkdir -p "$T/mod/root/state" "$T/mod/root/mods/demo"
 printf 'com.example.demo demo\n' > "$T/mod/root/state/apps.txt"
 
@@ -110,7 +111,8 @@ has "binds: failed line not tried again" "skip (failed before)" "$(run root bind
 # a bind that hangs the unit: its line is in binds.trying before the mount, and two such starts in a
 # row give it up. The mod's file links to the target, so there's nothing to mount, and the daemon is
 # killed while it waits for the service, as a hang and a restart would
-BT=; for f in /sbin/*; do [ -f "$f" ] && { BT=$f; break; }; done
+# (a plain name: on merged-/usr systems the first one can be "[", which grep would read as a pattern)
+BT=; for f in /sbin/*; do case ${f##*/} in *[!A-Za-z0-9._-]*) continue ;; esac; [ -f "$f" ] && { BT=$f; break; }; done
 mkdir -p "$T/root/root/mods/x/files"; ln -sf "$BT" "$T/root/root/mods/x/files/hang"
 L="$T/root/root/mods/x/files/hang $BT hangtest"
 echo "$L" > "$T/root/root/state/binds.txt"; rm -f "$T/root/root/state/binds.failed"
@@ -118,7 +120,7 @@ for n in 1 2; do
     "$T/root/hmgapid" binds > /dev/null 2>&1 &
     i=0; until [ "$(grep -c . "$T/root/root/state/binds.trying" 2>/dev/null)" = $n ] || [ $i -ge 80 ]; do sleep 0.1; i=$((i + 1)); done
     pkill -9 -f "$T/root/hmgapid" || true; sleep 0.5
-    check "binds: try $n marked before its check" "$n|no" "$(grep -cx "$L" "$T/root/root/state/binds.trying")|$([ -e "$T/root/root/state/binds.failed" ] && echo yes || echo no)"
+    check "binds: try $n marked before its check" "$n|no" "$(grep -cxF "$L" "$T/root/root/state/binds.trying")|$([ -e "$T/root/root/state/binds.failed" ] && echo yes || echo no)"
     KEEPME=yes LD_PRELOAD= "$T/root/hmgapid" daemon > /dev/null; sleep 0.5
 done
 has "binds: given up after two" "bind: given up, the unit went down during its last tries: $L" "$(run root binds)"
@@ -132,7 +134,7 @@ check "binds: a try that came to its end leaves no mark" no "$([ -e "$T/root/roo
 N="$T/root/root/mods/x/files/nope /sbin/adbd adbd"
 echo "$N" > "$T/root/root/state/binds.trying"; printf '%s\n%s\n' "$N" "$L" > "$T/root/root/state/binds.txt"; rm -f "$T/root/root/state/binds.failed"
 "$T/root/hmgapid" binds > /dev/null 2>&1 &
-i=0; until grep -qx "$L" "$T/root/root/state/binds.trying" 2>/dev/null || [ $i -ge 80 ]; do sleep 0.1; i=$((i + 1)); done
+i=0; until grep -qxF "$L" "$T/root/root/state/binds.trying" 2>/dev/null || [ $i -ge 80 ]; do sleep 0.1; i=$((i + 1)); done
 pkill -9 -f "$T/root/hmgapid" || true; sleep 0.5
 check "binds: a try that came to its end clears the cut-off ones before it" "$L" "$(cat "$T/root/root/state/binds.trying")"
 rm -f "$T/root/root/state/binds.trying"
@@ -144,8 +146,8 @@ printf '%s\n%s\n' "$L" "$L" > "$T/root/root/state/binds.trying"
 out=$(run root binds || true)
 has "binds: safe mode skips a mod's" "skip (safe mode): $L" "$out"
 has "... but tries adbd's" "bind: no $T/root/root/mods/x/files/nope" "$out"
-check "... and the skipped one isn't marked failed" "0" "$(grep -cx "$L" "$T/root/root/state/binds.failed")"
-check "... its cut-off tries still counted" 2 "$(grep -cx "$L" "$T/root/root/state/binds.trying")"
+check "... and the skipped one isn't marked failed" "0" "$(grep -cxF "$L" "$T/root/root/state/binds.failed")"
+check "... its cut-off tries still counted" 2 "$(grep -cxF "$L" "$T/root/root/state/binds.trying")"
 rm -f "$T/root/root/SAFE"
 has "... so it's given up once safe mode is off" "bind: given up, the unit went down during its last tries: $L" "$(run root binds || true)"
 check "... and then they're gone" no "$([ -e "$T/root/root/state/binds.trying" ] && echo yes || echo no)"
@@ -235,6 +237,57 @@ check "system: profile-event none (a car with no profiles)" "0" "$(code sys prof
 mkdir -p "$T/sys/root/state" && echo none > "$T/sys/root/state/profile"
 check "profile: -2 for a car with no profiles" "-2" "$(run sys profile)"
 rm -f "$T/sys/root/state/profile"
+mkdir -p "$T/sys/root/state"; printf 'echo "keeper verb=$* args=$#"\n' > "$T/sys/root/state/wifi.sh"
+check "system: ap2 up refused while ap2 mode is off" "ap2 mode is off (hmgapid allow wifi_ap2 on): the hotspot on wlan1 isn't started" "$(run sys ap2 up)"
+check "... plain too" "1" "$(code sys ap2 plain)"
+check "... a stop still runs" "keeper verb=ap2 down args=2" "$(run sys ap2 down)"
+# ap2 mode's default is the unit's (state/ap2.default, written by the engine): on on tcc803x
+echo on > "$T/sys/root/state/ap2.default"
+check "default on (tcc803x), no switch: ap2 up runs" "keeper verb=ap2 up projection args=3" "$(run sys ap2 up)"
+mkdir -p "$T/sys/root/settings/allow"; : > "$T/sys/root/settings/allow/no_wifi_ap2"
+check "... the owner's off switch: refused" 1 "$(code sys ap2 up)"
+rm -f "$T/sys/root/settings/allow/no_wifi_ap2"; echo none > "$T/sys/root/state/ap2.default"; : > "$T/sys/root/settings/allow/wifi_ap2"
+check "no Wi-Fi: refused even with the on switch" 1 "$(code sys ap2 up)"
+rm -f "$T/sys/root/state/ap2.default" "$T/sys/root/settings/allow/wifi_ap2"
+for b in sys app root; do mkdir -p "$T/$b/root/settings/allow"; : > "$T/$b/root/settings/allow/wifi_ap2"; done
+check "system: ap2 up runs the keeper's verb, for projection (HMG-API's Wi-Fi hooks)" "keeper verb=ap2 up projection args=3" "$(run sys ap2 up)"
+check "system: ... ap2 down" "keeper verb=ap2 down args=2" "$(run sys ap2 down)"
+check "system: ap2 plain: the owner's own hotspot, through the keeper's ap2 up plain" "keeper verb=ap2 up plain args=3" "$(run sys ap2 plain)"
+check "system: ... ap2 status, never the hotspot key" "keeper verb=ap2 status args=2" "$(run sys ap2 status)"
+check "system: ap2 hooks (the Wi-Fi hooks are in this boot) runs the keeper's verb" "keeper verb=ap2 hooks args=2" "$(run sys ap2 hooks)"
+check "... the app may not say it" 13 "$(code app ap2 hooks)"
+cp "$T/sys/hmgapid" "$T/sys/other-system-app"
+check "uid 1000 but not system_server (another system app): ap2 refused" "13" "$(set +e; "$T/sys/other-system-app" ap2 down >/dev/null 2>&1; echo $?)"
+rm -f "$T/sys/other-system-app"
+# a caller that goes away (a timeout, a killed client) doesn't cut the keeper's script off halfway
+printf '%s 1; : > "%s/ap2.done"; echo done\n' "$SLEEP" "$T/sys" > "$T/sys/root/state/wifi.sh"   # (the PATH hmgapid gives scripts has no sleep)
+"$T/sys/hmgapid" ap2 down >/dev/null 2>&1 & cl=$!
+sleep 0.3; kill -9 $cl 2>/dev/null || true; wait $cl 2>/dev/null || true
+sleep 1.5
+check "a killed ap2 call: the keeper's script still finishes" yes "$([ -f "$T/sys/ap2.done" ] && echo yes || echo no)"
+printf 'echo "keeper verb=$* args=$#"\n' > "$T/sys/root/state/wifi.sh"
+mkdir -p "$T/sys/root/wifi/ap2" "$T/root/root/wifi/ap2" "$T/app/root/wifi/ap2" "$T/root/root/state" "$T/app/root/state"
+printf 'Ab3dEf6hJk8mNp2q\n' > "$T/sys/root/wifi/ap2/plain.key"
+check "system: hotspot-key refused" "13" "$(code sys hotspot-key)"
+for b in root app; do cp "$T/sys/root/state/wifi.sh" "$T/$b/root/state/wifi.sh"; done
+check "root and shell: ap2 status shows the key HMG-API made" "keeper verb=ap2 status args=2
+hotspot key: none made (the hotspot's own key is used, or it hasn't started yet)" "$(run root ap2 status)"
+printf 'Ab3dEf6hJk8mNp2q\n' > "$T/root/root/wifi/ap2/plain.key"; printf 'Ab3dEf6hJk8mNp2q\n' > "$T/app/root/wifi/ap2/plain.key"
+has "... once there is one" "hotspot key: Ab3dEf6hJk8mNp2q" "$(run root ap2 status)"
+check "the app: hotspot-key" "hotspot key: Ab3dEf6hJk8mNp2q" "$(run app hotspot-key)"
+check "the app: ap2 plain (the owner's hotspot from the app)" "keeper verb=ap2 up plain args=3" "$(run app ap2 plain)"
+check "the app: ap2 down, status" "keeper verb=ap2 down args=2|0" "$(run app ap2 down)|$(code app ap2 status)"
+check "the app: never the projection hotspot (ap2 up)" "13" "$(code app ap2 up)"
+printf 'bad key\n' > "$T/app/root/wifi/ap2/plain.key"
+check "... a key file that isn't one key: not shown" "1" "$(code app hotspot-key)"
+check "a mod: hotspot-key refused" "13" "$(code mod hotspot-key)"
+check "allow hotspot_data: a switch (off by default)" "off" "$(run root allow hotspot_data)"
+check "allow hotspot_open: a switch (off by default)" "off" "$(run root allow hotspot_open)"
+check "system: ... any other ap2 verb refused" "2" "$(code sys ap2 rm)"
+check "system: ... no extra arguments" "13" "$(code sys ap2 up 36)"
+rm -f "$T/sys/root/state/wifi.sh"
+check "system: ap2 with no keeper: said, refused" "the Wi-Fi keeper isn't set up (HMG-API settings)" "$(run sys ap2 up)"
+check "a mod: ap2 refused" "13" "$(code mod ap2 up)"
 check "system: anything else refused (mods)" "13" "$(code sys mods)"
 check "system: ... setting-get" "13" "$(code sys setting-get demo)"
 check "system: ... sh" "13" "$(code sys sh 'echo no')"
@@ -332,6 +385,81 @@ check "wifi: anyone else may not" 13 "$(code other wifi saved)"
 check "wifi: unknown verb" 2 "$(code root wifi up)"
 check "wifi: now, minutes passed on" "verb=now net=20 key= args=2" "$(run app wifi now 20)"
 check "wifi: back" "verb=back net= key= args=1" "$(run app wifi back)"
+# wifi iface / dhd: root and shell only (a hotspot next to the car's own client); no wireless driver here,
+# and qemu-arm has no generic netlink: the error comes back cleanly, never a crash
+check "wifi iface: the HMG-API app may not" 13 "$(code app wifi iface list)"
+check "wifi dhd: the HMG-API app may not" 13 "$(code app wifi dhd get proptx)"
+check "wifi iface: anyone else may not" 13 "$(code other wifi iface list)"
+check "wifi iface: usage" 2 "$(code root wifi iface up)"
+check "wifi iface add: a name over 15 characters refused" 2 "$(code root wifi iface add wlan0 abcdefghijklmnop)"
+check "wifi dhd: usage" 2 "$(code root wifi dhd show proptx)"
+check "wifi dhd set: only proptx and ptxmode" "only proptx and ptxmode may be set" "$(run root wifi dhd set roam_off 1)"
+check "wifi dhd set: a number" "a number, please" "$(run root wifi dhd set proptx x)"
+has "wifi iface list: no wireless here: the kernel's error, cleanly" "nl80211" "$(run root wifi iface list)"
+check "... exit 1" 1 "$(code root wifi iface list)"
+has "wifi dhd get: no driver here: the error, cleanly" "dhd: error" "$(run root wifi dhd get proptx)"
+check "... exit 1" 1 "$(code root wifi dhd get proptx)"
+check "wifi wl: the HMG-API app may not" 13 "$(code app wifi wl get chanspec)"
+check "wifi wl: only chanspec" "only chanspec may be read" "$(run root wifi wl get roam_off)"
+check "wifi wl: usage" 2 "$(code root wifi wl set chanspec 1)"
+has "wifi wl get: no driver here: the error, cleanly" "wl: error" "$(run root wifi wl get chanspec)"
+check "wifi wl decode: 2.4 GHz ch 6, 20 MHz" "chanspec 0x1006 channel 6 width 20 band 2.4" "$(run root wifi wl decode 0x1006)"
+check "wifi wl decode: 5 GHz ch 149, 40 MHz (center 151)" "chanspec 0xd897 channel 149 width 40 band 5" "$(run root wifi wl decode 0xd897)"
+check "wifi wl decode: 5 GHz ch 149 control, 80 MHz (center 155)" "chanspec 0xe09b channel 149 width 80 band 5" "$(run root wifi wl decode 0xe09b)"
+check "wifi wl decode: ch 153 control of 149-161 at 80 MHz" "chanspec 0xe19b channel 153 width 80 band 5" "$(run root wifi wl decode e19b)"
+check "wifi wl decode: not hex" "a hex number, please" "$(run root wifi wl decode 0xzz)"
+# wifi ie: Apple's element through the driver (tcc897x hostapd has no apple_device_ie); read from the keeper's
+# root-only projection file, never a command line, never printed
+IE=$T/root/root/wifi/ap2; rm -rf "$IE"
+check "wifi ie: the HMG-API app may not" 13 "$(code app wifi ie add wlan1)"
+check "wifi ie: usage" 2 "$(code root wifi ie put wlan1)"
+check "wifi ie: an odd interface name refused" 2 "$(code root wifi ie add 'wl;an1')"
+has "wifi ie add: no projection network yet" "no projection network written yet" "$(run root wifi ie add wlan1)"
+mkdir -p "$IE"; printf 'ssid=x\nkey=y\nie=00zz\n' > "$IE/projection"
+has "wifi ie add: not hex: refused" "no Apple element in the projection network" "$(run root wifi ie add wlan1)"
+printf 'ssid=x\nkey=y\nie=0000020021\nie_via=driver\n' > "$IE/projection"
+out=$(run root wifi ie add wlan1 || true)
+has "wifi ie add: no driver commands here (qemu: ENOTTY): stopped at the probe" "Apple's element not added on wlan1: " "$out"
+hasnt "... no frame tried" "beacon" "$out"
+hasnt "... the element never printed" "0000020021" "$out"
+check "... exit 1" 1 "$(code root wifi ie add wlan1)"
+check "wifi ie del: nothing was added" "no Apple element was added" "$(run root wifi ie del wlan1)"
+# ... against the driver's answers (IE_FAKE: bcmdhd's wl_android_priv_cmd returns 0 for a command it ran, one it
+# doesn't know ("OK" in the buffer) and one it ignores with Wi-Fi off (the buffer as sent); the last two print the
+# command to the kernel log, so nothing with the car's element goes to it until a probe without it has run)
+build ie "$ME" "" "-DIE_FAKE=\"$T/ie/fake\""
+KEEPME=yes LD_PRELOAD= "$T/ie/hmgapid" daemon >/dev/null
+IF=$T/ie/root/wifi/ap2; mkdir -p "$IF"; printf 'ssid=x\nkey=y\nie=0000020021\nie_via=driver\n' > "$IF/projection"
+fk() { echo "$1" > "$T/ie/fake"; : > "$T/ie/fake.log"; }
+sent() { cat "$IF/ie.sent" 2>/dev/null || echo none; }
+for m in off:"ignored the command (Wi-Fi off in it?)" unknown:"doesn't know add_ie/del_ie"; do
+    fk "${m%%:*}"; out=$(run ie wifi ie add wlan1 && echo "exit 0" || echo "exit $?")
+    has "wifi ie add, driver ${m%%:*}: said, not added" "Apple's element not added on wlan1: the Wi-Fi driver ${m#*:}" "$out"
+    has "... exit 1" "exit 1" "$out"
+    check "... only the probe, nothing of the car's to the driver" "wlan1 del_ie 0 00A040 00" "$(cat "$T/ie/fake.log")"
+    check "... nothing on record" none "$(sent)"
+done
+fk fail; out=$(run ie wifi ie add wlan1 && echo "exit 0" || echo "exit $?")
+has "wifi ie add, the driver refusing each: each frame's error" "beacon failed (error -22), probe response failed (error -22), association response failed (error -22)" "$out"
+check "... exit 1, nothing on record" "exit 1 none" "$(echo "$out" | grep -o 'exit 1') $(sent)"
+fk ok; out=$(run ie wifi ie add wlan1 && echo "exit 0" || echo "exit $?")
+has "wifi ie add, the driver running it: all three" "Apple's element (5 bytes) on wlan1: beacon ok, probe response ok, association response ok" "$out"
+has "... exit 0" "exit 0" "$out"
+hasnt "... the element never printed" "0000020021" "$out"
+check "... the probe first, then the three" "wlan1 del_ie 0 00A040 00|wlan1 add_ie 0 00A040 0000020021|wlan1 add_ie 1 00A040 0000020021|wlan1 add_ie 2 00A040 0000020021" "$(paste -sd'|' "$T/ie/fake.log")"
+check "... on record, with its interface" "wlan1 0000020021" "$(sent)"
+fk off; out=$(run ie wifi ie del wlan1 && echo "exit 0" || echo "exit $?")
+has "wifi ie del, Wi-Fi off in the driver: not taken off, said" "Apple's element added before on wlan1 not taken off: the Wi-Fi driver ignored the command (Wi-Fi off in it?) (kept on record)" "$out"
+check "... exit 1, still on record, only the probe sent" "exit 1|wlan1 0000020021|wlan1 del_ie 0 00A040 00" "$(echo "$out" | grep -o 'exit 1')|$(sent)|$(cat "$T/ie/fake.log")"
+fk off; out=$(run ie wifi ie add wlan1 && echo "exit 0" || echo "exit $?")
+check "wifi ie add over one that can't come off: stops, nothing new sent" "exit 1|wlan1 0000020021|wlan1 del_ie 0 00A040 00" "$(echo "$out" | grep -o 'exit 1')|$(sent)|$(cat "$T/ie/fake.log")"
+fk ok; out=$(run ie wifi ie del wlan0)
+check "wifi ie del: from the interface it went on, whatever is asked" "Apple's element removed from wlan1" "$out"
+check "... the three off there" "wlan1 del_ie 0 00A040 00|wlan1 del_ie 0 00A040 0000020021|wlan1 del_ie 1 00A040 0000020021|wlan1 del_ie 2 00A040 0000020021" "$(paste -sd'|' "$T/ie/fake.log")"
+check "... off the record" none "$(sent)"
+fk ok; run ie wifi ie add wlan1 >/dev/null; fk nodev
+check "wifi ie del, the interface gone: the element with it, off the record" "Apple's element: its interface is gone, and the element with it|none" "$(run ie wifi ie del wlan1)|$(sent)"
+check "the app's home Wi-Fi verbs still work" "verb=saved net= key= args=1" "$(run app wifi saved)"
 # wifi projection: the one verb also for the projection apps (the CarPlay app runs as the system user)
 # and mods that ask for "wifi": {"projection": true}. Only with a script that knows it: an older one
 # would take the word for the service's argument and run a second keeper
@@ -769,6 +897,31 @@ check "allow: no_base_state off by default (base state on)" off "$(run root allo
 check "allow: the owner turns the base state off" yes "$(run root allow no_base_state on >/dev/null; [ -f "$T/root/root/settings/allow/no_base_state" ] && echo yes || echo no)"
 check "allow: and back on" no "$(run root allow no_base_state off >/dev/null; [ -f "$T/root/root/settings/allow/no_base_state" ] && echo yes || echo no)"
 check "allow: off again" no "$(run root allow startup_notice off >/dev/null; [ -f "$T/root/root/settings/allow/startup_notice" ] && echo yes || echo no)"
+# wifi_ap2: ap2 mode now, over the unit's default (state/ap2.default); off and on are a pair of files
+AA=$T/root/root/settings/allow; DF=$T/root/root/state/ap2.default; mkdir -p "${DF%/*}"; rm -f "$AA/wifi_ap2" "$AA/no_wifi_ap2"
+check "ap2 default: none written: off (other head units, an unreadable platform)" off "$(run root ap2 default)"
+check "allow wifi_ap2: none written, no switch: off" off "$(run root allow wifi_ap2)"
+echo on > "$DF"
+check "ap2 default: on (tcc803x)" on "$(run root ap2 default)"
+mkdir -p "$T/app/root/state"; cp "$DF" "$T/app/root/state/ap2.default"
+check "... the app may read it (its switch)" on "$(run app ap2 default)"
+check "allow wifi_ap2: default on, no switch: on" on "$(run root allow wifi_ap2)"
+check "... off: the off file, no on file" "off yes no" "$(run root allow wifi_ap2 off) $([ -f "$AA/no_wifi_ap2" ] && echo yes || echo no) $([ -f "$AA/wifi_ap2" ] && echo yes || echo no)"
+check "... reads off" off "$(run root allow wifi_ap2)"
+check "... on again: the on file, the off one gone; no warning on tcc803x" "on no yes" "$(run root allow wifi_ap2 on | paste -sd'|' -) $([ -f "$AA/no_wifi_ap2" ] && echo yes || echo no) $([ -f "$AA/wifi_ap2" ] && echo yes || echo no)"
+echo off > "$DF"; rm -f "$AA/wifi_ap2"
+check "default off: off" off "$(run root allow wifi_ap2)"
+out=$(run root allow wifi_ap2 on)
+has "... on: with the warning (not yet tested there)" "warning: not yet tested on this head unit type. If the second hotspot can't start, the car's own hotspot is used until the next restart." "$out"
+check "... on (no refusal: the owner's override)" "on yes" "$(run root allow wifi_ap2) $([ -f "$AA/wifi_ap2" ] && echo yes || echo no)"
+echo off > "$T/app/root/state/ap2.default"
+check "... the app's switch (confirmed): on, exit 0" "0 yes" "$(code app allow wifi_ap2 on) $([ -f "$T/app/root/settings/allow/wifi_ap2" ] && echo yes || echo no)"
+rm -f "$T/app/root/state/ap2.default" "$T/app/root/settings/allow/wifi_ap2"
+check "... off: straight back" off "$(run root allow wifi_ap2 off >/dev/null; run root allow wifi_ap2)"
+echo none > "$DF"
+check "no Wi-Fi: ap2 default none (no switch in the app)" none "$(run root ap2 default)"
+check "... on refused" 1 "$(code root allow wifi_ap2 on)"
+rm -f "$DF" "$AA/wifi_ap2" "$AA/no_wifi_ap2"
 check "park-rule: door by default" door "$(run root park-rule)"
 check "park-rule: closed" closed "$(run root park-rule closed)"
 check "... saved for the vehicle service" closed "$(cat "$T/root/root/settings/park_rule")"

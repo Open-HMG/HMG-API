@@ -21,7 +21,8 @@
  * when the next start would run no zygote),
  * engine <plan|apply|keep|restore|
  * status|recover> (the patch engine, run as root with app_process and the
- * runtime jar). Root ops: sh <command>, remount rw|ro.
+ * runtime jar). Root ops: sh <command>, remount rw|ro, wifi iface ... and wifi dhd ... (a hotspot
+ * next to the car's Wi-Fi client: an extra interface, the driver's flow control).
  *
  * Started from NEMESIS's daemon (native/su.c, util.c), with what reviewing it
  * turned up fixed:
@@ -45,6 +46,7 @@
  */
 typedef unsigned long ul;
 typedef unsigned int u32;
+typedef unsigned short u16;
 typedef unsigned char u8;
 typedef long sl;
 
@@ -2432,6 +2434,506 @@ static int wifi_projection_known(void)
     return read_small(ROOTDIR "/state/wifi.sh", script, sizeof script) > 0 && has_line(script, WIFI_PROJECTION);
 }
 
+/* ---------------- Wi-Fi interfaces and the driver's flow control ----------------
+ * For a hotspot next to the car's own Wi-Fi client: an extra interface created as a station, which
+ * hostapd then switches to AP (one created directly as an AP never comes up on these units), and the
+ * driver's proptx flow control, which has to be off for that hotspot's WPA handshake to get through.
+ * Root and shell only:
+ *   wifi iface list | add <parent> <name> | del <name>   (nl80211; MACs shown as their last 2 bytes)
+ *   wifi dhd get <name> | set proptx|ptxmode <n>       (the driver's own variables, on wlan0)
+ *   wifi wl get chanspec [interface] | decode <hex>     (the chip's channel and width, read only) */
+#define NLA_ALIGN4(n) (((n) + 3) & ~3)
+struct nlh { u32 len; u16 type; u16 flags; u32 seq; u32 pid; };
+struct nla { u16 len; u16 type; };
+struct sa_nl { u16 family; u16 pad; u32 pid; u32 groups; };
+static u8 wmsg[512] __attribute__((aligned(4)));
+static u8 wrx[16384] __attribute__((aligned(4)));
+static int wmlen, wnl = -1;
+static u32 wseq = 1;
+static u16 wfam;
+static struct { char name[17]; u32 ifindex, type, wiphy; u8 mac[6]; int have, have_mac, have_wiphy; } wcur;
+static const char *wwant;
+static int wfound, wprint, wout, wf_have_mac;
+static u32 wf_ifindex, wf_wiphy;
+static u8 wf_mac[6];
+
+static const char *w_errname(int e)
+{
+    switch (e) {
+    case 1: return "EPERM"; case 12: return "ENOMEM"; case 16: return "EBUSY"; case 17: return "EEXIST";
+    case 19: return "ENODEV"; case 22: return "EINVAL"; case 23: return "ENFILE"; case 25: return "ENOTTY";
+    case 38: return "ENOSYS"; case 93: return "EPROTONOSUPPORT"; case 95: return "EOPNOTSUPP";
+    case 97: return "EAFNOSUPPORT"; case 110: return "ETIMEDOUT";
+    }
+    return "";
+}
+static int w_err(int fd, const char *what, sl e)
+{
+    line_t l; l.n = 0; l.b[0] = 0;
+    lput(&l, what); lput(&l, ": error "); lnum(&l, e);
+    if (e < 0 && *w_errname((int)-e)) { lput(&l, " ("); lput(&l, w_errname((int)-e)); lput(&l, ")"); }
+    lput(&l, "\n");
+    say(fd, l.b);
+    return 1;
+}
+static void w_start(u16 type, u16 flags, u8 cmd)
+{
+    struct nlh *h = (struct nlh *)wmsg;
+    mset(wmsg, 0, sizeof wmsg);
+    h->type = type; h->flags = 1 /* NLM_F_REQUEST */ | flags; h->seq = ++wseq;
+    wmsg[16] = cmd; wmsg[17] = 1;   /* genl header: cmd, version */
+    wmlen = 20;
+}
+static void w_attr(u16 type, const void *d, int n)
+{
+    struct nla *a = (struct nla *)(wmsg + wmlen);
+    a->len = (u16)(4 + n); a->type = type;
+    mcpy(wmsg + wmlen + 4, d, (ul)n);
+    wmlen += NLA_ALIGN4(4 + n);
+}
+static void w_attr32(u16 type, u32 v) { w_attr(type, &v, 4); }
+static void w_attrstr(u16 type, const char *s) { w_attr(type, s, slen(s) + 1); }
+
+/* send wmsg; each reply message's attributes to cb, end() after each; 0 or the kernel's -errno */
+static sl w_talk(void (*cb)(u16 type, u8 *d, int n), void (*end)(void))
+{
+    struct nlh *h = (struct nlh *)wmsg;
+    sl n;
+    h->len = (u32)wmlen;
+    n = S4(289, wnl, wmsg, wmlen, 0);   /* send: the socket is connected to the kernel */
+    if (n < 0) return n;
+    for (;;) {
+        struct { int fd; short ev, rev; } p;
+        int off = 0;
+        p.fd = wnl; p.ev = POLLIN; p.rev = 0;
+        n = x_poll(&p, 1, 5000);
+        if (n == -EINTR) continue;
+        if (n <= 0) return -110;
+        n = S4(291, wnl, wrx, sizeof wrx, 0);
+        if (n < 0) return n;
+        while (off + 16 <= n) {
+            struct nlh *r = (struct nlh *)(wrx + off);
+            if (r->len < 16 || off + (int)r->len > n) return -22;
+            if (r->seq == h->seq) {
+                if (r->type == 2 /* NLMSG_ERROR */) return *(int *)(wrx + off + 16);   /* 0: the ACK */
+                if (r->type == 3 /* NLMSG_DONE */) return 0;
+                if (cb) {
+                    int q = off + 20, e = off + (int)r->len;
+                    while (q + 4 <= e) {
+                        struct nla *a = (struct nla *)(wrx + q);
+                        if (a->len < 4 || q + a->len > e) break;
+                        cb(a->type & 0x3fff, wrx + q + 4, a->len - 4);
+                        q += NLA_ALIGN4(a->len);
+                    }
+                    if (end) end();
+                }
+                if (!(r->flags & 2 /* NLM_F_MULTI */) && !(h->flags & 4 /* NLM_F_ACK */)) return 0;
+            }
+            off += NLA_ALIGN4(r->len);
+        }
+    }
+}
+static void w_fam_cb(u16 type, u8 *d, int n) { if (type == 1 /* CTRL_ATTR_FAMILY_ID */ && n >= 2) wfam = *(u16 *)d; }
+static int w_open(int fd)
+{
+    struct sa_nl a;
+    sl r;
+    wnl = (int)x_socket(16 /* AF_NETLINK */, 3 /* SOCK_RAW */ | O_CLOEXEC, 16 /* NETLINK_GENERIC */);
+    if (wnl < 0) return w_err(fd, "nl80211", wnl);
+    mset(&a, 0, sizeof a); a.family = 16;
+    if ((r = x_bind(wnl, &a, sizeof a)) < 0 || (r = x_connect(wnl, &a, sizeof a)) < 0) { x_close(wnl); wnl = -1; return w_err(fd, "nl80211", r); }
+    wfam = 0;
+    w_start(16 /* GENL_ID_CTRL */, 0, 3 /* CTRL_CMD_GETFAMILY */);
+    w_attrstr(2 /* CTRL_ATTR_FAMILY_NAME */, "nl80211");
+    r = w_talk(w_fam_cb, 0);
+    if (r < 0 || !wfam) { x_close(wnl); wnl = -1; return w_err(fd, "nl80211 (no wireless driver?)", r < 0 ? r : -19); }
+    return 0;
+}
+static const char *w_tname(u32 t)
+{
+    switch (t) {
+    case 1: return "adhoc"; case 2: return "station"; case 3: return "ap"; case 6: return "monitor";
+    case 8: return "p2p_client"; case 9: return "p2p_go"; case 10: return "p2p_device";
+    }
+    return "other";
+}
+static void w_if_cb(u16 type, u8 *d, int n)
+{
+    int i;
+    if (type == 3 && n >= 4) { wcur.ifindex = *(u32 *)d; wcur.have = 1; }                   /* IFINDEX */
+    else if (type == 4) { for (i = 0; i < n && i < 16 && d[i]; i++) wcur.name[i] = (char)d[i]; wcur.name[i] = 0; }
+    else if (type == 5 && n >= 4) wcur.type = *(u32 *)d;                                       /* IFTYPE */
+    else if (type == 1 && n >= 4) { wcur.wiphy = *(u32 *)d; wcur.have_wiphy = 1; }            /* WIPHY */
+    else if (type == 6 && n >= 6) { mcpy(wcur.mac, d, 6); wcur.have_mac = 1; }                /* MAC */
+}
+static void w_hex2(line_t *l, u8 v) { char t[3]; t[0] = "0123456789abcdef"[v >> 4]; t[1] = "0123456789abcdef"[v & 15]; t[2] = 0; lput(l, t); }
+static void w_if_end(void)
+{
+    if (wcur.have && wprint) {
+        line_t l; l.n = 0; l.b[0] = 0;
+        lput(&l, wcur.name[0] ? wcur.name : "(no name)");
+        lput(&l, " ifindex="); lnum(&l, wcur.ifindex);
+        lput(&l, " type="); lput(&l, w_tname(wcur.type));
+        if (wcur.have_wiphy) { lput(&l, " wiphy="); lnum(&l, wcur.wiphy); }
+        if (wcur.have_mac) { lput(&l, " mac=..:"); w_hex2(&l, wcur.mac[4]); lput(&l, ":"); w_hex2(&l, wcur.mac[5]); }
+        lput(&l, "\n");
+        say(wout, l.b);
+    }
+    if (wcur.have && wwant && seq(wcur.name, wwant)) {
+        wfound = 1; wf_ifindex = wcur.ifindex; wf_wiphy = wcur.have_wiphy ? wcur.wiphy : 0xffffffffu;
+        wf_have_mac = wcur.have_mac; mcpy(wf_mac, wcur.mac, 6);
+    }
+    mset(&wcur, 0, sizeof wcur);
+}
+static sl w_dump(void)
+{
+    w_start(wfam, 0x300 /* NLM_F_DUMP */, 5 /* NL80211_CMD_GET_INTERFACE */);
+    mset(&wcur, 0, sizeof wcur);
+    return w_talk(w_if_cb, w_if_end);
+}
+/* 1 found, 0 not, -errno */
+static sl w_find(const char *name)
+{
+    sl r;
+    wwant = name; wfound = 0; wprint = 0;
+    r = w_dump();
+    wwant = 0;
+    return r < 0 ? r : wfound;
+}
+
+static int wifi_iface(int fd, int argc, char **argv)
+{
+    sl r;
+    int rc = 1;
+    wout = fd;
+    if (!((argc == 3 && seq(argv[2], "list")) || (argc == 5 && seq(argv[2], "add")) || (argc == 4 && seq(argv[2], "del")))) {
+        say(fd, "usage: wifi iface list | add <parent> <name> | del <name>\n");
+        return 2;
+    }
+    if (argc >= 4 && slen(argv[argc - 1]) > 15) { say(fd, "an interface name is 1 to 15 characters\n"); return 2; }
+    if (w_open(fd)) return 1;
+    if (seq(argv[2], "list")) {
+        wprint = 1;
+        r = w_dump();
+        wprint = 0;
+        rc = r < 0 ? w_err(fd, "list", r) : 0;
+    } else if (seq(argv[2], "add")) {
+        u8 mac[6];
+        const char *parent = argv[3], *name = argv[4];
+        if ((r = w_find(name)) != 0) { if (r < 0) rc = w_err(fd, "list", r); else say(fd, "that interface is already there\n"); goto out; }
+        if ((r = w_find(parent)) <= 0) { if (r < 0) rc = w_err(fd, "list", r); else say(fd, "no such wireless interface\n"); goto out; }
+        /* always a station (hostapd switches it to AP), with the parent's MAC, locally administered */
+        mcpy(mac, wf_mac, 6);
+        if (mac[0] & 2) mac[5] ^= 1; else mac[0] |= 2;
+        w_start(wfam, 4 /* NLM_F_ACK */, 7 /* NL80211_CMD_NEW_INTERFACE */);
+        if (wf_wiphy != 0xffffffffu) w_attr32(1, wf_wiphy); else w_attr32(3, wf_ifindex);
+        w_attrstr(4, name);
+        w_attr32(5, 2 /* NL80211_IFTYPE_STATION */);
+        if (wf_have_mac) w_attr(6, mac, 6);
+        wprint = 1;
+        r = w_talk(w_if_cb, w_if_end);   /* the new interface, then the ACK */
+        wprint = 0;
+        if (r < 0) { rc = w_err(fd, "add", r); goto out; }
+        if ((r = w_find(name)) <= 0) { if (r < 0) rc = w_err(fd, "list", r); else say(fd, "the kernel said yes, but the interface isn't listed\n"); goto out; }
+        if (!wf_have_mac || (wf_mac[0] | wf_mac[1] | wf_mac[2] | wf_mac[3] | wf_mac[4] | wf_mac[5]) == 0)
+            say(fd, "added, with no MAC (all zero): set one before using it\n");
+        else
+            say(fd, "added\n");
+        rc = 0;
+    } else {
+        if ((r = w_find(argv[3])) <= 0) { if (r < 0) rc = w_err(fd, "list", r); else { say(fd, "not there\n"); rc = 0; } goto out; }
+        w_start(wfam, 4, 8 /* NL80211_CMD_DEL_INTERFACE */);
+        w_attr32(3, wf_ifindex);
+        r = w_talk(0, 0);
+        if (r < 0) { rc = w_err(fd, "del", r); goto out; }
+        r = w_find(argv[3]);
+        if (r > 0) say(fd, "the kernel said yes, but the interface is still listed (the driver may keep it until a restart)\n");
+        else say(fd, "removed\n");
+        rc = 0;
+    }
+out:
+    x_close(wnl); wnl = -1;
+    return rc;
+}
+
+/* the driver's own variables, through its private ioctl on wlan0 (DHD_GET_VAR 2, DHD_SET_VAR 3) */
+static int wifi_dhd(int fd, int argc, char **argv)
+{
+    struct { char name[16]; void *data; char pad[12]; } ifr;
+    struct { u32 cmd; void *buf; u32 len; u8 set; u8 p[3]; u32 used; u32 needed; u32 driver; } ioc;
+    static u8 b[64];
+    int set = argc == 5 && seq(argv[2], "set"), n, v = 0, s;
+    sl r;
+    line_t l;
+    const char *name = argv[3];
+    if (!((argc == 4 && seq(argv[2], "get")) || set)) { say(fd, "usage: wifi dhd get <name> | set proptx|ptxmode <n>\n"); return 2; }
+    if (set && !seq(name, "proptx") && !seq(name, "ptxmode")) { say(fd, "only proptx and ptxmode may be set\n"); return 2; }
+    n = slen(name);
+    if (n < 1 || n > 32) { say(fd, "that name can't be used\n"); return 2; }
+    if (set) {
+        const char *p = argv[4];
+        if (!*p) { say(fd, "a number, please\n"); return 2; }
+        for (; *p; p++) { if (*p < '0' || *p > '9' || v > 100000) { say(fd, "a number, please\n"); return 2; } v = v * 10 + (*p - '0'); }
+    }
+    s = (int)x_socket(2, 2 | O_CLOEXEC, 0);
+    if (s < 0) return w_err(fd, "dhd", s);
+    mset(b, 0, sizeof b); mcpy(b, name, (ul)n);
+    if (set) mcpy(b + n + 1, &v, 4);
+    mset(&ioc, 0, sizeof ioc); mset(&ifr, 0, sizeof ifr);
+    ioc.cmd = set ? 3 : 2; ioc.buf = b; ioc.len = set ? (u32)(n + 1 + 4) : sizeof b; ioc.set = (u8)set; ioc.driver = 0x00444944;
+    mcpy(ifr.name, "wlan0", 5); ifr.data = &ioc;
+    r = x_ioctl(s, 0x89F0 /* SIOCDEVPRIVATE */, &ifr);
+    x_close(s);
+    if (r < 0) return w_err(fd, "dhd", r);
+    if (set) { mset(b, 0, sizeof b); return wifi_dhd(fd, 4, (char *[]){ argv[0], argv[1], "get", (char *)name, 0 }); }
+    l.n = 0; l.b[0] = 0;
+    lput(&l, name); lput(&l, " "); lnum(&l, *(int *)b); lput(&l, "\n");
+    say(fd, l.b);
+    return 0;
+}
+
+/* a chanspec as channel and width: the control channel (the lowest 20 MHz one isn't always it), 20/40/80 MHz */
+static void wl_chanspec(line_t *l, u32 v)
+{
+    static const char hx[] = "0123456789abcdef";
+    u32 c = v & 0xff, bw = v & 0x3800, sb = (v & 0x0700) >> 8, ctl = c, band = v & 0xc000;
+    const char *w = "?";
+    char h[7] = "0x0000";
+    int i;
+    if (bw == 0x1000) w = "20";
+    else if (bw == 0x1800) { w = "40"; ctl = c - 2 + 4 * sb; }
+    else if (bw == 0x2000) { w = "80"; ctl = c - 6 + 4 * sb; }
+    for (i = 0; i < 4; i++) h[5 - i] = hx[(v >> (4 * i)) & 15];
+    lput(l, "chanspec "); lput(l, h); lput(l, " channel "); lnum(l, (sl)ctl); lput(l, " width "); lput(l, w);
+    lput(l, " band "); lput(l, band == 0xc000 ? "5" : band == 0 ? "2.4" : "?"); lput(l, "\n");
+}
+
+/* the chip's own variables, read only (WLC_GET_VAR 262 through the driver's private ioctl): chanspec */
+static int wifi_wl(int fd, int argc, char **argv)
+{
+    struct { char name[16]; void *data; char pad[12]; } ifr;
+    struct { u32 cmd; void *buf; u32 len; u8 set; u8 p[3]; u32 used; u32 needed; u32 driver; } ioc;
+    static u8 b[64];
+    const char *ifn = argc == 5 ? argv[4] : "wlan0";
+    int s, n;
+    sl r;
+    line_t l;
+    l.n = 0; l.b[0] = 0;
+    if (argc == 4 && seq(argv[2], "decode")) {   /* the decoding alone (tests): a hex chanspec */
+        const char *p = argv[3];
+        u32 v = 0;
+        if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) p += 2;
+        if (!*p) { say(fd, "a hex number, please\n"); return 2; }
+        for (; *p; p++) {
+            u32 d = (*p >= '0' && *p <= '9') ? (u32)(*p - '0') : (*p >= 'a' && *p <= 'f') ? (u32)(*p - 'a' + 10) : (*p >= 'A' && *p <= 'F') ? (u32)(*p - 'A' + 10) : 99;
+            if (d > 15 || v > 0xfffff) { say(fd, "a hex number, please\n"); return 2; }
+            v = v * 16 + d;
+        }
+        wl_chanspec(&l, v & 0xffff); say(fd, l.b);
+        return 0;
+    }
+    if (!((argc == 4 || argc == 5) && seq(argv[2], "get"))) { say(fd, "usage: wifi wl get chanspec [interface] | decode <hex>\n"); return 2; }
+    if (!seq(argv[3], "chanspec")) { say(fd, "only chanspec may be read\n"); return 2; }
+    n = slen(ifn);
+    if (n < 1 || n > 15) { say(fd, "an interface name is 1 to 15 characters\n"); return 2; }
+    s = (int)x_socket(2, 2 | O_CLOEXEC, 0);
+    if (s < 0) return w_err(fd, "wl", s);
+    mset(b, 0, sizeof b); mcpy(b, "chanspec", 8);
+    mset(&ioc, 0, sizeof ioc); mset(&ifr, 0, sizeof ifr);
+    ioc.cmd = 262; ioc.buf = b; ioc.len = sizeof b; ioc.set = 0; ioc.driver = 0;
+    mcpy(ifr.name, ifn, (ul)n); ifr.data = &ioc;
+    r = x_ioctl(s, 0x89F0 /* SIOCDEVPRIVATE */, &ifr);
+    x_close(s);
+    if (r < 0) return w_err(fd, "wl", r);
+    wl_chanspec(&l, *(u32 *)b & 0xffff); say(fd, l.b);
+    return 0;
+}
+
+/* Apple's element for wireless CarPlay on an AP interface, for hostapd builds without apple_device_ie (tcc897x):
+   the driver's own private command (SIOCDEVPRIVATE + 1, "add_ie <n> <OUI> <data>" / "del_ie ..."; n the frame:
+   0 beacon, 1 probe response, 2 association response), as the tcc803x hostapd does with its apple_device_ie. The
+   data is read from the keeper's root-only projection file (ie=), never from a command line, and never printed (on
+   these builds it carries the car's Bluetooth address); what was added, and where, is kept in IE_SENT
+   ("<interface> <data>") so del removes exactly that. wifi ie add <iface>: the old one off first, then the three;
+   wifi ie del <iface>: the one added, if any, from the interface it went on. */
+#define IE_FROM ROOTDIR "/wifi/ap2/projection"
+#define IE_SENT ROOTDIR "/wifi/ap2/ie.sent"
+/* the driver's answers besides its own errors (bcmdhd wl_android_priv_cmd: the ioctl returns 0 for all three, and
+   only a command that ran clears the buffer's first byte). Both print the whole command to the kernel log, so
+   ie_probe() sends one without the car's data first, and nothing with it unless that one ran */
+#define IE_UNKNOWN (-95)    /* EOPNOTSUPP: the buffer starts "OK": the driver doesn't know the command */
+#define IE_IGNORED (-100)   /* ENETDOWN: the buffer as it was sent: Wi-Fi off in the driver */
+#define IE_ODD (-5)         /* EIO: any other answer */
+#define IE_NODEV (-19)      /* ENODEV: no such interface */
+#define IE_NOTTY (-25)      /* ENOTTY: an interface that takes no driver commands */
+static int ie_hex(const char *h, int n)
+{
+    int i;
+    if (n < 2 || n > 504 || (n & 1)) return 0;
+    for (i = 0; i < n; i++) if (!((h[i] >= '0' && h[i] <= '9') || (h[i] >= 'a' && h[i] <= 'f') || (h[i] >= 'A' && h[i] <= 'F'))) return 0;
+    return 1;
+}
+static int ie_ifname(const char *ifn)
+{
+    int i, n = (int)slen(ifn);
+    if (n < 1 || n > 15) return 0;
+    for (i = 0; i < n; i++) if (!((ifn[i] >= 'a' && ifn[i] <= 'z') || (ifn[i] >= '0' && ifn[i] <= '9'))) return 0;
+    return 1;
+}
+#ifdef IE_FAKE
+/* the tests' driver: IE_FAKE holds how it answers (ok, unknown, off, fail, nodev), IE_FAKE.log gets each command
+   as the driver saw it, with its interface */
+static sl ie_fake(const char *ifn, char *cmd)
+{
+    char m[16];
+    sl f;
+    int k = read_small(IE_FAKE, m, sizeof m);
+    while (k > 0 && (m[k - 1] == '\n' || m[k - 1] == '\r')) m[--k] = 0;
+    f = x_open(IE_FAKE ".log", O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+    if (f >= 0) { wall((int)f, ifn, slen(ifn)); wall((int)f, " ", 1); wall((int)f, cmd, slen(cmd)); wall((int)f, "\n", 1); x_close(f); }
+    if (seq(m, "ok")) { cmd[0] = 0; return 0; }
+    if (seq(m, "unknown")) { cmd[0] = 'O'; cmd[1] = 'K'; cmd[2] = 0; return 0; }
+    if (seq(m, "off")) return 0;
+    if (seq(m, "fail")) return -22;
+    return IE_NODEV;
+}
+#endif
+/* one frame's add_ie/del_ie: 0 when the driver ran it, else the error (the driver's, or IE_*) */
+static sl ie_cmd(const char *ifn, const char *verb, int frame, const char *data)
+{
+    struct { char name[16]; void *data; char pad[12]; } ifr;
+    struct { char *buf; int used; int total; } pc;
+    static char cmd[600];
+    line_t l;
+    sl r;
+    int v = (int)slen(verb), i;
+    l.n = 0; l.b[0] = 0;
+    lput(&l, verb); lput(&l, " "); lnum(&l, frame); lput(&l, " 00A040 ");
+    if (l.n + slen(data) + 1 > sizeof cmd) return -7;   /* E2BIG */
+    mcpy(cmd, l.b, l.n); mcpy(cmd + l.n, data, slen(data) + 1);
+#ifdef IE_FAKE
+    (void)ifr; (void)pc;
+    r = ie_fake(ifn, cmd);
+#else
+    {
+        sl s = x_socket(2, 2 | O_CLOEXEC, 0);
+        if (s < 0) return s;
+        mset(&ifr, 0, sizeof ifr); mcpy(ifr.name, ifn, slen(ifn));
+        pc.buf = cmd; pc.used = 0; pc.total = (int)slen(cmd) + 1; ifr.data = &pc;
+        r = x_ioctl((int)s, 0x89F1 /* SIOCDEVPRIVATE + 1: the Android driver commands */, &ifr);
+        x_close(s);
+    }
+#endif
+    if (r >= 0) {
+        if (cmd[0] == 0) r = 0;
+        else if (cmd[0] == 'O' && cmd[1] == 'K' && cmd[2] == 0) r = IE_UNKNOWN;
+        else {
+            for (i = 0; i < v && cmd[i] == verb[i]; i++) ;
+            r = i == v ? IE_IGNORED : IE_ODD;
+        }
+    }
+    mset(cmd, 0, sizeof cmd);
+    return r;
+}
+/* a del_ie with nothing of the car's in it: 0 when the driver runs the command (whatever it says about the element,
+   which isn't there), else why nothing more goes to it */
+static sl ie_probe(const char *ifn)
+{
+    sl r = ie_cmd(ifn, "del_ie", 0, "00");
+    return r == IE_UNKNOWN || r == IE_IGNORED || r == IE_ODD || r == IE_NODEV || r == IE_NOTTY ? r : 0;
+}
+static void ie_why(line_t *l, sl r)
+{
+    if (r == IE_UNKNOWN) lput(l, "the Wi-Fi driver doesn't know add_ie/del_ie: Apple's element can't go on through it");
+    else if (r == IE_IGNORED) lput(l, "the Wi-Fi driver ignored the command (Wi-Fi off in it?)");
+    else if (r == IE_ODD) lput(l, "the Wi-Fi driver gave an answer HMG-API doesn't know");
+    else if (r == IE_NODEV) lput(l, "no such interface");
+    else if (r == IE_NOTTY) lput(l, "this interface takes no Wi-Fi driver commands");
+    else { lput(l, "error "); lnum(l, r); }
+}
+static int wifi_ie(int fd, int argc, char **argv)
+{
+    static const char *frames[3] = { "beacon", "probe response", "association response" };
+    static char f[2048], old[540];
+    const char *ifn = argc == 4 ? argv[3] : "";
+    char *d = 0, *od = 0;
+    int i, k, ok = 0, gone = 0, add, kept = 0;
+    sl r;
+    line_t l;
+    if (!(argc == 4 && (seq(argv[2], "add") || seq(argv[2], "del")))) { say(fd, "usage: wifi ie add|del <interface>\n"); return 2; }
+    if (!ie_ifname(ifn)) { say(fd, slen(ifn) < 1 || slen(ifn) > 15 ? "an interface name is 1 to 15 characters\n" : "that interface name can't be used\n"); return 2; }
+    add = seq(argv[2], "add");
+    l.n = 0; l.b[0] = 0;
+    /* the one added before, from where it went on: off only once the driver runs commands (else it may still be there,
+       and stays on record) */
+    k = read_small(IE_SENT, old, sizeof old);
+    while (k > 0 && (old[k - 1] == '\n' || old[k - 1] == '\r')) old[--k] = 0;
+    for (i = 0; i < k && old[i] != ' '; i++) ;
+    if (i < k) { old[i] = 0; od = old + i + 1; }
+    if (od && ie_ifname(old) && ie_hex(od, (int)slen(od))) {
+        r = ie_probe(old);
+        if (r == IE_NODEV) { x_unlink(IE_SENT); if (!add) lput(&l, "Apple's element: its interface is gone, and the element with it\n"); }
+        else if (r < 0) {
+            kept = 1;
+            lput(&l, "Apple's element added before on "); lput(&l, old); lput(&l, " not taken off: "); ie_why(&l, r); lput(&l, " (kept on record)\n");
+        } else {
+            for (i = 0; i < 3; i++) if (ie_cmd(old, "del_ie", i, od) == 0) gone++;
+            x_unlink(IE_SENT);
+            if (!add) {
+                lput(&l, "Apple's element "); lput(&l, gone ? "removed from " : "not on "); lput(&l, old);
+                if (gone && gone < 3) lput(&l, " (some frames didn't have it)");
+                lput(&l, "\n");
+            }
+        }
+    } else if (k > 0) {
+        x_unlink(IE_SENT);   /* not one of ours */
+        if (!add) lput(&l, "no Apple element was added\n");
+    } else if (!add) lput(&l, "no Apple element was added\n");
+    mset(old, 0, sizeof old);
+    if (!add) { say(fd, l.b); return kept; }
+    if (kept) { say(fd, l.b); return 1; }
+    k = read_small(IE_FROM, f, sizeof f);
+    if (k < 0) { say(fd, "no projection network written yet (" IE_FROM ")\n"); return 1; }
+    for (i = 0; i < k; i++) if ((i == 0 || f[i - 1] == '\n') && f[i] == 'i' && f[i + 1] == 'e' && f[i + 2] == '=') { d = f + i + 3; break; }
+    if (d) { for (i = 0; d[i] && d[i] != '\n' && d[i] != '\r'; i++) ; d[i] = 0; }
+    if (!d || !ie_hex(d, (int)slen(d))) { mset(f, 0, sizeof f); say(fd, "no Apple element in the projection network\n"); return 1; }
+    /* nothing of the car's goes to a driver that would print it */
+    r = ie_probe(ifn);
+    if (r < 0) {
+        mset(f, 0, sizeof f);
+        l.n = 0; l.b[0] = 0;
+        lput(&l, "Apple's element not added on "); lput(&l, ifn); lput(&l, ": "); ie_why(&l, r); lput(&l, "\n");
+        say(fd, l.b);
+        return 1;
+    }
+    l.n = 0; l.b[0] = 0;
+    lput(&l, "Apple's element ("); lnum(&l, (sl)slen(d) / 2); lput(&l, " bytes) on "); lput(&l, ifn); lput(&l, ":");
+    for (i = 0; i < 3; i++) {
+        r = ie_cmd(ifn, "add_ie", i, d);
+        lput(&l, i ? ", " : " "); lput(&l, frames[i]);
+        if (r < 0) { lput(&l, " failed ("); ie_why(&l, r); lput(&l, ")"); } else { lput(&l, " ok"); ok++; }
+    }
+    lput(&l, "\n");
+    if (ok) {
+        static char rec[540];
+        if (slen(ifn) + 1 + slen(d) + 1 <= sizeof rec) {
+            mcpy(rec, ifn, slen(ifn)); rec[slen(ifn)] = ' '; mcpy(rec + slen(ifn) + 1, d, slen(d) + 1);
+            if (write_small(IE_SENT, rec) < 0) lput(&l, "(what was added couldn't be kept: a del won't find it)\n");
+            mset(rec, 0, sizeof rec);
+        }
+    }
+    mset(f, 0, sizeof f);
+    say(fd, l.b);
+    return ok == 3 ? 0 : 1;
+}
+
+static int op_wifi_dev(int fd, int argc, char **argv)
+{
+    if (seq(argv[1], "ie")) return wifi_ie(fd, argc, argv);
+    if (seq(argv[1], "wl")) return wifi_wl(fd, argc, argv);
+    return seq(argv[1], "iface") ? wifi_iface(fd, argc, argv) : wifi_dhd(fd, argc, argv);
+}
+
 /* home Wi-Fi for HMG-API's app: wifi saved | seen | join <ssid> [key] | forget <ssid> | now [minutes] | back
  * (on request, in P; now 0: until out of P. The updater's way in later). projection [anyway|off]: the
  * radio for wireless CarPlay and Android Auto, the only one that isn't the app's or root's alone
@@ -2464,20 +2966,139 @@ static int op_wifi(int fd, int argc, char **argv)
     return n;
 }
 
+/* the projection hotspot on wlan1 (state/wifi.sh ap2 up | down | status): for HMG-API's Wi-Fi hooks in
+ * system_server, while the keeper's ap2 mode is on, and root. Nothing else of the keeper. */
+/* the WPA2 key HMG-API made for the owner's own hotspot when its settings have none (the keeper's ap2 up
+   plain, wifi/ap2/plain.key, root-only): "key <key>", or that there's none. Printed only to root, shell
+   and HMG-API's app, never to system_server or a mod, never written anywhere public. */
+static int say_hotspot_key(int fd)
+{
+    char k[80];
+    int n = read_small(ROOTDIR "/wifi/ap2/plain.key", k, sizeof k), i;
+    while (n > 0 && (k[n - 1] == '\n' || k[n - 1] == '\r')) k[--n] = 0;
+    for (i = 0; i < n; i++) if (k[i] < 0x21 || k[i] > 0x7e) n = -1;
+    if (n < 8 || n > 63) { say(fd, "hotspot key: none made (the hotspot's own key is used, or it hasn't started yet)\n"); return 1; }
+    say(fd, "hotspot key: ");
+    say(fd, k);
+    say(fd, "\n");
+    return 0;
+}
+
+#ifndef SYSTEM_SERVER_CMD
+#define SYSTEM_SERVER_CMD "system_server"   /* its /proc/<pid>/cmdline (argv[0]) */
+#endif
+static int g_peer;   /* the caller's pid (SO_PEERCRED), for the checks that need more than its uid */
+
+/* the caller is system_server itself (uid 1000 alone is every system app too) */
+static int peer_is_system_server(void)
+{
+    char p[48], c[96];
+    line_t l;
+    int n;
+    l.n = 0; l.b[0] = 0;
+    lput(&l, "/proc/"); lnum(&l, g_peer); lput(&l, "/cmdline");
+    mcpy(p, l.b, l.n + 1);
+    n = read_small(p, c, sizeof c);
+    if (n <= 0) return 0;
+#ifdef PEER_CMD_PAST_QEMU
+    /* off-car tests only: an ARM client run by qemu through binfmt_misc shows qemu first */
+    if (sstr(c, "qemu")) { int k = (int)slen(c) + 1; return k < n && seq(c + k, SYSTEM_SERVER_CMD); }
+#endif
+    return seq(c, SYSTEM_SERVER_CMD);   /* argv[0] ends at its NUL */
+}
+
+/* ap2 mode's default on this unit, as the engine wrote it (state/ap2.default): 'y' on (tcc803x), 'n' off (the
+   others, an unreadable platform, none written), '-' no Wi-Fi */
+static char ap2_default(void)
+{
+    char d[8];
+    int n = read_small(ROOTDIR "/state/ap2.default", d, sizeof d);
+    if (n >= 2 && d[0] == 'o' && d[1] == 'n') return 'y';
+    if (n >= 4 && d[0] == 'n' && d[1] == 'o' && d[2] == 'n' && d[3] == 'e') return '-';
+    return 'n';
+}
+
+/* ap2 mode as the keeper's a2rule reads it (HomeWifi): the default, then the owner's switch: settings/allow/
+   no_wifi_ap2 off, settings/allow/wifi_ap2 on (where the default is on, a leftover one just means on) */
+static int ap2_on(void)
+{
+    unsigned long long st[16];
+    char d = ap2_default();
+    if (d == '-' || x_stat64(ROOTDIR "/settings/allow/no_wifi_ap2", st) == 0) return 0;
+    return d == 'y' || x_stat64(ROOTDIR "/settings/allow/wifi_ap2", st) == 0;
+}
+
+static int op_ap2(int fd, const char *v, int whoami)
+{
+    unsigned long long st[16];
+    int rc;
+    /* up from the hooks is for projection: the keeper moves home Wi-Fi to 5 GHz, or pauses it, first;
+       plain: the owner's own hotspot (Settings), on wlan1 with its own name and key */
+    char *a[] = { SH, ROOTDIR "/state/wifi.sh", "ap2", seq(v, "plain") ? "up" : (char *)v,
+                  seq(v, "up") ? "projection" : seq(v, "plain") ? "plain" : 0, 0 };
+    if (seq(v, "default")) {   /* this unit's default, for the app's switch: on, off (its warning), none (no switch) */
+        char d = ap2_default();
+        say(fd, d == 'y' ? "on\n" : d == '-' ? "none\n" : "off\n");
+        return 0;
+    }
+    if (!seq(v, "up") && !seq(v, "plain") && !seq(v, "down") && !seq(v, "status") && !seq(v, "hooks")) { say(fd, "usage: ap2 up | plain | down | status | default | hooks\n"); return 2; }
+    /* hooks: HMG-API's Wi-Fi hooks are in this boot (system_server, or root); without them the keeper keeps
+       the car's own hotspot */
+    if (seq(v, "hooks") && whoami != WHO_SYSTEM && whoami != WHO_ROOT) { say(fd, "not allowed\n"); return 13; }
+    /* uid 1000: system_server only (the Wi-Fi hooks); the app: the owner's hotspot, stop and status, never the
+       projection hotspot (that's the projection apps', through the hooks) */
+    if (whoami == WHO_SYSTEM && !peer_is_system_server()) { say(fd, "not allowed\n"); return 13; }
+    if (whoami == WHO_APP && seq(v, "up")) { say(fd, "not allowed (the app may start the owner's hotspot: ap2 plain)\n"); return 13; }
+    if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "the Wi-Fi keeper isn't set up (HMG-API settings)\n"); return 1; }
+    if ((seq(v, "up") || seq(v, "plain")) && !ap2_on()) {
+        say(fd, "ap2 mode is off (hmgapid allow wifi_ap2 on): the hotspot on wlan1 isn't started\n");
+        return 1;
+    }
+    /* finished even when the caller goes away (a timeout, a killed client): a script cut off halfway would
+       leave the hotspot half up and its lock behind */
+    rc = run_env(fd, a, 0, 1);
+    if (seq(v, "status") && whoami != WHO_SYSTEM) say_hotspot_key(fd);
+    return rc;
+}
+
+/* allow wifi_ap2 [on|off]: ap2 mode now (ap2_on), and the owner's switch over the unit's default: on drops
+   no_wifi_ap2 and writes wifi_ap2, off the other way round. Where the default is off (not tcc803x) on says so */
+static int allow_ap2(int fd, int argc, char **argv)
+{
+    sl f;
+    const char *on = ROOTDIR "/settings/allow/wifi_ap2", *off = ROOTDIR "/settings/allow/no_wifi_ap2";
+    if (argc == 2) { say(fd, ap2_on() ? "on\n" : "off\n"); return 0; }
+    if (!seq(argv[2], "on") && !seq(argv[2], "off")) { say(fd, "allow <what> on|off\n"); return 2; }
+    if (seq(argv[2], "on") && ap2_default() == '-') { say(fd, "this head unit has no Wi-Fi: the second hotspot stays off\n"); return 1; }
+    x_mkdir(ROOTDIR "/settings", 0700);
+    x_mkdir(ROOTDIR "/settings/allow", 0700);
+    x_unlink(seq(argv[2], "on") ? off : on);
+    f = x_open(seq(argv[2], "on") ? on : off, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+    if (f < 0) { say(fd, "can't save it\n"); return 1; }
+    x_close(f);
+    logline(seq(argv[2], "on") ? "owner allowed" : "owner disallowed", "wifi_ap2", -1, 0);
+    say(fd, argv[2]);
+    say(fd, "\n");
+    if (seq(argv[2], "on") && ap2_default() == 'n')
+        say(fd, "warning: not yet tested on this head unit type. If the second hotspot can't start, the car's own hotspot is used until the next restart.\n");
+    return 0;
+}
+
 static int op_allow(int fd, int argc, char **argv)
 {
     char p[160];
     unsigned long long st[16];
     if (seq(argv[1], "commands_reset") && argc == 3 && seq(argv[2], "on")) return forget_answers(fd);
     if (!seq(argv[1], "startup_notice") && !seq(argv[1], "block_ambient_light") && !seq(argv[1], "trust_commands")
-        && !seq(argv[1], "ota_updates") && !seq(argv[1], "home_wifi") && !seq(argv[1], "ble")
+        && !seq(argv[1], "ota_updates") && !seq(argv[1], "home_wifi") && !seq(argv[1], "ble") && !seq(argv[1], "wifi_ap2") && !seq(argv[1], "hotspot_data") && !seq(argv[1], "hotspot_open")
         && !seq(argv[1], "testing_maps") && !seq(argv[1], "no_local_points") && !seq(argv[1], "no_base_state")
         && !seq(argv[1], "no_update_check") && !seq(argv[1], "auto_stage_updates") && !answer_name(argv[1])) {
-        say(fd, "unknown switch (startup_notice, block_ambient_light, trust_commands, ota_updates, home_wifi, ble, testing_maps, no_local_points, no_base_state, "
+        say(fd, "unknown switch (startup_notice, block_ambient_light, trust_commands, ota_updates, home_wifi, ble, wifi_ap2, hotspot_data, hotspot_open, testing_maps, no_local_points, no_base_state, "
                 "no_update_check, auto_stage_updates, cmd.<mod>.<command>, "
                 "nocmd.<mod>.<command>, commands_reset)\n");
         return 2;
     }
+    if (seq(argv[1], "wifi_ap2")) return allow_ap2(fd, argc, argv);
     path3(p, sizeof p, ROOTDIR "/settings/allow/", argv[1], "");
     if (argc == 2) { say(fd, x_stat64(p, st) == 0 ? "on\n" : "off\n"); return 0; }
     if (seq(argv[2], "on")) {
@@ -2572,6 +3193,8 @@ static int handle(int fd, int whoami, int argc, char **argv)
     if (seq(op, "profile") && argc == 1) return op_profile(fd);
     if (seq(op, "profile-event") && argc == 2 && (whoami == WHO_SYSTEM || whoami == WHO_ROOT)) return op_profile_event(fd, argv[1]);
     if (seq(op, "wifi") && argc >= 2 && seq(argv[1], "projection") && whoami == WHO_SYSTEM) return op_wifi(fd, argc, argv);   /* the CarPlay app runs as system */
+    if (seq(op, "ap2") && argc == 2 && (whoami == WHO_SYSTEM || whoami == WHO_ROOT || whoami == WHO_APP)) return op_ap2(fd, argv[1], whoami);
+    if (seq(op, "hotspot-key") && argc == 1 && (whoami == WHO_ROOT || whoami == WHO_APP)) return say_hotspot_key(fd);
     if (whoami == WHO_SYSTEM) { say(fd, "not allowed\n"); return 13; }
 
     if (seq(op, "mods") && argc == 1) return op_mods(fd);
@@ -2596,6 +3219,10 @@ static int handle(int fd, int whoami, int argc, char **argv)
     if (seq(op, "vehicle") && argc >= 2) return op_vehicle(fd, 0, argc, argv);
     if (seq(op, "vehicle-do") && argc >= 2 && argc <= 5) return op_vehicle_do(fd, 0, argc, argv);
     if (seq(op, "allow") && (argc == 2 || argc == 3)) return op_allow(fd, argc, argv);
+    if (seq(op, "wifi") && argc >= 2 && (seq(argv[1], "iface") || seq(argv[1], "dhd") || seq(argv[1], "wl") || seq(argv[1], "ie"))) {   /* root and shell only */
+        if (whoami != WHO_ROOT) { say(fd, "not allowed\n"); return 13; }
+        return op_wifi_dev(fd, argc, argv);
+    }
     if (seq(op, "wifi") && argc >= 2 && argc <= 4) return op_wifi(fd, argc, argv);
     if (seq(op, "park-rule") && argc <= 2) return op_park_rule(fd, argc, argv);
     if (seq(op, "micom-watch") && argc <= 9) return op_micom_watch(fd, argc, argv);
@@ -2620,13 +3247,17 @@ static char req[MAX_REQ + MAX_ARGS];
 /* Requests that only read, answered: not in hmgapid.log. Keepers and mods poll them every few
  * seconds (home Wi-Fi's "vehicle parked"/"power"), which filled the log with nothing and wrote the
  * flash for it. A refusal or a failure is still logged. */
-static int quiet_op(const char *op, int code)
+static int quiet_op(int argc, char **argv, int code)
 {
     static const char *const reads[] = { "version", "whoami", "vehicle", "setting-get", "log", "service-log", "micom-log", 0 };
+    const char *op = argv[0];
     int i;
     if (seq(op, "ping")) return 1;
     if (code != 0) return 0;
     for (i = 0; reads[i]; i++) if (seq(op, reads[i])) return 1;
+    /* the home Wi-Fi keeper reads the driver's settings at every check (wifi dhd get, wifi wl get): only the
+       changes and the failures are logged */
+    if (seq(op, "wifi") && argc >= 3 && (seq(argv[1], "dhd") || seq(argv[1], "wl")) && seq(argv[2], "get")) return 1;
     return 0;
 }
 
@@ -2650,9 +3281,10 @@ static void serve(int fd)
     }
     argv[argc] = 0;
     x_alarm(0);
+    g_peer = cr.pid;
     whoami = who(cr.uid, cr.pid);
     code = handle(fd, whoami, (int)argc, argv);
-    if (!quiet_op(argv[0], code)) {   /* "<time> uid <n> (<who>) <op> -> <code>" */
+    if (!quiet_op((int)argc, argv, code)) {   /* "<time> uid <n> (<who>) <op> -> <code>" */
         line_t l; l.n = 0; l.b[0] = 0;
         lnum(&l, cr.uid);
         lput(&l, whoami == WHO_ROOT ? " (root) " : whoami == WHO_APP ? " (app) " : whoami == WHO_SYSTEM ? " (system) " : " (other) ");

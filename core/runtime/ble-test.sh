@@ -313,6 +313,16 @@ public final class Bridge {
     static void bleShutdownNative() { bleShutdownCalls++; }
 }
 J
+# ap2 mode's hooks (Ap2.java, #661) aren't BLE's: HmgApi's three calls into it, as no-ops
+cat > "$T/src/hmgapi/hook/Ap2.java" <<'J'
+package hmgapi.hook;
+final class Ap2 {
+    private Ap2() {}
+    static void zygote() {}
+    static void wifiSettings(LoadedApp app) {}
+    static void gpm(LoadedApp app) {}
+}
+J
 cat > "$T/src/hmgapi/hook/HookPeers.java" <<'J'
 package hmgapi.hook;
 import android.content.Context;

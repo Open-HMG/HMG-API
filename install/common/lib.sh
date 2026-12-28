@@ -168,6 +168,23 @@ install_lock() {
         break
     done
     trap 'rm -rf "$INSTALL_LOCK"' EXIT
+    undo_wait
+}
+# boot.sh putting back a change Android didn't start with (its undo) ends with /system read-only: not in
+# the middle of this run. It takes seconds. One that starts from now on sees this lock and gives up, so
+# the two never wait for each other
+undo_wait() {
+    local n=0 p
+    while [ -d "$ROOT/dev/.hmgapi-undo" ]; do
+        p=$(cat "$ROOT/dev/.hmgapi-undo/pid" 2>/dev/null)
+        [ -n "$p" ] && grep -q boot.sh "$ROOT/proc/$p/cmdline" 2>/dev/null || return 0
+        [ $n != 0 ] || log "waiting: HMG-API is putting back files that kept Android from starting"
+        if [ $n -ge ${HMGAPI_UNDO_WAIT:-120} ]; then
+            log "FAIL: HMG-API is still putting back files that kept Android from starting. Nothing was changed: run this again in a few minutes."
+            exit $LOCK_HELD
+        fi
+        sleep 1; n=$((n + 1))
+    done
 }
 # The gear from the car's own system service, with no map, hook or patched file (and no
 # HMG-API vehicle service): com.hkmc.micom.system's getGearPStatus, transaction 36. The number
@@ -365,6 +382,32 @@ hmgapi_commented_features() {
 # from a release that wrote the lines back with echo, which can change their bytes) the same as
 # the copy HMG-API kept at its first install, when that copy is a stock version.
 QB_STOCK="228bd1f75d659d33d1929c999e8d6cba 31f72c62ab53a1994c29a85788656c52"
+qb_stock() {   # <file>: one of the stock qb_runtime.sh versions (QB_STOCK)
+    local s m
+    s=$(sum "$1")
+    [ -n "$s" ] || return 1
+    for m in $QB_STOCK; do [ "$m" = "$s" ] && return 0; done
+    return 1
+}
+# hook_echoed <md5> <stock copy>: <md5> is the stock copy as an older release wrote it back. Before
+# #436, hook_strip and hook_add wrote each line again with a plain echo, which on the unit's mksh
+# expands backslashes: qb_runtime.sh's "\x1b[1;31m" became an ESC byte, so no stock md5 and no
+# backup matches it with only HMG-API's block taken out. The same loop in the same shell gives the
+# same bytes; each install of such a release did it once more, so a few rounds, until it stays.
+hook_echoed() {
+    local want=$1 in=$2 t=$2.echoed.$$ n=0 was
+    cp "$in" "$t" || return 1
+    while [ $n -lt 4 ]; do
+        was=$(sum "$t")
+        while IFS= read -r _l || [ -n "$_l" ]; do echo "$_l"; done < "$t" > "$t.next" || break
+        mv "$t.next" "$t" || break
+        [ "$(sum "$t")" = "$want" ] && { rm -f "$t"; return 0; }
+        [ "$(sum "$t")" = "$was" ] && break
+        n=$((n + 1))
+    done
+    rm -f "$t" "$t.next"
+    return 1
+}
 boot_script_foreign() {   # <path>
     local f=$ROOT$1 n=0 l s b m in=0 t
     [ -f "$f" ] || return 1
@@ -389,12 +432,9 @@ boot_script_foreign() {   # <path>
             s=$(sum "$t")
             for m in $QB_STOCK; do [ "$m" = "$s" ] && { rm -f "$t"; return 1; }; done
             b=$ROOT/data/hmgapi/stock$1
-            if [ -s "$b" ] && [ ! -f "$b.absent" ]; then
-                s=$(sum "$b")
-                for m in $QB_STOCK; do
-                    [ "$m" = "$s" ] && hook_settle "$b" "$t.then" && [ "$(sum "$t")" = "$(sum "$t.then")" ] \
-                        && { rm -f "$t" "$t.then"; return 1; }
-                done
+            if [ -s "$b" ] && [ ! -f "$b.absent" ] && qb_stock "$b"; then
+                hook_settle "$b" "$t.then" && [ "$(sum "$t")" = "$(sum "$t.then")" ] && { rm -f "$t" "$t.then"; return 1; }
+                hook_echoed "$(sum "$t")" "$b" && { rm -f "$t" "$t.then"; return 1; }
             fi
             rm -f "$t" "$t.then"
             grep -q NEMESIS_QB_HOOK "$f" && t=" (NEMESIS's boot hook is in it, which does nothing without NEMESIS)" || t=
@@ -972,7 +1012,10 @@ hook_restore() {
     _now=$(sum "$_b.now")
     _then=$(sum "$_b.then")
     rm -f "$_b.now" "$_b.then"
-    [ -n "$_now" ] && [ "$_now" = "$_then" ] || return 1
+    [ -n "$_now" ] || return 1
+    # nothing changed it since but HMG-API: the same as the backup once the block is out, or (a
+    # stock qb_runtime.sh) the backup as an older release wrote it back (hook_echoed)
+    if [ "$_now" != "$_then" ]; then qb_stock "$_b" && hook_echoed "$_now" "$_b" || return 1; fi
     cp "$_b" "$_f.hmgapi-new" || return 1
     chmod 755 "$_f.hmgapi-new"
     [ -x "$_f" ] || chmod 644 "$_f.hmgapi-new"

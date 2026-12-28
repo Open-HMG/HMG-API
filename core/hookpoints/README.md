@@ -84,7 +84,14 @@ code signature (`"sig"`, which `map-car.py` writes on each map entry). Code with
 quickened operand (a field offset, a vtable slot) means what the class's layout makes it
 mean, and an obfuscated build lays its class out by its own names (Button Settings'
 `isCheck` and `isCheckOne` getters swap code between builds), so such code is taken only
-where another map has it under the same name; otherwise the point is missing. For a
+where another map has it under the same name. When no method of the class has another
+map's code, the mapper tries once more with `"opsig"` (also from `map-car.py`): the same
+code without its field offsets and vtable slots, which an obfuscated build can move without
+changing the code (on `hyundai/nx4/kor/261103`, `rightscreen.AvOffView.show` reads a boolean
+at 0x28, every other build at 0x24, because a kept field name sorts between that build's
+obfuscated ones). It takes a method only if it's the one method of the shape in the class
+with that code, under a name another map gives it with that code; look-alike getters share
+their code once the offsets are gone, so they stay missing. Otherwise the point is missing. For a
 pattern field it reads the code that uses it (`"access"`: `<sig>@<n>`, a method of the
 field's class by its code signature and its n-th field instruction, which names the field
 even in an odex): every such method here must name one field, of the point's shape, or the
