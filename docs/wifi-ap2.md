@@ -155,11 +155,18 @@ come up. A failed start is tried again each minute. If home Wi-Fi moves to anoth
 width, the hotspot follows: a phone on it drops for a moment and joins again.
 
 **While driving.** Home Wi-Fi may stay joined (without ap2 mode it goes off when the car is
-switched on). Once it's lost on the road, the car's client stops searching until the car parks.
-Mods that ask for home Wi-Fi keep using it while it's joined.
+switched on). Once it's lost with the car on, the car's client stops searching until the car
+parks. Mods that ask for home Wi-Fi keep using it while it's joined.
 
-**When parked.** Home Wi-Fi searches and joins again, as it does without ap2 mode. When home
-Wi-Fi isn't wanted, the car's client stays on but idle: it neither joins nor scans.
+**When parked.** Home Wi-Fi searches and joins again, as it does without ap2 mode. Parked
+means switched off, in P, with a door opened and closed (the owner's rule in Settings). Sitting
+in P with the car on counts as driving here. When home Wi-Fi isn't wanted, the car's client
+stays on but idle: it neither joins nor scans.
+
+**Connect now** (the HMG-API app's Home Wi-Fi page, or the Catalogue and Updates tabs' Connect
+button) counts as parked while it lasts, with the car on too: home Wi-Fi searches, joins, and
+isn't paused for projection. On 2.4 GHz the hotspot shares its channel, so a phone on it drops
+for a moment. Shifting out of P ends Connect now, and the drive's rules apply again.
 
 **The car's client is never turned off in ap2 mode.** Turning it off can reload the Wi-Fi driver
 (seen on a car), which takes `wlan1` with it. If the driver reloads anyway (`wlan1` gone, or the
