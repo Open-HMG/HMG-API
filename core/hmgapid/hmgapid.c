@@ -2987,6 +2987,22 @@ static char ap2_default(void)
     return 'n';
 }
 
+/* a default of "on" waits for the first home Wi-Fi (wifi/joined, the keeper's: its a2first): 1 HMG-API hasn't joined one
+   yet, 2 it did for the first time in this boot (it counts from the next), 0 no longer waiting */
+static int ap2_first(void)
+{
+    char j[64], b[64];
+    int n = read_small(ROOTDIR "/wifi/joined", j, sizeof j), m = read_small("/proc/sys/kernel/random/boot_id", b, sizeof b);
+    while (n > 0 && (j[n - 1] == '\n' || j[n - 1] == ' ')) n--;
+    while (m > 0 && (b[m - 1] == '\n' || b[m - 1] == ' ')) m--;
+    if (n <= 0) return 1;
+    j[n] = 0;
+    if (seq(j, "no")) return 1;
+    if (m <= 0) return 0;
+    b[m] = 0;
+    return seq(j, b) ? 2 : 0;
+}
+
 /* ap2 mode as the keeper's a2rule reads it (HomeWifi): the default, then the owner's switch: settings/allow/
    no_wifi_ap2 off, settings/allow/wifi_ap2 on (where the default is on, a leftover one just means on) */
 static int ap2_on(void)
@@ -2994,7 +3010,7 @@ static int ap2_on(void)
     unsigned long long st[16];
     char d = ap2_default();
     if (d == '-' || x_stat64(ROOTDIR "/settings/allow/no_wifi_ap2", st) == 0) return 0;
-    return d == 'y' || x_stat64(ROOTDIR "/settings/allow/wifi_ap2", st) == 0;
+    return x_stat64(ROOTDIR "/settings/allow/wifi_ap2", st) == 0 || (d == 'y' && !ap2_first());
 }
 
 static int op_ap2(int fd, const char *v, int whoami)
@@ -3005,9 +3021,12 @@ static int op_ap2(int fd, const char *v, int whoami)
        plain: the owner's own hotspot (Settings), on wlan1 with its own name and key */
     char *a[] = { SH, ROOTDIR "/state/wifi.sh", "ap2", seq(v, "plain") ? "up" : (char *)v,
                   seq(v, "up") ? "projection" : seq(v, "plain") ? "plain" : 0, 0 };
-    if (seq(v, "default")) {   /* this unit's default, for the app's switch: on, off (its warning), none (no switch) */
+    if (seq(v, "default")) {   /* this unit's default, for the app's switch: on, off (its warning), none (no switch);
+                                  after-wifi: on from the restart after the first home Wi-Fi connection;
+                                  after-restart: that connection was made in this boot */
         char d = ap2_default();
-        say(fd, d == 'y' ? "on\n" : d == '-' ? "none\n" : "off\n");
+        int w = d == 'y' ? ap2_first() : 0;
+        say(fd, w == 1 ? "after-wifi\n" : w == 2 ? "after-restart\n" : d == 'y' ? "on\n" : d == '-' ? "none\n" : "off\n");
         return 0;
     }
     if (!seq(v, "up") && !seq(v, "plain") && !seq(v, "down") && !seq(v, "status") && !seq(v, "hooks")) { say(fd, "usage: ap2 up | plain | down | status | default | hooks\n"); return 2; }

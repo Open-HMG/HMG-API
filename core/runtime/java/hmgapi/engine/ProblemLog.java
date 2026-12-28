@@ -321,6 +321,7 @@ final class ProblemLog {
 
     /** the end of the home Wi-Fi keeper's log. The keeper writes no network name or key there; a tool's error it quotes might */
     static void wifiLog(Engine e, StringBuilder s) {
+        s.append("second hotspot: ").append(CoreSettings.ap2On(e) ? "on" : "off").append(" (default: ").append(HomeWifi.ap2DefaultNow(e)).append(")\n");
         StringBuilder t = new StringBuilder();
         for (String n : new String[] {"wifi.log.1", "wifi.log"}) {   // hmgapid's one older file first
             File f = new File(e.data, "logs/hmgapi/" + n);

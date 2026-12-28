@@ -160,12 +160,37 @@ final class HomeWifi {
     /** ap2 mode's default on this unit, in state/ap2.default (read by the keeper's a2rule, hmgapid's ap2_on and
      *  CoreSettings): "on" on tcc803x head units (radio family A, the EV6's), "off" on the others and when the
      *  platform can't be read (family B and unknown keep the car's own hotspot unless the owner turns it on),
-     *  "none" with no Wi-Fi (never on). The platform as mods' "system": {"platform": ...} reads it */
+     *  "none" with no Wi-Fi (never on). The platform as mods' "system": {"platform": ...} reads it. A default of
+     *  "on" waits for the first home Wi-Fi connection (ap2First) */
     static final String AP2_DEFAULT = "ap2.default";
+
+    /** a default of "on" still waits: HMG-API hasn't joined a home Wi-Fi yet, or did for the first time in this
+     *  boot (it counts from the next). As the keeper's a2first and hmgapid's ap2_first read wifi/joined */
+    static boolean ap2First(Engine e) {
+        try {
+            File f = new File(e.data, "wifi/joined");
+            String j = f.isFile() ? Engine.read(f).trim() : "";
+            return j.isEmpty() || j.equals("no") || j.equals(Engine.read(new File(e.root + "/proc/sys/kernel/random/boot_id")).trim());
+        } catch (java.io.IOException x) {
+            return true;
+        }
+    }
 
     static String ap2Default(SystemCheck.Facts f) {
         if (f == null || !f.features().contains("hmgapi.wifi")) return "none";
         return "tcc803x".equals(f.get("platform")) ? "on" : "off";
+    }
+
+    /** the unit's default as hmgapid ap2 default says it: on, off, none, after-wifi or after-restart */
+    static String ap2DefaultNow(Engine e) {
+        String d = CoreSettings.ap2Default(e);
+        if (!d.equals("on") || !ap2First(e)) return d;
+        try {
+            String j = Engine.read(new File(e.data, "wifi/joined")).trim();
+            return j.isEmpty() || j.equals("no") ? "after-wifi" : "after-restart";
+        } catch (java.io.IOException x) {
+            return "after-wifi";
+        }
     }
 
     /** the plan's lines */
@@ -895,6 +920,7 @@ final class HomeWifi {
         "        if [ $up = 0 ]; then",
         "            rssi=$(wpa SIGNAL_POLL | field RSSI); rm -f $A2/search.t",
         "            status up \"$rssi\" \"$(echo \"$st\" | field freq)\"",
+        "            a2joined",
         "            [ -z \"$fresh\" ] || { fresh=; update_check; }",
         "        elif [ $up = 1 ] && was_up && [ ! -f $W/upmiss ] && echo \"$why\" 2>/dev/null > $W/upmiss; then",
         "            # up until now: one refused step (ndc busy for a moment, the address gone in a renewal) doesn't",
@@ -1293,7 +1319,24 @@ final class HomeWifi {
         "    d=$(cat $X/data/hmgapi/state/ap2.default 2>/dev/null); d=${d%% *}",
         "    [ \"$d\" = none ] && return 1",
         "    [ -f $X/data/hmgapi/settings/allow/no_wifi_ap2 ] && return 1",
-        "    [ -f $X/data/hmgapi/settings/allow/wifi_ap2 ] || [ \"$d\" = on ]",
+        "    [ -f $X/data/hmgapi/settings/allow/wifi_ap2 ] || { [ \"$d\" = on ] && ! a2first; }",
+        "}",
+        "# a default of \"on\" waits for the first home Wi-Fi: until HMG-API has really joined one (keep, state \"up\") there's nothing",
+        "# for the second hotspot to run beside, and setting home Wi-Fi up is simpler with one thing on the radio. $W/joined:",
+        "# \"no\", the boot it first joined in, or \"before\" (a unit that used ap2 mode before this rule). It counts from the next",
+        "# boot: the change moves the hotspot from wlan0 to wlan1, which drops a phone that's using it. The owner's own switch",
+        "# never waits. hmgapid's ap2_on and CoreSettings.ap2On read it the same way",
+        "a2first() { case $(cat $W/joined 2>/dev/null) in \"\"|no|\"$(boot)\") return 0 ;; esac; return 1; }",
+        "# joined for the first time in this boot, so ap2 mode comes with the next one",
+        "a2next() {",
+        "    [ -f $W/joined ] && [ \"$(cat $W/joined 2>/dev/null)\" = \"$(boot)\" ] || return 1",
+        "    d=$(cat $X/data/hmgapi/state/ap2.default 2>/dev/null); [ \"${d%% *}\" = on ] || return 1",
+        "    [ ! -f $X/data/hmgapi/settings/allow/no_wifi_ap2 ] && [ ! -f $X/data/hmgapi/settings/allow/wifi_ap2 ]",
+        "}",
+        "a2joined() {   # home Wi-Fi is up",
+        "    case $(cat $W/joined 2>/dev/null) in \"\"|no) ;; *) return 0 ;; esac",
+        "    boot 2>/dev/null > $W/joined",
+        "    a2next && say \"home Wi-Fi connected for the first time: the second hotspot for wireless CarPlay and Android Auto starts with the head unit's next restart\"",
         "}",
         "# ... and not fallen back to the car's own hotspot this boot (a2fallback)",
         "a2fell() { [ \"$(cat $A2/fallback 2>/dev/null)\" = \"$(boot)\" ]; }",
@@ -1403,7 +1446,7 @@ final class HomeWifi {
         "    a2busy || a2pub 11",
         "}",
         "a2tick() {",
-        "    { a2rule || [ -f $A2PUB ]; } || return 0",
+        "    { a2rule || a2next || [ -f $A2PUB ]; } || return 0",
         "    pre=$(cat $A2PUB 2>/dev/null)   # as the last check left it",
         "    [ \"$(cat $A2/ready 2>/dev/null)\" = \"$(boot)\" ] || { mkdir -p $A2; boot > $A2/ready; }",
         "    if a2waiting; then   # the hooks haven't said they're in yet",
@@ -1419,8 +1462,9 @@ final class HomeWifi {
         "    fi",
         "    a2busy && return 0   # another ap2 change runs: its own states stand (a2pub here would undo them)",
         "    # ap2 mode off, and the hooks have had a check to read that (off, the hotspot off): no file at all from",
-        "    # then, so the next boot's hooks don't wait for the keeper",
-        "    wo=; ! a2rule && ! a2active && case $pre in *'\"mode\": \"off\"'*'\"state\": 11'*) wo=1 ;; esac",
+        "    # then, so the next boot's hooks don't wait for the keeper. Kept when that boot has ap2 mode (a2next): the hooks then",
+        "    # hold the car's own start, as on every ap2 boot, so a phone connects once",
+        "    wo=; ! a2rule && ! a2next && ! a2active && case $pre in *'\"mode\": \"off\"'*'\"state\": 11'*) wo=1 ;; esac",
         "    if [ -n \"$wo\" ]; then rm -f $A2PUB; return 0; fi",
         "    a2pub $(a2state)",
         "    a2mode && a2active && a2heal",
@@ -1658,6 +1702,9 @@ final class HomeWifi {
         "    am=; [ \"$(cat $A2/apmode 2>/dev/null)\" = 1 ] && am=\" (the owner's own)\"",
         "    case $(cat $A2/data.state 2>/dev/null) in shared) md=\"shared ($(cat $A2/data.up 2>/dev/null))\" ;; noplan) md=\"no hotspot plan: local only\" ;; failed) md=\"didn't come up: local only\" ;; asking) md=asking ;; *) md=\"off: local only\" ;; esac",
         "    echo \"client $(echo \"$st\" | field wpa_state) $(echo \"$st\" | field freq) MHz | hotspot$am $ap | subnet $(cat $A2/subnet 2>/dev/null || echo -) | mobile data $md\"",
+        "    # off only because the default still waits (hmgapid ap2 default: after-wifi, after-restart)",
+        "    if a2next; then echo \"second hotspot: starts with the next restart (home Wi-Fi connected for the first time)\"",
+        "    elif a2first && ! a2rule && [ ! -f $X/data/hmgapi/settings/allow/no_wifi_ap2 ] && [ \"$d\" = on ]; then echo \"second hotspot: comes on after your first home Wi-Fi connection (now: hmgapid allow wifi_ap2 on)\"; fi",
         "}",
         "# the car's client to its network's 5 GHz side, in wpa_supplicant's memory only (the saved config untouched;",
         "# never RECONFIGURE: it drops the control socket on this unit; never SAVE_CONFIG). The network's own",
@@ -1751,7 +1798,7 @@ final class HomeWifi {
         "}",
         "umask 077",
         "case $1 in",
-        "    down) down; exit 0 ;;",
+        "    down) [ ! -d $W ] || echo no > $W/joined; down; exit 0 ;;   # uninstalling: an install after it starts from \"not yet\" (a2first)",
         "    saved) saved; exit 0 ;;",
         "    seen) seen; exit 0 ;;",
         "    now) now_on \"$2\"; exit $? ;;",
@@ -1772,6 +1819,15 @@ final class HomeWifi {
         "no_route",
         "# an ap2 change cut off by a restart or a stopped keeper: its lock goes once its holder is gone (a2lock)",
         "p=$(cat $A2/lock/pid 2>/dev/null); { [ -z \"$p\" ] || ! kill -0 \"$p\" 2>/dev/null; } && { rm -f $A2/lock/pid; rmdir $A2/lock 2>/dev/null; }",
+        "# once, on a unit from before a2first's rule: one that used ap2 mode keeps it (a hotspot was started on wlan1, or it was on",
+        "# with the hooks in at the last look; an older keeper stopped by the update took its other marks along). One whose home",
+        "# Wi-Fi has connected (its log says so) isn't new either: nothing to wait for",
+        "if [ ! -f $W/joined ]; then",
+        "    mkdir -p $W; j=no r=$(cat $A2/ready 2>/dev/null)",
+        "    if [ -f $A2/had ] || [ -f $A2/gen ] || { [ -n \"$r\" ] && [ \"$r\" = \"$(cat $A2/hooks 2>/dev/null)\" ] && [ \"$r\" != \"$(cat $A2/nohooks 2>/dev/null)\" ]; }; then j=before; fi",
+        "    [ $j = before ] || [ -z \"$(cat $X/data/hmgapi/logs/hmgapi/wifi.log.1 $X/data/hmgapi/logs/hmgapi/wifi.log 2>/dev/null | grep 'home Wi-Fi up:')\" ] || j=before",
+        "    echo $j > $W/joined",
+        "fi",
         "# started long after the boot (home Wi-Fi switched on for the first time): this boot's Wi-Fi hooks looked for this",
         "# script in their first half minute (hmgapi.hook.Ap2.watch) and it wasn't there. No word will come, so it's the car's own",
         "# hotspot this boot, said at once: waiting, ap2.json would say \"on\" and move a running projection's firewall rules",

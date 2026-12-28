@@ -8,7 +8,8 @@ ap2 mode keeps the car's Wi-Fi client on `wlan0` all the time and runs the hotsp
 interface, `wlan1`. Home Wi-Fi can stay joined while a phone uses wireless CarPlay or Android
 Auto, and while you drive.
 
-**On by default on tcc803x head units** (the EV6's type); every other head unit keeps the car's
+**On by default on tcc803x head units** (the EV6's type), from the restart after HMG-API first
+connects to your home Wi-Fi; every other head unit keeps the car's
 own hotspot unless you turn ap2 mode on, at your own risk. It comes from extensive on-car testing;
 see [What's still to be checked on a car](#whats-still-to-be-checked-on-a-car).
 
@@ -43,6 +44,23 @@ it off. On the others (tcc897x, and any head unit whose type can't be read) it's
 turn it on: it hasn't been tested there yet. A head unit with no Wi-Fi never has it, and shows no
 switch.
 
+**Where it's on by default, it waits for your first home Wi-Fi connection.** Until HMG-API has
+connected to a home Wi-Fi once, there's nothing for the second hotspot to run beside, and setting
+Wi-Fi up is simpler with one thing on the radio. So the first setup uses the older mode: wireless
+CarPlay and Android Auto are off while home Wi-Fi is on.
+
+- A saved network doesn't count, only a connection: Android's list of networks can be older than
+  HMG-API.
+- ap2 mode then starts with the head unit's next restart. The change moves the car's hotspot from
+  `wlan0` to `wlan1`, which would drop a phone that's using it. It also starts clear of your home
+  network's addresses then, and Android Auto finds it there from its first try.
+- Your own switch doesn't wait: on or off, it counts at once.
+- It turns on by itself: there's no switch to find. `hmgapid ap2 status` says what it waits for, the
+  first connection or the restart.
+- A head unit that used ap2 mode, or connected to home Wi-Fi, before this rule keeps it. After an uninstall, HMG-API waits again.
+
+`/data/hmgapi/wifi/joined` holds it: `no`, the id of the boot it first connected in, or `before`.
+
 **In HMG-API's app:** Settings > Wi-Fi, under Car Wi-Fi, "Second hotspot for wireless CarPlay
 and Android Auto". It takes effect at once, no restart. Where it's off by default, turning it on
 first asks you to confirm: "Not yet tested on this head unit type. If the second hotspot can't
@@ -56,7 +74,8 @@ hmgapid allow wifi_ap2 on
 ```
 
 `hmgapid allow wifi_ap2` alone says whether it's on now, and `hmgapid ap2 default` gives this
-head unit's default (`on`, `off`, or `none` with no Wi-Fi). Where the default is off, `on` works
+head unit's default (`on`, `off`, or `none` with no Wi-Fi; `after-wifi` where it's on but waits for
+the first home Wi-Fi connection, `after-restart` once that's made, until the restart). Where the default is off, `on` works
 too and prints the same warning. It's the `wifi_ap2` setting ([settings.md](settings.md)), so
 `hmgapid setting get hmgapi wifi_ap2` shows the real state as well.
 
@@ -99,7 +118,8 @@ hooks look for the keeper only in the first half minute or so after system_serve
 keeper that starts for the first time later (home Wi-Fi just switched on) can't get their word
 this boot, so it says so in its log and uses the car's own hotspot until the next restart.
 
-The hold only happens on a head unit that has had ap2 mode before. If ap2 mode is off this
+The hold only happens on a head unit that has had ap2 mode before, or connected to its first home
+Wi-Fi in the last boot. If ap2 mode is off this
 boot, the held start goes to the car's own hotspot as soon as the keeper says so, and if the
 keeper says nothing within 90 s, it goes there anyway.
 
@@ -384,6 +404,7 @@ The parts, for testing and Car Reports:
 Wireless Android Auto has run on `wlan1` on a US EV6, with home Wi-Fi not joined. On a car, still
 to check:
 
+- the first setup: home Wi-Fi in the older mode, then ap2 mode from the next restart;
 - the boot hold: after a restart, the phone joining `wlan1` once, with no stock hotspot first;
 - the fall back to the car's own hotspot when `wlan1` can't start;
 - any head unit other than tcc803x (where ap2 mode is off by default), and there wireless CarPlay
