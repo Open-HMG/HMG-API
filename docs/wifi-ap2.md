@@ -137,15 +137,16 @@ Apple's element, from the car's own settings). If home Wi-Fi is on 2.4 GHz or on
    network isn't changed) and checks that your router still answers.
 2. If there's no usable 5 GHz side, or the router doesn't answer there, the client goes back to
    both bands. While driving, home Wi-Fi then pauses and the hotspot takes its own 5 GHz channel
-   (36, 40 MHz wide). Parked or switched off, or in P with home Wi-Fi asked for (Connect now),
-   home Wi-Fi stays and the hotspot shares its channel on 2.4 GHz. A radar channel can't be shared: parked there, home Wi-Fi moves to the
+   (36, 40 MHz wide). Parked, switched off or with Connect now, home Wi-Fi stays and the hotspot
+   shares its channel on 2.4 GHz. A radar channel can't be shared: parked there, home Wi-Fi moves to the
    same network's 2.4 GHz side if it shows one (channels 1-11) and the hotspot shares that;
    with no 2.4 GHz side it pauses until the projection hotspot stops, and `wifi.json` says
    `paused`. Home Wi-Fi moving onto a radar channel later isn't followed there either.
 
 If the car drives off with the projection hotspot on 2.4 GHz or a radar channel (it started
-while parked, or home Wi-Fi was asked for in P), the hotspot moves to its own 5 GHz channel once for the drive: the phone drops
-for a moment and joins again. While the car stands in P that waits, also after Back or once the minutes are up.
+while parked, or during Connect now), the hotspot moves to its own 5 GHz channel once for the
+drive: the phone drops for a moment and joins again. While the car stands in P that waits, also
+after Back or once Connect now's minutes are up.
 
 On 5 GHz the client is limited to the network's non-radar 5 GHz channels, so it can join again
 if the router changes channel. A network on a radar channel (52-144) is moved off it too.
@@ -162,28 +163,35 @@ width, the hotspot follows: a phone on it drops for a moment and joins again. Wh
 paused, or moved to the hotspot's own channel, drops no phone.
 
 **While driving.** Home Wi-Fi may stay joined (without ap2 mode it goes off when the car is
-switched on). Once it's lost on the road, the car's client stops searching until the car parks.
-Mods that ask for home Wi-Fi keep using it while it's joined.
+switched on). Once it's lost with the car on, the car's client stops searching until the car
+parks. Mods that ask for home Wi-Fi keep using it while it's joined.
 
-**When parked.** Home Wi-Fi searches and joins again, as it does without ap2 mode. When home
-Wi-Fi isn't wanted, the car's client stays on but idle: it neither joins nor scans.
+**When parked.** Home Wi-Fi searches and joins again, as it does without ap2 mode. Parked
+means switched off, in P, with a door opened and closed (the owner's rule in Settings). Sitting
+in P with the car on counts as driving here, except that the hotspot isn't moved to another
+channel. When home Wi-Fi isn't wanted, the car's client stays on but idle: it neither joins nor
+scans.
 
-**Connect now, with the car on.** "Parked" means the car is switched off. With it on, home Wi-Fi
-starts only when you ask: Connect now (`hmgapid wifi now [minutes]`), in P.
+**Connect now** (the HMG-API app's Home Wi-Fi page, the Catalogue and Updates tabs' Connect
+button, or `hmgapid wifi now [minutes]`) counts as parked while it lasts, with the car on too: home
+Wi-Fi searches, joins, and isn't paused for projection. Shifting out of P ends Connect now, and the
+drive's rules apply again: not joined yet, it stops searching; joined, it may stay joined, and then
+only Back ends it. A gear that can't be read counts as driving.
 
-- It searches for its whole time while the car stays in P. Out of P before it has joined, it stops
-  searching and the request is over. Once joined, it may stay joined while you drive, as above.
-- With a phone on the hotspot it searches every channel for about 10 s in each minute, and only the
-  hotspot's own the rest of the time: a full scan takes the radio off the hotspot's channel, and
-  projection sound broke up with one every 8 s (seen on a US EV6). A short break-up is still possible
-  until home Wi-Fi is found, or until Back.
+- **On 2.4 GHz** the hotspot shares home Wi-Fi's channel, so a phone on it drops for a moment when
+  home Wi-Fi joins, and once more when you shift out of P: the hotspot goes back to 5 GHz for the
+  drive. That second drop comes too when home Wi-Fi has already ended with Back or the minutes.
+- **With a phone on the hotspot** it searches every channel for about 10 s in each minute, and only
+  the hotspot's own the rest of the time; after 5 minutes it stays on the hotspot's own. A full scan
+  takes the radio off the hotspot's channel, and projection sound broke up with one every 8 s (seen
+  on a US EV6), so a short break-up is possible in those 5 minutes. Connect now again (after Back)
+  starts over, and with no phone on the hotspot every channel is searched the whole time.
+- **Back** (`hmgapid wifi back`), or the end of Connect now's minutes, ends home Wi-Fi with the car
+  on: the client goes idle, and wireless CarPlay and Android Auto keep their hotspot. Home Wi-Fi
+  comes back when the car is next switched off, or with Connect now. With the car off, Back changes
+  nothing: that's home Wi-Fi's own time.
 - If the car's own hotspot is still up on `wlan0` (ap2 mode was switched on since, and no mod asks for
   projection), the same hotspot comes up on `wlan1` as home Wi-Fi starts: phones drop once.
-- **Back** (`hmgapid wifi back`), or the end of the minutes, ends it with the car on: the client
-  goes idle, and wireless CarPlay and Android Auto keep their hotspot. Home Wi-Fi comes back when the
-  car is next switched off, or with Connect now. `0` minutes means until Back. With the car off,
-  Back changes nothing: that's home Wi-Fi's own time.
-- A gear that can't be read counts as driving.
 
 **Adding and forgetting networks** works whether home Wi-Fi is on or not. The car's client runs all
 the time in ap2 mode and reads its saved networks only when it starts, so HMG-API writes the change
