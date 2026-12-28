@@ -25,6 +25,7 @@ final class WifiSteps {
     private long since;
     private boolean moved;         // the state is one from after the request
     private boolean begun;
+    private long inSince = -1;     // joined, with no address or internet yet, or -1
     /** what to show: the step now, or why it failed */
     String text = "Starting the car's Wi-Fi…";
     /** a failure a new password may fix */
@@ -54,7 +55,9 @@ final class WifiSteps {
                 return SAVED;
             }
         }
-        boolean in = false;
+        // joined, and the router has given no address yet: the keeper says "searching" until it has
+        boolean in = "searching".equals(state) && current != null
+                && (NO_ANSWER.equals(current) ? inSince >= 0 : name == null ? !current.isEmpty() : name.equals(current));
         String it = name == null ? "a saved network" : name;
         // "" while it's up: the two are read a moment apart, but not for long
         boolean there = name == null || current == null || name.equals(current) || (current.isEmpty() && settled);
@@ -65,7 +68,6 @@ final class WifiSteps {
                 begun = true;
                 if ("up".equals(state)) return DONE;
                 in = true;
-                text = "Joined. Getting an address and internet…";
             }
         } else if ("searching".equals(state)) {
             begun = true;
@@ -92,8 +94,10 @@ final class WifiSteps {
         } else if (sec >= START) {
             return fail("Home Wi-Fi didn't start. Try again. If that doesn't help, turn Home Wi-Fi off and on again.");
         }
+        if (in) text = "Joined. Getting an address and internet…";
+        inSince = !in ? -1 : inSince < 0 ? sec : inSince;
         // at the limit too: the car is in, so neither the password nor the distance is why
-        if (in && (held >= ADDRESS || sec >= LIMIT)) {
+        if (in && (sec - inSince >= ADDRESS || sec >= LIMIT)) {
             return fail((name == null ? "The car joined your network" : "The car joined " + name) + ", but got no address or no internet "
                     + "through it. Restarting the router often helps.");
         }

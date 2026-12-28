@@ -28,7 +28,8 @@ hasnt "searching with the car on: not said to be off" "car is off" "$(w words se
 has "connecting here, beside the second hotspot: stays on while driving" "stays on while you drive" "$(w lasts waiting b)"
 hasnt "... without it: not" "while you drive" "$(w lasts waiting -)"
 hasnt "... nor for how long with a phone on that hotspot" "5 minutes" "$(w lasts waiting -)"
-has "... beside it: 5 minutes at most then" "with a phone on the CarPlay and Android Auto hotspot, for 5 minutes at most" "$(w lasts waiting b)"
+has "... beside it: how long it looks, as the connect does (WifiSteps.LIMIT)" "looks for your network for up to $(sed -n 's/.*int LIMIT = \([0-9]*\),.*/\1/p' core/app/java/hmgapi/app/WifiSteps.java) seconds" "$(w lasts waiting b)"
+hasnt "... not until it's out of P" "until you shift out of P" "$(w lasts waiting b)"
 
 [ $fail = 0 ] && echo "all home Wi-Fi state checks passed"
 exit $fail

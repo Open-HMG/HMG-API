@@ -90,6 +90,17 @@ check "joined for 30 s with no internet" \
 check "joined late, and no internet by the 90 s: the password was right" \
     "failed: The car joined Willows, but got no address or no internet through it. Restarting the router often helps." \
     "$(st connect Willows false 8:searching 75:failed:Willows 90:failed:Willows)"
+# the keeper says "searching" until the router has given an address; hmgapid wifi current names the network by then
+noaddr="failed: The car joined Willows, but got no address or no internet through it. Restarting the router often helps."
+check "joined, the router gives no address (still \"searching\"): said, never the password" "$noaddr|$noaddr" \
+    "$(st connect Willows false 8:searching: 20:searching:Willows 50:searching:Willows)|$(st connect Willows false 8:searching: 75:searching:Willows 90:searching:Willows)"
+check "... the step meanwhile; hmgapid not answering once changes nothing" "Joined. Getting an address and internet…|$noaddr" \
+    "$(st connect Willows false 8:searching: 20:searching:Willows)|$(st connect Willows false 8:searching: 20:searching:Willows "35:searching:
+" 50:searching:Willows)"
+check "... any saved network" "failed: The car joined your network, but got no address or no internet through it. Restarting the router often helps." \
+    "$(st connect - false 8:searching: 20:searching:Barn 50:searching:Barn)"
+check "... still on another one isn't joined; lost again: the 30 s start over" "Looking for Willows and joining it…|Joined. Getting an address and internet…" \
+    "$(st connect Willows false 8:searching:Barn 50:searching:Barn)|$(st connect Willows false 8:searching:Willows 30:searching: 45:searching:Willows 60:searching:Willows)"
 check "it was at it and stopped (out of P): said, not waited out" "failed: The car stopped connecting. Keep it in P, then try again." \
     "$(st connect Willows false 8:searching 20:waiting 30:waiting)"
 check "it never started" "failed: Home Wi-Fi didn't start. Try again. If that doesn't help, turn Home Wi-Fi off and on again." \
@@ -186,6 +197,9 @@ check "... a wrong one: said, never taken for connected" \
 check "saved, but the client hasn't read it: a restart, the request taken back" \
     "[now 30, use Willows, back] saved (restart): Willows is saved, but the car's Wi-Fi client hasn't read it yet: restart the head unit, then try again." \
     "$(try Willows - false 30 -1 "use=1:after-restart: Willows is saved, but the car's Wi-Fi client hasn't read it yet: restart the head unit, then try again")"
+check "a whole try with no address from the router: said, taken back, no word about the password" \
+    "[join Willows (key), now 30, use Willows, back] $noaddr|[now 15, back] failed: The car joined your network, but got no address or no internet through it. Restarting the router often helps." \
+    "$(try Willows made-up-key false 30 -1 0:off: 3:searching: 9:searching:Willows)|$(try - - false 15 -1 0:off: 3:searching: 9:searching:Barn)"
 check "refused by join: why, nothing asked for" "[join Willows (key)] failed (password): Shift to P first." \
     "$(try Willows made-up-key false 30 -1 "join=1:shift to P first")"
 check "refused by use: the request is taken back, but not one that was running before" \
@@ -201,6 +215,8 @@ check "... and said when that didn't work" "[now 30, use Willows, back] failed: 
 check "hmgapid not saying which network isn't being connected" "[now 30, use Willows, back] stopped" "$(try Willows - false 30 60 "0:up:?")"
 check "another network picked while one is being tried: the first is taken back before the second is asked for" \
     "[now 30, use Willows, back, now 30, use Barn] first stopped, second connected" "$(try two)"
+check "... four more, tapped one after the other: only the last goes on, the ones between ask for nothing" \
+    "[now 30, use Willows, back, now 30, use Net3] stopped stopped stopped stopped connected" "$(try many)"
 
 # the change check ("Apply these changes?")
 check "nothing changed while it checked: shown" "show" "$(turn begin end check answer)"
@@ -222,6 +238,12 @@ check "scan anyway only after the owner's yes (one place, asked)" "1 1" "$n $(gr
 has "Back goes by home Wi-Fi being on, joined or not" 'if (back) {' HomeWifiPage.java
 has "connected: Restart now for the second hotspot, asked first" 'Park.confirmRestart(a);' WifiConnect.java
 has "the switch works by itself: checked without a question over the page" 'a.planQuietly(' HomeWifiPage.java
+# from the answer on: what plan() shows comes after the quiet one has left
+check "... and its answer opens no dialog either" "if (planQuiet) {" \
+    "$(sed -n '/boolean old = planTurn.answer/,/^        }.start(this);/p' $A/MainActivity.java | grep -o -m1 'if (planQuiet) {\|message(.*\|new Ui.Ask.*\|commandsOnly(.*')"
+check "... unless the owner tapped the pill" 1 "$(grep -c 'planHidden = planQuiet = false;' $A/MainActivity.java)"
+check "Connect to Wi-Fi and the password box: more taps while the first is being answered do nothing" "1 1" \
+    "$(grep -c 'if (a.askingWifi) return;' $A/WifiConnect.java) $(grep -c 'if (!on() || toType) return;' $A/HomeWifiPage.java)"
 has "typing only through the P check" 'Park.toType(a,' HomeWifiPage.java
 check "... from one place" 2 "$(grep -c 'typeBox(' $A/HomeWifiPage.java)"
 if grep -n 'Log\.' $A/HomeWifiPage.java $A/WifiConnect.java $A/WifiNets.java $A/WifiSteps.java $A/WifiTry.java; then

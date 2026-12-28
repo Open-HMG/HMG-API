@@ -64,6 +64,8 @@ final class WifiConnect {
      * with home Wi-Fi off, nothing saved or the network on the hotspot's addresses, its page, which has the way on.
      */
     static void offline(final MainActivity a, final Runnable then) {
+        if (a.askingWifi) return;   // tapped again before the answer: one try, one dialog
+        a.askingWifi = true;
         new Ui.Job<Boolean>() {
             @Override
             Boolean work() throws Exception {
@@ -74,6 +76,7 @@ final class WifiConnect {
 
             @Override
             void done(Boolean ready, Exception e) {
+                a.askingWifi = false;
                 if (e != null) a.message("Not connected", Hmgapid.unreachable(e));
                 else if (ready) new WifiConnect(a, null, null, false, false, 15, null, then).run();
                 else openPage(a);
@@ -124,7 +127,7 @@ final class WifiConnect {
                     saved();
                 } else if (end == WifiTry.STOPPED) {
                     if (choose) openPage(a);
-                    else if (page != null) page.over("Stopped. " + (name == null ? "Home Wi-Fi isn't connected." : name + " isn't connected."));
+                    else if (page != null && !attempt.replaced) page.over("Stopped. " + (name == null ? "Home Wi-Fi isn't connected." : name + " isn't connected."));
                 } else {
                     failed(attempt.text, attempt.password);
                 }

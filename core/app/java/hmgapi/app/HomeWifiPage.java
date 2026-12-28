@@ -42,6 +42,7 @@ final class HomeWifiPage {
     private boolean clash;               // home Wi-Fi is off for the hotspot's addresses
     private Facts facts;                 // the last answers, null until they're in
     private boolean asking, askAgain, askOpened, scanning;
+    private boolean toType;              // the gear is being read for the password box: one box, however many taps
     private final WifiSteps.Reload reload = new WifiSteps.Reload();
     private Boolean wasOn;               // the switch at the last look
     private int starting;                // looks at a keeper that was switched on a moment ago
@@ -226,10 +227,7 @@ final class HomeWifiPage {
     private void switched(boolean on) {
         look();
         if (!on || a.getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI)) {   // this boot's
-            a.planQuietly(new Runnable() {
-                @Override
-                public void run() {}
-            });
+            a.planQuietly();
             return;
         }
         a.needRestart();
@@ -667,8 +665,14 @@ final class HomeWifiPage {
 
     /** name null: it's typed too */
     private void type(final String name) {
-        if (!on()) return;
+        if (!on() || toType) return;
+        toType = true;
         Park.toType(a, name == null ? "a network's name and password" : "a Wi-Fi password", new Runnable() {
+            @Override
+            public void run() {
+                toType = false;
+            }
+        }, new Runnable() {
             @Override
             public void run() {
                 typeBox(name);

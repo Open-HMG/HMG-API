@@ -94,9 +94,9 @@ final class Park {
 
     /**
      * Typing (a Wi-Fi password): only in P, as it's the driver's screen. what: "a Wi-Fi password". No
-     * reading on this car: the owner says it's in P, as for the steps above.
+     * reading on this car: the owner says it's in P, as for the steps above. read: run once the gear is read.
      */
-    static void toType(final Activity a, final String what, final Runnable go) {
+    static void toType(final Activity a, final String what, final Runnable read, final Runnable go) {
         new Ui.Job<Integer>() {
             @Override
             Integer work() throws Exception {
@@ -106,6 +106,7 @@ final class Park {
 
             @Override
             void done(Integer g, Exception e) {
+                read.run();
                 int v = e != null || g == null ? -1 : g;
                 if (v == 1) {
                     go.run();

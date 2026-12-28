@@ -9,7 +9,8 @@ import java.util.List;
  * One try at connecting: the network saved when it's new (or its password is), the request (hmgapid wifi
  * now, then use for a chosen network), then WifiSteps every second until it's connected, given up or
  * stopped, and the request taken back unless it's connected. One at a time: a new try stops the one
- * before and waits until that one's request is taken back, or it would end the new one's. Plain Java, so
+ * before and waits until that one's request is taken back, or it would end the new one's; of several
+ * waiting, only the newest goes on. Plain Java, so
  * core/app/wifi-test.sh runs it off-car against a made-up hmgapid.
  */
 final class WifiTry {
@@ -48,6 +49,8 @@ final class WifiTry {
     private final int minutes;       // 0: no limit
     /** set by Stop, from another thread */
     volatile boolean stopped;
+    /** stopped by a newer try */
+    volatile boolean replaced;
     /** why it failed, or what SAVED means; for STOPPED null */
     String text;
     /** a failure a new password may fix */
@@ -55,8 +58,8 @@ final class WifiTry {
     /** SAVED: only a restart gets the car to use it */
     boolean restart;
 
-    private static final Object ONE = new Object();
-    private static volatile WifiTry running;
+    private static final java.util.concurrent.locks.ReentrantLock ONE = new java.util.concurrent.locks.ReentrantLock();
+    private static WifiTry newest;   // running, or waiting for the one before
 
     WifiTry(String name, String key, boolean rejoin, int minutes) {
         this.name = name;
@@ -66,17 +69,23 @@ final class WifiTry {
     }
 
     int go(Car car) throws Exception {
-        WifiTry last = running;
-        if (last != null) {
-            last.stopped = true;
-            car.show("Stopping the last try first…");
+        WifiTry last;
+        synchronized (WifiTry.class) {
+            last = newest;
+            newest = this;
+            if (last != null) last.replaced = last.stopped = true;
         }
-        synchronized (ONE) {
-            running = this;
+        if (last != null) car.show("Stopping the last try first…");
+        try {
+            while (!ONE.tryLock(200, java.util.concurrent.TimeUnit.MILLISECONDS)) if (stopped) return STOPPED;   // nothing asked for yet
             try {
                 return run(car);
             } finally {
-                running = null;
+                ONE.unlock();
+            }
+        } finally {
+            synchronized (WifiTry.class) {
+                if (newest == this) newest = null;
             }
         }
     }
@@ -102,9 +111,13 @@ final class WifiTry {
         WifiSteps steps = new WifiSteps(name, unproven);
         int at = WifiSteps.GOING;
         tells = true;
+        String on = null;
+        int look = 0;
         for (long asked = car.clock(); at == WifiSteps.GOING && !stopped; car.pause()) {
             String state = car.state();
-            at = steps.look(car.clock() - asked, state, name == null || "searching".equals(state) ? null : current(car));
+            // while it searches too: joined with no address yet reads "searching". Only every third time then (it's a shell script)
+            if (!"searching".equals(state) || look++ % 3 == 0) on = current(car);
+            at = steps.look(car.clock() - asked, state, on);
             car.show(steps.text);
         }
         if (at == WifiSteps.DONE) return CONNECTED;
@@ -224,12 +237,13 @@ final class WifiTry {
 
     /**
      * <name|-> <key|-> <rejoin> <minutes> <second Stop is tapped|-1> <verb>=<code>:<output>|<sec>:<state>[:<current>]...
-     * prints what was asked of hmgapid, then the end. two: a second try started while the first is still going, with a slow back.
+     * prints what was asked of hmgapid, then the end. two: a second try started while the first is still going, with a slow back;
+     * many: four more, one after the other.
      */
     public static void main(String[] a) throws Exception {
         java.io.PrintStream out = new java.io.PrintStream(System.out, true, "UTF-8");
         final List<String> calls = Collections.synchronizedList(new ArrayList<String>());
-        if ("two".equals(a[0])) {
+        if ("two".equals(a[0]) || "many".equals(a[0])) {
             final java.util.concurrent.CountDownLatch going = new java.util.concurrent.CountDownLatch(1);
             final WifiTry first = new WifiTry("Willows", null, false, 30);
             final int[] end = new int[1];
@@ -240,7 +254,7 @@ final class WifiTry {
                         end[0] = first.go(new Fake(calls, Arrays.asList("0:searching")) {
                             @Override
                             public Answer call(String... c) throws Exception {
-                                if ("back".equals(c[1])) Thread.sleep(300);
+                                if ("back".equals(c[1])) Thread.sleep(600);
                                 return super.call(c);
                             }
 
@@ -261,6 +275,33 @@ final class WifiTry {
             t.setDaemon(true);
             t.start();
             going.await();
+            if ("many".equals(a[0])) {
+                final int[] ends = new int[4];
+                Thread[] more = new Thread[4];
+                for (int i = 0; i < 4; i++) {
+                    final int n = i;
+                    more[i] = new Thread() {
+                        @Override
+                        public void run() {
+                            try {
+                                ends[n] = new WifiTry("Net" + n, null, false, 30).go(new Fake(calls, Arrays.asList("0:up:Net" + n)));
+                            } catch (Exception e) {
+                                calls.add("" + e);
+                            }
+                        }
+                    };
+                    more[i].start();
+                    Thread.sleep(60);
+                }
+                t.join(5000);
+                StringBuilder all = new StringBuilder(END[end[0]]);
+                for (int i = 0; i < 4; i++) {
+                    more[i].join(5000);
+                    all.append(' ').append(END[ends[i]]);
+                }
+                out.println(calls + " " + all);
+                return;
+            }
             int r = new WifiTry("Barn", null, false, 30).go(new Fake(calls, Arrays.asList("0:up:Barn")));
             t.join(5000);
             out.println(calls + " first " + END[end[0]] + ", second " + END[r]);

@@ -44,6 +44,8 @@ public class MainActivity extends Activity {
     private boolean planning;   // plan() is running: the status pill comes from its answer
     private final PlanTurn planTurn = new PlanTurn();   // did something change while it ran?
     private boolean planHidden; // the owner tapped Hide: a pill instead of the dialog
+    private boolean planQuiet;  // nobody asked for it (planQuietly): its answer opens no dialog either, until the pill is tapped
+    boolean askingWifi;         // Connect to Wi-Fi was tapped, and what's saved is being asked (WifiConnect.offline)
     private Ui.Wait planWait;   // its dialog, or null
     private long planSince;
     private Runnable planNothing;   // plan(nothing)'s, while it runs
@@ -771,7 +773,7 @@ public class MainActivity extends Activity {
 
     /** the wait for plan(): the time it has taken, and Hide, which leaves it running (its answer shows when it's in) */
     private void showPlanWait() {
-        planHidden = false;
+        planHidden = planQuiet = false;
         if (planWait != null) planWait.close();
         planWait = new Ui.Wait(this, null, "Checking what would change…", "The first check after adding mods can take several minutes. "
                 + "Nothing in the car has been changed yet.", planSince, true, "Hide", new Runnable() {
@@ -799,7 +801,7 @@ public class MainActivity extends Activity {
     /** something changed while it checked: again once that's done, so the owner sees, and says yes to, what's true now */
     private void planAgain() {
         if (isFinishing() || isDestroyed()) return;
-        if (planTurn.answer() == PlanTurn.WAIT) {   // an install on its way: nothing pops up over it
+        if (planTurn.answer() == PlanTurn.WAIT || (planQuiet && planRuns)) {   // an install on its way: nothing pops up over it
             heading.postDelayed(new Runnable() {
                 @Override
                 public void run() {
@@ -812,11 +814,23 @@ public class MainActivity extends Activity {
         plan(planNothing);
     }
 
-    /** as plan(nothing), hidden from the start: a switch that works by itself, so its owner goes on. A pill says it's checking */
-    void planQuietly(Runnable nothing) {
-        if (planning) return;   // that one checks again by itself: a switch was changed (PlanTurn)
-        planHidden = !planRuns;
-        plan(nothing);
+    /**
+     * plan() for a switch that works by itself, so its owner goes on: no dialog while it checks nor for its answer (it could
+     * come up minutes later over a password box, or over Stop). The pills say that it's checking, and what isn't applied
+     */
+    void planQuietly() {
+        if (planning || isFinishing() || isDestroyed()) return;   // that one checks again by itself: a switch was changed (PlanTurn)
+        if (planRuns) {   // another screen's: after it, still quietly
+            heading.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    planQuietly();
+                }
+            }, 1000);
+            return;
+        }
+        planHidden = planQuiet = true;
+        plan(null);
     }
 
     void plan() {
@@ -877,6 +891,10 @@ public class MainActivity extends Activity {
                 if (modsTab != null) modsTab.planArrived();
                 if (old) {
                     planAgain();
+                    return;
+                }
+                if (planQuiet) {
+                    planQuiet = false;
                     return;
                 }
                 if (e != null) {
