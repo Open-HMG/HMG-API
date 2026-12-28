@@ -1253,7 +1253,7 @@ case "$1 $2" in
             del) rm -f "$A/ie.sent"; echo "Apple's element removed" ;;
         esac; exit 0 ;;
     wpa\ */hmgapi-ap2/ctrl/*) echo "$3" >> "$FW/hapd.log"; [ -f "$FW/hapd.up" ] || exit 1
-        case $3 in STATUS) printf 'state=ENABLED\nfreq=%s\nchannel=%s\nnum_sta[0]=1\n' "$(cat "$FW/hapd.freq")" "$(cat "$FW/hapd.ch")" ;; *) echo OK ;; esac; exit 0 ;;
+        case $3 in STATUS) printf 'state=ENABLED\nfreq=%s\nchannel=%s\nnum_sta[0]=%s\n' "$(cat "$FW/hapd.freq")" "$(cat "$FW/hapd.ch")" "$(cat "$FW/phones" 2>/dev/null || echo 1)" ;; *) echo OK ;; esac; exit 0 ;;
     wpa\ *) echo "$*" >> "$FW/args.log"; c=$3
         [ "$c" != - ] || IFS= read -r c   # the command from stdin (one with a key in it)
         case $c in "SET_NETWORK "*" psk "*) echo "${c%% psk *} psk (hidden)" ;; *) echo "$c" ;; esac >> "$FW/wpa.cmds"
@@ -1317,6 +1317,7 @@ cat > "$F/bin/hostapd" <<'S'
 sedi() { sed -i.bak "$@"; for _f; do :; done; rm -f "$_f.bak"; }   # GNU and BSD (macOS) sed both take -i.bak
 perm() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }         # a file's mode bits: GNU stat, else BSD
 c=$1; trap '[ "$(cat "$FW/hapd.up" 2>/dev/null)" = $$ ] && rm -f "$FW/hapd.up"; exit 0' TERM   # its own only (a restart's new one may be up)
+[ ! -f "$FW/hostapd.stuck" ] || while :; do sleep 0.2; done   # never comes up
 # hostapd drops to the wifi user before it reads its config: every folder on the way must let that user
 # through (others' x; or the group's, under /data/misc/wifi, which is wifi's), the config readable by the
 # group (root:wifi), the control folder the group's (wifi:wifi 770)
@@ -1375,6 +1376,7 @@ echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
 printf '    inet 127.0.0.1/8 scope host lo\n    inet 192.168.0.123/24 brd 192.168.0.255 scope global eth0\n    inet 10.1.0.156/16 brd 10.1.255.255 scope global wlan0\n' > "$F/fw/a2.addr"
 printf 'default via 10.1.0.1 dev wlan0\n10.1.0.0/16 dev wlan0  proto kernel  scope link  src 10.1.0.156\n192.168.0.0/24 dev eth0  proto kernel  scope link  src 192.168.0.123\n' > "$F/fw/a2.route"
 bootnow() { cat "$X/proc/sys/kernel/random/boot_id"; }
+yn() { "$@" >/dev/null 2>&1 && echo yes || echo no; }
 bootnow > "$WS/mode"   # home Wi-Fi joined (HMG-API's client)
 : > "$F/fw/a2.log"; : > "$F/fw/wpa.cmds"; : > "$F/fw/apps.log"
 out=$(verb ap2 up)
@@ -1956,6 +1958,9 @@ echo boot-live > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/nohooks" "$A2/h
 has "the keeper first started long after the boot: the second hotspot with the next restart, said" "the second hotspot starts with the next restart" "$out"
 check "... ap2 never said on meanwhile: the car's own hotspot" off "$(sed 's/.*"mode": "\([a-z]*\)".*/\1/' "$PUB2")"
 hasnt "... said once" "next restart" "$(wk)"
+echo 2 > "$F/fw/ap"; : > "$F/fw/apps.log"; rc=0; out=$(verb ap2 up plain) || rc=$?
+has "... the owner's own hotspot asked for (Your hotspot, Start): refused, and why" "1 not started: the second hotspot can't run before the head unit's next restart" "$rc $out"
+check "... the car's own hotspot not touched" "2 no" "$(cat "$F/fw/ap") $(yn test -f "$A2/active")"
 echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/nohooks" "$A2/hookwait"; printf 'home\n' > "$X/data/hmgapi/state/wifi.txt"; park; wk >/dev/null
 # wlan1 doesn't start 3 times in a row: the car's own hotspot for the rest of the boot
 : > "$F/fw/dhd.fail"; rm -f "$A2/failn" "$A2/fallback" "$WS/mode" "$F/fw/ap"; printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
@@ -2014,7 +2019,6 @@ inp() { echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; echo 1 > "$F/f
 wst() { sedi "s/^wpa_state=.*/wpa_state=$1/" "$F/fw/wpa.status"; }
 cmds() { grep -x -e RECONNECT -e DISCONNECT "$F/fw/wpa.cmds" | tr '\n' ' '; }
 home_on() { [ -f "$WS/mode" ] && echo on || echo off; }
-yn() { "$@" >/dev/null 2>&1 && echo yes || echo no; }
 fresh_p() {   # the car on, in P, home Wi-Fi off, the client idle, the projection hotspot up
     inp; rm -f "$WS/mode" "$WS/manual" "$WS/ended" "$WS/hold" "$WS/offsince" "$WS/lease" "$WS/upfail" "$WS/upmiss"
     rm -f "$A2/nosearch" "$A2/paused" "$A2/radarhold" "$A2/bandmove" "$A2/freqlist.orig" "$A2/search.t" "$A2/failed" "$A2/failed.t"
@@ -2214,6 +2218,100 @@ keep=$(cat "$NET"); : > "$F/fw/wpa.silent"; rc=0; out=$(HMGAPI_WIFI_PSK=silent-k
 check "the client isn't answering: refused" "1 not saved: the car's Wi-Fi client isn't answering: try again in a few seconds" "$rc $out"
 rc=0; out=$(verb forget Willows) || rc=$?; rm -f "$F/fw/wpa.silent"
 check "... forget too, the file as it was" "1 yes" "$rc $(yn test "$(cat "$NET")" = "$keep")"
+# ---- ap2 mode, the car on, in P, with the projection hotspot on home Wi-Fi's own 2.4 GHz channel: Back and the end of
+# the minutes leave it alone (it was restarted for "driving", still in P)
+b0=$(bootnow); cp "$F/fw/a2.addr" "$F/fw/a2.addr.p"; cp "$F/fw/a2.route" "$F/fw/a2.route.p"
+printf 'bssid / frequency / signal level / flags / ssid\naa:01\t2412\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\n' > "$F/fw/scan5"
+joins 52000; wk >/dev/null; hp=$(cat "$A2/hostapd.pid"); g0=$(cat "$A2/gen")
+check "(the projection hotspot on home Wi-Fi's channel 1, in P)" "1 up" "$(cat "$F/fw/hapd.ch") $(state)"
+verb back >/dev/null; at_s 52012; log=$(wk); at_s 52022; log=$log$(wk); at_s 52032; log=$log$(wk)
+check "Back in P with the hotspot on 2.4 GHz: home Wi-Fi off, the hotspot not touched" "waiting off 1 $g0 yes" "$(state) $(home_on) $(cat "$F/fw/hapd.ch") $(cat "$A2/gen") $(yn kill -0 "$hp")"
+hasnt "... not taken for driving" "driving" "$log"
+echo 0 > "$F/fw/veh.gear.park"; at_s 52042; log=$(wk)
+has "... out of P: to 5 GHz then" "driving: the projection hotspot back to 5 GHz (it was on channel 1" "$log"
+check "... on 36" 36 "$(cat "$F/fw/hapd.ch")"
+joins 52100; wk >/dev/null; hp=$(cat "$A2/hostapd.pid"); g0=$(cat "$A2/gen"); at_s 52401; log=$(wk); at_s 52411; log=$log$(wk)
+has "the minutes up in P with the hotspot on 2.4 GHz: home Wi-Fi off" "the minutes are up: home Wi-Fi off" "$log"
+check "... the hotspot not touched" "off 1 $g0 yes" "$(home_on) $(cat "$F/fw/hapd.ch") $(cat "$A2/gen") $(yn kill -0 "$hp")"
+rm -f "$F/fw/model_disc" "$F/fw/scan5" "$F/fw/freqlist"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"
+# an address clash lasts as long as the hotspot does
+clash() {   # home Wi-Fi asked for in P, on the hotspot's own addresses (192.168.77.x)
+    rm -f "$A2/homenets" "$A2/used"; newboot "$1"; at_s 50600; verb now 5 >/dev/null; wk >/dev/null; homeis 192.168.77.1 192.168.77.0/24 192.168.77.50/24; at_s 50610; wk >/dev/null
+    : > "$F/fw/model_disc"; wst DISCONNECTED; : > "$F/fw/wpa.cmds"; }
+clash boot-c1; check "(home Wi-Fi on the hotspot's addresses: off)" "paused 192.168.77" "$(state) $(subnow)"
+verb back >/dev/null; at_s 50620; wk >/dev/null; verb ap2 down >/dev/null; rm -f "$A2/asked"; park; at_s 50700; wk >/dev/null; at_s 50710; wk >/dev/null
+check "the hotspot stopped, the car off: home Wi-Fi joins, nothing overlaps any more" "COMPLETED up" "$(sed -n 's/^wpa_state=//p' "$F/fw/wpa.status") $(state)"
+hasnt "... wifi.json without the clash" clash "$(pub)"
+inp; out=$(verb now 5) && r=0 || r=$?; check "... Connect now not refused" 0 $r
+out=$(verb ap2 up projection)
+check "... the hotspot started again: on its own addresses, home Wi-Fi gives way first" "192.168.77 DISCONNECTED" "$(subnow) $(sed -n 's/^wpa_state=//p' "$F/fw/wpa.status")"
+has "... on a channel of its own" "its own channel" "$out"
+clash boot-c2; park; at_s 50620; wk >/dev/null; : > "$F/fw/wpa.cmds"; rm -f "$AL/wifi_ap2"; at_s 50630; log=$(wk); at_s 50640; wk >/dev/null
+has "ap2 mode switched off after a clash, the car off" "ap2 mode off: the car's own hotspot again" "$log"
+check "... home Wi-Fi joins" "yes up" "$(yn grep -qx RECONNECT "$F/fw/wpa.cmds") $(state)"
+: > "$AL/wifi_ap2"
+clash boot-c3; verb ap2 down >/dev/null; wst DISCONNECTED; : > "$F/fw/wpa.cmds"; : > "$F/fw/dhd.fail"; for i in 1 2 3; do verb ap2 up projection >/dev/null || true; done; rm -f "$F/fw/dhd.fail"
+check "wlan1 doesn't start after a clash (the car's own hotspot for this boot): home Wi-Fi on again" "yes COMPLETED" "$(yn test -f "$A2/fallback") $(sed -n 's/^wpa_state=//p' "$F/fw/wpa.status")"
+rm -f "$A2/fallback" "$A2/failn" "$A2/failed" "$A2/failed.t"
+# the network on the hotspot's addresses forgotten: nothing is in the way of another one
+clash boot-c4; printf '0|Willows|new-willows-key|WPA-PSK|1\n1|Attic|attic-key-1|WPA-PSK|1\n' > "$F/fw/nets"; keep=$(cat "$NET")
+verb forget Attic >/dev/null; out=$(verb now 5) && r=0 || r=$?; check "after a clash, another network forgotten: still off" 1 $r
+: > "$F/fw/wpa.cmds"; verb forget Willows >/dev/null; printf '%s\n' "$keep" > "$NET"
+check "... the one that clashed forgotten: the client looks again" "RECONNECT " "$(cmds)"
+at_s 50620; wst SCANNING; nohome; wk >/dev/null; hasnt "... wifi.json without the clash" clash "$(pub)"
+out=$(verb now 5) && r=0 || r=$?; check "... Connect now not refused" 0 $r
+has "... its addresses still avoided at the next restart" 192.168.77 "$(cat "$A2/homenets")"
+# the car's client joined by itself, home Wi-Fi not on: gives way too, and the hotspot stays put in this boot
+rm -f "$A2/homenets" "$A2/used" "$F/fw/model_disc"; newboot boot-c5; homeis 192.168.77.1 192.168.77.0/24 192.168.77.50/24; : > "$F/fw/wpa.cmds"; at_s 50600; log=$(wk)
+has "joined on the hotspot's addresses with home Wi-Fi off: said for what it is" "home Wi-Fi uses the same addresses as the hotspot" "$log"
+check "... left, and remembered" "yes 192.168.77" "$(yn grep -qx DISCONNECT "$F/fw/wpa.cmds") $(cat "$A2/homenets")"
+rm -rf "$X/sys/class/net/wlan1"; rm -f "$A2/heal.t"; at_s 50700; log=$(wk)
+has "... wlan1 rebuilt with that address still on wlan0" "the hotspot on wlan1 rebuilt" "$log"
+check "... on the same addresses" 192.168.77 "$(subnow)"
+# the car's own hotspot still up on wlan0 (ap2 mode switched on since, no mod asks): Connect now moves it to wlan1
+stockup() {   # its mode
+    newboot "$1"; verb ap2 down >/dev/null; rm -f "$A2/homenets" "$A2/used" "$A2/asked" "$F/fw/client"; echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; echo $2 > "$F/fw/ap"
+    printf '    inet 192.168.0.1/24 brd 192.168.0.255 scope global wlan0\n' > "$F/fw/a2.addr"; wst DISCONNECTED; at_s 50600; }
+printf 'ssid=Kia_Hotspot_1\nkey=plain-key-1\nband=5\nchannel=149\nsource=hotspot\nsecurity=wpa2\n' > "$F/fw/plainconf"
+stockup boot-c6 2; wk >/dev/null; nohome; verb now 5 >/dev/null; : > "$F/fw/wpa.cmds"; log=$(wk)
+check "Connect now with the car's own projection hotspot on wlan0: the same on wlan1, its addresses kept" "off yes 2 192.168.0" "$(ap) $(yn test -f "$A2/active") $(cat "$A2/apmode") $(cat "$A2/subnet" 2>/dev/null)"
+check "... home Wi-Fi looked for" "searching yes" "$(state) $(yn grep -qx RECONNECT "$F/fw/wpa.cmds")"
+stockup boot-c7 1; wk >/dev/null; nohome; verb now 5 >/dev/null; wk >/dev/null
+check "... the owner's own hotspot the same" "off yes 1" "$(ap) $(yn test -f "$A2/active") $(cat "$A2/apmode")"
+rm -f "$F/fw/plainconf"
+# Connect now with a phone on the hotspot and home Wi-Fi not in range: a search on every channel only now and then
+scans() { grep '^SET freq_list' "$F/fw/wpa.cmds" | paste -sd'|' -; }
+newboot boot-c8; wst SCANNING; at_s 53000; verb now 30 >/dev/null; : > "$F/fw/wpa.cmds"; log=$(wk)
+check "Connect now with a phone on the hotspot: every channel searched first" "SET freq_list 5180|SET freq_list " "$(scans)"; : > "$F/fw/wpa.cmds"
+at_s 53010; log=$log$(wk); check "... not found: after 10 s only the hotspot's channel" "SET freq_list 5180" "$(scans)"
+for i in 53020 53030 53040 53050; do at_s $i; log=$log$(wk); done; hasnt "... for the rest of the minute" "SET freq_list |" "$(scans)|"
+: > "$F/fw/wpa.cmds"; at_s 53060; log=$log$(wk); check "... every channel again a minute on" "SET freq_list " "$(scans)"
+at_s 53071; log=$log$(wk); check "... for 10 s" "SET freq_list |SET freq_list 5180" "$(scans)"
+check "... said once, still searching" "1 searching 0" "$(echo "$log" | grep -c 'looking for home Wi-Fi for about 10 s') $(state) $(echo "$log" | grep -c 'every channel again' || true)"
+echo 0 > "$F/fw/phones"; : > "$F/fw/wpa.cmds"; at_s 53080; wk >/dev/null; at_s 53090; wk >/dev/null
+check "... no phone on it any more: every channel, all the time" "SET freq_list " "$(scans)"
+rm -f "$F/fw/phones"; park; : > "$F/fw/wpa.cmds"; at_s 53100; wk >/dev/null; at_s 53110; wk >/dev/null
+check "... nor limited with the car off" "" "$(scans)"
+# one keeper all along: the network's gateway it keeps in memory goes with Back
+sed -e 's/do keep; done; exit 0$/do keep; [ ! -f "$FW\/step.$_k" ] || . "$FW\/step.$_k"; done; exit 0/' "$D/state/wifi.sh.n" > "$D/state/wifi.sh.s"
+newboot boot-c9; homeis 10.1.0.1 10.1.0.0/16 10.1.0.156/16; bootnow > "$WS/mode"; echo "$(bootnow) 0" > "$WS/manual"; at_s 50600
+echo 'state1=$(cat $PUB); rm -f $W/manual; echo "$(boot) Back" > $W/ended' > "$F/fw/step.1"
+echo 'echo "$(boot) 0" > $W/manual; : > $FW/a2.show' > "$F/fw/step.2"   # Connect now again: joined, but no address yet
+HMGAPI_TEST_ROOT=$X KEEPS=4 PATH=$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh.s" > "$F/fw/steps.out" 2>&1; rm -f "$F/fw"/step.*
+check "Back, then joined again with no address yet: not up through the last network's gateway" "searching on no" "$(state) $(home_on) $(yn test -f "$WS/lease")"
+# an update in the same boot, from a keeper that kept no note of the hotspot's addresses: a phone's lease says them
+newboot boot-c10; verb ap2 down >/dev/null; rm -f "$A2/used"; echo "1766900000 02:00:00:00:00:01 192.168.0.17 phone *" > "$A2/leases"; wk >/dev/null; verb ap2 up projection >/dev/null
+check "a new keeper in the same boot: the hotspot on the addresses it had" 192.168.0 "$(subnow)"
+verb ap2 down >/dev/null; rm -f "$A2/used"; echo "1766900000 02:00:00:00:00:01 192.168.0.17 phone *" > "$A2/leases"; bootnow > "$A2/move"; echo boot-c11 > "$X/proc/sys/kernel/random/boot_id"; wk >/dev/null
+check "... a restart since: neither that nor a move asked for before it counts" "no no no" "$(yn test -s "$A2/leases") $(yn test -f "$A2/used") $(yn test -f "$A2/move")"
+# the keeper stopped while it rebuilds the hotspot (its own lock held)
+newboot boot-c12; : > "$F/fw/hostapd.stuck"; rm -rf "$X/sys/class/net/wlan1"; rm -f "$A2/heal.t"; at_s 50700
+HMGAPI_TEST_ROOT=$X PATH=$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh" > "$F/fw/term.log" 2>&1 & kp=$!
+n=0; while ! grep -q "needs rebuilding" "$F/fw/term.log" && [ $n -lt 300 ]; do sleep 0.1; n=$((n + 1)); done; kill -TERM $kp; wait $kp || true; rm -f "$F/fw/hostapd.stuck"
+has "stopped in the middle of a rebuild: the hotspot handed back" "second hotspot down" "$(cat "$F/fw/term.log")"
+check "... nothing left to hand back, no lock" "no no" "$(yn test -f "$A2/had") $(yn test -d "$A2/lock")"
+verb ap2 down >/dev/null; rm -f "$A2/homenets" "$A2/used" "$A2/clashed" "$A2/paused" "$A2/asked"; echo "$b0" > "$X/proc/sys/kernel/random/boot_id"; bootnow > "$A2/hooks"
+mv "$F/fw/a2.addr.p" "$F/fw/a2.addr"; mv "$F/fw/a2.route.p" "$F/fw/a2.route"
 verb ap2 down >/dev/null; rm -f "$WS/manual" "$WS/ended" "$A2/nosearch" "$A2/paused" "$F/fw/nets" "$F/fw/a2.show"; : > "$F/fw/model_disc"; wst COMPLETED; sedi 's/^freq=.*/freq=2437/' "$F/fw/wpa.status"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"; bootnow > "$WS/mode"; echo "$ut" > "$X/proc/uptime"; park; wk >/dev/null
 # ap2 mode switched off with the hotspot up: taken down at the next tick (no restart needed), told off
 verb ap2 up projection >/dev/null; hp=$(cat "$A2/hostapd.pid")

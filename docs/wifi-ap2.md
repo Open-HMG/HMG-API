@@ -31,7 +31,7 @@ see [What's still to be checked on a car](#whats-still-to-be-checked-on-a-car).
   asks for the projection hotspot (the Wireless CarPlay + Android Auto mod does). Without either,
   `hmgapid ap2 ...` says the Wi-Fi keeper isn't set up. The first time either is turned on, the
   second hotspot starts with the next restart; until then the car's own
-  hotspot is used.
+  hotspot is used, and starting your own from HMG-API's app is refused.
 - The car's map with the Wi-Fi service hook points (`framework.WifiService.*` and
   `framework.WifiConfiguration.apMode`, [hook-points.md](hook-points.md)). Every build mapped from
   stock files has them; the Korean EV6 260902 map lacks `apMode`, so leave ap2 mode off there.
@@ -145,7 +145,7 @@ Apple's element, from the car's own settings). If home Wi-Fi is on 2.4 GHz or on
 
 If the car drives off with the projection hotspot on 2.4 GHz or a radar channel (it started
 while parked, or home Wi-Fi was asked for in P), the hotspot moves to its own 5 GHz channel once for the drive: the phone drops
-for a moment and joins again.
+for a moment and joins again. While the car stands in P that waits, also after Back or once the minutes are up.
 
 On 5 GHz the client is limited to the network's non-radar 5 GHz channels, so it can join again
 if the router changes channel. A network on a radar channel (52-144) is moved off it too.
@@ -173,6 +173,12 @@ starts only when you ask: Connect now (`hmgapid wifi now [minutes]`), in P.
 
 - It searches for its whole time while the car stays in P. Out of P before it has joined, it stops
   searching and the request is over. Once joined, it may stay joined while you drive, as above.
+- With a phone on the hotspot it searches every channel for about 10 s in each minute, and only the
+  hotspot's own the rest of the time: a full scan takes the radio off the hotspot's channel, and
+  projection sound broke up with one every 8 s (seen on a US EV6). A short break-up is still possible
+  until home Wi-Fi is found, or until Back.
+- If the car's own hotspot is still up on `wlan0` (ap2 mode was switched on since, and no mod asks for
+  projection), the same hotspot comes up on `wlan1` as home Wi-Fi starts: phones drop once.
 - **Back** (`hmgapid wifi back`), or the end of the minutes, ends it with the car on: the client
   goes idle, and wireless CarPlay and Android Auto keep their hotspot. Home Wi-Fi comes back when the
   car is next switched off, or with Connect now. `0` minutes means until Back. With the car off,
@@ -308,9 +314,10 @@ don't count phones on `wlan1`.
   up once and keeps it: on a US Ioniq 5 it failed at every try after the hotspot had moved to other
   addresses, until that app was restarted. If home Wi-Fi joins a network on the
   hotspot's own addresses, home Wi-Fi goes off until the head unit restarts; then the hotspot starts
-  on others and both work. `hmgapid wifi move` moves the hotspot at once instead: phones drop, and
-  Android Auto may not connect until a restart. Meanwhile `wifi.json` says `"paused"`
-  with `"clash": true`. Switching ap2 mode on while the car's own hotspot has run keeps that one's
+  on others and both work. `hmgapid wifi move` (the app: "Move the hotspot") moves the hotspot at once
+  instead: phones drop, and Android Auto may not connect until a restart. Meanwhile `wifi.json` says
+  `"paused"` with `"clash": true`. While the hotspot is off, or once that network is forgotten, nothing
+  is in the way and home Wi-Fi joins again. Switching ap2 mode on while the car's own hotspot has run keeps that one's
   192.168.0.1 until the restart, for the same reason. Switching it off moves to that address, so
   Android Auto may need a restart then.
 - Mobile data sharing needs a car with a hotspot data plan.
