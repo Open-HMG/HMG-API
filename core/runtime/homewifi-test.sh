@@ -1399,14 +1399,27 @@ verb ap2 down >/dev/null
 # refusals
 mv "$X/data/misc/wifi/hostapd.conf" "$X/data/misc/wifi/hostapd.conf.keep"; : > "$F/fw/a2.log"; bootnow > "$WS/mode"; echo running > "$F/fw/props/init.svc.wpa_supplicant"; : > "$F/fw/client"
 has "no projection network and no stock settings: refused" "no projection network and no stock hotspot settings" "$(verb ap2 up || true)"
-check "... proptx put back" 1 "$(cat "$F/fw/proptx")"
+check "... proptx left off (ap2 keeps it off for the boot: turned on again, the driver may refuse the next off)" 0 "$(cat "$F/fw/proptx")"
 check "... no hostapd started" "" "$(grep '^hostapd' "$F/fw/a2.log" || true)"
 mv "$X/data/misc/wifi/hostapd.conf.keep" "$X/data/misc/wifi/hostapd.conf"
 printf 'ssid=Kia_Ab3d\nkey=k\\ey$HOME12\nband=5\nchannel=149\nsource=connectivity\n' > "$F/fw/projconf"
-: > "$F/fw/dhd.fail"; : > "$F/fw/a2.log"
+# the driver refusing proptx 0 while it's on (the first start of a boot)
+echo 1 > "$F/fw/proptx"; : > "$F/fw/dhd.fail"; : > "$F/fw/a2.log"
 has "proptx can't be turned off: refused (the handshake would fail)" "the driver's proptx isn't off" "$(verb ap2 up || true)"
 check "... nothing added" "" "$(grep 'iface add' "$F/fw/a2.log" || true)"
 rm -f "$F/fw/dhd.fail" "$A2/active"
+# a stop and start within ap2 (seen on a US EV6: the driver refused the second proptx 0 with EINVAL, and ap2 fell
+# back to the car's own hotspot): proptx stays off at the stop, so the start doesn't ask the driver again
+: > "$X/data/hmgapi/settings/allow/wifi_ap2"; verb ap2 up >/dev/null; verb ap2 down >/dev/null
+check "a stop within ap2: proptx stays off" 0 "$(cat "$F/fw/proptx")"
+: > "$F/fw/dhd.fail"; : > "$F/fw/a2.log"; out=$(verb ap2 up || true)
+has "... the start after it: up, though the driver would refuse proptx again" "up: wlan1 on" "$out"
+check "... the driver not asked" "" "$(grep 'dhd set proptx' "$F/fw/a2.log" || true)"
+rm -f "$F/fw/dhd.fail"; verb ap2 down >/dev/null; rm -f "$A2/active"
+# ... and leaving ap2 (its switch off: the car's own hotspot next): proptx back as it was before ap2
+verb ap2 up >/dev/null; rm -f "$X/data/hmgapi/settings/allow/wifi_ap2"; verb ap2 down >/dev/null
+check "ap2 switched off, then its stop: proptx back as it was" 1 "$(cat "$F/fw/proptx")"
+rm -f "$A2/active"
 # client5: a good 5 GHz side (strong, not DFS) picked, in memory only; client24 puts the network's own limit back
 printf 'bssid / frequency / signal level / flags / ssid\naa:01\t2437\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:02\t5500\t-50\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:03\t5180\t-75\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:04\t5745\t-62\t[WPA2-PSK-CCMP][ESS]\tWillows\naa:05\t5765\t-40\t[WPA2-PSK-CCMP][ESS]\tOther\n' > "$F/fw/scan5"
 : > "$F/fw/wpa.cmds"; rm -f "$F/fw/ping.fail" "$F/fw/netfreq" "$A2/freqlist.orig"
@@ -1802,7 +1815,7 @@ printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
 sedi 's/^wpa_state=.*/wpa_state=COMPLETED/;s/^freq=.*/freq=5745/' "$F/fw/wpa.status"; echo "chanspec 0xd897 channel 149 width 40 band 5" > "$F/fw/chanspec"; : > "$F/fw/apps.log"
 has "a mod asks for the projection AP: up on wlan1" "projection hotspot on wlan1: up: wlan1" "$(wk)"
 check "... no stock hotspot or projection start" "" "$(grep -E 'start [12]|ensure-projection' "$F/fw/apps.log" || true)"
-verb ap2 down >/dev/null; : > "$F/fw/dhd.fail"
+verb ap2 down >/dev/null; echo 1 > "$F/fw/proptx"; : > "$F/fw/dhd.fail"   # proptx on, as after a restart or a driver reload
 has "... it fails: said, tried again in a minute" "projection hotspot on wlan1: not up yet, trying again in a minute" "$(wk)"
 check "... published: failed (14)" "14" "$(sed 's/.*"state": \([0-9]*\).*/\1/' "$PUB2")"
 hasnt "... not again within the minute" "projection hotspot on wlan1" "$(wk)"
@@ -1894,7 +1907,7 @@ has "... 30 s on: not this boot, said" "HMG-API's Wi-Fi hooks aren't running thi
 check "... ap2 mode off for the hooks' sake, the car's own projection hotspot up" "off 2" "$(sed 's/.*"mode": "\([a-z]*\)".*/\1/' "$PUB2") $(cat "$F/fw/ap" 2>/dev/null)"
 echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/nohooks" "$A2/hookwait"; printf 'home\n' > "$X/data/hmgapi/state/wifi.txt"; park; wk >/dev/null
 # wlan1 doesn't start 3 times in a row: the car's own hotspot for the rest of the boot
-: > "$F/fw/dhd.fail"; rm -f "$A2/failn" "$A2/fallback" "$WS/mode" "$F/fw/ap"; printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
+echo 1 > "$F/fw/proptx"; : > "$F/fw/dhd.fail"; rm -f "$A2/failn" "$A2/fallback" "$WS/mode" "$F/fw/ap"; printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"
 echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; rm -f "$F/fw/client"; bootnow > "$WS/ap.boot"   # (the client off; the stock start already counted this boot)
 verb ap2 up projection >/dev/null || true; verb ap2 up projection >/dev/null || true
 hasnt "two failures: not fallen back yet" "fallback" "$(cat "$PUB2")"
@@ -1908,7 +1921,7 @@ r=0; out=$(verb ap2 up projection) || r=$?
 check "... ap2 up refused for the rest of the boot" "1 yes" "$r $(echo "$out" | grep -q "fell back to the car's own hotspot" && echo yes || echo no)"
 echo boot-next > "$X/proc/sys/kernel/random/boot_id"; rm -f "$F/fw/dhd.fail"; wk >/dev/null
 check "a restart: ap2 mode again" on "$(mode2)"
-echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/failn" "$A2/fallback"; : > "$F/fw/dhd.fail"
+echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/failn" "$A2/fallback"; echo 1 > "$F/fw/proptx"; : > "$F/fw/dhd.fail"
 verb ap2 up projection >/dev/null || true; verb ap2 up projection >/dev/null || true; rm -f "$F/fw/dhd.fail"; verb ap2 up projection >/dev/null
 check "two failures, then a start that works: the count starts again" no "$([ -f "$A2/failn" ] && echo yes || echo no)"
 verb ap2 down >/dev/null; rm -f "$DEF"; : > "$AL/wifi_ap2"; wk >/dev/null
