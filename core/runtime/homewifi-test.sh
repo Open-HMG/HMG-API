@@ -953,7 +953,10 @@ rm -r "$X/sys/class/net/wlan0"
 # the suspend). A fake sleep moves the clock: by what it was asked, or by 400 s more (a suspend).
 mkdir -p "$F/sleepbin"
 printf '#!/bin/sh\necho "$1" >> "$FW/sleeps"; read -r u r < "%s/proc/uptime"; u=${u%%.*}; echo "$((u + $1 + ${SUSPEND:-0})).00 0" > "%s/proc/uptime"\n' "$X" "$X" > "$F/sleepbin/sleep"; chmod +x "$F/sleepbin/sleep"
-sed -e 's/^while :; do$/for _k in $(seq 1 ${KEEPS:-1}); do keep; tick; done; keep; exit 0/' "$D/state/wifi.sh" > "$D/state/wifi.sh.t"
+# slept <sed expression> <file>: wifi.sh with its loop changed, and the fake sleep as a function too: mksh (the
+# unit's shell) has sleep built in, so PATH alone never reaches it
+slept() { sed -e "$1" "$D/state/wifi.sh" | { IFS= read -r l1; printf '%s\nsleep() { "%s" "$@"; }\n' "$l1" "$F/sleepbin/sleep"; cat; } > "$2"; }
+slept 's/^while :; do$/for _k in $(seq 1 ${KEEPS:-1}); do keep; tick; done; keep; exit 0/' "$D/state/wifi.sh.t"
 wt() { r=0; HMGAPI_TEST_ROOT=$X FW=$F/fw KEEPS=${1:-1} SUSPEND=${SUSPEND:-0} PATH=$F/sleepbin:$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh.t" 2>&1 || r=$?
     [ $r = 0 ] || { echo "FAIL  the keeper exited $r, after: $last" >&2; fail=1; }; }
 rm "$F/fw/ap"; : > "$F/fw/apps.log"
@@ -1131,7 +1134,7 @@ wk >/dev/null; check "... (a keeper that never saw it in use: taken)" off "$(ap)
 home; : > "$F/fw/sleeps"; wt >/dev/null
 check "home Wi-Fi on: 10 s in steps of 2" "2 2 2 2 2" "$(echo $(cat "$F/fw/sleeps"))"
 home; verb projection >/dev/null; : > "$F/fw/sleeps"
-sed -e 's/^while :; do$/tick; keep; tick; exit 0/' "$D/state/wifi.sh" > "$D/state/wifi.sh.t2"
+slept 's/^while :; do$/tick; keep; tick; exit 0/' "$D/state/wifi.sh.t2"
 HMGAPI_TEST_ROOT=$X PATH=$F/sleepbin:$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh.t2" >/dev/null 2>&1 || true
 check "... a request seen after 2 s; held: a check every 5" "2 5" "$(echo $(cat "$F/fw/sleeps"))"
 # hmgapid and wifi.sh of different versions (an update: the daemon is the old one until the restart)
