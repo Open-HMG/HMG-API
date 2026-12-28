@@ -54,6 +54,7 @@ final class ProblemPage {
                 + "• Your installed mods, the system files they add or patch (checksums), and whether those are there.\n"
                 + "• HMG-API's state and recent errors: whether its hooks are on, its boot guard, and its own lines from "
                 + "each start.\n"
+                + "• The end of the home Wi-Fi log: when it connected and what the hotspot did, without network names, keys or addresses.\n"
                 + "Device addresses, phone numbers, VIN, serial numbers, device ids and GPS positions are removed from "
                 + "every line. Open the file and look before you send it.", 16, false, Ui.GREY);
         Ui.heading(list, "Your choice");
