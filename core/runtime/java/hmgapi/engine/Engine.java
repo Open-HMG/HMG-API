@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * HMG-API's patch engine: changes files (and Android settings) for the enabled
@@ -1625,6 +1626,7 @@ public final class Engine {
             return counted;
         }
 
+        List<String> tight = new ArrayList<String>();   // folders HMG-API made on /system that only root can enter (tight())
         Map<String, Object> recorded;    // files.json's files as plan() found them (before a file changed outside was let go): own()
         List<String> waits = new ArrayList<String>();   // own(): what waits for the owner's Apply, one line each
         int counted;             // own(): how many changes wait (a problem with the change it's about counts once)
@@ -1769,7 +1771,7 @@ public final class Engine {
 
         @SuppressWarnings("unchecked")
         boolean isEmpty() throws IOException {
-            if (!rebased.isEmpty()) return false;
+            if (!rebased.isEmpty() || !tight.isEmpty()) return false;
             Map<String, Object> files = (Map<String, Object>) state.get("files");
             for (Map.Entry<String, Object> f : files.entrySet()) {
                 Object was = ((Map<String, Object>) f.getValue()).get("held");
@@ -1794,6 +1796,7 @@ public final class Engine {
         }
 
         void report(Engine e) {
+            for (String d : tight) e.out.add("note     " + d + ": apps couldn't read what's in it (an earlier HMG-API made that folder for root only); an apply opens it");
             for (Target t : targets.values()) {
                 String now = owned(t.path);
                 if (t.result == null && !t.restore) e.out.add("problem  " + t.path + " " + t.mods);
@@ -2064,6 +2067,7 @@ public final class Engine {
             p.fix.put(t.path, t.fix);
             it.remove();
         }
+        p.tight = tight(madeFolders(p.state));
         return p;
     }
 
@@ -3103,6 +3107,16 @@ public final class Engine {
         // has its copy there, and the journal uses it too
         String bindsBefore = currentBinds(), bindsNow = p.keepBinds ? bindsBefore : bindsText(p.binds);
         Undo undo = restoring || (changed.isEmpty() && bindsNow.equals(bindsBefore)) ? null : Undo.open(this);
+        // the folders this makes on /system: undone with it. made: on record as HMG-API's, to go with the last file in them
+        Set<String> made = madeFolders(p.state), makes = new TreeSet<String>(), own = new LinkedHashSet<String>();
+        setFolders(p.state, made);
+        for (Target t : changed) {
+            if (t.restore ? "absent".equals(t.stock) : !t.exists) continue;
+            List<String> missing = missingFolders(t.path);
+            makes.addAll(missing);
+            if (!t.restore && "absent".equals(t.stock)) own.addAll(missing);
+        }
+        if (undo != null) undo.folders.addAll(makes);
         List<Object> entries = new ArrayList<Object>();
         for (Target t : changed) {
             // a file HMG-API hasn't written yet: its mode, owner and label as found are its stock ones (restore puts them back)
@@ -3143,6 +3157,7 @@ public final class Engine {
         j.put("trial", trial);
         j.put("committed", false);
         j.put("entries", entries);
+        j.put("folders", new ArrayList<Object>(makes));
         j.put("settings", wasSet);
         j.put("binds", bindsFile.isFile() ? read(bindsFile) : null);
         j.put("binds_failed", bindsFailed.isFile() ? read(bindsFailed) : null);
@@ -3198,7 +3213,11 @@ public final class Engine {
             if (!host) exec("/system/bin/sync");   // the journal's and Undo's renames too, before a file they name changes
             remount("rw");
             rw = true;
+            for (String d : tight(made)) FileMeta.set(this, sys(d), folderMeta(sys(d)));
             for (Target t : changed) swap(t);
+            made.addAll(own);
+            removeEmpty(made);
+            setFolders(p.state, made);
             rw = false;
             remount("ro");
 
@@ -3533,8 +3552,9 @@ public final class Engine {
             if (path.endsWith(".odex") && apks.contains(path.replaceAll("\\.odex$", ".apk"))
                     && !todo.contains(e) && !lost.contains(path)) todo.add(e);
         }
+        Set<String> dirs = folders(j);   // what that apply made: gone again, once empty
         List<String> left = new ArrayList<String>();
-        if (!todo.isEmpty() || !strays.isEmpty()) {
+        if (!todo.isEmpty() || !strays.isEmpty() || !dirs.isEmpty()) {
             try {
                 remount("rw");
             } catch (Exception x) {
@@ -3560,6 +3580,7 @@ public final class Engine {
                         left.add(path + " (" + x.getMessage() + ")");
                     }
                 }
+                removeEmpty(dirs);
             } finally {
                 remount("ro");
             }
@@ -3675,7 +3696,10 @@ public final class Engine {
      */
     void put(File src, File dst, FileMeta meta) throws Exception {
         File tmp = new File(dst.getPath() + ".hmgapi-new");
-        dst.getParentFile().mkdirs();
+        for (String d : missingFolders(devicePath(dst))) {
+            if (!sys(d).mkdir()) throw new IOException("make the folder " + sys(d));
+            FileMeta.set(this, sys(d), folderMeta(sys(d)));
+        }
         try {
             testFail("put", devicePath(dst));
             copy(src, tmp);
@@ -3687,6 +3711,80 @@ public final class Engine {
             tmp.delete();
             FileMeta.gone(this, tmp);
             throw e;
+        }
+    }
+
+    // ------------------------------------------------------------------ folders on /system
+    // hmgapid's umask (077) would leave a new one for root only, and no app could read the file in it.
+    // files.json "folders" has the ones HMG-API made, so they go with the last file in them; no other is touched.
+
+    /** a new /system folder's mode, owner and label: as the stock ones', the label its parent's */
+    FileMeta folderMeta(File d) throws IOException {
+        return new FileMeta(0755, 0, 0, FileMeta.read(this, d.getParentFile()).context);
+    }
+
+    /** the folders path needs that aren't there, outermost first */
+    List<String> missingFolders(String path) {
+        List<String> l = new ArrayList<String>();
+        for (int i = path.lastIndexOf('/'); i > 0 && !sys(path.substring(0, i)).exists(); i = path.lastIndexOf('/', i - 1)) l.add(0, path.substring(0, i));
+        return l;
+    }
+
+    /** the "folders" of a record or journal that are there */
+    TreeSet<String> folders(Map<?, ?> m) {
+        TreeSet<String> s = new TreeSet<String>();
+        if (m.get("folders") instanceof List) for (Object o : (List<?>) m.get("folders")) {
+            String d = String.valueOf(o);
+            if (systemPath(d) && sys(d).isDirectory() && !link(sys(d))) s.add(d);
+        }
+        return s;
+    }
+
+    static void setFolders(Map<String, Object> state, java.util.Collection<String> folders) {
+        if (folders.isEmpty()) state.remove("folders");
+        else state.put("folders", new ArrayList<Object>(folders));
+    }
+
+    /**
+     * The folders HMG-API made: the recorded ones, and those an HMG-API before that record left for root
+     * only. One of those is known by its mode (700 root root) and by having nothing in it but files HMG-API added.
+     */
+    @SuppressWarnings("unchecked")
+    TreeSet<String> madeFolders(Map<String, Object> state) throws IOException {
+        TreeSet<String> made = folders(state);
+        Set<String> added = new LinkedHashSet<String>();
+        for (Map.Entry<String, Object> e : ((Map<String, Object>) state.get("files")).entrySet()) {
+            Map<String, Object> f = (Map<String, Object>) e.getValue();
+            if (!"absent".equals(f.get("stock"))) continue;
+            added.add(e.getKey());
+            if (Boolean.TRUE.equals(f.get("app"))) added.add(e.getKey().replaceAll("\\.apk$", ".odex"));
+        }
+        for (String path : added) {
+            for (String d = path.substring(0, path.lastIndexOf('/')); d.length() > SYSTEM.length(); d = d.substring(0, d.lastIndexOf('/'))) {
+                if (made.contains(d)) continue;
+                String[] in = link(sys(d)) ? null : sys(d).list();
+                boolean ours = in != null && FileMeta.read(this, sys(d)).same(new FileMeta(0700, 0, 0, null));
+                if (ours) for (String n : in) ours &= added.contains(d + "/" + n) || made.contains(d + "/" + n);
+                if (!ours) break;
+                made.add(d);
+            }
+        }
+        return made;
+    }
+
+    /** those of these folders that not every app can enter and list */
+    List<String> tight(Set<String> made) throws IOException {
+        List<String> l = new ArrayList<String>();
+        for (String d : made) if ((FileMeta.read(this, sys(d)).mode & 055) != 055) l.add(d);
+        return l;
+    }
+
+    /** removes the empty ones, innermost first (delete() leaves a folder with anything in it), from the set too */
+    void removeEmpty(Set<String> folders) throws IOException {
+        for (String d : new TreeSet<String>(folders).descendingSet()) {
+            if (!sys(d).delete()) continue;
+            FileMeta.gone(this, sys(d));
+            folders.remove(d);
         }
     }
 
@@ -4347,6 +4445,9 @@ public final class Engine {
             out.add("firmware  " + path + ": replaced by the update (now " + live + "), HMG-API's record and backup of it dropped");
             n++;
         }
+        Set<String> made = new TreeSet<String>();   // the new firmware's own by now, unless the update left our file in it
+        for (String d : folders(state)) for (String path : files.keySet()) if (path.startsWith(d + "/")) made.add(d);
+        setFolders(state, made);
         write(stateFile, Json.write(state));
         out.add(n == 0 ? "firmware update: no file HMG-API changed needed dropping"
                 : "firmware update: " + n + " file(s) are the new firmware's stock now; the next apply puts the mods' changes on them");

@@ -19,6 +19,7 @@ import java.util.TreeSet;
  *                          firmware &lt;ro.build.fingerprint&gt;
  *                          binds &lt;mods|-&gt;
  *                          file &lt;md5|absent&gt; &lt;mode&gt; &lt;uid&gt; &lt;gid&gt; &lt;label|-&gt; &lt;copy|-&gt; &lt;mods|-&gt; &lt;path&gt;
+ *                          folder &lt;path&gt;   (HMG-API made it since: gone again once empty; innermost first)
  *   state/undo/files/N     the saved copies, by the list's name
  *   state/undo/files.json, binds.txt   the engine's record and the binds then
  *   state/undo/stock/&lt;path&gt;             a stock backup that record names, replaced since (keepStock)
@@ -44,6 +45,7 @@ final class Undo {
     final File dir;
     final Map<String, Entry> files = new LinkedHashMap<String, Entry>();
     final Set<String> bindMods = new TreeSet<String>();
+    final TreeSet<String> folders = new TreeSet<String>();
     private int next;
 
     private Undo(Engine e) {
@@ -76,6 +78,8 @@ final class Undo {
                 if (thisFirmware && !l.equals("firmware " + firmware(e))) return false;
             } else if ("binds".equals(w[0]) && w.length == 2) {
                 addMods(bindMods, w[1]);
+            } else if ("folder".equals(w[0]) && w.length == 2) {
+                folders.add(w[1]);
             } else if ("file".equals(w[0])) {
                 if (w.length != 9 || !Engine.systemPath(w[8])) return false;
                 Entry x = new Entry();
@@ -173,6 +177,7 @@ final class Undo {
             b.append("file ").append(x.md5).append(' ').append(x.mode).append(' ').append(x.uid).append(' ').append(x.gid).append(' ')
                     .append(x.context).append(' ').append(x.copy).append(' ').append(ids(x.mods)).append(' ').append(f.getKey()).append('\n');
         }
+        for (String d : folders.descendingSet()) b.append("folder ").append(d).append('\n');
         Engine.write(new File(dir, "list"), b.toString());
     }
 
@@ -411,6 +416,7 @@ final class Undo {
         back(state, was, u.files.keySet(), u.files.keySet());
         stockBack(e, u.dir, u.files.keySet());
         j.put("entries", entries);
+        j.put("folders", new ArrayList<Object>(u.folders));
         j.put("binds", binds.isEmpty() ? null : binds);
         j.put("staged", staged);
         j.put("state", state);
@@ -427,6 +433,9 @@ final class Undo {
         List<String> halves = new ArrayList<String>();
         if (!(state.get("files") instanceof Map)) return halves;
         Map<String, Object> to = (Map<String, Object>) state.get("files");
+        Set<String> made = new TreeSet<String>();   // HMG-API's folders then and now (only those there count: Engine.folders)
+        for (Map<?, ?> m : new Map<?, ?>[] { was, state }) if (m.get("folders") instanceof List) for (Object o : (List<?>) m.get("folders")) made.add(String.valueOf(o));
+        Engine.setFolders((Map<String, Object>) state, made);
         Map<?, ?> from = was.get("files") instanceof Map ? (Map<?, ?>) was.get("files") : new LinkedHashMap<String, Object>();
         for (String p : all) {
             boolean isBack = paths.contains(p);

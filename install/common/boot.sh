@@ -110,10 +110,17 @@ undo_mod() {   # each of a comma list's mods once, in $mods
     for i in $1; do case " $mods " in *" $i "*) ;; *) [ "$i" = - ] || mods="$mods $i" ;; esac; done
     IFS=$o
 }
+# the folder of <path>, made again if the apply removed it with the last file in it: open to every
+# app, as stock's are (this script's own umask is 077)
+undo_folder() {
+    local d=${1%/*}
+    [ -z "$d" ] || [ -d "$ROOT$d" ] || { undo_folder "$d" && (umask 022; mkdir "$ROOT$d"); }
+}
 # the copy <file> put at <path>, whole: beside it, checked, synced, renamed. 1: couldn't, and the
 # file there stays as it was. <name>: the list's own for it
 undo_put() {   # <file> <md5> <mode> <uid> <gid> <label|-> <path> <name>
     local new="$ROOT$7.hmgapi-new" now=$U/now.$8 was
+    undo_folder "$7" || return 1
     cp "$1" "$new" 2>/dev/null
     if [ "$(sum "$new")" != "$2" ]; then
         # /system full: the file there makes room first. Only once a copy of it is on /data: something
@@ -230,6 +237,9 @@ undo_files() {
             echo "$(date) undo: put back $8"
         done < $U/list
     done
+    while read -r k v; do   # the folders HMG-API made since, innermost first; one with anything in it stays
+        case "$k $v" in "folder /system/"*) rmdir "$ROOT$v" 2>/dev/null ;; esac
+    done < $U/list
     sync
     $H remount ro >/dev/null 2>&1
     [ -z "$bad" ] || return 2
