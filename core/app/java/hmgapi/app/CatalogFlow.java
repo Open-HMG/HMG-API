@@ -294,6 +294,21 @@ final class CatalogFlow {
         return CheckLine.failed(d.optString("error"), d.optLong("checked", 0), none);
     }
 
+    /**
+     * What the Connect button says while it works. With the second hotspot (ap2 mode, wifi.json "beside") wireless
+     * CarPlay and Android Auto stay on, on home Wi-Fi's channel; without it the car's Wi-Fi is the client meanwhile.
+     */
+    static String connecting() {
+        boolean beside = false;
+        try {
+            beside = new JSONObject(UsbFolders.read(new java.io.File("/data/hmgapi/public/wifi.json"))).optBoolean("beside");
+        } catch (Exception ignored) {
+            // not written yet: as without ap2 mode
+        }
+        return beside ? "Connecting to home Wi-Fi… (wireless CarPlay and Android Auto stay on; a phone may drop for a moment)"
+                : "Connecting to home Wi-Fi… (wireless CarPlay and Android Auto are off meanwhile)";
+    }
+
     /** Home Wi-Fi for a while (the car in P), so a check can run now: hmgapid wifi now 15 */
     static void connect(final Activity a, final Runnable then) {
         new Ui.Job<Hmgapid.Result>() {
