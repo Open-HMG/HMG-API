@@ -157,6 +157,12 @@ final class WifiNets {
     }
 
     /** for the test: list <seen> <saved, -: on stdin> <current>: a line per row | why <flags> <name> */
+    /** an answer's first line, as it is but for the line break */
+    static String line(String out) {
+        int n = out.indexOf('\n');
+        return n < 0 ? out : out.substring(0, n);
+    }
+
     public static void main(String[] a) throws java.io.IOException {
         java.io.PrintStream out = new java.io.PrintStream(System.out, true, "UTF-8");   // whatever the test's locale
         if ("why".equals(a[0])) {

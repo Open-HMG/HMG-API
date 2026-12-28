@@ -837,8 +837,9 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   `wifi now [minutes]` for any saved one, `wifi back`) switches the same way with the car on, in
   P only. Wireless CarPlay and Android Auto are off meanwhile; in ap2 mode they keep working on
   the second hotspot, and can drop for a moment while home Wi-Fi connects. It ends on "back",
-  out of P, a restart, or after the minutes (30 by default, at most 240; `0`: no time limit,
-  until out of P).
+  a restart, or after the minutes (30 by default, at most 240; `0`: no time limit), and without
+  ap2 mode also out of P. In ap2 mode it stays joined while you drive; once lost on the road, the
+  car doesn't look for it again until it parks.
   It's how HMG-API's updater is meant to get online later.
 - The networks: in Android's own Wi-Fi config, added and forgotten in the HMG-API app (typing
   a key needs P). Its list is what `hmgapid wifi scan` finds, in P, with the saved ones

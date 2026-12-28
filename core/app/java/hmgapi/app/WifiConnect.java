@@ -7,7 +7,7 @@ import android.os.SystemClock;
 
 /**
  * Connecting to home Wi-Fi from the app, in P: saves the network first when it's new (or its password
- * is), asks the keeper for it (hmgapid wifi use | now), and shows how far it really got (WifiSteps, from
+ * is), asks the keeper for it (hmgapid wifi now, use), and shows how far it really got (WifiTry, by
  * wifi.json) with the time and Stop. It ends by itself: connected, or why not and what to do next, with
  * the request taken back, so nothing keeps trying unseen. The password goes to hmgapid only, never to a
  * log or a command line.
@@ -24,15 +24,14 @@ final class WifiConnect {
     private final String name;       // null: any saved network
     private final String key;        // null: it's saved already; "": save it as an open network
     private final boolean open;      // a network without a password
-    private final boolean rejoin;    // joined with the old password now: "up" is still that for a moment
+    private final boolean rejoin;    // the car is on it now, with what was saved before (WifiTry)
     private final int minutes;       // 0: no limit
     private final Page page;         // null: not from the Wi-Fi page (Get mods, Updates)
     private final Runnable then;     // connected, not from the Wi-Fi page
     private Ui.Wait wait;
-    private volatile boolean stopped;
+    private final WifiTry attempt;
     private boolean choose;          // Stop was "Choose another network"
 
-    private static final int GAVE_UP = -2, STOPPED = -3;
     /** hmgapid wifi now's own */
     static final int DEFAULT_MINUTES = 30;
 
@@ -45,6 +44,7 @@ final class WifiConnect {
         this.minutes = minutes;
         this.page = page;
         this.then = then;
+        attempt = new WifiTry(name, key, rejoin, minutes);
     }
 
     /** from the Wi-Fi page. name null: any saved network; key null: saved already */
@@ -93,99 +93,70 @@ final class WifiConnect {
                 WifiSteps.phone(HomeWifiPage.beside(), true) + " Keep the car in P.", began, false, "Stop", new Runnable() {
                     @Override
                     public void run() {
-                        stopped = true;
+                        attempt.stopped = true;
                         if (page != null) page.over("Stopping…");
                     }
                 }, page == null ? "Choose a network" : null, new Runnable() {
                     @Override
                     public void run() {
                         choose = true;
-                        stopped = true;
+                        attempt.stopped = true;
                     }
                 }, null);
-        new Ui.Job<Hmgapid.Result>() {
-            private boolean password;   // a new password may help
-
+        new Ui.Job<Integer>() {
             @Override
-            Hmgapid.Result work() throws Exception {
-                Hmgapid.Result r;
-                if (key != null) {
-                    r = key.isEmpty() ? Hmgapid.call("wifi", "join", name) : Hmgapid.call("wifi", "join", name, key);
-                    if (r.code != 0) {
-                        password = true;
-                        return r;
-                    }
-                }
-                if (stopped) return said(STOPPED, "");
-                r = ask();
-                if (r.code != 0) return r;
-                WifiSteps steps = new WifiSteps(name, rejoin);
-                boolean tells = true;   // hmgapid wifi current (an older hmgapid doesn't know it)
-                int at = WifiSteps.GOING;
-                for (long asked = SystemClock.elapsedRealtime(); at == WifiSteps.GOING && !stopped; Thread.sleep(1000)) {
-                    String state = HomeWifiPage.state(), joined = null;
-                    if (tells && name != null && !"searching".equals(state)) {
-                        joined = "";
-                        try {
-                            Hmgapid.Result c = Hmgapid.call("wifi", "current");
-                            tells = c.code != 2;
-                            if (c.code == 0) joined = WifiNets.name(HomeWifiPage.line(c.output));
-                            else if (!tells) joined = null;
-                        } catch (java.io.IOException e) {
-                            // asked again in a second; a request left behind would go on unseen
-                        }
-                    }
-                    at = steps.look((SystemClock.elapsedRealtime() - asked) / 1000, state, joined);
-                    show(steps.text);
-                }
-                if (at == WifiSteps.DONE) return said(0, "");
-                password = steps.password;   // (a page's own network)
-                String text = steps.text;
-                r = Hmgapid.call("wifi", "back");   // stopped, or given up: nothing goes on trying unseen
-                if (r.code != 0) text = (stopped ? "" : text + "\n\n") + "It couldn't be stopped: " + WifiSteps.sentence(r.output);
-                return said(stopped ? r.code == 0 ? STOPPED : GAVE_UP : GAVE_UP, text);
+            Integer work() throws Exception {
+                return attempt.go(car);
             }
 
             @Override
-            void done(Hmgapid.Result r, Exception e) {
+            void done(Integer end, Exception e) {
                 wait.close();
                 if (e != null) {
                     failed(Hmgapid.unreachable(e), false);
-                } else if (r.code == 0) {
+                } else if (end == WifiTry.CONNECTED) {
                     HomeWifiPage.keep(null, "");
                     connected();
-                } else if (r.code == STOPPED) {
+                } else if (end == WifiTry.SAVED) {
+                    saved();
+                } else if (end == WifiTry.STOPPED) {
                     if (choose) openPage(a);
                     else if (page != null) page.over("Stopped. " + (name == null ? "Home Wi-Fi isn't connected." : name + " isn't connected."));
                 } else {
-                    failed(r.code == GAVE_UP ? r.output : WifiSteps.sentence(r.output), password);
+                    failed(attempt.text, attempt.password);
                 }
             }
         }.start(a);
     }
 
-    /** the request itself: this network (wifi use), or any saved one (wifi now, and all an older hmgapid knows) */
-    private Hmgapid.Result ask() throws Exception {
-        String m = String.valueOf(minutes);
-        if (name == null) return Hmgapid.call("wifi", "now", m);
-        // use takes now's default minutes, or keeps a running request's: another limit is asked for first
-        boolean first = minutes != DEFAULT_MINUTES;
-        if (first) {
-            Hmgapid.Result r = Hmgapid.call("wifi", "now", m);
-            if (r.code != 0) return r;
+    /** hmgapid and wifi.json, for the try */
+    private final WifiTry.Car car = new WifiTry.Car() {
+        @Override
+        public WifiTry.Answer call(String... args) throws Exception {
+            Hmgapid.Result r = Hmgapid.call(args);
+            return new WifiTry.Answer(r.code, r.output);
         }
-        Hmgapid.Result r = Hmgapid.call("wifi", "use", name);
-        if (r.code == 2 && r.output.startsWith("usage")) return first ? said(0, "") : Hmgapid.call("wifi", "now", m);
-        if (r.code != 0 && first) Hmgapid.call("wifi", "back");
-        return r;
-    }
 
-    private static Hmgapid.Result said(int code, String text) {
-        Hmgapid.Result r = new Hmgapid.Result();
-        r.code = code;
-        r.output = text;
-        return r;
-    }
+        @Override
+        public String state() {
+            return HomeWifiPage.state();
+        }
+
+        @Override
+        public void show(String text) {
+            WifiConnect.this.show(text);
+        }
+
+        @Override
+        public long clock() {
+            return SystemClock.elapsedRealtime() / 1000;
+        }
+
+        @Override
+        public void pause() throws InterruptedException {
+            Thread.sleep(1000);
+        }
+    };
 
     private void show(final String text) {
         a.runOnUiThread(new Runnable() {
@@ -202,7 +173,8 @@ final class WifiConnect {
             return;
         }
         page.over(null);
-        Ui.Ask d = new Ui.Ask(a).setTitle(name == null ? "Connected to home Wi-Fi" : "Connected to " + name).setMessage(WifiSteps.stays(minutes));
+        Ui.Ask d = new Ui.Ask(a).setTitle(name == null ? "Connected to home Wi-Fi" : "Connected to " + name)
+                .setMessage(WifiSteps.stays(minutes, HomeWifiPage.beside()));
         if (HomeWifiPage.fromGet) {
             HomeWifiPage.fromGet = false;
             d.setNegativeButton("Stay here", null).setPositiveButton("Open Get mods", new DialogInterface.OnClickListener() {
@@ -210,6 +182,23 @@ final class WifiConnect {
                 public void onClick(DialogInterface x, int w) {
                     CatalogTab.checkNow = true;
                     a.show(MainActivity.GET);
+                }
+            });
+        } else {
+            d.setPositiveButton("OK", null);
+        }
+        d.show();
+    }
+
+    /** kept, but not connected with it: why, and what gets it used. What was typed stays too, as it hasn't been tried */
+    private void saved() {
+        page.over(null);
+        Ui.Ask d = new Ui.Ask(a).setTitle(name + " is saved").setMessage(attempt.text);
+        if (attempt.restart) {
+            d.setNegativeButton("Later", null).setPositiveButton("Restart now", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface x, int w) {
+                    Park.restart(a);   // only in P
                 }
             });
         } else {

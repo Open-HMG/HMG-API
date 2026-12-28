@@ -39,6 +39,7 @@ final class HomeWifiPage {
     private String state = "off", shown = "";
     private Facts facts;                 // the last answers, null until they're in
     private boolean asking, askAgain, askOpened, scanning;
+    private final WifiSteps.Reload reload = new WifiSteps.Reload();
     private Boolean wasOn;               // the switch at the last look
     private int starting;                // looks at a keeper that was switched on a moment ago
 
@@ -95,7 +96,7 @@ final class HomeWifiPage {
         Ui.button(end, "My network isn't listed", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                type(null, false);
+                type(null);
             }
         });
         list.addView(end);
@@ -150,7 +151,7 @@ final class HomeWifiPage {
                 state = w[0];
                 status(w[1], w[2] != null);
                 // joined, left, or the keeper just started: who's connected and what's saved are asked again
-                if (facts != null && (moved || flipped || starting > 0) && !scanning) load(flipped);
+                if (facts != null && reload.look(moved || flipped || starting > 0, scanning)) load(flipped);
             }
         }.start(a);
     }
@@ -179,7 +180,7 @@ final class HomeWifiPage {
             Ui.button(action, "Connect now", true, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    connect(null, null, false, false);
+                    connect(null, null, false);
                 }
             });
         }
@@ -236,7 +237,7 @@ final class HomeWifiPage {
 
         @Override
         public void password(String name) {
-            type(name, false);
+            type(name);
         }
     };
 
@@ -268,7 +269,7 @@ final class HomeWifiPage {
                 f.on = "on".equals(Hmgapid.call("allow", "home_wifi").output.trim()) || !"off".equals(state());
                 Hmgapid.Result r = Hmgapid.call("wifi", "current");
                 f.scans = r.code != 2;
-                if (r.code == 0) f.current = WifiNets.name(line(r.output));
+                if (r.code == 0) f.current = WifiNets.name(WifiNets.line(r.output));
                 r = Hmgapid.call("wifi", "saved");
                 if (r.code == 0) f.saved = r.output;
                 else f.why = WifiSteps.sentence(r.output);
@@ -380,17 +381,18 @@ final class HomeWifiPage {
             public void got(Hmgapid.Result r, String why) {
                 scanning = false;
                 boolean own = looking(), none = r != null && r.code == 0 && WifiNets.merge(r.output, "", "").isEmpty();
-                if (r != null && r.code == 0) {
+                int to = WifiSteps.scanned(r == null ? -1 : r.code, asked);
+                if (to == WifiSteps.LIST) {
                     scanned = android.os.SystemClock.elapsedRealtime();
                     facts.seen = r.output;
                     if (own || none) say(none ? "No networks found. Move closer to your router, or turn on your phone's "
                             + "hotspot, then scan again." : "");
-                } else if (r != null && r.code == 2) {
+                } else if (to == WifiSteps.OLD) {
                     facts.scans = false;
                     say("This HMG-API can't scan yet: restart the head unit after updating it.");
-                } else if (r != null && r.code == 3 && !asked) {
+                } else if (to == WifiSteps.HINT) {
                     say("Not scanned yet: that can disconnect wireless CarPlay or Android Auto for a moment. Tap Scan to look anyway.");
-                } else if (r != null && r.code == 3) {
+                } else if (to == WifiSteps.ASK) {
                     say("");
                     new Ui.Ask(a).setTitle("Disconnect the phone to scan?")
                             .setMessage(why + "\n\nWireless CarPlay or Android Auto drops while it scans, for up to 20 seconds, and can "
@@ -406,6 +408,7 @@ final class HomeWifiPage {
                     say((asked ? "Couldn't scan: " : "Not scanned: ") + why);
                 }
                 draw();
+                if (reload.take()) load(false);   // it joined or left meanwhile: who's connected isn't what's drawn
             }
         }, anyway ? new String[] { "wifi", "scan", "anyway" } : new String[] { "wifi", "scan" });
     }
@@ -424,8 +427,11 @@ final class HomeWifiPage {
         return false;
     }
 
-    private void connect(String name, String key, boolean open, boolean rejoin) {
-        if (on()) WifiConnect.start(a, name, key, open, rejoin, flow);
+    private void connect(String name, String key, boolean open) {
+        if (!on()) return;
+        // saved again while the car is on it (or on one an older hmgapid can't name): being connected proves nothing yet
+        boolean rejoin = key != null && facts != null && (name.equals(facts.current) || (!facts.scans && joined(state)));
+        WifiConnect.start(a, name, key, open, rejoin, flow);
     }
 
     /** a network's own dialog: what can be done with it */
@@ -437,7 +443,7 @@ final class HomeWifiPage {
         final boolean open = n.kind == WifiNets.OPEN;
         if (!n.saved && !n.connected) {
             if (!open) {
-                type(n.name, false);
+                type(n.name);
                 return;
             }
             new Ui.Ask(a).setTitle("Connect to " + n.name + "?").setMessage("This network has no password: anyone near it can use it too.")
@@ -445,7 +451,7 @@ final class HomeWifiPage {
                     .setPositiveButton("Connect", new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface d, int w) {
-                            connect(n.name, "", true, false);
+                            connect(n.name, "", true);
                         }
                     }).show();
             return;
@@ -464,7 +470,7 @@ final class HomeWifiPage {
             wide(box, d, "Connect", Ui.PRIMARY, new Runnable() {
                 @Override
                 public void run() {
-                    connect(n.name, null, open, false);
+                    connect(n.name, null, open);
                 }
             });
         }
@@ -472,7 +478,7 @@ final class HomeWifiPage {
             wide(box, d, "Change password", Ui.SECONDARY, new Runnable() {
                 @Override
                 public void run() {
-                    type(n.name, n.connected);
+                    type(n.name);
                 }
             });
         }
@@ -593,18 +599,18 @@ final class HomeWifiPage {
         keptKey = key;
     }
 
-    /** name null: it's typed too. rejoin: connected to it now, with the old password */
-    private void type(final String name, final boolean rejoin) {
+    /** name null: it's typed too */
+    private void type(final String name) {
         if (!on()) return;
         Park.toType(a, name == null ? "a network's name and password" : "a Wi-Fi password", new Runnable() {
             @Override
             public void run() {
-                typeBox(name, rejoin);
+                typeBox(name);
             }
         });
     }
 
-    private void typeBox(final String name, final boolean rejoin) {
+    private void typeBox(final String name) {
         LinearLayout box = Ui.column(a);
         final EditText who = name == null ? Ui.field(a, "Network name") : null;
         LinearLayout.LayoutParams full = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(a, 64));
@@ -660,7 +666,7 @@ final class HomeWifiPage {
                     public void onClick(DialogInterface x, int w) {
                         String n = who != null ? who.getText().toString().trim() : name, k = key.getText().toString();
                         keep(n, k);
-                        connect(n, k, k.isEmpty(), rejoin || (facts != null && n.equals(facts.current)));
+                        connect(n, k, k.isEmpty());
                     }
                 }).show();
         // the driver's screen: the box goes when the car leaves P, what was typed is kept
@@ -703,7 +709,7 @@ final class HomeWifiPage {
             public void got(Hmgapid.Result r, String why) {
                 if (why == null) {
                     if (name.equals(keptName)) keep(null, "");
-                    say(name + " is forgotten.");
+                    say(WifiSteps.forgotten(name, r.output));
                 } else {
                     say(name + " couldn't be forgotten: " + why, "Try again", new Runnable() {
                         @Override
@@ -726,16 +732,11 @@ final class HomeWifiPage {
         }
     }
 
-    /** an answer's first line, as it is but for the line break */
-    static String line(String out) {
-        int n = out.indexOf('\n');
-        return n < 0 ? out : out.substring(0, n);
-    }
-
-    /** wifi.json's state ("off" when it can't be read) */
+    /** wifi.json's state, as WifiSteps tells them apart ("off" when it can't be read) */
     static String state() {
         try {
-            return new JSONObject(UsbFolders.read(new File("/data/hmgapi/public/wifi.json"))).optString("state");
+            JSONObject w = new JSONObject(UsbFolders.read(new File("/data/hmgapi/public/wifi.json")));
+            return WifiSteps.state(w.optString("state"), w.optBoolean("clash"));
         } catch (Exception e) {
             return "off";
         }
@@ -749,11 +750,12 @@ final class HomeWifiPage {
     static String now() {
         try {
             JSONObject w = new JSONObject(UsbFolders.read(new File("/data/hmgapi/public/wifi.json")));
-            String s = w.optString("state");
+            String s = WifiSteps.state(w.optString("state"), w.optBoolean("clash"));
             if ("up".equals(s)) return "connected, " + (w.optInt("freq") < 3000 ? "2.4" : "5") + " GHz, " + w.optInt("rssi") + " dBm";
             if ("waiting".equals(s)) return "the car is on: home Wi-Fi waits until it's off";
             if ("projection".equals(s)) return "waiting: the car's Wi-Fi is kept for CarPlay and Android Auto, for up to 30 minutes";
             if ("searching".equals(s)) return "looking for your network";
+            if (WifiSteps.SAME.equals(s)) return "paused: your network uses the same addresses as the car's hotspot. Restart the head unit, then both work";
             if ("paused".equals(s)) return "paused: your network's channel can't be shared with the CarPlay and Android Auto hotspot, and the network shows no 2.4 GHz side. It joins again when projection ends";
             if ("nonetworks".equals(s)) return "no saved networks yet";
             if ("nolease".equals(s)) return "joined, waiting for an address";

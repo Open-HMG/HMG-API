@@ -8,7 +8,8 @@
 - **Connecting to Wi-Fi shows what it's doing, and says why it failed.** It shows each step and
   the time, with **Stop**, and gives up after 90 seconds with ways on: try again, change the
   password (what you typed is kept) or choose another network. **Forget** and every other tap now
-  show their result, also when HMG-API refuses. **Back to the car's Wi-Fi** is there while it's
+  show their result, also when HMG-API refuses. A changed password isn't called connected before
+  the car has really used it. **Back to the car's Wi-Fi** is there while it's
   still searching. With the second hotspot on, the page no longer says wireless CarPlay and
   Android Auto go off: they keep working, and can drop for a moment. Off-car only.
 - **Get mods and Updates have a Connect to Wi-Fi button when offline.** It connects to a saved
