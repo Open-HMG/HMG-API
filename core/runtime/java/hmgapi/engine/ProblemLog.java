@@ -314,7 +314,7 @@ final class ProblemLog {
     static final Pattern WIFI_TIME = Pattern.compile("^\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d ");   // the keeper's own (its say), kept as it is
     static final Pattern[] WIFI_IDS = {
         Pattern.compile("(?i)\\b(ssid|psk|key|wpa_passphrase|passphrase|password|identity)=.*"),   // a config line in an error: to its end
-        Pattern.compile("\\b\\d{1,3}(\\.\\d{1,3}){3}(/\\d{1,2})?\\b"),                                // IPv4, a subnet
+        Pattern.compile("\\b\\d{1,3}(\\.\\d{1,3}){2}\\.(\\d{1,3}(/\\d{1,2})?|x)\\b"),                       // IPv4, a subnet (also as 192.168.0.x)
         Pattern.compile("(?i)(?<![0-9a-z:])([0-9a-f]{0,4}:){3,7}[0-9a-f]{0,4}(?![0-9a-z:])"),      // IPv6
         Pattern.compile("(?i)(?<![0-9a-z:])[0-9a-f]{1,4}::([0-9a-f]{1,4})?(?![0-9a-z:])"),
     };

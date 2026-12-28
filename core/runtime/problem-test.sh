@@ -77,6 +77,7 @@ cat > "$D/logs/hmgapi/wifi.log" <<'EOF'
 12-28 11:23:12 home Wi-Fi on: the idle client joins again (the projection hotspot stays on wlan1: OK)
 12-28 11:23:23 home Wi-Fi moved to channel 1: the projection hotspot follows from channel 36 (1 phone(s) drop for a moment)
 12-28 11:23:30 the hotspot on wlan1 is back: up: channel 1 (20 MHz); client COMPLETED 2412 MHz; subnet 192.168.77.0/24; gateway: 10.1.0.1
+12-28 11:23:30 home Wi-Fi uses the same addresses as the hotspot (192.168.77.x), and moving the hotspot would keep Android Auto from connecting
 12-28 11:23:31 a tool said: Line 4: bad network Maple Street 12 near Neighbour_5G, ssid="Hidden Net" psk="hidden-secret-9"
 12-28 11:23:32 a tool said: joined 3c:22:fb:12:34:56 at fe80::3e22:fbff:fe12:3456 and 2001:db8:0:1:2:3:4:5
 EOF
@@ -116,6 +117,8 @@ hasnt "... nor one seen" "Neighbour" "$f"
 hasnt "... nor any other after ssid=" "Hidden Net" "$f"
 hasnt "... no key" "secret" "$(printf '%s' "$f" | tr 'A-Z' 'a-z')"
 hasnt "... no IPv4 address" "192.168.77" "$f"
+has "... nor its first three parts" "the same addresses as the hotspot ([removed]), and moving" "$f"
+has "... the app's page lists that log among what's always in the file" "The end of the home Wi-Fi log" "$(cat core/app/java/hmgapi/app/ProblemPage.java)"
 hasnt "... no IPv6 address" "fbff:fe12" "$f"
 hasnt "... however it's written" "2001:db8" "$f"
 has "mod listed" "wireless 1.0 (on)" "$f"
