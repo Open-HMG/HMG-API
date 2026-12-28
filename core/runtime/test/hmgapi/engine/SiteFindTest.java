@@ -18,6 +18,9 @@ import java.util.TreeMap;
  *                                                    branches and call targets)
  *   SiteFindTest --fuzz <n> <lib>...                 random sites in each library: found only where
  *                                                    they are, or not unique; never once somewhere else
+ *   SiteFindTest --compare <lib> <recipe>...         every site of the recipes, searched for in the
+ *                                                    whole library: SiteFind's answer is the one an
+ *                                                    md5 at every offset gives (byEveryMd5), with times
  *   SiteFindTest --elf <file> <seed> <shift>         writes a synthetic library (for the engine test)
  */
 public final class SiteFindTest {
@@ -271,6 +274,95 @@ public final class SiteFindTest {
         }
     }
 
+    // ---- --compare: the search against the plain one
+
+    /** the search written plainly: an md5 of the window at every offset (what SiteFind.find did up to 2.0 beta 1) */
+    static List<Integer> byEveryMd5(byte[] lib, SiteFind.Site s, int lo, int hi) throws Exception {
+        List<Integer> hits = new ArrayList<Integer>();
+        java.security.MessageDigest d = java.security.MessageDigest.getInstance("MD5");
+        byte[] want = MemRecipe.hex(s.md5), win = new byte[s.len];
+        for (int i = Math.max(0, lo); i + s.len <= Math.min(hi, lib.length); i++) {
+            System.arraycopy(lib, i, win, 0, s.len);
+            if (s.mask != null) for (int k = 0; k < s.len; k++) if (!SiteFind.bit(s.mask, k)) win[k] = 0;
+            if (Arrays.equals(d.digest(win), want)) hits.add(i);
+        }
+        return hits;
+    }
+
+    static void compare(String[] a) throws Exception {
+        byte[] lib = SiteFind.bytes(new File(a[1]));
+        int n = 0, there = 0, bad = 0;
+        long plain = 0, now = 0;
+        java.util.Set<String> seen = new java.util.HashSet<String>();
+        for (int i = 2; i < a.length; i++) {
+            for (String raw : Engine.read(new File(a[i])).split("\n")) {
+                String[] w = SiteFind.words(raw);
+                if (w == null || !w[0].equals("site")) continue;
+                SiteFind.Site s = SiteFind.parseSite(w);
+                if (!seen.add(s.len + " " + s.md5 + " " + Arrays.toString(s.mask))) continue;
+                long t0 = System.nanoTime();
+                List<Integer> want = byEveryMd5(lib, s, 0, lib.length);
+                long t1 = System.nanoTime();
+                List<Integer> got = SiteFind.find(lib, s, 0, lib.length);
+                long t2 = System.nanoTime();
+                plain += t1 - t0;
+                now += t2 - t1;
+                n++;
+                if (!want.isEmpty()) there++;
+                if (!want.equals(got)) bad++;
+            }
+        }
+        // the recipes one after another, each search its own as before and shared as engine sites does
+        SiteFind.Found f = new SiteFind.Found();
+        int alone = 0;
+        long t0 = System.nanoTime();
+        for (int i = 2; i < a.length; i++) {
+            String text = Engine.read(new File(a[i]));
+            SiteFind.Found one = new SiteFind.Found();
+            SiteFind.Resolved x = SiteFind.resolve(text, lib, one), y = SiteFind.resolve(text, lib, f);
+            alone += one.searched;
+            if (x.recipe == null ? y.recipe != null || !x.why.equals(y.why) : !x.recipe.equals(y.recipe)) bad++;
+        }
+        check(new File(a[1]).getName() + " (" + MemRecipe.md5(lib).substring(0, 8) + "): " + n + " sites (" + there + " there) found as by an md5 at every offset ("
+                + plain / 1000000 + " ms, now " + now / 1000000 + " ms); " + (a.length - 2) + " recipes made the same with " + f.searched
+                + " searches as with " + alone, bad == 0 && n > 0);
+    }
+
+    /** made-up libraries and sites, the awkward ones: any length and mask, windows that repeat, odd offsets, the ends of a range */
+    static void compareSynthetic() throws Exception {
+        Random r = new Random(7);
+        int bad = 0, one = 0, many = 0, none = 0, oddOnly = 0;
+        for (int k = 0; k < 4000; k++) {
+            int len = 1 + r.nextInt(140), size = len + r.nextInt(900);
+            byte[] lib = new byte[size];
+            if (r.nextInt(3) > 0) r.nextBytes(lib);
+            else for (int i = 0; i < size; i++) lib[i] = (byte) (r.nextInt(8) == 0 ? 1 : 0);   // runs that repeat
+            int off = r.nextInt(size - len + 1);
+            for (int c = r.nextInt(4); c > 0; c--) System.arraycopy(lib, off, lib, r.nextInt(size - len + 1), len);
+            SiteFind.Site s = new SiteFind.Site();
+            s.name = "f";
+            s.len = len;
+            if (r.nextBoolean()) r.nextBytes(s.mask = new byte[(len + 7) / 8]);
+            byte[] w = Arrays.copyOfRange(lib, off, off + len);
+            if (s.mask != null) for (int i = 0; i < len; i++) if (!SiteFind.bit(s.mask, i)) w[i] = 0;
+            if (r.nextInt(5) == 0) w[r.nextInt(len)] ^= 1;   // often nowhere
+            s.md5 = MemRecipe.md5(w);
+            int lo = r.nextInt(4) == 0 ? -5 : r.nextInt(3) == 0 ? off : r.nextInt(size), hi = r.nextInt(3) == 0 ? off + len : r.nextInt(2 * size);
+            List<Integer> want = byEveryMd5(lib, s, lo, hi), got = SiteFind.find(lib, s, lo, hi);
+            if (!want.equals(got)) bad++;
+            if (want.isEmpty()) none++;
+            else if (want.size() == 1) one++;
+            else many++;
+            if (!want.isEmpty()) {
+                boolean even = false;
+                for (int h : want) even |= (h & 1) == 0;
+                if (!even) oddOnly++;
+            }
+        }
+        check("4000 made-up searches (" + one + " found once, " + many + " more than once, " + none + " nowhere, " + oddOnly
+                + " only at odd offsets): the answer an md5 at every offset gives", bad == 0 && one > 500 && many > 500 && none > 500 && oddOnly > 100);
+    }
+
     static SiteFind.Site site(byte[] lib, int off, int len, Random r) {
         SiteFind.Site s = new SiteFind.Site();
         s.name = "f";
@@ -310,6 +402,10 @@ public final class SiteFindTest {
         }
         if (a.length > 0 && a[0].equals("--fuzz")) {
             fuzz(a);
+            System.exit(fail);
+        }
+        if (a.length > 0 && a[0].equals("--compare")) {
+            compare(a);
             System.exit(fail);
         }
         if (a.length > 0 && a[0].equals("--app")) {   // <data dir> <mod> <name> <recipe file> <lib>: what an app gets
@@ -362,6 +458,19 @@ public final class SiteFindTest {
         check("... but only if its md5 is right there: sym:fnA+0x104 isn't",
                 SiteFind.resolve(rel.replace(site, site + " at sym:fnA+0x104"), moved).recipe == null);
         check("in or at on every site: an app may resolve it itself (bounded)", SiteFind.bounded(rel.replace(site, site + " in fnA")) && !SiteFind.bounded(rel));
+
+        compareSynthetic();
+        SiteFind.Found found = new SiteFind.Found();
+        String two = rel + site.replace("site s", "site absent").replaceFirst("[0-9a-f]{32}", "0123456789abcdef0123456789abcdef") + "\n";
+        check("recipes with the same sites share the searches: one for each site",
+                rm.recipe.equals(SiteFind.resolve(rel, moved, found).recipe) && rm.recipe.equals(SiteFind.resolve(rel, moved, found).recipe)
+                && SiteFind.resolve(two, moved, found).why.contains("absent matches 0 times") && SiteFind.resolve(two, moved, found).recipe == null
+                && found.searched == 2);
+        check("... in one library: another build is searched on its own",
+                r.recipe.equals(SiteFind.resolve(rel, lib, found).recipe) && found.searched == 3);
+        check("... and the same window under another mask, or in one function, is another search",
+                SiteFind.resolve(rel.replace(site, site + " in fnA"), lib, found).recipe != null
+                && SiteFind.resolve(rel.replace(site, site + " mask fffffffe"), lib, found).recipe == null && found.searched == 5);
 
         byte[] build2 = lib.clone();
         build2[at + 5] ^= 0x01;   // a byte that differs between builds

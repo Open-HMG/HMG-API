@@ -245,6 +245,11 @@ PY
         done
     done
 done
+# each library's own recipes: the search's answer is the plain one's (an md5 at every offset), with times
+for l in $(for d in $libs; do ls "$d"/*.so; done | sort -u); do
+    mine=$(grep -l "^site " $(grep -l "^file .*/$(basename "$l")\$" $recipes /dev/null) /dev/null || true)
+    [ -z "$mine" ] || java -cp "$CP" hmgapi.engine.SiteFindTest --compare "$l" $mine || fail=1
+done
 [ -n "$same" ] && { java -cp "$CP" hmgapi.engine.SiteFindTest --same $same || fail=1; }
 [ -n "$offs" ] && { java -cp "$CP" hmgapi.engine.SiteFindTest --offsets $offs || fail=1; }
 java -cp "$CP" hmgapi.engine.SiteFindTest --fuzz ${HMGAPI_FUZZ:-8} $(for d in $libs; do ls "$d"/*.so; done | sort -u) || fail=1
