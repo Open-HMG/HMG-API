@@ -1316,7 +1316,9 @@ cat > "$F/bin/hostapd" <<'S'
 #!/bin/bash
 sedi() { sed -i.bak "$@"; for _f; do :; done; rm -f "$_f.bak"; }   # GNU and BSD (macOS) sed both take -i.bak
 perm() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }         # a file's mode bits: GNU stat, else BSD
-c=$1; trap '[ "$(cat "$FW/hapd.up" 2>/dev/null)" = $$ ] && rm -f "$FW/hapd.up"; exit 0' TERM   # its own only (a restart's new one may be up)
+# told to stop, it may take its time (hostapd.slow: seconds), and holds wlan1 and its control socket until it's gone
+c=$1; trap '[ ! -f "$FW/hostapd.slow" ] || sleep "$(cat "$FW/hostapd.slow")"; [ "$(cat "$FW/hapd.up" 2>/dev/null)" = $$ ] && rm -f "$FW/hapd.up"; exit 0' TERM   # its own only (a restart's new one may be up)
+if [ -f "$FW/hostapd.slow" ] && o=$(cat "$FW/hapd.up" 2>/dev/null) && kill -0 "$o" 2>/dev/null; then echo "hostapd: ctrl_iface exists and seems to be in use - cannot override it" >> "$FW/a2.log"; exit 1; fi
 [ ! -f "$FW/hostapd.stuck" ] || while :; do sleep 0.2; done   # never comes up
 # hostapd drops to the wifi user before it reads its config: every folder on the way must let that user
 # through (others' x; or the group's, under /data/misc/wifi, which is wifi's), the config readable by the
@@ -1739,7 +1741,7 @@ check "... reconnected" RECONNECT "$(grep -x RECONNECT "$F/fw/wpa.cmds" | head -
 # is the owner asking for home Wi-Fi there: it counts as parked (seen on a US EV6: it searched, then stopped "while driving")
 caron; echo 1 > "$F/fw/veh.gear.park"; sedi 's/^wpa_state=.*/wpa_state=SCANNING/' "$F/fw/wpa.status"; : > "$F/fw/wpa.cmds"; wk >/dev/null
 check "in P, the car on, home Wi-Fi lost: not searching" yes "$([ -f "$A2/nosearch" ] && echo yes || echo no)"
-has "Connect now in ap2 mode: projection said to stay on" "wireless CarPlay and Android Auto stay on, sharing home Wi-Fi's channel" "$(verb now 5)"
+has "Connect now in ap2 mode: projection said to stay on" "wireless CarPlay and Android Auto stay on, sharing home Wi-Fi's channel: a phone may drop for a moment, on 2.4 GHz once more when you shift out of P" "$(verb now 5)"
 : > "$F/fw/wpa.cmds"
 has "... the next check: the car-on marks gone, searching again" "Connect now: home Wi-Fi searching again" "$(wk)"
 check "... nosearch gone, reconnected" "no RECONNECT" "$([ -f "$A2/nosearch" ] && echo yes || echo no) $(grep -x RECONNECT "$F/fw/wpa.cmds" | head -1)"
@@ -2070,6 +2072,12 @@ check "... P again (a short stop): still not" " waiting" "$(cmds) $(state)"
 verb now 5 >/dev/null; at_s 50090; wk >/dev/null
 echo 0 > "$F/fw/veh.gear.park"; at_s 50100; : > "$F/fw/wpa.cmds"; wk >/dev/null
 check "out of P before it joined: not searching" "DISCONNECT  waiting no" "$(cmds) $(state) $(yn test -f "$WS/manual")"
+fresh_p; at_s 50110; verb now 5 >/dev/null; echo 0 > "$F/fw/veh.gear.park"; at_s 50112; log=$(wk)
+has "out of P before the keeper saw the request: over too" "Connect now over: out of P" "$log"
+echo 1 > "$F/fw/veh.gear.park"; at_s 50120; wk >/dev/null; check "... P again: home Wi-Fi not started for it" "off no" "$(home_on) $(yn test -f "$WS/manual")"
+echo - > "$F/fw/veh.gear.park"; echo "$(bootnow) 0" > "$WS/manual"; bootnow > "$WS/mode"; wst SCANNING; at_s 50130; wk >/dev/null
+check "a gear that can't be read: not searching, but the request stays" "waiting yes" "$(state) $(yn test -f "$WS/manual")"
+echo 1 > "$F/fw/veh.gear.park"; at_s 50140; log=$(wk); has "... read again, in P: searching" "Connect now: home Wi-Fi searching again" "$log"
 # as seen on a car: Android Auto on the second hotspot (channel 36), Connect now in P, the network joined on 2.4 GHz only.
 # It was joined, then paused at once, and the phone dropped for a hotspot that came back on 36
 seen_it() {   # home Wi-Fi joins on channel 1 while the projection hotspot is on 36
@@ -2306,9 +2314,15 @@ for i in 53020 53030 53040 53050; do at_s $i; log=$log$(wk); done; hasnt "... fo
 : > "$F/fw/wpa.cmds"; at_s 53060; log=$log$(wk); check "... every channel again a minute on" "SET freq_list " "$(scans)"
 at_s 53071; log=$log$(wk); check "... for 10 s" "SET freq_list |SET freq_list 5180" "$(scans)"
 check "... said once, still searching" "1 searching 0" "$(echo "$log" | grep -c 'looking for home Wi-Fi for about 10 s') $(state) $(echo "$log" | grep -c 'every channel again' || true)"
-echo 0 > "$F/fw/phones"; : > "$F/fw/wpa.cmds"; at_s 53080; wk >/dev/null; at_s 53090; wk >/dev/null
-check "... no phone on it any more: every channel, all the time" "SET freq_list " "$(scans)"
-rm -f "$F/fw/phones"; park; : > "$F/fw/wpa.cmds"; at_s 53100; wk >/dev/null; at_s 53110; wk >/dev/null
+: > "$F/fw/wpa.cmds"; at_s 53240; log=$(wk); check "... still so in the fifth minute" "SET freq_list " "$(scans)"
+: > "$F/fw/wpa.cmds"; at_s 53300; log=$(wk); at_s 53360; log=$log$(wk); at_s 53430; log=$log$(wk)
+hasnt "... after 5 minutes only the hotspot's channel, for the rest of the request" "SET freq_list |" "$(scans)|"
+check "... said once, the request still on" "1 searching on" "$(echo "$log" | grep -c 'not found in 5 minutes with a phone on the hotspot') $(state) $(home_on)"
+verb now 30 >/dev/null; : > "$F/fw/wpa.cmds"; at_s 53440; wk >/dev/null; check "... Connect now again: starts over" "SET freq_list " "$(scans)"
+echo 0 > "$F/fw/phones"; at_s 53460; wk >/dev/null; : > "$F/fw/wpa.cmds"; at_s 53750; wk >/dev/null; hasnt "... after 5 minutes with no phone on it: every channel" "SET freq_list 5180" "$(scans)"
+: > "$F/fw/wpa.cmds"; echo 1 > "$F/fw/phones"; at_s 53760; wk >/dev/null; echo 0 > "$F/fw/phones"; at_s 53770; wk >/dev/null
+check "... no phone on it any more: every channel, all the time" "SET freq_list 5180|SET freq_list " "$(scans)"
+rm -f "$F/fw/phones"; park; : > "$F/fw/wpa.cmds"; at_s 53780; wk >/dev/null; at_s 53790; wk >/dev/null
 check "... nor limited with the car off" "" "$(scans)"
 # one keeper all along: the network's gateway it keeps in memory goes with Back
 sed -e 's/do keep; done; exit 0$/do keep; [ ! -f "$FW\/step.$_k" ] || . "$FW\/step.$_k"; done; exit 0/' "$D/state/wifi.sh.n" > "$D/state/wifi.sh.s"
@@ -2322,6 +2336,18 @@ newboot boot-c10; verb ap2 down >/dev/null; rm -f "$A2/used"; echo "1766900000 0
 check "a new keeper in the same boot: the hotspot on the addresses it had" 192.168.0 "$(subnow)"
 verb ap2 down >/dev/null; rm -f "$A2/used"; echo "1766900000 02:00:00:00:00:01 192.168.0.17 phone *" > "$A2/leases"; bootnow > "$A2/move"; echo boot-c11 > "$X/proc/sys/kernel/random/boot_id"; wk >/dev/null
 check "... a restart since: neither that nor a move asked for before it counts" "no no no" "$(yn test -s "$A2/leases") $(yn test -f "$A2/used") $(yn test -f "$A2/move")"
+# down and up again right after: the next hostapd starts only once the last one is gone (it holds wlan1 and its control socket)
+newboot boot-c13; verb ap2 down >/dev/null; echo 0.5 > "$F/fw/hostapd.slow"; verb ap2 up projection >/dev/null; hp=$(cat "$A2/hostapd.pid"); : > "$F/fw/a2.log"
+out=$(verb ap2 down); check "ap2 down: hostapd gone when it's done, not only told to stop" no "$(yn kill -0 "$hp")"
+hasnt "... not killed: it stopped by itself" killed "$out"
+out=$(verb ap2 up projection) && r=0 || r=$?; check "... ap2 up right after: up" "0 yes" "$r $(yn kill -0 "$(cat "$A2/hostapd.pid" 2>/dev/null)")"
+echo 60 > "$F/fw/hostapd.slow"; hp=$(cat "$A2/hostapd.pid")
+has "a hostapd that doesn't stop: killed, said" "hostapd didn't stop by itself: killed" "$(verb ap2 down)"
+out=$(verb ap2 up projection) && r=0 || r=$?; check "... ap2 up right after: up, no failed start" "0 no no" "$r $(yn kill -0 "$hp") $(yn test -f "$A2/failn")"
+hasnt "... no second hostapd beside a running one" "seems to be in use" "$(cat "$F/fw/a2.log")"
+hp=$(cat "$A2/hostapd.pid"); rm -rf "$X/sys/class/net/wlan1"; rm -f "$A2/heal.t"; at_s 50800; log=$(wk)
+has "... a rebuild waits the same" "the hotspot on wlan1 rebuilt" "$log"
+rm -f "$F/fw/hostapd.slow"; kill -9 "$(cat "$A2/hostapd.pid")"; rm -f "$F/fw/hapd.up"; verb ap2 down >/dev/null
 # the keeper stopped while it rebuilds the hotspot (its own lock held)
 newboot boot-c12; : > "$F/fw/hostapd.stuck"; rm -rf "$X/sys/class/net/wlan1"; rm -f "$A2/heal.t"; at_s 50700
 HMGAPI_TEST_ROOT=$X PATH=$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh" > "$F/fw/term.log" 2>&1 & kp=$!

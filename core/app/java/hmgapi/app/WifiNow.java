@@ -50,7 +50,8 @@ final class WifiNow {
     /** under Connect now: how long it lasts */
     String lasts() {
         return beside ? "Connect now starts in P. It looks for your network until you shift out of P, tap Back, the head unit restarts, or the minutes "
-                + "are up. Once connected, it stays on while you drive. You can leave this app meanwhile."
+                + "are up; with a phone on the CarPlay and Android Auto hotspot, for 5 minutes at most. Once connected, it stays on while you drive. "
+                + "You can leave this app meanwhile."
                 : "Connect now works in P, until you shift out of P, tap Back, the head unit restarts, or the minutes are up. You can leave this app meanwhile.";
     }
 

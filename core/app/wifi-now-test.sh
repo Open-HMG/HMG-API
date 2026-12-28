@@ -26,6 +26,8 @@ check "beside the second hotspot: CarPlay and Android Auto keep theirs" "Wireles
 check "... without it: off" "Wireless CarPlay and Android Auto are off until this ends." "$(w phone up o)"
 has "Connect now beside it: stays on while driving" "stays on while you drive" "$(w lasts waiting b)"
 hasnt "... without it: not" "while you drive" "$(w lasts waiting -)"
+hasnt "... nor for how long with a phone on that hotspot" "5 minutes" "$(w lasts waiting -)"
+has "... beside it: 5 minutes at most then" "with a phone on the CarPlay and Android Auto hotspot, for 5 minutes at most" "$(w lasts waiting b)"
 check "a network saved while it searches" "Saved. The head unit is looking for it now." "$(w saved searching bo 'saved: Willows')"
 check "... home Wi-Fi off" "Saved. The head unit joins it the next time the car is off in range, or with Connect now in P." "$(w saved waiting b 'saved: Willows')"
 check "... not taken by the running client: that" "Saved. The car's Wi-Fi client didn't take it while running: it can join after a restart." \
