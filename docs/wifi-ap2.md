@@ -5,8 +5,16 @@ and Android Auto, or your own) or the car's Wi-Fi client (home Wi-Fi). Home Wi-F
 between them while the car is parked.
 
 ap2 mode keeps the car's Wi-Fi client on `wlan0` all the time and runs the hotspot on a second
-interface, `wlan1`. Home Wi-Fi can stay joined while a phone uses wireless CarPlay or Android
+interface, `tether`. Home Wi-Fi can stay joined while a phone uses wireless CarPlay or Android
 Auto, and while you drive.
+
+**Why `tether`.** CarPlay's own code tells what kind of link it's on from the interface's name:
+`wlan0` and `tether` are Wi-Fi, `rndis0` and `ncm0` are USB, and any other name is taken for
+Ethernet. On an interface named `wlan1`, an iPhone's wireless CarPlay would be treated as a wired
+link. Where the Wi-Fi driver won't make an interface named `tether`, the keeper uses `wlan1` for
+the rest of that boot and says so in its log ("the hotspot is on wlan1 this boot"), and wireless
+CarPlay may not start there. The interface a boot's hotspot uses is in `public/ap2.json`
+(`"iface"`); HMG-API's firewall rules and Wi-Fi hooks read it from there.
 
 **On by default on tcc803x head units** (the EV6's type); every other head unit keeps the car's
 own hotspot unless you turn ap2 mode on, at your own risk. It comes from extensive on-car testing;
@@ -14,7 +22,7 @@ see [What's still to be checked on a car](#whats-still-to-be-checked-on-a-car).
 
 - [What it needs](#what-it-needs)
 - [Turning it on and off](#turning-it-on-and-off)
-- [At boot, and when wlan1 can't start](#at-boot-and-when-wlan1-cant-start)
+- [At boot, and when tether can't start](#at-boot-and-when-tether-cant-start)
 - [Which band: 5 GHz or 2.4 GHz](#which-band-5-ghz-or-24-ghz)
 - [At projection start, while driving, when parked](#at-projection-start-while-driving-when-parked)
 - [Your own hotspot](#your-own-hotspot)
@@ -66,7 +74,7 @@ Turn it on or off with no phone connected if you can: a projection session that'
 to the other hotspot, so the phone drops once and joins again.
 
 When it goes off, the keeper hands the radio back at its next look (within about 10 s): the
-hotspot on `wlan1` down if it's up, the driver's settings back, the car's client off again unless
+hotspot on `tether` down if it's up, the driver's settings back, the car's client off again unless
 home Wi-Fi has it, and the car's own hotspot started at the following look (also when it was the
 car's own projection apps that had asked for it, with no mod asking). The projection apps
 are told the second hotspot is off. From then on
@@ -79,12 +87,12 @@ Android's own Wi-Fi service. "On" means what the keeper last said for this boot
 hotspot and its firewall rules stay on `wlan0`. `hmgapid ap2 up` and `ap2 plain` are refused
 while ap2 mode is off.
 
-## At boot, and when wlan1 can't start
+## At boot, and when tether can't start
 
 **At boot.** Seconds after a restart, the car's own Wi-Fi service starts the projection hotspot
 by itself, before HMG-API's Wi-Fi keeper is up. In ap2 mode HMG-API holds that start: no stock
 hotspot comes up on `wlan0`, and the projection apps are told the hotspot is starting. Once
-Android's Wi-Fi has settled, the keeper builds the hotspot on `wlan1` and tells the apps it's
+Android's Wi-Fi has settled, the keeper builds the hotspot on `tether` and tells the apps it's
 on, so a phone connects once and isn't dropped by a move from one hotspot to the other.
 Wireless CarPlay and Android Auto become available about 30 s later after a restart than with
 the car's own hotspot.
@@ -98,10 +106,10 @@ The hold only happens on a head unit that has had ap2 mode before. If ap2 mode i
 boot, the held start goes to the car's own hotspot as soon as the keeper says so, and if the
 keeper says nothing within 90 s, it goes there anyway.
 
-**When wlan1 can't start.** If the projection hotspot on `wlan1` fails to start 3 times in a row (the
+**When tether can't start.** If the projection hotspot on `tether` fails to start 3 times in a row (the
 interface can't be built, or hostapd doesn't come up; the tries are a minute apart), HMG-API goes
 back to the car's own hotspot on `wlan0` until the next restart. Its log says so once: "ap2:
-couldn't start the hotspot on wlan1, using the car's own hotspot until the next restart". The
+couldn't start the hotspot on tether, using the car's own hotspot until the next restart". The
 projection apps get the car's own hotspot and its broadcasts again, so wireless CarPlay and
 Android Auto still work, without home Wi-Fi next to them. After a restart ap2 mode is tried
 again. A start that works ends the run, so failures far apart never add up to a fall back, and
@@ -109,7 +117,7 @@ your own hotspot failing to start doesn't count.
 
 ## Which band: 5 GHz or 2.4 GHz
 
-The radio has one channel. The hotspot on `wlan1` always runs on the channel the car's client is
+The radio has one channel. The hotspot on `tether` always runs on the channel the car's client is
 on (on-car testing showed the hotspot ends up there whatever it asks for), at the client's
 width. When the client isn't joined to anything, the hotspot picks its own channel.
 
@@ -124,7 +132,7 @@ Wi-Fi when that's where home Wi-Fi is (always 20 MHz wide there). Only projectio
 ## At projection start, while driving, when parked
 
 **At projection start.** The phone's projection app asks for its hotspot, and HMG-API starts it
-on `wlan1` with the network wireless CarPlay and Android Auto give the phone (its name, key and
+on `tether` with the network wireless CarPlay and Android Auto give the phone (its name, key and
 Apple's element, from the car's own settings). If home Wi-Fi is on 2.4 GHz or on a radar channel:
 
 1. HMG-API looks for your network's 5 GHz side: the same network name, not a radar channel, at
@@ -169,13 +177,13 @@ isn't paused for projection. On 2.4 GHz the hotspot shares its channel, so a pho
 for a moment. Shifting out of P ends Connect now, and the drive's rules apply again.
 
 **The car's client is never turned off in ap2 mode.** Turning it off can reload the Wi-Fi driver
-(seen on a car), which takes `wlan1` with it. If the driver reloads anyway (`wlan1` gone, or the
+(seen on a car), which takes `tether` with it. If the driver reloads anyway (`tether` gone, or the
 hotspot's program gone while the hotspot should be up), HMG-API says so in its log and builds the
 hotspot again, at most once a minute, and tells the projection apps as for a restart.
 
 ## Your own hotspot
 
-In ap2 mode, your own hotspot (Settings > Enable Hotspot) also runs on `wlan1`, never on `wlan0`.
+In ap2 mode, your own hotspot (Settings > Enable Hotspot) also runs on `tether`, never on `wlan0`.
 It uses its own name, password and security from the car's hotspot settings, never the projection
 network's. It follows home Wi-Fi's channel like the projection hotspot, but home Wi-Fi isn't moved
 to 5 GHz for it. Up to 5 phones can join.
@@ -241,8 +249,8 @@ Settings will replace them, and the app will show them there.
 ## The car's firewall
 
 Some cars run a whitelist firewall (the Ioniq 6) that drops everything new on an interface it
-doesn't know, so a phone on `wlan1` wouldn't even get an address. On those cars, while the
-hotspot is up on `wlan1`, HMG-API's network keeper opens for it what the stock hotspot gets on
+doesn't know, so a phone on `tether` wouldn't even get an address. On those cars, while the
+hotspot is up on `tether`, HMG-API's network keeper opens for it what the stock hotspot gets on
 `wlan0` (DHCP, DNS and Bonjour in, everything out over IPv4 and IPv6), plus, for the projection hotspot only, the
 ports wireless CarPlay and Android Auto use (IPv4 from the hotspot's own subnet, IPv6
 link-local). With mobile data shared, it also
@@ -250,7 +258,7 @@ lets the phones' traffic through to the car's hotspot connection. The rules go i
 starts, before a phone can ask for an address, come out when it stops, and are put back after
 the stock firewall reloads. They're in memory only. Cars without that firewall get none.
 
-Mods' `"network"` rules for `"hotspot"` mean `wlan1` and its subnet in ap2 mode
+Mods' `"network"` rules for `"hotspot"` mean `tether` and its subnet in ap2 mode
 ([mod-reference.md](mod-reference.md#network)).
 
 ## The car's own Wi-Fi settings
@@ -263,7 +271,7 @@ The car's Settings assume the client and the hotspot never run at the same time.
 - **Enable Hotspot** (in Settings, by voice or from a shortcut) turns the car's Wi-Fi client off
   before starting your hotspot. In ap2 mode an app's request to turn the client off is kept
   back and the client stays on, whatever the hotspot's state: turning it off can reload the
-  Wi-Fi driver, which takes `wlan1` with it, and the next hotspot start needs the client. The
+  Wi-Fi driver, which takes `tether` with it, and the next hotspot start needs the client. The
   same goes for the Wi-Fi switch turned off. HMG-API's log says so each time.
 
 - **The client's tab** in the car's Wi-Fi settings, which the stock calls "Wi-Fi Hotspot" (it joins
@@ -271,7 +279,7 @@ The car's Settings assume the client and the hotspot never run at the same time.
   languages keep the stock name), next to the car's own hotspot tab.
 
 Not yet handled: the hotspot's connected-devices list and the status bar's hotspot icon
-don't count phones on `wlan1`.
+don't count phones on `tether`.
 
 ## Limits
 
@@ -320,7 +328,7 @@ The parts, for testing and Car Reports:
   one; never one another interface has). `ap2 up` sets `proptx` to 0, and it stays off for
   the rest of the boot: turned on again, the driver refused the next `0` while the last start's
   interface was still there, so a stop and start fell back to the car's own hotspot (seen on a
-  US EV6). It's put back to what it was only when the hotspot leaves `wlan1` for the stock path:
+  US EV6). It's put back to what it was only when the hotspot leaves `tether` for the stock path:
   the fall back, ap2 switched off, or the keeper stopping. hostapd drops to the wifi user before
   it reads its config, so its config and control socket live in `/data/misc/wifi/hmgapi-ap2/` (root:wifi), not under `/data/hmgapi`.
 - **Apple's element (wireless CarPlay) on tcc897x**: the car's hostapd there has no
@@ -328,14 +336,14 @@ The parts, for testing and Car Reports:
   the element empty, though the framework has its own builder for it that the stock service never
   calls. `WifiAp projection-config` then takes the element from that builder and writes
   `ie_via=driver`. The keeper leaves it out of hostapd's config and, once hostapd is up, runs
-  `hmgapid wifi ie add wlan1`, which adds it to the beacon, probe response and association
+  `hmgapid wifi ie add tether`, which adds it to the beacon, probe response and association
   response through the driver's own command (as the tcc803x hostapd does). The element is read
   from the keeper's root-only projection file and never printed or logged (on these builds it
   holds the car's Bluetooth address). hmgapid first sends the driver a `del_ie` with nothing of
   the car's in it, and goes on only if the driver ran it: a driver that doesn't know the command,
   or has Wi-Fi off, answers 0 all the same and prints the whole command to the kernel log. A
   frame counts as done only when the driver cleared the command buffer's first byte. The keeper's
-  `ap2 down`, and every `ap2 up` before its hostapd starts, run `hmgapid wifi ie del wlan1`, so
+  `ap2 down`, and every `ap2 up` before its hostapd starts, run `hmgapid wifi ie del tether`, so
   the owner's own hotspot never carries it, even for a moment. On tcc803x nothing changes:
   hostapd carries it.
 - **The hooks** (system_server): `framework.WifiService.setWifiApEnabledForConnectivity`,
@@ -345,31 +353,38 @@ The parts, for testing and Car Reports:
   hotspot itself) and calls without `CHANGE_WIFI_STATE` go to Android's own service as they are,
   so does a stop with nothing of ap2's up. system_server sends the stock hotspot broadcast for each change, the
   keeper's own ones included, with `ap_mode` (1 your hotspot, 2 projection); the projection apps
-  start projection only on `ap_mode` 2. In Android Auto's process `wlan1` answers to the name
-  `wlan0` (`framework.NetworkInterface.getDisplayName`), since it takes the hotspot's address
-  and MAC from the interface by that name.
+  start projection only on `ap_mode` 2. In Android Auto's process the hotspot's interface
+  (`tether`, or `wlan1` where the driver wouldn't make that: `ap2.json`'s `iface`) answers to the
+  name `wlan0` (`framework.NetworkInterface.getDisplayName`), since it takes the hotspot's address
+  and MAC from the interface by that name. CarPlay needs no such answer: it counts `tether` as
+  Wi-Fi by name (see the top of this page).
 - **Public state**: `/data/hmgapi/public/ap2.json`: `mode`, `boot`, `state` (11 off, 12 starting,
-  13 on, 14 failed), `iface`, `channel`, `gen` (the count of hotspot starts) and `apmode`. No
-  name or key.
+  13 on, 14 failed), `iface` (the hotspot's interface this boot: `tether`, or `wlan1` where the
+  driver wouldn't make that), `channel`, `gen` (the count of hotspot starts) and `apmode`. No
+  name or key. `/data/hmgapi/wifi/ap2/iface` holds the same for the keeper (`<boot> <name>`).
 - **Logs**: `/data/hmgapi/logs/hmgapi/wifi.log` (the keeper), `net.log` (the firewall rules),
   and HMG-API's log for the hooks. hostapd logs to logcat (`-s hostapd`).
 
 ## What's still to be checked on a car
 
-Wireless Android Auto has run on `wlan1` on a US EV6, with home Wi-Fi not joined. On a car, still
-to check:
+Wireless Android Auto has run on the second hotspot on a US EV6, with home Wi-Fi not joined, when
+its interface was still named `wlan1`. On a car, still to check:
 
-- the boot hold: after a restart, the phone joining `wlan1` once, with no stock hotspot first;
-- the fall back to the car's own hotspot when `wlan1` can't start;
+- the interface named `tether`: the driver makes it on each head unit type (tcc803x and tcc897x),
+  and wireless CarPlay and Android Auto both start on it (the keeper's log says when it had to use
+  `wlan1` instead);
+
+- the boot hold: after a restart, the phone joining `tether` once, with no stock hotspot first;
+- the fall back to the car's own hotspot when `tether` can't start;
 - any head unit other than tcc803x (where ap2 mode is off by default), and there wireless CarPlay
   with Apple's element added through the driver (the keeper's `ap2 up` line says whether each of
   the three frames took it);
-- wireless CarPlay on `wlan1`, start to end (CarPlay's own session code may still look for
-  `wlan0`; that's the Wireless mod's to handle), and Android Auto with home Wi-Fi joined;
+- wireless CarPlay on `tether`, start to end, with an iPhone, and Android Auto with home Wi-Fi
+  joined;
 - the move to 5 GHz and the pause at projection start, and both undone after;
 - the hotspot following home Wi-Fi to another channel or width with a phone on it;
 - home Wi-Fi staying up while driving, and searching again after parking;
-- the firewall rules for `wlan1` on an Ioniq 6;
+- the firewall rules for `tether` on an Ioniq 6;
 - your own hotspot from Settings and from the app, the key made for it, and an open one;
 - mobile data sharing, on a car with a hotspot data plan;
 - the rebuild after the Wi-Fi driver reloads;

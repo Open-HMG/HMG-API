@@ -17,8 +17,12 @@ public final class Ap2StateTest {
     }
 
     public static void main(String[] a) {
-        Object[] r = Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\", \"state\": 13, \"iface\": \"wlan1\", \"channel\": 149}", "b-1");
+        Object[] r = Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\", \"state\": 13, \"iface\": \"tether\", \"channel\": 149}", "b-1");
         check("ap2 on, up: on", true, r[0]);
+        check("... its interface as published", "tether", r[6]);
+        check("... wlan1, where the driver wouldn't make tether", "wlan1", Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\", \"iface\": \"wlan1\"}", "b-1")[6]);
+        check("... none published (an older keeper): tether", "tether", Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\"}", "b-1")[6]);
+        check("... not a plain name: tether", "tether", Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\", \"iface\": \"wl an/1\"}", "b-1")[6]);
         check("... state 13 (enabled)", 13, r[1]);
         r = Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-0\", \"state\": 13}", "b-1");
         check("a file from before a restart: off", false, r[0]);
@@ -31,10 +35,13 @@ public final class Ap2StateTest {
         check("a state outside WIFI_AP_STATE_*: disabled", 11, r[1]);
         r = Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\"}", "b-1");
         check("no state: disabled", 11, r[1]);
-        check("Android Auto, ap2 mode: wlan1 answers wlan0", "wlan0", Ap2State.displayName("wlan1", true));
-        check("... the car's own client answers wlan0-client", "wlan0-client", Ap2State.displayName("wlan0", true));
-        check("... others their own", null, Ap2State.displayName("rmnet0", true));
-        check("ap2 mode off: every interface its own", null, Ap2State.displayName("wlan1", false));
+        check("Android Auto, ap2 mode: the second hotspot (tether) answers wlan0", "wlan0", Ap2State.displayName("tether", true, "tether"));
+        check("... on wlan1 where it is there: that one answers wlan0", "wlan0", Ap2State.displayName("wlan1", true, "wlan1"));
+        check("... then tether isn't it", null, Ap2State.displayName("tether", true, "wlan1"));
+        check("... none published: tether", "wlan0", Ap2State.displayName("tether", true, null));
+        check("... the car's own client answers wlan0-client", "wlan0-client", Ap2State.displayName("wlan0", true, "tether"));
+        check("... others their own", null, Ap2State.displayName("rmnet0", true, "tether"));
+        check("ap2 mode off: every interface its own", null, Ap2State.displayName("tether", false, "tether"));
         r = Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\", \"state\": 13, \"gen\": 7}", "b-1");
         check("the keeper's start count", "7", r[2]);
         check("... none in an older file", null, Ap2State.parse("{\"mode\": \"on\", \"boot\": \"b-1\", \"state\": 13}", "b-1")[2]);
@@ -124,7 +131,7 @@ public final class Ap2StateTest {
         h.forget();
         check("a held start handed to Android's own service: nothing said by the hooks (Android tells them)", "", s(h.keeper(false, 11, null)));
         // the car's own Settings, with ap2 mode's hotspot up
-        check("an app turns the client off, the hotspot on wlan1 up: kept on", true, Ap2State.keepClient(true, 1000, false, 13));
+        check("an app turns the client off, the second hotspot up: kept on", true, Ap2State.keepClient(true, 1000, false, 13));
         check("... starting: kept on", true, Ap2State.keepClient(true, 1000, false, 12));
         check("... the hotspot off too (Enable Hotspot turns it off just before its own start): kept on", true, Ap2State.keepClient(true, 1000, false, 11));
         check("the owner's own hotspot asked for while projection's is up: replaces it", Ap2State.ASK, Ap2State.route(true, 1000, true, true, 13, 1, 2));

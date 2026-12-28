@@ -2966,7 +2966,7 @@ static int op_wifi(int fd, int argc, char **argv)
     return n;
 }
 
-/* the projection hotspot on wlan1 (state/wifi.sh ap2 up | down | status): for HMG-API's Wi-Fi hooks in
+/* the projection hotspot on its own interface, tether (state/wifi.sh ap2 up | down | status): for HMG-API's Wi-Fi hooks in
  * system_server, while the keeper's ap2 mode is on, and root. Nothing else of the keeper. */
 /* the WPA2 key HMG-API made for the owner's own hotspot when its settings have none (the keeper's ap2 up
    plain, wifi/ap2/plain.key, root-only): "key <key>", or that there's none. Printed only to root, shell
@@ -3033,7 +3033,7 @@ static int op_ap2(int fd, const char *v, int whoami)
     unsigned long long st[16];
     int rc;
     /* up from the hooks is for projection: the keeper moves home Wi-Fi to 5 GHz, or pauses it, first;
-       plain: the owner's own hotspot (Settings), on wlan1 with its own name and key */
+       plain: the owner's own hotspot (Settings), on that interface with its own name and key */
     char *a[] = { SH, ROOTDIR "/state/wifi.sh", "ap2", seq(v, "plain") ? "up" : (char *)v,
                   seq(v, "up") ? "projection" : seq(v, "plain") ? "plain" : 0, 0 };
     if (seq(v, "default")) {   /* this unit's default, for the app's switch: on, off (its warning), none (no switch) */
@@ -3051,7 +3051,7 @@ static int op_ap2(int fd, const char *v, int whoami)
     if (whoami == WHO_APP && seq(v, "up")) { say(fd, "not allowed (the app may start the owner's hotspot: ap2 plain)\n"); return 13; }
     if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "the Wi-Fi keeper isn't set up (HMG-API settings)\n"); return 1; }
     if ((seq(v, "up") || seq(v, "plain")) && !ap2_on()) {
-        say(fd, "ap2 mode is off (hmgapid allow wifi_ap2 on): the hotspot on wlan1 isn't started\n");
+        say(fd, "ap2 mode is off (hmgapid allow wifi_ap2 on): the second hotspot isn't started\n");
         return 1;
     }
     /* finished even when the caller goes away (a timeout, a killed client): a script cut off halfway would

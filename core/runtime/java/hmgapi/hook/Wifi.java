@@ -81,7 +81,7 @@ public final class Wifi {
     }
 
     /** Home Wi-Fi's state from its keeper, or null when it's missing or stale. In ap2 mode ("beside": true, the
-     *  projection hotspot on wlan1 next to it) "beside": home Wi-Fi doesn't hold the radio then. */
+     *  projection hotspot on its own interface next to it) "beside": home Wi-Fi doesn't hold the radio then. */
     static String homeState() {
         try {
             if (!HOME.isFile() || System.currentTimeMillis() - HOME.lastModified() > HOME_FRESH_MS) return null;
