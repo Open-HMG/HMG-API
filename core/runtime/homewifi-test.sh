@@ -2050,6 +2050,8 @@ boots boot-f5; bootnow > "$A2/hooks"; rm -f "$WS/mode" "$WS/lease"; wk >/dev/nul
 # a unit that used ap2 mode before this rule keeps it
 newunit boot-u1; echo 3 > "$A2/gen"; wk >/dev/null
 check "updated, a hotspot started on wlan1 before: ap2 mode stays" "before on" "$(cat "$WS/joined") $(mode2)"
+newunit boot-u6; echo 7 > "$A2/gen"; : > "$WS/joined"; wk >/dev/null
+check "... the answer lost (an empty file: a full disk, a power cut): looked at again" "before on" "$(cat "$WS/joined") $(mode2)"
 newunit boot-u2; echo boot-u1 > "$A2/ready"; echo boot-u1 > "$A2/hooks"; wk >/dev/null; jn=$(cat "$WS/joined"); bootnow > "$A2/hooks"; rm -f "$A2/nohooks"; wk >/dev/null
 check "... on with the hooks in, no hotspot needed so far: too" "before on" "$jn $(mode2)"
 newunit boot-u3; echo boot-u1 > "$A2/ready"; echo boot-u1 > "$A2/hooks"; echo boot-u1 > "$A2/nohooks"; wk >/dev/null
