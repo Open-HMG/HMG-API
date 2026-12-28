@@ -2701,10 +2701,19 @@ static int wifi_wl(int fd, int argc, char **argv)
    the driver's own private command (SIOCDEVPRIVATE + 1, "add_ie <n> <OUI> <data>" / "del_ie ..."; n the frame:
    0 beacon, 1 probe response, 2 association response), as the tcc803x hostapd does with its apple_device_ie. The
    data is read from the keeper's root-only projection file (ie=), never from a command line, and never printed (on
-   these builds it carries the car's Bluetooth address); what was added is kept in IE_SENT so del removes exactly
-   that. wifi ie add <iface>: the old one off first, then the three; wifi ie del <iface>: the one added, if any. */
+   these builds it carries the car's Bluetooth address); what was added, and where, is kept in IE_SENT
+   ("<interface> <data>") so del removes exactly that. wifi ie add <iface>: the old one off first, then the three;
+   wifi ie del <iface>: the one added, if any, from the interface it went on. */
 #define IE_FROM ROOTDIR "/wifi/ap2/projection"
 #define IE_SENT ROOTDIR "/wifi/ap2/ie.sent"
+/* the driver's answers besides its own errors (bcmdhd wl_android_priv_cmd: the ioctl returns 0 for all three, and
+   only a command that ran clears the buffer's first byte). Both print the whole command to the kernel log, so
+   ie_probe() sends one without the car's data first, and nothing with it unless that one ran */
+#define IE_UNKNOWN (-95)    /* EOPNOTSUPP: the buffer starts "OK": the driver doesn't know the command */
+#define IE_IGNORED (-100)   /* ENETDOWN: the buffer as it was sent: Wi-Fi off in the driver */
+#define IE_ODD (-5)         /* EIO: any other answer */
+#define IE_NODEV (-19)      /* ENODEV: no such interface */
+#define IE_NOTTY (-25)      /* ENOTTY: an interface that takes no driver commands */
 static int ie_hex(const char *h, int n)
 {
     int i;
@@ -2712,61 +2721,155 @@ static int ie_hex(const char *h, int n)
     for (i = 0; i < n; i++) if (!((h[i] >= '0' && h[i] <= '9') || (h[i] >= 'a' && h[i] <= 'f') || (h[i] >= 'A' && h[i] <= 'F'))) return 0;
     return 1;
 }
-/* one frame's add_ie/del_ie: 0 ok, else the error */
+static int ie_ifname(const char *ifn)
+{
+    int i, n = (int)slen(ifn);
+    if (n < 1 || n > 15) return 0;
+    for (i = 0; i < n; i++) if (!((ifn[i] >= 'a' && ifn[i] <= 'z') || (ifn[i] >= '0' && ifn[i] <= '9'))) return 0;
+    return 1;
+}
+#ifdef IE_FAKE
+/* the tests' driver: IE_FAKE holds how it answers (ok, unknown, off, fail, nodev), IE_FAKE.log gets each command
+   as the driver saw it, with its interface */
+static sl ie_fake(const char *ifn, char *cmd)
+{
+    char m[16];
+    sl f;
+    int k = read_small(IE_FAKE, m, sizeof m);
+    while (k > 0 && (m[k - 1] == '\n' || m[k - 1] == '\r')) m[--k] = 0;
+    f = x_open(IE_FAKE ".log", O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+    if (f >= 0) { wall((int)f, ifn, slen(ifn)); wall((int)f, " ", 1); wall((int)f, cmd, slen(cmd)); wall((int)f, "\n", 1); x_close(f); }
+    if (seq(m, "ok")) { cmd[0] = 0; return 0; }
+    if (seq(m, "unknown")) { cmd[0] = 'O'; cmd[1] = 'K'; cmd[2] = 0; return 0; }
+    if (seq(m, "off")) return 0;
+    if (seq(m, "fail")) return -22;
+    return IE_NODEV;
+}
+#endif
+/* one frame's add_ie/del_ie: 0 when the driver ran it, else the error (the driver's, or IE_*) */
 static sl ie_cmd(const char *ifn, const char *verb, int frame, const char *data)
 {
     struct { char name[16]; void *data; char pad[12]; } ifr;
     struct { char *buf; int used; int total; } pc;
     static char cmd[600];
     line_t l;
-    sl s, r;
+    sl r;
+    int v = (int)slen(verb), i;
     l.n = 0; l.b[0] = 0;
     lput(&l, verb); lput(&l, " "); lnum(&l, frame); lput(&l, " 00A040 ");
     if (l.n + slen(data) + 1 > sizeof cmd) return -7;   /* E2BIG */
     mcpy(cmd, l.b, l.n); mcpy(cmd + l.n, data, slen(data) + 1);
-    s = x_socket(2, 2 | O_CLOEXEC, 0);
-    if (s < 0) return s;
-    mset(&ifr, 0, sizeof ifr); mcpy(ifr.name, ifn, slen(ifn));
-    pc.buf = cmd; pc.used = 0; pc.total = (int)slen(cmd) + 1; ifr.data = &pc;
-    r = x_ioctl((int)s, 0x89F1 /* SIOCDEVPRIVATE + 1: the Android driver commands */, &ifr);
-    x_close(s);
+#ifdef IE_FAKE
+    (void)ifr; (void)pc;
+    r = ie_fake(ifn, cmd);
+#else
+    {
+        sl s = x_socket(2, 2 | O_CLOEXEC, 0);
+        if (s < 0) return s;
+        mset(&ifr, 0, sizeof ifr); mcpy(ifr.name, ifn, slen(ifn));
+        pc.buf = cmd; pc.used = 0; pc.total = (int)slen(cmd) + 1; ifr.data = &pc;
+        r = x_ioctl((int)s, 0x89F1 /* SIOCDEVPRIVATE + 1: the Android driver commands */, &ifr);
+        x_close(s);
+    }
+#endif
+    if (r >= 0) {
+        if (cmd[0] == 0) r = 0;
+        else if (cmd[0] == 'O' && cmd[1] == 'K' && cmd[2] == 0) r = IE_UNKNOWN;
+        else {
+            for (i = 0; i < v && cmd[i] == verb[i]; i++) ;
+            r = i == v ? IE_IGNORED : IE_ODD;
+        }
+    }
     mset(cmd, 0, sizeof cmd);
-    return r < 0 ? r : 0;
+    return r;
+}
+/* a del_ie with nothing of the car's in it: 0 when the driver runs the command (whatever it says about the element,
+   which isn't there), else why nothing more goes to it */
+static sl ie_probe(const char *ifn)
+{
+    sl r = ie_cmd(ifn, "del_ie", 0, "00");
+    return r == IE_UNKNOWN || r == IE_IGNORED || r == IE_ODD || r == IE_NODEV || r == IE_NOTTY ? r : 0;
+}
+static void ie_why(line_t *l, sl r)
+{
+    if (r == IE_UNKNOWN) lput(l, "the Wi-Fi driver doesn't know add_ie/del_ie: Apple's element can't go on through it");
+    else if (r == IE_IGNORED) lput(l, "the Wi-Fi driver ignored the command (Wi-Fi off in it?)");
+    else if (r == IE_ODD) lput(l, "the Wi-Fi driver gave an answer HMG-API doesn't know");
+    else if (r == IE_NODEV) lput(l, "no such interface");
+    else if (r == IE_NOTTY) lput(l, "this interface takes no Wi-Fi driver commands");
+    else { lput(l, "error "); lnum(l, r); }
 }
 static int wifi_ie(int fd, int argc, char **argv)
 {
     static const char *frames[3] = { "beacon", "probe response", "association response" };
-    static char f[2048], old[512];
+    static char f[2048], old[540];
     const char *ifn = argc == 4 ? argv[3] : "";
-    char *d = 0;
-    int n, i, k, ok = 0, add;
+    char *d = 0, *od = 0;
+    int i, k, ok = 0, gone = 0, add, kept = 0;
     sl r;
     line_t l;
     if (!(argc == 4 && (seq(argv[2], "add") || seq(argv[2], "del")))) { say(fd, "usage: wifi ie add|del <interface>\n"); return 2; }
-    n = slen(ifn);
-    if (n < 1 || n > 15) { say(fd, "an interface name is 1 to 15 characters\n"); return 2; }
-    for (i = 0; i < n; i++) if (!((ifn[i] >= 'a' && ifn[i] <= 'z') || (ifn[i] >= '0' && ifn[i] <= '9'))) { say(fd, "that interface name can't be used\n"); return 2; }
+    if (!ie_ifname(ifn)) { say(fd, slen(ifn) < 1 || slen(ifn) > 15 ? "an interface name is 1 to 15 characters\n" : "that interface name can't be used\n"); return 2; }
     add = seq(argv[2], "add");
+    l.n = 0; l.b[0] = 0;
+    /* the one added before, from where it went on: off only once the driver runs commands (else it may still be there,
+       and stays on record) */
     k = read_small(IE_SENT, old, sizeof old);
     while (k > 0 && (old[k - 1] == '\n' || old[k - 1] == '\r')) old[--k] = 0;
-    if (k > 0 && ie_hex(old, k)) for (i = 0; i < 3; i++) ie_cmd(ifn, "del_ie", i, old);   /* gone already after a driver reload: no matter */
-    x_unlink(IE_SENT);
+    for (i = 0; i < k && old[i] != ' '; i++) ;
+    if (i < k) { old[i] = 0; od = old + i + 1; }
+    if (od && ie_ifname(old) && ie_hex(od, (int)slen(od))) {
+        r = ie_probe(old);
+        if (r == IE_NODEV) { x_unlink(IE_SENT); if (!add) lput(&l, "Apple's element: its interface is gone, and the element with it\n"); }
+        else if (r < 0) {
+            kept = 1;
+            lput(&l, "Apple's element added before on "); lput(&l, old); lput(&l, " not taken off: "); ie_why(&l, r); lput(&l, " (kept on record)\n");
+        } else {
+            for (i = 0; i < 3; i++) if (ie_cmd(old, "del_ie", i, od) == 0) gone++;
+            x_unlink(IE_SENT);
+            if (!add) {
+                lput(&l, "Apple's element "); lput(&l, gone ? "removed from " : "not on "); lput(&l, old);
+                if (gone && gone < 3) lput(&l, " (some frames didn't have it)");
+                lput(&l, "\n");
+            }
+        }
+    } else if (k > 0) {
+        x_unlink(IE_SENT);   /* not one of ours */
+        if (!add) lput(&l, "no Apple element was added\n");
+    } else if (!add) lput(&l, "no Apple element was added\n");
     mset(old, 0, sizeof old);
-    if (!add) { say(fd, k > 0 ? "Apple's element removed\n" : "no Apple element was added\n"); return 0; }
+    if (!add) { say(fd, l.b); return kept; }
+    if (kept) { say(fd, l.b); return 1; }
     k = read_small(IE_FROM, f, sizeof f);
     if (k < 0) { say(fd, "no projection network written yet (" IE_FROM ")\n"); return 1; }
     for (i = 0; i < k; i++) if ((i == 0 || f[i - 1] == '\n') && f[i] == 'i' && f[i + 1] == 'e' && f[i + 2] == '=') { d = f + i + 3; break; }
     if (d) { for (i = 0; d[i] && d[i] != '\n' && d[i] != '\r'; i++) ; d[i] = 0; }
     if (!d || !ie_hex(d, (int)slen(d))) { mset(f, 0, sizeof f); say(fd, "no Apple element in the projection network\n"); return 1; }
+    /* nothing of the car's goes to a driver that would print it */
+    r = ie_probe(ifn);
+    if (r < 0) {
+        mset(f, 0, sizeof f);
+        l.n = 0; l.b[0] = 0;
+        lput(&l, "Apple's element not added on "); lput(&l, ifn); lput(&l, ": "); ie_why(&l, r); lput(&l, "\n");
+        say(fd, l.b);
+        return 1;
+    }
     l.n = 0; l.b[0] = 0;
     lput(&l, "Apple's element ("); lnum(&l, (sl)slen(d) / 2); lput(&l, " bytes) on "); lput(&l, ifn); lput(&l, ":");
     for (i = 0; i < 3; i++) {
         r = ie_cmd(ifn, "add_ie", i, d);
         lput(&l, i ? ", " : " "); lput(&l, frames[i]);
-        if (r < 0) { lput(&l, " failed ("); lnum(&l, r); lput(&l, ")"); } else { lput(&l, " ok"); ok++; }
+        if (r < 0) { lput(&l, " failed ("); ie_why(&l, r); lput(&l, ")"); } else { lput(&l, " ok"); ok++; }
     }
     lput(&l, "\n");
-    if (ok && write_small(IE_SENT, d) < 0) lput(&l, "(what was added couldn't be kept: a del won't find it)\n");
+    if (ok) {
+        static char rec[540];
+        if (slen(ifn) + 1 + slen(d) + 1 <= sizeof rec) {
+            mcpy(rec, ifn, slen(ifn)); rec[slen(ifn)] = ' '; mcpy(rec + slen(ifn) + 1, d, slen(d) + 1);
+            if (write_small(IE_SENT, rec) < 0) lput(&l, "(what was added couldn't be kept: a del won't find it)\n");
+            mset(rec, 0, sizeof rec);
+        }
+    }
     mset(f, 0, sizeof f);
     say(fd, l.b);
     return ok == 3 ? 0 : 1;

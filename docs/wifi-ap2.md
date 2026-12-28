@@ -321,8 +321,13 @@ The parts, for testing and Car Reports:
   `hmgapid wifi ie add wlan1`, which adds it to the beacon, probe response and association
   response through the driver's own command (as the tcc803x hostapd does). The element is read
   from the keeper's root-only projection file and never printed or logged (on these builds it
-  holds the car's Bluetooth address). Before the owner's own hotspot starts on `wlan1`,
-  `hmgapid wifi ie del wlan1` takes it off again. On tcc803x nothing changes: hostapd carries it.
+  holds the car's Bluetooth address). hmgapid first sends the driver a `del_ie` with nothing of
+  the car's in it, and goes on only if the driver ran it: a driver that doesn't know the command,
+  or has Wi-Fi off, answers 0 all the same and prints the whole command to the kernel log. A
+  frame counts as done only when the driver cleared the command buffer's first byte. The keeper's
+  `ap2 down`, and every `ap2 up` before its hostapd starts, run `hmgapid wifi ie del wlan1`, so
+  the owner's own hotspot never carries it, even for a moment. On tcc803x nothing changes:
+  hostapd carries it.
 - **The hooks** (system_server): `framework.WifiService.setWifiApEnabledForConnectivity`,
   `setWifiApEnabled`, `getWifiApEnabledState`, `getWifiApMode`. The projection apps' start and
   stop become `ap2 up` and `ap2 down` (Settings' hotspot: `ap2 plain`), and what they read back

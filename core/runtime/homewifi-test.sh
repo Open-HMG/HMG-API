@@ -1192,8 +1192,8 @@ case "$1 $2" in
     "wifi wl") [ -f "$FW/chanspec" ] || { echo "wl: error -19 (ENODEV)"; exit 1; }; cat "$FW/chanspec"; exit 0 ;;
     "wifi ie") echo "wifi ie $3 $4" >> "$FW/a2.log"; A=$HMGAPI_TEST_ROOT/data/hmgapi/wifi/ap2
         case $3 in
-            add) sed -n 's/^ie=//p' "$A/projection" | tr -d '\n' > "$A/ie.sent"
-                echo "Apple's element ($(( $(wc -c < "$A/ie.sent") / 2 )) bytes) on $4: beacon ok, probe response ok, association response ok" ;;
+            add) { printf '%s ' "$4"; sed -n 's/^ie=//p' "$A/projection" | tr -d '\n'; } > "$A/ie.sent"
+                echo "Apple's element ($(( $(sed -n 's/^ie=//p' "$A/projection" | tr -d '\n' | wc -c) / 2 )) bytes) on $4: beacon ok, probe response ok, association response ok" ;;
             del) rm -f "$A/ie.sent"; echo "Apple's element removed" ;;
         esac; exit 0 ;;
     wpa\ */hmgapi-ap2/ctrl/*) echo "$3" >> "$FW/hapd.log"; [ -f "$FW/hapd.up" ] || exit 1
@@ -1678,9 +1678,13 @@ has "tcc897x: up, Apple's element through the driver (said, its size only)" "App
 hasnt "... the element itself never in the answer" "00000200aa" "$out"
 check "... not in hostapd's config" "" "$(grep '^apple_device_ie=' "$F/fw/hostapd.conf.seen" || true)"
 check "... after hostapd, before DHCP" yes "$([ "$(at2 '^hostapd')" -lt "$(at2 'wifi ie add wlan1')" ] && [ "$(at2 'wifi ie add wlan1')" -lt "$(at2 '^dnsmasq')" ] && echo yes || echo no)"
-verb ap2 down >/dev/null; cp "$F/fw/projconf.a" "$F/fw/projconf"
+: > "$F/fw/a2.log"; verb ap2 down >/dev/null
+check "... ap2 down: taken off, off the record" "wifi ie del wlan1|none" "$(grep -o 'wifi ie del wlan1' "$F/fw/a2.log")|$(cat "$A2/ie.sent" 2>/dev/null || echo none)"
+cp "$F/fw/projconf.a" "$F/fw/projconf"
+printf 'wlan1 00000200aa' > "$A2/ie.sent"   # one left by a start that was cut off
 : > "$F/fw/a2.log"; verb ap2 up >/dev/null
-check "tcc803x (no ie_via=driver): in hostapd's config as before, none added through the driver, the one added before taken off" "1|0|wifi ie del wlan1" "$(grep -c '^apple_device_ie=' "$F/fw/hostapd.conf.seen")|$(grep -c 'wifi ie add' "$F/fw/a2.log")|$(grep -o 'wifi ie del wlan1' "$F/fw/a2.log")"
+check "tcc803x (no ie_via=driver): in hostapd's config as before, none added through the driver" "1|0" "$(grep -c '^apple_device_ie=' "$F/fw/hostapd.conf.seen")|$(grep -c 'wifi ie add' "$F/fw/a2.log")"
+check "... one left from before taken off before hostapd starts" yes "$([ -n "$(at2 'wifi ie del wlan1')" ] && [ "$(at2 'wifi ie del wlan1')" -lt "$(at2 '^hostapd')" ] && echo yes || echo no)"
 verb ap2 down >/dev/null
 # the owner's own hotspot (Settings, Enable Hotspot) in ap2 mode: on wlan1 too, with its own name and key
 printf 'home\n' > "$X/data/hmgapi/state/wifi.txt"
@@ -1698,6 +1702,15 @@ has "home Wi-Fi moves: the owner's hotspot follows" "the projection hotspot foll
 check "... still the owner's own (name, apMode 1)" "ssid=Kia_Hotspot_1 1" "$(grep '^ssid=' "$F/fw/hostapd.conf.seen") $(sed 's/.*"apmode": \([0-9]*\).*/\1/' "$PUB2")"
 verb ap2 down >/dev/null
 check "... down: off, still said to be apMode 1 (as the stock service's last mode)" "11 1" "$(sed 's/.*"state": \([0-9]*\).*"apmode": \([0-9]*\).*/\1 \2/' "$PUB2")"
+# tcc897x, the projection hotspot up with Apple's element through the driver, then the owner's own asked for: the
+# element comes off before the owner's hostapd starts, so its network never carries it
+cp "$F/fw/projconf" "$F/fw/projconf.a"
+printf 'ssid=Kia_Ab3d\nkey=k\\ey$HOME12\nband=5\nchannel=149\nsource=connectivity\nie=00000200aa\nie_via=driver\n' > "$F/fw/projconf"
+verb ap2 up >/dev/null; : > "$F/fw/a2.log"
+out=$(verb ap2 up plain)
+has "tcc897x projection up, then the owner's own: projection gives way" "the projection hotspot gave way to your own" "$out"
+check "... Apple's element off before the owner's hostapd starts, not added again, off the record" "yes|0|none" "$([ -n "$(at2 'wifi ie del wlan1')" ] && [ "$(at2 'wifi ie del wlan1')" -lt "$(at2 '^hostapd')" ] && echo yes || echo no)|$(grep -c 'wifi ie add' "$F/fw/a2.log")|$(cat "$A2/ie.sent" 2>/dev/null || echo none)"
+verb ap2 down >/dev/null; cp "$F/fw/projconf.a" "$F/fw/projconf"
 # its settings open (or no key): by default WPA2 with a key HMG-API makes and keeps; open only if chosen
 export HW_CP=$CP
 printf 'ssid=Kia_Hotspot_1\nkey=\nband=2.4\nchannel=6\nsource=hotspot\nsecurity=open\n' > "$F/fw/plainconf"; rm -f "$WS/mode" "$A2/plain.key"
