@@ -1542,12 +1542,12 @@ check "... not paused" "no " "$([ -f "$A2/paused" ] && echo yes || echo no) $(gr
 g0=$(cat "$A2/gen"); wk >/dev/null; wk >/dev/null; wk >/dev/null
 check "... three checks later: not restarted (no pause lifted, nothing to follow)" "$g0" "$(cat "$A2/gen")"
 # ... then driving away: back to 5 GHz for the drive, once
-echo on > "$F/fw/veh.power"; echo 0 > "$F/fw/veh.parked"; out=$(wk)
+pk=$(cat "$F/fw/veh.gear.park"); caron; echo 0 > "$F/fw/veh.gear.park"; out=$(wk)
 has "driving away from a 2.4 GHz home: the projection hotspot back to 5 GHz" "driving: the projection hotspot back to 5 GHz (it was on channel 6" "$out"
 check "... on 36 for the drive" 36 "$(cat "$F/fw/hapd.ch")"
 g1=$(cat "$A2/gen"); wk >/dev/null; wk >/dev/null
 check "... once: not moved again" "$g1" "$(cat "$A2/gen")"
-park; verb ap2 down >/dev/null; rm -f "$A2/paused" "$A2/bandmove"
+echo "$pk" > "$F/fw/veh.gear.park"; park; verb ap2 down >/dev/null; rm -f "$A2/paused" "$A2/bandmove"
 # a run of failed rebuilds ends at a good one: three apart, each recovered, never the fall back
 bootnow > "$WS/mode"; verb ap2 up projection >/dev/null; echo "$(bootnow) 2" > "$A2/failn"
 kill "$(cat "$A2/hostapd.pid")" 2>/dev/null; sleep 0.3; rm -f "$A2/heal.t"
@@ -1961,6 +1961,7 @@ hasnt "... said once" "next restart" "$(wk)"
 echo 2 > "$F/fw/ap"; : > "$F/fw/apps.log"; rc=0; out=$(verb ap2 up plain) || rc=$?
 has "... the owner's own hotspot asked for (Your hotspot, Start): refused, and why" "1 not started: the second hotspot can't run before the head unit's next restart" "$rc $out"
 check "... the car's own hotspot not touched" "2 no" "$(cat "$F/fw/ap") $(yn test -f "$A2/active")"
+rm -f "$F/fw/ap"
 echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/nohooks" "$A2/hookwait"; printf 'home\n' > "$X/data/hmgapi/state/wifi.txt"; park; wk >/dev/null
 # wlan1 doesn't start 3 times in a row: the car's own hotspot for the rest of the boot
 : > "$F/fw/dhd.fail"; rm -f "$A2/failn" "$A2/fallback" "$WS/mode" "$F/fw/ap"; printf 'home\nprojection aa\n' > "$X/data/hmgapi/state/wifi.txt"

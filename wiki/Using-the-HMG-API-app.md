@@ -95,7 +95,8 @@ with the car in P.
   changes?") or in **Mods**, and **Forget my answers**. Nothing pops up while you drive;
   giving back what a mod took never needs it. When the car counts as parked (for mods that tidy
   up when you leave), the startup notice and ambient light switches.
-- **Wi-Fi**: home Wi-Fi (the switch, where it is now, **Connect now** with a time limit). The
+- **Wi-Fi**: home Wi-Fi (the switch, where it is now, **Connect now** with a time limit, **Back**, and
+  **Move the hotspot** when your network uses the hotspot's addresses). The
   switch takes effect by itself in a few seconds; it only needs applying and a restart when
   **Make the car's Wi-Fi available** is off. Also here: saved networks and those seen last
   time, and the car's own Wi-Fi switch. With the car off but
