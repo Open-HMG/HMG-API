@@ -7,6 +7,18 @@ HOOK_END="# HMGAPI_HOOK end"
 # install.sh's and uninstall.sh's: a line to the screen and $LOG; an md5; give up (putting
 # /system back to read-only first when the script set REMOUNTED; each script has its own remount)
 log() { echo "$1"; echo "$1" >> "$LOG" 2>/dev/null; }
+# Android toolbox ls prints the mode first. Root can run a 0700 file
+# even when the users that invoke app_process cannot.
+check_launcher_mode() {
+    [ -f "$1" ] && [ ! -L "$1" ] && [ -x "$1" ] || return 1
+    case "$(ls -ld "$1" 2>/dev/null)" in -rwxr-xr-x*) return 0 ;; *) return 1 ;; esac
+}
+ensure_launcher_mode() {
+    check_launcher_mode "$1" && return 0
+    [ -f "$1" ] && [ ! -L "$1" ] && chmod 755 "$1" && check_launcher_mode "$1" ||
+        fail "cannot make ${1#$ROOT} executable for Android (0755)"
+}
+
 sum() { set -- $(md5 "$1" 2>/dev/null); echo "$1"; }
 
 # NEMESIS 1.17's LivePatch puts its own shell script at /system/bin/app_process (its watchdog

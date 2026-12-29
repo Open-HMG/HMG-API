@@ -115,7 +115,12 @@ check "hook maps installed" yes "$([ -f $R/data/hmgapi/maps/kia/ev6/usa/260507/c
 has "install record" "file $(md5sum < $P/app_process | cut -c1-32) /system/bin/app_process" "$(cat $R/data/hmgapi/installed.txt)"
 echo '{"updates": true}' > $R/data/hmgapi/settings/hmgapi.json
 
+# A checksum match includes a wrapper and fallback that Android cannot run.
+chmod 644 "$R/system/bin/app_process"
+chmod 700 "$R/system/bin/app_process.hmgapi-stock"
 run $P/install.sh $P
+modes() { for f; do ls -ld "$f" | cut -c1-10; done | xargs; }
+check "update repairs both launchers even when their bytes match" "0 -rwxr-xr-x -rwxr-xr-x" "$rc $(modes "$R/system/bin/app_process" "$R/system/bin/app_process.hmgapi-stock")"
 has "update over itself" "HMG-API's wrapper is in place" "$out"
 check "update keeps the stock copy" "$(md5sum < $T/real)" "$(md5sum < $R/system/bin/app_process.hmgapi-stock)"
 check "update keeps one boot hook" 1 "$(grep -c 'HMGAPI_HOOK begin' $R/system/etc/install-recovery.sh)"
@@ -176,7 +181,11 @@ echo 'depends="hmgapi@>=1.0,hmgapi.base@>=1.0.0"' >> $R/data/nemesis/apps/hmgapi
 cp install/nemesis/scripts/*.sh $R/data/nemesis/apps/hmgapi/scripts/
 printf '#!/system/bin/sh\necho "old script: would remove the mod"\nexit 1\n' > $R/data/nemesis/apps/hmgapi.demo/scripts/preuninstall.sh
 : > $T/nemesis.log
+# An interrupted restore may already have put back the right bytes.
+cp "$R/system/bin/app_process.hmgapi-stock" "$R/system/bin/app_process"
+chmod 644 "$R/system/bin/app_process"
 run $R/data/hmgapi/uninstall.sh
+check "uninstall repairs stock launcher permissions on a checksum match" "0 -rwxr-xr-x" "$rc $(modes "$R/system/bin/app_process")"
 has "uninstall finishes" "HMG-API uninstalled" "$out"
 check "... NEMESIS: the mods' packages unlisted first (base again once user's is gone), then HMG-API's, list-only" \
     "nemesis uninstall hmgapi.base sync=1|nemesis uninstall hmgapi.demo sync=1|nemesis uninstall hmgapi.user sync=1|nemesis uninstall hmgapi.base sync=1|nemesis uninstall hmgapi sync=1" \

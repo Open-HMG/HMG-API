@@ -1,7 +1,9 @@
 # Uninstalling
 
 Uninstalling puts every file and setting HMG-API or its mods changed back to the
-stock bytes, and removes the mods' apps.
+stock bytes, and removes the mods' apps. When restoring Android's launcher
+(`app_process`), the uninstaller also checks its permissions and makes it
+executable again even if the original file is already in place.
 
 - **USB stick:** add an empty file named `UNINSTALL` to the `HMGAPI` folder of the
   install stick and use the Engineering Mode route (`UNINSTALL-PURGE` also deletes
