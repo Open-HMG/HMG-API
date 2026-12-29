@@ -244,6 +244,8 @@ public final class Engine {
      * usb-port neither: it reads, or puts back one property no mod holds.
      * problem neither: it only reads, and writes its own file in public/reports and its stop
      * flag; a recording lasts up to 30 minutes and its "problem stop" must get through.
+     * sites takes it only to see what's needed and to store what it found, never while it
+     * searches (minutes): SiteRecipes.run.
      */
     static final String LOCKED_ENV = "HMGAPI_ENGINE_LOCKED";
     static volatile boolean locked;
@@ -324,6 +326,16 @@ public final class Engine {
                 // closed already
             }
         }
+    }
+
+    /** lets go of the lock in a run that goes on without it (SiteRecipes): nobody is told it still has it */
+    static void release() {
+        try {
+            if (lockFile != null) lockFile.setLength(0);
+        } catch (IOException e) {
+            // the name stays: at worst another start's boot.sh waits for this run to end
+        }
+        unlock();
     }
 
     /** a child process of a locked run: it runs inside this run's lock */
@@ -613,6 +625,7 @@ public final class Engine {
         if ("settings-doc".equals(cmd)) return SettingCommand.doc(this);
         if ("settings-check".equals(cmd)) return Settings.checkCommand(this, args);
         stateDir.mkdirs();
+        if ("sites".equals(cmd)) return SiteRecipes.run(this);   // takes the lock itself, in between
         boolean safeCmd = "safe".equals(cmd);   // never waits for another run (an apply can take minutes): Safe.run
         if (!safeCmd && !lock(cmd)) return 4;
         File lj = new File(data, "settings/hmgapi.json");
@@ -624,10 +637,7 @@ public final class Engine {
         facts = new SystemCheck.Facts(root, (Map<String, Object>) hmgapi.get("car"));
         facts.basePowersWifi = BaseState.powersWifi(this);
         if (safeCmd) return Safe.run(this, args);
-        if (locked && !settingsLocked && !Undo.settle(this)) {
-            out.add("busy: HMG-API is putting back files that kept Android from starting; try again when it has");
-            return 4;
-        }
+        if (locked && !settingsLocked && !Undo.settle(this)) return 4;
 
         if ("status".equals(cmd)) return status();
         if ("verify-map".equals(cmd)) return MapCheck.run(this);
@@ -644,7 +654,6 @@ public final class Engine {
         if ("catalog".equals(cmd) || "catalog-plan".equals(cmd) || "catalog-install".equals(cmd) || "updates".equals(cmd)
                 || "update".equals(cmd) || "update-check".equals(cmd) || "update-source".equals(cmd)) return Catalog.run(this, args);
         if ("publish-state".equals(cmd)) return LiveState.publish(this);
-        if ("sites".equals(cmd)) return SiteRecipes.run(this);
         if ("settings-store".equals(cmd)) {   // hmgapid setting-set, for a mod with per-profile settings
             if (args.length < 2 || args.length > 4 || (args.length == 4 && !args[3].matches("-?[0-2]")))
                 { out.add("usage: settings-store <id> [<file> [<profile -2..2>]]"); return 2; }

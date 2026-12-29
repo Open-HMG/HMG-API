@@ -148,6 +148,106 @@ check "names that once shared a cache name (recipes/t.recipe, recipes_t.recipe) 
 check "... one result each" 3 "$(ls $D/public/sites/m | wc -l | tr -d ' ')"
 eng publish-state
 check "a state publish with every result kept: nothing left for the background" "" "$(echo "$out" | grep 'in the background')"
+
+# ---- a search takes minutes on the unit: it never holds the engine's lock, only one runs, and
+# what changed while it ran is looked at again. $H there: the search lasts (HMGAPI_TEST_SITES_HOLD)
+H=$T/hold
+waitfor() { i=0; until eval "$1"; do i=$((i + 1)); [ $i -lt 150 ] || return 1; sleep 0.1; done; }
+start() { touch $H; HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_SITES_HOLD=$H java -cp "$CP" hmgapi.engine.Engine sites > $T/bg.out 2>&1 & bg=$!; }
+sites() { start; waitfor '[ -e $H.on ]' || true; }
+ended() { rm -f $H $H.on; set +e; wait $bg; rc=$?; set -e; out=$(cat $T/bg.out); }
+site() { printf 'id t\nfile /system/lib/libt.so\nsite s 32 %s\nverify s 32\npatch s+0x10 %s\n' "$(md5at $R/system/lib/libt.so 0x2164 32)" "$1"; }
+kept() { ls $D/public/sites/m 2>/dev/null | grep -c '\.recipe$'; }
+one() { printf '{"id": "m", "name": "M", "version": "1.0.0", "hmgapi": ">=1.0.0", "hooks": {"jar": "h.jar", "entry": "x.X", "native_sites": {"libt.so": [%s]}}}\n' "$1" > $D/mods/m/mod.json; }
+rm -rf $D/public/sites
+site 00bf > $D/mods/m/recipes/t.recipe; one '"recipes/t.recipe"'
+sites
+check "engine sites is searching" yes "$([ -e $H.on ] && kill -0 $bg 2>/dev/null && echo yes || echo no)"
+check "... without the engine's lock, and nothing says it has it" "" "$(cat $D/state/engine.lock)"
+export HMGAPI_LOCK_WAIT=1
+eng publish-state
+check "a state publish meanwhile: done, not waiting for the search" 0 $rc
+has "... it leaves the search to the one running" "the engine sites that's running" "$out"
+t0=$(date +%s); eng sites
+check "a second engine sites: ends at once" "0 yes" "$rc $([ $(($(date +%s) - t0)) -lt 5 ] && echo yes || echo no)"
+has "... saying who does it" "another engine sites is searching" "$out"
+check "... nothing stored yet" 0 "$(kept)"
+site c046 > $D/mods/m/recipes/t.recipe   # the mod updated while its old recipe is searched for
+one '"recipes/t.recipe", "recipes/new.recipe"'; site 0000 > $D/mods/m/recipes/new.recipe
+ended
+check "the search ends" 0 $rc
+has "... the recipe that changed meanwhile isn't stored" "changed meanwhile: looked at again" "$out"
+check "... the new one is, with the recipe that came after it started" 2 "$(kept)"
+has "... (the new bytes)" "c046" "$(cat $D/public/sites/m/recipes_2ft.recipe.*.recipe)"
+check "... no request left over" no "$([ -e $D/state/sites.again ] && echo yes || echo no)"
+eng publish-state
+check "a publish then: all kept, nothing to search" "2 " "$(echo "$out" | grep -c '(kept)') $(echo "$out" | grep 'in the background' || true)"
+# turned off while it's searched and on again before the search is over: found all the same; left off: nothing stored
+rm -rf $D/public/sites; sites
+touch $D/mods/m/.disabled
+ended
+check "a mod turned off during its search: nothing stored" 0 "$(kept)"
+rm $D/mods/m/.disabled
+# killed in the middle: the request and the locks don't stop the next
+rm -rf $D/public/sites; sites
+kill -9 $bg; ended
+check "a search killed in the middle: nothing stored" 0 "$(kept)"
+eng sites
+check "... and the next one runs" "0 2" "$rc $(kept)"
+# an apply that holds the engine's lock when the search is over: it waits for it to store, longer than
+# one wait for the lock takes (2 s here, tried 4 times)
+export HMGAPI_LOCK_WAIT=2
+hold() { python3 -c "
+import fcntl, os, sys, time
+f = open(sys.argv[1], 'r+'); fcntl.lockf(f, fcntl.LOCK_EX); open(sys.argv[2], 'w').close()
+while os.path.exists(sys.argv[2]): time.sleep(0.05)" $D/state/engine.lock $T/held & holder=$!; waitfor '[ -e $T/held ]'; }
+rm -rf $D/public/sites; sites
+hold; rm -f $H; sleep 4
+check "the engine's lock taken by an apply: the search's result waits for it, also after a first wait" "0 yes" "$(kept) $(kill -0 $bg 2>/dev/null && echo yes || echo no)"
+rm $T/held; wait $holder; ended
+check "... and is stored once it's free, with nothing left to ask for" "0 2 no" "$rc $(kept) $([ -e $D/state/sites.again ] && echo yes || echo no)"
+check "... no word of the wait that was over" "" "$(echo "$out" | grep busy || true)"
+rm -rf $D/public/sites; sites
+hold; ended; rm $T/held; wait $holder
+unset HMGAPI_LOCK_WAIT
+check "an engine's lock that never comes free: it gives up, saying who has it" 1 "$(echo "$out" | grep -c "busy: another engine run")"
+check "... with the request kept for the next" "4 yes" "$rc $([ -e $D/state/sites.again ] && echo yes || echo no)"
+eng sites
+check "... which finds them" "0 2" "$rc $(kept)"
+# boot.sh putting files back (Undo.settle): a search doesn't begin, nor store what it found, until that's over
+undoing() { mkdir -p $R/dev/.hmgapi-undo $R/proc/88; echo 88 > $R/dev/.hmgapi-undo/pid; echo "sh boot.sh undo" > $R/proc/88/cmdline; }
+rm -rf $D/public/sites; undoing
+start; sleep 3
+check "engine sites while an undo is at work: waits for it" "no 0" "$([ -e $H.on ] && echo yes || echo no) $(kept)"
+rm $R/proc/88/cmdline; waitfor '[ -e $H.on ]' || true
+check "... then searches" yes "$([ -e $H.on ] && echo yes || echo no)"
+undoing; rm -f $H; sleep 1.5
+check "an undo that begins during the search: nothing stored yet" 0 "$(kept)"
+check "... and the engine's lock isn't held while it waits" "" "$(cat $D/state/engine.lock)"
+rm -r $R/proc/88 $R/dev/.hmgapi-undo; ended
+check "... stored once it's over" "0 2" "$rc $(kept)"
+# four waits for it (3 s each here, 2 minutes on the unit): one that ends in the last is still in time
+export HMGAPI_TEST_UNDO_WAIT=3
+rm -rf $D/public/sites; sites
+undoing; rm -f $H; sleep 10.5; rm -r $R/proc/88 $R/dev/.hmgapi-undo; ended
+check "an undo that ends in the last wait for it: stored" "0 2" "$rc $(kept)"
+rm -rf $D/public/sites; sites
+undoing; ended; rm -r $R/proc/88 $R/dev/.hmgapi-undo
+unset HMGAPI_TEST_UNDO_WAIT
+check "one that lasts longer: it gives up, the request kept, saying why" "4 0 yes 1" "$rc $(kept) $([ -e $D/state/sites.again ] && echo yes || echo no) $(echo "$out" | grep -c 'busy: HMG-API is putting back files')"
+# an undo that begins in the last wait for an apply's lock (four of 3 s): that one is waited for too
+export HMGAPI_LOCK_WAIT=3
+sites
+hold; rm -f $H; sleep 10.5; undoing; rm $T/held; wait $holder; sleep 1
+check "an undo that begins in the last wait for the engine's lock: nothing stored yet" "0 yes" "$(kept) $(kill -0 $bg 2>/dev/null && echo yes || echo no)"
+rm -r $R/proc/88 $R/dev/.hmgapi-undo; ended
+unset HMGAPI_LOCK_WAIT
+check "... stored once it's over" "0 2" "$rc $(kept)"
+
+# the library's md5 (a few MB on the unit, under the engine's lock): not once per recipe
+rm -rf $D/public/sites; one '"recipes/t.recipe", "recipes/new.recipe", "recipes/n.recipe", "recipes/b.recipe"'
+HMGAPI_ROOT=$R HMGAPI_HOST=1 java -cp "$CP" hmgapi.engine.SiteFindTest --md5s 4 || fail=1
+
 touch $D/mods/m/.disabled
 eng sites
 check "a mod turned off: its results go" no "$([ -d $D/public/sites/m ] && echo yes || echo no)"
@@ -244,6 +344,11 @@ PY
             esac
         done
     done
+done
+# each library's own recipes: the search's answer is the plain one's (an md5 at every offset), with times
+for l in $(for d in $libs; do ls "$d"/*.so; done | sort -u); do
+    mine=$(grep -l "^site " $(grep -l "^file .*/$(basename "$l")\$" $recipes /dev/null) /dev/null || true)
+    [ -z "$mine" ] || java -cp "$CP" hmgapi.engine.SiteFindTest --compare "$l" $mine || fail=1
 done
 [ -n "$same" ] && { java -cp "$CP" hmgapi.engine.SiteFindTest --same $same || fail=1; }
 [ -n "$offs" ] && { java -cp "$CP" hmgapi.engine.SiteFindTest --offsets $offs || fail=1; }
