@@ -375,9 +375,32 @@ check "a keeper script only under its own name" "" "$(run root services hmgapi |
 has "a mod's service: its lookups in its own process (never netd's cellular DNS)" "dns=local" "$(run root service-log svc dnsmode)"
 has "HMG-API's own keepers: the system's DNS" "wifi keeper dns=." "$(run root service-log hmgapi wifi)"
 has "wpa: nobody listening" "wpa_supplicant isn't answering" "$(run root wpa "$T/no-such-socket" STATUS)"
+# a command from stdin ("-"): what carries a network's key, so it's in no argument
+python3 - "$T/wpa.sock" "$T/wpa.got" <<'PY' &
+import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+s.bind(sys.argv[1]); s.settimeout(30)
+for _ in range(3):
+    try: d, who = s.recvfrom(4096)
+    except socket.timeout: break
+    open(sys.argv[2], "ab").write(b"[" + d + b"]")
+    s.sendto(b"<3>CTRL-EVENT-SCAN-RESULTS", who); s.sendto(b"OK\n", who)
+PY
+WPAPY=$!
+n=0; while [ ! -S "$T/wpa.sock" ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+check "wpa: a command as an argument" OK "$(run root wpa "$T/wpa.sock" PING)"
+check "wpa -: the command from stdin" OK "$(printf '%s\n' 'SET_NETWORK 1 psk "a $ key  9"' | run root wpa "$T/wpa.sock" -)"
+check "... its first line only, no newline needed" OK "$(printf 'STATUS\nnot this' | run root wpa "$T/wpa.sock" -)"
+check "... sent as it is" '[PING][SET_NETWORK 1 psk "a $ key  9"][STATUS]' "$(cat "$T/wpa.got")"
+has "... a longer one than any command: refused" "too long" "$(head -c 600 /dev/zero | tr '\0' a | run root wpa "$T/wpa.sock" -)"
+wait $WPAPY 2>/dev/null || true
 # wifi: the app's home Wi-Fi verbs, through the keeper's script; the key only in its environment
 mv "$S/state/wifi.sh" "$S/state/wifi.sh.keep"
 check "wifi: off without its keeper" "home Wi-Fi is off (HMG-API settings)" "$(run root wifi saved)"
+mkdir -p "$S/settings/allow"; : > "$S/settings/allow/home_wifi"
+has "wifi: switched on, its keeper not there yet: what to do, not \"off\"" "home Wi-Fi is on, but not set up yet: try again in a few seconds" "$(run root wifi now)"
+check "... refused" 1 "$(code root wifi now)"
+rm -f "$S/settings/allow/home_wifi"
 mkdir -p "$T/app/root/state"
 for d in "$S" "$T/app/root"; do printf 'echo "verb=$1 net=$2 key=$HMGAPI_WIFI_PSK args=$#"\n' > "$d/state/wifi.sh"; done
 check "wifi: join, the key in the environment" "verb=join net=Home key=sekret-key args=2" "$(run root wifi join Home sekret-key)"
@@ -387,6 +410,7 @@ check "wifi: anyone else may not" 13 "$(code other wifi saved)"
 check "wifi: unknown verb" 2 "$(code root wifi up)"
 check "wifi: now, minutes passed on" "verb=now net=20 key= args=2" "$(run app wifi now 20)"
 check "wifi: back" "verb=back net= key= args=1" "$(run app wifi back)"
+check "wifi: move" "verb=move net= key= args=1" "$(run app wifi move)"
 # wifi iface / dhd: root and shell only (a hotspot next to the car's own client); no wireless driver here,
 # and qemu-arm has no generic netlink: the error comes back cleanly, never a crash
 check "wifi iface: the HMG-API app may not" 13 "$(code app wifi iface list)"
@@ -546,6 +570,24 @@ waitfor '[ ! -e "$S/public/services.txt" ]' || true
 check "public/services.txt removed when ble goes off again" no "$([ -e "$S/public/services.txt" ] && echo yes || echo no)"
 waitfor '! kill -0 "$pid" 2>/dev/null' || true   # dropped from the list at once, TERM ends it a moment later
 check "... its process ended" no "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
+# the home Wi-Fi keeper gives the radio back when it's stopped, which can take longer than the 5 s others get;
+# switched off and on again meanwhile, the new one waits for it
+cp "$S/state/wifi.sh" "$S/state/wifi.sh.keep"
+printf 'trap "%s 7; echo back >> %s/keeper; exit 0" TERM\necho up >> %s/keeper\nwhile :; do %s 1; done\n' "$SLEEP" "$S" "$S" "$SLEEP" > "$S/state/wifi.sh"
+kline() {   # its line in services.txt: hash $1, or gone
+    grep -v '^hmgapi wifi ' "$S/state/services.txt" > "$S/state/s.tmp"; [ -z "$1" ] || echo "hmgapi wifi root boot yes script $S/state/wifi.sh - $1" >> "$S/state/s.tmp"
+    mv "$S/state/s.tmp" "$S/state/services.txt"
+}
+ks() { [ -f "$S/keeper" ] && paste -sd' ' "$S/keeper"; }
+kline 5e6f; waitfor '[ "$(ks)" = up ]' || true
+check "home Wi-Fi switched on: its keeper starts, no restart" up "$(ks)"
+kline; sleep 2; kline 7a8b; sleep 2
+check "switched off and on again: the new keeper waits for the old one" up "$(ks)"
+waitfor '[ "$(ks)" = "up back up" ]' || waitfor '[ "$(ks)" = "up back up" ]' || true
+check "... which gives the radio back first (not killed after 5 s)" "up back up" "$(ks)"
+kline; waitfor '[ "$(ks)" = "up back up back" ]' || true
+check "switched off: it gives the radio back and stays stopped" "up back up back" "$(ks)"
+mv "$S/state/wifi.sh.keep" "$S/state/wifi.sh"
 check "app may list services" 0 "$(code app services)"
 check "other may not" 13 "$(code other services)"
 check "bad names refused" 2 "$(code root service-restart ../x loop)"
@@ -920,6 +962,22 @@ check "allow: only known switches" 2 "$(code root allow everything on)"
 check "allow: block_ambient_light off by default" off "$(run root allow block_ambient_light)"
 check "allow: block_ambient_light on" on "$(run root allow block_ambient_light on)"
 run root allow block_ambient_light off >/dev/null
+# home_wifi: its keeper starts and stops by the published state, and with the base state in there's nothing to
+# apply, so the switch publishes it, both ways
+pubs() { grep -c publish-state "$T/root/engine.log" 2>/dev/null || true; }
+sleep 2; p0=$(pubs)   # (the switches above published too, in the background)
+WCL=$T/root/system/etc/permissions/android.hardware.wifi.xml; mkdir -p "${WCL%/*}"; : > "$WCL"
+check "allow: home_wifi on, the car's Wi-Fi client in (base state)" on "$(run root allow home_wifi on)"
+waitfor '[ "$(pubs)" -gt "$p0" ]' || true
+check "... publishes the live state: its keeper starts" yes "$([ "$(pubs)" -gt "$p0" ] && echo yes || echo no)"
+p0=$(pubs)
+check "allow: home_wifi read: publishes nothing" "on $p0" "$(run root allow home_wifi) $(pubs)"
+check "allow: home_wifi off" off "$(run root allow home_wifi off)"
+waitfor '[ "$(pubs)" -gt "$p0" ]' || true
+check "... publishes it too: its keeper stops" yes "$([ "$(pubs)" -gt "$p0" ] && echo yes || echo no)"
+rm -f "$WCL"
+has "allow: home_wifi on, the client not in (base state off): apply and restart, said" "then restart the head unit" "$(run root allow home_wifi on)"
+run root allow home_wifi off >/dev/null
 JAVA=$(command -v java)
 mkdir -p "$T/engcp" "$T/app/data"
 javac --release 8 -Xlint:-options -nowarn -d "$T/engcp" ../runtime/java/hmgapi/engine/*.java

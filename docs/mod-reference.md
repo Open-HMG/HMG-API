@@ -750,8 +750,9 @@ sysctl comes back).
 - **`"hotspot"` in ap2 mode** ([wifi-ap2.md](wifi-ap2.md)): the hotspot runs on its own
   interface, `tether` (or `wlan1` for a boot where the driver wouldn't make that;
   `public/ap2.json` `"iface"` says which), and the car's Wi-Fi client stays on `wlan0`. There
-  `"hotspot"` means that interface and the hotspot's own subnet (the stock 192.168.0.0/24, or another one when something on the unit
-  already uses it), never `wlan0`: nothing a mod asks for the hotspot opens the car's client.
+  `"hotspot"` means that interface and the hotspot's own subnet (192.168.77.0/24, or another one
+  when something on the unit already uses it), never `wlan0`: nothing a mod asks for the
+  hotspot opens the car's client.
   That holds for `in`, `out`, `from`, `to`, routes' `dev` and route rules' `iif`. It's the
   same for both hotspots on `tether`, the projection one and the owner's own; only one is up
   at a time. Until the hotspot is up there, the rules name `tether` with the stock subnet.
@@ -797,8 +798,9 @@ For internet, a mod asks for **home Wi-Fi**:
 "wifi": {"home": true}
 ```
 
-With the owner's switch on (HMG-API app, Settings > Wi-Fi; it turns the car's own Wi-Fi
-client feature on: one file, a restart), the head unit joins the owner's home network **while
+With the owner's switch on (HMG-API app, Settings > Wi-Fi; it takes effect by itself. Only with
+"Make the car's Wi-Fi available" off does it change a file, the car's own Wi-Fi client feature,
+and need an apply and a restart), the head unit joins the owner's home network **while
 the car is off**: switched off for 30 s (its screen goes dark with it, and the stock apps end
 projection then), or `parked` (car events), whichever comes first. Then the hotspot wireless
 CarPlay and Android Auto use goes off and the car's own Wi-Fi client joins; the moment the car
@@ -834,16 +836,20 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   projection (the car is off, its Wi-Fi kept for wireless CarPlay or Android Auto a while),
   searching, paused (ap2 mode: kept off the radio for the projection hotspot),
   failed (joined, but its routes or DNS couldn't be set up: no internet), nonetworks,
-  stock (the car's own Wi-Fi settings have the Wi-Fi), off). It never
+  stock (the car's own Wi-Fi settings have the Wi-Fi), apply (switched on, but the car's Wi-Fi
+  client waits for Apply and a restart), off). It never
   gives the network's name. Car events' `parked` is a good moment to start one; switching the
   car on ends it (the client goes off).
 - On request: the HMG-API app's "Connect now" (`hmgapid wifi now [minutes]`, `wifi back`)
   switches the same way with the car on, in P only (wireless CarPlay and Android Auto are off
   meanwhile); it ends on "back", out of P, a restart, or after the minutes (30 by default, at
-  most 240; `0`: no time limit, until out of P).
+  most 240; `0`: no time limit, until out of P). In ap2 mode projection keeps its hotspot, and
+  home Wi-Fi may stay joined out of P: "back" ends it, or the minutes while in P
+  ([wifi-ap2.md](wifi-ap2.md#at-projection-start-while-driving-when-parked)).
   It's how HMG-API's updater is meant to get online later.
 - The networks: in Android's own Wi-Fi config, added and forgotten in the HMG-API app (typing
-  a key needs P; the page lists what home Wi-Fi saw while parked). Keys are never in a log or
+  a key needs P; the page lists what home Wi-Fi saw while parked), also while home Wi-Fi is on:
+  the running client gets the change too. Keys are never in a log or
   Car Report.
 - The keeper: `hmgapi wifi` (`/data/hmgapi/state/wifi.sh`), its log
   `/data/hmgapi/logs/hmgapi/wifi.log`; routing table 95, rule priority 900, mark 0x2951.

@@ -37,7 +37,9 @@ see [What's still to be checked on a car](#whats-still-to-be-checked-on-a-car).
 
 - HMG-API's Wi-Fi keeper running: home Wi-Fi on (HMG-API app, Settings > Wi-Fi), or a mod that
   asks for the projection hotspot (the Wireless CarPlay + Android Auto mod does). Without either,
-  `hmgapid ap2 ...` says the Wi-Fi keeper isn't set up.
+  `hmgapid ap2 ...` says the Wi-Fi keeper isn't set up. The first time either is turned on, the
+  second hotspot starts with the next restart; until then the car's own
+  hotspot is used, and starting your own from HMG-API's app is refused.
 - The car's map with the Wi-Fi service hook points (`framework.WifiService.*` and
   `framework.WifiConfiguration.apMode`, [hook-points.md](hook-points.md)). Every build mapped from
   stock files has them; the Korean EV6 260902 map lacks `apMode`, so leave ap2 mode off there.
@@ -100,7 +102,10 @@ the car's own hotspot.
 ap2 mode only runs once HMG-API's Wi-Fi hooks have said they're in, in system_server, this
 boot. A car whose map lacks one of their points, or with hooks off, never says so: 30 s after
 Android's Wi-Fi is up the keeper logs it and keeps the car's own hotspot for that boot. If the
-hooks' word comes after that, it's too late for this boot: the car's own hotspot stays.
+hooks' word comes after that, it's too late for this boot: the car's own hotspot stays. The
+hooks look for the keeper only in the first half minute or so after system_server starts. A
+keeper that starts for the first time later (home Wi-Fi just switched on) can't get their word
+this boot, so it says so in its log and uses the car's own hotspot until the next restart.
 
 The hold only happens on a head unit that has had ap2 mode before. If ap2 mode is off this
 boot, the held start goes to the car's own hotspot as soon as the keeper says so, and if the
@@ -140,15 +145,16 @@ Apple's element, from the car's own settings). If home Wi-Fi is on 2.4 GHz or on
    network isn't changed) and checks that your router still answers.
 2. If there's no usable 5 GHz side, or the router doesn't answer there, the client goes back to
    both bands. While driving, home Wi-Fi then pauses and the hotspot takes its own 5 GHz channel
-   (36, 40 MHz wide). Parked or switched off, home Wi-Fi stays and the hotspot shares its
-   channel on 2.4 GHz. A radar channel can't be shared: parked there, home Wi-Fi moves to the
+   (36, 40 MHz wide). Parked, switched off or with Connect now, home Wi-Fi stays and the hotspot
+   shares its channel on 2.4 GHz. A radar channel can't be shared: parked there, home Wi-Fi moves to the
    same network's 2.4 GHz side if it shows one (channels 1-11) and the hotspot shares that;
    with no 2.4 GHz side it pauses until the projection hotspot stops, and `wifi.json` says
    `paused`. Home Wi-Fi moving onto a radar channel later isn't followed there either.
 
 If the car drives off with the projection hotspot on 2.4 GHz or a radar channel (it started
-while parked), the hotspot moves to its own 5 GHz channel once for the drive: the phone drops
-for a moment and joins again.
+while parked, or during Connect now), the hotspot moves to its own 5 GHz channel once for the
+drive: the phone drops for a moment and joins again. While the car stands in P that waits, also
+after Back or once Connect now's minutes are up.
 
 On 5 GHz the client is limited to the network's non-radar 5 GHz channels, so it can join again
 if the router changes channel. A network on a radar channel (52-144) is moved off it too.
@@ -160,7 +166,9 @@ the car parks.
 
 The projection apps see the hotspot's real state: starting, then on, or failed when it didn't
 come up. A failed start is tried again each minute. If home Wi-Fi moves to another channel or
-width, the hotspot follows: a phone on it drops for a moment and joins again.
+width, the hotspot follows: a phone on it drops for a moment and joins again. When it joins on
+2.4 GHz with the projection hotspot up, the choice above is made first, so a home Wi-Fi that's
+paused, or moved to the hotspot's own channel, drops no phone.
 
 **While driving.** Home Wi-Fi may stay joined (without ap2 mode it goes off when the car is
 switched on). Once it's lost with the car on, the car's client stops searching until the car
@@ -168,13 +176,37 @@ parks. Mods that ask for home Wi-Fi keep using it while it's joined.
 
 **When parked.** Home Wi-Fi searches and joins again, as it does without ap2 mode. Parked
 means switched off, in P, with a door opened and closed (the owner's rule in Settings). Sitting
-in P with the car on counts as driving here. When home Wi-Fi isn't wanted, the car's client
-stays on but idle: it neither joins nor scans.
+in P with the car on counts as driving here, except that the hotspot isn't moved to another
+channel. When home Wi-Fi isn't wanted, the car's client stays on but idle: it neither joins nor
+scans.
 
-**Connect now** (the HMG-API app's Home Wi-Fi page, or the Catalogue and Updates tabs' Connect
-button) counts as parked while it lasts, with the car on too: home Wi-Fi searches, joins, and
-isn't paused for projection. On 2.4 GHz the hotspot shares its channel, so a phone on it drops
-for a moment. Shifting out of P ends Connect now, and the drive's rules apply again.
+**Connect now** (the HMG-API app's Home Wi-Fi page, the Catalogue and Updates tabs' Connect
+button, or `hmgapid wifi now [minutes]`) counts as parked while it lasts, with the car on too: home
+Wi-Fi searches, joins, and isn't paused for projection. Shifting out of P ends Connect now, and the
+drive's rules apply again: not joined yet, it stops searching; joined, it may stay joined, and then
+only Back ends it. A gear that can't be read counts as driving.
+
+- **On 2.4 GHz** the hotspot shares home Wi-Fi's channel, so a phone on it drops for a moment when
+  home Wi-Fi joins, and once more when you shift out of P: the hotspot goes back to 5 GHz for the
+  drive. That second drop comes too when home Wi-Fi has already ended with Back or the minutes.
+- **With a phone on the hotspot** it searches every channel for about 10 s in each minute, and only
+  the hotspot's own the rest of the time; after 5 minutes it stays on the hotspot's own. A full scan
+  takes the radio off the hotspot's channel, and projection sound broke up with one every 8 s (seen
+  on a US EV6), so a short break-up is possible in those 5 minutes. Connect now again (after Back)
+  starts over, and with no phone on the hotspot every channel is searched the whole time.
+- **Back** (`hmgapid wifi back`), or the end of Connect now's minutes, ends home Wi-Fi with the car
+  on: the client goes idle, and wireless CarPlay and Android Auto keep their hotspot. Home Wi-Fi
+  comes back when the car is next switched off, or with Connect now. With the car off, Back changes
+  nothing: that's home Wi-Fi's own time.
+- If the car's own hotspot is still up on `wlan0` (ap2 mode was switched on since, and no mod asks for
+  projection), the same hotspot comes up on `tether` as home Wi-Fi starts: phones drop once.
+
+**Adding and forgetting networks** works whether home Wi-Fi is on or not. The car's client runs all
+the time in ap2 mode and reads its saved networks only when it starts, so HMG-API writes the change
+to Android's file and also gives it to the running client. No restart is needed, with two exceptions
+that the answer names: the client refuses the change, or a name with letters outside ASCII is
+changed or forgotten. Then it counts after a restart. Forgetting the last saved network ends Connect
+now, as Back does.
 
 **The car's client is never turned off in ap2 mode.** Turning it off can reload the Wi-Fi driver
 (seen on a car), which takes `tether` with it. If the driver reloads anyway (`tether` gone, or the
@@ -291,9 +323,20 @@ don't count phones on `tether`.
   which is why HMG-API only moves home Wi-Fi to a 5 GHz side at -70 dBm or better. Parked far
   from the router, home Wi-Fi may pause during projection instead.
 - **One hotspot at a time**, as on a stock car.
-- **The hotspot's subnet.** It's the stock 192.168.0.0/24 unless something on the unit already
-  uses addresses there (home Wi-Fi's own network, for one); then 192.168.77.0/24, 172.20.77.0/24
-  or 10.247.77.0/24, the first one free.
+- **The hotspot's subnet.** 192.168.77.0/24, 172.20.77.0/24, 10.247.77.0/24 or the stock
+  192.168.0.0/24: the first one that nothing else on the unit overlaps. The stock one comes last,
+  since many home routers use 192.168.0.x. One your home network uses is remembered, also over
+  restarts, and avoided from then on.
+- **It stays the same until the next restart.** The car's Android Auto app looks the hotspot's address
+  up once and keeps it: on a US Ioniq 5 it failed at every try after the hotspot had moved to other
+  addresses, until that app was restarted. If home Wi-Fi joins a network on the
+  hotspot's own addresses, home Wi-Fi goes off until the head unit restarts; then the hotspot starts
+  on others and both work. `hmgapid wifi move` (the app: "Move the hotspot") moves the hotspot at once
+  instead: phones drop, and Android Auto may not connect until a restart. Meanwhile `wifi.json` says
+  `"paused"` with `"clash": true`. While the hotspot is off, or once that network is forgotten, nothing
+  is in the way and home Wi-Fi joins again. Switching ap2 mode on while the car's own hotspot has run keeps that one's
+  192.168.0.1 until the restart, for the same reason. Switching it off moves to that address, so
+  Android Auto may need a restart then.
 - Mobile data sharing needs a car with a hotspot data plan.
 
 ## For maintainers
@@ -303,7 +346,8 @@ The parts, for testing and Car Reports:
 - **For mods: does home Wi-Fi hold the radio?** `/data/hmgapi/public/wifi.json` (readable by
   apps) has home Wi-Fi's `"state"`. Without ap2 mode, `"up"` or `"searching"` means home Wi-Fi
   has the radio and the projection hotspot is off. In ap2 mode it also has `"beside": true`: the
-  projection hotspot runs beside home Wi-Fi, so neither state holds the radio. HMG-API's
+  projection hotspot runs beside home Wi-Fi, so neither state holds the radio. `"on": true` is there
+  while home Wi-Fi has the car's client, joined or not (so there's something to go Back from). HMG-API's
   `Wifi.projectionAp` reads it the same way.
 
 - **The keeper's verbs**: `hmgapid ap2 up | plain | down | status` run the Wi-Fi keeper's
@@ -382,7 +426,9 @@ its interface was still named `wlan1`. On a car, still to check:
 - wireless CarPlay on `tether`, start to end, with an iPhone, and Android Auto with home Wi-Fi
   joined;
 - the move to 5 GHz and the pause at projection start, and both undone after;
-- the hotspot following home Wi-Fi to another channel or width with a phone on it;
+- the hotspot following home Wi-Fi to another channel or width with a phone on it, and wireless
+  Android Auto or CarPlay on 2.4 GHz with home Wi-Fi in P;
+- a network added, changed or forgotten in the running client, and Android's file afterwards;
 - home Wi-Fi staying up while driving, and searching again after parking;
 - the firewall rules for `tether` on an Ioniq 6;
 - your own hotspot from Settings and from the app, the key made for it, and an open one;

@@ -3,12 +3,14 @@ package hmgapi.app;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.text.InputType;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 
 import org.json.JSONObject;
 
@@ -28,7 +30,7 @@ final class HomeWifiPage {
     final MainActivity a;
     final SettingsTab tab;
     final LinearLayout page;
-    LinearLayout saved, found;
+    LinearLayout where, saved, found;
 
     HomeWifiPage(MainActivity a, SettingsTab tab) {
         this.a = a;
@@ -42,81 +44,26 @@ final class HomeWifiPage {
      * mobile data rule.
      */
     void show() {
+        WifiNow w = read();
         LinearLayout k = tab.card(page);
-        tab.toggle(k, "Home Wi-Fi", "When the car has been off for 30 seconds, the head unit joins your home Wi-Fi, for the catalogue "
-                + "and updates. The car's Wi-Fi for wireless CarPlay and Android Auto goes off meanwhile and comes back when you switch on. "
-                + "If your phone is still using it with the car's screen on, home Wi-Fi waits, for up to 30 minutes. "
-                + "Only HMG-API and mods that ask use it. Turning it on needs applying and a restart.", "home_wifi", false, new Runnable() {
+        final Switch[] sw = new Switch[1];
+        sw[0] = tab.toggle(k, "Home Wi-Fi", "When the car has been off for 30 seconds, the head unit joins your home Wi-Fi, for the catalogue "
+                + "and updates. " + (w.beside ? "Wireless CarPlay and Android Auto keep their own hotspot. "
+                : "The car's Wi-Fi for wireless CarPlay and Android Auto goes off meanwhile and comes back when you switch on. "
+                + "If your phone is still using it with the car's screen on, home Wi-Fi waits, for up to 30 minutes. ")
+                + "Only HMG-API and mods that ask use it. The switch takes effect by itself; only with \"Make the car's Wi-Fi available\" "
+                + "(below) off does turning it on need applying and a restart. The first time, the second hotspot (below) starts with "
+                + "the next restart.", "home_wifi", false, new Runnable() {
                     @Override
                     public void run() {
-                        a.needRestart();   // the car's Wi-Fi client feature: one file, read at boot
-                        a.plan();
+                        switched(sw[0].isChecked());
                     }
                 });
         tab.rule(k);
-        String now = now();
-        // joined with a step refused (failed) is up here too: the hotspot is off all the same, and Back is
-        // the way to end it (with no time limit, nothing else on this page does)
-        String st = state();
-        boolean up = joined(st);
-        LinearLayout state = Ui.row(a);
-        state.addView(Ui.dot(a, "failed".equals(st) ? Ui.WARN : up ? Ui.ACCENT : Ui.GREY, 12));
-        LinearLayout words = Ui.column(a);
-        Ui.text(words, "Now: " + now, 20, true, Ui.TEXT).setPadding(0, 0, 0, 0);
-        Ui.text(words, up ? "Wireless CarPlay and Android Auto are off until this ends." : "Wireless CarPlay and Android Auto work as usual.",
-                18, false, Ui.GREY).setPadding(0, 0, 0, 0);
-        state.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        final SharedPreferences prefs = a.getSharedPreferences("hmgapi", Context.MODE_PRIVATE);
-        final CheckBox limit = Ui.style(new CheckBox(a));
-        limit.setText("Turn off after");
-        limit.setTextColor(Ui.GREY);
-        Ui.size(limit, 18);
-        limit.setChecked(prefs.getBoolean("wifi_now_timer", true));
-        state.addView(limit);
-        final EditText minutes = Ui.field(a, "");
-        minutes.setInputType(InputType.TYPE_CLASS_NUMBER);
-        minutes.setGravity(android.view.Gravity.CENTER);
-        minutes.setText(String.valueOf(prefs.getInt("wifi_now_minutes", 30)));
-        minutes.setEnabled(limit.isChecked());
-        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(Ui.dp(a, 90), Ui.dp(a, 54));
-        ml.setMargins(Ui.dp(a, 8), 0, Ui.dp(a, 8), 0);
-        state.addView(minutes, ml);
-        Ui.text(state, "min", 18, false, Ui.GREY).setPadding(0, 0, Ui.dp(a, 14), 0);
-        limit.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(CompoundButton b, boolean on) {
-                minutes.setEnabled(on);
-                prefs.edit().putBoolean("wifi_now_timer", on).apply();
-            }
-        });
-        Ui.button(state, up ? "Back to the car's Wi-Fi" : "Connect now", !up, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (joined(state())) {
-                    request("back", null);
-                    return;
-                }
-                if (!limit.isChecked()) {
-                    request("now", "0");
-                    return;
-                }
-                int m = -1;
-                try {
-                    m = Integer.parseInt(minutes.getText().toString().trim());
-                } catch (NumberFormatException e) {
-                    // left at -1: refused below
-                }
-                if (m < 1 || m > 240) {
-                    a.message("Home Wi-Fi", "Minutes: 1 to 240. Untick the box for no time limit.");
-                    return;
-                }
-                prefs.edit().putInt("wifi_now_minutes", m).apply();
-                request("now", String.valueOf(m));
-            }
-        });
-        k.addView(state);
-        tab.note(k, "Connect now works in P, until you shift out of P, tap Back, the head unit restarts, or the minutes are up. You can "
-                + "leave this app meanwhile.");
+        where = Ui.column(a);
+        k.addView(where);
+        now();
+        tab.note(k, w.lasts());
 
         hotspot();
 
@@ -155,6 +102,116 @@ final class HomeWifiPage {
                 + "anyway, at your own risk, list it in hmgapi.json overrides.allow_cellular.", Ui.GREY);
         loadSaved();
         scan();
+    }
+
+    /** home Wi-Fi's row: where it is now, the time limit, and Connect now or Back */
+    void now() {
+        where.removeAllViews();
+        final WifiNow w = read();
+        LinearLayout state = Ui.row(a);
+        state.addView(Ui.dot(a, "failed".equals(w.state) || w.clash ? Ui.WARN : w.joined() ? Ui.ACCENT : Ui.GREY, 12));
+        LinearLayout words = Ui.column(a);
+        Ui.text(words, "Now: " + w.words(), 20, true, Ui.TEXT).setPadding(0, 0, 0, 0);
+        Ui.text(words, w.phone(), 18, false, Ui.GREY).setPadding(0, 0, 0, 0);
+        state.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        where.addView(state);
+        if (w.clash) {
+            Ui.button(state, "Move the hotspot", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    move();
+                }
+            });
+        }
+        if (w.connect()) connect(state);
+        if (w.back()) {
+            Ui.button(state, "Back to the car's Wi-Fi", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    request("back", null);
+                }
+            });
+        }
+    }
+
+    private void connect(LinearLayout state) {
+        final SharedPreferences prefs = a.getSharedPreferences("hmgapi", Context.MODE_PRIVATE);
+        final CheckBox limit = Ui.style(new CheckBox(a));
+        limit.setText("Turn off after");
+        limit.setTextColor(Ui.GREY);
+        Ui.size(limit, 18);
+        limit.setChecked(prefs.getBoolean("wifi_now_timer", true));
+        state.addView(limit);
+        final EditText minutes = Ui.field(a, "");
+        minutes.setInputType(InputType.TYPE_CLASS_NUMBER);
+        minutes.setGravity(android.view.Gravity.CENTER);
+        minutes.setText(String.valueOf(prefs.getInt("wifi_now_minutes", 30)));
+        minutes.setEnabled(limit.isChecked());
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(Ui.dp(a, 90), Ui.dp(a, 54));
+        ml.setMargins(Ui.dp(a, 8), 0, Ui.dp(a, 8), 0);
+        state.addView(minutes, ml);
+        Ui.text(state, "min", 18, false, Ui.GREY).setPadding(0, 0, Ui.dp(a, 14), 0);
+        limit.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton b, boolean on) {
+                minutes.setEnabled(on);
+                prefs.edit().putBoolean("wifi_now_timer", on).apply();
+            }
+        });
+        Ui.button(state, "Connect now", true, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!limit.isChecked()) {
+                    request("now", "0");
+                    return;
+                }
+                int m = -1;
+                try {
+                    m = Integer.parseInt(minutes.getText().toString().trim());
+                } catch (NumberFormatException e) {
+                    // left at -1: refused below
+                }
+                if (m < 1 || m > 240) {
+                    a.message("Home Wi-Fi", "Minutes: 1 to 240. Untick the box for no time limit.");
+                    return;
+                }
+                prefs.edit().putInt("wifi_now_minutes", m).apply();
+                request("now", String.valueOf(m));
+            }
+        });
+    }
+
+    /** the way out of a clash without a restart (hmgapid wifi move), at the owner's choice */
+    private void move() {
+        new Ui.Ask(a).setTitle("Move the hotspot now?")
+                .setMessage("The CarPlay and Android Auto hotspot gets other addresses, and home Wi-Fi can join. Phones on it drop, and Android "
+                        + "Auto may not connect again until the head unit restarts. A restart alone also fixes it.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Move", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        request("move", null);
+                    }
+                }).show();
+    }
+
+    /**
+     * The switch is saved, and hmgapid has the keeper started or stopped: nothing to apply with the base state in.
+     * Still planned: with the base state off, the car's Wi-Fi client feature comes and goes with this switch (one file,
+     * read at boot).
+     */
+    void switched(final boolean on) {
+        final boolean restart = on && !a.getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI);   // this boot's
+        if (restart) a.needRestart();
+        a.plan(new Runnable() {
+            @Override
+            public void run() {
+                tab.show(SettingsTab.current);   // the networks and "Now", with the keeper there or gone
+                a.message("Home Wi-Fi", !on ? "Off. Nothing to apply, and no restart needed."
+                        : restart ? "On from the next restart: the car's Wi-Fi client only comes on then. Nothing to apply."
+                        : "On, in a few seconds. Nothing to apply, and no restart needed.");
+            }
+        });
     }
 
     /** signal strength as four bars growing in height, lit up to the strength */
@@ -207,37 +264,24 @@ final class HomeWifiPage {
 
     /** wifi.json's state ("off" when it can't be read) */
     static String state() {
-        try {
-            return new JSONObject(UsbFolders.read(new File("/data/hmgapi/public/wifi.json"))).optString("state");
-        } catch (Exception e) {
-            return "off";
-        }
+        return read().state;
     }
 
-    /** home Wi-Fi's client is on a network, the hotspot off: up, or joined with a route or DNS step refused */
-    static boolean joined(String state) {
-        return "up".equals(state) || "failed".equals(state);
-    }
-
-    static String now() {
+    /** wifi.json ("off" when it can't be read) */
+    static WifiNow read() {
+        WifiNow n = new WifiNow();
         try {
             JSONObject w = new JSONObject(UsbFolders.read(new File("/data/hmgapi/public/wifi.json")));
-            String s = w.optString("state");
-            if ("up".equals(s)) return "connected, " + w.optInt("rssi") + " dBm, " + w.optInt("freq") + " MHz";
-            if ("waiting".equals(s)) return "the car is on: home Wi-Fi waits until it's off";
-            if ("projection".equals(s)) return "waiting: the car's Wi-Fi is kept for CarPlay and Android Auto, for up to 30 minutes";
-            if ("searching".equals(s)) return "the car is off: looking for a saved network";
-            if ("paused".equals(s)) return "paused: your network's channel can't be shared with the CarPlay and Android Auto hotspot, and the network shows no 2.4 GHz side. It joins again when projection ends";
-            if ("nonetworks".equals(s)) return "no saved networks yet";
-            if ("nolease".equals(s)) return "joined, waiting for an address";
-            if ("failed".equals(s)) return "joined, but its routes or DNS couldn't be set up, so mods have no internet through it (tried again at every check)";
-            if ("stock".equals(s)) return "the car's own Wi-Fi settings have the Wi-Fi";
-            if ("clash".equals(s)) return "a network uses 192.168.0.x, the car Wi-Fi's own addresses: it can't be used";
-            if ("off".equals(s)) return "off";
-            return s;
+            n.state = w.optString("state");
+            n.rssi = w.optInt("rssi");
+            n.freq = w.optInt("freq");
+            n.beside = w.optBoolean("beside");
+            n.clash = w.optBoolean("clash");
+            n.on = w.optBoolean("on");
         } catch (Exception e) {
-            return "off";
+            // as off
         }
+        return n;
     }
 
     /**
@@ -311,7 +355,7 @@ final class HomeWifiPage {
         }.start(a);
     }
 
-    /** hmgapid wifi now [minutes] | back: home Wi-Fi on request (in P; 0 minutes: until out of P), and back */
+    /** hmgapid wifi now [minutes] | back | move: home Wi-Fi on request (in P; 0 minutes: no time limit), and back */
     void request(final String verb, final String minutes) {
         new Ui.Job<Hmgapid.Result>() {
             @Override
@@ -322,6 +366,15 @@ final class HomeWifiPage {
             @Override
             void done(Hmgapid.Result r, Exception e) {
                 a.message("Home Wi-Fi", e != null ? "HMG-API isn't answering." : r.output.trim());
+                if (e != null || r.code != 0) return;
+                for (int s : new int[] { 3000, 12000 }) {   // the keeper acts within a few seconds: the row and its buttons as they are then
+                    where.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (where.getWindowToken() != null) now();
+                        }
+                    }, s);
+                }
             }
         }.start(a);
     }
@@ -455,7 +508,7 @@ final class HomeWifiPage {
                     a.message("Home Wi-Fi", e != null ? "HMG-API isn't answering." : r.output.trim());
                     return;
                 }
-                a.message("Home Wi-Fi", "Saved. The head unit joins it the next time the car is off in range.");
+                a.message("Home Wi-Fi", read().saved(r.output));
                 loadSaved();
             }
         }.start(a);
@@ -470,6 +523,8 @@ final class HomeWifiPage {
 
             @Override
             void done(Hmgapid.Result r, Exception e) {
+                String say = e != null ? "HMG-API isn't answering." : r.code != 0 ? r.output.trim() : WifiNow.note(r.output);
+                if (!say.isEmpty()) a.message("Home Wi-Fi", say);
                 loadSaved();
             }
         }.start(a);

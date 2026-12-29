@@ -46,7 +46,12 @@ echo "USER     PID   PPID  VSIZE  RSS     WCHAN    PC         NAME"
 p=\$(cat "$T/server"); [ "\$p" != crash ] || { p=\$(cat "$T/n" 2>/dev/null || echo 700); p=\$((p + 1)); echo \$p > "$T/n"; }
 echo "system    \$p   122   562200 61900 ffffffff 400e2408 S system_server"
 E
-printf '#!/bin/sh\necho "$*" >> "%s/pm.calls"\n[ ! -f "%s/no-pm" ] && echo "package:/system/framework/framework-res.apk"\n' "$T" "$T" > "$T/bin/pm"
+cat > "$T/bin/pm" <<E
+#!/bin/sh
+# each call with what boot.sh goes by at that moment: a check that fails says why it was asked
+echo "\$* (\$(cat $R/proc/sys/kernel/random/boot_id), up [\$(cat $T/booted)], failed starts [\$(cat $D/hook/starts)], hook: \$(echo \$(ls $D/hook)), dev: \$(echo \$(ls -A $R/dev)))" >> "$T/pm.calls" 2>&1
+[ ! -f "$T/no-pm" ] && echo "package:/system/framework/framework-res.apk"
+E
 chmod +x "$T"/bin/*
 for c in cp mv rm sync chmod cat; do
     real=$(command -v $c)
@@ -115,6 +120,9 @@ A='{"type": "add", "path": "/system/lib/libtest.so", "src": "files/lib", "stock"
    {"type": "add", "path": "/system/lib/libnew.so", "src": "files/lib", "stock": "any"}'
 mod_a() { mod a "$A"; cp "$T/m/lib.${1:-a}" "$D/mods/a/files/lib"; echo "tool a" > "$D/mods/a/files/tool"; }
 mod_b() { mod b '{"type": "add", "path": "/system/etc/zz.xml", "src": "files/zz", "stock": "any"}'; echo "xml b" > "$D/mods/b/files/zz"; }
+# the count of failed starts as the unit writes it (zygote.c, the engine): in one piece. With a plain ">" a
+# watching boot.sh can read it empty, on a busy machine for longer, and takes that for the guard having acted
+starts() { echo "$1" > "$D/hook/starts.new"; mv "$D/hook/starts.new" "$D/hook/starts"; }
 guard() { echo "boot guard" > "$D/SAFE"; }
 BOOT() { : > "$T/hmgapid.calls"; env PATH="$T/bin:$PATH" ROOT="$R" HMGAPI_PARK_POLL=1 HMGAPI_PARK_TRIES=3 HMGAPI_TEST_SETTLE=${SETTLE:-0} HMGAPI_UNDO_POLL=1 HMGAPI_UNDO_GOOD=3 HMGAPI_UNDO_TRIES=3 HMGAPI_UNDO_IDLE=1 HMGAPI_TEST_STEP=1 HMGAPI_TEST_WATCH=1 $SH "$D/boot.sh" > "$T/boot.out" 2>&1; }
 U() { set +e; out=$(env PATH="$T/bin:$PATH" ROOT="$R" $SH "$D/boot.sh" undo "$@" 2>&1); rc=$?; set -e; }
@@ -328,7 +336,7 @@ chmod +x "$T/bin/cp" "$T/bin/rm"; U
 check "no room for one file: by hand, that isn't finished" "2 library stock yes" "$rc $(cat "$R/system/lib/libtest.so") $(yes_no "$D/state/undo/by-owner")"
 sed 's/step=30/step=1/' install/common/boot.sh > "$T/boot1.sh"   # (it looks every half a minute after its tries)
 cp -Rp "$R" "$T/stuck"; GAVE='grep -qs "hasn.t worked yet" "$T/log.calls"'
-up() { rm -f "$T/gone" "$T/log.calls"; echo 0 > "$D/hook/starts"; echo 1 > "$T/booted"; BOOT; }
+up() { rm -f "$T/gone" "$T/log.calls"; starts 0; echo 1 > "$T/booted"; BOOT; }
 cp "$T/boot1.sh" "$D/boot.sh"; boot 3; up; until_ "$GAVE"; sleep 1; n1=$(calls "remount rw"); sleep 7
 check "... Android up: tried 3 times and once at the start, never with the file away, then left for the next start" "4 4 no yes" \
     "$n1 $(calls "remount rw") $(yes_no "$T/gone") $(yes_no "$D/state/undo/list")"
@@ -419,7 +427,7 @@ done
 unit; BOOT; sleep 1; mod_a; eng apply; guard
 until_ '[ -d "$D/state/undone" ]'
 check "an apply after this start's boot steps, then a crash loop: undone in the same start" "$BEFORE" "$(SYS)"
-unit; mod_a; eng apply; BOOT; echo 0 > "$D/hook/starts"; echo 1 > "$T/booted"; sleep 5
+unit; mod_a; eng apply; BOOT; starts 0; echo 1 > "$T/booted"; sleep 5
 check "a good start in the apply's own boot: the undo stays" yes "$(yes_no "$D/state/undo/list")"
 mod_b; eng apply; guard
 until_ '[ -d "$D/state/undone" ]'
@@ -429,14 +437,14 @@ check "... it ends when HMG-API is uninstalled" "" "$(pgrep -f "$D/boot.sh" || :
 
 # ---- a good start: the undo goes, only after a later kernel boot
 unit; mod_a; eng apply; AFTER=$(SYS)
-echo 0 > "$D/hook/starts"; echo 1 > "$T/booted"
+starts 0; echo 1 > "$T/booted"
 U proven
 check "a good start in the boot the apply ran in: kept (nothing started with its files yet)" "0 yes" "$rc $(yes_no "$D/state/undo/list")"
 boot 2; BOOT; sleep 5
 check "a start that hasn't booted: kept" yes "$(yes_no "$D/state/undo/list")"
 echo 1 > "$T/booted"; sleep 5
 check "... Android up, the wrapper still counting it as failed: kept" yes "$(yes_no "$D/state/undo/list")"
-echo 0 > "$D/hook/starts"
+starts 0
 until_ '[ ! -d "$D/state/undo" ]'
 check "... booted: the undo and its copies gone" no "$(yes_no "$D/state/undo")"
 guard; boot 3; BOOT; sleep 1
@@ -446,7 +454,7 @@ echo crash > "$T/server"; BOOT; echo 1 > "$T/booted"; sleep 6
 check "hooks off (nothing counts starts), system_server a new one each time: a crash loop, kept" yes "$(yes_no "$D/state/undo/list")"
 : > "$T/server"; sleep 4
 check "... no system_server: kept" yes "$(yes_no "$D/state/undo/list")"
-check "... Android not asked while it isn't a good start" no "$(yes_no "$T/pm.calls")"
+check "... Android not asked while it isn't a good start" "" "$(cat "$T/pm.calls" 2>/dev/null)"
 : > "$T/no-pm"; echo 812 > "$T/server"; sleep 6
 check "... Android not answering: kept" yes "$(yes_no "$D/state/undo/list")"
 rm "$T/no-pm"; until_ '[ ! -d "$D/state/undo" ]'
@@ -714,6 +722,6 @@ check "a trial apply: not proven either" "0 yes" "$rc $(yes_no "$D/state/undo/li
 boot 3; BOOT; sleep 1
 check "... undone at the next start, the mod left on" "$AFTER no" "$(SYS) $(yes_no "$D/mods/a/.disabled")"
 check "... one restart" 1 "$(calls reboot)"
-echo 0 > "$D/hook/starts"; echo 1 > "$T/booted"; sleep 6
+starts 0; echo 1 > "$T/booted"; sleep 6
 check "... and that start isn't a good one of what went back: the undo waits for the next" yes "$(yes_no "$D/state/undo/list")"
 exit $fail

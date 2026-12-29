@@ -748,6 +748,11 @@ public class MainActivity extends Activity {
     }
 
     void plan() {
+        plan(null);
+    }
+
+    /** nothing: instead of "Nothing to change" when the plan is empty (a switch that has taken effect already); null: that */
+    void plan(final Runnable nothing) {
         final android.app.Dialog wait = new Ui.Ask(this).setMessage("Checking what would change…").show();
         planning = true;
         // the turned-on mods' car commands with no answer yet (a new mod, an update that lists a new
@@ -788,6 +793,10 @@ public class MainActivity extends Activity {
                 }
                 if (!PlanLines.changes(r.output) && !ask.isEmpty()) {
                     commandsOnly(ask, true);   // nothing to apply, but commands wait for an answer (a reset, an adb install)
+                    return;
+                }
+                if (!PlanLines.changes(r.output) && nothing != null) {
+                    nothing.run();
                     return;
                 }
                 if (!PlanLines.changes(r.output)) {

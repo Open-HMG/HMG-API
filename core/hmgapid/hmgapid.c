@@ -124,6 +124,7 @@ typedef long sl;
 #ifndef SYSTEMDIR
 #define SYSTEMDIR "/system"   /* what zygote_lost reads (the tests: a fake /system) */
 #endif
+#define WIFI_CLIENT SYSTEMDIR "/etc/permissions/android.hardware.wifi.xml"   /* the car's Wi-Fi client feature (HomeWifi.CLIENT) */
 #ifndef ENGINE_JAR
 #define ENGINE_JAR "/system/framework/hmgapi-hook.jar"
 #endif
@@ -1356,7 +1357,7 @@ static int op_binds(int fd)
  *   ROOTDIR/state/service-priority.txt  "<mod> <name> normal": runs at normal priority; every
  *     other mod's service gets nice MOD_NICE and the lowest best-effort I/O class
  * A mod turned off is dropped from services.txt by the engine: stopped here (TERM,
- * then KILL after 5 s); turned on: started. A service that keeps exiting within a
+ * then KILL after 5 s, the home Wi-Fi keeper 45 s); turned on: started. A service that keeps exiting within a
  * minute is started again after 1, 2, 4 ... 300 s, and given up after 10 tries.
  * Safe mode (SAFEFILE): only HMG-API's own lines count, so every mod's service stops,
  * boot-start ones included. */
@@ -1808,12 +1809,26 @@ static void svc_start(struct svc *v, long now)
     if (go[0] >= 0) { x_close(go[0]); x_write(go[1], "1", 1); x_close(go[1]); }
 }
 
+/* the home Wi-Fi keeper (HomeWifi): stopped, it gives the radio back (the client off, the hotspot on) */
+static int is_wifi_keeper(const struct svc *v) { return seq(v->f[0], "hmgapi") && seq(v->f[1], "wifi"); }
+
+/* one keeper at a time: switched off and on again, the new one waits until the old one has given the radio back */
+static int wifi_ending(const struct svc *v)
+{
+    int i;
+    if (!is_wifi_keeper(v)) return 0;
+    for (i = 0; i < nsvc; i++) if (&svcs[i] != v && svcs[i].gone && svcs[i].pid > 0 && is_wifi_keeper(&svcs[i])) return 1;
+    return 0;
+}
+
 static void svc_stop(struct svc *v, long now)
 {
     if (v->pid > 0) {
         x_kill(-v->pid, SIGTERM);   /* its whole process group (setsid) */
         x_kill(v->pid, SIGTERM);
-        v->kill_at = now + 5;
+        /* the keeper waits up to 15 s each for the client to go off and the hotspot to come on (WifiAp): killed
+           in between, it would leave the car with no hotspot until a restart */
+        v->kill_at = now + (is_wifi_keeper(v) ? 45 : 5);
         v->stopping = 1;
     }
 }
@@ -2050,7 +2065,7 @@ static void svc_tick(void)
             status_dirty = 1;
             continue;
         }
-        if (v->state == S_WAIT && v->pid == 0 && v->next && now >= v->next && (seq(v->f[3], "boot") || android_up)) svc_start(v, now);
+        if (v->state == S_WAIT && v->pid == 0 && v->next && now >= v->next && (seq(v->f[3], "boot") || android_up) && !wifi_ending(v)) svc_start(v, now);
     }
     {
         static int last_ble = -1;
@@ -3026,6 +3041,7 @@ static int op_wifi_dev(int fd, int argc, char **argv)
 }
 
 /* home Wi-Fi for HMG-API's app: wifi saved | seen | join <ssid> [key] | forget <ssid> | now [minutes] | back
+ | move (the second hotspot to addresses the home network doesn't use)
  * (on request, in P; now 0: until out of P. The updater's way in later). projection [anyway|off]: the
  * radio for wireless CarPlay and Android Auto, the only one that isn't the app's or root's alone
  * (hmgapi.hook.Wifi.takeForProjection: a projection app's process, and mods that ask). The keeper's
@@ -3039,12 +3055,17 @@ static int op_wifi(int fd, int argc, char **argv)
     int n = 0;
     const char *v = argv[1];
     if (!((seq(v, "saved") && argc == 2) || (seq(v, "seen") && argc == 2) || (seq(v, "join") && (argc == 3 || argc == 4))
-          || (seq(v, "forget") && argc == 3) || (seq(v, "now") && argc <= 3) || (seq(v, "back") && argc == 2)
+          || (seq(v, "forget") && argc == 3) || (seq(v, "now") && argc <= 3) || (seq(v, "back") && argc == 2) || (seq(v, "move") && argc == 2)
           || (seq(v, "projection") && (argc == 2 || (argc == 3 && (seq(argv[2], "anyway") || seq(argv[2], "off"))))))) {
-        say(fd, "usage: wifi saved | seen | join <network> [key] | forget <network> | now [minutes] | back | projection [anyway|off]\n");
+        say(fd, "usage: wifi saved | seen | join <network> [key] | forget <network> | now [minutes] | back | move | projection [anyway|off]\n");
         return 2;
     }
-    if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "home Wi-Fi is off (HMG-API settings)\n"); return 1; }
+    if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) {   /* never switched on, or switched on a moment ago (HomeWifi.SOON) */
+        say(fd, x_stat64(ROOTDIR "/settings/allow/home_wifi", st) == 0
+            ? "home Wi-Fi is on, but not set up yet: try again in a few seconds. If that doesn't help, turn it off and on again (HMG-API settings)\n"
+            : "home Wi-Fi is off (HMG-API settings)\n");
+        return 1;
+    }
     if (seq(v, "projection") && !wifi_projection_known()) { say(fd, "home Wi-Fi's keeper is from an older HMG-API (restart the head unit)\n"); return 1; }
     if (argc == 4 && slen(argv[3]) > 100) { say(fd, "that key is too long\n"); return 2; }
     a[n++] = SH; a[n++] = ROOTDIR "/state/wifi.sh"; a[n++] = argv[1];
@@ -3208,9 +3229,13 @@ static int op_allow(int fd, int argc, char **argv)
         return 2;
     }
     if (seq(argv[1], "ble")) status_dirty = 1;
+    /* what starts and stops by the published state (home Wi-Fi's keeper by services.txt, BLE by state.json): with the
+       base state in no file changes, so no apply would publish it */
     publish_state();
     say(fd, argv[2]);
     say(fd, "\n");
+    if (seq(argv[1], "home_wifi") && seq(argv[2], "on") && x_stat64(WIFI_CLIENT, st) != 0)
+        say(fd, "the car's Wi-Fi client isn't on yet: apply the changes (hmgapid engine apply), then restart the head unit\n");
     return 0;
 }
 
@@ -3591,6 +3616,8 @@ static int client(int argc, char **argv)
 
 /* ---------------- home Wi-Fi's helper (run locally, not through the daemon) ----------------
  * hmgapid wpa <ctrl socket> <cmd>  one wpa_supplicant (or hostapd) control command, its answer on stdout
+ * hmgapid wpa <ctrl socket> -      the command from stdin (its first line): one with a network's key in it, which must
+ *                                  not be in an argument (every process can read those)
  * Used by HMG-API's home Wi-Fi keeper (state/wifi.sh). */
 #define x_send(fd, b, n) S4(289, fd, b, n, 0)
 #define x_recv(fd, b, n) S4(291, fd, b, n, 0)
@@ -3603,7 +3630,22 @@ static int wpa_ctl(int argc, char **argv)
     struct { int fd; short ev, rev; } pf;
     int fd, i, r;
     sl n, pid = x_getpid();
-    if (argc != 4 || slen(argv[2]) >= sizeof to.path) { out(2, "usage: hmgapid wpa <ctrl socket> <command>\n"); return 2; }
+    static char in[512];
+    const char *cmd;
+    if (argc != 4 || slen(argv[2]) >= sizeof to.path) { out(2, "usage: hmgapid wpa <ctrl socket> <command, or - for stdin>\n"); return 2; }
+    cmd = argv[3];
+    if (seq(cmd, "-")) {
+        ul got = 0, j;
+        while (got < sizeof in - 1 && (n = x_read(0, in + got, sizeof in - 1 - got)) != 0) {
+            if (n == -EINTR) continue;
+            if (n < 0) break;
+            got += (ul)n;
+        }
+        if (got == sizeof in - 1) { out(2, "hmgapid: wpa: that command is too long\n"); return 2; }
+        for (j = 0; j < got && in[j] != '\n'; j++) ;
+        in[j] = 0;
+        cmd = in;
+    }
     mset(&to, 0, sizeof to); mset(&me, 0, sizeof me);
     to.fam = me.fam = 1;   /* AF_UNIX */
     mcpy(to.path, argv[2], slen(argv[2]));
@@ -3613,7 +3655,7 @@ static int wpa_ctl(int argc, char **argv)
     fd = (int)x_socket(1, 2, 0);   /* AF_UNIX, SOCK_DGRAM */
     if (fd < 0 || x_bind(fd, &me, 2 + 20) < 0) { out(2, "hmgapid: wpa: no socket\n"); return 1; }
     if (x_connect(fd, &to, sizeof to) < 0) { out(2, "hmgapid: wpa: wpa_supplicant isn't answering\n"); x_close(fd); return 1; }
-    if (x_send(fd, argv[3], slen(argv[3])) < 0) { out(2, "hmgapid: wpa: send failed\n"); x_close(fd); return 1; }
+    if (x_send(fd, cmd, slen(cmd)) < 0) { out(2, "hmgapid: wpa: send failed\n"); x_close(fd); return 1; }
     for (;;) {
         pf.fd = fd; pf.ev = POLLIN; pf.rev = 0;
         r = (int)x_poll(&pf, 1, 10000);

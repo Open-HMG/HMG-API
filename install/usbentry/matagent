@@ -498,7 +498,7 @@ if [ "$MODE" = uninstall ]; then
         keep_log
         exit 0
     fi
-    toast "HMG-API: uninstalling. Keep the car in P for about a minute."
+    toast "HMG-API: uninstalling. Keep the car in P for a minute or two."
     # the payload's hmgapid for the remount, should the unit's be gone (a firmware update) and the
     # unit's own uninstall.sh run: /data/hmgapi has none beside it
     HMGAPI_SOURCE=usbentry HMGAPI_STICK_HMGAPID=$P/hmgapid sh "$UN" > "$ILOG" 2>&1
