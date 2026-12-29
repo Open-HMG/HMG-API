@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Installing or updating HMG-API repairs missing execute permissions on Android's
+  launcher and its stock fallback, even when the files already have the right
+  contents. Uninstalling checks the restored launcher too. Tested off-car only.
+
 - Fix installation on NEMESIS 1.17.1/1.17.2 when LivePatch keeps a destination
   directory read-only (#477): bypass the farm during install and uninstall, with
   an ordinary-remount fallback for older NEMESIS. Check all destination directories

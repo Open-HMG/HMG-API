@@ -54,10 +54,14 @@ remount() {
 put() {
     local src=$P/$1 dst=$ROOT$2 want
     want=$(sum "$src")
-    [ "$(sum "$dst")" = "$want" ] && return 0
+    if [ "$(sum "$dst")" = "$want" ]; then
+        [ "$1" != app_process ] || ensure_launcher_mode "$dst"
+        return 0
+    fi
     cp "$src" "$dst.hmgapi-new" || fail "copy $1"
     chmod "$3" "$dst.hmgapi-new"; chown root:"$4" "$dst.hmgapi-new" 2>/dev/null
     [ "$(sum "$dst.hmgapi-new")" = "$want" ] || { rm -f "$dst.hmgapi-new"; fail "md5 mismatch after copying $1"; }
+    [ "$1" != app_process ] || ensure_launcher_mode "$dst.hmgapi-new"
     mv "$dst.hmgapi-new" "$dst" || { rm -f "$dst.hmgapi-new"; fail "rename onto $2"; }
     log "installed $2"
 }
@@ -286,12 +290,14 @@ rm -f "$ROOT/data/dalvik-cache/system@framework@hmgapi-hook.jar@classes.dex"
 if [ -z "$UPDATE" ]; then
     not_stock "$B" && fail "${Z#/system/bin/} is an HMG-API wrapper or NEMESIS LivePatch's script, not a stock app_process, so it can't be kept as the stock copy; nothing was changed"
     cp "$B" "$KEEP.hmgapi-new" || fail "copy app_process"
-    chmod 755 "$KEEP.hmgapi-new"; chown root:shell "$KEEP.hmgapi-new" 2>/dev/null
+    chown root:shell "$KEEP.hmgapi-new" 2>/dev/null
+    ensure_launcher_mode "$KEEP.hmgapi-new"
     [ "$(sum "$KEEP.hmgapi-new")" = "$HAVE" ] || { rm -f "$KEEP.hmgapi-new"; fail "app_process copy md5 mismatch"; }
     mv "$KEEP.hmgapi-new" "$KEEP" || fail "keep stock app_process"
 elif [ -n "$RESCUE" ]; then
     cp "$BAK" "$KEEP.hmgapi-new" || fail "copy the app_process backup"
-    chmod 755 "$KEEP.hmgapi-new"; chown root:shell "$KEEP.hmgapi-new" 2>/dev/null
+    chown root:shell "$KEEP.hmgapi-new" 2>/dev/null
+    ensure_launcher_mode "$KEEP.hmgapi-new"
     [ "$(sum "$KEEP.hmgapi-new")" = "$RBAK" ] || { rm -f "$KEEP.hmgapi-new"; fail "app_process backup copy md5 mismatch"; }
     mv "$KEEP.hmgapi-new" "$KEEP" || fail "keep stock app_process"
     log "app_process.hmgapi-stock: back from the stock backup ($RBAK)"
@@ -299,7 +305,9 @@ fi
 # the last word before the wrapper goes in: it runs app_process.hmgapi-stock, which must be a
 # stock binary, or no zygote starts
 [ -f "$KEEP" ] && ! not_stock "$KEEP" || fail "app_process.hmgapi-stock isn't a stock binary, so the wrapper wasn't written (HMG-API's other files are, harmless without it). Please send this line to the HMG-API maintainers."
+ensure_launcher_mode "$KEEP"
 for z in $ZS; do put app_process "$z" 755 shell; done
+for z in $ZS; do check_launcher_mode "$ROOT$z" || fail "$z is not executable for Android"; done
 hook_add /system/etc/install-recovery.sh top || fail "boot hook in install-recovery.sh"
 hook_add /system/etc/qb_runtime.sh end || fail "boot hook in qb_runtime.sh"
 sync

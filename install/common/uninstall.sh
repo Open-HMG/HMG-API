@@ -163,10 +163,12 @@ else
         b=$ROOT$z
         if [ "$(sum "$b")" != "$ORIG" ]; then
             cp "$SRC" "$b.hmgapi-new" || fail "copy the stock app_process"
-            chmod 755 "$b.hmgapi-new"; chown root:shell "$b.hmgapi-new" 2>/dev/null
+            chown root:shell "$b.hmgapi-new" 2>/dev/null
+            ensure_launcher_mode "$b.hmgapi-new"
             [ "$(sum "$b.hmgapi-new")" = "$ORIG" ] || { rm -f "$b.hmgapi-new"; fail "app_process md5 mismatch after copy"; }
             mv "$b.hmgapi-new" "$b" || { rm -f "$b.hmgapi-new"; fail "rename onto ${z#/system/bin/}"; }
         fi
+        ensure_launcher_mode "$b"
         log "${z#/system/bin/}: stock again ($ORIG)"
     done
 fi
