@@ -427,6 +427,7 @@ rm -rf "$X/data/hmgapi/wifi/seen" "$T/keyfile" "$T/keydir"
 out=$(HMGAPI_WIFI_PSK= verb join Cafe)
 has "join: a checksum that can't be written is said" "the car's Wi-Fi checksum not updated, so its Wi-Fi client may not start: checksum not written: chown" "$out"
 has "... the network still saved" "saved: Cafe" "$out"
+check "... in the answer as it is, without the log's time" "the car's Wi-Fi checksum not updated" "$(echo "$out" | grep checksum | cut -c1-36)"
 verb forget Cafe >/dev/null; rm "$F/fw/crc.fail"
 mv "$NET" "$NET.keep"; mkdir -p "$X/system/etc/wifi"; printf 'update_config=1\nctrl_interface=wlan0\npmf=1\n' > "$X/system/etc/wifi/wpa_supplicant.conf"
 # put_net's chown says whether a config was already there: join writes nothing of its own before put_net
@@ -2364,8 +2365,13 @@ rc=0; out=$(verb forget 'Café') || rc=$?
 has "... forgotten: from the file, and said that the running client keeps it until a restart" "gone after a restart" "$out"
 check "... no other network touched" "0 Willows Idle Café" "$(grep -c 'Café' "$NET" || true) $(cut -d'|' -f2 "$F/fw/nets" | tr '\n' ' ' | sed 's/ $//')"
 # the client refuses it: no half network left, and said
+WL=$X/data/hmgapi/logs/hmgapi/wifi.log; mkdir -p "${WL%/*}"; : > "$WL"   # as hmgapid makes it for the keeper
 : > "$F/fw/setnet.fail"; out=$(HMGAPI_WIFI_PSK=refused-key-1 verb join Refused || true); rm -f "$F/fw/setnet.fail"
-has "the running client refuses a network: said" "it can join after a restart" "$out"
+check "the running client refuses a network: said, the answer only what the owner reads" "saved: Refused
+the car's Wi-Fi client didn't take it while running: it can join after a restart" "$out"
+has "... and in the keeper's log" "a network saved, but the running Wi-Fi client didn't take it" "$(cat "$WL")"
+rm -f "$WL"; : > "$F/fw/setnet.fail"; out=$(HMGAPI_WIFI_PSK=refused-key-1 verb join Refused || true); rm -f "$F/fw/setnet.fail"
+check "... no log there (the keeper never ran): only said" "2 no" "$(echo "$out" | grep -c .) $(yn test -f "$WL")"
 check "... nothing half-made left in it" "0 3" "$(grep -c Refused "$F/fw/nets" || true) $(grep -c . "$F/fw/nets")"
 verb forget Refused >/dev/null; verb forget Idle >/dev/null
 # the client running but not answering: refused, nothing changed
