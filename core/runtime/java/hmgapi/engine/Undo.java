@@ -78,7 +78,8 @@ final class Undo {
                 if (thisFirmware && !l.equals("firmware " + firmware(e))) return false;
             } else if ("binds".equals(w[0]) && w.length == 2) {
                 addMods(bindMods, w[1]);
-            } else if ("folder".equals(w[0]) && w.length == 2) {
+            } else if ("folder".equals(w[0])) {
+                if (w.length != 2 || !Engine.systemPath(w[1])) return false;
                 folders.add(w[1]);
             } else if ("file".equals(w[0])) {
                 if (w.length != 9 || !Engine.systemPath(w[8])) return false;
@@ -444,9 +445,9 @@ final class Undo {
         Map<String, Object> to = (Map<String, Object>) state.get("files");
         for (String key : new String[] { Engine.MADE, Engine.OPENED }) {
             // those of then and now, but only the ones there: one the undo took away may be someone else's when it's there again
-            Set<String> there = e.folders(was, key);
-            there.addAll(e.folders(state, key));
-            Engine.setFolders((Map<String, Object>) state, key, there);
+            Map<String, Object> there = e.folderRecords(state, key);
+            there.putAll(e.folderRecords(was, key));
+            Engine.setFolders((Map<String, Object>) state, key, there.values());
         }
         Map<?, ?> from = was.get("files") instanceof Map ? (Map<?, ?>) was.get("files") : new LinkedHashMap<String, Object>();
         for (String p : all) {

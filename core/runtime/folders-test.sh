@@ -188,6 +188,54 @@ check "... a file beside an empty one: only the folder it's in is opened" "0 755
 left; mod a $F; engf "put:$F" apply; eng restore
 check "an apply into them that fails, then a restore: as they were" "0 700 700" "$rc $(modes)"
 
+# ---- one it opened goes back exactly as it was found: its own label too, not its parent's
+labelled() { left; printf '%s 0 0 u:object_r:own_file:s0\n' /system/etc/a.b /system/etc/a.b/deep >> "$R/meta.txt"; }
+owns() { echo "$(own /system/etc/a.b)|$(own /system/etc/a.b/deep)"; }
+FOUND="700 0 0 u:object_r:own_file:s0|700 0 0 u:object_r:own_file:s0"
+labelled; mod a $F; eng apply
+check "folders with a label of their own: opened with their parent's" "0 $OPEN|$OPEN" "$rc $(owns)"
+eng restore
+check "... and as found after a restore" "0 $FOUND" "$rc $(owns)"
+labelled; mod a $F; eng apply; undo; eng restore
+check "... also after an undo of that apply" "0 $FOUND" "$rc $(owns)"
+labelled; mod a $F; eng apply; proven; rm -r "$D/mods/a"; eng apply; undo; eng firmware-reset; eng restore
+check "... after the undo of a later one, and a firmware update that left the file" "0 $FOUND" "$rc $(owns)"
+left; mod a $F; eng apply
+python3 -c 'import json, sys; s = json.load(open(sys.argv[1])); s["opened"] = ["/system/etc/a.b", "/system/etc/a.b/deep"]; json.dump(s, open(sys.argv[1], "w"))' "$D/state/files.json"
+eng restore
+check "... a record without how they were found: root's only" "0 700 700 None" "$rc $(modes) $(rec opened)"
+
+# ---- a folder that can't be set (a refused chown, a label that doesn't take): noted, and nothing stops for it
+labelled; mod a $F; eng apply; engf "folder:/system/etc/a.b/deep" restore
+check "a restore that can't close one: every file is back all the same" "0 700 755 no" "$rc $(modes) $(yn $F)"
+has "... it says so" "note     /system/etc/a.b/deep: " "$out"
+has "... and that one stays on record" "'path': '/system/etc/a.b/deep'" "$(rec opened)"
+files_left=$(grep '^files_left() ' install/common/uninstall.sh)
+check "... which an uninstall doesn't take for a file that's still changed" "0" "$(S=$D/state; eval "$files_left"; files_left && echo left || echo 0)"
+eng restore
+check "... the next restore closes it, as found" "0 $FOUND None" "$rc $(owns) $(rec opened)"
+labelled; mod a $F; eng apply; proven; export HMGAPI_TEST_CUT=settings; eng restore; unset HMGAPI_TEST_CUT
+check "a restore cut off with the folders closed" "700 700 no yes" "$(modes) $(yn $F) $(yn /data/hmgapi/state/journal.json)"
+engf "folder:/system/etc/a.b/deep" recover
+check "... a recover that can't open one again: done, the file is back" "0 755 700 yes no" "$rc $(modes) $(yn $F) $(yn /data/hmgapi/state/journal.json)"
+has "... it says so" "note     /system/etc/a.b/deep: " "$out"
+eng apply
+check "... the next apply opens it" "0 755 755" "$rc $(modes)"
+eng restore
+check "... and a restore still has them as found" "0 $FOUND" "$rc $(owns)"
+left; mod a $F; engf "folder:/system/etc/a.b/deep" apply
+check "an apply that can't open one: its file goes in all the same" "0 755 700 yes" "$rc $(modes) $(yn $F)"
+eng apply
+check "... the next apply opens it" "0 755 755" "$rc $(modes)"
+unit; mod a $F; eng apply; proven; rm -r "$D/mods/a"; export HMGAPI_TEST_CUT=settings; eng apply; unset HMGAPI_TEST_CUT; engf "folder:/system/etc/a.b/deep" recover
+check "a removal cut off, and a recover that can't open the folder it makes again: done, the file is back" "0 755 700 yes no" "$rc $(modes) $(yn $F) $(yn /data/hmgapi/state/journal.json)"
+mod a $F; eng apply
+check "... the next apply opens it" "0 755 755" "$rc $(modes)"
+
+# ---- the undo's list: a folder line is checked as a file line is
+unit; mod a $F; eng apply; echo "folder /system/../data/hmgapi/public" >> "$D/state/undo/list"; mod b /system/etc/b.c/y.conf; eng apply
+check "a folder line that isn't a plain /system path: that list isn't used" "0 folder /system/etc/b.c" "$rc $(grep '^folder' "$D/state/undo/list")"
+
 # ---- a folder that isn't HMG-API's: never touched
 unit; chmod 700 "$R/system/etc/stock" "$R/system/etc/empty"; mod a /system/etc/stock/x.conf; eng apply; eng apply
 check "a file added to a stock folder: its mode stays" "0 700 700" "$rc $(mode /system/etc/stock) $(mode /system/etc/empty)"
