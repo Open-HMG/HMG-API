@@ -252,6 +252,15 @@ check "files.json still names files after the restore: stopped, nothing removed"
 fresh; UP=1 eng apply; UP=1 un --purge
 check "a finished apply: stock, the data gone" "0 stock no" "$(unit)"
 check "... no recover asked for" "restore --gear-unknown-ok" "$(cat $T/engine.calls)"
+# ... a folder it opened that can't be closed again: said, and in install.log
+nd() { fresh; mkdir -m 700 $R/system/lib/nd; printf '{"changes": [{"type": "add", "path": "/system/lib/nd/n.so", "src": "n"}]}\n' > $D/mods/m/patches.json; UP=1 eng apply; }
+nd; export HMGAPI_TEST_FAIL="folder:/system/lib/nd"; UP=1 un; unset HMGAPI_TEST_FAIL
+check "a folder the restore can't close again: uninstalled all the same" "0 stock yes" "$(unit)"
+has "... which one" "note     /system/lib/nd: couldn't set all of the folder's mode, owner and label" "$out"
+has "... said" "warning: a folder named above is empty, but doesn't have the mode, owner and label it was found with" "$out"
+check "... both in install.log" "2" "$(grep -c -e "note     /system/lib/nd: " -e "warning: a folder named above" $D/install.log)"
+nd; UP=1 un
+hasnt "... one that closes: no word of it" "folder named above" "$out"
 # ... uninstalled with the data kept, then again (the stick, say): no engine is there to ask
 fresh; UP=1 eng apply; UP=1 un
 check "a finished apply, no --purge: stock, the data kept" "0 stock yes" "$(unit)"

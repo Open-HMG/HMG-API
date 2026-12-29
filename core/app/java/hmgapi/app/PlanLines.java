@@ -79,6 +79,23 @@ final class PlanLines {
         return mods;
     }
 
+    /** Does an engine plan change /system, a file or a folder's mode (only in P: hmgapi.engine.ParkGate)? */
+    static boolean filesChange(String out) {
+        for (String l : out.split("\n")) {
+            if (l.startsWith("change ") || l.startsWith("update ") || l.startsWith("restore ")) return true;
+        }
+        return false;
+    }
+
+    /** Does an engine plan change anything? */
+    static boolean changes(String out) {
+        for (String l : out.split("\n")) {
+            if (l.startsWith("change ") || l.startsWith("update ") || l.startsWith("restore ")) return true;
+            if (l.startsWith("setting ")) return true;
+        }
+        return false;
+    }
+
     /** hmgapi.engine.UsbPort's words in a plan: SAID, and RESET when it can put the port back */
     static final String USB_PORT = "the USB port is in computer mode", USB_RESET = "engine usb-port reset";
 
@@ -97,6 +114,7 @@ final class PlanLines {
             for (String l : e.getValue()) System.out.println(e.getKey() + ": " + l);
         }
         if (a.length > 0 && a[0].equals("--usb-port")) System.out.println("usb port: " + usbPort(b.toString()));
+        if (a.length > 0 && a[0].equals("--changes")) System.out.println("changes: " + changes(b.toString()) + " files: " + filesChange(b.toString()));
         if (a.length > 0 && a[0].equals("--mods")) System.out.println("mods: " + changedMods(b.toString()));
     }
 }

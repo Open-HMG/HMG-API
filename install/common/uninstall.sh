@@ -305,6 +305,11 @@ elif { [ -z "$ROOT" ] || [ -n "$HMGAPI_TEST_ENGINE" ]; } \
         *"maybe not stock"*) log_text "$r"; log "mods' changes undone, but the files named above may not be stock" ;;
         *) [ -n "$LOST" ] || bad_journal || log "mods' changes back to stock" ;;
     esac
+    # a folder the engine opened for a mod's file and couldn't close again (Engine.setFolder): it goes on, this too
+    case "$r" in *"couldn't set all of the folder"*)
+        case "$r" in *"maybe not stock"*) ;; *) log_text "$r" ;; esac
+        log "warning: a folder named above is empty, but doesn't have the mode, owner and label it was found with" ;;
+    esac
     # a cut-off apply's record that was damaged, or a file of it with no good copy left (the engine
     # drops the record once every file in it is stock): nothing more can be done from here
     if bad_journal; then
