@@ -159,3 +159,7 @@ projection Android Auto density 200 [aadpi]
 
 `problem` lines are things HMG-API won't do, with the reason. Nothing else is
 affected. If the plan says a restart is needed, the app offers it.
+
+If the head unit loses power during **Apply changes**, HMG-API can finish restoring
+Android settings when the head unit starts again. If Android's settings are still
+unavailable after startup, HMG-API tries again once, a minute later.

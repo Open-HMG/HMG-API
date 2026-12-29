@@ -4047,10 +4047,13 @@ public final class Engine {
     @SuppressWarnings("unchecked")
     int releaseHeld() throws Exception {
         if (!journalFile.exists()) finishSettings();
+        // boot.sh retries a nonzero exit once. Still release any apps we can.
+        boolean waiting = settingsPendingFile.exists();
+        if (waiting) out.add("settings still waiting for Android, retry release-held");
         Set<String> held = readHeld();
         if (held.isEmpty()) {
             out.add("no apps held");
-            return 0;
+            return waiting ? 1 : 0;
         }
         Map<String, Object> pending = journalFile.exists() ? journal() : null;
         if (journalFile.exists() && (pending == null || !Boolean.TRUE.equals(pending.get("committed")))) {
@@ -4065,7 +4068,7 @@ public final class Engine {
             out.add("held     " + held + ": Android isn't up yet");
             return 1;
         }
-        return release(held).isEmpty() ? 0 : 1;
+        return release(held).isEmpty() && !waiting ? 0 : 1;
     }
 
     File heldFile() { return new File(stateDir, "held.txt"); }
