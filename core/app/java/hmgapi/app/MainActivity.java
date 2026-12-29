@@ -245,7 +245,7 @@ public class MainActivity extends Activity {
                 if (run != statusRun) return;   // an older check that finished late: a newer plan stands
                 // here, after that check and on the UI thread: lastPlan is only ever the newest plan
                 if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) planned(r.output);   // a problem's plan still has the hook lines
-                pendingChanges = e == null && r.code == 0 && changes(r.output);
+                pendingChanges = e == null && r.code == 0 && PlanLines.changes(r.output);
                 changesPill();
                 mark();
                 if (modsTab != null) modsTab.planArrived();
@@ -776,7 +776,7 @@ public class MainActivity extends Activity {
                 wait.dismiss();
                 planning = false;
                 statusRun++;   // this answer is newer than any check still running
-                boolean changed = e == null && r.code == 0 && changes(r.output);
+                boolean changed = e == null && r.code == 0 && PlanLines.changes(r.output);
                 if (e == null && (r.code == 0 || r.code == PLAN_PROBLEM)) planned(r.output);
                 pendingChanges = changed;
                 changesPill();
@@ -791,20 +791,20 @@ public class MainActivity extends Activity {
                             .setPositiveButton("OK", null).show();
                     return;
                 }
-                if (!changes(r.output) && !ask.isEmpty()) {
+                if (!PlanLines.changes(r.output) && !ask.isEmpty()) {
                     commandsOnly(ask, true);   // nothing to apply, but commands wait for an answer (a reset, an adb install)
                     return;
                 }
-                if (!changes(r.output) && nothing != null) {
+                if (!PlanLines.changes(r.output) && nothing != null) {
                     nothing.run();
                     return;
                 }
-                if (!changes(r.output)) {
+                if (!PlanLines.changes(r.output)) {
                     message("Nothing to change", restartNeeded() ? "Everything is applied. Mods with code start or stop at the next restart."
                             : "Everything is applied.");
                     return;
                 }
-                final boolean files = filesChange(r.output);
+                final boolean files = PlanLines.filesChange(r.output);
                 LinearLayout view = Ui.column(MainActivity.this);
                 view.addView(PlanView.view(MainActivity.this, r.output));
                 final List<android.widget.Switch> allow = ask.isEmpty() ? null : CommandOk.section(MainActivity.this, view, ask);
@@ -943,23 +943,6 @@ public class MainActivity extends Activity {
 
     void message(String title, String text) {
         new Ui.Ask(this).setTitle(title).setMessage(text).setPositiveButton("OK", null).show();
-    }
-
-    /** Does an engine plan change files on /system (only in P: hmgapi.engine.ParkGate)? */
-    static boolean filesChange(String out) {
-        for (String l : out.split("\n")) {
-            if (l.startsWith("change ") || l.startsWith("update ") || l.startsWith("restore ")) return true;
-        }
-        return false;
-    }
-
-    /** Does an engine plan change anything? */
-    static boolean changes(String out) {
-        for (String l : out.split("\n")) {
-            if (l.startsWith("change ") || l.startsWith("update ") || l.startsWith("restore ")) return true;
-            if (l.startsWith("setting ")) return true;
-        }
-        return false;
     }
 
     /** Engine output for people: no unchanged files, md5s or per-file write lines. */

@@ -19,6 +19,7 @@ import java.util.TreeSet;
  *                          firmware &lt;ro.build.fingerprint&gt;
  *                          binds &lt;mods|-&gt;
  *                          file &lt;md5|absent&gt; &lt;mode&gt; &lt;uid&gt; &lt;gid&gt; &lt;label|-&gt; &lt;copy|-&gt; &lt;mods|-&gt; &lt;path&gt;
+ *                          folder &lt;path&gt;   (HMG-API made it since: gone again once empty; innermost first)
  *   state/undo/files/N     the saved copies, by the list's name
  *   state/undo/files.json, binds.txt   the engine's record and the binds then
  *   state/undo/stock/&lt;path&gt;             a stock backup that record names, replaced since (keepStock)
@@ -44,6 +45,7 @@ final class Undo {
     final File dir;
     final Map<String, Entry> files = new LinkedHashMap<String, Entry>();
     final Set<String> bindMods = new TreeSet<String>();
+    final TreeSet<String> folders = new TreeSet<String>();
     private int next;
 
     private Undo(Engine e) {
@@ -76,6 +78,9 @@ final class Undo {
                 if (thisFirmware && !l.equals("firmware " + firmware(e))) return false;
             } else if ("binds".equals(w[0]) && w.length == 2) {
                 addMods(bindMods, w[1]);
+            } else if ("folder".equals(w[0])) {
+                if (w.length != 2 || !Engine.systemPath(w[1])) return false;
+                folders.add(w[1]);
             } else if ("file".equals(w[0])) {
                 if (w.length != 9 || !Engine.systemPath(w[8])) return false;
                 Entry x = new Entry();
@@ -173,6 +178,7 @@ final class Undo {
             b.append("file ").append(x.md5).append(' ').append(x.mode).append(' ').append(x.uid).append(' ').append(x.gid).append(' ')
                     .append(x.context).append(' ').append(x.copy).append(' ').append(ids(x.mods)).append(' ').append(f.getKey()).append('\n');
         }
+        for (String d : folders.descendingSet()) b.append("folder ").append(d).append('\n');
         Engine.write(new File(dir, "list"), b.toString());
     }
 
@@ -229,7 +235,7 @@ final class Undo {
             return;
         }
         Map<String, Object> state = e.loadState();
-        paths.addAll(back(state, was, u.files.keySet(), paths));
+        paths.addAll(back(e, state, was, u.files.keySet(), paths));
         stockBack(e, u.dir, paths);
         if (e.planOnly) e.takenOver = state;
         else Engine.write(e.stateFile, Json.write(state));
@@ -297,12 +303,10 @@ final class Undo {
      * Before any engine command that has the engine's lock: waits for boot.sh's undo if it's at work
      * (it checks for a running engine after taking its own lock, so never both), then makes the
      * record match an undo that finished without the engine. False: the undo is still at work.
+     * (engine sites takes the lock in between and only waits, without it: it doesn't use the record.)
      */
     static boolean settle(Engine e) throws Exception {
-        for (int i = 0; atWork(e); i++) {
-            if (i >= 600) return false;
-            Thread.sleep(200);
-        }
+        if (!over(e)) return false;
         File d = undone(e);
         if (!d.isDirectory()) return true;
         Undo u = new Undo(e);
@@ -320,7 +324,16 @@ final class Undo {
             e.out.add("WARNING: the record from the last good start can't be read (" + x.getClass().getSimpleName() + "); `engine status` shows the files that went back");
         }
         Map<String, Object> state = e.loadState();
-        List<String> halves = back(state, was, u.files.keySet(), paths);
+        // the folders made since the last good start went with the undo: one that's there again, or had someone
+        // else's file in it, isn't HMG-API's to take away (unless a file that couldn't go back is in it)
+        Set<String> made = e.folders(state, Engine.MADE);
+        for (String f : u.folders) {
+            boolean in = false;
+            for (String p : stay) in |= p.startsWith(f + "/");
+            if (!in) made.remove(f);
+        }
+        Engine.setFolders(state, Engine.MADE, made);
+        List<String> halves = back(e, state, was, u.files.keySet(), paths);
         Map<String, Object> j = e.journalFile.exists() ? e.journal() : null;
         if (j != null) {
             // an apply cut off, or a trial: its files are further back already, so recover only does its settings
@@ -334,7 +347,7 @@ final class Undo {
             }
             j.put("entries", rest);
             j.put("binds", binds.isFile() ? Engine.read(binds) : null);
-            back((Map<?, ?>) j.get("state"), was, u.files.keySet(), paths);
+            back(e, (Map<?, ?>) j.get("state"), was, u.files.keySet(), paths);
             Engine.write(e.journalFile, Json.write(j));
         }
         stagedOff(e, u, j);
@@ -348,6 +361,20 @@ final class Undo {
             LiveState.publish(e);
         } catch (Exception x) {
             e.out.add("WARNING: couldn't publish the mods' state: " + x);   // the command goes on: the next one publishes it
+        }
+        return true;
+    }
+
+    /** waits for boot.sh's undo if it's at work, two minutes at most; false: it still is, and the owner is told */
+    static boolean over(Engine e) throws InterruptedException {
+        String t = e.host ? Engine.env("HMGAPI_TEST_UNDO_WAIT", null) : null;   // off-car tests: seconds
+        int tries = t == null ? 600 : Integer.parseInt(t) * 5;
+        for (int i = 0; atWork(e); i++) {
+            if (i >= tries) {
+                e.out.add("busy: HMG-API is putting back files that kept Android from starting; try again when it has");
+                return false;
+            }
+            Thread.sleep(200);
         }
         return true;
     }
@@ -408,9 +435,10 @@ final class Undo {
             if (new File(e.data, "mods/" + id).isDirectory() || new File(e.data, "pending/" + id).isDirectory()) staged.add(id);
         }
         Map<String, Object> state = e.loadState();
-        back(state, was, u.files.keySet(), u.files.keySet());
+        back(e, state, was, u.files.keySet(), u.files.keySet());
         stockBack(e, u.dir, u.files.keySet());
         j.put("entries", entries);
+        j.put(Engine.MADE, new ArrayList<Object>(u.folders));
         j.put("binds", binds.isEmpty() ? null : binds);
         j.put("staged", staged);
         j.put("state", state);
@@ -423,10 +451,16 @@ final class Undo {
      * "half", so the next apply or restore writes both (Engine.half). Returned: the apps with the one it had then.
      */
     @SuppressWarnings("unchecked")
-    private static List<String> back(Map<?, ?> state, Map<String, Object> was, Set<String> all, java.util.Collection<String> paths) {
+    private static List<String> back(Engine e, Map<?, ?> state, Map<String, Object> was, Set<String> all, java.util.Collection<String> paths) {
         List<String> halves = new ArrayList<String>();
         if (!(state.get("files") instanceof Map)) return halves;
         Map<String, Object> to = (Map<String, Object>) state.get("files");
+        for (String key : new String[] { Engine.MADE, Engine.OPENED }) {
+            // those of then and now, but only the ones there: one the undo took away may be someone else's when it's there again
+            Map<String, Object> there = e.folderRecords(state, key);
+            there.putAll(e.folderRecords(was, key));
+            Engine.setFolders((Map<String, Object>) state, key, there.values());
+        }
         Map<?, ?> from = was.get("files") instanceof Map ? (Map<?, ?>) was.get("files") : new LinkedHashMap<String, Object>();
         for (String p : all) {
             boolean isBack = paths.contains(p);
@@ -449,7 +483,7 @@ final class Undo {
     }
 
     /** boot.sh holds its undo lock (/dev, so never one from an earlier boot) and still runs */
-    private static boolean atWork(Engine e) {
+    static boolean atWork(Engine e) {
         try {
             String pid = Engine.read(new File(e.root + "/dev/.hmgapi-undo/pid")).trim();
             return pid.matches("[0-9]+") && Engine.read(new File(e.root + "/proc/" + pid + "/cmdline")).contains("boot.sh");
