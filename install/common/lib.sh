@@ -758,6 +758,35 @@ progress_begin() {   # <op> <steps>
     progress_write
     progress_show
 }
+# the pids of home Wi-Fi's keepers (hmgapid's service "hmgapi wifi": wifi.sh with only its hash after it; down, back and the
+# other calls aren't). From /proc: services.status no longer names one that was switched off and is still ending
+wifi_keepers() {
+    local d c
+    for d in "$ROOT"/proc/[0-9]*; do
+        c=; { read -r c < "$d/comm"; } 2>/dev/null; [ "$c" = sh ] || continue   # first: reading the arguments of a stuck app hangs
+        c=; { read -r c < "$d/cmdline"; } 2>/dev/null   # its arguments, run together (the NULs dropped)
+        case $c in */state/wifi.sh*) c=${c##*/state/wifi.sh} ;; *) continue ;; esac
+        case $c in ""|*[!0-9a-f]*) ;; *) echo "${d##*/}" ;; esac
+    done
+}
+# the uninstall: waits until none is left, <seconds> at most; then they're killed, with what they started, and 1
+wifi_keeper_end() {   # <seconds>
+    local n=0 p l="$ROOT/data/hmgapi/state/services.txt"
+    [ -n "$(wifi_keepers)" ] || return 0
+    log "waiting: home Wi-Fi is ending (up to $1 s). Keep the car in P"
+    # hmgapid tells it to end. Not again: the signal would also reach what it's in the middle of. No hmgapid: from here
+    "$ROOT/system/bin/hmgapid" ping >/dev/null 2>&1 || for p in $(wifi_keepers); do kill "$p" 2>/dev/null; done
+    while p=$(wifi_keepers); [ -n "$p" ]; do
+        if [ $n -ge "$1" ]; then
+            for p in $p; do kill -9 "-$p" 2>/dev/null; kill -9 "$p" 2>/dev/null; done
+            return 1
+        fi
+        [ ! -s "$l" ] || : > "$l"   # a setting or driver profile changed meanwhile: the engine wrote the list again
+        n=$((n + 1)); sleep 1
+    done
+    [ ! -s "$l" ] || : > "$l"
+    return 0
+}
 progress() {   # <step> <text>
     [ -n "$PROGRESS" ] || return 0
     P_N=$1 P_TEXT=$2

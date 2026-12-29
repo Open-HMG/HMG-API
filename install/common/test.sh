@@ -337,6 +337,36 @@ rm "$T/proc/4321/cmdline"
 IL "echo got in" > "$T/lock.out" && r=0 || r=$?
 check "... an undo that was killed holds nothing up" "0 1" "$r $(grep -c . "$T/lock.out")"
 rm -rf "$T/dev/.hmgapi-undo" "$T/proc/4321"
+# wifi_keepers, wifi_keeper_end (lib.sh): the uninstall waits for home Wi-Fi's keeper to give the radio back, and only for it
+WR=$T/wk; mkdir -p "$WR/data/hmgapi/state" "$WR/system/bin" "$WR/proc/self"
+WK() { env ROOT="$WR" LOG="$T/wk.log" $SH -c ". $PWD/lib.sh; $1"; }
+nul='\0'; printf 'a\0b\0' > "$T/nul"   # as the unit's /proc has it. Its mksh reads over a NUL, as dash does; macOS's sh stops at one
+[ "$($SH -c 'read -r l < "$1"; echo "$l"' x "$T/nul")" = ab ] || nul=
+cmd() { mkdir -p "$WR/proc/$1"; p=$1; shift; printf "%s$nul" "$@" > "$WR/proc/$p/cmdline"; echo "${1##*/}" > "$WR/proc/$p/comm"; }
+secs() { s=$(date +%s); r=0; "$@" || r=$?; s=$(($(date +%s) - s)); }
+cmd 11 /system/bin/sh /data/hmgapi/state/wifi.sh down; cmd 12 /system/bin/sh /data/hmgapi/state/wifi.sh back
+cmd 13 /system/bin/sh /data/hmgapi/state/net.sh 1a2b; cmd 14 com.android.phone; cmd 15 /system/bin/sh /data/hmgapi/state/wifi.sh; mkdir "$WR/proc/16"
+mkdir "$WR/proc/17"; echo ndroid.launcher > "$WR/proc/17/comm"; mkfifo "$WR/proc/17/cmdline"   # a stuck app: reading this never ends
+check "wifi_keepers: no other call of its script, nothing else" "" "$(WK wifi_keepers 2>&1)"
+secs WK 'wifi_keeper_end 5'; check "wifi_keeper_end: none running: goes on at once" "0 yes" "$r $([ $s -le 2 ] && echo yes)"
+printf '#!/bin/sh\n[ "$1" = ping ]\n' > "$WR/system/bin/hmgapid"; chmod +x "$WR/system/bin/hmgapid"   # hmgapid running: it ends the keeper
+SL=$WR/data/hmgapi/state/services.txt; : > "$SL"
+sleep 60 & kp=$!; cmd $kp /system/bin/sh /data/hmgapi/state/wifi.sh 1a2b
+check "wifi_keepers: the keeper, with no services.status to say so" $kp "$(WK wifi_keepers)"
+(sleep 1; echo "hmgapi wifi root" > "$SL"; sleep 2; rm "$WR/proc/$kp/cmdline") & : > "$T/wk.log"; secs WK 'wifi_keeper_end 20'
+check "... still giving the radio back: waited for, not told again" "0 yes yes" "$r $([ $s -ge 2 ] && echo yes) $(kill -0 $kp 2>/dev/null && echo yes || echo no)"
+check "... said while it waits" 1 "$(grep -c 'waiting: home Wi-Fi is ending' "$T/wk.log")"
+check "... a list of services written meanwhile: empty again, so no new keeper starts" no "$([ -s "$SL" ] && echo yes || echo no)"
+cmd $kp /system/bin/sh /data/hmgapi/state/wifi.sh 1a2b; secs WK 'wifi_keeper_end 1'; wait $kp 2>/dev/null || :
+check "... not for ever: killed, and 1" "1 no" "$r $(kill -0 $kp 2>/dev/null && echo yes || echo no)"
+rm -r "$WR/proc/$kp" "$WR/system/bin/hmgapid"
+$SH -c "trap 'echo ended > $T/wk.ended; rm $WR/proc/\$\$/cmdline; exit 0' TERM; echo \$\$ > $T/wk.pid; while :; do sleep 1; done" & kp=$!
+while [ ! -s "$T/wk.pid" ]; do sleep 0.1; done; cmd $kp /system/bin/sh /data/hmgapi/state/wifi.sh 1a2b; secs WK 'wifi_keeper_end 20'
+check "... no hmgapid to end it: told from here, and gives the radio back" "0 ended" "$r $(cat "$T/wk.ended" 2>/dev/null)"
+wait $kp 2>/dev/null || :; rm -rf "$WR"
+# in the uninstall: ended after the list of services is emptied, before its own "down" and before /system is written
+check "uninstall.sh: the keeper ended before its own down and /system" ": >|wifi_keeper_end|wifi.sh|remount rw|" \
+    "$(sed -n 's/^ *\(: >\) "$D\/state\/services.txt"$/\1/p; s/^\(wifi_keeper_end\) .*/\1/p; s/^ *sh "$D\/state\/\(wifi.sh\)" down.*/\1/p; s/^\(remount rw\) .*/\1/p' uninstall.sh | tr '\n' '|')"
 # stock_gear_park (lib.sh): the gear from the car's system service, no map needed, only on a
 # build whose automotive.odex is on GEAR_BUILDS (transaction 36 checked from its stock files)
 mkdir -p "$T/gb" "$T/system/framework"

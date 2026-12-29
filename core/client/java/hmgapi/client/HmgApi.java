@@ -226,7 +226,8 @@ public final class HmgApi {
      * projection (the car is off, but its Wi-Fi is kept for wireless CarPlay or Android Auto a while),
      * searching, paused (ap2 mode: kept off the radio for the projection hotspot),
      * failed (joined, but its routes or DNS couldn't be set up: no internet), nonetworks,
-     * stock (the car's own Wi-Fi settings have the Wi-Fi), or off. Mods never use
+     * stock (the car's own Wi-Fi settings have the Wi-Fi), apply (switched on, but the car's Wi-Fi
+     * client waits for Apply changes and a restart), or off. Mods never use
      * the car's mobile data, so without home Wi-Fi up a mod has no internet; check this before a
      * download (the car events' "parked" is the moment). No network name: that's the owner's.
      */

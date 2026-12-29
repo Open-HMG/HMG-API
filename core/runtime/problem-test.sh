@@ -68,6 +68,20 @@ stack:
 11-19 13:01:59.000  1151  1151 I DiPOManager: caller Jane Doe SECRETLOG
 EOF
 
+# the home Wi-Fi keeper's log: its older file and the current one, with what a tool's error could carry
+mkdir -p "$D/logs/hmgapi" "$D/wifi" "$R/data/misc/wifi"
+printf 'network={\n\tssid="Maple Street 12"\n\tpsk="maple-secret-1"\n}\nnetwork={\n\tssid="Maple"\n\tpsk="x"\n}\n' > "$R/data/misc/wifi/wpa_supplicant.conf"
+printf '2437\t-60\t[WPA2-PSK-CCMP][ESS]\tNeighbour_5G\n' > "$D/wifi/seen"
+printf '12-28 11:19:52 older line: home Wi-Fi on\n' > "$D/logs/hmgapi/wifi.log.1"
+cat > "$D/logs/hmgapi/wifi.log" <<'EOF'
+12-28 11:23:12 home Wi-Fi on: the idle client joins again (the projection hotspot stays on tether: OK)
+12-28 11:23:23 home Wi-Fi moved to channel 1: the projection hotspot follows from channel 36 (1 phone(s) drop for a moment)
+12-28 11:23:30 the hotspot on tether is back: up: channel 1 (20 MHz); client COMPLETED 2412 MHz; subnet 192.168.77.0/24; gateway: 10.1.0.1
+12-28 11:23:30 home Wi-Fi uses the same addresses as the hotspot (192.168.77.x), and moving the hotspot would keep Android Auto from connecting
+12-28 11:23:31 a tool said: Line 4: bad network Maple Street 12 near Neighbour_5G, ssid="Hidden Net" psk="hidden-secret-9"
+12-28 11:23:32 a tool said: joined 3c:22:fb:12:34:56 at fe80::3e22:fbff:fe12:3456 and 2001:db8:0:1:2:3:4:5
+EOF
+
 # a short recording that runs to its time limit
 set +e
 out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 java -cp "$CP" hmgapi.engine.Engine problem record --crash-dumps --usb --seconds 2 2>&1); rc=$?
@@ -95,6 +109,18 @@ hasnt "no Bluetooth address" "3c:22:fb" "$f"
 hasnt "no iPhone UDID" "001A2B3C4D5E802E" "$f"
 hasnt "no GPS position in a kept line" "47.6062" "$f"
 hasnt "no VIN" "KNAC0000000000000" "$f"
+has "home Wi-Fi's log: its lines, times kept" "12-28 11:23:23 home Wi-Fi moved to channel 1: the projection hotspot follows from channel 36" "$f"
+has "... the older file's before them" "12-28 11:19:52 older line" "$f"
+has "... channels and frequencies readable" "client COMPLETED 2412 MHz; subnet [removed]; gateway: [removed]" "$f"
+hasnt "... no saved network's name" "Maple" "$f"
+hasnt "... nor one seen" "Neighbour" "$f"
+hasnt "... nor any other after ssid=" "Hidden Net" "$f"
+hasnt "... no key" "secret" "$(printf '%s' "$f" | tr 'A-Z' 'a-z')"
+hasnt "... no IPv4 address" "192.168.77" "$f"
+has "... nor its first three parts" "the same addresses as the hotspot ([removed]), and moving" "$f"
+has "... the app's page lists that log among what's always in the file" "The end of the home Wi-Fi log" "$(cat core/app/java/hmgapi/app/ProblemPage.java)"
+hasnt "... no IPv6 address" "fbff:fe12" "$f"
+hasnt "... however it's written" "2001:db8" "$f"
 has "mod listed" "wireless 1.0 (on)" "$f"
 has "patched library's md5" "libCarPlayUtils.so $(printf 'stock bytes' | md5sum | cut -c1-32)" "$f"
 has "absent library" "libGone.so absent" "$f"

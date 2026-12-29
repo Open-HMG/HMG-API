@@ -186,6 +186,18 @@ eng setting frob; check "usage" 2 $rc
 eng setting set hmgapi startup_notice on
 check "an allow switch: the file hmgapid allow keeps" yes "$([ -f "$D/settings/allow/startup_notice" ] && echo yes)"
 eng setting get hmgapi startup_notice; check "... read back" on "$out"
+mkdir -p "$R/system/etc/permissions"; rm -f "$R/system/etc/permissions/android.hardware.wifi.xml"
+eng setting set hmgapi home_wifi on
+has "home Wi-Fi on without the car's Wi-Fi client: apply and restart, said" "isn't on yet: apply the changes (hmgapid engine apply), then restart the head unit" "$out"
+eng setting set hmgapi home_wifi off
+: > "$R/system/etc/permissions/android.hardware.wifi.xml"
+eng setting set hmgapi home_wifi on
+has "... with it (the base state): takes effect now" "takes effect now" "$out"
+hasnt "... no restart" "restart" "$out"
+has "... its keeper in the published state" "hmgapi wifi " "$(cat "$D/state/services.txt")"
+eng setting set hmgapi home_wifi off
+hasnt "... off: gone from it" "hmgapi wifi " "$(cat "$D/state/services.txt")"
+rm -f "$R/system/etc/permissions/android.hardware.wifi.xml"
 eng setting set hmgapi park_rule 5; check "park rule under 10 s: refused" 2 $rc
 eng setting set hmgapi park_rule 300; check "park rule: settings/park_rule" 300 "$(cat "$D/settings/park_rule")"
 eng setting set hmgapi overrides.allow_network '["m"]'

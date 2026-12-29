@@ -83,8 +83,9 @@ public final class CoreSettings {
         add("catalog", "object", new LinkedHashMap<String, Object>(), "live", false, "json:catalog", "The update catalogue",
                 "{\"base\": \"https://.../\"} for another catalogue (a fork, a test), {\"prereleases\": true} to be offered every pre-release.");
         // Settings > Home Wi-Fi
-        add("home_wifi", "toggle", false, "restart", true, "allow:home_wifi", "Use home Wi-Fi",
-                "Joins your home Wi-Fi while the car is off, for HMG-API and the mods that ask. Also on with hmgapi.json \"home_wifi\": true.");
+        add("home_wifi", "toggle", false, "live", true, "allow:home_wifi", "Use home Wi-Fi",
+                "Joins your home Wi-Fi while the car is off, for HMG-API and the mods that ask. With \"no_base_state\" on, turning it on "
+                + "also needs Apply changes and a restart. Also on with hmgapi.json \"home_wifi\": true.");
         ALSO.put("home_wifi", "home_wifi");
         // the hotspot on its own interface (tether) next to the car's Wi-Fi client (docs/wifi-ap2.md). Its default is the unit's
         // (state/ap2.default): on on tcc803x head units, off on the others; never on with no Wi-Fi
@@ -228,6 +229,8 @@ public final class CoreSettings {
             if (Boolean.TRUE.equals(v)) {
                 f.getParentFile().mkdirs();
                 if (!f.isFile()) Engine.write(f, "");
+                if ("home_wifi".equals(name) && !HomeWifi.clientIn(e)) e.out.add("note     the car's Wi-Fi client isn't on yet: "
+                        + "apply the changes (hmgapid engine apply), then restart the head unit");
             } else {
                 f.delete();
                 String also = ALSO.get(s.key);
