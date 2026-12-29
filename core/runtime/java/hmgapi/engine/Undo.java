@@ -352,8 +352,10 @@ final class Undo {
 
     /** waits for boot.sh's undo if it's at work, two minutes at most; false: it still is, and the owner is told */
     static boolean over(Engine e) throws InterruptedException {
+        String t = e.host ? Engine.env("HMGAPI_TEST_UNDO_WAIT", null) : null;   // off-car tests: seconds
+        int tries = t == null ? 600 : Integer.parseInt(t) * 5;
         for (int i = 0; atWork(e); i++) {
-            if (i >= 600) {
+            if (i >= tries) {
                 e.out.add("busy: HMG-API is putting back files that kept Android from starting; try again when it has");
                 return false;
             }

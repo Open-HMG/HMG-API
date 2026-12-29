@@ -226,6 +226,23 @@ check "an undo that begins during the search: nothing stored yet" 0 "$(kept)"
 check "... and the engine's lock isn't held while it waits" "" "$(cat $D/state/engine.lock)"
 rm -r $R/proc/88 $R/dev/.hmgapi-undo; ended
 check "... stored once it's over" "0 2" "$rc $(kept)"
+# four waits for it (3 s each here, 2 minutes on the unit): one that ends in the last is still in time
+export HMGAPI_TEST_UNDO_WAIT=3
+rm -rf $D/public/sites; sites
+undoing; rm -f $H; sleep 10.5; rm -r $R/proc/88 $R/dev/.hmgapi-undo; ended
+check "an undo that ends in the last wait for it: stored" "0 2" "$rc $(kept)"
+rm -rf $D/public/sites; sites
+undoing; ended; rm -r $R/proc/88 $R/dev/.hmgapi-undo
+unset HMGAPI_TEST_UNDO_WAIT
+check "one that lasts longer: it gives up, the request kept, saying why" "4 0 yes 1" "$rc $(kept) $([ -e $D/state/sites.again ] && echo yes || echo no) $(echo "$out" | grep -c 'busy: HMG-API is putting back files')"
+# an undo that begins in the last wait for an apply's lock (four of 3 s): that one is waited for too
+export HMGAPI_LOCK_WAIT=3
+sites
+hold; rm -f $H; sleep 10.5; undoing; rm $T/held; wait $holder; sleep 1
+check "an undo that begins in the last wait for the engine's lock: nothing stored yet" "0 yes" "$(kept) $(kill -0 $bg 2>/dev/null && echo yes || echo no)"
+rm -r $R/proc/88 $R/dev/.hmgapi-undo; ended
+unset HMGAPI_LOCK_WAIT
+check "... stored once it's over" "0 2" "$rc $(kept)"
 
 # the library's md5 (a few MB on the unit, under the engine's lock): not once per recipe
 rm -rf $D/public/sites; one '"recipes/t.recipe", "recipes/new.recipe", "recipes/n.recipe", "recipes/b.recipe"'

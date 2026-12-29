@@ -179,15 +179,18 @@ public final class SiteRecipes {
      * the engine's lock, and no undo of boot.sh's at work (as every engine run that has it: Undo.settle).
      * What a search found took minutes, so one wait that ends without it isn't the end: an hour in all
      * behind another run (Engine.lock: 15 minutes each), 8 minutes for an undo, without the lock meanwhile.
+     * Only a wait that ran out counts as a try: after an undo that ended in the last one, it still looks.
      */
     static boolean lock(Engine e) throws Exception {
         int said = e.out.size();
-        for (int i = 0; i < LOCK_TRIES; i++) {
+        for (int i = 0; i < LOCK_TRIES; ) {
             while (e.out.size() > said) e.out.remove(e.out.size() - 1);   // only the last wait's "busy"
-            if (!e.lock("sites")) continue;
+            if (!Undo.over(e) || !e.lock("sites")) {
+                i++;
+                continue;
+            }
             if (!Undo.atWork(e)) return true;
-            Engine.release();
-            Undo.over(e);
+            Engine.release();   // one that began since: waited for first
         }
         return false;
     }
