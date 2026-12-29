@@ -12,3 +12,6 @@
 - **Switching home Wi-Fi off while it's connected gives the hotspot time to come back.** HMG-API
   stopped it for good after 5 seconds, which could be before the car's own hotspot was back on; it
   now has 45. Off-car only.
+- **Uninstalling with home Wi-Fi on waits until it has ended.** The uninstall started putting the
+  hotspot back itself after 7 seconds, while home Wi-Fi could still be doing the same. It now waits
+  for home Wi-Fi to finish, up to 50 seconds. Off-car only.
