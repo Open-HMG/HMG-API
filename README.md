@@ -1,106 +1,176 @@
-<img src="docs/img/hmg-api.png" width="120" align="right" alt="HMG-API logo">
+<p align="center">
+  <img src="docs/img/hmgapi-icon.png" width="128" alt="HMG-API logo">
+</p>
 
-# HMG-API
+<h1 align="center">HMG-API</h1>
+
+<p align="center">
+  The mod manager for Hyundai, Kia and Genesis <b>Gen5W</b> navigation head units.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Open-HMG/HMG-API/releases/tag/v2.0.0-beta.1">Download 2.0.0-beta.1</a> ·
+  <a href="wiki/Installing-HMG-API.md">Install guide</a> ·
+  <a href="wiki/Supported-cars.md">Supported cars</a> ·
+  <a href="wiki/Troubleshooting.md">Troubleshooting</a> ·
+  <a href="https://github.com/Open-HMG/HMG-API/discussions">Discussions</a>
+</p>
+
+![The Mods screen: four mods installed, Wireless CarPlay + Android Auto selected](docs/img/screenshots/mods.png)
+
+Mods add features to the head unit: wireless CarPlay and Android Auto, buttons that do more,
+a 12V battery monitor, seat heat that starts by itself. HMG-API installs them, gives each one
+a switch, settings and a log, and puts back what a mod changed when you remove it.
+
+> [!WARNING]
+> **2.0 is in beta.** Not everything in it has been checked on a car yet: the
+> [release notes](.github/release-notes/v2.0.0-beta.1.md#not-fully-tested-yet) list what hasn't.
+> If you need your mods to just work, stay on
+> [1.1.0](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0).
 
 > [!IMPORTANT]
-> **HMG-API is separating from NEMESIS.** Soon, having both installed will no longer be supported. On NEMESIS 1.17? Update HMG-API to [1.1.0](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0) and don't uninstall an older HMG-API. Read [the statement](https://github.com/Open-HMG/HMG-API/discussions/444) and [#397](https://github.com/Open-HMG/HMG-API/issues/397).
+> **2.0 doesn't install alongside NEMESIS.** On a head unit that has it, the install stops and
+> changes nothing. [Coming from 1.1.0](#coming-from-110) has the steps, and
+> [#444](https://github.com/Open-HMG/HMG-API/discussions/444) the reasons.
 
-[![Support HMG-API](https://img.shields.io/badge/Support_HMG--API-%E2%9D%A4-bf3989?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/Open-HMG/HMG-API/wiki/Support)
+## What 2.0 does
 
-> **HMG-API is free**, made by volunteers. If it saved you a dealer visit or made your drives nicer, please consider [supporting the people who build it](https://github.com/Open-HMG/HMG-API/wiki/Support): each maintainer has their own links there. It keeps the testing and new-car ports going.
+- **Installs from a USB stick.** No computer, ADB or Engineering Mode, and nothing has to be on
+  the head unit first.
+- **Gets mods in the app.** **Get mods** has the catalogue. Installs and updates come over your
+  home Wi-Fi, never the car's mobile data.
+- **Keeps home Wi-Fi and the hotspot on together.** Wireless CarPlay and Android Auto keep their
+  own hotspot while the head unit is on your home network. It's on by default on head units
+  like the EV6's (tcc803x), and off by default on others.
+- **Undoes its own mistakes.** A failed change is rolled back at once. If Android can't start
+  after a change to system files, HMG-API puts them back and turns on safe mode.
+- **Follows your driver profile.** Guest, Profile 1 and Profile 2 can each keep their own mod
+  settings.
 
-A mod manager for Hyundai, Kia and Genesis **Gen5W** navigation head units.
-
-Mods add features to the head unit (wireless CarPlay and Android Auto with
-turn-by-turn on the cluster and HUD, buttons that do more, side panel pages, and
-more) without patching its apps. HMG-API hooks the car's own software while it runs,
-gives every mod a switch, settings and a log, and puts back exactly what a mod
-changed when it's removed.
-
-![The HMG-API app on a Kia EV6](docs/img/screenshots/mods.png)
-
-| Settings | Car Report |
+| Get mods | Home Wi-Fi |
 |---|---|
-| ![Settings](docs/img/screenshots/settings.png) | ![Car Report](docs/img/screenshots/report.png) |
+| ![The Get mods screen: the catalogue, with updates beside it](docs/img/screenshots/get-mods.png) | ![The Wi-Fi settings: home Wi-Fi connected, with its own hotspot below](docs/img/screenshots/wifi.png) |
+
+<sub>The screens are 2.0.0-beta.1's, drawn off-car with sample data for a US Kia EV6.</sub>
+
+## Mods
+
+The catalogue lists mods from their own authors' repositories. A few of them:
+
+| Mod | What it does |
+|---|---|
+| [Wireless CarPlay + Android Auto](https://github.com/Open-HMG/hmgapi-wireless-cp-aa) | Both over the head unit's hotspot, with turn-by-turn on the cluster and HUD |
+| [EV routing for Android Auto](https://github.com/Open-HMG/projection-ev-routing) | Battery, charge stops and preconditioning in Google Maps, for E-GMP cars |
+| [Battery Watchdog](https://github.com/zpoon/gen5w-BatteryWatchdog) | Logs the 12V battery and warns when it runs low or drains fast |
+| [Gen5W Button Mapper](https://github.com/DeFlight/gen5w-button-mapper) | Chooses what each button's press and hold do |
+| [Comfort & Startup](https://github.com/lemoyneiv/hmgapi-comfort) | Seat and steering wheel heat, and seat ventilation, by temperature |
+
+HMG-API comes with no mods of its own. Mods made for 1.x still install on 2.0. A mod that isn't
+in the catalogue installs from its zip on a USB stick
+([Installing and removing mods](wiki/Installing-and-removing-mods.md)).
 
 ## Install
 
-From a **USB stick**: unzip `hmgapi-<version>.zip` from
-[Releases](https://github.com/Open-HMG/HMG-API/releases) onto an empty stick, put it in
-the head unit and restart the unit with it in. No computer, no ADB, no Engineering Mode,
-and nothing has to be on the head unit first. HMG-API isn't installed alongside
-NEMESIS: on a unit with NEMESIS, uninstall it first with NEMESIS Manager (Wipe NEMESIS)
-and restart the head unit once, then install. An HMG-API older than 1.1.0 on it goes to
-1.1.0 before the wipe ([#397](https://github.com/Open-HMG/HMG-API/issues/397)).
-Step by step:
-[Installing HMG-API](https://github.com/Open-HMG/HMG-API/wiki/Installing-HMG-API).
+It takes about 15 minutes. **Keep the car in P and switched on until the end.**
 
-Updates come through the app afterwards (**HMG-API → Updates**), keeping your mods and
-settings. A stick is for the first install, or to repair a head unit whose system files
-a firmware update removed.
+1. Download `hmgapi-2.0.0-beta.1.zip` from
+   [the release](https://github.com/Open-HMG/HMG-API/releases/tag/v2.0.0-beta.1) and unzip it
+   onto an **empty** USB stick (exFAT, with an MBR partition table). Don't use a stick with a car
+   software update on it.
+2. Put the stick in the head unit, restart the head unit and wait about three minutes. A "no
+   update files" message is normal.
+3. **Take the stick out** and restart the head unit again. HMG-API installs and shows its progress.
+   Don't switch the car off or press the reset pinhole while it does.
+4. When it says it's installed, put the stick back in for a minute. HMG-API saves a recovery copy
+   on it. Keep that stick.
+5. Restart once more. HMG-API is in the app menu.
 
-HMG-API runs on any Gen5W navigation head unit. Cars with a hook map get everything;
-on others, mods still install and run ([Supported cars](https://github.com/Open-HMG/HMG-API/wiki/Supported-cars)).
-New cars are on hold: HMG-API 2.0 remaps every car, so Car Reports are paused until then.
+The [install guide](wiki/Installing-HMG-API.md) has every step in full, and what to do if the head
+unit doesn't read the stick.
 
-After a firmware update, install HMG-API again: the update removes its system files,
-and the install starts again from the new firmware's
-([Troubleshooting](https://github.com/Open-HMG/HMG-API/wiki/Troubleshooting#after-a-firmware-update-hmg-apis-system-files-are-gone-or-uninstall-fails)).
-To take an over-the-air update with HMG-API installed, see
-[Updating the head unit software](https://github.com/Open-HMG/HMG-API/wiki/Updating-the-head-unit-software).
+### Coming from 1.1.0
 
-| Car | Region | Software | Hook map |
-|---|---|---|---|
-| Kia EV6 | USA | 260507 | checked on a car |
-| Kia EV6, Hyundai Ioniq 5 | Canada | 260206 | waiting for a Car Report |
-| Hyundai Ioniq 6 | Canada | 260206 | checked on a car |
-| Hyundai Ioniq 6 | USA | 260507 | from stock files, waiting for a check on a car |
-| Hyundai Ioniq 5 | USA | 260507 | waiting for a Car Report |
-| Hyundai Ioniq 5 | USA, Canada | 260903 | waiting for a check on a car |
-| Kia Sportage, Telluride, Niro, Carnival, Forte, Soul, Seltos 2024 | USA | 260507 | from Car Reports, waiting for a check on a car |
-| Hyundai Palisade | USA | 260903 | from a Car Report, waiting for a check on a car |
-| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 | USA | 260507 | from stock files, waiting for a check on a car |
-| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-22, Cadenza, Telluride 2020-21 | USA | 260507 | from stock files, waiting for a check on a car |
-| Hyundai Elantra, Sonata, Santa Fe, Kona, Ioniq, Venue, Veloster N, Palisade 2020-22 | Canada | 260206 | from stock files, waiting for a check on a car |
-| Kia K5, Sorento, Stinger, Soul, Seltos 2021, Niro 2020-21, Telluride 2020-21 | Canada | 260206 | from stock files, waiting for a check on a car |
-| Kia K5, Sorento, Stinger, Seltos, Soul, Niro, Mohave, K7, Morning, Ray | Korea | 260902 | from stock files, waiting for a check on a car |
-| Hyundai Ioniq 5 | Korea | 260902 | from stock files, waiting for a check on a car |
-| Hyundai Sonata, Sonata Hybrid, Santa Fe, Palisade | Korea | 260902 | from Car Reports, waiting for a check on a car |
-| Kia Niro, Sportage, Carnival, Telluride, Forte, Soul, Seltos 2024 | Canada | 260206 | from a Car Report, waiting for a check on a car |
-| Genesis G70 | USA | 260507 | from a Car Report, waiting for a check on a car |
-| Genesis G70 | Korea | 260902 | from a Car Report, waiting for a check on a car |
-| Hyundai Ioniq 6 | USA, Canada | 260903 | checked on a car |
-| Kia EV6 | Korea | 260902 | from a Car Report, waiting for a check on a car |
-| Hyundai Elantra (`CN7PE`) | USA | 260507 | from a Car Report, waiting for a check on a car |
-| Hyundai Elantra N 2024 (`CN7NPE`) | USA | 260903 | from a Car Report, waiting for a check on a car |
-| Hyundai Kona (`OSPE`) | USA | 260903 | from a Car Report, waiting for a check on a car |
-| Kia Niro EV (`SG225EV`) | Canada | 260206 | from a Car Report, waiting for a check on a car |
-| Kia K3 | Korea | 260902 | from a Car Report, waiting for a check on a car |
-| Genesis G70 | Canada | 260903 | from a Car Report (3 apps not in it), waiting for a check on a car |
-| Hyundai Ioniq 6 | Singapore | 260907 | from a Car Report, waiting for a check on a car |
-| Hyundai Creta | India | 260430 | from a Car Report, waiting for a check on a car |
-| Hyundai Creta Electric | India | 260430 | checked on a car |
-| Hyundai Creta Electric | India | 260902 | from stock files, checked on a car before the EV points; waiting for a new check (no ★ key choices yet) |
+- **Without NEMESIS:** put `hmgapi-2.0.0-beta.1-update.zip` in `HMGAPI/updates/` on a USB stick,
+  then tap **Check USB updates** in the app. Restart once afterwards.
+- **With NEMESIS:** first turn off **ADB over USB** if it's on, or the car can't read the stick.
+  Then use **Wipe NEMESIS** in NEMESIS Manager, which removes HMG-API 1.1.0 and its mods too.
+  Restart, install 2.0 as above, and get your mods again from **Get mods**.
+- **Older than 1.1.0:** update to 1.1.0 before you wipe NEMESIS
+  ([#397](https://github.com/Open-HMG/HMG-API/issues/397)).
 
-## Help and requests
+### Afterwards
 
-[Open an issue](https://github.com/Open-HMG/HMG-API/issues/new/choose): something
-doesn't work, or an idea.
+- **Updates** come through the app: turn on home Wi-Fi in **Settings → Wi-Fi**, or use a USB stick.
+- **A car software update removes HMG-API's system files.** Install HMG-API again afterwards
+  ([Updating the head unit software](wiki/Updating-the-head-unit-software.md)).
+- **To remove HMG-API,** use **Settings → Uninstall**, or the uninstall stick
+  (`hmgapi-2.0.0-beta.1-uninstall.zip`) if the app won't open. Every file goes back to stock
+  ([Uninstalling](wiki/Uninstalling.md)).
 
-**Car Reports and new hook points are paused.** HMG-API 2.0 is a big update that changes how
-car maps are made, so every car is being remapped from scratch, and new car maps and hook
-points aren't being taken until that run-through is done.
-Pre-2.0 Car Reports and car trackers are closed; a Car Report sent now is closed
-automatically. We'll announce when they open again after 2.0. Guides are in the [wiki](https://github.com/Open-HMG/HMG-API/wiki).
+## Will it work on my car?
 
-> **Status: [1.1.0](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0).** It is the last release checked with NEMESIS (1.17.1): HMG-API is [separating from NEMESIS](https://github.com/Open-HMG/HMG-API/discussions/444). Tested on a US Kia EV6 (260507): the hook runtime,
-> mods, the app, buttons, the side panel, Android Auto turn-by-turn and projection
-> events, the Car Report. CarPlay on HMG-API, the installers on a car without adb, and
-> other cars aren't tested yet. Leafia 1.x (HMG Leafia Plus) is the previous project.
+HMG-API runs on any Gen5W **navigation** head unit. Head units without navigation ("Display
+Audio") are a different system and aren't supported.
+
+What your car gets depends on its **hook map**, which tells HMG-API where things are in your car's
+exact software. Without one, mods still install and run, but the parts that change the car's own
+apps stay off, and the app says which.
+
+There are maps for 55 software builds. These have been checked on a car:
+
+| Car | Region | Head unit software |
+|---|---|---|
+| Kia EV6 | USA | 260507 |
+| Hyundai Ioniq 5 | USA, Canada | 260903 |
+| Hyundai Ioniq 6 | USA, Canada | 260903 |
+| Hyundai Creta Electric | India | 260430 |
+
+The rest are waiting for that check. They cover many Hyundai and Kia models in the USA, Canada
+and Korea, the Genesis G70, and a few cars in India and Singapore.
+**[See every car and version](wiki/Supported-cars.md).** Only the newest software for each car and
+region is supported, so update the head unit first.
+
+## Safety
+
+![The Safety settings: safe mode, the boot guard, and what's off limits to every mod](docs/img/screenshots/safety.png)
+
+- **No mod can touch** the rear camera, the 360 view, the parking guide lines, or SOS and emergency
+  calls. No setting turns that off.
+- **Restarts, applied changes and HMG-API updates start only in P.** If your car gives no gear
+  reading, the app asks you first.
+- **You allow a mod's car commands,** such as seat heat or the charge door, before it can use them.
+- **Safe mode** turns every mod off without removing anything.
+
+HMG-API also never sends its own messages on the car's network, flashes firmware or collects your
+VIN: [What HMG-API never does](wiki/What-HMG-API-never-does.md).
+
+## Help
+
+Something doesn't work, or you have an idea?
+[Open an issue](https://github.com/Open-HMG/HMG-API/issues/new/choose) with your car, its head unit
+software (e.g. 260903), the HMG-API version and your mods. Never attach raw `/data`, a VIN or serials.
+
+**Car Reports for new cars and requests for new hook points are paused** while every car is mapped
+again for 2.0. One sent now is closed automatically. We'll say when they open again.
+
+The [wiki](https://github.com/Open-HMG/HMG-API/wiki) still describes 1.x until 2.0 is final. 2.0's
+guides are in [`wiki/`](wiki/Home.md).
+
+## Support the project
+
+[![Support HMG-API](https://img.shields.io/badge/Support_HMG--API-%E2%9D%A4-bf3989?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/Open-HMG/HMG-API/wiki/Support)
+
+HMG-API is free and made by volunteers. If it made your drives nicer, please consider
+[supporting the people who build it](https://github.com/Open-HMG/HMG-API/wiki/Support): each
+maintainer has their own links there. It keeps the testing and new-car ports going.
 
 ---
 
 ## For developers
+
+**Making a mod?** Start with [Making mods](wiki/Making-mods.md), the
+[`mod.json` reference](docs/mod-reference.md) and the [hook points](docs/hook-points.md). The mod SDK is
+`hmgapi-mod-sdk-2.0.0-beta.1.zip` on the release. The rest of this section is about HMG-API itself.
 
 ### Parts
 
@@ -114,7 +184,7 @@ automatically. We'll announce when they open again after 2.0. Guides are in the 
 | `core/client` | `hmgapi-client.jar`: for mods' own apps and services (settings, services, USB folders, notices) |
 | `install/` | installers: `usb/` (DSP OTA), `adb/`, shared `common/`; `nemesis/` keeps only the uninstall hooks for older releases' NEMESIS listings |
 | `core/hookpoints`, `maps/` | the hook point catalogue (stable names; every point and the cars that have it: [docs/hook-points.md](docs/hook-points.md)) and each car's map (`maps/coverage.json`: which points every car has) |
-| `mods/examples` | API examples and test fixtures: `hello`, `hello-service`, `side-panel`, `car-check` and more. The mods HMG-API ships live in their own repos: [Wireless CarPlay + Android Auto](https://github.com/Open-HMG/hmgapi-wireless-cp-aa), [ADB](https://github.com/Open-HMG/hmgapi-adb), [adbd](https://github.com/Open-HMG/hmgapi-adbd) ([docs/mod-repos.md](docs/mod-repos.md)) |
+| `mods/examples` | API examples and test fixtures: `hello`, `hello-service`, `side-panel`, `car-check` and more. Open-HMG's own mods live in their own repos: [Wireless CarPlay + Android Auto](https://github.com/Open-HMG/hmgapi-wireless-cp-aa), [ADB](https://github.com/Open-HMG/hmgapi-adb), [adbd](https://github.com/Open-HMG/hmgapi-adbd) ([docs/mod-repos.md](docs/mod-repos.md)) |
 | `docs/` | `mod-reference.md` (the `mod.json` reference; `tools/mod-draft.py` drafts one from an existing package), `api-plan.md` (what each community project uses), `vehicle-commands.md`, `wifi-ap2.md` (the hotspot next to the car's Wi-Fi client, on by default on tcc803x head units), `micom-map.md`, `car-test.md` (the on-car test session) |
 | `wiki/` | the owners' wiki (GitHub wiki pages: installing, mods, the app, troubleshooting) |
 | `tools/` | `lpatch`, patch makers, build settings |
