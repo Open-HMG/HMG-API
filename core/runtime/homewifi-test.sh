@@ -23,8 +23,19 @@ printf '#!/bin/sh\ncase "$*" in *chownfail*) echo "chown: not permitted" >&2; ex
 PATH=$CB:$PATH java -cp "$CP:$CPS" hmgapi.engine.WifiApTest
 rm -rf "$CB"
 T=$(mktemp -d)
-cleanup() { r=$?; [ $r != 0 ] && [ -z "$done" ] && echo "FAIL  stopped (exit $r) after: ${last:-the start}"; [ -f "$T/fake/fw/wpa.sleep" ] && kill "$(cat "$T/fake/fw/wpa.sleep")" 2>/dev/null || true; rm -rf "$T" "$CP" "$CPS"; }
+# what runs from this run's own folder (its stand-in hostapd, dnsmasq and hotspot connection, a keeper cut off), by its path
+own() { ps -axwwo pid=,command= | while read -r p a; do case $a in *"$T/"*) echo "$p" ;; esac; done; }
+cleanup() {
+    r=$?; trap - EXIT; trap '' INT TERM HUP
+    [ $r != 0 ] && [ -z "$done" ] && echo "FAIL  stopped (exit $r) after: ${last:-the start}"
+    [ -f "$T/fake/fw/wpa.sleep" ] && kill "$(cat "$T/fake/fw/wpa.sleep")" 2>/dev/null
+    # again while there are any: one may have been starting another
+    n=0; while o=$(own) && [ -n "$o" ] && [ $n -lt 20 ]; do kill -9 $o 2>/dev/null || true; n=$((n + 1)); sleep 0.1; done
+    rm -rf "$T" "$CP" "$CPS"
+    exit $r
+}
 trap cleanup EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP   # dash runs no EXIT trap for a signal
 R=$T/root
 D=$R/data/hmgapi
 fail=0
