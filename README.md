@@ -30,8 +30,8 @@ a switch, settings and a log, and puts back what a mod changed when you remove i
 
 > [!IMPORTANT]
 > **2.0 doesn't install alongside NEMESIS.** On a head unit that has it, the install stops and
-> changes nothing. [Coming from 1.1.0](#coming-from-110) has the steps, and
-> [#444](https://github.com/Open-HMG/HMG-API/discussions/444) the reasons.
+> changes nothing. **Read [Coming from 1.x](#coming-from-1x) before you wipe
+> NEMESIS.** [#444](https://github.com/Open-HMG/HMG-API/discussions/444) has the reasons.
 
 ## What 2.0 does
 
@@ -73,30 +73,39 @@ in the catalogue installs from its zip on a USB stick
 
 It takes about 15 minutes. **Keep the car in P and switched on until the end.**
 
-1. Download `hmgapi-2.0.0-beta.1.zip` from
+1. Download `hmgapi-<version>.zip` from
    [the release](https://github.com/Open-HMG/HMG-API/releases/tag/v2.0.0-beta.1) and unzip it
    onto an **empty** USB stick (exFAT, with an MBR partition table). Don't use a stick with a car
    software update on it.
 2. Put the stick in the head unit, restart the head unit and wait about three minutes. A "no
    update files" message is normal.
-3. **Take the stick out** and restart the head unit again. HMG-API installs and shows its progress.
-   Don't switch the car off or press the reset pinhole while it does.
+3. **Take the stick out** and restart the head unit again. About two minutes after the screen comes
+   up, HMG-API installs and shows its progress. Don't switch the car off or press the reset pinhole
+   while it does.
 4. When it says it's installed, put the stick back in for a minute. HMG-API saves a recovery copy
-   on it. Keep that stick.
-5. Restart once more. HMG-API is in the app menu.
+   on it and says when it's done.
+5. **Take the stick out again** and keep it. Left in, it can stop wireless CarPlay and Android Auto
+   from connecting.
+6. Restart once more. HMG-API is in the app menu.
 
 The [install guide](wiki/Installing-HMG-API.md) has every step in full, and what to do if the head
 unit doesn't read the stick.
 
-### Coming from 1.1.0
+### Coming from 1.x
 
-- **Without NEMESIS:** put `hmgapi-2.0.0-beta.1-update.zip` in `HMGAPI/updates/` on a USB stick,
-  then tap **Check USB updates** in the app. Restart once afterwards.
-- **With NEMESIS:** first turn off **ADB over USB** if it's on, or the car can't read the stick.
-  Then use **Wipe NEMESIS** in NEMESIS Manager, which removes HMG-API 1.1.0 and its mods too.
-  Restart, install 2.0 as above, and get your mods again from **Get mods**.
-- **Older than 1.1.0:** update to 1.1.0 before you wipe NEMESIS
-  ([#397](https://github.com/Open-HMG/HMG-API/issues/397)).
+> [!WARNING]
+> **HMG-API older than 1.1.0, with NEMESIS? Don't wipe NEMESIS yet.** Update HMG-API to
+> [1.1.0](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0) first. The wipe runs HMG-API's
+> own uninstall, and before 1.1.0 that can leave a head unit that doesn't start Android
+> ([#397](https://github.com/Open-HMG/HMG-API/issues/397)).
+
+- **1.1.0 without NEMESIS:** put `hmgapi-<version>-update.zip` in `HMGAPI/updates/` on a USB stick,
+  then tap **Check USB updates** in the app. Take the stick out and restart once.
+- **1.1.0 with NEMESIS:**
+  1. Turn off **ADB over USB** if it's on, or the car can't read the stick.
+  2. Use **Wipe NEMESIS** in NEMESIS Manager. It removes HMG-API 1.1.0 and its mods too.
+  3. Restart the head unit and let it start fully.
+  4. Install 2.0 as above, then get your mods again from **Get mods**.
 
 ### Afterwards
 
@@ -104,7 +113,7 @@ unit doesn't read the stick.
 - **A car software update removes HMG-API's system files.** Install HMG-API again afterwards
   ([Updating the head unit software](wiki/Updating-the-head-unit-software.md)).
 - **To remove HMG-API,** use **Settings → Uninstall**, or the uninstall stick
-  (`hmgapi-2.0.0-beta.1-uninstall.zip`) if the app won't open. Every file goes back to stock
+  (`hmgapi-<version>-uninstall.zip`) if the app won't open. Every file goes back to stock
   ([Uninstalling](wiki/Uninstalling.md)).
 
 ## Will it work on my car?
@@ -125,10 +134,11 @@ There are maps for 55 software builds. These have been checked on a car:
 | Hyundai Ioniq 6 | USA, Canada | 260903 |
 | Hyundai Creta Electric | India | 260430 |
 
-The rest are waiting for that check. They cover many Hyundai and Kia models in the USA, Canada
-and Korea, the Genesis G70, and a few cars in India and Singapore.
-**[See every car and version](wiki/Supported-cars.md).** Only the newest software for each car and
-region is supported, so update the head unit first.
+The rest are waiting for that check, the US EV6's newer 260903 among them. They cover many Hyundai
+and Kia models in the USA, Canada and Korea, the Genesis G70, and a few cars in India, Brazil, the
+Middle East, Japan, Singapore and Indonesia. **[See the car list](wiki/Supported-cars.md).**
+
+Only the newest software for each car and region gets new maps, so update the head unit first.
 
 ## Safety
 
@@ -170,7 +180,7 @@ maintainer has their own links there. It keeps the testing and new-car ports goi
 
 **Making a mod?** Start with [Making mods](wiki/Making-mods.md), the
 [`mod.json` reference](docs/mod-reference.md) and the [hook points](docs/hook-points.md). The mod SDK is
-`hmgapi-mod-sdk-2.0.0-beta.1.zip` on the release. The rest of this section is about HMG-API itself.
+`hmgapi-mod-sdk-<version>.zip` on the release. The rest of this section is about HMG-API itself.
 
 ### Parts
 
