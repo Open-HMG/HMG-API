@@ -340,7 +340,9 @@ rm -rf "$T/dev/.hmgapi-undo" "$T/proc/4321"
 # wifi_keepers, wifi_keeper_end (lib.sh): the uninstall waits for home Wi-Fi's keeper to give the radio back, and only for it
 WR=$T/wk; mkdir -p "$WR/data/hmgapi/state" "$WR/system/bin" "$WR/proc/self"
 WK() { env ROOT="$WR" LOG="$T/wk.log" $SH -c ". $PWD/lib.sh; $1"; }
-cmd() { mkdir -p "$WR/proc/$1"; p=$1; shift; printf '%s\0' "$@" > "$WR/proc/$p/cmdline"; }   # as the unit's /proc has it
+nul='\0'; printf 'a\0b\0' > "$T/nul"   # as the unit's /proc has it. Its mksh reads over a NUL, as dash does; macOS's sh stops at one
+[ "$($SH -c 'read -r l < "$1"; echo "$l"' x "$T/nul")" = ab ] || nul=
+cmd() { mkdir -p "$WR/proc/$1"; p=$1; shift; printf "%s$nul" "$@" > "$WR/proc/$p/cmdline"; }
 secs() { s=$(date +%s); r=0; "$@" || r=$?; s=$(($(date +%s) - s)); }
 cmd 11 /system/bin/sh /data/hmgapi/state/wifi.sh down; cmd 12 /system/bin/sh /data/hmgapi/state/wifi.sh back
 cmd 13 /system/bin/sh /data/hmgapi/state/net.sh 1a2b; cmd 14 com.android.phone; cmd 15 /system/bin/sh /data/hmgapi/state/wifi.sh; mkdir "$WR/proc/16"
