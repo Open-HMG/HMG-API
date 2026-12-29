@@ -90,6 +90,10 @@ echo '{"state": "paused", "rssi": 0, "freq": 0, "beside": true, "clash": true, "
 offline catalog --refresh
 has "home Wi-Fi off for the hotspot's addresses: what to do" "uses the same addresses as the car's hotspot. Restart the head unit" "$out"
 hasnt "... not Connect now, which is refused then" "Connect now" "$out"
+echo '{"state": "paused", "rssi": 0, "freq": 0, "beside": true, "clash": true, "moves": true, "on": true}' > "$D/public/wifi.json"
+offline catalog --refresh
+has "... the hotspot moves by itself in P: that" "In P, with home Wi-Fi on, the hotspot moves to others by itself, then both work" "$out"
+hasnt "... no restart asked for" "Restart" "$out"
 echo '{"state": "apply", "rssi": 0, "freq": 0}' > "$D/public/wifi.json"
 offline catalog --refresh
 has "home Wi-Fi switched on, its client not applied yet: what to do" "tap Apply changes in the HMG-API app, then restart" "$out"

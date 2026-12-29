@@ -327,14 +327,29 @@ don't count phones on `tether`.
   192.168.0.0/24: the first one that nothing else on the unit overlaps. The stock one comes last,
   since many home routers use 192.168.0.x. One your home network uses is remembered, also over
   restarts, and avoided from then on.
-- **It stays the same until the next restart.** The car's Android Auto app looks the hotspot's address
-  up once and keeps it: on a US Ioniq 5 it failed at every try after the hotspot had moved to other
-  addresses, until that app was restarted. If home Wi-Fi joins a network on the
-  hotspot's own addresses, home Wi-Fi goes off until the head unit restarts; then the hotspot starts
-  on others and both work. `hmgapid wifi move` (the app: "Move the hotspot") moves the hotspot at once
-  instead: phones drop, and Android Auto may not connect until a restart. Meanwhile `wifi.json` says
-  `"paused"` with `"clash": true`. While the hotspot is off, or once that network is forgotten, nothing
-  is in the way and home Wi-Fi joins again. Switching ap2 mode on while the car's own hotspot has run keeps that one's
+- **It stays the same until the next restart, unless home Wi-Fi's network has it.** The car's Android
+  Auto app looks the hotspot's address up once and keeps it: on a US Ioniq 5 it failed at every try
+  after the hotspot had moved to other addresses, until that app was restarted. The Wireless CarPlay +
+  Android Auto mod has the app look it up again each time the hotspot comes on, from 3.0.0-beta.2 (on a
+  US EV6 Android Auto was back about 15 s after such a move). CarPlay doesn't use that address. So when
+  home Wi-Fi joins a network on the hotspot's own addresses:
+  - **With that mod**, on and in the apps since the head unit started: in P the hotspot moves to other
+    addresses by itself, phones on it drop for a moment, and home Wi-Fi stays. Out of P, or when the
+    gear can't be read, home Wi-Fi goes off first; once the car is in P with home Wi-Fi on, the hotspot
+    moves, without asking, and home Wi-Fi joins again. It moves by itself once for each time the
+    hotspot starts, and only to addresses that are free and that no network met at home has used. If
+    there are none, or the hotspot doesn't come up on the new ones (it then goes back to the old), it's
+    as without the mod.
+  - **Without it** (or with an older version, one installed or turned on since the last restart, or safe
+    mode on since then), home Wi-Fi goes off until the head unit restarts; then the hotspot starts on
+    others and both work.
+
+  `hmgapid wifi move` (the app: "Move the hotspot") moves it at once in either case, also out of P;
+  without the mod Android Auto may then not connect until a restart. While home Wi-Fi is off for this,
+  `wifi.json` says `"paused"` with `"clash": true`, and `"moves": true` when the hotspot will move by
+  itself. While the hotspot is off, or once that network is forgotten, nothing
+  is in the way and home Wi-Fi joins again. Something else on the unit with the hotspot's addresses
+  never moves it. Switching ap2 mode on while the car's own hotspot has run keeps that one's
   192.168.0.1 until the restart, for the same reason. Switching it off moves to that address, so
   Android Auto may need a restart then.
 - Mobile data sharing needs a car with a hotspot data plan.
@@ -349,6 +364,13 @@ The parts, for testing and Car Reports:
   projection hotspot runs beside home Wi-Fi, so neither state holds the radio. `"on": true` is there
   while home Wi-Fi has the car's client, joined or not (so there's something to go Back from). HMG-API's
   `Wifi.projectionAp` reads it the same way.
+
+- **Who refreshes the address**: `state/wifi.txt` (written by the engine for the keeper) has
+  `address <boot> <for>` while a mod that makes Android Auto look the address up again is on and its
+  hooks run on this car: the mod, its version and the app's class in the car's map are checked
+  (`HomeWifi.address`; the mods and versions are listed there). `<boot>` is the `boot_id` it was first
+  seen in. The keeper moves the hotspot by itself only in a later boot than that one, as mods get into
+  the apps only when the head unit starts.
 
 - **The keeper's verbs**: `hmgapid ap2 up | plain | down | status` run the Wi-Fi keeper's
   `ap2` verbs (`state/wifi.sh`). `up` is the projection hotspot, `plain` your own. Root and
@@ -434,5 +456,8 @@ its interface was still named `wlan1`. On a car, still to check:
 - your own hotspot from Settings and from the app, the key made for it, and an open one;
 - mobile data sharing, on a car with a hotspot data plan;
 - the rebuild after the Wi-Fi driver reloads;
+- the hotspot moving by itself in P when home Wi-Fi joins on its addresses (Wireless 3.0.0-beta.2 or
+  newer), with Android Auto and then CarPlay running: the phone comes back without a restart, home
+  Wi-Fi stays; and the same clash while driving: home Wi-Fi off, the move once in P;
 - the hotspot's address server (dnsmasq) idle while the hotspot is up, and phones still getting an
   address: `top` shows it near 0% (it used a whole core before).
