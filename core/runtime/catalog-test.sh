@@ -1212,5 +1212,50 @@ eng update cla clb clc
 check "two new versions that clash: the first and the third go in" "0 1.1.0 1.0.0 1.1.0" "$rc $(installed cla) $(installed clb) $(installed clc)"
 has "... said why" "not updated: clb: cla 1.1.0 conflicts with clb 1.1.0" "$out"
 
+# ---- the catalogue's pre-releases (catalog/prerelease/index.json): with "Show pre-releases" on, or to a unit on a beta of that mod
+PRE=$CAT/prerelease; mkdir -p $PRE
+preindex() { python3 -c "import json,glob,sys; print(json.dumps({'mods': [json.load(open(f)) for f in sorted(glob.glob(sys.argv[1] + '/*.json')) if not f.endswith('/index.json')]}))" $PRE > $T/pi.json; mv $T/pi.json $PRE/index.json; }
+prepkg() {   # pkg, its entry into prerelease/ (the final's entry, if any, kept)
+    rm -f $T/keep.json; [ -f "$CAT/$1.json" ] && cp "$CAT/$1.json" $T/keep.json
+    pkg "$@"; mv "$CAT/$1.json" "$PRE/$1.json"
+    [ -f $T/keep.json ] && mv $T/keep.json "$CAT/$1.json"
+    preindex
+}
+ver() { j "[(m['version'], m.get('prerelease', False)) for m in d['mods'] if m['id'] == '$1']"; }
+pkg prm 1.0.0; prepkg prm 1.1.0-beta.1; prepkg pronly 0.1.0-beta.1; listing
+eng catalog --refresh
+check "pre-releases, switch off: the final only" "[('1.0.0', False)]" "$(ver prm)"
+check "... a mod with only a pre-release: not listed" "[]" "$(ver pronly)"
+check "... the report says the switch is off" False "$(j 'd["prereleases"]')"
+: > "$D/settings/allow/prereleases"
+eng catalog
+check "Show pre-releases on: the beta instead, marked (no new check needed)" "[('1.1.0-beta.1', True)]" "$(ver prm)"
+check "... and the pre-release-only mod" "[('0.1.0-beta.1', True)]" "$(ver pronly)"
+check "... the report says so" True "$(j 'd["prereleases"]')"
+eng catalog-install pronly
+check "... installs from its pre-release entry" "0 0.1.0-beta.1" "$rc $(installed pronly)"
+rm "$D/settings/allow/prereleases"
+eng catalog
+check "switch off again: a mod on a beta still sees its betas" "[('0.1.0-beta.1', True)]" "$(ver pronly)"
+check "... the others their finals" "[('1.0.0', False)]" "$(ver prm)"
+prepkg pronly 0.1.0-beta.2; eng catalog --refresh; eng updates
+check "... its next beta is an update, marked" "[('0.1.0-beta.2', True)]" "$(ver pronly)"
+eng update pronly
+check "... and goes in" "0 0.1.0-beta.2" "$rc $(installed pronly)"
+pkg pronly 0.1.0; listing; eng catalog --refresh; eng updates
+check "the final out (the beta entry still there): the final is the update" "[('0.1.0', False)]" "$(ver pronly)"
+eng update pronly
+check "... and goes in" "0 0.1.0" "$rc $(installed pronly)"
+prepkg pronly 0.2.0-beta.1; eng catalog --refresh
+check "on a final again: no more betas without the switch" "[('0.1.0', False)]" "$(ver pronly)"
+pkg prfinal 1.0.0; mv "$CAT/prfinal.json" "$PRE/prfinal.json"; preindex; listing; eng catalog --refresh
+has "a final in prerelease/: left out, said so" "prerelease/prfinal: left out (1.0.0 isn't a pre-release)" "$(j 'd.get("notes")')"
+echo 'not json' > $PRE/index.json; : > "$D/settings/allow/prereleases"; eng catalog --refresh
+has "a broken prerelease/index.json: said so" "prerelease/index.json isn't a list of mods (the last check's kept)" "$(j 'd.get("notes")')"
+check "... the last check's pre-releases kept" "[('1.1.0-beta.1', True)]" "$(ver prm)"
+rm -rf $PRE "$D/settings/allow/prereleases"; eng catalog --refresh
+hasnt "no prerelease/ folder: nothing said" "pre-release" "$(j 'd.get("notes")')"
+check "... the finals only" "[('1.0.0', False)]" "$(ver prm)"
+
 [ $fail = 0 ] && echo "all catalogue checks passed"
 exit $fail

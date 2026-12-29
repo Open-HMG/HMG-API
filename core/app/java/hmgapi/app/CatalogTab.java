@@ -211,8 +211,8 @@ final class CatalogTab {
         JSONArray au = m.optJSONArray("authors");
         StringBuilder by = new StringBuilder();
         for (int i = 0; au != null && i < au.length(); i++) by.append(i > 0 ? ", " : "").append(au.optString(i));
-        TextView w = Ui.text(nm, ModsTab.join(by.toString(), m.optString("version"), m.optBoolean("trusted") ? null : "not a listed author"), 18, false,
-                m.optBoolean("trusted") ? Ui.GREY : Ui.WARN);
+        TextView w = Ui.text(nm, ModsTab.join(by.toString(), m.optString("version") + (m.optBoolean("prerelease") ? " (pre-release)" : ""),
+                m.optBoolean("trusted") ? null : "not a listed author"), 18, false, m.optBoolean("trusted") && !m.optBoolean("prerelease") ? Ui.GREY : Ui.WARN);
         w.setPadding(0, 0, 0, 0);
         w.setSingleLine(true);
         w.setEllipsize(android.text.TextUtils.TruncateAt.END);

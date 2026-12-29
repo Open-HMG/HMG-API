@@ -115,7 +115,7 @@ C add $T/hb.zip --download $DL; check "another key refused" 1 $rc; has "says why
 pkg h0 0.9.0 $T/a.key $T/h0.zip
 C add $T/h0.zip --download $DL; check "older version refused" 1 $rc
 pkg hp 1.2.0-rc.1 $T/a.key $T/hp.zip
-C add $T/hp.zip --download $DL; check "a pre-release refused (finals only)" 1 $rc; has "says why" "the catalogue lists final releases only" "$out"
+C add $T/hp.zip --download $DL; check "a pre-release refused (finals only)" 1 $rc; has "says why" "a pre-release goes in with --prerelease" "$out"
 C add $T/h1.zip --download http://example.org/x.zip; check "plain http refused" 1 $rc
 echo x > $T/h1/extra.txt; (cd $T/h1 && zip -qr $T/bad.zip .)
 C add $T/bad.zip --download $DL; check "unsigned package refused" 1 $rc; has "says why" "file not in the manifest: extra.txt" "$out"
@@ -157,7 +157,7 @@ J $R/catalog/hello.json "d['version']='0.1.0'"
 C check --base HEAD; check "version back refused (base)" 1 $rc
 G checkout -q -- .
 J $R/catalog/hello.json "d['version']='1.1.0-beta.1'"
-C check; check "a pre-release entry refused" 1 $rc; has "says why" "is a pre-release: the catalogue lists final releases only" "$out"
+C check; check "a pre-release entry refused" 1 $rc; has "says why" "is a pre-release: it goes in catalog/prerelease/" "$out"
 G checkout -q -- .
 J $R/maps/authors.json "d['authors']['$UA']['name']='Someone else'"
 C check --base HEAD; check "someone else's author entry refused (base)" 1 $rc; has "says why" "$UA changed, but no catalogue entry" "$out"
@@ -399,5 +399,37 @@ has "... says why" "\"replaces_keys\" names $UB for old-hello" "$out"
 J $R/catalog/hello.json "d['replaces_keys']={'other-mod': ['$UB']}"
 C check; check "check: replaces_keys for an id it doesn't replace refused" 1 $rc; has "... says why" '"replaces_keys" is {' "$out"
 G checkout -q -- .
+
+# add --prerelease: catalog/prerelease/<id>.json and its index (what head units read there)
+PD=$R/catalog/prerelease
+G clean -fdq catalog
+pkg hpre 9.0.0-beta.1 $T/a.key $T/hpre.zip
+C add $T/hpre.zip --download $DL; check "a pre-release without --prerelease refused" 1 $rc; has "says how" "goes in with --prerelease" "$out"
+C add $T/hpre.zip --download $DL --prerelease; check "add --prerelease" 0 $rc; has "says where" "catalog/prerelease/hello.json: hello 9.0.0-beta.1" "$out"
+check "... its index written, with it" "['9.0.0-beta.1']" "$(python3 -c 'import json,sys; print([m["version"] for m in json.load(open(sys.argv[1]))["mods"]])' $PD/index.json)"
+check "... the final's entry untouched" "" "$(G status --porcelain catalog/hello.json)"
+C check; check "check: the pre-release" 0 $rc; has "... counted" "1 pre-releases" "$out"
+C check --base HEAD; check "check --base: a new pre-release" 0 $rc
+C wiki $T/wiki-pre.md; has "wiki: a Pre-releases section" "## Pre-releases" "$(cat $T/wiki-pre.md)"
+C add $T/h1.zip --download $DL --prerelease; check "add --prerelease: a final refused" 1 $rc; has "says why" "isn't a pre-release" "$out"
+pkg hpb 9.0.0-beta.2 $T/b.key $T/hpb.zip
+C add $T/hpb.zip --download $DL --prerelease; check "add --prerelease: another key than the final's refused" 1 $rc; has "says why" "takes the final's key" "$out"
+pkg hpo 0.0.1-beta.1 $T/a.key $T/hpo.zip
+C add $T/hpo.zip --download $DL --prerelease; check "add --prerelease: not newer than the final refused" 1 $rc; has "says why" "isn't newer than the catalogue's final" "$out"
+J $PD/hello.json "d['description']='changed'"
+C check; check "check: an index that isn't the entries refused" 1 $rc; has "says why" "catalog/prerelease/index.json isn't the entries" "$out"
+C index; C check; check "... index writes it again" 0 $rc
+J $PD/hello.json "d['version']='9.0.0'"; C index
+check "index: a final in prerelease/ refused" 1 $rc; has "says why" "catalog/prerelease/hello.json: \"version\" '9.0.0' is a final release" "$out"
+J $PD/hello.json "d['version']='9.0.0-beta.1'"; C index
+G add -A && G -c user.name=t -c user.email=t@t commit -qm pre
+J $PD/hello.json "d['version']='8.0.0-beta.1'"; C index
+C check --base HEAD; check "check --base: a pre-release's version going back refused" 1 $rc; has "says why" "catalog/prerelease/hello.json: version went back" "$out"
+G checkout -q -- .
+pkg h9 9.0.0 $T/a.key $T/h9.zip
+C add $T/h9.zip --download $DL; check "add: the final" 0 $rc; has "... its pre-release removed" "catalog/prerelease/hello.json: removed (9.0.0 is as new)" "$out"
+check "... the folder gone with its index" "no" "$([ -e $PD ] && echo yes || echo no)"
+C check --base HEAD; check "check --base: the final, its pre-release removed" 0 $rc
+G checkout -q -- . && G clean -fdq catalog
 
 [ $fail = 0 ] && echo "catalog: all ok" || { echo "catalog: FAILED"; exit 1; }

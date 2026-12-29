@@ -1236,6 +1236,14 @@ instead (a test build from a fork), or turn updates off, on the mod's page
 (`hmgapid engine update-source <id> catalogue | releases | off | default`).
 HMG-API's maintainers can stop a version for both sources in `catalog/withdrawn.json`.
 
+A listed mod's betas can be in the catalogue too, beside its final:
+`catalog/prerelease/<id>.json`, one pull request per pre-release (`tools/catalog.py add <zip>
+--download <url> --prerelease`), signed with the final's key and newer than it. A mod with
+no final yet can start there. From HMG-API 2.0.0-beta.2, Get mods shows them to owners who
+turn on Settings > Updates > **Show pre-releases**, marked "(pre-release)"; an owner who has
+one of your pre-releases installed gets your next ones (and then your final) either way.
+When your final is out, its catalogue entry removes the pre-release entry.
+
 ## Building a mod outside this repo
 
 A mod in its own repository builds with the HMG-API mod SDK, `hmgapi-mod-sdk-<version>.zip`

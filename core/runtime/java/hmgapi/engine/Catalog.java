@@ -230,9 +230,13 @@ final class Catalog {
         return BASE;
     }
 
-    /** hmgapi.json "catalog": {"prereleases": true}: every pre-release offered */
+    /**
+     * The owner's "Show pre-releases" (settings/allow/prereleases, hmgapid allow prereleases), or hmgapi.json
+     * "catalog": {"prereleases": true}: every pre-release offered, HMG-API's and the catalogue's (catalog/prerelease/)
+     */
     @SuppressWarnings("unchecked")
     boolean prereleases() {
+        if (new File(e.data, "settings/allow/prereleases").isFile()) return true;
         Object c = e.hmgapi.get("catalog");
         return c instanceof Map && Boolean.TRUE.equals(((Map<String, Object>) c).get("prereleases"));
     }
@@ -355,6 +359,7 @@ final class Catalog {
             } else {
                 return "the catalogue: " + r;
             }
+            Object pre = prereleaseEntries(http, tmp, base, notes);
             Map<String, Object> rel = null;
             String relErr = null;
             try {
@@ -366,6 +371,7 @@ final class Catalog {
             c.put("checked", System.currentTimeMillis());
             c.put("base", base);
             c.put("mods", mods);
+            if (pre instanceof List) c.put("prereleases", pre);
             if (rel != null) c.put("hmgapi", rel);
             else if (relErr != null && cache != null && cache.get("hmgapi") != null) c.put("hmgapi", cache.get("hmgapi"));   // kept
             if (relErr != null) notes.add("HMG-API's releases: " + relErr);
@@ -390,7 +396,7 @@ final class Catalog {
             if (wd instanceof List) c.put("withdrawn", wd);
             cache = c;   // the new catalogue first: which mods it lists decides their source
             Set<String> listed = new HashSet<String>();
-            for (Object o : mods) listed.add(String.valueOf(((Map<String, Object>) o).get("id")));
+            listed.addAll(listed().keySet());   // the finals, and the pre-releases offered here
             List<Releases.Mod> fromReleases = new ArrayList<Releases.Mod>();
             for (String id : installed().keySet()) {
                 Releases.Mod m = Releases.mod(e, id);
@@ -427,6 +433,70 @@ final class Catalog {
                     + (notes.size() > 5 ? "; ..." : ""));
         }
         return err;
+    }
+
+    /**
+     * The catalogue's pre-releases: prerelease/index.json under the catalogue (tools/catalog.py writes it; a raw
+     * file, so no API call), each entry as a final's but its version a pre-release. A 404 is none; any other
+     * failure keeps the last check's (null when there was none). HMG-API releases before 2.0.0-beta.2 never look
+     * here, so they never see one.
+     */
+    @SuppressWarnings("unchecked")
+    Object prereleaseEntries(Http http, File tmp, String base, List<String> notes) throws Exception {
+        File f = new File(tmp, "prerelease-index.json");
+        Http.Result r = http.get(base + "prerelease/index.json", f, MAX_JSON);
+        Object kept = cache == null ? null : cache.get("prereleases");
+        if (r.status == 404) return new ArrayList<Object>();
+        if (!r.ok()) {
+            notes.add("the catalogue's pre-releases: " + r + (kept instanceof List ? " (the last check's kept)" : ""));
+            return kept;
+        }
+        Object list;
+        try {
+            Object idx = Json.parse(Engine.read(f));
+            list = idx instanceof Map ? ((Map<String, Object>) idx).get("mods") : idx;
+        } catch (Exception x) {
+            list = null;
+        }
+        if (!(list instanceof List)) {
+            notes.add("the catalogue's prerelease/index.json isn't a list of mods" + (kept instanceof List ? " (the last check's kept)" : ""));
+            return kept;
+        }
+        List<Object> out = new ArrayList<Object>();
+        for (Object o : (List<Object>) list) {
+            if (out.size() >= MAX_ENTRIES) break;
+            Object v = o instanceof Map ? ((Map<String, Object>) o).get("version") : null;
+            boolean isPre;
+            try {
+                isPre = v instanceof String && !new Version((String) v).tag.isEmpty();
+            } catch (IllegalArgumentException x) {
+                isPre = false;
+            }
+            if (o instanceof Map && !isPre && v instanceof String) {
+                notes.add("prerelease/" + ((Map<String, Object>) o).get("id") + ": left out (" + v + " isn't a pre-release)");
+                continue;
+            }
+            List<String> n = new ArrayList<String>();
+            add(out, o, n);
+            for (String x : n) notes.add("prerelease/" + x);
+        }
+        return out;
+    }
+
+    /**
+     * Is id's pre-release in the catalogue offered here? With the owner's "Show pre-releases", every one;
+     * else only to a unit that has a pre-release of that mod installed (so a beta goes on to the next beta,
+     * then the final), as HMG-API's own and a mod's own releases do.
+     */
+    boolean preOffered(String id, Map<String, Inst> inst) {
+        if (prereleases()) return true;
+        Inst i = inst.get(id);
+        if (i == null || i.version == null) return false;
+        try {
+            return !new Version(i.version).tag.isEmpty();
+        } catch (IllegalArgumentException x) {
+            return false;
+        }
     }
 
     /** GitHub's API listing for a raw.githubusercontent.com folder, or null */
@@ -554,12 +624,32 @@ final class Catalog {
         return m;
     }
 
-    /** the catalogue's own entries, as listed (the app's catalogue, Get mods) */
+    /**
+     * the catalogue's own entries, as listed (the app's catalogue, Get mods): each mod's final, or its
+     * pre-release (marked "prerelease": true) where one is offered here (preOffered) and newer than the final
+     */
     @SuppressWarnings("unchecked")
     Map<String, Map<String, Object>> listed() {
         Map<String, Map<String, Object>> m = new LinkedHashMap<String, Map<String, Object>>();
         if (cache == null || !(cache.get("mods") instanceof List)) return m;
         for (Object o : (List<Object>) cache.get("mods")) m.put(String.valueOf(((Map<String, Object>) o).get("id")), (Map<String, Object>) o);
+        Object pl = cache.get("prereleases");
+        if (!(pl instanceof List) || ((List<Object>) pl).isEmpty()) return m;
+        Map<String, Inst> inst = prereleases() ? new LinkedHashMap<String, Inst>() : installed();
+        for (Object o : (List<Object>) pl) {
+            Map<String, Object> p = (Map<String, Object>) o;
+            String id = String.valueOf(p.get("id"));
+            if (!preOffered(id, inst)) continue;
+            Map<String, Object> f = m.get(id);
+            try {
+                if (f != null && new Version(String.valueOf(p.get("version"))).compareTo(new Version(String.valueOf(f.get("version")))) <= 0) continue;
+            } catch (IllegalArgumentException x) {
+                continue;
+            }
+            Map<String, Object> en = new LinkedHashMap<String, Object>(p);
+            en.put("prerelease", true);
+            m.put(id, en);
+        }
         return m;
     }
 
@@ -921,7 +1011,7 @@ final class Catalog {
             Map<String, Object> m = new LinkedHashMap<String, Object>();
             String id = String.valueOf(en.get("id"));
             if (inst.get(id) == null && forOlderOnly(en)) continue;   // only for older HMG-API releases: not offered
-            for (String k : new String[] {"id", "name", "version", "description", "authors", "license", "repo", "uuid"}) {
+            for (String k : new String[] {"id", "name", "version", "description", "authors", "license", "repo", "uuid", "prerelease"}) {
                 if (en.get(k) != null) m.put(k, en.get(k));
             }
             Inst i = inst.get(id);
@@ -944,6 +1034,7 @@ final class Catalog {
             out.add(m);
         }
         rep.put("mods", out);
+        rep.put("prereleases", prereleases());
         if (cache.get("hmgapi") != null) rep.put("hmgapi_update", hmgapiOffer());
         if (cache.get("notes") != null) rep.put("notes", cache.get("notes"));
         return rep;
@@ -988,6 +1079,7 @@ final class Catalog {
                 for (Version.Dep d : deps(en.get("requires"))) req.add(d.toString());
                 if (!req.isEmpty()) m.put("requires", req);
                 if (String.valueOf(en.get("version")).equals(stagedVersion(e, i.getKey()))) m.put("staged", true);
+                if (Boolean.TRUE.equals(en.get("prerelease"))) m.put("prerelease", true);   // from the catalogue's pre-releases
                 if ("release".equals(en.get("source"))) {   // from the mod's own releases: said so, with its notes
                     m.put("source", "release");
                     for (String k : new String[] {"repo", "page", "notes", "prerelease"}) if (en.get(k) != null) m.put(k, en.get(k));
