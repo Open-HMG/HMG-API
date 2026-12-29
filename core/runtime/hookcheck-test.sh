@@ -177,9 +177,18 @@ sed 's/"test", "climate"/"test", "androidauto", "climate"/; s/"app_files": {/&"a
 printf '{"androidauto.WirelessExplorer": {"class": "g.W"}}\n' > $M/androidauto.json
 eng publish-state; check "... with it: this boot" boot-1 "$(adr)"
 cp $R/system/app/Test.odex $T/Test.odex; echo another-app > $R/system/app/Test.odex; echo boot-2 > $R/proc/sys/kernel/random/boot_id
-eng publish-state; check "... nothing else changed: not looked at again" boot-1 "$(adr)"
-wcp 3.0.0; check "... another version, and the app isn't the one the map is for: gone" "" "$(adr)"
+eng publish-state; check "... a restart, and the app isn't the one the map is for any more: gone, though the mod is the same" "" "$(adr)"
 cp $T/Test.odex $R/system/app/Test.odex; eng publish-state; check "... it is again: from this boot" boot-2 "$(adr)"
+seen() { sed -n 's/^address [^ ]* \([^ ]*\) .*/\1/p' $R/data/hmgapi/state/wifi.txt; }   # the boot it was last looked at in
+echo boot-3 > $R/proc/sys/kernel/random/boot_id; eng publish-state; check "... a restart with nothing changed: looked at again, the boot kept" "boot-2 boot-3" "$(adr) $(seen)"
+wcp 3.0.0; check "... a newer version: the boot kept" boot-2 "$(adr)"
+# in the same boot it's looked at again only when what decides the map changed (the map is slow to read): a map that's gone
+# without that isn't noticed before the next boot, one whose files or switches changed is
+echo another-app > $R/system/app/Test.odex; eng publish-state; check "... the same boot, nothing it goes by changed: not looked at again" boot-2 "$(adr)"
+mkdir -p $R/data/hmgapi/settings/allow; : > $R/data/hmgapi/settings/allow/no_local_points; eng publish-state; check "... a map switch changed: looked at again, gone" "" "$(adr)"
+rm $R/data/hmgapi/settings/allow/no_local_points; cp $T/Test.odex $R/system/app/Test.odex; eng publish-state; check "... (there again)" boot-3 "$(adr)"
+mv $M/androidauto.json $T/aa.json; echo '{}' > $M/androidauto.json; touch -t 203001010000 $M/car.json; eng publish-state; check "... the car's map replaced by one without the class: gone" "" "$(adr)"
+mv $T/aa.json $M/androidauto.json
 
 # no map for this car: one line, not one per point
 printf 'ro.build.product=OTHER.USA.0000.V015.012.260507\nro.board.platform=tcc803x\n' > $R/props.txt
