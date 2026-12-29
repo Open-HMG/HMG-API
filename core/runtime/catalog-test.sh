@@ -115,6 +115,13 @@ echo '{"state":"searching"}' > "$D/public/wifi.json"
     check "manual PAN" bluetooth-pan "$(j 'd["transport"]')"
     offline updates
     check "updates PAN" bluetooth-pan "$(j 'd["transport"]')"
+    for service in running stopped; do
+        HMGAPI_PROPS="$HMGAPI_PROPS init.svc.iptrules=$service" offline catalog --refresh
+        check "firewall ($service) overrides valid PAN lease" none "$(j 'd["transport"]')"
+        has "catalogue explains firewall" "firewall blocks Bluetooth PAN" "$(j 'd["error"]')"
+        HMGAPI_PROPS="$HMGAPI_PROPS init.svc.iptrules=$service" offline updates
+        has "updates explains firewall" "firewall blocks Bluetooth PAN" "$(j 'd["offline"]')"
+    done
     offline update-check
     has "automatic check stays on Wi-Fi" "home Wi-Fi isn't connected" "$out"
     check "PAN doesn't consume the Wi-Fi check window" no "$([ -f "$D/catalog/last-check" ] && echo yes || echo no)"
@@ -133,6 +140,8 @@ echo '{"state":"searching"}' > "$D/public/wifi.json"
     echo '{"state":"up"}' > "$D/public/wifi.json"
     offline catalog
     check "Wi-Fi wins" home-wifi "$(j 'd["transport"]')"
+    HMGAPI_PROPS="$HMGAPI_PROPS init.svc.iptrules=running" offline catalog
+    check "PAN firewall leaves Wi-Fi usable" home-wifi "$(j 'd["transport"]')"
     rm "$D/wifi/lease"
     offline catalog
     check "missing lease" bluetooth-pan "$(j 'd["transport"]')"
@@ -143,6 +152,7 @@ echo '{"state":"searching"}' > "$D/public/wifi.json"
     rm "$R/pan-addr" "$R/pan-route"
     offline catalog
     check "stale DHCP" none "$(j 'd["transport"]')"
+    has "lost PAN link" "Check phone tethering" "$(j 'd["offline"]')"
     echo '10: bt-pan inet 172.20.10.2/28 scope global bt-pan' > "$R/pan-addr"
     echo 'default via 172.20.10.1' > "$R/pan-route"
     offline catalog

@@ -120,6 +120,10 @@ enum { E_LIB = -1, E_SYM = -2, E_RESOLVE = -3, E_CONNECT = -4, E_CTX = -5, E_HAN
 
 /* the C library's functions this needs, looked up once per call */
 struct libc {
+#ifndef HOST
+    int (*ctl)(int, unsigned, ...);
+    int (*bind_ip)(int, const struct sockaddr *, sock_len);
+#endif
     int (*getaddrinfo)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
     void (*freeaddrinfo)(struct addrinfo *);
     int (*socket)(int, int, int);
@@ -137,6 +141,9 @@ static int libc_load(struct libc *c, const char *c_lib) {
 #ifndef HOST
     void *libc_h = dlopen(c_lib, RTLD_NOW);
     if (!libc_h) return E_LIB;
+    /* Optional on the Wi-Fi path. Check both before using PAN. */
+    c->ctl = LIBC_SYM(ioctl);
+    c->bind_ip = LIBC_SYM(bind);
 #else
     (void) c_lib;
 #endif
@@ -189,9 +196,8 @@ static int route_socket(struct libc *c, const struct addrinfo *a, int timeout_ms
         struct { char name[16]; int index; char pad[20]; } req;
         char *name = req.name;
         int *index = &req.index;
-        void *lib = dlopen("/system/lib/libc.so", RTLD_NOW);
-        int (*ctl)(int, unsigned, ...) = lib ? dlsym(lib, "ioctl") : 0;
-        int (*bind_ip)(int, const struct sockaddr *, sock_len) = lib ? dlsym(lib, "bind") : 0;
+        int (*ctl)(int, unsigned, ...) = c->ctl;
+        int (*bind_ip)(int, const struct sockaddr *, sock_len) = c->bind_ip;
 #endif
         memset(&req, 0, sizeof req);
         for (unsigned i = 0; i < sizeof device; i++) name[i] = device[i];

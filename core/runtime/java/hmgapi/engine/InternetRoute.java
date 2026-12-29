@@ -45,10 +45,14 @@ final class InternetRoute {
             why = "home Wi-Fi's state can't be read";
         }
         if (manual) {
-            InternetRoute pan = pan(e);
-            if (pan != null) return pan;
-            why += ". Bluetooth PAN is unavailable.";
-            if (suggestConnect) why += " Home Wi-Fi joins while the car is off, or tap Connect to home Wi-Fi in P";
+            if (panBlocked(e)) {
+                why += ". The car's firewall blocks Bluetooth PAN";
+            } else {
+                InternetRoute pan = pan(e);
+                if (pan != null) return pan;
+                why += ". Bluetooth PAN is unavailable. Check phone tethering and reconnect in the Bluetooth PAN app";
+            }
+            if (suggestConnect) why += ". Home Wi-Fi joins while the car is off, or tap Connect to home Wi-Fi in P";
         }
         return new InternetRoute(-1, null, null, why);
     }
@@ -62,7 +66,13 @@ final class InternetRoute {
         return first > 0 && first != 127 && first < 224;
     }
 
-    static InternetRoute pan(Engine e) {
+    // Stock whitelist rules omit bt-pan even when DHCP succeeds.
+    private static boolean panBlocked(Engine e) {
+        String service = e.getprop("init.svc.iptrules");
+        return service != null && !service.isEmpty();
+    }
+
+    private static InternetRoute pan(Engine e) {
         if (!"ok".equals(e.getprop("dhcp.bt-pan.result"))) return null;
         String addr = e.getprop("dhcp.bt-pan.ipaddress"), dns = e.getprop("dhcp.bt-pan.dns1");
         if (!ipv4(addr) || !ipv4(dns)) return null;
@@ -102,6 +112,7 @@ final class InternetRoute {
 
     boolean current(Engine e) {
         if (index == 0) return dns != null && dns.equals(DnsLookup.server(e.root));
+        if (panBlocked(e)) return false;
         InternetRoute now = pan(e);
         return now != null && index == now.index && address.equals(now.address) && dns.equals(now.dns);
     }

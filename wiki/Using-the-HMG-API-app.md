@@ -79,8 +79,17 @@ for it there.
 
 Manual checks and downloads prefer home Wi-Fi. If it isn't available and your phone
 already shares its connection over Bluetooth PAN, they can use your phone's data.
-Wireless projection can keep using Wi-Fi. HMG-API doesn't pair or reconnect your phone.
-If the link drops, reconnect and try again. Automatic checks and staging stay on home Wi-Fi.
+Automatic checks and staging stay on home Wi-Fi.
+
+Pairing for calls or audio alone may leave PAN disconnected. On the IONIQ 5 tested,
+the owner installed the separate **Bluetooth PAN** mod, enabled Bluetooth tethering
+on the phone, then selected the paired phone in the Bluetooth PAN app and tapped
+**Connect**. HMG-API uses that connection. It doesn't start or reconnect PAN.
+
+If PAN drops when wireless CarPlay or Android Auto starts, check that the same
+phone is still sharing data, reconnect in Bluetooth PAN and tap **Check now**.
+If the app reports that the car's firewall blocks PAN, use home Wi-Fi instead.
+HMG-API leaves the firewall unchanged.
 
 Opening either tab reads saved results. Tap **Check now** to verify internet access.
 **Connect to home Wi-Fi (15 min)** stays available until home Wi-Fi is connected.

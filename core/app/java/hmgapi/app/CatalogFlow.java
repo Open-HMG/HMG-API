@@ -287,7 +287,7 @@ final class CatalogFlow {
     // A cached read detects a route without sending traffic over the phone.
     static String connection(JSONObject d, boolean refresh) {
         String status;
-        if (!d.optBoolean("online")) status = "No internet connection";
+        if (!d.optBoolean("online")) status = "Home Wi-Fi and Bluetooth PAN unavailable";
         else if (!refresh) status = "Internet access unverified";
         else if (d.has("error")) status = "Couldn’t verify internet access";
         else status = "Connected to the internet";
