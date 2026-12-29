@@ -402,6 +402,9 @@ if [ -f "$D/state/services.txt" ]; then
     [ -n "$ROOT" ] || sleep 7
     log "mods' services stopped"
 fi
+# the home Wi-Fi keeper gives the radio back as it stops, and hmgapid gives it 45 s for that: ended first, so it and
+# the "down" below never do it at the same time, and none of it still runs when HMG-API's files go from /system
+wifi_keeper_end 50 || log "note: home Wi-Fi's keeper hadn't stopped by itself, so it was ended"
 # mods' network rules, routes and settings out (the keeper does it when stopped; again in case it couldn't)
 if [ -z "$ROOT" ] && [ -f "$D/state/wifi.sh" ]; then
     sh "$D/state/wifi.sh" down >/dev/null 2>&1 && log "home Wi-Fi off, its routes out"

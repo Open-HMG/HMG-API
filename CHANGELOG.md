@@ -125,7 +125,8 @@
   stock 192.168.0.0/24 only when no address or route on the unit overlaps it, else 192.168.77.0/24,
   172.20.77.0/24 or 10.247.77.0/24), starts hostapd with the car's own hotspot settings (name, key,
   security, Apple's element) on the client's channel, or on its own when the client isn't joined,
-  and DHCP for it. `ap2 down` undoes it, proptx included; `ap2 status` gives both links on one line.
+  and DHCP for it. `ap2 down` undoes it (the driver's `proptx` stays off while
+  ap2 mode is on); `ap2 status` gives both links on one line.
   `client5` moves the car's client to its network's 5 GHz side (at least -70 dBm, not a radar
   channel), in memory only, and goes back when the gateway doesn't answer; `client24` lifts that
   again. The saved networks are never touched. Not reachable from the app. Off-car only.
@@ -271,11 +272,10 @@
 - **Two more trusted mod authors in 2.0:** Isaac Wisdom (Bluetooth PAN) and zpoon (Kilowatch).
   Their mods now install as by a known author, not as an unknown one.
 - **The second hotspot comes back after a stop.** With the second hotspot on, stopping it and
-  starting it again in the same boot (switching to your own hotspot and back, a driver reload,
-  an update) failed twice and then fell back to the car's own hotspot until the next restart.
-  The Wi-Fi driver refused to switch its flow control off a second time. It now stays off for
-  the rest of the boot, and is put back only when the car's own hotspot takes over. Found on a
-  US EV6; the fix is checked off-car.
+  starting it again in the same boot (switching to your own hotspot and back) failed twice and
+  then fell back to the car's own hotspot until the next restart. The Wi-Fi driver refused to
+  switch its flow control off a second time. It now stays off for the rest of the boot, and is
+  put back only when the car's own hotspot takes over. Seen to work on a US EV6.
 - **The second hotspot's interface is named `tether`, for wireless CarPlay.** CarPlay's own code
   tells what kind of link it's on from the interface's name: `wlan0` and `tether` are Wi-Fi, any
   other name it takes for a wired link. On `wlan1`, an iPhone's wireless CarPlay could be treated
@@ -710,6 +710,52 @@
   Android's list of installed apps, so such a service (`"user": "app"`) had none and couldn't
   use the internet, not even over home Wi-Fi, though its app could. Mobile data stays refused
   as before unless the owner allows it for that mod. Off-car only.
+- **Home Wi-Fi turns on and off with its switch.** On a fresh install the switch did nothing:
+  Connect now said "home Wi-Fi is off", and Apply changes said "Nothing to change", because the
+  car's Wi-Fi was already made available at install and nothing told HMG-API to start home Wi-Fi.
+  Now the switch (and `hmgapid allow home_wifi on|off`) takes effect by itself within a few
+  seconds, with nothing to apply and no restart. It still needs Apply changes and a restart with
+  "Make the car's Wi-Fi available" off, and the app, the command and Connect now say so. The first
+  time, the second hotspot for wireless CarPlay and Android Auto starts with the next restart; the
+  car's own hotspot is used until then. Off-car only.
+- **Connect now says what to do when home Wi-Fi was only just switched on**, instead of "off". With
+  home Wi-Fi switched off, it now says so; it could answer "home Wi-Fi on for 30 minutes" while
+  nothing happened. Off-car only.
+- **Switching home Wi-Fi off while it's connected gives the hotspot time to come back.** HMG-API
+  stopped it for good after 5 seconds, which could be before the car's own hotspot was back on; it
+  now has 45. Off-car only.
+- **Uninstalling with home Wi-Fi on waits until it has ended.** The uninstall started putting the
+  hotspot back itself after 7 seconds, while home Wi-Fi could still be doing the same. It now waits
+  for home Wi-Fi to finish, up to 50 seconds. Off-car only.
+- **Connect now next to a phone on the second hotspot doesn't break its sound up all the time.** It
+  looks for your network for about 10 seconds in each minute, for 5 minutes, then only on the
+  hotspot's own channel. Off-car only.
+- **Back, and the end of Connect now's minutes, end home Wi-Fi next to the second hotspot too.** With
+  the car on they did nothing, and only a restart ended it. Wireless CarPlay and Android Auto keep
+  their hotspot. HMG-API's app shows Back as soon as home Wi-Fi is on, not only once it's connected.
+  Seen to work on a US EV6.
+- **Networks can be added, corrected and forgotten while home Wi-Fi is on.** This was refused, and
+  next to the second hotspot a new network or key only counted after a restart. The app says so when
+  a change still needs one. Seen to work on a US EV6. Forgetting the last one
+  ends Connect now, so the car's hotspot comes back (off-car only).
+- **A phone isn't dropped for nothing when home Wi-Fi joins on 2.4 GHz.** The second hotspot restarted
+  to follow it, paused home Wi-Fi and came back on the channel it had. HMG-API now decides first.
+  On 2.4 GHz the phone still drops once as home Wi-Fi joins, and once more when you shift out of P,
+  and Connect now says so. Off-car only.
+- **The second hotspot keeps its addresses until the next restart.** With a home router on
+  192.168.0.x it had to move each time home Wi-Fi joined, and on a US Ioniq 5 Android Auto then failed
+  until the app was restarted. It now starts on 192.168.77.x, avoids what your home network uses, and
+  stays there. If they still meet, home Wi-Fi waits for that restart, and the app says so; "Move the
+  hotspot" there (`hmgapid wifi move`) moves it at once. Restart the head unit after this update:
+  Android Auto may not connect before that. Off-car only.
+- **Your hotspot, Start, no longer turns the car's own hotspot off for nothing.** Before the restart
+  that brings the second hotspot, it said it was up, and a few seconds later there was no hotspot at
+  all. It's now refused until then, with the reason. Off-car only.
+- **The problem log has the end of the home Wi-Fi log**, without network names, keys or addresses.
+  Off-car only.
+- **The second hotspot started again right after it was stopped waits for the old one to end.** It
+  waited one second whatever happened; a hotspot program that took longer made the new start fail.
+  Off-car only.
 
 ## 2.0.0-alpha.1 (2026-12-16)
 

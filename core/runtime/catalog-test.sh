@@ -86,6 +86,17 @@ echo '{"state": "failed", "rssi": 0, "freq": 0}' > "$D/public/wifi.json"
 offline catalog --refresh
 has "home Wi-Fi joined but a step refused: said so" "home Wi-Fi joined, but its routes or DNS couldn't be set up" "$out"
 hasnt "... not \"isn't connected\"" "isn't connected" "$out"
+echo '{"state": "paused", "rssi": 0, "freq": 0, "beside": true, "clash": true, "on": true}' > "$D/public/wifi.json"
+offline catalog --refresh
+has "home Wi-Fi off for the hotspot's addresses: what to do" "uses the same addresses as the car's hotspot. Restart the head unit" "$out"
+hasnt "... not Connect now, which is refused then" "Connect now" "$out"
+echo '{"state": "apply", "rssi": 0, "freq": 0}' > "$D/public/wifi.json"
+offline catalog --refresh
+has "home Wi-Fi switched on, its client not applied yet: what to do" "tap Apply changes in the HMG-API app, then restart" "$out"
+mkdir -p "$D/settings/allow"; : > "$D/settings/allow/home_wifi"; echo '{"state": "off", "rssi": 0, "freq": 0}' > "$D/public/wifi.json"
+offline catalog --refresh
+has "home Wi-Fi switched on a moment ago: try again, not \"off\"" "home Wi-Fi is on, but not set up yet: try again in a few seconds" "$out"
+rm -f "$D/settings/allow/home_wifi"
 
 # ---- the catalogue, from GitHub's listing (no index.json)
 eng catalog --refresh

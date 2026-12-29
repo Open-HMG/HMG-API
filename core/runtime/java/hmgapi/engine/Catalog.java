@@ -256,10 +256,14 @@ final class Catalog {
         if (e.host && Engine.env("HMGAPI_TEST_WEB", null) != null) return null;
         File f = new File(e.data, "public/wifi.json");
         try {
-            Object st = f.isFile() ? Json.object(Engine.read(f)).get("state") : null;
+            Map<String, Object> w = f.isFile() ? Json.object(Engine.read(f)) : null;
+            Object st = w == null ? null : w.get("state");
             if ("up".equals(st)) return null;
+            if ("apply".equals(st)) return HomeWifi.APPLY;
+            if ((st == null || "off".equals(st)) && HomeWifi.on(e)) return HomeWifi.SOON;
             if (st == null || "off".equals(st)) return "Home Wi-Fi is off (HMG-API settings): HMG-API only goes online through it";
             if ("failed".equals(st)) return "home Wi-Fi joined, but its routes or DNS couldn't be set up, so HMG-API has no internet through it (tried again at every check)";
+            if (Boolean.TRUE.equals(w.get("clash"))) return "home Wi-Fi is off: your network uses the same addresses as the car's hotspot. Restart the head unit, then both work";
             return "home Wi-Fi isn't connected (" + st + "): it joins while the car is off, or with Connect now in P";
         } catch (Exception x) {
             return "home Wi-Fi's state can't be read";
