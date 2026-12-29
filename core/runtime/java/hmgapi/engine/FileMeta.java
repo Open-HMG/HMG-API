@@ -98,6 +98,7 @@ final class FileMeta {
         if (e.host) {
             Engine.Run r = Engine.exec("chmod", m.modeString(), f.getPath());
             if (r.code != 0) throw new IOException("chmod " + m.modeString() + " " + f + ": " + r.text.trim());
+            e.testFail("label", e.devicePath(f));
             Map<String, String[]> all = hostOwners(e);
             all.put(e.devicePath(f), new String[] { String.valueOf(m.uid), String.valueOf(m.gid), m.context == null ? "-" : m.context });
             writeHostOwners(e, all);
@@ -144,10 +145,11 @@ final class FileMeta {
             Object c = se.getMethod("getFileContext", String.class).invoke(null, f.getPath());
             return c == null || String.valueOf(c).isEmpty() ? null : String.valueOf(c);
         } catch (Throwable t) {
-            // no android.os.SELinux: toolbox ls -Z ("-rwxr-xr-x root shell u:object_r:system_file:s0 netd")
+            // no android.os.SELinux: toolbox ls -Z ("-rwxr-xr-x root shell u:object_r:system_file:s0 netd"). A folder
+            // with -d, or it lists what's in it (4.4's has it; one that hasn't prints no label: not known)
         }
         try {
-            for (String w : Engine.exec("/system/bin/ls", "-Z", f.getPath()).text.trim().split("\\s+")) {
+            for (String w : Engine.exec("/system/bin/ls", f.isDirectory() ? "-dZ" : "-Z", f.getPath()).text.trim().split("\\s+")) {
                 if (w.matches("[A-Za-z0-9_]+:[A-Za-z0-9_]+:[A-Za-z0-9_]+:s[0-9].*")) return w;
             }
         } catch (Exception ignored) {
