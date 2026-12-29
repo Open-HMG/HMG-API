@@ -8,3 +8,8 @@
   of being lost; and changes are passed on to running apps by one process at a time, any number of
   them together, with nothing lost when one fails, hangs or the unit restarts in it. Off-car
   checked only.
+- **Changes made soon after the head unit started no longer wait for minutes.** After each change
+  HMG-API tells the running apps, and it waited until Android had delivered that, behind
+  everything Android sends at a start. Until then the next change, such as switching home Wi-Fi off, or
+  an apply had to wait: over six minutes on a busy emulated head unit. It no longer waits for it:
+  half a second there.

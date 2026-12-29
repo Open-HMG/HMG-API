@@ -159,13 +159,36 @@ final class LiveState {
             e.hostAction("broadcast " + ACTION);
         } else {
             try {
-                Engine.exec("/system/bin/am", "broadcast", "-a", ACTION);
+                tellApps();
             } catch (Exception x) {
                 // Android not up: apps read the file when they start anyway
             }
         }
         e.out.add("state published: " + on.size() + " of " + json.size() + " mods on" + (Safe.on(e.data) ? " (safe mode)" : ""));
         return 0;
+    }
+
+    /**
+     * ACTION to the running apps, and not waited for: the engine holds its lock here. "am broadcast" waits
+     * until every receiver is done, and Android puts what is waited for behind every other such broadcast:
+     * minutes in the first minutes after a start, with every later change (the home Wi-Fi switch, an
+     * apply) held up behind it. Sent as Context.sendBroadcast does, it goes to the running apps at once.
+     */
+    static void tellApps() throws Exception {
+        java.lang.reflect.Method send = null;
+        Object am = Class.forName("android.app.ActivityManagerNative").getMethod("getDefault").invoke(null);
+        if (am == null) return;   // Android not up
+        for (java.lang.reflect.Method m : Class.forName("android.app.IActivityManager").getMethods()) {
+            if (m.getName().equals("broadcastIntent") && m.getParameterTypes().length == 12) send = m;   // Android 4.4's
+        }
+        if (send == null) {
+            Engine.exec("/system/bin/am", "broadcast", "-a", ACTION);
+            return;
+        }
+        Object intent = Class.forName("android.content.Intent").getConstructor(String.class).newInstance(ACTION);
+        // no caller, type, result receiver (nobody waits), code, data, extras or permission; no app op (-1);
+        // not serialized, not sticky; every user (-1), as am sends it
+        send.invoke(am, null, intent, null, null, 0, null, null, null, -1, false, false, -1);
     }
 
     /**
