@@ -1802,7 +1802,7 @@ public final class Engine {
         void report(Engine e) {
             // "change" and "restore", so the app counts them (PlanLines.changes); the / says it's a folder
             for (Map.Entry<String, Set<String>> d : tight.entrySet())
-                e.out.add("change   " + d.getKey() + "/ " + d.getValue() + " (folder: only root can read what's in it now, opened to every app)   [" + restart(d.getKey()) + "]");
+                e.out.add("change   " + d.getKey() + "/ " + d.getValue() + " (folder: some apps may not be able to read what's in it now, opened to every app)   [" + restart(d.getKey()) + "]");
             for (String d : back) e.out.add("restore  " + d + "/ (folder)");
             for (Target t : targets.values()) {
                 String now = owned(t.path);
@@ -2076,8 +2076,7 @@ public final class Engine {
         }
         p.tight = tight(p);
         if (restoreAll) {
-            Set<String> known = folders(p.state, MADE);
-            known.addAll(folders(p.state, OPENED));
+            Set<String> known = onRecord(p.state);
             for (String d : known) if (ours(d, addedFiles(p.state).keySet(), known)) p.back.add(d);
         }
         return p;
@@ -3123,12 +3122,14 @@ public final class Engine {
         // opened: on record before one is opened, as it was then, so taking this apply back can leave it open and a restore still closes it
         Set<String> made = folders(p.state, MADE), makes = new TreeSet<String>(), own = new LinkedHashSet<String>();
         Map<String, Object> opened = folderRecords(p.state, OPENED);
+        boolean newlyOpened = false;
         for (String d : p.tight.keySet()) {
             if (made.contains(d) || opened.containsKey(d)) continue;
             Map<String, Object> found = new LinkedHashMap<String, Object>();
             found.put("path", d);
             found.putAll(FileMeta.read(this, sys(d)).toMap());
             opened.put(d, found);
+            newlyOpened = true;
         }
         setFolders(p.state, MADE, made);
         setFolders(p.state, OPENED, opened.values());
@@ -3196,6 +3197,11 @@ public final class Engine {
             String off = BootGuard.notWatching(this);
             if (off != null) out.add("WARNING: " + off);
         }
+        if (newlyOpened) {   // in files.json from here: how they were found is nowhere else if the journal can't be read
+            Map<String, Object> now = loadState();
+            setFolders(now, OPENED, opened.values());
+            write(stateFile, Json.write(now));
+        }
         write(journalFile, Json.write(j));
         if (j.get("undo") != null) Undo.end(this);
         Catalog.swapFile(this).delete();
@@ -3235,7 +3241,7 @@ public final class Engine {
             if (!host) exec("/system/bin/sync");   // the journal's and Undo's renames too, before a file they name changes
             remount("rw");
             rw = true;
-            for (String d : p.tight.keySet()) setFolder(d, null);
+            for (String d : p.tight.keySet()) setFolder(d, null, onRecord(p.state));
             for (Target t : changed) swap(t);
             made.addAll(own);
             removeEmpty(made);
@@ -3243,7 +3249,7 @@ public final class Engine {
             if (restoring) for (String d : new ArrayList<String>(opened.keySet())) {
                 if (!bare(sys(d))) continue;   // someone else's file is in it, or one left as it is
                 FileMeta m = FileMeta.from(opened.get(d));   // as found
-                if (setFolder(d, m != null ? m : new FileMeta(0700, 0, 0, null))) opened.remove(d);   // else the next restore tries again
+                if (setFolder(d, m != null ? m : new FileMeta(0700, 0, 0, null), opened.keySet())) opened.remove(d);   // else the next restore tries again
             }
             setFolders(p.state, OPENED, opened.values());
             rw = false;
@@ -3616,7 +3622,8 @@ public final class Engine {
                 }
                 removeEmpty(dirs);
                 // a restore had made these root's only again: the files that are back in them need them open
-                for (String d : folders(state, OPENED)) if (closed(d) && !bare(sys(d))) setFolder(d, null);
+                Set<String> known = onRecord(state);
+                for (String d : folders(state, OPENED)) if (closed(d, known) && !bare(sys(d))) setFolder(d, null, known);
             } finally {
                 remount("ro");
             }
@@ -3737,7 +3744,7 @@ public final class Engine {
         File tmp = new File(dst.getPath() + ".hmgapi-new");
         for (String d : missingFolders(devicePath(dst))) {
             if (!sys(d).mkdir()) throw new IOException("make the folder " + sys(d));
-            setFolder(d, null);
+            setFolder(d, null, new TreeSet<String>());
         }
         try {
             testFail("put", devicePath(dst));
@@ -3763,22 +3770,27 @@ public final class Engine {
 
     static final String MADE = "folders", OPENED = "opened";
 
-    /** a new /system folder's mode, owner and label: as the stock ones', the label its parent's */
-    FileMeta folderMeta(File d) throws IOException {
-        return new FileMeta(0755, 0, 0, FileMeta.read(this, d.getParentFile()).context);
+    /**
+     * An open /system folder's mode, owner and label: as the stock ones', the label its parent's. Not that of one on
+     * record (known), which may not have taken: the first above those.
+     */
+    FileMeta folderMeta(String d, Set<String> known) throws IOException {
+        String up = d.substring(0, d.lastIndexOf('/'));
+        while (known.contains(up)) up = up.substring(0, up.lastIndexOf('/'));
+        return new FileMeta(0755, 0, 0, FileMeta.read(this, sys(up)).context);
     }
 
     /**
-     * Gives a folder this mode, owner and label (null: open to every app). One that can't be set is only noted
+     * Gives a folder this mode, owner and label (null: open to every app, folderMeta()). One that can't be set is only noted
      * (false): the files matter more, and a restore or a recover that stopped here would at every try.
      */
-    boolean setFolder(String d, FileMeta m) {
+    boolean setFolder(String d, FileMeta m, Set<String> known) {
         try {
             testFail("folder", d);
-            FileMeta.set(this, sys(d), m != null ? m : folderMeta(sys(d)));
+            FileMeta.set(this, sys(d), m != null ? m : folderMeta(d, known));
             return true;
         } catch (Exception x) {
-            out.add("note     " + d + ": couldn't set the folder's mode, owner and label, so it stays as it is for now (" + x.getMessage() + ")");
+            out.add("note     " + d + ": couldn't set all of the folder's mode, owner and label; the next apply or restore tries again (" + x.getMessage() + ")");
             return false;
         }
     }
@@ -3793,7 +3805,14 @@ public final class Engine {
     /** a record or journal's folders (key: MADE, OPENED) that are there */
     TreeSet<String> folders(Map<?, ?> m, String key) { return new TreeSet<String>(folderRecords(m, key).keySet()); }
 
-    /** the same, each with what's on record for it: its path, or a map (OPENED) */
+    /** both keys' */
+    Set<String> onRecord(Map<?, ?> state) {
+        Set<String> s = folders(state, MADE);
+        s.addAll(folders(state, OPENED));
+        return s;
+    }
+
+    /** a key's, each with what's on record for it: its path, or a map (OPENED) */
     Map<String, Object> folderRecords(Map<?, ?> m, String key) {
         Map<String, Object> s = new TreeMap<String, Object>();
         if (m.get(key) instanceof List) for (Object o : (List<?>) m.get(key)) {
@@ -3824,7 +3843,7 @@ public final class Engine {
     }
 
     /**
-     * The folders a file HMG-API adds is in, now or with this plan, that not every app can enter and list:
+     * The folders a file HMG-API adds is in, now or with this plan, that not every app can enter and list (closed()):
      * the ones on record, and those an HMG-API before that record left for root only (700 root root). Only
      * with nothing in them that isn't HMG-API's. The mods: those with a file in it.
      */
@@ -3835,13 +3854,12 @@ public final class Engine {
                 for (String path : withOdex(t)) stay.remove(path);
             } else if (t.exists && "absent".equals(t.stock)) stay.put(t.path, t.mods);
         }
-        Set<String> known = folders(p.state, MADE);
-        known.addAll(folders(p.state, OPENED));
+        Set<String> known = onRecord(p.state);
         for (Map.Entry<String, Set<String>> f : stay.entrySet()) {
             String path = f.getKey();
             for (String d = path.substring(0, path.lastIndexOf('/')); d.length() > SYSTEM.length(); d = d.substring(0, d.lastIndexOf('/'))) {
                 if (!l.containsKey(d)) {
-                    if (!sys(d).isDirectory() || !closed(d) || !ours(d, added.keySet(), known)) continue;
+                    if (!sys(d).isDirectory() || !closed(d, known) || !ours(d, added.keySet(), known)) continue;
                     l.put(d, new LinkedHashSet<String>());
                 }
                 l.get(d).addAll(f.getValue());
@@ -3850,10 +3868,17 @@ public final class Engine {
         return l;
     }
 
-    /** not every app can enter and list this folder (one that can't be read stays as it is) */
-    boolean closed(String d) {
+    /**
+     * Not every app can enter and list this folder, or it's on record (known) and its label isn't folderMeta()'s:
+     * opening it stopped after the mode. (One that can't be read stays as it is.)
+     */
+    boolean closed(String d, Set<String> known) {
         try {
-            return (FileMeta.read(this, sys(d)).mode & 055) != 055;
+            FileMeta m = FileMeta.read(this, sys(d));
+            if ((m.mode & 055) != 055) return true;
+            if (m.context == null || !known.contains(d)) return false;
+            String label = folderMeta(d, known).context;
+            return label != null && !label.equals(m.context);
         } catch (IOException x) {
             return false;
         }
@@ -3886,7 +3911,7 @@ public final class Engine {
 
     /**
      * Off the unit only, for the tests: HMGAPI_TEST_FAIL="<step>:<path> ..." makes that step fail
-     * there (swap, put, folder, dexopt, rollback, state:files.json, undo:binds.txt, pending:settings-pending.json); "halt:<path>" ends the engine at once in swap,
+     * there (swap, put, folder, label, dexopt, rollback, state:files.json, undo:binds.txt, pending:settings-pending.json); "halt:<path>" ends the engine at once in swap,
      * as a power cut would (no rollback, no finally).
      */
     void testFail(String step, String path) throws IOException {

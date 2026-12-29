@@ -232,6 +232,42 @@ check "a removal cut off, and a recover that can't open the folder it makes agai
 mod a $F; eng apply
 check "... the next apply opens it" "0 755 755" "$rc $(modes)"
 
+# ... or only its mode could: the label is tried again too
+HALF="755 0 0 u:object_r:own_file:s0"; own_label() { own /system/etc/a.b/deep; }
+labelled; mod a $F; engf "label:/system/etc/a.b/deep" apply
+check "an apply that sets one's mode, but not its label: its file goes in" "0 $OPEN|$HALF yes" "$rc $(owns) $(yn $F)"
+has "... it says so" "note     /system/etc/a.b/deep: couldn't set all of" "$out"
+eng plan; has "... it's still a change" "change   /system/etc/a.b/deep/ [a] (folder: " "$out"
+eng apply
+check "... the next apply sets it" "0 $OPEN|$OPEN" "$rc $(owns)"
+eng apply; has "... once" "nothing to do" "$out"
+eng restore
+check "... and a restore has them as found" "0 $FOUND" "$rc $(owns)"
+labelled; mod a $F; engf "label:/system/etc/a.b" apply
+check "the outer one's label: the inner one doesn't take it over" "0 $HALF|$OPEN" "$rc $(owns)"
+eng apply; eng apply
+has "... the next apply sets it, once" "nothing to do" "$out"
+check "... both open" "$OPEN|$OPEN" "$(owns)"
+labelled; mod a $F; engf "halt-label:/system/etc/a.b/deep" apply
+check "a power cut between the mode and the label" "$HALF yes" "$(own_label) $(yn /data/hmgapi/state/journal.json)"
+eng recover; eng apply
+check "... recovered, the next apply sets it" "0 $OPEN|$OPEN yes" "$rc $(owns) $(yn $F)"
+eng restore
+check "... and a restore has them as found" "0 $FOUND" "$rc $(owns)"
+labelled; mod a $F; eng apply; proven; export HMGAPI_TEST_CUT=settings; eng restore; unset HMGAPI_TEST_CUT; engf "label:/system/etc/a.b/deep" recover
+check "a recover that opens one again, but not its label: done, the file is back" "0 $HALF yes no" "$rc $(own_label) $(yn $F) $(yn /data/hmgapi/state/journal.json)"
+eng apply
+check "... the next apply sets it" "0 $OPEN|$OPEN" "$rc $(owns)"
+engf "label:/system/etc/a.b/deep" restore
+check "a restore that closes one, but not its label: the file is gone, and it's still on record" "0 700 0 0 u:object_r:system_file:s0 no" "$rc $(own_label) $(yn $F)"
+eng restore
+check "... the next restore sets it" "0 $FOUND None" "$rc $(owns) $(rec opened)"
+
+# ---- how they were found is on record before the first is opened, not only in the journal
+labelled; mod a $F; export HMGAPI_TEST_CUT=settings; eng apply; unset HMGAPI_TEST_CUT; echo '{"cut' > "$D/state/journal.json"
+eng recover; eng apply; eng restore
+check "a first apply cut off, its journal damaged, then a restore: as found" "0 $FOUND" "$rc $(owns)"
+
 # ---- the undo's list: a folder line is checked as a file line is
 unit; mod a $F; eng apply; echo "folder /system/../data/hmgapi/public" >> "$D/state/undo/list"; mod b /system/etc/b.c/y.conf; eng apply
 check "a folder line that isn't a plain /system path: that list isn't used" "0 folder /system/etc/b.c" "$rc $(grep '^folder' "$D/state/undo/list")"

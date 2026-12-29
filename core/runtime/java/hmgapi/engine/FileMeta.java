@@ -98,6 +98,7 @@ final class FileMeta {
         if (e.host) {
             Engine.Run r = Engine.exec("chmod", m.modeString(), f.getPath());
             if (r.code != 0) throw new IOException("chmod " + m.modeString() + " " + f + ": " + r.text.trim());
+            e.testFail("label", e.devicePath(f));
             Map<String, String[]> all = hostOwners(e);
             all.put(e.devicePath(f), new String[] { String.valueOf(m.uid), String.valueOf(m.gid), m.context == null ? "-" : m.context });
             writeHostOwners(e, all);
