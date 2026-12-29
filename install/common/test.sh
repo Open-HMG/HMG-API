@@ -342,10 +342,11 @@ WR=$T/wk; mkdir -p "$WR/data/hmgapi/state" "$WR/system/bin" "$WR/proc/self"
 WK() { env ROOT="$WR" LOG="$T/wk.log" $SH -c ". $PWD/lib.sh; $1"; }
 nul='\0'; printf 'a\0b\0' > "$T/nul"   # as the unit's /proc has it. Its mksh reads over a NUL, as dash does; macOS's sh stops at one
 [ "$($SH -c 'read -r l < "$1"; echo "$l"' x "$T/nul")" = ab ] || nul=
-cmd() { mkdir -p "$WR/proc/$1"; p=$1; shift; printf "%s$nul" "$@" > "$WR/proc/$p/cmdline"; }
+cmd() { mkdir -p "$WR/proc/$1"; p=$1; shift; printf "%s$nul" "$@" > "$WR/proc/$p/cmdline"; echo "${1##*/}" > "$WR/proc/$p/comm"; }
 secs() { s=$(date +%s); r=0; "$@" || r=$?; s=$(($(date +%s) - s)); }
 cmd 11 /system/bin/sh /data/hmgapi/state/wifi.sh down; cmd 12 /system/bin/sh /data/hmgapi/state/wifi.sh back
 cmd 13 /system/bin/sh /data/hmgapi/state/net.sh 1a2b; cmd 14 com.android.phone; cmd 15 /system/bin/sh /data/hmgapi/state/wifi.sh; mkdir "$WR/proc/16"
+mkdir "$WR/proc/17"; echo ndroid.launcher > "$WR/proc/17/comm"; mkfifo "$WR/proc/17/cmdline"   # a stuck app: reading this never ends
 check "wifi_keepers: no other call of its script, nothing else" "" "$(WK wifi_keepers 2>&1)"
 secs WK 'wifi_keeper_end 5'; check "wifi_keeper_end: none running: goes on at once" "0 yes" "$r $([ $s -le 2 ] && echo yes)"
 printf '#!/bin/sh\n[ "$1" = ping ]\n' > "$WR/system/bin/hmgapid"; chmod +x "$WR/system/bin/hmgapid"   # hmgapid running: it ends the keeper
