@@ -763,6 +763,7 @@ progress_begin() {   # <op> <steps>
 wifi_keepers() {
     local d c
     for d in "$ROOT"/proc/[0-9]*; do
+        c=; { read -r c < "$d/comm"; } 2>/dev/null; [ "$c" = sh ] || continue   # first: reading the arguments of a stuck app hangs
         c=; { read -r c < "$d/cmdline"; } 2>/dev/null   # its arguments, run together (the NULs dropped)
         case $c in */state/wifi.sh*) c=${c##*/state/wifi.sh} ;; *) continue ;; esac
         case $c in ""|*[!0-9a-f]*) ;; *) echo "${d##*/}" ;; esac
