@@ -1,4 +1,0 @@
-- **Get mods doesn't offer mods made only for older HMG-API releases.** Every release reads
-  the same catalogue, so 2.0 listed the NEMESIS shortcut (1.x only) as a new mod to install. A
-  catalogue entry whose HMG-API range ends below this release is now left out, unless that mod
-  is installed already. Off-car only (found on an emulated head unit).

@@ -830,10 +830,9 @@ final class HomeWifiPage {
     }
 
     /**
-     * The second hotspot (wifi_ap2, docs/wifi-ap2.md), live: on by default on tcc803x head units, from the
-     * restart after home Wi-Fi first connects (the switch shows off until then); on the others off, and turning it on
-     * asks first (not yet tested there). No switch on a head unit with no Wi-Fi (hmgapid ap2 default: none), nor with an
-     * hmgapid from before it.
+     * The second hotspot (wifi_ap2, docs/wifi-ap2.md), live: on by default on tcc803x head units; on the others off,
+     * and turning it on asks first (not yet tested there). No switch on a head unit with no Wi-Fi (hmgapid ap2 default:
+     * none), nor with an hmgapid from before it.
      */
     void ap2Switch(final LinearLayout card) {
         new Ui.Job<Hmgapid.Result>() {
@@ -860,63 +859,63 @@ final class HomeWifiPage {
                 ap2 = Ui.column(a);
                 card.addView(ap2);
                 ap2Wait();
+                tab.toggle(card, "Start it after home Wi-Fi first connects", "Off (the default): the second hotspot starts right away. On: it waits "
+                        + "until home Wi-Fi has connected once, then starts with the restart after that, so setting up home Wi-Fi has the car's "
+                        + "Wi-Fi to itself. Until then, wireless CarPlay and Android Auto use the car's own hotspot and are off while home Wi-Fi is "
+                        + "on. Takes effect at the next restart.", "ap2_after_wifi", false, new Ui.Saved() {
+                            @Override
+                            public void run() {
+                                chosen(answer);
+                            }
+                        });
             }
         }.start(a);
     }
 
-    /** under its switch: what it waits for, with Restart now, or a way to say no to it before it comes by itself */
+    /** when the second hotspot starts, just changed: what hmgapid says it does here, with Restart now when that's what it takes */
+    private void chosen(String answer) {
+        ap2Wait();
+        String s = Ap2Wait.note(answer);
+        if (!Ap2Wait.restarts(answer)) {
+            if (!s.isEmpty()) a.message("Second hotspot", s);
+            return;
+        }
+        a.needRestart();
+        new Ui.Ask(a).setTitle("Second hotspot").setMessage(s).setNegativeButton("Later", null)
+                .setPositiveButton("Restart now", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        a.restart();
+                    }
+                }).show();
+    }
+
+    /** under its switch: what it waits for, with Restart now when that's all it takes (the switch itself says no to it) */
     private void ap2Wait() {
         if (ap2 == null) return;
         new Ui.Job<String>() {
-            private boolean on;
-
             @Override
             String work() throws Exception {
-                on = "on".equals(Hmgapid.call("allow", "wifi_ap2").output.trim());
                 return waiting(1);
             }
 
             @Override
             void done(String w, Exception e) {
-                ap2Draw(e != null ? Ap2Wait.NO : w, on);
+                String text = Ap2Wait.text(e != null ? Ap2Wait.NO : w);
+                ap2.removeAllViews();
+                if (text == null) return;
+                tab.note(ap2, text);
+                if (!Ap2Wait.RESTART.equals(w)) return;
+                LinearLayout row = Ui.row(a);
+                Ui.button(row, "Restart now", true, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Park.confirmRestart(a);
+                    }
+                });
+                ap2.addView(row);
             }
         }.start(a);
-    }
-
-    private void ap2Draw(String w, boolean on) {
-        String text = Ap2Wait.text(w);
-        ap2.removeAllViews();
-        if (text == null) return;
-        tab.note(ap2, text);
-        LinearLayout row = Ui.row(a);
-        if (Ap2Wait.RESTART.equals(w)) {
-            Ui.button(row, "Restart now", true, new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    Park.confirmRestart(a);
-                }
-            });
-        }
-        if (Ap2Wait.refusable(w, on)) {
-            Ui.button(row, "Don't use it", new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    ap2Refuse();
-                }
-            });
-        }
-        ap2.addView(row);
-    }
-
-    /** the switch shows off already, so it can't say this */
-    private void ap2Refuse() {
-        call(new Answer() {
-            @Override
-            public void got(Hmgapid.Result r, String why) {
-                ap2.removeAllViews();
-                tab.note(ap2, why == null ? "It stays off, also after a restart. The switch turns it on." : "Couldn't turn it off: " + why);
-            }
-        }, "allow", "wifi_ap2", "off");
     }
 
     /**

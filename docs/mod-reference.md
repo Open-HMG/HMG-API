@@ -638,8 +638,9 @@ Nothing is written unless all of this holds:
 The engine finds the sites when a mod is installed, applied or turned on, and at every
 start for a library that changed. It keeps the result by the recipe's and the library's md5
 in `/data/hmgapi/public/sites/`. Sites with `in` or `at` are found right away; a whole-library
-search runs in the background (`engine sites`), so an install or a switch never waits on it,
-and its result is used from the apps' next start. A slow search never runs in the app.
+search runs in the background (`engine sites`, one at a time, at the lowest priority), so an
+install or a switch never waits on it, and its result is used from the apps' next start. Recipes
+that declare the same site (length, md5, mask) for a library share its search. A slow search never runs in the app.
 When every site has `in` or `at`, an app that has no result yet finds the sites itself (it's
 quick). Otherwise the patch waits for the engine, at the next start.
 
@@ -805,8 +806,7 @@ projection then), or `parked` (car events), whichever comes first. Then the hots
 CarPlay and Android Auto use goes off and the car's own Wi-Fi client joins; the moment the car
 is switched on again, the client goes off and the hotspot comes back as it was. (A client
 next to the hotspot, on a second interface, didn't hold up on these units' Wi-Fi driver.
-The other way round is HMG-API's ap2 mode, on by default on tcc803x head units from the restart after home
-Wi-Fi first connects (off on the others): the
+The other way round is HMG-API's ap2 mode, on by default on tcc803x head units (off on the others): the
 client stays on `wlan0` and the hotspot runs on `tether`, so home Wi-Fi may stay up while
 driving: [wifi-ap2.md](wifi-ap2.md).)
 A power status that can't be read doesn't count as off: home Wi-Fi then only comes on with

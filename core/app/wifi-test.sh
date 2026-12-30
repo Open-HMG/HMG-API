@@ -153,15 +153,27 @@ check "the hotspot's name is never wlan1 here" 0 "$(cat $A/Wifi*.java $A/HomeWif
 
 # the second hotspot, not on yet
 w2() { java -cp "$CP" hmgapi.app.Ap2Wait "$@"; }
-check "the second hotspot after the first home Wi-Fi: said, may be refused" \
-    "after-wifi|Comes on by itself with the restart after home Wi-Fi first connects. Turn it on to have it sooner.|true|" "$(w2 0 "after-wifi
-" off)"
-r="after-restart|The second hotspot starts when the head unit restarts. Switching the car off and on may not restart it."
-c="The second hotspot, which keeps wireless CarPlay and Android Auto on next to home Wi-Fi, starts when the head unit restarts."
-check "... after a restart: said, also when connected; refused here only while its switch shows off" "$r|true|$c
-$r|false|$c" "$(w2 0 after-restart off; w2 0 after-restart on)"
-check "... nothing to wait for, another word, or an older hmgapid: nothing said" "no|null|false| no|null|false| no|null|false|" \
-    "$(echo $(w2 0 no on; w2 0 later on; w2 2 "usage: hmgapid ap2" off))"
+check "the second hotspot waits for home Wi-Fi (the owner's option): said, with the car's own hotspot meanwhile" \
+    "after-wifi|Waiting for home Wi-Fi: once it has connected, the second hotspot starts with the next restart. Until then the car's own hotspot is used.|" \
+    "$(w2 0 "after-wifi
+")"
+check "... for a restart only: said, also when connected" \
+    "after-restart|The second hotspot starts when the head unit restarts. Until then the car's own hotspot is used. Switching the car off and on may not restart it.|The second hotspot, which keeps wireless CarPlay and Android Auto on next to home Wi-Fi, starts when the head unit restarts." \
+    "$(w2 0 after-restart)"
+check "... nothing to wait for, another word, or an older hmgapid: nothing said" "no|null| no|null| no|null|" \
+    "$(echo $(w2 0 no; w2 0 later; w2 2 "usage: hmgapid ap2"))"
+check "its option changed: hmgapid's words as a sentence, and Restart now only where a restart is what it takes" \
+"true|From the next restart, the second hotspot waits until home Wi-Fi has connected once.
+true|The second hotspot starts with the next restart.
+false|The second hotspot waits until home Wi-Fi has connected once, then starts with the restart after that.
+false|Nothing to wait for: the second hotspot or home Wi-Fi has already been in use on this head unit, so the second hotspot starts right away.
+false|The second hotspot starts right away.
+false|" "$(w2 option "on
+from the next restart, the second hotspot waits until home Wi-Fi has connected once"; w2 option "off
+the second hotspot starts with the next restart"; w2 option "on
+the second hotspot waits until home Wi-Fi has connected once, then starts with the restart after that"; w2 option "on
+nothing to wait for: the second hotspot or home Wi-Fi has already been in use on this head unit, so the second hotspot starts right away"; w2 option "off
+the second hotspot starts right away"; w2 option off)"
 
 # what a scan's exit code leads to
 check "a scan that could drop a phone: asked first, and with nobody's tap only said" "ask hint" "$(st scanned 3 true) $(st scanned 3 false)"
@@ -236,6 +248,7 @@ has "scan on opening: without anyway" 'scan(false, false)' HomeWifiPage.java
 n=$(grep -c 'scan([a-z]*, true)' $A/HomeWifiPage.java || true)
 check "scan anyway only after the owner's yes (one place, asked)" "1 1" "$n $(grep -c 'scan(true, true)' $A/HomeWifiPage.java)"
 has "Back goes by home Wi-Fi being on, joined or not" 'if (back) {' HomeWifiPage.java
+has "the second hotspot's option is on this page, with what hmgapid says it does here" '"ap2_after_wifi", false, new Ui.Saved()' HomeWifiPage.java
 has "connected: Restart now for the second hotspot, asked first" 'Park.confirmRestart(a);' WifiConnect.java
 has "the switch works by itself: checked without a question over the page" 'a.planQuietly(' HomeWifiPage.java
 # from the answer on: what plan() shows comes after the quiet one has left

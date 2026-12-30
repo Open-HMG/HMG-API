@@ -1159,6 +1159,11 @@ final class Ui {
         }.start(a);
     }
 
+    /** what runs once a switch is saved, when it needs hmgapid's words too ("on", then any lines under it) */
+    abstract static class Saved implements Runnable {
+        String answer = "";
+    }
+
     /** an allow switch's new value, saved through hmgapid */
     static void save(final Activity a, final String name, final boolean on, final Runnable changed) {
                         new Job<Hmgapid.Result>() {
@@ -1172,6 +1177,7 @@ final class Ui {
                                 if (e != null || r.code != 0) {
                                     android.widget.Toast.makeText(a, "Couldn't save it", android.widget.Toast.LENGTH_SHORT).show();
                                 } else if (changed != null) {
+                                    if (changed instanceof Saved) ((Saved) changed).answer = r.output;
                                     changed.run();
                                 }
                             }

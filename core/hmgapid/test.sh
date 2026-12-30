@@ -8,7 +8,7 @@ EH='\177ELF\001\001\001\000\000\000\000\000\000\000\000\000\002\000\050\000\001\
 set -e
 cd "$(dirname "$0")"
 # what the daemon runs gets the unit's PATH (/sbin:/system/bin:...): host commands by full path
-SLEEP=$(command -v sleep); CAT=$(command -v cat); SH=$(command -v sh)
+SLEEP=$(command -v sleep); CAT=$(command -v cat); SH=$(command -v sh); RM=$(command -v rm)
 T=$(mktemp -d)
 RUNAS=   # how the root daemon below is started (and ended)
 cleanup() {
@@ -33,6 +33,8 @@ build() {
     printf '#!/bin/sh\necho "$*" >> "%s/engine.log"\ncase "$*" in *--trial*) '"$SLEEP"' 2; : > "%s/engine.done" ;; esac\necho "app_process $* CLASSPATH=$CLASSPATH ROOT=$ANDROID_ROOT KEEP=$KEEPME PRELOAD=${LD_PRELOAD:-none}"\n' "$T/$1" "$T/$1" > "$T/$1/app_process"
     # settings-store: what's in the file hmgapid wrote (it's deleted once the engine has run)
     printf 'case "$3" in settings-store) echo "IN=$(%s "$5")" ;; esac\n' "$CAT" >> "$T/$1/app_process"
+    # publish-state: fails if pub.fail is there as it starts, lasts while pub.hold is, hangs once for pub.hang
+    printf 'case "$3" in publish-state) r=0; [ ! -e "%s/pub.fail" ] || r=1; [ ! -e "%s/pub.hang" ] || { '"$RM"' "%s/pub.hang"; exec '"$SLEEP"' 60; }; while [ -e "%s/pub.hold" ]; do '"$SLEEP"' 0.1; done; exit $r ;; esac\n' "$T/$1" "$T/$1" "$T/$1" "$T/$1" >> "$T/$1/app_process"
     printf '#!/bin/sh\n'"$CAT"' "%s/bootprop" 2>/dev/null\n' "$T/$1" > "$T/$1/getprop"
     chmod +x "$T/$1/logcat" "$T/$1/app_process" "$T/$1/getprop"
     mkdir -p "$T/$1/system/bin"; printf "$EH"'stock' > "$T/$1/system/bin/app_process"   # what the next start runs (zygote_lost)
@@ -243,13 +245,19 @@ check "... plain too" "1" "$(code sys ap2 plain)"
 check "... a stop still runs" "keeper verb=ap2 down args=2" "$(run sys ap2 down)"
 # ap2 mode's default is the unit's (state/ap2.default, written by the engine): on on tcc803x
 echo on > "$T/sys/root/state/ap2.default"
-check "default on (tcc803x), no home Wi-Fi joined yet: refused" 1 "$(code sys ap2 up)"
-has "... says what it waits for" "it starts with the restart after home Wi-Fi first connects" "$(run sys ap2 up)"
-mkdir -p "$T/sys/root/wifi"; echo earlier-boot > "$T/sys/root/wifi/joined"
 check "default on (tcc803x), no switch: ap2 up runs" "keeper verb=ap2 up projection args=3" "$(run sys ap2 up)"
 mkdir -p "$T/sys/root/settings/allow"; : > "$T/sys/root/settings/allow/no_wifi_ap2"
 check "... the owner's off switch: refused" 1 "$(code sys ap2 up)"
-rm -f "$T/sys/root/settings/allow/no_wifi_ap2"; echo none > "$T/sys/root/state/ap2.default"; : > "$T/sys/root/settings/allow/wifi_ap2"
+rm -f "$T/sys/root/settings/allow/no_wifi_ap2"; : > "$T/sys/root/settings/allow/ap2_after_wifi"
+check "the owner's option, no home Wi-Fi connected yet: refused, both" "1 1" "$(code sys ap2 up) $(code sys ap2 plain)"
+has "... says what it waits for" "starts with the restart after home Wi-Fi first connects, as you chose" "$(run sys ap2 up)"
+mkdir -p "$T/sys/root/wifi/ap2"; cp /proc/sys/kernel/random/boot_id "$T/sys/root/wifi/joined"
+has "... connected in this boot: the restart, and what to use meanwhile" "starts with the next restart. Until then, use the hotspot in the car's own settings" "$(run sys ap2 plain)"
+echo earlier-boot > "$T/sys/root/wifi/joined"; check "... in an earlier boot: runs" "keeper verb=ap2 up projection args=3" "$(run sys ap2 up)"
+rm -f "$T/sys/root/settings/allow/ap2_after_wifi" "$T/sys/root/wifi/joined"; cp /proc/sys/kernel/random/boot_id "$T/sys/root/wifi/ap2/late"
+check "the keeper first started long after this boot: refused" 1 "$(code sys ap2 plain)"
+check "... a stop still runs" "keeper verb=ap2 down args=2" "$(run sys ap2 down)"
+rm -f "$T/sys/root/wifi/ap2/late"; echo none > "$T/sys/root/state/ap2.default"; : > "$T/sys/root/settings/allow/wifi_ap2"
 check "no Wi-Fi: refused even with the on switch" 1 "$(code sys ap2 up)"
 rm -f "$T/sys/root/state/ap2.default" "$T/sys/root/settings/allow/wifi_ap2"
 for b in sys app root; do mkdir -p "$T/$b/root/settings/allow"; : > "$T/$b/root/settings/allow/wifi_ap2"; done
@@ -678,6 +686,55 @@ EOS
     grp_end
 fi
 
+# --- publishes: one at a time, any number of changes meanwhile one more after it (15 engines of
+# 35 MB waited behind each other on a car), and one that failed or was cut off is done again
+build pub "$ME" "" "-DPUB_RETRY=2"
+P="$T/pub"; mkdir -p "$P/root/mods/demo"
+pubs() { grep -c publish-state "$P/engine.log" 2>/dev/null || true; }
+left() { ls "$P/root/state" | grep -E '^publish\.(want|doing)$' | tr '\n' ' '; }
+check "publish: the daemon" "hmgapid: started" "$(KEEPME=yes LD_PRELOAD= "$P/hmgapid" daemon)"
+: > "$P/pub.hold"
+for i in 1 2 3 4 5 6 7 8; do run pub disable demo >/dev/null; run pub enable demo >/dev/null; done
+sleep 1
+check "publish: 16 changes while one runs: only that one runs" 1 "$(pubs)"
+check "... and one more is asked for" "publish.doing publish.want " "$(left)"
+rm "$P/pub.hold"
+waitfor '[ "$(pubs)" = 2 ] && [ -z "$(left)" ]' || true
+sleep 1
+check "... one more after it, for all of them" "2 " "$(pubs) $(left)"
+: > "$P/pub.fail"; run pub disable demo >/dev/null
+waitfor '[ "$(pubs)" = 5 ]' || true
+sleep 1
+check "a publish that fails: tried three times, and not forgotten" "5 publish.doing " "$(pubs) $(left)"
+has "... logged" "the mods' state wasn't published" "$(cat "$P/root/hmgapid.log")"
+run pub enable demo >/dev/null
+waitfor '[ "$(pubs)" = 7 ]' || true
+: > "$P/pub.hold"; waitfor '[ "$(pubs)" = 8 ]' || true
+sleep 0.5; rm "$P/pub.fail"; run pub disable demo >/dev/null; rm "$P/pub.hold"   # the third try fails all the same
+waitfor '[ "$(pubs)" = 9 ] && [ -z "$(left)" ]' || true
+check "a change during the last try that fails: published at once after it" "9 " "$(pubs) $(left)"
+: > "$P/pub.fail"; run pub enable demo >/dev/null
+waitfor '[ "$(pubs)" = 12 ]' || true
+sleep 1; echo 1 > "$P/bootprop"   # Android up: the daemon looks for one left over
+waitfor '[ "$(pubs)" -ge 13 ]' || true
+sleep 9
+check "one that keeps failing: one try at a time, after 2 s, 4 s, 8 s" "15 publish.doing " "$(pubs) $(left)"
+rm "$P/pub.fail"
+waitfor '[ -z "$(left)" ]' || true
+check "... the daemon has it done again" "16 " "$(pubs) $(left)"
+pkill -f "$P/hmgapid" 2>/dev/null || true
+# an engine that hangs as it starts: ended after PUB_LIMIT, so it doesn't keep the others waiting for good
+build hang "$ME" "" "-DPUB_LIMIT=3"
+P="$T/hang"; mkdir -p "$P/root/mods/demo"
+check "publish: a daemon with a short limit" "hmgapid: started" "$(KEEPME=yes LD_PRELOAD= "$P/hmgapid" daemon)"
+: > "$P/pub.hang"; run hang disable demo >/dev/null
+waitfor '[ ! -e "$P/pub.hang" ]' || true
+run hang enable demo >/dev/null
+check "a publish that hangs, and a change meanwhile: asked for" "1 publish.doing publish.want " "$(pubs) $(left)"
+waitfor '[ "$(pubs)" = 2 ] && [ -z "$(left)" ]' || true
+check "... published once the one that hangs is ended" "2 " "$(pubs) $(left)"
+pkill -f "$P/hmgapid" 2>/dev/null || true
+
 # --- service logs while the service runs, priority, safe mode: a daemon of its own with small
 # limits (a looping echo under hmgapid wrote 885 MB in 8 s when the log was only checked at start)
 build logs "$ME" "" "-DLOG_MAX=16384 -DLOG_RATE=16384 -DLOG_WINDOW=3"   # rate = cap, as on the unit
@@ -989,24 +1046,37 @@ check "allow: off again" no "$(run root allow startup_notice off >/dev/null; [ -
 AA=$T/root/root/settings/allow; DF=$T/root/root/state/ap2.default; mkdir -p "${DF%/*}"; rm -f "$AA/wifi_ap2" "$AA/no_wifi_ap2"
 check "ap2 default: none written: off (other head units, an unreadable platform)" off "$(run root ap2 default)"
 check "allow wifi_ap2: none written, no switch: off" off "$(run root allow wifi_ap2)"
-echo on > "$DF"; JW=$T/root/root/wifi/joined; mkdir -p "${JW%/*}"; rm -f "$JW"
-# on tcc803x it waits for the first home Wi-Fi (wifi/joined, the keeper's), and counts from the boot after it. The default stays
-# "on" meanwhile (the app draws its switch for on and off); ap2 waiting says the rest
+echo on > "$DF"; W2=$T/root/root/wifi; JW=$W2/joined ST=$W2/ap2/start LT=$W2/ap2/late BI=/proc/sys/kernel/random/boot_id; mkdir -p "$W2/ap2"; rm -f "$JW"
+# what it waits for (ap2 waiting), with the owner's option (ap2_after_wifi) and the keeper's marks; its own switch reads on meanwhile
 ap2now() { echo "$(run root ap2 default) $(run root ap2 waiting) $(run root allow wifi_ap2)"; }
-BI=/proc/sys/kernel/random/boot_id LT=${JW%/*}/ap2/late
-check "ap2: default on, no home Wi-Fi joined yet" "on after-wifi off" "$(ap2now)"
-echo no > "$JW"; check "... the keeper says not yet" "on after-wifi off" "$(ap2now)"
-cp $BI "$JW"; check "... joined in this boot: after the restart" "on after-restart off" "$(ap2now)"
-run root allow wifi_ap2 off >/dev/null; check "... the owner turned it off: nothing's waited for" "on no off" "$(ap2now)"
-echo no > "$JW"; check "... before the first connection too" "on no off" "$(ap2now)"
-check "... turned on: no warning" on "$(run root allow wifi_ap2 on | paste -sd'|' -)"
-check "... it doesn't wait" "on no on" "$(ap2now)"
-mkdir -p "${LT%/*}"; cp $BI "$LT"; check "... but where the keeper only first started this boot: after the restart" "on after-restart on" "$(ap2now)"
+said() { run root allow ap2_after_wifi "$1" | paste -sd'|' -; }
+check "ap2: default on, nothing touched: right away" "on no on|off" "$(ap2now)|$(run root allow ap2_after_wifi)"
+has "ap2_after_wifi on, before the keeper has run in this boot: waits at once" "on|the second hotspot waits until home Wi-Fi has connected once" "$(said on)"
+check "... reads on" on "$(run root allow ap2_after_wifi)"
+check "... no home Wi-Fi joined yet" "on after-wifi on" "$(ap2now)"
+echo no > "$JW"; check "... the keeper says not yet" "on after-wifi on" "$(ap2now)"
+echo "$(cat $BI) wait" > "$ST"; check "... its choice for this boot" "on after-wifi on" "$(ap2now)"
+cp $BI "$JW"; check "... joined in this boot: after the restart" "on after-restart on" "$(ap2now)"
+echo earlier-boot > "$JW"; check "... in an earlier one: no more" "on no on" "$(ap2now)"
+echo before > "$JW"; check "... or before this was kept" "on no on" "$(ap2now)"
+echo no > "$JW"; check "... turned off while it waits: after the restart, said" "off|the second hotspot starts with the next restart|on after-restart on" "$(said off)|$(ap2now)"
+check "... the second hotspot turned off: nothing's waited for" "on no off" "$(run root allow wifi_ap2 off >/dev/null; ap2now)"
+has "... and on again: said" "it starts with the next restart" "$(run root allow wifi_ap2 on)"
+echo "$(cat $BI) now" > "$ST"; check "it runs in this boot, the option on: from the next restart" "on|from the next restart, the second hotspot waits until home Wi-Fi has connected once|on no on" "$(said on)|$(ap2now)"
+check "... off again: as it was" "off|the second hotspot starts right away" "$(said off)"
+echo 2 > "$W2/ap2/gen"; has "a second hotspot started here before: nothing to wait for, said" "nothing to wait for" "$(said on)"
+rm -f "$ST"; check "... in the next boot either" "on no on" "$(ap2now)"
+rm -f "$W2/ap2/gen"; echo "earlier-boot now" > "$ST"; check "an earlier boot's choice doesn't count" "on after-wifi on" "$(ap2now)"
+echo earlier-boot > "$JW"; has "home Wi-Fi connected before: nothing to wait for either" "nothing to wait for" "$(said on)"
+run root allow ap2_after_wifi off >/dev/null; echo no > "$JW"
+cp $BI "$LT"; check "the keeper only first started this boot: after the restart" "on after-restart on" "$(ap2now)"
 has "... said when it's turned on" "starts with the next restart" "$(run root allow wifi_ap2 on)"
-rm -f "$LT"; echo earlier-boot > "$LT"; check "... an earlier boot's mark: no more" "on no on" "$(ap2now)"
-rm -rf "${LT%/*}" "$AA/wifi_ap2"; echo earlier-boot > "$JW"
+run root allow ap2_after_wifi on >/dev/null; check "... with the option on: after home Wi-Fi" "on after-wifi on" "$(ap2now)"
+run root allow ap2_after_wifi off >/dev/null; echo earlier-boot > "$LT"; check "... an earlier boot's mark: no more" "on no on" "$(ap2now)"
+rm -rf "$W2" "$AA/wifi_ap2"
+check "allow: a mod's app can't set the option" 13 "$(code mod allow ap2_after_wifi on)"
 check "ap2 default: on (tcc803x)" on "$(run root ap2 default)"
-mkdir -p "$T/app/root/state" "$T/app/root/wifi"; cp "$DF" "$T/app/root/state/ap2.default"; cp "$JW" "$T/app/root/wifi/joined"
+mkdir -p "$T/app/root/state"; cp "$DF" "$T/app/root/state/ap2.default"
 check "... the app may read it (its switch), and what it waits for" "on no" "$(run app ap2 default) $(run app ap2 waiting)"
 check "allow wifi_ap2: default on, no switch: on" on "$(run root allow wifi_ap2)"
 check "... off: the off file, no on file" "off yes no" "$(run root allow wifi_ap2 off) $([ -f "$AA/no_wifi_ap2" ] && echo yes || echo no) $([ -f "$AA/wifi_ap2" ] && echo yes || echo no)"
@@ -1023,7 +1093,7 @@ rm -f "$T/app/root/state/ap2.default" "$T/app/root/settings/allow/wifi_ap2"
 check "... off: straight back" off "$(run root allow wifi_ap2 off >/dev/null; run root allow wifi_ap2)"
 echo none > "$DF"
 check "no Wi-Fi: ap2 default none (no switch in the app)" none "$(run root ap2 default)"
-rm -f "$JW"; check "... whether or not home Wi-Fi joined" "none no" "$(run root ap2 default) $(run root ap2 waiting)"
+check "... nothing waited for" no "$(run root ap2 waiting)"
 check "... on refused" 1 "$(code root allow wifi_ap2 on)"
 rm -f "$DF" "$AA/wifi_ap2" "$AA/no_wifi_ap2"
 check "park-rule: door by default" door "$(run root park-rule)"

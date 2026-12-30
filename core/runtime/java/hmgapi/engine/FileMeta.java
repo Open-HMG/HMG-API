@@ -82,8 +82,7 @@ final class FileMeta {
         }
         FileMeta m;
         try {
-            Object os = Class.forName("libcore.io.Libcore").getField("os").get(null);
-            Object st = Class.forName("libcore.io.Os").getMethod("stat", String.class).invoke(os, f.getPath());
+            Object st = stat(f);
             m = new FileMeta(st.getClass().getField("st_mode").getInt(st) & 07777, st.getClass().getField("st_uid").getInt(st),
                     st.getClass().getField("st_gid").getInt(st), null);
         } catch (Throwable t) {
@@ -93,11 +92,37 @@ final class FileMeta {
         return m;
     }
 
+    private static Object stat(File f) throws Exception {
+        Object os = Class.forName("libcore.io.Libcore").getField("os").get(null);
+        return Class.forName("libcore.io.Os").getMethod("stat", String.class).invoke(os, f.getPath());
+    }
+
+    /**
+     * Which file f is and when it last changed: device, inode, size and the time of its last change in
+     * seconds (st_ctime: every write sets it, and unlike the modified time nothing can set it back).
+     * null: can't be read.
+     */
+    static long[] stamp(Engine e, File f) {
+        String[] of = { "dev", "ino", "size", "ctime" };
+        long[] s = new long[of.length];
+        try {
+            Object st = e.host ? null : stat(f);
+            for (int i = 0; i < of.length; i++) {
+                Object v = e.host ? hostAttribute(f, of[i]) : st.getClass().getField("st_" + of[i]).get(st);
+                s[i] = v instanceof Number ? ((Number) v).longValue() : (Long) v.getClass().getMethod("toMillis").invoke(v) / 1000;
+            }
+            return s;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     /** Sets f's owner, then its mode (chown clears setuid bits), then its label; any of them failing throws. */
     static void set(Engine e, File f, FileMeta m) throws Exception {
         if (e.host) {
             Engine.Run r = Engine.exec("chmod", m.modeString(), f.getPath());
             if (r.code != 0) throw new IOException("chmod " + m.modeString() + " " + f + ": " + r.text.trim());
+            e.testFail("label", e.devicePath(f));
             Map<String, String[]> all = hostOwners(e);
             all.put(e.devicePath(f), new String[] { String.valueOf(m.uid), String.valueOf(m.gid), m.context == null ? "-" : m.context });
             writeHostOwners(e, all);
@@ -144,10 +169,11 @@ final class FileMeta {
             Object c = se.getMethod("getFileContext", String.class).invoke(null, f.getPath());
             return c == null || String.valueOf(c).isEmpty() ? null : String.valueOf(c);
         } catch (Throwable t) {
-            // no android.os.SELinux: toolbox ls -Z ("-rwxr-xr-x root shell u:object_r:system_file:s0 netd")
+            // no android.os.SELinux: toolbox ls -Z ("-rwxr-xr-x root shell u:object_r:system_file:s0 netd"). A folder
+            // with -d, or it lists what's in it (4.4's has it; one that hasn't prints no label: not known)
         }
         try {
-            for (String w : Engine.exec("/system/bin/ls", "-Z", f.getPath()).text.trim().split("\\s+")) {
+            for (String w : Engine.exec("/system/bin/ls", f.isDirectory() ? "-dZ" : "-Z", f.getPath()).text.trim().split("\\s+")) {
                 if (w.matches("[A-Za-z0-9_]+:[A-Za-z0-9_]+:[A-Za-z0-9_]+:s[0-9].*")) return w;
             }
         } catch (Exception ignored) {
@@ -158,16 +184,19 @@ final class FileMeta {
 
     static int hostMode(File f) throws IOException {
         try {
-            Class<?> paths = Class.forName("java.nio.file.Paths"), files = Class.forName("java.nio.file.Files");
-            Class<?> link = Class.forName("java.nio.file.LinkOption");
-            Object p = paths.getMethod("get", String.class, String[].class).invoke(null, f.getPath(), new String[0]);
-            Object none = java.lang.reflect.Array.newInstance(link, 0);
-            Object v = files.getMethod("getAttribute", Class.forName("java.nio.file.Path"), String.class, none.getClass())
-                    .invoke(null, p, "unix:mode", none);
-            return ((Number) v).intValue() & 07777;
+            return ((Number) hostAttribute(f, "mode")).intValue() & 07777;
         } catch (Exception t) {
             throw new IOException("can't read the mode of " + f + ": " + t);
         }
+    }
+
+    private static Object hostAttribute(File f, String name) throws Exception {
+        Class<?> paths = Class.forName("java.nio.file.Paths"), files = Class.forName("java.nio.file.Files");
+        Class<?> link = Class.forName("java.nio.file.LinkOption");
+        Object p = paths.getMethod("get", String.class, String[].class).invoke(null, f.getPath(), new String[0]);
+        Object none = java.lang.reflect.Array.newInstance(link, 0);
+        return files.getMethod("getAttribute", Class.forName("java.nio.file.Path"), String.class, none.getClass())
+                .invoke(null, p, "unix:" + name, none);
     }
 
     static Map<String, String[]> hostOwners(Engine e) throws IOException {

@@ -91,10 +91,14 @@ public final class CoreSettings {
         // (state/ap2.default): on on tcc803x head units, off on the others; never on with no Wi-Fi
         add("wifi_ap2", "toggle", true, "live", true, "ap2", "Second hotspot for wireless CarPlay and Android Auto",
                 "Wireless CarPlay and Android Auto use a second hotspot, so home Wi-Fi can stay connected; your own "
-                + "hotspot uses it too. Off: the car's own hotspot. On by default on tcc803x head units, from the restart after "
-                + "home Wi-Fi first connects (turn it on to have it sooner); off on the others, "
+                + "hotspot uses it too. Off: the car's own hotspot. On by default on tcc803x head units; off on the others, "
                 + "where turning it on is at your own risk (not yet tested there). Never on a head unit with no Wi-Fi. If the "
                 + "second hotspot can't start, the car's own is used until the next restart.");
+        // from the next restart (the keeper's a2start); nothing to wait for where either has been in use (HomeWifi.ap2Waiting)
+        add("ap2_after_wifi", "toggle", false, "restart", true, "allow:" + HomeWifi.AP2_AFTER_WIFI, "Start the second hotspot after home Wi-Fi first connects",
+                "Off: the second hotspot starts right away. On: it waits until home Wi-Fi has connected once, then starts with the restart "
+                + "after that, so setting up home Wi-Fi has the car's Wi-Fi to itself. Until then the car's own hotspot is used, and wireless "
+                + "CarPlay and Android Auto are off while home Wi-Fi is on. Changes nothing where the second hotspot or home Wi-Fi has already been in use.");
         add("hotspot_data", "toggle", false, "live", false, "allow:hotspot_data", "Share mobile data on your hotspot",
                 "In ap2 mode, your own hotspot shares the car's hotspot connection, on cars with a hotspot plan. Off: local only.");
         add("hotspot_open", "toggle", false, "live", false, "allow:hotspot_open", "Allow an open hotspot",
@@ -160,14 +164,13 @@ public final class CoreSettings {
         return HomeWifi.ap2Default(e.facts);
     }
 
-    /** ap2 mode as the keeper's a2rule (and hmgapid's ap2_on) read it: the unit's default (one of "on" from the
-     *  restart after the first home Wi-Fi connection, HomeWifi.ap2First), then the owner's switch
+    /** ap2 mode as the keeper's a2rule (and hmgapid's ap2_on) read it: the unit's default, then the owner's switch
      *  (settings/allow/no_wifi_ap2 off; settings/allow/wifi_ap2 on where the default is off). The keeper's fall
      *  back for one boot isn't the setting: it says so itself */
     static boolean ap2On(Engine e) {
         String d = ap2Default(e);
         if (d.equals("none") || allow(e, "no_wifi_ap2").isFile()) return false;
-        return allow(e, "wifi_ap2").isFile() || d.equals("on") && !HomeWifi.ap2First(e);
+        return allow(e, "wifi_ap2").isFile() || d.equals("on");
     }
 
     @SuppressWarnings("unchecked")

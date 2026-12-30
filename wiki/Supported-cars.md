@@ -1,66 +1,95 @@
 # Supported cars
 
-HMG-API installs and runs on any Gen5W navigation head unit. What depends on your car
-is its **hook map**: where each place HMG-API and mods hook is in your car's exact
-software. With a map, everything works. Without one, mods still install and run, but
-the parts that change the car's own apps stay off, and the app says which.
+HMG-API installs and runs on any Gen5W navigation head unit. What your car gets depends
+on its **hook map**, which tells HMG-API where things are in your car's exact software.
+Without one, mods still install and run, but the parts that change the car's own apps
+stay off, and the app says which.
 
-| Car | Region | Head unit software | Hook map |
-|---|---|---|---|
-| Kia EV6 | USA | 260507 | ✅ checked on a car (325 of 325 hook points) |
-| Kia EV6 | USA | 260903 | 393 of 393 hook points found in stock files; an owner's car on 260903 has the same files and found the same 393 itself; waiting for a check on a car |
-| Kia EV6 | India | 260430 | 631 of 632 hook points found in stock files (the other is a USB point this build doesn't have); the first 283 checked on a car, the rest waiting for a check on a car |
-| Kia EV6 | Canada | 260206 | 325 of 325 hook points found in stock files; waiting for a check on a car |
-| Hyundai Ioniq 5 | Canada | 260206 | 325 of 325 hook points found in stock files; waiting for a check on a car |
-| Hyundai Ioniq 5 (all trims, incl. SE) | USA | 260507 | 325 of 325 hook points found in stock files, same files as 3 Car Reports; waiting for a check on a car |
-| Hyundai Ioniq 5 (2022 and 2023 on) | USA and Canada | 260903 | made on owners' cars by HMG-API's own mapper (351 of 351 hook points; the 2022's files are the same, #192, and so are the Canadian car's, #274); waiting for a check on a car |
-| Kia Sportage (and Hybrid, Plug-in Hybrid), Forte, Carnival 2022, Niro Hybrid and Plug-in Hybrid, Soul, Seltos 2024 | USA | 260507 | made on an owner's Sportage by HMG-API's own mapper (351 of 351 hook points); the others run the same software; waiting for a check on a car |
-| Kia Telluride | USA | 260507 | made on an owner's car by HMG-API's own mapper (351 of 351 hook points); waiting for a check on a car |
-| Kia Niro EV | USA | 260507 | made on 3 owners' cars by HMG-API's own mapper (343 of 351 hook points: the 8 newest need a Car Report from 1.1.0 or newer); waiting for a check on a car |
-| Kia Carnival | USA | 260507 | made on an owner's car by HMG-API's own mapper (343 of 351 hook points: the 8 newest need a Car Report from 1.1.0 or newer); waiting for a check on a car |
-| Hyundai Palisade | USA | 260507 | 351 of 391 hook points: original 343 checked on the owner's car; eight more resolved off-car; 40 newer points need mapping; status remains mapped, pending a current vehicle check |
-| Hyundai Palisade | USA | 260903 | made on an owner's car by HMG-API's own mapper (351 of 391 hook points, from an rc.3 Car Report, #54: the 40 newest need a Car Report from 1.1.0-rc.5 or newer); waiting for a check on a car |
-| Hyundai Ioniq 6 | Canada and USA | 260206 | ✅ checked on a Canadian car (351 hook points), from a Car Report and stock Bluetooth settings files; all 391 from rc.5 Car Reports of a Canadian and a US car, which agree (#354, #319) |
-| Hyundai Ioniq 6 | USA | 260507 | all 351 hook points, from stock files and an rc.3 Car Report (#253); waiting for a check on a car |
-| Hyundai Elantra (and Hybrid), Sonata (and Hybrid), Santa Fe (and Hybrid, Plug-in Hybrid), Kona, Kona Electric, Ioniq (Electric, Hybrid, Plug-in Hybrid), Venue, Veloster N, Palisade 2020-22 | USA | 260507 | 351 of 351 hook points found in stock files; waiting for a check on a car |
-| Kia K5, Sorento (and Hybrid, Plug-in Hybrid), Stinger, Soul, Seltos 2021, Niro 2020-22 (EV, Hybrid, Plug-in Hybrid), Cadenza, Telluride 2020-21 | USA | 260507 | 351 of 351 hook points found in stock files; waiting for a check on a car |
-| Hyundai Elantra (and Hybrid), Sonata (and Hybrid), Santa Fe (and Hybrid, Plug-in Hybrid), Kona, Kona Electric, Ioniq (Electric, Hybrid, Plug-in Hybrid), Venue, Veloster N, Palisade 2020-22 | Canada | 260206 | 351 of 351 hook points found in stock files; waiting for a check on a car |
-| Hyundai Elantra (and Hybrid), Sonata (and Hybrid), Santa Fe (and Hybrid, Plug-in Hybrid), Kona, Kona Electric 2020-21, Ioniq (Electric, Hybrid, Plug-in Hybrid), Venue 2020-22, Veloster N, Palisade 2020-22 | USA and Canada | 260903 | 391 of 391 hook points found in stock files; the US and Canadian cars run the same software (#320); waiting for a check on a car |
-| Kia K5, Sorento (and Hybrid, Plug-in Hybrid), Stinger, Soul (and EV), Seltos 2021, Niro 2020-21 (EV, Hybrid, Plug-in Hybrid), Telluride 2020-21 | Canada | 260206 | 351 of 351 hook points found in stock files; waiting for a check on a car |
-| Kia K5 (and Hybrid), Sorento, Stinger, Seltos, Soul, Niro, Mohave The Master, K7, Morning, Ray | Korea | 260902 | 351 of 351 hook points found in stock files (the K5 Hybrid's files from a Car Report are the same); waiting for a check on a car |
-| Hyundai Ioniq 5 | Korea | 260902 | 351 of 351 hook points found in stock files; waiting for a check on a car |
-| Hyundai Sonata (and Hybrid), Santa Fe, Palisade, Avante (`CN7`) | Korea | 260902 | made on owners' cars by HMG-API's own mapper (351 of 351 hook points: 5 reports from 3 models agree, and an rc.3 Car Report from a Santa Fe, #276, maps the newest; the Avante's 18 stock files are the same, #275); waiting for a check on a car |
-| Hyundai Tucson (and Hybrid), Palisade, Staria, Casper, Venue, Avante N, Kona N, Porter II EV | Korea | 261103 | 630 of 632 hook points found in stock files (the other two aren't in this build); waiting for a check on a car |
-| Kia Niro (EV, Hybrid, Plug-in Hybrid), Sportage (and Hybrid, Plug-in Hybrid), Carnival, Telluride, Forte, Soul (and EV), Seltos 2024 | Canada | 260206 | made on an owner's Niro EV by HMG-API's own mapper (347 of 351 hook points); the others run the same software; waiting for a check on a car |
-| Genesis G70 | USA | 260507 | made on an owner's car by HMG-API's own mapper (351 of 391 hook points, from an rc.4 Car Report, #2: the 40 newest need a Car Report from 1.1.0-rc.5 or newer); waiting for a check on a car |
-| Genesis G70 | Korea | 260902 | made on an owner's car by HMG-API's own mapper (341 of 351 hook points: the 9 newest, and the panel's test switch, need a Car Report from a newer HMG-API); waiting for a check on a car |
-| Hyundai Ioniq 6 | USA and Canada | 260903 | ✅ checked on a US car (351 of 351 hook points), from stock files; the US and Canadian cars have the same 18 stock files, so one map covers both, with no mapping to the USA needed on a Canadian car: the Canadian car's own mapper agrees point for point |
-| Kia EV6 | Korea | 260902 | made on an owner's car by HMG-API's own mapper (319 of 351 hook points: the newer ones need a Car Report from a newer HMG-API); waiting for a check on a car |
-| Kia K3 | Korea | 260902 | made on an owner's car by HMG-API's own mapper (323 of 351 hook points: the newer ones need a Car Report from a newer HMG-API); waiting for a check on a car |
-| Genesis G70 | Canada | 260903 | made on an owner's car by HMG-API's own mapper (381 of 391 hook points, from rc.3 and rc.5 Car Reports, #231: the 10 newest DiPO and GPM points wait for stock files of the projection apps, which this car's EPP replaces); waiting for a check on a car |
-| Hyundai Ioniq 6 | Singapore | 260907 | made on an owner's car by HMG-API's own mapper (312 of 351 hook points: this build's button settings and iAP2 server differ, #265); waiting for a check on a car |
-| Hyundai Creta | India | 260430 | made on an owner's car by HMG-API's own mapper (339 of 351 hook points); waiting for a check on a car |
-| Hyundai Elantra (`CN7PE`) | USA | 260507 | made on an owner's car by HMG-API's own mapper (391 of 391 hook points, from an rc.5 Car Report, #252); waiting for a check on a car |
-| Hyundai Elantra N 2024 (`CN7NPE`) | USA | 260903 | made on an owner's car by HMG-API's own mapper (351 of 351 hook points, #254); waiting for a check on a car |
-| Hyundai Kona (`OSPE`) | USA | 260903 | made on an owner's car by HMG-API's own mapper (351 of 351 hook points, #257); waiting for a check on a car |
-| Hyundai Avante facelift (`CN7PE`) | Korea | 260902 | made on an owner's car by HMG-API's own mapper (351 of 351 hook points, #297); waiting for a check on a car |
-| Hyundai Ioniq 6 | Korea | 260902 | made on an owner's car by HMG-API 1.0.2's mapper (333 of 351 hook points; 3 of them wait for a newer Car Report to confirm them, #310); waiting for a check on a car |
-| Hyundai Creta Electric (`SU2IEV`) | India | 260430 | ✅ checked on an owner's car (393 of 393 hook points, #325), from stock files; the car's own mapper agrees point for point |
-| Hyundai Creta Electric (`SU2IEV`) | India | 260902 | from stock files: 382 of 410 points found. The 367 points it had before the EV, sensor and GPM Bluetooth points were checked on an owner's car (#501); the 15 newer ones wait for a check on a car. The car's own mapper (an HMG-API 1.1.0 Car Report) agrees on all 364 it found. This build's button settings and its split-screen check are obfuscated, so the 27 ★-key points and `systemsettings.SplitScreenUtils.supported` aren't found by name (★ key choices don't work yet) |
-| Kia Niro EV (`SG225EV`) | Canada | 260206 | made on an owner's car by HMG-API's own mapper (351 of 351 hook points, #261); waiting for a check on a car |
+Find your car, then its head unit software:
 
-**Your car isn't listed, or says "waiting"?** Install HMG-API and make a
-[Car Report](Car-Report): HMG-API maps your car from its own software on the spot,
-and the report is everything needed to add it. You can also try that map yourself
-(Settings → Hook map → "Map this car from its files").
+- **✅ checked on a car:** an owner ran the map check on that car and software, and it passed.
+- **No mark:** the map was made from that software's own files and is waiting for a check on a
+  car. It still works: HMG-API turns it on when your car's files match it.
 
-**Only the newest software for each car and region is supported.** If your head unit
-has an older version, update it first (the manufacturer's update site or the dealer).
+The maps were made again for HMG-API 2.0, so an older check may cover only part of a map.
 
-**Not supported:** head units without navigation ("Display Audio") are a different
+## USA and Canada
+
+| Car | Newest software with a map | Older software with a map |
+|---|---|---|
+| Hyundai Ioniq 5 (all trims) | 260903 ✅ | USA 260507; Canada 260206 |
+| Hyundai Ioniq 6 | 260903 ✅ | USA 260507; 260206 |
+| Hyundai Elantra 2024 facelift (and Hybrid, N) | 260903 | USA 260507, Elantra only |
+| Hyundai Elantra (and Hybrid), Sonata (and Hybrid), Santa Fe (and Hybrid, Plug-in Hybrid), Kona, Kona Electric 2020-21, Ioniq (Electric, Hybrid, Plug-in Hybrid), Venue 2020-22, Veloster N, Palisade 2020-22 | 260903 | USA 260507; Canada 260206 |
+| Hyundai Tucson (and Hybrid, Plug-in Hybrid), Santa Cruz, Palisade 2023, Kona Electric 2022-23, Kona N, Elantra N before the facelift, Venue 2023 on | 260903 | USA 260507, Palisade only |
+| Kia EV6 | 260903 | USA 260507 ✅; Canada 260206 |
+| Kia K5, Sorento (and Hybrid, Plug-in Hybrid), Stinger, Soul (and EV), Seltos 2021, Niro 2020-22 (EV, Hybrid, Plug-in Hybrid), Cadenza, Telluride 2020-21 | 260903 | USA 260507; Canada 260206 |
+| Kia Sportage (and Hybrid, Plug-in Hybrid), Carnival, Forte, Soul, Seltos 2024, Telluride 2023, Niro 2023 (EV, Hybrid, Plug-in Hybrid) | 260903 | USA 260507; Canada 260206 |
+| Kia Niro 2025-26 (EV, Hybrid, Plug-in Hybrid) | 261020 | Canada 260206, EV only |
+| Genesis G70 | 260903 | USA 260507 |
+| Genesis G70 2025-26 | 260903 |  |
+
+## Korea
+
+| Car | Newest software with a map |
+|---|---|
+| Hyundai Ioniq 5 | 260902 |
+| Hyundai Ioniq 6 | 260902 |
+| Hyundai Avante (and Hybrid), Sonata (and Hybrid), Grandeur (and Hybrid), Santa Fe (and Hybrid), Palisade, Ioniq (Electric, Hybrid, Plug-in Hybrid), Kona (Electric, Hybrid), Veloster N, Venue | 260902 |
+| Hyundai Avante 2023 on (and Hybrid, N), Casper Electric, Porter II | 260902 |
+| Hyundai Tucson (and Hybrid), Palisade, Staria, Casper, Venue, Avante N, Kona N, Porter II EV | 261103; older: 260902 |
+| Kia EV6 (part of the map only, see below) | 260902 |
+| Kia K5 (and Hybrid), Sorento (and Hybrid), Stinger, Seltos, Soul, Niro (EV, Hybrid, Plug-in Hybrid), Mohave, K7 (and Hybrid), Morning, Ray | 260902 |
+| Kia K3, K8 (and Hybrid), Carnival, Sportage (and Hybrid), Niro (EV, Hybrid), Mohave, Seltos, Ray (and EV), Bongo III EV | 260902 |
+| Kia Niro 2025 (EV, Hybrid), Bongo III | 260902 |
+| Genesis G70 | 260902 |
+| Genesis G70 2023 | 260902 |
+
+**The Korean EV6** has the only map that isn't complete: it was made on an owner's car and has about
+two thirds of the places. The app says what stays off.
+
+## India
+
+| Car | Newest software with a map | Older software with a map |
+|---|---|---|
+| Hyundai Creta Electric | 260902 | 260430 ✅ |
+| Hyundai Alcazar, Tucson, Verna, Exter, i20 with a V102 version | 260430 |  |
+| Hyundai Creta, Tucson, Venue, Verna, Exter, i20 with a V010 version | 260430 |  |
+| Hyundai Creta 2025, and the Exter and Verna facelifts | 260430 |  |
+| Kia EV6 | 260430 |  |
+
+Your software version says which one you have, for example `BN7.IND.0000.V102`. The V102 cars run
+the same software as the Creta Electric it was checked on, but haven't been checked themselves.
+
+## Other regions
+
+| Car | Newest software with a map |
+|---|---|
+| Genesis G70 (Middle East) | 260326 |
+| Genesis G70 2024 (Middle East) | 260326 |
+| Genesis G70 (Brazil) | 260415 |
+| Hyundai Creta, Kona Electric, Palisade (Brazil) | 260415 |
+| Hyundai Inster (Japan) | 260729 |
+| Hyundai Ioniq 6 (Singapore) | 260907 |
+| Hyundai Stargazer Cartenz X (Indonesia) | 260907 |
+
+## Good to know
+
+**Update the head unit first.** Only the newest software for each car and region is
+supported, and new maps are made for that
+([Updating the head unit software](Updating-the-head-unit-software)).
+
+**Your car isn't listed?** You can still install HMG-API, and mods that don't change the car's
+own apps work. New cars and Car Reports are paused while the maps are finished for 2.0, and a
+report sent now is closed automatically. We'll announce when they open again.
+
+**Not supported:** head units without navigation ("Display Audio"). They're a different
 system.
 
-**Wi-Fi:** the older Hyundai and Kia software (the Elantra and K5 rows above) and the
-Korean software ship without the Wi-Fi hotspot feature. HMG-API turns it on, but mods that
-need the hotspot (wireless CarPlay and Android Auto) are not confirmed on these cars yet.
-The hook map is still what the other mods need.
+**Wireless CarPlay and Android Auto:** Korean cars, and the older Hyundai and Kia cars in the
+USA and Canada (the rows that start with the Hyundai Elantra (and Hybrid) and the Kia K5),
+come without the Wi-Fi hotspot these need. HMG-API turns it on, but they aren't confirmed on
+these cars yet.
+
+**Every hook point, car by car:**
+[docs/hook-points.md](https://github.com/Open-HMG/HMG-API/blob/main/docs/hook-points.md).
