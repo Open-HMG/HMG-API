@@ -9,7 +9,9 @@ carries the list. The wiki's Community mods page is made from the entries.
         write catalog/<id>.json from a signed package (tools/mkmodpkg.sh) and list its
         author key in maps/authors.json; an update keeps the entry's author key, or moves
         it to a new one the zip's key-handover.json leads to (recorded in "key_from").
-        A final removes the mod's pre-release entry once it is as new.
+        A final removes the mod's pre-release entry once it is as new, or when it moves the
+        mod to a new key (a pre-release takes the final's key). A mod that only has a
+        pre-release so far keeps that one's key, or moves the same way.
         --prerelease: a pre-release (x.y.z-tag), into catalog/prerelease/<id>.json instead:
         newer than the mod's final entry (if it has one) and signed with its author key.
         Head units from 2.0.0-beta.2 show it when the owner turns on "Show pre-releases"
@@ -358,10 +360,11 @@ def cmd_add(a):
     if not FINAL.match(ver):
         die(f'{mid} {ver} is a pre-release: the catalogue\'s own entries are final releases; '
             'a pre-release goes in with --prerelease (catalog/prerelease/, docs/releasing.md)')
-    path = os.path.join(CATALOG, mid + '.json')
+    path, pre = os.path.join(CATALOG, mid + '.json'), os.path.join(PRE, mid + '.json')
+    listed_at = path if os.path.exists(path) else pre   # no final yet: its pre-release says whose mod it is
     key_from = []
-    if os.path.exists(path):
-        old = load(path)
+    if os.path.exists(listed_at):
+        old = load(listed_at)
         key_from = [k for k in old.get('key_from') or [] if isinstance(k, str)]
         was = old.get('uuid', '').lower()
         if was != uuid:
@@ -376,16 +379,17 @@ def cmd_add(a):
                     'Signing handover <mod folder> <old key> <new key> (the mod reference\'s "Moving to a new key").')
             key_from.append(was)
             print(f'{mid}: author key {was} hands over to {uuid} (key-handover.json)')
-        if vkey(ver) < vkey(old.get('version', '0.0.0')):
+        if listed_at == path and vkey(ver) < vkey(old.get('version', '0.0.0')):
             die(f'{mid} {ver} is older than the catalogue\'s {old.get("version")}')
     e = entry_of(a, mod, mid, ver, uuid, key_from, sha)
     os.makedirs(CATALOG, exist_ok=True)
     save(path, e)
-    pre = os.path.join(PRE, mid + '.json')
-    if os.path.exists(pre) and vkey(str(load(pre).get('version', ''))) <= vkey(ver):   # the final is out: its pre-release goes
+    pe = load(pre) if os.path.exists(pre) else None
+    if pe is not None and (stale(pe, e) or str(pe.get('uuid', '')).lower() != uuid):   # the final is out, or by a new key: its pre-release goes
         os.remove(pre)
         write_pre_index()
-        print(f'catalog/prerelease/{mid}.json: removed ({ver} is as new)')
+        print(f'catalog/prerelease/{mid}.json: removed ('
+              + (f'{ver} is as new)' if stale(pe, e) else f'{pe.get("version")} is by author key {pe.get("uuid")}, the final\'s is now {uuid})'))
     au, listed = list_author(uuid, e['authors'], e['repo'])
     print(f'catalog/{mid}.json: {mid} {ver}, author key {uuid}' + ('' if listed else f' (added to maps/authors.json as {e["authors"][0]})'))
     problems = check_all(entries(), au, index=False, changed={mid})
@@ -565,8 +569,9 @@ def git_show(ref, path):
 
 def check_base(es, au, ref):
     p, changed = [], set()
-    for folder, ents in (('catalog/', es), ('catalog/prerelease/', pre_entries())):
-        p += base_folder(folder, ents, ref, changed)
+    pes = pre_entries()
+    p += base_folder('catalog/', es, ref, changed, 'catalog/prerelease/')
+    p += base_folder('catalog/prerelease/', pes, ref, changed, 'catalog/', es)   # beside its final: check_pre compares the keys
     old_au = (git_show(ref, 'maps/authors.json') or {}).get('authors', {})
     new_au = au.get('authors', {})
     for uuid in set(old_au) | set(new_au):
@@ -576,14 +581,19 @@ def check_base(es, au, ref):
     return p, changed
 
 
-def base_folder(folder, es, ref, changed):
-    """check_base for one folder's entries (catalog/ or catalog/prerelease/): the author keys they change go in changed"""
+def base_folder(folder, es, ref, changed, other, beside=()):
+    """check_base for one folder's entries (catalog/ or catalog/prerelease/): the author keys they change go in changed.
+    An entry new to this folder answers to the one the base has in the other folder, if any: a final to the mod's
+    pre-release, so another key can't take the mod over there either (beside: the mods not to look up)"""
     p = []
     for name, e in es.items():
         old = git_show(ref, f'{folder}{name}.json')
         if old == e:
             continue
         changed.add(str(e.get('uuid', '')).lower())
+        first = old is None
+        if first and name not in beside:
+            old = git_show(ref, f'{other}{name}.json')
         if old is None:
             continue
         was = str(old.get('uuid', '')).lower()
@@ -593,9 +603,9 @@ def base_folder(folder, es, ref, changed):
             else:
                 p.append(f'{folder}{name}.json: the author key changed ({old.get("uuid")} to {e.get("uuid")}); only the same key '
                          'updates a mod, unless its zip hands the old key over (key-handover.json, then "key_from" names the old key)')
-        elif (old.get('key_from') or []) != (e.get('key_from') or []):
+        elif not first and (old.get('key_from') or []) != (e.get('key_from') or []):
             p.append(f'{folder}{name}.json: "key_from" changed without a key change')
-        if vkey(str(e.get('version', ''))) < vkey(str(old.get('version', ''))):
+        if not first and vkey(str(e.get('version', ''))) < vkey(str(old.get('version', ''))):
             p.append(f'{folder}{name}.json: version went back ({old.get("version")} to {e.get("version")})')
     r = subprocess.run(['git', '-C', REPO, 'ls-tree', '--name-only', ref, folder], capture_output=True, text=True)
     for f in r.stdout.split():
