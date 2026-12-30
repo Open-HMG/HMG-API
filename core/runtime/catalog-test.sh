@@ -1257,5 +1257,89 @@ rm -rf $PRE "$D/settings/allow/prereleases"; eng catalog --refresh
 hasnt "no prerelease/ folder: nothing said" "pre-release" "$(j 'd.get("notes")')"
 check "... the finals only" "[('1.0.0', False)]" "$(ver prm)"
 
+# ---- a pre-release never hides a final that fits (#700's review)
+mkdir -p $PRE; ON=$D/settings/allow/prereleases
+refresh() { listing; eng catalog --refresh; }
+# one that can't go in here
+pkg fitf 1.0.0; ENTRY=', "hmgapi": ">=99.0.0"'; prepkg fitf 1.1.0-beta.1; : > $ON; refresh
+check "switch on, a beta for a newer HMG-API: the final that fits is listed" "[('1.0.0', False)]" "$(ver fitf)"
+eng catalog-install fitf
+check "... and goes in" "0 1.0.0" "$rc $(installed fitf)"
+ENTRY=', "hmgapi": ">=99.0.0"'; prepkg fitonly 1.0.0-beta.1; refresh
+check "... one with no final: still listed, as what can't go in" "[('1.0.0-beta.1', True)]" "$(ver fitonly)"
+rm -f $PRE/fitonly.json
+# one that's withdrawn
+pkg wdf 1.0.0; prepkg wdf 1.1.0-beta.1; rm $ON; refresh; eng catalog-install wdf
+pkg wdf 1.0.1; : > $ON; echo '{"withdrawn": [{"id": "wdf", "versions": "1.1.0-beta.1", "why": "test"}]}' > "$CAT/withdrawn.json"; refresh
+check "a withdrawn beta: its final listed, not the beta" "[('1.0.1', False)]" "$(ver wdf)"
+eng updates
+check "... the final is the update" "[('1.0.1', False)]" "$(ver wdf)"
+eng catalog-install wdf
+check "... and goes in" "0 1.0.1" "$rc $(installed wdf)"
+rm "$CAT/withdrawn.json"
+# the switch off: the installed beta's own x.y.z only
+prepkg line 1.1.0-beta.1; refresh; eng catalog-install line; rm $ON
+pkg line 1.1.0; prepkg line 2.0.0-alpha.1; refresh; eng updates
+check "switch off, on 1.1.0-beta.1: final 1.1.0 is the update, not 2.0.0-alpha.1" "[('1.1.0', False)]" "$(ver line)"
+eng update line
+check "... and goes in" "0 1.1.0" "$rc $(installed line)"
+prepkg line2 1.1.0-beta.1; : > $ON; refresh; eng catalog-install line2; rm $ON
+prepkg line2 2.0.0-alpha.1; refresh; eng updates
+check "... with no final yet: 2.0.0-alpha.1 still not offered" "[]" "$(ver line2)"
+: > $ON; eng updates
+check "... the switch on: offered" "[('2.0.0-alpha.1', True)]" "$(ver line2)"
+rm $ON
+# the same from a mod's own releases
+rpkg dev/rline rline 1.1.0-beta.1 ''; eng install $W/objects.githubusercontent.com/r/dev/rline/rline-1.1.0-beta.1.zip
+rpkg dev/rline rline 2.0.0-alpha.1 ''; RA=$(rel dev/rline v2.0.0-alpha.1 true "$(asset dev/rline v2.0.0-alpha.1 rline-2.0.0-alpha.1.zip $ZSIZE '')")
+rpkg dev/rline rline 1.1.0 ''; RF=$(rel dev/rline v1.1.0 false "$(asset dev/rline v1.1.0 rline-1.1.0.zip $ZSIZE '')")
+releases dev/rline "$RA" "$RF"; eng updates --refresh
+check "... a mod's own releases: 1.1.0 too" 1.1.0 "$(u rline 'm[0]["version"]')"
+: > $ON; eng updates --refresh
+check "... the switch on: 2.0.0-alpha.1" 2.0.0-alpha.1 "$(u rline 'm[0]["version"]')"
+rm $ON; eng updates
+check "... off again, before the next check: not offered" None "$(u rline 'm[0]["version"]')"
+eng remove rline
+# a mod the catalogue only has a pre-release of keeps its own releases as its source
+rpkg dev/srcm srcm 0.1.0-beta.2 ''; eng install $W/objects.githubusercontent.com/r/dev/srcm/srcm-0.1.0-beta.2.zip
+prepkg srcm 0.1.0-beta.2
+rpkg dev/srcm srcm 0.1.0-beta.3 ''; releases dev/srcm "$(rel dev/srcm v0.1.0-beta.3 true "$(asset dev/srcm v0.1.0-beta.3 srcm-0.1.0-beta.3.zip $ZSIZE '')")"
+listing; eng updates --refresh
+check "only a pre-release listed: the mod's own releases stay its source" "releases release 0.1.0-beta.3" "$(j 'd["sources"]["srcm"]["source"]') $(u srcm 'm[0]["source"]+" "+m[0]["version"]')"
+prepkg srcm 0.1.0-beta.4; listing; eng updates --refresh
+check "... a newer one in the catalogue: that one" "None 0.1.0-beta.4" "$(u srcm 'str(m[0].get("source"))+" "+m[0]["version"]')"
+eng update-source srcm releases; eng updates
+check "... unless the owner chose its releases" "release 0.1.0-beta.3" "$(u srcm 'm[0]["source"]+" "+m[0]["version"]')"
+eng update-source srcm catalogue; eng updates
+check "... or the catalogue" "None 0.1.0-beta.4" "$(u srcm 'str(m[0].get("source"))+" "+m[0]["version"]')"
+eng update-source srcm default; eng remove srcm
+# what another mod needs is met by the final where the pre-release doesn't fit
+pkg rlib 1.0.0; prepkg rlib 2.0.0-beta.1
+ENTRY=', "requires": ["rlib ^1.0.0"]'; pkg rapp 1.0.0 ', "requires": ["rlib ^1.0.0"]'
+: > $ON; refresh; eng catalog-plan rapp
+check "an app needing lib ^1.0.0, lib at 2.0.0-beta.1 too: its final is planned" "True ['rlib 1.0.0', 'rapp 1.0.0']" "$(j 'd["ok"]') $(j '[s["id"]+" "+s["version"] for s in d["steps"]]')"
+has "... said so" "the pre-release 2.0.0-beta.1 can't go in beside the other mods" "$out"
+eng catalog-install rapp
+check "... both go in" "0 1.0.0 1.0.0" "$rc $(installed rapp) $(installed rlib)"
+pkg rlib 1.0.1; refresh; eng updates
+check "... lib's next final is the update, not the beta that would break the app" "[('1.0.1', False)]" "$(ver rlib)"
+eng update rlib
+check "... and goes in" "0 1.0.1" "$rc $(installed rlib)"
+pkg rlib 1.0.2; refresh; eng update --all
+check "... by Update all too" 1.0.2 "$(installed rlib)"
+# a requirement only the zip names
+pkg zlib 1.0.0; prepkg zlib 2.0.0-beta.1; pkg zapp 1.0.0 ', "requires": ["zlib ^1.0.0"]'; refresh
+eng catalog-install zapp
+check "a requirement only the zip names: asked again, with the final" "['zlib 1.0.0', 'zapp 1.0.0']" "$(j '[s["id"]+" "+s["version"] for s in d["steps"]]')"
+eng catalog-install zapp
+check "... then both go in" "0 1.0.0 1.0.0" "$rc $(installed zapp) $(installed zlib)"
+# the pre-release where it's needed
+pkg nlib 1.0.0; prepkg nlib 2.0.0-beta.1
+ENTRY=', "requires": ["nlib >=2.0.0-beta.1"]'; pkg napp 1.0.0 ', "requires": ["nlib >=2.0.0-beta.1"]'; refresh
+eng catalog-plan napp
+check "an app needing the beta: the beta is planned" "['nlib 2.0.0-beta.1', 'napp 1.0.0']" "$(j '[s["id"]+" "+s["version"] for s in d["steps"]]')"
+rm $ON
+rm -rf $PRE
+
 [ $fail = 0 ] && echo "all catalogue checks passed"
 exit $fail

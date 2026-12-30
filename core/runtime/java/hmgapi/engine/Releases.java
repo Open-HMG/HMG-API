@@ -193,8 +193,6 @@ final class Releases {
             notes.add(m.id + ": its installed version " + m.version + " can't be compared");
             return null;
         }
-        // a beta tester stays on that mod's betas; anyone else gets finals, unless the owner opted in to pre-releases
-        boolean pre = c.prereleases() || !have.tag.isEmpty();
         Version bv = have;
         Map<String, Object> bestAsset = null, bestRel = null;
         String bestVer = null, bestAt = null, skipped = null;
@@ -207,7 +205,8 @@ final class Releases {
             String ver = tag.startsWith("v") ? tag.substring(1) : tag;
             if (!Catalog.valid(ver)) continue;
             Version v = new Version(ver);
-            if ((Boolean.TRUE.equals(rel.get("prerelease")) || !v.tag.isEmpty()) && !pre) continue;
+            if ((Boolean.TRUE.equals(rel.get("prerelease")) || !v.tag.isEmpty())
+                    && !c.preOffered(m.version, ver)) continue;   // a beta tester goes on to that beta's next ones; anyone else gets finals, unless the owner opted in
             if (v.compareTo(bv) <= 0) continue;
             String why = c.withdrawn(m.id, ver);
             if (why != null) {
