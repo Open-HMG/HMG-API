@@ -4,7 +4,7 @@ HMG-API installs from a USB stick. No computer, no ADB, no Engineering Mode, and
 nothing has to be on the head unit first.
 
 Takes about 15 minutes, most of it waiting. Park the car, keep it in P, and leave it
-switched on until the end. [Uninstalling](Uninstalling) puts every file back exactly
+switched on until the end. [Uninstalling](uninstall.md) puts every file back exactly
 as it was.
 
 **Download** `hmgapi-<version>.zip` from the
@@ -74,10 +74,10 @@ With the car in P:
 
    Still no file after a few restarts? If the car doesn't find a stick with music on it
    either, the USB port may be in computer mode: see
-   [Troubleshooting](Troubleshooting#the-car-reads-no-usb-stick-and-no-phone). Otherwise
+   [Troubleshooting](troubleshooting.md#the-car-reads-no-usb-stick-and-no-phone). Otherwise
    your car may not read this stick yet: it isn't confirmed on every car
    ([#468](https://github.com/Open-HMG/HMG-API/issues/468)). Use the
-   [Engineering Mode stick](Installing-with-Engineering-Mode) instead, and tell us your
+   [Engineering Mode stick](install-engineering-mode.md) instead, and tell us your
    car in #468.
 
 3. **Take the stick out.** Leave it out — with it still in, the head unit reads it
@@ -130,7 +130,7 @@ installed, and isn't mixed up with the install:
 4. **Install HMG-API with the stick**, from step 1 of [Install it](#install-it).
 
 **Wiped already, and the car reads no stick and no phone?** The port may still be in computer
-mode: see [Troubleshooting](Troubleshooting#the-car-reads-no-usb-stick-and-no-phone).
+mode: see [Troubleshooting](troubleshooting.md#the-car-reads-no-usb-stick-and-no-phone).
 
 The same goes for a head unit with **HMG-API 1.x and NEMESIS** together: HMG-API 2.0
 doesn't update it while NEMESIS is there. Wipe NEMESIS and restart first. The wipe
@@ -172,7 +172,7 @@ was), and NEMESIS's own folder, `/data/nemesis`.
 > the progress screen says it after an install or uninstall: it has no **Restart now** button then.
 
 **A mod you only have as a NEMESIS package download:** see
-[Installing and removing mods](Installing-and-removing-mods#a-mod-you-have-as-a-nemesis-package).
+[Installing and removing mods](mods.md#a-mod-you-have-as-a-nemesis-package).
 
 ## After installing
 
@@ -180,10 +180,10 @@ Open **HMG-API** from the app menu (or put it on a ★ key). The bar at the top 
 whether HMG-API's hooks are on for your car:
 
 - **Hooks on**: everything works. Add mods
-  ([Installing and removing mods](Installing-and-removing-mods)).
+  ([Installing and removing mods](mods.md)).
 - **Hooks off for this car**: HMG-API still works (mods' files, settings, apps and
   services), but mods that change the car's own apps wait for your car's hook map.
-  Make a [Car Report](Car-Report) and send it: that's what's needed to add your car.
+  Make a [Car Report](car-report.md) and send it: that's what's needed to add your car.
 
 **No HMG-API tile in the app menu?** The tile and the ★ choice are added by HMG-API's
 hooks, so a car without a hook map yet doesn't get them. HMG-API opens its own app
@@ -229,4 +229,4 @@ installed.
 The full stick also repairs a head unit whose system files a firmware update removed.
 
 Mods aren't on the stick: get them from **Get mods**, or put a mod's own release zip in
-`HMGAPI/updates/` on the stick ([Installing and removing mods](Installing-and-removing-mods)).
+`HMGAPI/updates/` on the stick ([Installing and removing mods](mods.md)).

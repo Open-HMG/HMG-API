@@ -88,7 +88,11 @@ def limits(p):
 
 
 def cell(s):
-    return s.replace('|', '\\|').replace('\n', ' ')
+    s = s.replace('|', '\\|').replace('\n', ' ')
+    parts = s.split('`')
+    for i in range(0, len(parts), 2):
+        parts[i] = parts[i].replace('<', '&lt;').replace('>', '&gt;')
+    return '`'.join(parts)
 
 
 def render():
@@ -113,7 +117,7 @@ def render():
          'A name with `*` is the member\'s usual name (the one most builds give it), for a point with no',
          'fixed name: HMG-API finds it by its shape or its code, because the name changes between',
          'builds (obfuscated ones, for example). A mod uses the point, never that name.', '',
-         'How points are described and found: [core/hookpoints/README.md](../core/hookpoints/README.md).',
+         'How points are described and found: [core/hookpoints/README.md](https://github.com/Open-HMG/HMG-API/blob/main/core/hookpoints/README.md).',
          'Need one that isn\'t here? Open a "New hook point" issue.', '',
          'Every point and map lives here, in HMG-API, including the ones only a mod in its own repo',
          'uses (the wireless mod\'s, for one): a mod gets new points through an HMG-API release and its',

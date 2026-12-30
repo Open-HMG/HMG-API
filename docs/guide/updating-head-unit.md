@@ -2,7 +2,7 @@
 
 How to take a new head unit software version (an update over the air, or from the
 Navigation Updater) on a car that has HMG-API. For updating HMG-API itself, see
-[Updating HMG-API](Updating-HMG-API).
+[Updating HMG-API](install.md#updating-later).
 
 ## Over the air: the update won't install on a changed system
 
@@ -23,7 +23,7 @@ have this check.
 ## The way through
 
 1. **Uninstall HMG-API and its data**: in the app, Settings → Uninstall with "Also delete
-   my mods and settings", or over adb ([Uninstalling](Uninstalling)). It also deletes
+   my mods and settings", or over adb ([Uninstalling](uninstall.md)). It also deletes
    HMG-API's backups of the old software's files, which the next install shouldn't
    use. Your mods and their settings go too.
 2. **Uninstall NEMESIS**, if you have it (Settings → Remove NEMESIS and all packages).
@@ -35,7 +35,7 @@ have this check.
    installs. A download that keeps failing (poor signal) stops after a while without a
    message; restarting the head unit (not just the car) starts it again.
 5. **Install HMG-API again.** New software needs its own hook map: once Car Reports
-   open again after HMG-API 2.0, make a [Car Report](Car-Report). While they're paused,
+   open again after HMG-API 2.0, make a [Car Report](car-report.md). While they're paused,
    one sent is closed without being read.
 
 If the Navigation Updater already has the new version, use it instead of steps 3 and 4:
@@ -52,5 +52,5 @@ stop. Only uninstalling HMG-API puts your own setting back.
 ## Before you update
 
 New software can change the apps HMG-API hooks. Until your car's new software has a map
-in [Supported cars](Supported-cars), HMG-API runs with its hooks off, and mods that
+in [Supported cars](supported-cars.md), HMG-API runs with its hooks off, and mods that
 change the car's own apps wait. Mods check the software they support on their own.

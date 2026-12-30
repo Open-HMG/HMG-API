@@ -1,7 +1,7 @@
 blank_issues_enabled: false
 contact_links:
   - name: Install guide and help
-    url: https://github.com/Open-HMG/HMG-API/wiki
+    url: https://open-hmg.github.io/HMG-API/
     about: Installing, removing, and fixing common problems.
   - name: A bug in Wireless CarPlay + Android Auto
     url: https://github.com/Open-HMG/hmgapi-wireless-cp-aa/issues/new/choose

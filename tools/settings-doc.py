@@ -15,13 +15,20 @@ BEGIN = "<!-- settings-doc: begin"
 END = "<!-- settings-doc: end -->"
 
 
+def escape_html(s):
+    parts = s.split("`")
+    for i in range(0, len(parts), 2):
+        parts[i] = parts[i].replace("<", "&lt;").replace(">", "&gt;")
+    return "`".join(parts)
+
+
 def table():
     with tempfile.TemporaryDirectory() as cp:
         subprocess.run(["sh", os.path.join(ROOT, "tools", "engine-classes.sh"), cp], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=ROOT)
         out = subprocess.run(["java", "-cp", cp, "hmgapi.engine.Engine", "settings-doc"], check=True,
                              capture_output=True, text=True, env=dict(os.environ, HMGAPI_HOST="1"))
-    return out.stdout.strip() + "\n"
+    return escape_html(out.stdout.strip()) + "\n"
 
 
 def main():

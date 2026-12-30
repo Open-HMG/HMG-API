@@ -1,12 +1,12 @@
 # Installing with Engineering Mode
 
-Use this only if your car doesn't read the [USB stick](Installing-HMG-API): the head unit
+Use this only if your car doesn't read the [USB stick](install.md): the head unit
 never writes `HMGAPI-usbentry-ready.txt` onto it, however many times you restart with it in.
 That route isn't confirmed on every car yet
 ([#468](https://github.com/Open-HMG/HMG-API/issues/468)); please tell us your car there.
 
 This way needs **Engineering Mode**, the head unit's service menu. It installs the same
-HMG-API, and [Uninstalling](Uninstalling) puts every file back exactly as it was.
+HMG-API, and [Uninstalling](uninstall.md) puts every file back exactly as it was.
 
 Park the car, put it in P and keep it there until the head unit has restarted.
 
@@ -22,10 +22,10 @@ Park the car, put it in P and keep it there until the head unit has restarted.
 
 What happened is in `HMGAPI/install.log` on the stick. Keep the stick: its
 `HMGAPI-RESCUE` folder is your head unit's recovery copy (see
-[Installing HMG-API](Installing-HMG-API)).
+[Installing HMG-API](install.md)).
 
 **On a head unit with NEMESIS** this stick changes nothing, as the USB stick doesn't:
-see [If the head unit has NEMESIS on it](Installing-HMG-API#if-the-head-unit-has-nemesis-on-it).
+see [If the head unit has NEMESIS on it](install.md#if-the-head-unit-has-nemesis-on-it).
 
 **If the stick says "don't restart the head unit"**, don't: see the caution on
-[Installing HMG-API](Installing-HMG-API#if-the-head-unit-has-nemesis-on-it).
+[Installing HMG-API](install.md#if-the-head-unit-has-nemesis-on-it).

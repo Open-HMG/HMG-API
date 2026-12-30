@@ -12,7 +12,7 @@ stock bytes, and removes the mods' apps. After a factory reset it can't do all o
 - **The uninstall stick**, when the app won't open and adb isn't on:
   `hmgapi-<version>-uninstall.zip` from the [Releases](https://github.com/Open-HMG/HMG-API/releases)
   page. Unzip it onto an empty stick and follow its `README.txt`: the same steps as
-  [installing](Installing-HMG-API) (stick in, restart, stick out, restart), and HMG-API says when
+  [installing](install.md) (stick in, restart, stick out, restart), and HMG-API says when
   it's uninstalled. HMG-API's data (mods, settings, backups) stays. It does nothing on a head
   unit with NEMESIS.
 - **NEMESIS** (HMG-API 1.x installed through it): if it's older than 1.1.0, update it to
@@ -27,7 +27,7 @@ Restart the head unit afterwards.
 
 **No screen** (stuck on the boot animation, no home screen): the app, the uninstall stick and
 NEMESIS need Android to start, adb doesn't. With adb on (turn it on while things work: the
-[adb mod](Community-mods)), run HMG-API's uninstaller over adb, which works with Android
+[adb mod](../mods/community.md)), run HMG-API's uninstaller over adb, which works with Android
 down:
 
 ```
@@ -38,15 +38,15 @@ then, in P, `adb shell "hmgapid reboot --gear-unknown-ok"` (with Android down it
 gear). The steps that need Android (removing the HMG-API app and turning the mods' apps off, the
 ★ keys back to None) are skipped while it's down. If it stops with a FAIL line, see
 [below](#when-the-uninstall-stops). Before uninstalling, try safe mode, which turns every
-mod off without removing anything: [Troubleshooting](Troubleshooting#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing).
+mod off without removing anything: [Troubleshooting](troubleshooting.md#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing).
 An Android setting a mod changed can't go back with Android down either: the uninstall names it,
 with its stock value.
 
 **After a firmware update:** the update already put the system files back to stock,
 and the uninstall leaves the new firmware's files as they are. Settings mods changed
 stay as they are then; to put those back too, install HMG-API again first, then
-uninstall it. See [Troubleshooting](Troubleshooting#after-a-firmware-update-hmg-apis-system-files-are-gone-or-uninstall-fails).
-To take an over-the-air update, see [Updating the head unit software](Updating-the-head-unit-software).
+uninstall it. See [Troubleshooting](troubleshooting.md#after-a-firmware-update-hmg-apis-system-files-are-gone-or-uninstall-fails).
+To take an over-the-air update, see [Updating the head unit software](updating-head-unit.md).
 
 ## When the uninstall stops
 
@@ -118,7 +118,7 @@ Then, in P, `adb shell "hmgapid reboot --gear-unknown-ok"`.
 
 **A warning that a file may still be changed** means its stock copy was damaged too. Installing
 the head unit's own software again, the same version, puts it back
-([how](Updating-the-head-unit-software#the-way-through), step 3).
+([how](updating-head-unit.md#the-way-through), step 3).
 
 ## After a factory reset
 
@@ -136,7 +136,7 @@ If the reset is already done:
    files go, its two Wi-Fi feature files too (it knows them by their content).
 2. **Install the head unit's own software again**, the same version, with the Navigation
    Updater's USB stick
-   ([how](Updating-the-head-unit-software#the-way-through), step 3). That puts back every
+   ([how](updating-head-unit.md#the-way-through), step 3). That puts back every
    system file, also those that mods changed before the reset. HMG-API can't tell those from
    stock ones any more, so it leaves them as they are. The uninstall says so, and names
    `featurexml.cfg` when it has lines commented out (some may be the firmware's own).

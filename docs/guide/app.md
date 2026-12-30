@@ -40,9 +40,9 @@ with, the app opens by itself once, and the banner says which mods were turned o
 turn safe mode off or apply a change.
 
 Two more have a banner there, until they're sorted out: **USB port in computer mode** (the car
-[reads no USB stick and no phone](Troubleshooting#the-car-reads-no-usb-stick-and-no-phone); its
+[reads no USB stick and no phone](troubleshooting.md#the-car-reads-no-usb-stick-and-no-phone); its
 button is **Set it back**) and **NEMESIS is installed too**
-([keep one of the two](Installing-HMG-API#if-the-head-unit-has-nemesis-on-it)).
+([keep one of the two](install.md#if-the-head-unit-has-nemesis-on-it)).
 
 HMG-API's tile in the app menu shows the same H. While something waits for you (safe mode
 on, updates found) its centre is hollow.
@@ -52,7 +52,7 @@ uninstalled: try again once that has finished.
 
 ## Mods
 
-![Mods](images/mods.png)
+![Mods](../img/screenshots/mods.png)
 
 Every installed mod as a card with its switch and its state:
 
@@ -60,7 +60,7 @@ Every installed mod as a card with its switch and its state:
 |---|---|
 | 🟢 green | on and running |
 | 🟡 yellow | a conflict: two mods replace the same thing, or one says it can't run with the other; turn one off |
-| 🔴 red | not running on this car (it needs a hook point your car's map doesn't have yet), a mod it needs is missing or off, or an error. It says why; a [Car Report](Car-Report) helps get a missing hook point added |
+| 🔴 red | not running on this car (it needs a hook point your car's map doesn't have yet), a mod it needs is missing or off, or an error. It says why; a [Car Report](car-report.md) helps get a missing hook point added |
 | ⚪ grey | off |
 
 Pick a mod to see its switch, its status, how many of the hook points it asks for load on
@@ -88,7 +88,7 @@ with the car in P.
 
 ## Settings
 
-![Settings](images/settings.png)
+![Settings](../img/screenshots/settings.png)
 
 - **Vehicle**: whether mods need your OK for car commands (seat heat, charge door,
   ambient light…), which you give when you install or update a mod ("Apply these
@@ -117,7 +117,7 @@ with the car in P.
   services, apps or network rules), to see whether a mod is behind a problem. HMG-API and
   the app stay on; the header says "Safe mode: mods off" while it's on. HMG-API turns it
   on by itself if Android keeps failing to start with mods. See
-  [Troubleshooting](Troubleshooting#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing).
+  [Troubleshooting](troubleshooting.md#stuck-on-the-boot-animation-no-home-screen-or-an-app-keeps-crashing).
   Below it, the boot guard's state (with **Reset and restart** when it has turned the hooks
   off), and the car's safety functions no mod may touch (the rear camera, 360 view and
   guide lines, the emergency call): there's no switch for those.
@@ -131,13 +131,13 @@ with the car in P.
 
 ## Car Report
 
-![Car Report](images/report.png)
+![Car Report](../img/screenshots/report.png)
 
-See [Car Report](Car-Report).
+See [Car Report](car-report.md).
 
 ## Logs
 
-![Logs](images/logs.png)
+![Logs](../img/screenshots/logs.png)
 
 HMG-API's log since the head unit started: everything, HMG-API itself, mods, or only
 warnings and errors.

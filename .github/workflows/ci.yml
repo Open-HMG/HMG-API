@@ -15,7 +15,7 @@ name: CI
 on:
   push:
     branches: [main, "release/**"]
-    paths-ignore: ["docs/**", "wiki/**", "**.md", ".github/ISSUE_TEMPLATE/**", ".github/release-notes/**", "LICENSE"]
+    paths-ignore: ["docs/**", "**.md", "package.json", "package-lock.json", ".nvmrc", ".github/ISSUE_TEMPLATE/**", ".github/release-notes/**", "LICENSE"]
   pull_request:   # every PR, documentation only too: see above
   schedule:
     - cron: "17 6 * * 1"   # Mondays: every test

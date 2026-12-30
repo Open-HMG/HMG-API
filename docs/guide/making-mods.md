@@ -28,11 +28,11 @@ only packages signed with it update your mod.
 HMG-API 2.0 doesn't install mods through NEMESIS, so there's no NEMESIS package to
 make: release your signed zip. Owners who have an older release of a mod only as a
 NEMESIS package can take the zip out of it
-([Installing and removing mods](Installing-and-removing-mods#a-mod-you-have-as-a-nemesis-package)).
+([Installing and removing mods](mods.md#a-mod-you-have-as-a-nemesis-package)).
 
 ## Listing your mod
 
-The [Community mods](Community-mods) page lists mods from their authors'
+The [Community mods](../mods/community.md) page lists mods from their authors'
 own repositories. One pull request to HMG-API adds yours and puts your author key
 on the trusted list, so owners install it without the unknown-author warning (once
 a HMG-API release carries the list).

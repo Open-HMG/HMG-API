@@ -77,7 +77,7 @@ the same software as the Creta Electric it was checked on, but haven't been chec
 
 **Update the head unit first.** Only the newest software for each car and region is
 supported, and new maps are made for that
-([Updating the head unit software](Updating-the-head-unit-software)).
+([Updating the head unit software](updating-head-unit.md)).
 
 **Your car isn't listed?** You can still install HMG-API, and mods that don't change the car's
 own apps work. New cars and Car Reports are paused while the maps are finished for 2.0, and a

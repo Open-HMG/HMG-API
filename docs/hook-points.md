@@ -20,7 +20,7 @@ A name with `*` is the member's usual name (the one most builds give it), for a 
 fixed name: HMG-API finds it by its shape or its code, because the name changes between
 builds (obfuscated ones, for example). A mod uses the point, never that name.
 
-How points are described and found: [core/hookpoints/README.md](../core/hookpoints/README.md).
+How points are described and found: [core/hookpoints/README.md](https://github.com/Open-HMG/HMG-API/blob/main/core/hookpoints/README.md).
 Need one that isn't here? Open a "New hook point" issue.
 
 Every point and map lives here, in HMG-API, including the ones only a mod in its own repo
@@ -390,7 +390,7 @@ Android framework and the car's service interfaces (any process).
 | `framework.MicomVolumePanel.onShowVolumeChanged` | method | `onShowVolumeChanged(int, int)` → void | (stream type, flags): shows the strip | all · 862 of 862 car folders |
 | `framework.MicomVolumePanel.onShowVolumeChangedNew` | method | `onShowVolumeChangedNew(int, int, int, int, int, int, int)` → void | the newer strip; onShowVolumeChanged calls it on builds that have it | all · 862 of 862 car folders |
 | `framework.VideoView` | class | `android.widget.VideoView` |  | all · 862 of 862 car folders |
-| `framework.VideoView.setVideoUri` | method | `setVideoURI(android.net.Uri)` → void | the start-up and goodbye videos (com.mobis.welcome) play through it, as android.resource://com.mobis.welcome/<raw id> · **mods: observe or change, not replace** | all · 862 of 862 car folders |
+| `framework.VideoView.setVideoUri` | method | `setVideoURI(android.net.Uri)` → void | the start-up and goodbye videos (com.mobis.welcome) play through it, as android.resource://com.mobis.welcome/&lt;raw id&gt; · **mods: observe or change, not replace** | all · 862 of 862 car folders |
 | `framework.UserProfileManager` | class | `com.hkmc.userprofile.UserProfileManager` | the driver profiles (Driver 1, Driver 2, Guest); names and passwords are left out on purpose | all · 862 of 862 car folders |
 | `framework.UserProfileManager.new` | ctor | `new (android.content.Context)` |  | all · 862 of 862 car folders |
 | `framework.UserProfileManager.getUserType` | method | `getUserType()` → int | the active profile: 0 guest, 1 driver 1, 2 driver 2 (UserProfileConstants.UserID) · **mods: observe only** | all · 862 of 862 car folders |
@@ -689,7 +689,7 @@ App `com.tcc.iap2server`.
 | Point | Kind | Looks for | About | Cars |
 |---|---|---|---|---|
 | `iap2.InitInfo` | class | a class in `com.tcc.iap2server` (no fixed name) | what the head unit tells an iPhone it supports (iAP2 identification) | all · 862 of 862 car folders |
-| `iap2.InitInfo.checkSupportsFeatures` | method | `checkSupportsFeatures*()` → void | sets the supported-feature flags; route guidance only if stepofspec >= 999 (US/Canada: 105) | all · 862 of 862 car folders |
+| `iap2.InitInfo.checkSupportsFeatures` | method | `checkSupportsFeatures*()` → void | sets the supported-feature flags; route guidance only if stepofspec &gt;= 999 (US/Canada: 105) | all · 862 of 862 car folders |
 | `iap2.InitInfo.routeGuidance` | field | `static iAP2UsedRouteGuidance*`: int | 1: offer RouteGuidance (CarPlay turn-by-turn) to the iPhone | all · 862 of 862 car folders |
 | `iap2.Iap2Service` | class | `com.tcc.iap2server.Iap2Service` | the iAP2 server (CarPlay's control link) | all · 862 of 862 car folders |
 | `iap2.Iap2Service.onCreate` | method | `onCreate()` → void |  | all · 862 of 862 car folders |
