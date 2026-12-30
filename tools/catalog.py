@@ -37,9 +37,10 @@ carries the list. The wiki's Community mods page is made from the entries.
         the release's zip, as add does: the Catalogue updates workflow opens it as a bump
   tools/catalog.py wiki <out.md>
         the Community mods page
-  tools/catalog.py index [<out>]
+  tools/catalog.py index [<out>] | --prerelease
         catalog/index.json: every entry in one file, for the head unit's catalogue (one request);
-        once the repo has one, add writes it again and check refuses one that isn't the entries
+        once the repo has one, add writes it again and check refuses one that isn't the entries.
+        --prerelease: only catalog/prerelease/index.json, written again from its entries
 """
 import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile, urllib.request, zipfile
 
@@ -52,6 +53,7 @@ ID = re.compile(r'^[a-z0-9][a-z0-9-]{0,63}$')
 UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
 VERSION = re.compile(r'^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$')
 FINAL = re.compile(r'^\d+\.\d+\.\d+$')   # what an entry's "version" is: no pre-releases (docs/releasing.md)
+PRERELEASE = re.compile(r'^\d+\.\d+\.\d+-')   # and in catalog/prerelease/: x.y.z-tag, as head units take it (not x.y.z+build)
 HTTPS = re.compile(r'^https://[A-Za-z0-9.-]+(:\d+)?/[^\s<>()\[\]"\']*$')
 FIELDS = {'id', 'name', 'description', 'authors', 'license', 'uuid', 'version', 'repo', 'download', 'sha256', 'system', 'hmgapi',
           'requires', 'conflicts', 'replaces', 'replaces_keys', 'wifi', 'key_from'}   # requires/conflicts: as the zip's mod.json (HMG-API's catalogue installs requires first);
@@ -372,7 +374,7 @@ def cmd_add(a):
 
 def add_pre(a, mod, mid, ver, uuid, sha):
     """add --prerelease: catalog/prerelease/<id>.json, and its index"""
-    if FINAL.match(ver) or not VERSION.match(ver):
+    if not PRERELEASE.match(ver) or not VERSION.match(ver):
         die(f'{mid} {ver} isn\'t a pre-release (x.y.z-tag): a final goes in without --prerelease')
     final = os.path.join(CATALOG, mid + '.json')
     fe = load(final) if os.path.exists(final) else None
@@ -429,6 +431,8 @@ def check_entry(name, e, authors, pre=False):
         say(f'"version" {e["version"]!r} is a pre-release: it goes in catalog/prerelease/ (add --prerelease)')
     elif e.get('version') and pre and FINAL.match(str(e['version'])):
         say(f'"version" {e["version"]!r} is a final release: it goes in catalog/{name}.json')
+    elif e.get('version') and pre and not PRERELEASE.match(str(e['version'])):
+        say(f'"version" {e["version"]!r} isn\'t a pre-release (x.y.z-tag): head units leave it out')
     for k in ('repo', 'download'):
         if e.get(k) and not HTTPS.match(str(e[k])):
             say(f'"{k}" isn\'t an https:// link')
@@ -515,9 +519,10 @@ def check_pre(es, authors, index=True):
         pass
     elif pes and (not os.path.exists(PRE_INDEX) or load(PRE_INDEX) != index_of(pes)):
         p.append('catalog/prerelease/index.json isn\'t the entries (head units read only the index there): write it again '
-                 '(tools/catalog.py index)')
+                 '(tools/catalog.py index --prerelease)')
     elif not pes and os.path.exists(PRE_INDEX) and (load(PRE_INDEX) or {}).get('mods'):
-        p.append('catalog/prerelease/index.json lists entries the folder doesn\'t have: write it again (tools/catalog.py index)')
+        p.append('catalog/prerelease/index.json lists entries the folder doesn\'t have: write it again '
+                 '(tools/catalog.py index --prerelease)')
     return p
 
 
@@ -802,6 +807,10 @@ def cmd_index(a):
     p = check_all(es, load(AUTHORS), index=False)
     if p:
         die('\n'.join(p))
+    if a.prerelease:   # not catalog/index.json: once the repo has one, head units read it instead of the listing
+        write_pre_index()
+        print(f'catalog/prerelease/index.json: {len(pre_entries())} pre-releases')
+        return
     out = a.out or INDEX
     save(out, index_of(es))
     print(f'{os.path.relpath(out, REPO) if out.startswith(REPO) else out}: {len(es)} mods')
@@ -844,9 +853,10 @@ def cmd_wiki(a):
         L += ['## Pre-releases', '',
               'Betas and other pre-releases, for owners happy to report problems. HMG-API 2.0.0-beta.2 and newer show them in',
               'Get mods with Settings > Updates > Show pre-releases on. Each one\'s release notes say how to go back.', '',
-              '| Mod | Version | Download | SHA-256 |', '|---|---|---|---|']
+              '| Mod | Version | Cars | Repository | Download | SHA-256 |', '|---|---|---|---|---|---|']
         for n, e in sorted(pes.items(), key=lambda kv: kv[1].get('name', kv[0]).lower()):
-            L.append(f'| {md(e.get("name", n))} | {md(e["version"])} | [{md(e["id"])}-{md(e["version"])}.zip](<{e["download"]}>) '
+            L.append(f'| {md(e.get("name", n))} | {md(e["version"])} | {md(cars(e.get("system")))} | <{e["repo"]}> '
+                     f'| [{md(e["id"])}-{md(e["version"])}.zip](<{e["download"]}>) '
                      f'| `{e["sha256"]}` |')
         L.append('')
     L += ['## Adding your mod', '',
@@ -982,6 +992,7 @@ def main():
     s.add_argument('out')
     s = sub.add_parser('index')
     s.add_argument('out', nargs='?')
+    s.add_argument('--prerelease', action='store_true', help='only catalog/prerelease/index.json')
     a = ap.parse_args()
     if a.cmd == 'add' and not HTTPS.match(a.download):
         die('--download is an https:// link')

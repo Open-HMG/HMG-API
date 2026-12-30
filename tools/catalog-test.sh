@@ -416,19 +416,25 @@ check "... the final's entry untouched" "" "$(G status --porcelain catalog/hello
 C check; check "check: the pre-release" 0 $rc; has "... counted" "1 pre-releases" "$out"
 C check --base HEAD; check "check --base: a new pre-release" 0 $rc
 C wiki $T/wiki-pre.md; has "wiki: a Pre-releases section" "## Pre-releases" "$(cat $T/wiki-pre.md)"
+has "... with the cars and the repository" "| 9.0.0-beta.1 | any car HMG-API supports | <https://github.com/example/hello> |" "$(cat $T/wiki-pre.md)"
 C add $T/h1.zip --download $DL --prerelease; check "add --prerelease: a final refused" 1 $rc; has "says why" "isn't a pre-release" "$out"
 pkg hpb 9.0.0-beta.2 $T/b.key $T/hpb.zip
 C add $T/hpb.zip --download $DL --prerelease; check "add --prerelease: another key than the final's refused" 1 $rc; has "says why" "takes the final's key" "$out"
 pkg hpo 0.0.1-beta.1 $T/a.key $T/hpo.zip
 C add $T/hpo.zip --download $DL --prerelease; check "add --prerelease: not newer than the final refused" 1 $rc; has "says why" "isn't newer than the catalogue's final" "$out"
 J $PD/hello.json "d['description']='changed'"
-C check; check "check: an index that isn't the entries refused" 1 $rc; has "says why" "catalog/prerelease/index.json isn't the entries" "$out"
-C index; C check; check "... index writes it again" 0 $rc
-J $PD/hello.json "d['version']='9.0.0'"; C index
+C check; check "check: an index that isn't the entries refused" 1 $rc; has "says why" "catalog/prerelease/index.json isn't the entries" "$out"; has "... and how" "index --prerelease" "$out"
+C index --prerelease; C check; check "... index --prerelease writes it again" 0 $rc
+check "... and no catalog/index.json (head units would read that instead of the listing)" no "$([ -e $R/catalog/index.json ] && echo yes || echo no)"
+J $PD/hello.json "d['version']='9.0.0+b1'"
+C check; check "check: x.y.z+build isn't a pre-release (head units leave it out)" 1 $rc; has "says why" "'9.0.0+b1' isn't a pre-release (x.y.z-tag)" "$out"
+pkg hplus 9.0.0+b1 $T/a.key $T/hplus.zip
+C add $T/hplus.zip --download $DL --prerelease; check "add --prerelease: x.y.z+build refused" 1 $rc; has "says why" "isn't a pre-release (x.y.z-tag)" "$out"
+J $PD/hello.json "d['version']='9.0.0'"; C index --prerelease
 check "index: a final in prerelease/ refused" 1 $rc; has "says why" "catalog/prerelease/hello.json: \"version\" '9.0.0' is a final release" "$out"
-J $PD/hello.json "d['version']='9.0.0-beta.1'"; C index
+J $PD/hello.json "d['version']='9.0.0-beta.1'"; C index --prerelease
 G add -A && G -c user.name=t -c user.email=t@t commit -qm pre
-J $PD/hello.json "d['version']='8.0.0-beta.1'"; C index
+J $PD/hello.json "d['version']='8.0.0-beta.1'"; C index --prerelease
 C check --base HEAD; check "check --base: a pre-release's version going back refused" 1 $rc; has "says why" "catalog/prerelease/hello.json: version went back" "$out"
 G checkout -q -- .
 pkg h9 9.0.0 $T/a.key $T/h9.zip
