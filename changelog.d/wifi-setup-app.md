@@ -1,9 +1,10 @@
 - **Joining a Wi-Fi network is now picking it from a list.** Settings > Wi-Fi had two lists that
   repeated each other, only showed what the car had seen earlier, and mostly left you typing the
   network's name. Now there is one list, with signal bars: the network you're on, saved ones in
-  range, the others by strength, saved ones out of range. **Scan** looks for networks from P. If
-  that would cut a phone off wireless CarPlay or Android Auto, it asks first. Tap a new network,
-  type its password (**Show password** helps) and it connects right away. **My network isn't
+  range, the others by strength, saved ones out of range. **Scan** looks for networks from P. With a
+  phone on wireless CarPlay or Android Auto it asks first, and says what a scan costs: its sound may
+  break up for a few seconds, or without the second hotspot it disconnects. Tap a new network, type
+  its password (**Show password** helps) and it connects right away. **My network isn't
   listed** still takes a typed name, and now finds a hidden network too. Off-car only.
 - **Connecting to Wi-Fi shows what it's doing, and says why it failed.** It shows each step and the
   time, with **Stop**, and gives up after 90 seconds with ways on: try again, change the password
@@ -14,10 +15,10 @@
   the car's Wi-Fi** is there while it's still searching. With the second hotspot on, the page no
   longer says wireless CarPlay and Android Auto go off: they keep working, and can drop for a
   moment. Off-car only.
-- **After the first connection the app offers the restart the second hotspot waits for.** Where
-  the second hotspot is on by default, "Connected" now says it starts when the head unit restarts,
-  with **Restart now**. Its switch says what it's waiting for, with **Restart now** or **Don't use
-  it**. Turning Home Wi-Fi on goes straight on to the list of networks, with no question in between.
+- **"Connected" offers the restart when the second hotspot still needs one**, with **Restart now**:
+  where home Wi-Fi was only just switched on, or where you chose to start the second hotspot after
+  home Wi-Fi first connects. Where it's running already, setting up home Wi-Fi needs no restart.
+  Turning Home Wi-Fi on goes straight on to the list of networks, with no question in between.
   Off-car only.
 - **Get mods and Updates have a Connect to Wi-Fi button when offline.** It connects to a saved
   network, or opens the Wi-Fi page when there's none yet or home Wi-Fi is off. Off-car only.

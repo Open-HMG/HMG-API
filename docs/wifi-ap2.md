@@ -53,7 +53,7 @@ it off. On the others (tcc897x, and any head unit whose type can't be read) it's
 turn it on: it hasn't been tested there yet. A head unit with no Wi-Fi never has it, and shows no
 switch.
 
-**In HMG-API's app:** Settings > Wi-Fi, under Car Wi-Fi, "Second hotspot for wireless CarPlay
+**In HMG-API's app:** Settings > Wi-Fi, "Second hotspot for wireless CarPlay
 and Android Auto". It takes effect at once, except in the boot where home Wi-Fi was first turned
 on (then with the next restart, and the app says so, with **Restart now**). Where it's off by default, turning it on
 first asks you to confirm: "Not yet tested on this head unit type. If the second hotspot can't
@@ -96,8 +96,8 @@ while ap2 mode is off or waits for a restart ([When it starts](#when-it-starts))
 
 **Right away**, from the first start of the head unit with the keeper set up. That's the default.
 
-**Or after home Wi-Fi first connects**, if you choose it: Settings > Wi-Fi, under Car Wi-Fi, "Start
-it after home Wi-Fi first connects", or
+**Or after home Wi-Fi first connects**, if you choose it: Settings > Wi-Fi, "Start it after
+home Wi-Fi first connects", or
 
 ```
 hmgapid allow ap2_after_wifi on
@@ -274,6 +274,13 @@ seconds, so with a phone on it HMG-API asks first (`wifi scan anyway`). Without 
 goes off for the search, about half a minute (not timed on a car yet), and comes back afterwards. If
 the head unit is too slow to answer within 20 seconds, the search still finishes, and the next
 `wifi scan` within a minute gets its list without turning the hotspot off again.
+
+**A first setup** with the second hotspot running therefore needs no typed name and no restart: switch
+home Wi-Fi on, scan (this works with nothing saved), pick the network, type its password. The search and
+the connection look at every channel, wherever the hotspot is, and the hotspot follows to the channel the
+client joins on: a phone on it drops once for a moment. Where the second hotspot isn't running yet ([When
+it starts](#when-it-starts)), the same steps work on the car's own hotspot, which is off meanwhile, and the
+second one comes with the next restart.
 
 **One network you choose** (`hmgapid wifi use <network>`, in P only) is the only one the client tries,
 until that request ends or you tap Connect now. As with Connect now, shifting out of P ends the

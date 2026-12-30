@@ -101,7 +101,7 @@ single ZIP on its own. Installs start only with the car in P.
   addresses), and one list of networks: the one you're on, saved ones in range, the others by
   strength, then saved ones out of range. The switch takes effect by itself in a few seconds; it
   only needs applying and a restart when **Make the car's Wi-Fi available** is off. **Scan** looks
-  again; if that would cut a phone off wireless CarPlay or Android Auto, it asks first. Tap a new
+  again; with a phone on wireless CarPlay or Android Auto it asks first. Tap a new
   network to type its password and connect; tap a saved one to **Connect**, **Change password** or
   **Forget** it. **My network isn't listed** takes a name you type, also a hidden network's.
   Connecting shows how far it is and can be stopped. Typing needs the car in P. The first time home Wi-Fi connects, HMG-API offers

@@ -177,6 +177,12 @@ the second hotspot starts right away"; w2 option off)"
 
 # what a scan's exit code leads to
 check "a scan that could drop a phone: asked first, and with nobody's tap only said" "ask hint" "$(st scanned 3 true) $(st scanned 3 false)"
+check "... what it costs the phone: with the second hotspot its sound, for seconds; without, the connection" \
+"Not scanned yet: a phone may be using the car's Wi-Fi, and its sound can break up for a few seconds during a scan. Tap Scan to look anyway.
+The hotspot stays on, but the car's radio leaves its channel for a few seconds. Sound from wireless CarPlay or Android Auto can break up meanwhile, and the phone may drop for a moment.
+Not scanned yet: a phone may be using the car's Wi-Fi, and a scan disconnects wireless CarPlay or Android Auto. Tap Scan to look anyway.
+The car's Wi-Fi goes off for the scan, for about half a minute. Wireless CarPlay or Android Auto disconnects, and can connect again afterwards." \
+    "$(st scanhint true; st scanask true; st scanhint false; st scanask false)"
 check "... its other answers" "list list old say say" \
     "$(st scanned 0 false) $(st scanned 0 true) $(st scanned 2 true) $(st scanned 1 true) $(st scanned -1 false)"
 check "joined or left while it scanned: the list is asked for again once it's over, once" "false false true false" \

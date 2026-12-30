@@ -451,12 +451,12 @@ final class HomeWifiPage {
                     facts.scans = false;
                     say("This HMG-API can't scan yet: restart the head unit after updating it.");
                 } else if (to == WifiSteps.HINT) {
-                    say("Not scanned yet: that can disconnect wireless CarPlay or Android Auto for a moment. Tap Scan to look anyway.");
+                    say(WifiSteps.scanHint(read().beside));
                 } else if (to == WifiSteps.ASK) {
                     say("");
-                    new Ui.Ask(a).setTitle("Disconnect the phone to scan?")
-                            .setMessage(why + "\n\nWireless CarPlay or Android Auto drops while it scans, for up to 20 seconds, and can "
-                                    + "connect again afterwards.")
+                    boolean beside = read().beside;
+                    new Ui.Ask(a).setTitle(beside ? "Scan with a phone connected?" : "Disconnect the phone to scan?")
+                            .setMessage(WifiSteps.scanAsk(beside))
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Scan", new DialogInterface.OnClickListener() {
                                 @Override
@@ -925,7 +925,7 @@ final class HomeWifiPage {
     void hotspot() {
         LinearLayout h = tab.card(page);
         tab.head(h, "Your hotspot (ap2 mode)");
-        tab.note(h, "With the second hotspot on (Car Wi-Fi, above): your own hotspot, with its own name. If it has no key, "
+        tab.note(h, "With the second hotspot on (below): your own hotspot, with its own name. If it has no key, "
                 + "HMG-API makes one and keeps it. It doesn't use the car's mobile data unless you turn that on.");
         LinearLayout row = Ui.row(a);
         Ui.button(row, "Start", new View.OnClickListener() {

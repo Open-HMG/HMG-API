@@ -197,6 +197,20 @@ final class WifiSteps {
         return code == 0 ? LIST : code == 2 ? OLD : code != 3 ? SAY : asked ? ASK : HINT;
     }
 
+    /** HINT's words. beside: the second hotspot stays up during a scan, only the radio leaves its channel for a moment */
+    static String scanHint(boolean beside) {
+        return "Not scanned yet: a phone may be using the car's Wi-Fi, and " + (beside ? "its sound can break up for a few seconds during a scan."
+                : "a scan disconnects wireless CarPlay or Android Auto.") + " Tap Scan to look anyway.";
+    }
+
+    /** ASK's: what a scan costs the phone */
+    static String scanAsk(boolean beside) {
+        return beside ? "The hotspot stays on, but the car's radio leaves its channel for a few seconds. Sound from wireless CarPlay or Android Auto can "
+                + "break up meanwhile, and the phone may drop for a moment."
+                : "The car's Wi-Fi goes off for the scan, for about half a minute. Wireless CarPlay or Android Auto disconnects, and can connect "
+                + "again afterwards.";
+    }
+
     /** when the list is asked for again: something moved. While a scan runs that waits until it's over */
     static final class Reload {
         private boolean owed;
@@ -221,7 +235,7 @@ final class WifiSteps {
 
     /**
      * for the test: clock <s> | check <key> | sentence <out> | later <out> | forgotten <name> <out> | phone <beside> <active>
-     * | stays <minutes> <beside> | state <state> <clash> | scanned <code> <asked> | reload <moved>:<scanning>|over... | connect
+     * | scanhint <beside> | scanask <beside> | stays <minutes> <beside> | state <state> <clash> | scanned <code> <asked> | reload <moved>:<scanning>|over... | connect
      * <name|-> <rejoin> <sec>:<state>[:<current>]... (the last look's result and text)
      */
     public static void main(String[] a) throws java.io.IOException {
@@ -230,6 +244,8 @@ final class WifiSteps {
         else if ("check".equals(a[0])) out.println(check(a[1], a.length > 2));
         else if ("sentence".equals(a[0])) out.println(sentence(a[1]));
         else if ("phone".equals(a[0])) out.println(phone("true".equals(a[1]), "true".equals(a[2])));
+        else if ("scanhint".equals(a[0])) out.println(scanHint("true".equals(a[1])));
+        else if ("scanask".equals(a[0])) out.println(scanAsk("true".equals(a[1])));
         else if ("active".equals(a[0])) out.println(active(a[1]));
         else if ("later".equals(a[0])) out.println(later(a[1]));
         else if ("forgotten".equals(a[0])) out.println(forgotten(a[1], a[2]));

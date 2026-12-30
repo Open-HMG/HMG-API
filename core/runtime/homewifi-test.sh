@@ -264,7 +264,8 @@ case $v in
         case $f in ssid) val=${val#\"}; name=${val%\"} ;; psk) val=${val#\"}; key=${val%\"} ;; key_mgmt) km=$val ;; esac; put ;;
     ENABLE_NETWORK) if [ "$id" = all ]; then [ -f "$FW/enable.fail" ] && { echo FAIL; exit 0; }; sed 's/[01]$/1/' "$N" > "$N.new"; mv "$N.new" "$N"; echo OK; exit 0; fi
         have; en=1; put ;;
-    SELECT_NETWORK) have; sed -e 's/[01]$/0/' -e "s/^\($id|.*\)0$/\11/" "$N" > "$N.new"; mv "$N.new" "$N"; echo OK ;;   # that one, no other
+    SELECT_NETWORK) have; sed -e 's/[01]$/0/' -e "s/^\($id|.*\)0$/\11/" "$N" > "$N.new"; mv "$N.new" "$N"; echo OK   # that one, no other: joined to another, it leaves that
+        [ "$(sed -n 's/^id=//p' "$FW/wpa.status")" = "$id" ] || { sed 's/^wpa_state=COMPLETED/wpa_state=SCANNING/' "$FW/wpa.status" > "$N.new"; mv "$N.new" "$FW/wpa.status"; } ;;
     DISABLE_NETWORK) have; en=0; put
         [ "$(sed -n 's/^id=//p' "$FW/wpa.status")" != "$id" ] || { sed 's/^wpa_state=COMPLETED/wpa_state=SCANNING/' "$FW/wpa.status" > "$N.new"; mv "$N.new" "$FW/wpa.status"; } ;;   # joined to it: left
     REMOVE_NETWORK) have; grep -v "^$id|" "$N" > "$N.new"; mv "$N.new" "$N"; echo OK
@@ -2870,6 +2871,42 @@ verb back >/dev/null; rm -f "$WS/mode"; : > "$F/fw/wpa.cmds"; : > "$F/fw/enable.
 check "... over, but the client refuses: kept" "ENABLE_NETWORK all yes" "$(sel) $([ -f "$WS/use" ] && echo yes || echo no)"
 rm "$F/fw/enable.fail"; : > "$F/fw/wpa.cmds"; wk >/dev/null
 check "... over: every saved network usable again, the client idle" "ENABLE_NETWORK all|DISCONNECT" "$(grep -x 'ENABLE_NETWORK all\|DISCONNECT' "$F/fw/wpa.cmds" | paste -sd'|' -)"
+# a first setup with the second hotspot already running, as a new owner does it: nothing saved, no config file, the home network
+# on another channel than the hotspot's. No name typed (only what the search found), no restart. Then Forget, and another network
+# (Forget and joining another one both failed on a US Ioniq 5 before the running client got the changes)
+sedi 's/^wpa_state=.*/wpa_state=DISCONNECTED/' "$F/fw/wpa.status"; wk >/dev/null
+mv "$NET" "$NET.keep"; cp "$F/fw/nets" "$F/fw/nets.keep"; : > "$F/fw/nets"; rm -f "$WS/seen" "$WS/manual" "$WS/use" "$WS/mode" "$WS/ended" "$WS/lease" "$A2/nosearch" "$A2/paused"
+printf 'default via 10.1.0.1 dev wlan0\n10.1.0.0/16 dev wlan0  proto kernel  scope link  src 10.1.0.156\n' > "$F/fw/a2.show"
+on_net() {   # the client joined <name> <its id> <MHz> <channel> <width> <band>
+    printf 'bssid=aa:aa\nfreq=%s\nssid=%s\nid=%s\nwpa_state=COMPLETED\n' "$3" "$1" "$2" > "$F/fw/wpa.status"; echo "chanspec 0x1000 channel $4 width $5 band $6" > "$F/fw/chanspec"; }
+picks() { verb now 30 >/dev/null; asked use "$1"; }   # as the app connects (WifiTry)
+echo 0 > "$F/fw/phones"; verb ap2 down >/dev/null; verb ap2 up projection >/dev/null; wk >/dev/null; : > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"
+check "first setup beside the second hotspot: nothing saved, the client limited to the hotspot's channel" " $hf" "$(verb saved) $(cat "$A2/scanlimit")"
+asked scan; name=$(echo "$out" | sed -n 1p | cut -f4)
+check "... the search still finds the network on another channel" "0 2437 Willows" "$r $(echo "$out" | sed -n 1p | cut -f1) $name"
+check "... picked from the list, its password typed: saved" "saved: Willows" "$(HMGAPI_WIFI_PSK=first-key-123 verb join "$name")"
+: > "$F/fw/wpa.cmds"; at_s 60000; picks "$name"
+check "... connecting: every channel, that network only" "0 connecting to Willows|searching|SELECT_NETWORK 0|yes no" "$r $out|$(state)|$(sel)|$(yn grep -qx 'SET freq_list ' "$F/fw/wpa.cmds") $(yn test -f "$A2/scanlimit")"
+on_net Willows 0 2437 6 20 2.4; at_s 60010; wk >/dev/null; at_s 60020; wk >/dev/null
+check "... connected, the hotspot up on its channel" "up Willows 6 yes" "$(state) $(verb current) $(cat "$F/fw/hapd.ch") $(yn kill -0 "$(cat "$A2/hostapd.pid")")"
+check "... with no restart to wait for, the car's own hotspot never started, the client never off" "no 0" "$(verb ap2 status | grep -q 'next restart' && echo yes || echo no) $(grep -c 'client off\|start [12]' "$F/fw/apps.log")"
+: > "$F/fw/wpa.cmds"; check "... forgotten: said" "forgotten: Willows" "$(verb forget Willows)"
+at_s 60030; wk >/dev/null
+check "... at once: left, out of the file and the client, the request over, the hotspot still up" " 0 0 waiting no yes" "$(verb current) $(grep -c Willows "$NET" || true) $(grep -c Willows "$F/fw/nets" || true) $(state) $(yn test -f "$WS/manual") $(yn kill -0 "$(cat "$A2/hostapd.pid")")"
+asked scan; name=$(echo "$out" | sed -n 2p | cut -f4); check "... another network from a new search: saved" "0 saved: Other" "$r $(HMGAPI_WIFI_PSK=other-key-123 verb join "$name")"
+: > "$F/fw/wpa.cmds"; at_s 60040; picks "$name"; on_net Other 0 5180 36 40 5; at_s 60050; wk >/dev/null; at_s 60060; wk >/dev/null
+check "... connected to that one, with no restart" "up Other 36 yes" "$(state) $(verb current) $(cat "$F/fw/hapd.ch") $(yn kill -0 "$(cat "$A2/hostapd.pid")")"
+# from one saved network to another while joined, with a phone on the hotspot
+echo 1 > "$F/fw/phones"; HMGAPI_WIFI_PSK=first-key-123 verb join Willows >/dev/null; : > "$F/fw/wpa.cmds"; at_s 60070; picks Willows
+check "joined to one, another one picked: that one only" "0 SELECT_NETWORK 1 no" "$r $(sel) $(yn test -f "$WS/lease")"
+sedi 's/^wpa_state=.*/wpa_state=SCANNING/' "$F/fw/wpa.status"; at_s 60075; wk >/dev/null; : > "$F/fw/wpa.cmds"; at_s 60090; wk >/dev/null
+check "... not found after 10 s with a phone on the hotspot: only its channel for the rest of the minute" "SET freq_list $(cat "$F/fw/hapd.freq")" "$(lim)"
+on_net Willows 1 2437 6 20 2.4; at_s 60100; wk >/dev/null; at_s 60110; wk >/dev/null
+check "... joined: up on it" "up Willows" "$(state) $(verb current)"
+verb back >/dev/null; at_s 60120; wk >/dev/null; at_s 60130; wk >/dev/null
+check "... Back: every saved network usable again, the client idle on the hotspot's channel" "1 1 $(cat "$F/fw/hapd.freq")" "$(cut -d'|' -f5 "$F/fw/nets" | tr '\n' ' ')$(cat "$A2/scanlimit")"
+check "... no password in a command line, a log or a command" 0 "$(cat "$F/fw/args.log" "$F/fw/wpa.cmds" "$F/fw/apps.log" | grep -c 'first-key\|other-key' || true)"
+echo 0 > "$F/fw/phones"; mv "$NET.keep" "$NET"; mv "$F/fw/nets.keep" "$F/fw/nets"; rm -f "$F/fw/a2.show"
 # the keeper stopped (TERM) in the middle of a search, its ap2 lock held: let go first, not waited for (2 minutes)
 sed 's/^while :; do$/a2lock 0; scl=1; kill -TERM $$; sleep 1; for _k in 1; do/' "$D/state/wifi.sh" > "$D/state/wifi.sh.t"
 out=$(HMGAPI_TEST_ROOT=$X PATH=$F/bin:$PATH $UNIT_SH "$D/state/wifi.sh.t" 2>&1 || true); rm -f "$D/state/wifi.sh.t"
