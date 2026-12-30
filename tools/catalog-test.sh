@@ -438,4 +438,22 @@ check "... the folder gone with its index" "no" "$([ -e $PD ] && echo yes || ech
 C check --base HEAD; check "check --base: the final, its pre-release removed" 0 $rc
 G checkout -q -- . && G clean -fdq catalog
 
+# a final that came out before its pre-release's pull request was merged: the other mods aren't held up
+CM() { G add -A && G -c user.name=t -c user.email=t@t commit -qm "$1"; }
+G checkout -qb stale; J $R/catalog/hello.json "d['version']='9.0.0'"; CM stale
+C check; check "check: a pre-release no newer than its final: a warning" 0 $rc; has "says so" "warning: catalog/prerelease/hello.json: 9.0.0-beta.1 isn't newer than the final 9.0.0" "$out"
+C check --base HEAD~1; check "check --base: ... refused for the mod that changed" 1 $rc; has "says why" "FAIL  catalog/prerelease/hello.json: 9.0.0-beta.1 isn't newer than the final 9.0.0: remove it" "$out"
+C wiki $T/wiki-stale.md; case "$(cat $T/wiki-stale.md)" in *"## Pre-releases"*) check "wiki: ... not listed" no yes ;; *) check "wiki: ... not listed" no no ;; esac
+rm -rf $T/other; cp -r mods/examples/hello $T/other
+J $T/other/mod.json "d.update(id='other', version='1.0.0', authors=['Test Author'], repo='https://github.com/example/hello')"
+S sign $T/other $T/a.key > /dev/null; (cd $T/other && rm -f $T/o1.zip && zip -qr $T/o1.zip .)
+C add $T/o1.zip --download $DL; check "add: another mod still goes in" 0 $rc
+C check --base HEAD; check "check --base: another mod's change isn't refused for it" 0 $rc
+J $R/maps/authors.json "d['authors']['$UB']={'name':'B'}"; J $PD/hello.json "d['uuid']='$UB'; d['version']='9.0.1-beta.1'"; C index --prerelease
+C check; check "check: a newer pre-release by another key than the final's refused" 1 $rc; has "says why" "a pre-release takes the final's key" "$out"
+G checkout -q -- . && G clean -fdq catalog
+pkg h91 9.1.0 $T/a.key $T/h91.zip
+C add $T/h91.zip --download $DL; check "add: the mod's next final removes it" 0 $rc; has "... says so" "catalog/prerelease/hello.json: removed (9.1.0 is as new)" "$out"
+G checkout -q -- . && G clean -fdq catalog && G checkout -q main
+
 [ $fail = 0 ] && echo "catalog: all ok" || { echo "catalog: FAILED"; exit 1; }
