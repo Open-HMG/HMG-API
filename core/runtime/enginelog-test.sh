@@ -83,6 +83,29 @@ hasnt "... not the words" "Secret" "$(cat "$L")"
 eng apply
 check "an apply with nothing to change: works" 0 $rc
 has "... says so, as info" "I/HMG-API: engine apply: nothing to change" "$(cat "$L")"
+# one that adds a file, a trial of another, that trial undone, and the way back: what each did to /system
+mkdir -p "$D/mods/f/files" "$R/system/etc"
+printf '{"id": "f", "version": "1.0.0"}\n' > "$D/mods/f/mod.json"
+printf '{"changes": [{"type": "add", "path": "/system/etc/x.txt", "src": "files/x.txt", "mode": "644", "stock": "absent"}]}\n' > "$D/mods/f/patches.json"
+echo one > "$D/mods/f/files/x.txt"
+eng apply --gear-unknown-ok
+check "an apply that adds a file: works" "0 one" "$rc $(cat "$R/system/etc/x.txt")"
+has "... says /system changed" "I/HMG-API: engine apply: done, /system files changed" "$(cat "$L")"
+eng keep
+check "keep with no trial: nothing" "0|" "$rc|$(cat "$L")"
+echo two > "$D/mods/f/files/x.txt"
+eng apply --trial --gear-unknown-ok
+has "a trial of an update to it: the same" "I/HMG-API: engine apply --trial: done, /system files changed" "$(cat "$L")"
+eng recover
+check "... undone: the file is back" "0 one" "$rc $(cat "$R/system/etc/x.txt")"
+has "... and said" "I/HMG-API: engine recover: trial undone, what it changed put back" "$(cat "$L")"
+eng recover
+check "... nothing to recover: nothing" "0|" "$rc|$(cat "$L")"
+eng restore --gear-unknown-ok
+has "back to stock: says so" "I/HMG-API: engine restore: done, /system files changed" "$(cat "$L")"
+rm -rf "$D/mods/f"
+eng audio-effects status
+hasnt "a command asked for its status: nothing done" ": done" "$(cat "$L")"
 mkdir -p "$D/mods/m"
 printf '{"id": "m", "version": "1.0.0"}\n' > "$D/mods/m/mod.json"
 printf '{"schema": 2, "settings": [{"key": "srv", "type": "text", "default": "", "scope": "global", "applies": "live", "ui": false}]}\n' > "$D/mods/m/settings.json"
