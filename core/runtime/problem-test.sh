@@ -145,7 +145,7 @@ HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 java -cp "$CP" hmgapi.engine.
 cr=$(cat "$D"/public/reports/car-report-*.json)
 has "Car Report: hmgapid's warnings" "[removed] service keeps exiting, given up demo/web" "$cr"
 has "... the Wi-Fi keeper's, with no date or time" '"W/HMG-API( 2001): [hmgapi:wifi] home Wi-Fi joined, but [network] gave no address' "$cr"
-check "... nor a home Wi-Fi request's" "" "$(printf '%s' "$cr" | grep -oE '17650000|13:00:01' || true)"
+check "... nor the network keeper's, nor a home Wi-Fi request's" "" "$(printf '%s' "$cr" | grep -oE '17650000|13:00:0[14]' || true)"
 hasnt "... no public address" "203.0.113" "$cr"
 rm -f "$D"/public/reports/car-report-*
 has "... the log keeper's state" "log keeper: running; its file 1 KB, last written " "$f"

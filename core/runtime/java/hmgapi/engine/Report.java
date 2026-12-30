@@ -505,13 +505,13 @@ final class Report {
 
     /**
      * One of HMG-API's parts' lines as a report may hold it: the Wi-Fi keeper's without network names or
-     * addresses (names: networkNames) and without its date and time, which would say when the car was
-     * home; the network keeper's with public addresses cut, as in NetReport
+     * addresses (names: networkNames), the network keeper's with public addresses cut, as in NetReport;
+     * both without date and time, which would say when the car was home
      */
     static String partLine(String l, List<String> names) {
         int i = l.indexOf(WIFI);
         if (i > 0) return LOG_TIME.matcher(l.substring(0, i)).replaceFirst("") + WIFI + ProblemLog.scrubWifi(l.substring(i + WIFI.length()), names);
-        return l.contains(NET) ? NetReport.scrub(l) : l;
+        return l.contains(NET) ? NetReport.scrub(LOG_TIME.matcher(l).replaceFirst("")) : l;
     }
 
     static final Pattern LOG_TIME = Pattern.compile("^\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d+ ");
