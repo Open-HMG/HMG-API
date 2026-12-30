@@ -492,6 +492,38 @@ Q otherkey; J $PD/hello.json "d['uuid']='$UB'"; C index --prerelease; CM "by ano
 G checkout -qb pre11; final
 BP key otherkey; check "bump: a pre-release by another key removed: refused" 1 $rc; has "says why" "removed, but its author key is $UB" "$out"
 
+# a mod that only has a pre-release: its final answers to that one's key, as a final to a final's
+Q preonly; rm $R/catalog/hello.json; J $PD/hello.json "d['version']='1.0.0-beta.1'"; C index --prerelease; CM "only a pre-release"
+G checkout -qb first
+C add $T/hb.zip --download $DL; check "add: a first final by another key than the pre-release's refused" 1 $rc; has "says why" "hello is in the catalogue under author key $UA" "$out"
+C add $T/hn0.zip --download $HD; check "... by a new key without a handover too" 1 $rc
+check "... nothing written" "" "$(G status --porcelain)"
+C add $T/h9.zip --download $FD; check "add: ... by the same key" 0 $rc
+C check --base HEAD; check "check --base: ... by the same key" 0 $rc
+BP first preonly; check "bump: a mod's first final waits for a maintainer" 1 $rc; has "says why" "a new or removed entry" "$out"
+G checkout -q preonly
+G checkout -qb taken; C add $T/hn1.zip --download $HD; check "add: a first final by a key the pre-release's hands over to" 0 $rc
+check "... where it came from recorded" "$UN ['$UA']" "$(python3 -c 'import json,sys; e=json.load(open(sys.argv[1])); print(e["uuid"], e["key_from"])' $R/catalog/hello.json)"
+check "... the pre-release gone" no "$([ -e $PD/hello.json ] && echo yes || echo no)"
+C check --base HEAD; check "check --base: ... with key_from" 0 $rc
+cp $T/hn1.zip $T/dl/hello-1.2.0.zip
+F check --download --base HEAD; check "check --download: ... its handover checked" 0 $rc; has "... says so" "handed over from $UA" "$out"
+cp $T/hn0.zip $T/dl/hello-1.2.0.zip; J $R/catalog/hello.json "d['sha256']='$(sha256sum $T/hn0.zip | cut -d' ' -f1)'"
+F check --download --base HEAD; check "check --download: key_from but no handover in the zip refused" 1 $rc; has "... says why" "\"key_from\" names $UA" "$out"
+J $R/catalog/hello.json "del d['key_from']"
+F check --download --base HEAD; check "check --base: a first final by another key without key_from refused" 1 $rc; has "... says why" "catalog/hello.json: the author key changed ($UA to $UN)" "$out"
+BP taken preonly; check "bump: ... never merged by itself" 1 $rc
+Q back; rm $R/catalog/hello.json; J $PD/hello.json "d['uuid']='$UB'"; J $R/maps/authors.json "d['authors']['$UB']={'name':'B'}"; C index --prerelease
+C check --base HEAD; check "check --base: the final removed for a pre-release by another key refused" 1 $rc; has "... says why" "catalog/prerelease/hello.json: the author key changed" "$out"
+G checkout -q -- .
+
+# a final that moves the mod to a new key while a newer pre-release by the old one is listed
+Q handover; C add $T/hn1.zip --download $HD; check "add: a key handover with a newer pre-release by the old key" 0 $rc
+has "... the pre-release goes" "catalog/prerelease/hello.json: removed (9.0.0-beta.1 is by author key $UA, the final's is now $UN)" "$out"
+C check --base HEAD; check "check --base: ... fine" 0 $rc
+BP handover; check "bump: ... waits for a maintainer" 1 $rc
+G checkout -q main
+
 # the repo's own entries (CI's catalogue job checks the downloads too)
 set +e; out=$(python3 tools/catalog.py check 2>&1); rc=$?; set -e
 check "check: this repo's catalogue ($(echo "$out" | tail -1))" 0 $rc
