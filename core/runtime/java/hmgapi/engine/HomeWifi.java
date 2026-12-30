@@ -232,7 +232,7 @@ final class HomeWifi {
         "cr='\r'",
         "# each line in logcat's HMG-API tag too, \"[hmgapi:wifi] ...\" (a warning when something didn't work), where the log",
         "# keeper keeps it with every other HMG-API line for the app's Logs tab; never fails what it's in",
-        "say() { echo \"$(date '+%m-%d %H:%M:%S') $*\"; case \"$*\" in *\"can't\"*|*\"didn't\"*|*fail*|*refused*) set -- w \"$*\" ;; *) set -- i \"$*\" ;; esac; log -p $1 -t HMG-API \"[hmgapi:wifi] $2\" 2>/dev/null || :; }",
+        Network.say("wifi"),
         "# from an app's request (join, forget), where the output is the answer the owner reads: a line for the keeper's log only",
         "log_only() { [ ! -f $WLOG ] || say \"$*\" >> $WLOG; }",
         "wpa() { hmgapid wpa $WPA \"$1\" 2>/dev/null; }",

@@ -302,6 +302,43 @@ printf '#!/bin/sh\n:\n' > "$F/bin/chown"
 printf '#!/bin/sh\necho "$*" >> "$FW/logcat"\n' > "$F/bin/log"   # the unit's toolbox log: logcat's HMG-API tag
 chmod +x "$F/bin/"*
 mkdir -p "$F/fw/props" "$X/data/hmgapi/state"
+# say: which of the keeper's lines are warnings in HMG-API's log tag, and one line each there
+{ printf 'nl="\n"\n'; grep '^say() ' "$D/state/wifi.sh"; echo 'say "$1"'; } > "$F/say.sh"
+said() { : > "$F/fw/logcat"; FW=$F/fw PATH=$F/bin:$PATH $UNIT_SH "$F/say.sh" "$1" > "$F/say.out"; cat "$F/fw/logcat"; }
+while IFS= read -r l; do
+    [ -n "$l" ] || continue
+    has "a warning: $l" "-p w -t HMG-API [hmgapi:wifi] $l" "$(said "$l")"
+done <<'S'
+ap2: couldn't start the hotspot on tether, using the car's own hotspot until the next restart
+the car's Wi-Fi checksum not updated, so its Wi-Fi client may not start: exit 1
+home Wi-Fi joined, but its default route (table 95) can't be put in: the mods that asked have no internet through it
+the car on: the car's Wi-Fi client didn't go off (client state 0)
+the hotspot on tether needs rebuilding: hostapd isn't running (the Wi-Fi driver reloaded?)
+the hotspot on tether couldn't be rebuilt (trying again in a minute): no
+projection hotspot on tether: not up yet, trying again in a minute (no)
+DHCP on tether wasn't running: started again
+ap2: HMG-API's Wi-Fi hooks aren't running this boot (a map without their points, or hooks off): the car's own hotspot
+mobile data: netd's NAT refused (no): the hotspot is local only for now
+mobile data: the hotspot connection went down: the hotspot is local only
+S
+while IFS= read -r l; do
+    [ -n "$l" ] || continue
+    has "info: $l" "-p i -t HMG-API [hmgapi:wifi] $l" "$(said "$l")"
+done <<'S'
+projection: home Wi-Fi's 5 GHz is on a radar channel the hotspot can't share: parked, so home Wi-Fi on its 2.4 GHz side (OK) and the hotspot shares that channel
+home Wi-Fi up: the mods that asked go through it; the car stays on mobile data
+home Wi-Fi lost
+the hotspot on tether rebuilt: up
+projection AP: up in mode 2 (hostapd wasn't running: turned off and on, now it is) (requested by demo)
+mobile data off (hmgapid allow hotspot_data off): the hotspot is local only
+the car off: the hotspot off, the car's Wi-Fi client on (client on)
+S
+check "a message of more than one line: one in the tag, its source with all of it" "-p i -t HMG-API [hmgapi:wifi] the hotspot back: up: tether on channel 36 subnet 192.168.77.0/24" \
+    "$(said "the hotspot back: up: tether on channel 36
+subnet 192.168.77.0/24")"
+check "... as it was in the keeper's own file" 2 "$(wc -l < "$F/say.out" | tr -d ' ')"
+check "... and the network keeper's say is the same but for its name" "$(grep '^say() ' "$D/state/wifi.sh" | sed 's/hmgapi:wifi/hmgapi:net/')" "$(grep '^say() ' "$D/state/net.sh")"
+rm -f "$F/fw/logcat"
 echo 2 > "$F/fw/ap"   # the projection hotspot is up
 : > "$F/fw/wifisvc"   # Android's Wi-Fi service is up
 echo 1 > "$F/fw/props/sys.boot_completed"   # Android has finished booting (its Wi-Fi service's driver check is over)

@@ -558,7 +558,7 @@ final class Network {
         "J=' -j '",
         "# each line in logcat's HMG-API tag too, \"[hmgapi:net] ...\" (a warning when something didn't work), where the log",
         "# keeper keeps it with every other HMG-API line for the app's Logs tab; never fails what it's in",
-        "say() { echo \"$(date '+%m-%d %H:%M:%S') $*\"; case \"$*\" in *\"can't\"*|*\"didn't\"*|*fail*|*refused*) set -- w \"$*\" ;; *) set -- i \"$*\" ;; esac; log -p $1 -t HMG-API \"[hmgapi:net] $2\" 2>/dev/null || :; }",
+        say("net"),
         "ipt() { if [ \"$1\" = 6 ]; then shift; ip6tables \"$@\"; else shift; iptables \"$@\"; fi; }",
         "stock_of() {",
         "    case $1 in",
@@ -906,6 +906,18 @@ final class Network {
         "    else [ -n \"$sk\" ] || say \"a pass skipped: another holds the lock ($(cat $LK/pid 2>/dev/null))\"; sk=1; fi",
         "    sleep 10",
         "done");
+
+    /**
+     * The keepers' say (nl: a line break, set before it): a line for their own file, with its time, and the same in
+     * logcat's HMG-API tag. There it's one line (a tool's output it quotes can have more, and logcat would make each a
+     * line of its own, without its source, so without the scrub that goes by it), and a warning when something didn't
+     * work. "can't share: parked" (a radar channel) is home Wi-Fi's ordinary way round it.
+     */
+    static String say(String part) {
+        return "say() { echo \"$(date '+%m-%d %H:%M:%S') $*\"; set -- \"$*\"; set -- \"${1//$nl/ }\"; case $1 in *\"can't share: parked\"*) set -- i \"$1\" ;;"
+                + " *\"can't\"*|*\"couldn't\"*|*\"didn't\"*|*\"wasn't running: started again\"*|*\"aren't running\"*|*\"not updated\"*|*\"needs rebuilding\"*|*\"trying again in a minute\"*|*\"went down\"*|*fail*|*refused*)"
+                + " set -- w \"$1\" ;; *) set -- i \"$1\" ;; esac; log -p $1 -t HMG-API \"[hmgapi:" + part + "] $2\" 2>/dev/null || :; }";
+    }
 
     static String lines(String... ls) {
         StringBuilder b = new StringBuilder();
