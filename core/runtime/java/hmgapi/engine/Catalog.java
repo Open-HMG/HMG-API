@@ -670,10 +670,7 @@ final class Catalog {
             } catch (IllegalArgumentException x) {
                 continue;
             }
-            if (f != null) {
-                String unfit = unfit(p);
-                if (withdrawn(id, v) != null || (unfit != null && !(unfit.startsWith("car: ") && carChosen(id)))) continue;
-            }
+            if (f != null && (withdrawn(id, v) != null || cantGoIn(p))) continue;
             Map<String, Object> en = new LinkedHashMap<String, Object>(p);
             en.put("prerelease", true);
             String page = releasePage(String.valueOf(p.get("download")));   // its notes
@@ -683,12 +680,38 @@ final class Catalog {
         return m;
     }
 
-    /** the final behind en, when en is the pre-release listed() has in its place; null if there is none, or it's withdrawn */
+    /** a pre-release that can't go in here: unfit, and not for a car the owner chose to use it on anyway */
+    boolean cantGoIn(Map<String, Object> en) {
+        String unfit = unfit(en);
+        return unfit != null && !(unfit.startsWith("car: ") && carChosen(String.valueOf(en.get("id"))));
+    }
+
+    /**
+     * the final behind en, when en is a pre-release: the catalogue's, else (an installed mod updated from its
+     * releases) its own releases'; null if there is none, or it's withdrawn
+     */
+    @SuppressWarnings("unchecked")
     Map<String, Object> finalOf(Map<String, Object> en) {
-        if (!Boolean.TRUE.equals(en.get("prerelease")) || "release".equals(en.get("source"))) return null;
+        if (!Boolean.TRUE.equals(en.get("prerelease"))) return null;
         String id = String.valueOf(en.get("id"));
-        Map<String, Object> f = finals().get(id);
-        return f == null || withdrawn(id, String.valueOf(f.get("version"))) != null ? null : f;
+        Map<String, Object> f = "release".equals(en.get("source")) ? null : finals().get(id);
+        if (f != null) return withdrawn(id, String.valueOf(f.get("version"))) != null ? null : f;
+        Releases.Mod mod = Releases.mod(e, id);
+        if (mod == null || !FROM_RELEASES.equals(source(id, mod, listed().keySet()))) return null;
+        f = released(mod, Releases.entries(this).get(id));
+        return f != null && Boolean.TRUE.equals(f.get("prerelease")) ? released(mod, (Map<String, Object>) f.get("final")) : f;
+    }
+
+    /**
+     * en, an installed mod's release entry (by the installed key), if it's offered here; else the final behind
+     * it ("final": Releases.check): it's withdrawn, or a pre-release and the switch is off since the check
+     */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> released(Releases.Mod mod, Map<String, Object> en) {
+        if (en == null || mod.uuid == null || !mod.uuid.equalsIgnoreCase(String.valueOf(en.get("uuid")))) return null;
+        String v = String.valueOf(en.get("version"));
+        if (withdrawn(mod.id, v) == null && (!Boolean.TRUE.equals(en.get("prerelease")) || preOffered(mod.version, v))) return en;
+        return released(mod, (Map<String, Object>) en.get("final"));
     }
 
     /** what updating the installed id takes: en, or the final behind it when that pre-release can't go in beside the other mods (plan()) */
@@ -696,14 +719,14 @@ final class Catalog {
         Map<String, Object> f = finalOf(en);
         if (f == null || !"update".equals(status(i.version, String.valueOf(f.get("version"))))) return en;
         Step s = plan(Arrays.asList(id), true, null).planned(id);
-        return s != null && s.entry == f ? f : en;
+        return s != null && s.entry != null && key(s.entry).equals(key(f)) ? f : en;
     }
 
     /**
      * What planning and updates go by: the catalogue's entries, none that's withdrawn, with each mod whose
      * update source is its releases taking its release entry instead (by the installed key; none if no
-     * newer release was found). A mod the catalogue only has a pre-release of takes the newer of the two,
-     * unless the owner chose its releases.
+     * newer release was found). A mod the catalogue only has a pre-release of takes the newer of the two
+     * (its release where that pre-release can't go in here), unless the owner chose its releases.
      */
     Map<String, Map<String, Object>> entries() {
         Map<String, Map<String, Object>> m = listed();
@@ -715,12 +738,10 @@ final class Catalog {
         for (String id : installed().keySet()) {
             Releases.Mod mod = Releases.mod(e, id);
             if (mod == null || !FROM_RELEASES.equals(source(id, mod, ids))) continue;
-            Map<String, Object> pre = m.remove(id), en = rel.get(id);
+            Map<String, Object> pre = m.remove(id), en = released(mod, rel.get(id));
             if (choices().get(id) instanceof String) pre = null;
-            String v = en == null ? null : String.valueOf(en.get("version"));
-            if (en != null && mod.uuid != null && mod.uuid.equalsIgnoreCase(String.valueOf(en.get("uuid"))) && withdrawn(id, v) == null
-                    && (!Boolean.TRUE.equals(en.get("prerelease")) || preOffered(mod.version, v))   // the switch may be off since the check
-                    && (pre == null || !"older".equals(status(String.valueOf(pre.get("version")), v)))) m.put(id, en);
+            if (en != null && (pre == null || cantGoIn(pre)
+                    || !"older".equals(status(String.valueOf(pre.get("version")), String.valueOf(en.get("version")))))) m.put(id, en);
             else if (pre != null) m.put(id, pre);
         }
         return m;

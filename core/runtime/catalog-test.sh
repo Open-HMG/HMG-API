@@ -1298,7 +1298,7 @@ check "... a mod's own releases: 1.1.0 too" 1.1.0 "$(u rline 'm[0]["version"]')"
 : > $ON; eng updates --refresh
 check "... the switch on: 2.0.0-alpha.1" 2.0.0-alpha.1 "$(u rline 'm[0]["version"]')"
 rm $ON; eng updates
-check "... off again, before the next check: not offered" None "$(u rline 'm[0]["version"]')"
+check "... off again, before the next check: the final behind it" 1.1.0 "$(u rline 'm[0]["version"]')"
 eng remove rline
 # a mod the catalogue only has a pre-release of keeps its own releases as its source
 rpkg dev/srcm srcm 0.1.0-beta.2 ''; eng install $W/objects.githubusercontent.com/r/dev/srcm/srcm-0.1.0-beta.2.zip
@@ -1313,6 +1313,19 @@ check "... unless the owner chose its releases" "release 0.1.0-beta.3" "$(u srcm
 eng update-source srcm catalogue; eng updates
 check "... or the catalogue" "None 0.1.0-beta.4" "$(u srcm 'str(m[0].get("source"))+" "+m[0]["version"]')"
 eng update-source srcm default; eng remove srcm
+# ... and its own releases' version where the catalogue's pre-release can't go in here
+rpkg dev/srcu srcu 1.1.0-beta.1 ''; eng install $W/objects.githubusercontent.com/r/dev/srcu/srcu-1.1.0-beta.1.zip
+rpkg dev/srcu srcu 1.1.0-beta.2 ''; releases dev/srcu "$(rel dev/srcu v1.1.0-beta.2 true "$(asset dev/srcu v1.1.0-beta.2 srcu-1.1.0-beta.2.zip $ZSIZE '')")"
+ENTRY=', "hmgapi": ">=99.0.0"'; prepkg srcu 1.1.0-beta.3; listing; eng updates --refresh
+check "switch off, a listed beta for a newer HMG-API: the mod's own next beta is the update" "release 1.1.0-beta.2" "$(u srcu 'm[0]["source"]+" "+m[0]["version"]')"
+rpkg dev/srcu srcu 1.1.0 ''; releases dev/srcu "$(rel dev/srcu v1.1.0 false "$(asset dev/srcu v1.1.0 srcu-1.1.0.zip $ZSIZE '')")"
+ENTRY=', "hmgapi": ">=99.0.0"'; prepkg srcu 1.2.0-beta.1; : > $ON; listing; eng updates --refresh
+check "... switch on: its own final" "release 1.1.0" "$(u srcu 'm[0]["source"]+" "+m[0]["version"]')"
+eng catalog
+check "... in Get mods too" "[('1.1.0', False)]" "$(ver srcu)"
+eng update srcu
+check "... and goes in" "0 1.1.0" "$rc $(installed srcu)"
+eng remove srcu; rm -f $PRE/srcu.json $ON; preindex
 # what another mod needs is met by the final where the pre-release doesn't fit
 pkg rlib 1.0.0; prepkg rlib 2.0.0-beta.1
 ENTRY=', "requires": ["rlib ^1.0.0"]'; pkg rapp 1.0.0 ', "requires": ["rlib ^1.0.0"]'
@@ -1327,6 +1340,23 @@ eng update rlib
 check "... and goes in" "0 1.0.1" "$rc $(installed rlib)"
 pkg rlib 1.0.2; refresh; eng update --all
 check "... by Update all too" 1.0.2 "$(installed rlib)"
+# the same with the final in the mod's own releases: behind the catalogue's pre-release, or behind their own
+for how in listed own; do
+    m=${how}lib
+    rpkg dev/$m $m 1.0.0 ''; eng install $W/objects.githubusercontent.com/r/dev/$m/$m-1.0.0.zip
+    ENTRY=', "requires": ["'$m' ^1.0.0"]'; pkg ${how}app 1.0.0 ', "requires": ["'$m' ^1.0.0"]'; refresh; eng catalog-install ${how}app
+    rpkg dev/$m $m 2.0.0-beta.1 ''; RB=$(rel dev/$m v2.0.0-beta.1 true "$(asset dev/$m v2.0.0-beta.1 $m-2.0.0-beta.1.zip $ZSIZE '')")
+    rpkg dev/$m $m 1.0.1 ''; RF=$(rel dev/$m v1.0.1 false "$(asset dev/$m v1.0.1 $m-1.0.1.zip $ZSIZE '')")
+    if [ $how = listed ]; then prepkg $m 2.0.0-beta.1; releases dev/$m "$RF"; else releases dev/$m "$RB" "$RF"; fi
+    listing; eng updates --refresh
+    check "$how beta that would break an app: the mod's own final is the update" "release 1.0.1" "$(u $m 'm[0]["source"]+" "+m[0]["version"]')"
+    eng update $m
+    check "... and goes in" "0 1.0.1" "$rc $(installed $m)"
+    eng remove ${how}app; eng updates
+    check "... with the app gone: the beta" 2.0.0-beta.1 "$(u $m 'm[0]["version"]')"
+    eng remove $m
+done
+rm -f $PRE/listedlib.json; preindex
 # a requirement only the zip names
 pkg zlib 1.0.0; prepkg zlib 2.0.0-beta.1; pkg zapp 1.0.0 ', "requires": ["zlib ^1.0.0"]'; refresh
 eng catalog-install zapp
