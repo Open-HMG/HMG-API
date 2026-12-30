@@ -326,17 +326,23 @@ static void log_tag(int prio, const char *text, ul n)
     x_close(fd);
 }
 
-/* a line that says something went wrong: a warning in logcat (the Logs tab's Warnings filter) */
-static int log_warns(const char *a, sl n1)
+/* a line that says something went wrong: a warning in logcat (the Logs tab's Warnings filter). The Car
+ * Report picks its lines from this log's file by the same rule: Report.daemonWarns, the same words
+ * (problem-test.sh compares the two lists). A request ("uid ...") that was refused or failed is one,
+ * unless why says its answer is an ordinary one (g_why) */
+static const char *const log_bad[] = { "fail", "given up", "refused", "can't", "left out", "wasn't", 0 };
+static int log_warns(const char *a, sl n1, const char *why)
 {
-    if (sstr(a, "fail") || sstr(a, "given up") || sstr(a, "refused") || sstr(a, "can't") || sstr(a, "left out") || sstr(a, "wasn't")) return 1;
+    int i;
+    if (seq(a, "uid")) return n1 != 0 && !why;
+    for (i = 0; log_bad[i]; i++) if (sstr(a, log_bad[i])) return 1;
     return sstr(a, "exited, code") && n1 != 0;
 }
 
 static void logline(const char *a, const char *b, sl n1, const char *c)
 {
     line_t l; sl fd;
-    ul at;
+    ul at, i;
     long long big = log_room();
     l.n = 0; l.b[0] = 0;
     if (big) { lput(&l, "[hmgapid] this log was "); lnum(&l, (sl)(big >> 10)); lput(&l, " KB: emptied\n"); }
@@ -346,16 +352,23 @@ static void logline(const char *a, const char *b, sl n1, const char *c)
     if (b) { lput(&l, " "); lput(&l, b); }
     if (n1 != -1) { lput(&l, " "); lnum(&l, n1); }
     if (c) { lput(&l, " "); lput(&l, c); }
+    for (i = at; i < l.n; i++) if ((u8)l.b[i] < ' ') l.b[i] = ' ';   /* one line, whatever op a caller named */
     /* the request lines ("uid <n> (<who>) <op> -> <code>") only when refused or failed, and not the
-       engine's: it says what it did and every exit that isn't 0 itself (EngineLog) */
-    if (!seq(a, "uid") || (n1 != 0 && !sstr(b ? b : "", ") engine ->")))
-        log_tag(log_warns(a, n1) || seq(a, "uid") ? 5 : 4, l.b + at, l.n - at);
+       engine's: it says what it did and every exit that isn't 0 itself (EngineLog), unless it never
+       got to: killed (128 + the signal) or not started (126, 127) */
+    if (!seq(a, "uid") || (n1 != 0 && (n1 >= 126 || !sstr(b ? b : "", ") engine ->"))))
+        log_tag(log_warns(a, n1, c) ? 5 : 4, l.b + at, l.n - at);
     lput(&l, "\n");
     fd = x_open(LOGFILE, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
     if (fd < 0) return;
     wall((int)fd, l.b, l.n);
     x_close(fd);
 }
+
+/* Why this request's answer other than 0 is an ordinary one: what it asked about is off or not there
+ * yet (each request has its own process). Said on its line, "uid 1000 (system) ap2 -> 1 (the Wi-Fi
+ * keeper isn't set up)", which is then no warning. Never for a refusal or a failure. */
+static const char *g_why;
 
 /* ---------------- frames ---------------- */
 static int frame(int fd, char type, const void *data, u32 n)
@@ -1883,7 +1896,7 @@ static int svc_exited(sl pid, int st, long now)
         v->pid = 0;
         v->kill_at = 0;
         status_dirty = 1;
-        svc_log("service exited, code", v, code);
+        svc_log(v->gone || v->stopping ? "service stopped, code" : "service exited, code", v, code);   /* stopped: asked to, whatever its code */
         if (v->gone) return 1;
         if (v->stopping) { v->stopping = 0; if (v->state != S_WAIT) v->state = S_STOPPED; return 1; }
         if (seq(v->f[4], "yes")) {
@@ -2158,7 +2171,7 @@ static int op_svc_log(int fd, const char *mod, const char *name)
     path3(p, sizeof p, ROOTDIR "/logs/", mod, "/");
     path3(p, sizeof p, p, name, ".log");
     f = x_open(p, O_RDONLY | O_CLOEXEC, 0);
-    if (f < 0) { say(fd, "no log yet\n"); return 1; }
+    if (f < 0) { if (f == -ENOENT) g_why = "(no log yet)"; say(fd, "no log yet\n"); return 1; }
     if (x_stat64(p, st) == 0 && (long long)st[6] > (long long)sizeof buf) {
         long long off = (long long)st[6] - (long long)sizeof buf;
         S5(140, f, (sl)(off >> 32), (sl)(off & 0xffffffff), (sl)&off, 0);   /* _llseek */
@@ -3100,6 +3113,7 @@ static int op_wifi(int fd, int argc, char **argv)
         return 2;
     }
     if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) {   /* never switched on, or switched on a moment ago (HomeWifi.SOON) */
+        if (x_stat64(ROOTDIR "/settings/allow/home_wifi", st) != 0) g_why = "(home Wi-Fi is off)";
         say(fd, x_stat64(ROOTDIR "/settings/allow/home_wifi", st) == 0
             ? "home Wi-Fi is on, but not set up yet: try again in a few seconds. If that doesn't help, turn it off and on again (HMG-API settings)\n"
             : "home Wi-Fi is off (HMG-API settings)\n");
@@ -3200,8 +3214,9 @@ static int op_ap2(int fd, const char *v, int whoami)
        projection hotspot (that's the projection apps', through the hooks) */
     if (whoami == WHO_SYSTEM && !peer_is_system_server()) { say(fd, "not allowed\n"); return 13; }
     if (whoami == WHO_APP && seq(v, "up")) { say(fd, "not allowed (the app may start the owner's hotspot: ap2 plain)\n"); return 13; }
-    if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "the Wi-Fi keeper isn't set up (HMG-API settings)\n"); return 1; }
+    if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { g_why = "(the Wi-Fi keeper isn't set up)"; say(fd, "the Wi-Fi keeper isn't set up (HMG-API settings)\n"); return 1; }
     if ((seq(v, "up") || seq(v, "plain")) && !ap2_on()) {
+        g_why = "(ap2 mode is off)";
         say(fd, "ap2 mode is off (hmgapid allow wifi_ap2 on): the second hotspot isn't started\n");
         return 1;
     }
@@ -3445,7 +3460,7 @@ static void serve(int fd)
         lput(&l, whoami == WHO_ROOT ? " (root) " : whoami == WHO_APP ? " (app) " : whoami == WHO_SYSTEM ? " (system) " : " (other) ");
         lput(&l, argv[0]);
         lput(&l, " ->");
-        logline("uid", l.b, code, 0);
+        logline("uid", l.b, code, code ? g_why : 0);
     }
     done(fd, code);
 }

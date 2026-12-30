@@ -224,10 +224,21 @@ check "root dir mode (traverse only for apps)" "drwx--x--x" "$(ls -ld "$T/root/r
 check "stock dir mode (traverse only: the zygote wrapper's fallback runs for am and pm too)" "drwx--x--x" "$(ls -ld "$T/root/root/stock" | cut -c1-10)"
 has "log file" "(root) disable -> 0" "$(cat "$T/root/root/hmgapid.log")"
 # the same lines in logcat's HMG-API tag (the Logs tab's one timeline): priority, tag, text, no time
+check "ordinary answers other than 0 (off, not set up, nothing there yet)" "1 1 1" "$(code root wifi saved) $(code root ap2 down) $(code root service-log demo none)"
+mkdir -p "$T/root/root/settings/allow"; : > "$T/root/root/settings/allow/home_wifi"
+check "home Wi-Fi switched on but never set up" 1 "$(code root wifi seen)"
+rm "$T/root/root/settings/allow/home_wifi"
+check "an op with a line break in its name" 2 "$(code root 'frob
+nicate')"
 LD=$(tr '\000\004\005' '|IW' < "$T/root/logdev")
 has "logcat: a line, as info" "IHMG-API|[hmgapi:daemon] mod disabled: demo|" "$LD"
 has "... the daemon's start" "IHMG-API|[hmgapi:daemon] hmgapid " "$LD"
 has "... a refused request, as a warning" "WHMG-API|[hmgapi:daemon] uid $ME (root) frobnicate -> 2|" "$LD"
+has "... an answer that's only \"off\": info, saying so" "IHMG-API|[hmgapi:daemon] uid $ME (root) wifi -> 1 (home Wi-Fi is off)|" "$LD"
+has "... no keeper to ask: info" "IHMG-API|[hmgapi:daemon] uid $ME (root) ap2 -> 1 (the Wi-Fi keeper isn't set up)|" "$LD"
+has "... no log yet: info" "IHMG-API|[hmgapi:daemon] uid $ME (root) service-log -> 1 (no log yet)|" "$LD"
+has "... on but not set up: still a warning" "WHMG-API|[hmgapi:daemon] uid $ME (root) wifi -> 1|" "$LD"
+has "... one line, whatever a caller names" "WHMG-API|[hmgapi:daemon] uid $ME (root) frob nicate -> 2|" "$LD"
 hasnt "... not the ones that went through" "(root) disable -> 0" "$LD"
 hasnt "... nor the engine's (it logs its own)" ") engine ->" "$LD"
 hasnt "... nor the file's times" "|[hmgapi:daemon] 1" "$LD"
@@ -555,6 +566,9 @@ check "stopped" stopped "$(st loop)"
 waitfor '! kill -0 "$pid" 2>/dev/null && ! kill -0 "$now" 2>/dev/null' || true
 check "old process gone" no "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
 check "... and the one the stop was for" no "$([ -z "$now" ] && echo "no pid" || { kill -0 "$now" 2>/dev/null && echo yes || echo no; })"
+LD=$(tr '\000\004\005' '|IW' < "$T/root/logdev")
+has "logcat: a service asked to stop: info, whatever its code" "IHMG-API|[hmgapi:daemon] service stopped, code svc/loop " "$LD"
+has "... one that exits by itself with an error: a warning" "WHMG-API|[hmgapi:daemon] service exited, code svc/crash 3|" "$LD"
 # a service's own folder is its user's: a link put where its dalvik-cache goes must not get
 # the daemon (root on the unit) to chmod or chown what it points at
 echo private > "$T/private"; chmod 644 "$T/private"
