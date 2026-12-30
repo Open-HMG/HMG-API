@@ -522,7 +522,7 @@ for v in saved seen now back "now 5" "forget Home" "join Home sekret-key"; do ch
 check "wifi: scan with a keeper's script from before it: refused" 1 "$(code app wifi scan)"
 has "... and says why" "from an older HMG-API" "$(run app wifi use Willows)"
 for d in "$S" "$T/app/root" "$T/mod/root" "$T/sys/root" "$T/other/root"; do cat > "$d/state/wifi.sh" <<W
-scan() { [ -f "\${0%/*}/slow" ] && { $SLEEP 2; : > "\${0%/*}/slow.done"; }; printf '2437\t-61\t[ESS]\tWillows\n'; [ -z "\$1" ] && return 3; return 0; }
+scan() { [ -f "\${0%/*}/slow" ] && { $SLEEP 2; : > "\${0%/*}/slow.done"; }; printf '2437\t-61\t[ESS]\tWillows\n'; case \$1 in "") return 3 ;; quiet) return 4 ;; esac; return 0; }
 projection() { echo "projection [\$1] args=\$n"; }
 n=\$#
 case \$1 in
@@ -535,11 +535,12 @@ done
 check "wifi: scan, the app: the keeper's lines" "2437	-61	[ESS]	Willows" "$(run app wifi scan)"
 check "... and its exit code (3: ask first)" 3 "$(code app wifi scan)"
 check "... anyway" 0 "$(code root wifi scan anyway)"
-check "... another word, too many: usage" "2 2" "$(code app wifi scan now) $(code app wifi scan anyway now)"
+check "... quiet: the keeper's exit code too (4: only when tapped)" 4 "$(code app wifi scan quiet)"
+check "... another word, too many: usage" "2 2 2" "$(code app wifi scan now) $(code app wifi scan anyway now) $(code app wifi scan quiet now)"
 check "wifi: current" "verb=current net=" "$(run app wifi current)"
 check "wifi: use" "verb=use net=Two Words" "$(run app wifi use "Two Words")"
 check "... no network, an empty one: usage" "2 2" "$(code app wifi use) $(code app wifi use "")"
-for v in scan "scan anyway" current "use Home"; do check "wifi $v: not the system user, a mod or anyone else" "13 13 13" "$(code sys wifi $v) $(code mod wifi $v) $(code other wifi $v)"; done
+for v in scan "scan anyway" "scan quiet" current "use Home"; do check "wifi $v: not the system user, a mod or anyone else" "13 13 13" "$(code sys wifi $v) $(code mod wifi $v) $(code other wifi $v)"; done
 : > "$T/app/root/state/slow"; "$T/app/hmgapid" wifi scan >/dev/null 2>&1 & p=$!
 "$SLEEP" 0.3; check "a search running: others are answered meanwhile" "ok no" "$(run app ping) $([ -f "$T/app/root/state/slow.done" ] && echo yes || echo no)"
 kill $p 2>/dev/null; wait $p 2>/dev/null || true; "$SLEEP" 3

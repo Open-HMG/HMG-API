@@ -3043,8 +3043,8 @@ static int op_wifi_dev(int fd, int argc, char **argv)
 
 /* home Wi-Fi for HMG-API's app: wifi saved | seen | join <ssid> [key] | forget <ssid> | now [minutes] | back
  | move (the second hotspot to addresses the home network doesn't use)
- * (on request, in P; now 0: until out of P. The updater's way in later). scan [anyway]: a search now, up to
- * 20 s (each client has its own worker: nobody else waits), 3 when it would cut a phone; current: the network
+ * (on request, in P; now 0: until out of P. The updater's way in later). scan [anyway|quiet]: a search now, up to
+ * 20 s (each client has its own worker: nobody else waits), 3 when it would cut a phone, 4 when quiet and it would switch the radio; current: the network
  * joined; use <ssid>: home Wi-Fi on with that saved network. projection [anyway|off]: the
  * radio for wireless CarPlay and Android Auto, the only one that isn't the app's or root's alone
  * (hmgapi.hook.Wifi.takeForProjection: a projection app's process, and mods that ask). The keeper's
@@ -3059,10 +3059,10 @@ static int op_wifi(int fd, int argc, char **argv)
     const char *v = argv[1];
     if (!((seq(v, "saved") && argc == 2) || (seq(v, "seen") && argc == 2) || (seq(v, "join") && (argc == 3 || argc == 4))
           || (seq(v, "forget") && argc == 3) || (seq(v, "now") && argc <= 3) || (seq(v, "back") && argc == 2) || (seq(v, "move") && argc == 2)
-          || (seq(v, "scan") && (argc == 2 || (argc == 3 && seq(argv[2], "anyway")))) || (seq(v, "current") && argc == 2)
+          || (seq(v, "scan") && (argc == 2 || (argc == 3 && (seq(argv[2], "anyway") || seq(argv[2], "quiet"))))) || (seq(v, "current") && argc == 2)
           || (seq(v, "use") && argc == 3 && argv[2][0])
           || (seq(v, "projection") && (argc == 2 || (argc == 3 && (seq(argv[2], "anyway") || seq(argv[2], "off"))))))) {
-        say(fd, "usage: wifi saved | seen | join <network> [key] | forget <network> | now [minutes] | back | move | scan [anyway] | current | use <network> | projection [anyway|off]\n");
+        say(fd, "usage: wifi saved | seen | join <network> [key] | forget <network> | now [minutes] | back | move | scan [anyway|quiet] | current | use <network> | projection [anyway|off]\n");
         return 2;
     }
     if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) {   /* never switched on, or switched on a moment ago (HomeWifi.SOON) */

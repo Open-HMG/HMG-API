@@ -180,11 +180,14 @@ saved: it counts once the second hotspot is on")"
 # what a scan's exit code leads to
 check "a scan that could drop a phone: asked first, and with nobody's tap only said" "ask hint" "$(st scanned 3 true) $(st scanned 3 false)"
 check "... what it costs the phone: with the second hotspot its sound, for seconds; without, the connection" \
-"Not scanned yet: a phone may be using the car's Wi-Fi, and its sound can break up for a few seconds during a scan. Tap Scan to look anyway.
-The hotspot stays on, but the car's radio leaves its channel for a few seconds. Sound from wireless CarPlay or Android Auto can break up meanwhile, and the phone may drop for a moment.
-Not scanned yet: a phone may be using the car's Wi-Fi, and a scan disconnects wireless CarPlay or Android Auto. Tap Scan to look anyway.
+"The hotspot stays on, but the car's radio leaves its channel for a few seconds. Sound from wireless CarPlay or Android Auto can break up meanwhile, and the phone may drop for a moment.
 The car's Wi-Fi goes off for the scan, for about half a minute. Wireless CarPlay or Android Auto disconnects, and can connect again afterwards." \
-    "$(st scanhint true; st scanask true; st scanhint false; st scanask false)"
+    "$(st scanask true; st scanask false)"
+check "... opening the page never costs it: what's said instead, with the second hotspot, and where the car's own would go off" \
+"hint tap ask
+Not scanned yet: a phone may be using the car's Wi-Fi, and its sound can break up for a few seconds during a scan. Tap Scan to look anyway.
+Tap Scan to look for networks. The car's Wi-Fi goes off for about half a minute meanwhile, and a phone on it disconnects." \
+    "$(echo $(st scanned 3 false) $(st scanned 4 false) $(st scanned 3 true); st scanhint false; st scanhint true)"
 check "... its other answers" "list list old say say" \
     "$(st scanned 0 false) $(st scanned 0 true) $(st scanned 2 true) $(st scanned 1 true) $(st scanned -1 false)"
 check "joined or left while it scanned: the list is asked for again once it's over, once" "false false true false" \
@@ -252,7 +255,8 @@ done
 
 # the source: what no plain Java part covers
 has() { if grep -q -- "$2" "$A/$3"; then echo "ok    $1"; else echo "FAIL  $1: $3 has no [$2]"; fail=1; fi; }
-has "scan on opening: without anyway" 'scan(false, false)' HomeWifiPage.java
+has "scan on opening: not as a tap" 'scan(false, false)' HomeWifiPage.java
+has "... and quiet: never the car's own hotspot off" ': asked ? new String.. { "wifi", "scan" } : new String.. { "wifi", "scan", "quiet" }' HomeWifiPage.java
 n=$(grep -c 'scan([a-z]*, true)' $A/HomeWifiPage.java || true)
 check "scan anyway only after the owner's yes (one place, asked)" "1 1" "$n $(grep -c 'scan(true, true)' $A/HomeWifiPage.java)"
 has "Back goes by home Wi-Fi being on, joined or not" 'if (back) {' HomeWifiPage.java

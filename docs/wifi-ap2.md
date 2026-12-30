@@ -276,6 +276,15 @@ goes off for the search, about half a minute (not timed on a car yet), and comes
 the head unit is too slow to answer within 20 seconds, the search still finishes, and the next
 `wifi scan` within a minute gets its list without turning the hotspot off again.
 
+Without ap2 mode a phone is only noticed while it uses the Wi-Fi (its recent traffic, looked at three times about a
+second apart): one that's connected but idle can be missed, and is then disconnected without a question.
+With the second hotspot, the hotspot's own count of connected phones decides.
+
+**The app's page looks by itself** when you open it in P, at most once a minute, but only when that switches
+nothing (`wifi scan quiet`): the car's client is on already, beside the second hotspot or for home Wi-Fi, and
+no phone is on the second hotspot. Otherwise it shows the last list and says to tap **Scan**, so opening the
+page never turns the car's own hotspot off.
+
 **A first setup** with the second hotspot running therefore needs no typed name and no restart: switch
 home Wi-Fi on, scan (this works with nothing saved), pick the network, type its password. The search and
 the connection look at every channel, wherever the hotspot is, and the hotspot follows to the channel the

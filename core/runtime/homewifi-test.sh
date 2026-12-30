@@ -2661,6 +2661,17 @@ hasnt "... no network's name there" "Willows" "$klog"
 mv "$NET.keep" "$NET"
 echo 1 > "$F/fw/ap"; asked scan
 check "scan with the owner's own hotspot up: that one back" "0 1" "$r $(ap)"
+# nobody tapped Scan (the app's page opening): the car's own hotspot isn't turned off for it, phone seen or not
+for m in 1 2; do
+    echo $m > "$F/fw/ap"; : > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"; asked scan quiet
+    check "scan quiet, no phone seen, the car's own hotspot up (mode $m): exit 4, no search, the radio not touched" "4 0 $m||" \
+        "$r $(grep -c -x SCAN "$F/fw/wpa.cmds" || true) $(ap)|$(grep -E 'stop|client|start' "$F/fw/apps.log" || true)|$(left)"
+done
+has "... and why" "turns the car's own Wi-Fi off for about half a minute" "$out"
+rm -f "$WS/poke"; : > "$F/fw/wpa.cmds"; ( verb scan quiet > "$T/one.out" ) & p1=$!; ( verb scan > "$T/two.out" ) & p2=$!
+while [ "$(ls "$WS/search" 2>/dev/null | grep -c '^[0-9]*$')" != 2 ]; do sleep 0.05; done
+wk >/dev/null; wait $p1 $p2 || true
+check "... with a tapped one at the same time: one search, its list for both" "1 $two $two" "$(grep -c -x SCAN "$F/fw/wpa.cmds") $(cat "$T/one.out") $(cat "$T/two.out")"
 # a phone on the hotspot: asked first
 echo 2 > "$F/fw/ap"; echo "192.168.0.9 lladdr aa:bb:cc:dd:ee:ff REACHABLE" > "$F/fw/neigh"; : > "$F/fw/apps.log"; asked scan
 check "scan with a phone on the hotspot: exit 3" 3 "$r"
@@ -2763,6 +2774,7 @@ echo "$(bootnow) 0" > "$WS/manual"; wk >/dev/null; : > "$F/fw/apps.log"; : > "$F
 printf 'bssid=aa:aa\nfreq=2437\nssid=Willows\nid=0\nwpa_state=COMPLETED\n' > "$F/fw/wpa.status"
 check "current: the network joined" Willows "$(verb current)"
 asked scan
+asked scan quiet; check "scan quiet while joined: the client is on, so the list" "0 $two" "$r $out"; : > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"; asked scan
 check "scan while joined: the list, nothing switched, home Wi-Fi still on" "0 $two|0 0 yes" "$r $out|$(grep -c 'stop\|client\|start' "$F/fw/apps.log") $(grep -c -x DISCONNECT "$F/fw/wpa.cmds") $([ -f "$WS/mode" ] && echo yes || echo no)"
 sedi 's/^wpa_state=.*/wpa_state=SCANNING/' "$F/fw/wpa.status"; r=0; out=$(verb current) || r=$?
 check "current: not joined: nothing, exit 0" "0 " "$r $out"
@@ -2823,6 +2835,7 @@ check "ap2 mode, no hotspot, the client off: on for the search, off again" "0 $t
 : > "$F/fw/clientoff.fail"; asked scan; rm "$F/fw/clientoff.fail"
 check "... it doesn't go off: kept in mind" "0 yes" "$r $([ -f "$WS/search.on" ] && echo yes || echo no)"
 wk >/dev/null; check "... off at the next check" "stopped " "$(cat "$F/fw/props/init.svc.wpa_supplicant") $(left)"
+echo 1 > "$F/fw/ap"; : > "$F/fw/apps.log"; asked scan quiet; check "scan quiet, ap2 mode, but its hotspot isn't up and the client is off: nothing switched" "4 1|" "$r $(ap)|$(grep -E 'stop|client|start' "$F/fw/apps.log" || true)"; rm -f "$F/fw/ap"
 verb ap2 up projection >/dev/null; hf=$(cat "$F/fw/hapd.freq"); hp=$(cat "$A2/hostapd.pid"); lim() { grep '^SET freq_list\|^SCAN$' "$F/fw/wpa.cmds" | paste -sd'|' -; }
 check "ap2 mode, the hotspot up: the idle client limited to its channel" "$hf" "$(cat "$A2/scanlimit")"
 : > "$F/fw/apps.log"; : > "$F/fw/wpa.cmds"; asked scan
@@ -2830,11 +2843,13 @@ check "scan: the list" "0 $two" "$r $out"
 has "... the limit lifted for that one search, then back" "SET freq_list |SCAN|SET freq_list $hf" "$(lim)"
 check "... the hotspot and the client left on, the limit on record, the lock free" "yes running $hf " "$(kill -0 "$hp" && echo yes) $(cat "$F/fw/props/init.svc.wpa_supplicant") $(cat "$A2/scanlimit") $(left)"
 check "... nothing switched" "" "$(grep -E 'stop|client|start' "$F/fw/apps.log" || true)"
+asked scan quiet; check "... scan quiet beside it: the same list, nothing switched" "0 $two|yes" "$r $out|$(kill -0 "$hp" && echo yes)$(grep -E 'stop|client|start' "$F/fw/apps.log" || true)"
 : > "$F/fw/scan.fail"; : > "$F/fw/wpa.cmds"; asked scan; rm "$F/fw/scan.fail"
 has "a search that fails: the limit back all the same" "SCAN|SET freq_list $hf" "$r $(lim)"
 echo 1 > "$F/fw/phones"; : > "$F/fw/wpa.cmds"; asked scan
 check "a phone on the hotspot: exit 3, no search" "3 0" "$r $(grep -c -x SCAN "$F/fw/wpa.cmds")"
 has "... why" "a search can interrupt wireless CarPlay or Android Auto for a moment" "$out"
+asked scan quiet; check "... scan quiet: the same" "3 0" "$r $(grep -c -x SCAN "$F/fw/wpa.cmds")"
 asked scan anyway
 check "... anyway: done, the hotspot still up" "0 $two yes" "$r $out $(kill -0 "$hp" && echo yes)"
 echo 0 > "$F/fw/phones"

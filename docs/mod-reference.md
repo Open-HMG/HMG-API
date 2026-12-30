@@ -860,7 +860,8 @@ uses the main table (mobile data) until the network keeper's fwmark rule is in.
   `hmgapid wifi scan` finds, in P, also with no network saved yet, with the saved ones
   (`wifi saved`) and the one it's on (`wifi current`). A scan that would take the radio from a
   phone's wireless CarPlay or Android Auto exits 3 and does nothing; the app then asks the owner
-  before `wifi scan anyway`. Keys are never in a log or Car Report.
+  before `wifi scan anyway`. `wifi scan quiet` (the app's page opening) exits 4 and does nothing when a
+  scan would turn the car's own hotspot off. Keys are never in a log or Car Report.
 - The keeper: `hmgapi wifi` (`/data/hmgapi/state/wifi.sh`), its log
   `/data/hmgapi/logs/hmgapi/wifi.log`; routing table 95, rule priority 900, mark 0x2951.
 

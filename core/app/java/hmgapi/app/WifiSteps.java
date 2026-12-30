@@ -187,20 +187,21 @@ final class WifiSteps {
         return name + " is forgotten." + (n == null ? "" : " " + n);
     }
 
-    static final int LIST = 0, OLD = 1, HINT = 2, ASK = 3, SAY = 4;
+    static final int LIST = 0, OLD = 1, HINT = 2, ASK = 3, SAY = 4, TAP = 5;
 
     /**
      * what hmgapid wifi scan's exit code (-1: no answer) leads to. LIST: show it; OLD: this hmgapid can't scan; HINT:
-     * it could drop a phone and nobody tapped Scan (asked), so it's only said; ASK: the owner is asked first; SAY: why not
+     * it could disturb a phone and nobody tapped Scan (asked), so it's only said; TAP: nobody did, and it would turn the
+     * car's own hotspot off; ASK: the owner is asked first; SAY: why not
      */
     static int scanned(int code, boolean asked) {
-        return code == 0 ? LIST : code == 2 ? OLD : code != 3 ? SAY : asked ? ASK : HINT;
+        return code == 0 ? LIST : code == 2 ? OLD : code == 4 ? TAP : code != 3 ? SAY : asked ? ASK : HINT;
     }
 
-    /** HINT's words. beside: the second hotspot stays up during a scan, only the radio leaves its channel for a moment */
-    static String scanHint(boolean beside) {
-        return "Not scanned yet: a phone may be using the car's Wi-Fi, and " + (beside ? "its sound can break up for a few seconds during a scan."
-                : "a scan disconnects wireless CarPlay or Android Auto.") + " Tap Scan to look anyway.";
+    /** HINT's words (the car's client is on then, so the hotspot stays: only the radio leaves its channel for a moment), or TAP's */
+    static String scanHint(boolean tap) {
+        return tap ? "Tap Scan to look for networks. The car's Wi-Fi goes off for about half a minute meanwhile, and a phone on it disconnects."
+                : "Not scanned yet: a phone may be using the car's Wi-Fi, and its sound can break up for a few seconds during a scan. Tap Scan to look anyway.";
     }
 
     /** ASK's: what a scan costs the phone */
@@ -235,7 +236,7 @@ final class WifiSteps {
 
     /**
      * for the test: clock <s> | check <key> | sentence <out> | later <out> | forgotten <name> <out> | phone <beside> <active>
-     * | scanhint <beside> | scanask <beside> | stays <minutes> <beside> | state <state> <clash> | scanned <code> <asked> | reload <moved>:<scanning>|over... | connect
+     * | scanhint <tap> | scanask <beside> | stays <minutes> <beside> | state <state> <clash> | scanned <code> <asked> | reload <moved>:<scanning>|over... | connect
      * <name|-> <rejoin> <sec>:<state>[:<current>]... (the last look's result and text)
      */
     public static void main(String[] a) throws java.io.IOException {
@@ -251,7 +252,7 @@ final class WifiSteps {
         else if ("forgotten".equals(a[0])) out.println(forgotten(a[1], a[2]));
         else if ("stays".equals(a[0])) out.println(stays(Integer.parseInt(a[1]), "true".equals(a[2])));
         else if ("state".equals(a[0])) out.println(state(a[1], "true".equals(a[2])));
-        else if ("scanned".equals(a[0])) out.println(new String[] { "list", "old", "hint", "ask", "say" }[scanned(Integer.parseInt(a[1]), "true".equals(a[2]))]);
+        else if ("scanned".equals(a[0])) out.println(new String[] { "list", "old", "hint", "ask", "say", "tap" }[scanned(Integer.parseInt(a[1]), "true".equals(a[2]))]);
         else if ("reload".equals(a[0])) {
             Reload l = new Reload();
             for (int i = 1; i < a.length; i++) {

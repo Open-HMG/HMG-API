@@ -3,7 +3,8 @@
   network's name. Now there is one list, with signal bars: the network you're on, saved ones in
   range, the others by strength, saved ones out of range. **Scan** looks for networks from P. With a
   phone on wireless CarPlay or Android Auto it asks first, and says what a scan costs: its sound may
-  break up for a few seconds, or without the second hotspot it disconnects. Tap a new network, type
+  break up for a few seconds, or without the second hotspot it disconnects. Opening the page looks by itself
+  only when that doesn't turn the car's Wi-Fi off; otherwise it says to tap **Scan**. Tap a new network, type
   its password (**Show password** helps) and it connects right away. **My network isn't
   listed** still takes a typed name, and now finds a hidden network too. Off-car only.
 - **Connecting to Wi-Fi shows what it's doing, and says why it failed.** It shows each step and the

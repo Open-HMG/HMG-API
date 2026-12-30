@@ -314,7 +314,7 @@ final class HomeWifiPage {
     /** the last scan while the app runs: opening the page again soon doesn't scan again */
     private static long scanned;
 
-    /** opened: also scan by itself, when that can't disturb anything */
+    /** opened: also scan by itself, when that can't disturb anything (scan, not asked) */
     private void load(final boolean opened) {
         if (asking) {
             askOpened |= opened;
@@ -416,8 +416,8 @@ final class HomeWifiPage {
     }
 
     /**
-     * asked: the owner tapped Scan (by itself when the page opens: only what the keeper allows without a
-     * question). anyway: they said yes to the drop.
+     * asked: the owner tapped Scan. By itself when the page opens: "quiet", so the keeper only searches when that switches
+     * nothing (never the car's own hotspot off) and no phone is on the second one. anyway: they said yes to the drop.
      */
     private void scan(final boolean asked, final boolean anyway) {
         if (scanning) return;
@@ -450,8 +450,8 @@ final class HomeWifiPage {
                 } else if (to == WifiSteps.OLD) {
                     facts.scans = false;
                     say("This HMG-API can't scan yet: restart the head unit after updating it.");
-                } else if (to == WifiSteps.HINT) {
-                    say(WifiSteps.scanHint(read().beside));
+                } else if (to == WifiSteps.HINT || to == WifiSteps.TAP) {
+                    say(WifiSteps.scanHint(to == WifiSteps.TAP));
                 } else if (to == WifiSteps.ASK) {
                     say("");
                     boolean beside = read().beside;
@@ -470,7 +470,7 @@ final class HomeWifiPage {
                 draw();
                 if (reload.take()) load(false);   // it joined or left meanwhile: who's connected isn't what's drawn
             }
-        }, anyway ? new String[] { "wifi", "scan", "anyway" } : new String[] { "wifi", "scan" });
+        }, anyway ? new String[] { "wifi", "scan", "anyway" } : asked ? new String[] { "wifi", "scan" } : new String[] { "wifi", "scan", "quiet" });
     }
 
     private static final String LOOKING = "Looking for networks…";
