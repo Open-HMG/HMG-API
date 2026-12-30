@@ -3284,9 +3284,12 @@ static int op_allow(int fd, int argc, char **argv)
         return 2;
     }
     if (seq(argv[1], "ap2_after_wifi")) {   /* read by the keeper at its next start: nothing to publish */
-        int w = ap2_waiting(), on = seq(argv[2], "on"), first = ap2_after_wifi() && boot_mark(ROOTDIR "/wifi/joined", 0) == 1;
+        int w = ap2_waiting(), up = ap2_on(), on = seq(argv[2], "on"), first = ap2_after_wifi() && boot_mark(ROOTDIR "/wifi/joined", 0) == 1;
         say(fd, argv[2]);
+        /* the second hotspot off: no restart starts it or makes it wait, so none is named (the app offers one for "next restart") */
         say(fd, w == 2 ? "\nthe second hotspot starts with the next restart\n"
+              : on && !first && !up ? "\nnothing to wait for: the second hotspot or home Wi-Fi has already been in use on this head unit, so this changes nothing (the second hotspot is off)\n"
+              : !up ? "\nsaved: it counts once the second hotspot is on\n"
               : !on ? "\nthe second hotspot starts right away\n"
               : !first ? "\nnothing to wait for: the second hotspot or home Wi-Fi has already been in use on this head unit, so the second hotspot starts right away\n"
               : w == 1 ? "\nthe second hotspot waits until home Wi-Fi has connected once, then starts with the restart after that\n"

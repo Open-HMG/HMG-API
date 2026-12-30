@@ -367,7 +367,7 @@ final class HomeWifiPage {
                     Ui.button(row, "Restart now", new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
-                            a.restart();
+                            Park.confirmRestart(a);   // one tap on the page: asked first
                         }
                     });
                 }

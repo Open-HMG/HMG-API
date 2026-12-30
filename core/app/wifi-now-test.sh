@@ -45,8 +45,14 @@ from the next restart, the second hotspot waits until home Wi-Fi has connected o
 the second hotspot starts with the next restart") $(w restarts "on
 the second hotspot waits until home Wi-Fi has connected once, then starts with the restart after that") $(w restarts "on
 nothing to wait for: the second hotspot or home Wi-Fi has already been in use on this head unit, so the second hotspot starts right away")"
+check "... with the second hotspot off: none offered, nothing would start" "false Saved: it counts once the second hotspot is on." "$(w restarts "on
+saved: it counts once the second hotspot is on") $(w note "on
+saved: it counts once the second hotspot is on")"
 check "... shown as a sentence" "The second hotspot starts right away." "$(w note "off
 the second hotspot starts right away")"
+
+# a tap on the page asks before it restarts; the only restart without is a dialog's own button (the option's answer)
+check "Restart now on the page: asked first" "1 1" "$(grep -c 'a\.restart();' core/app/java/hmgapi/app/HomeWifiPage.java) $(sed -n '/private void chosen(/,/^    }/p' core/app/java/hmgapi/app/HomeWifiPage.java | grep -c 'a\.restart();')"
 
 [ $fail = 0 ] && echo "all Wi-Fi page checks passed"
 exit $fail

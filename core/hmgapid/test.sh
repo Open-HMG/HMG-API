@@ -1041,7 +1041,11 @@ echo 2 > "$W2/ap2/gen"; has "a second hotspot started here before: nothing to wa
 rm -f "$ST"; check "... in the next boot either" "on no on" "$(ap2now)"
 rm -f "$W2/ap2/gen"; echo "earlier-boot now" > "$ST"; check "an earlier boot's choice doesn't count" "on after-wifi on" "$(ap2now)"
 echo earlier-boot > "$JW"; has "home Wi-Fi connected before: nothing to wait for either" "nothing to wait for" "$(said on)"
-run root allow ap2_after_wifi off >/dev/null; echo no > "$JW"
+run root allow wifi_ap2 off >/dev/null; check "... with the second hotspot off: it changes nothing, said" "on|nothing to wait for: the second hotspot or home Wi-Fi has already been in use on this head unit, so this changes nothing (the second hotspot is off)" "$(said on)"
+echo no > "$JW"; for v in on off; do check "the second hotspot switched off, the option $v: it counts later, no restart named" "$v|saved: it counts once the second hotspot is on" "$(said $v)"; done
+echo off > "$DF"; rm -f "$AA/no_wifi_ap2" "$ST"
+for v in on off; do check "... off by default (not tcc803x), the option $v: the same" "$v|saved: it counts once the second hotspot is on" "$(said $v)"; done
+echo on > "$DF"; echo "earlier-boot now" > "$ST"
 cp $BI "$LT"; check "the keeper only first started this boot: after the restart" "on after-restart on" "$(ap2now)"
 has "... said when it's turned on" "starts with the next restart" "$(run root allow wifi_ap2 on)"
 run root allow ap2_after_wifi on >/dev/null; check "... with the option on: after home Wi-Fi" "on after-wifi on" "$(ap2now)"
