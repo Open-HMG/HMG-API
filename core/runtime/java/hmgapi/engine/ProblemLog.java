@@ -161,7 +161,8 @@ final class ProblemLog {
                             counts[1]++;
                             Integer n = perTag.get(m.group(2));
                             perTag.put(m.group(2), n == null ? 1 : n + 1);
-                            kept.append(l.startsWith(Report.WIFI_SRC, m.end()) ? l.substring(0, m.end()) + scrubWifi(l.substring(m.end()), names) : scrubLine(l, m)).append('\n');
+                            kept.append(l.startsWith(Report.WIFI_SRC, m.end()) ? l.substring(0, m.end()) + scrubWifi(l.substring(m.end()), names)
+                                    : l.startsWith(Report.NET_SRC, m.end()) ? l.substring(0, m.end()) + scrub(NetReport.scrub(l.substring(m.end()))) : scrubLine(l, m)).append('\n');
                         }
                     }
                 } catch (Exception ignored) {

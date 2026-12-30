@@ -36,6 +36,7 @@ cat <<'L'
 11-19 13:02:01.900  1151  1170 I AudioFlinger: route at 47.6062 -122.3321 vin KNAC0000000000000
 11-19 13:02:02.000  1364  1866 I BTCMStateMachine: <BTCM> Bluetooth start disconnection to (Andr***, B0:EC:69:5B:E4:E2) by User Actions
 11-19 13:02:02.100  2001  2001 I HMG-API : [hmgapi:wifi] home Wi-Fi joined Maple Street 12 at 10.1.4.20
+11-19 13:02:02.200  2002  2002 W HMG-API : [hmgapi:net] refused by iptables: IPv4 filter HMGAPI_OUT -d 203.0.113.77 -j ACCEPT
 L
 # then stream until killed, like logcat
 while :; do sleep 1; done
@@ -90,6 +91,26 @@ cat > "$D/logs/hmgapi/log.log" <<'EOF'
 11-19 13:00:01.000 W/HMG-API( 2001): [hmgapi:wifi] home Wi-Fi joined, but Maple Street 12 gave no address: the mods that asked have no internet through it
 11-19 13:00:02.000 W/HMG-API(  300): [hmgapi:daemon] uid 1234 (other) mods -> 13
 11-19 13:00:03.000 I/HMG-API( 2001): [hmgapi:wifi] home Wi-Fi up
+11-19 13:00:04.000 W/HMG-API( 2002): [hmgapi:net] refused by iptables: IPv4 filter HMGAPI_OUT -d 203.0.113.77 -d 192.168.0.9 -j ACCEPT
+EOF
+# hmgapid's own log: what it gives logcat as a warning (its log_warns), and what it gives as info
+cat > "$D/hmgapid.log" <<'EOF'
+1765000000 hmgapid 2.0 started, pid 400
+1765000001 boot: can't run boot.sh
+1765000002 service exited, code demo/web 1
+1765000003 service keeps exiting, given up demo/web
+1765000004 uid 10050 (other) mods -> 13
+1765000005 uid 10050 (other) mods -> 13
+1765000006 uid 10060 (app) wifi -> 1
+1765000007 uid 0 (root) engine -> 137
+1765000008 uid 0 (root) engine -> 3
+1765000009 uid 1000 (system) ap2 -> 1 (the Wi-Fi keeper isn't set up)
+1765000010 uid 10060 (app) wifi -> 1 (home Wi-Fi is off)
+1765000011 uid 0 (root) disable -> 0
+1765000012 service stopped, code demo/web 143
+1765000013 service exited, code demo/once 0
+1765000014 service started, pid failover/web 512
+1765000015 mod disabled: failover
 EOF
 
 # a short recording that runs to its time limit
@@ -98,7 +119,7 @@ out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 java -cp "$CP" hmgapi.e
 set -e
 check "record runs" 0 $rc
 has "file named for the car" "problem: problem-zzev-usa-260507-" "$out"
-has "count of kept lines" "kept: 8 of 12 log lines" "$out"
+has "count of kept lines" "kept: 9 of 13 log lines" "$out"
 has "logcat columns left as they are" "11-19 13:02:01.100  1151  1170 I TccCarPlay:" "$(cat "$D"/public/reports/problem-*.txt)"
 has "ended by the time limit" "ended by time limit (2 s)" "$out"
 has "saved on the USB stick" "usb: /storage/usb0/HMG-API reports/problem-" "$out"
@@ -109,6 +130,24 @@ has "CarPlay line kept" "TccCarPlay: audio stream start fmt=aac" "$f"
 has "the Wi-Fi keeper's line in HMG-API's tag kept, without the network's name or address" "I HMG-API : [hmgapi:wifi] home Wi-Fi joined [network] at [removed]" "$f"
 has "errors: the Wi-Fi keeper's warning, without the network's name" "[hmgapi:wifi] home Wi-Fi joined, but [network] gave no address" "$f"
 hasnt "... not hmgapid's lines twice (its own file has them)" "[hmgapi:daemon]" "$f"
+has "the network keeper's line: no public address" "W HMG-API : [hmgapi:net] refused by iptables: IPv4 filter HMGAPI_OUT -d 203.0.x.x -j ACCEPT" "$f"
+has "errors: the same" "[hmgapi:net] refused by iptables: IPv4 filter HMGAPI_OUT -d 203.0.x.x -d 192.168.0.9 -j ACCEPT" "$f"
+er=$(printf '%s\n' "$f" | sed -n '/^== HMG-API errors/,/^== /p')
+for l in "boot: can't run boot.sh" "service exited, code demo/web 1" "service keeps exiting, given up demo/web" \
+    "uid 10050 (other) mods -> 13" "uid 10060 (app) wifi -> 1" "uid 0 (root) engine -> 137"; do
+    check "errors: hmgapid's warning, once ($l)" "[removed] $l" "$(printf '%s\n' "$er" | grep -F "$l")"
+done
+for l in "started, pid 400" "engine -> 3" "ap2 -> 1" "(home Wi-Fi is off)" "disable -> 0" "143" "demo/once" "failover"; do hasnt "errors: not hmgapid's info ($l)" "$l" "$er"; done
+check "hmgapid and the report call the same lines warnings (log_bad, DAEMON_BAD)" "$(sed -n 's/^static const char \*const log_bad\[\] = { \(.*\), 0 };/\1/p' core/hmgapid/hmgapid.c)" \
+    "$(sed -n 's/^ *static final String\[\] DAEMON_BAD = { \(.*\) };/\1/p' core/runtime/java/hmgapi/engine/Report.java)"
+# the Car Report (public) has the same lines, with nothing to say when home Wi-Fi was near
+HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 java -cp "$CP" hmgapi.engine.Engine report > /dev/null 2>&1 || true
+cr=$(cat "$D"/public/reports/car-report-*.json)
+has "Car Report: hmgapid's warnings" "[removed] service keeps exiting, given up demo/web" "$cr"
+has "... the Wi-Fi keeper's, with no date or time" '"W/HMG-API( 2001): [hmgapi:wifi] home Wi-Fi joined, but [network] gave no address' "$cr"
+check "... nor a home Wi-Fi request's" "" "$(printf '%s' "$cr" | grep -oE '17650000|13:00:01' || true)"
+hasnt "... no public address" "203.0.113" "$cr"
+rm -f "$D"/public/reports/car-report-*
 has "... the log keeper's state" "log keeper: running; its file 1 KB, last written " "$f"
 has "converter line kept" "LeafiaAAC: FDK from" "$f"
 has "native crash line kept" "F libc: Fatal signal 11" "$f"
