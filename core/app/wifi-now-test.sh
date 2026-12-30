@@ -37,5 +37,16 @@ check "a network forgotten: nothing more to say" "" "$(w note 'forgotten: Willow
 check "... still in the running client: said" "The car's Wi-Fi client still has it while it runs: gone after a restart." "$(w note "forgotten: Willows
 the car's Wi-Fi client still has it while it runs: gone after a restart")"
 
+check "the second hotspot waits for nothing, or an older hmgapid: no line" "|" "$(w second no)|$(w second 'usage: ap2 up')"
+has "... for home Wi-Fi: said, with the car's own hotspot meanwhile" "Waiting for home Wi-Fi: once it has connected, the second hotspot starts with the next restart. Until then the car's own" "$(w second after-wifi)"
+has "... for a restart only" "Starts with the next restart of the head unit" "$(w second after-restart)"
+check "the option's answers: Restart now only where a restart is what it takes" "true true false false" "$(w restarts "on
+from the next restart, the second hotspot waits until home Wi-Fi has connected once") $(w restarts "off
+the second hotspot starts with the next restart") $(w restarts "on
+the second hotspot waits until home Wi-Fi has connected once, then starts with the restart after that") $(w restarts "on
+nothing to wait for: the second hotspot or home Wi-Fi has already been in use on this head unit, so the second hotspot starts right away")"
+check "... shown as a sentence" "The second hotspot starts right away." "$(w note "off
+the second hotspot starts right away")"
+
 [ $fail = 0 ] && echo "all Wi-Fi page checks passed"
 exit $fail

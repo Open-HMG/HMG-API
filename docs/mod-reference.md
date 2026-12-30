@@ -806,8 +806,7 @@ projection then), or `parked` (car events), whichever comes first. Then the hots
 CarPlay and Android Auto use goes off and the car's own Wi-Fi client joins; the moment the car
 is switched on again, the client goes off and the hotspot comes back as it was. (A client
 next to the hotspot, on a second interface, didn't hold up on these units' Wi-Fi driver.
-The other way round is HMG-API's ap2 mode, on by default on tcc803x head units from the restart after home
-Wi-Fi first connects (off on the others): the
+The other way round is HMG-API's ap2 mode, on by default on tcc803x head units (off on the others): the
 client stays on `wlan0` and the hotspot runs on `tether`, so home Wi-Fi may stay up while
 driving: [wifi-ap2.md](wifi-ap2.md).)
 A power status that can't be read doesn't count as off: home Wi-Fi then only comes on with

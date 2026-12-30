@@ -1,8 +1,12 @@
-- **The second hotspot waits for your first home Wi-Fi connection.** On head units where it's on by
-  default, it now comes on by itself with the restart after HMG-API first connects to your home
-  Wi-Fi, so setting Wi-Fi up has one thing on the radio. Until then, wireless CarPlay and Android
-  Auto use the car's own hotspot, and are off while home Wi-Fi is on. Without home Wi-Fi, turn it on
-  yourself: your own on or off doesn't wait for the connection. If home Wi-Fi was only just switched
-  on, turning the second hotspot on also needs a restart, and `hmgapid ap2 status` now says so. A
-  head unit that already used it, or already connected to home Wi-Fi, keeps it. `hmgapid ap2
-  waiting` says what it waits for. Off-car only.
+- **You choose when the second hotspot starts.** It still starts right away, and nothing changes if
+  you touch nothing. New in Settings > Wi-Fi: **Start it after home Wi-Fi first connects**. The
+  second hotspot then waits until home Wi-Fi has connected once and starts with the restart after
+  that, so setting up home Wi-Fi has the car's Wi-Fi to itself. Until then, wireless CarPlay and
+  Android Auto use the car's own hotspot and are off while home Wi-Fi is on. It takes effect with a
+  restart, and changes nothing where the second hotspot or home Wi-Fi has already been in use.
+  Also `hmgapid allow ap2_after_wifi on`. Off-car only.
+- **HMG-API says when the second hotspot only needs a restart**, with a **Restart now** button in
+  Settings > Wi-Fi: where home Wi-Fi was only just switched on, say, and the second hotspot can't
+  start before the next restart. Turning the second hotspot on in that boot says so too, and your own hotspot
+  still works from the car's settings meanwhile. `hmgapid ap2 waiting` gives the answer, and the problem log
+  has it. Off-car only.

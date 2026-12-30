@@ -3130,45 +3130,56 @@ static char ap2_default(void)
     return 'n';
 }
 
-/* a mark of the keeper's: 1 none (absent, empty, "no"), 2 this boot's id, 0 an earlier boot's (or "before") */
-static int boot_mark(const char *path)
-{
-    char j[64], b[64];
-    int n = read_small(path, j, sizeof j), m = read_small("/proc/sys/kernel/random/boot_id", b, sizeof b);
-    while (n > 0 && (j[n - 1] == '\n' || j[n - 1] == ' ')) n--;
-    while (m > 0 && (b[m - 1] == '\n' || b[m - 1] == ' ')) m--;
-    if (n <= 0) return 1;
-    j[n] = 0;
-    if (seq(j, "no")) return 1;
-    if (m <= 0) return 0;
-    b[m] = 0;
-    return seq(j, b) ? 2 : 0;
-}
-
-/* a default of "on" waits for the first home Wi-Fi (wifi/joined, the keeper's: its a2first): 1 HMG-API hasn't joined one
-   yet, 2 it did for the first time in this boot (it counts from the next), 0 no longer waiting */
-static int ap2_first(void) { return boot_mark(ROOTDIR "/wifi/joined"); }
-
-/* ap2 mode as the keeper's a2rule reads it (HomeWifi): the default, then the owner's switch: settings/allow/
+/* ap2 mode, on or off, as the keeper's a2wish reads it (HomeWifi): the default, then the owner's switch: settings/allow/
    no_wifi_ap2 off, settings/allow/wifi_ap2 on (where the default is on, a leftover one just means on) */
 static int ap2_on(void)
 {
     unsigned long long st[16];
     char d = ap2_default();
     if (d == '-' || x_stat64(ROOTDIR "/settings/allow/no_wifi_ap2", st) == 0) return 0;
-    return x_stat64(ROOTDIR "/settings/allow/wifi_ap2", st) == 0 || (d == 'y' && !ap2_first());
+    return d == 'y' || x_stat64(ROOTDIR "/settings/allow/wifi_ap2", st) == 0;
 }
 
-/* not running yet, but it will by itself: 1 with the restart after the first home Wi-Fi connection, 2 with the next
-   restart (that connection was made in this boot; or it's on, and the keeper first started long after the boot, when the
-   Wi-Fi hooks no longer look for it: wifi/ap2/late, its a2late). 0: nothing's waited for (on, or off by the owner or by
-   default) */
-static int ap2_waiting(void)
+/* a mark of the keeper's, "<boot id>[ <word>]": 1 none (absent, empty, "no"), 2 this boot's (its word in w, 8 bytes),
+   0 an earlier boot's (or "before") */
+static int boot_mark(const char *path, char *w)
+{
+    char j[64], b[64];
+    int n = read_small(path, j, sizeof j), m = read_small("/proc/sys/kernel/random/boot_id", b, sizeof b), i = 0, k = 0;
+    if (w) w[0] = 0;
+    while (n > 0 && (j[n - 1] == '\n' || j[n - 1] == ' ')) n--;
+    while (m > 0 && (b[m - 1] == '\n' || b[m - 1] == ' ')) m--;
+    if (n <= 0) return 1;
+    j[n] = 0;
+    if (seq(j, "no")) return 1;
+    if (m <= 0) return 0;
+    while (i < n && i < m && j[i] == b[i]) i++;
+    if (i < m || (i < n && j[i] != ' ')) return 0;
+    if (w) { while (i < n && j[i] == ' ') i++; while (i < n && k < 7) w[k++] = j[i++]; w[k] = 0; }
+    return 2;
+}
+
+/* the owner's option (settings/allow/ap2_after_wifi: the second hotspot starts after home Wi-Fi first connects), as the
+   next start reads it: 0 off, or nothing to wait for: a second hotspot has started here before (wifi/ap2/gen, the keeper's a2pick) */
+static int ap2_after_wifi(void)
 {
     unsigned long long st[16];
-    if (ap2_on()) return boot_mark(ROOTDIR "/wifi/ap2/late") == 2 ? 2 : 0;
-    if (ap2_default() != 'y' || x_stat64(ROOTDIR "/settings/allow/no_wifi_ap2", st) == 0) return 0;
-    return ap2_first();
+    char g[16];
+    return x_stat64(ROOTDIR "/settings/allow/ap2_after_wifi", st) == 0 && read_small(ROOTDIR "/wifi/ap2/gen", g, sizeof g) <= 0;
+}
+
+/* on, but not running yet: 1 with the restart after home Wi-Fi first connects (the owner's option), 2 with the next restart
+   (that connection was made in this boot, or the option went off in it; or the keeper first started long after the boot, when the
+   Wi-Fi hooks no longer look for it: wifi/ap2/late). 0: nothing's waited for, or it's off. As the keeper's a2first, a2later and
+   a2late: the option counts from the next boot, this one's is in wifi/ap2/start once the keeper has run */
+static int ap2_waiting(void)
+{
+    char w[8];
+    int joined = boot_mark(ROOTDIR "/wifi/joined", 0), after = ap2_after_wifi(), wait = after;
+    if (!ap2_on()) return 0;
+    if (boot_mark(ROOTDIR "/wifi/ap2/start", w) == 2 && w[0]) wait = seq(w, "wait");
+    if (!(wait && joined) && boot_mark(ROOTDIR "/wifi/ap2/late", 0) != 2) return 0;
+    return after && joined == 1 ? 1 : 2;
 }
 
 static int op_ap2(int fd, const char *v, int whoami)
@@ -3198,11 +3209,14 @@ static int op_ap2(int fd, const char *v, int whoami)
     if (whoami == WHO_SYSTEM && !peer_is_system_server()) { say(fd, "not allowed\n"); return 13; }
     if (whoami == WHO_APP && seq(v, "up")) { say(fd, "not allowed (the app may start the owner's hotspot: ap2 plain)\n"); return 13; }
     if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "the Wi-Fi keeper isn't set up (HMG-API settings)\n"); return 1; }
-    if ((seq(v, "up") || seq(v, "plain")) && (!ap2_on() || ap2_waiting())) {
-        rc = ap2_waiting();
-        say(fd, rc == 1 ? "the second hotspot isn't on yet: it starts with the restart after home Wi-Fi first connects. To have it sooner, turn it on (Settings > Wi-Fi, or hmgapid allow wifi_ap2 on)\n"
-              : rc == 2 ? "the second hotspot isn't on yet: it starts with the next restart\n"
-              : "ap2 mode is off (hmgapid allow wifi_ap2 on): the second hotspot isn't started\n");
+    if ((seq(v, "up") || seq(v, "plain")) && !ap2_on()) {
+        say(fd, "ap2 mode is off (hmgapid allow wifi_ap2 on): the second hotspot isn't started\n");
+        return 1;
+    }
+    if ((seq(v, "up") || seq(v, "plain")) && (rc = ap2_waiting())) {   /* never without a restart; the car's own hotspot works meanwhile */
+        say(fd, rc == 1 ? "not started: the second hotspot starts with the restart after home Wi-Fi first connects, as you chose (hmgapid allow ap2_after_wifi)"
+                        : "not started: the second hotspot starts with the next restart");
+        say(fd, ". Until then, use the hotspot in the car's own settings\n");
         return 1;
     }
     /* finished even when the caller goes away (a timeout, a killed client): a script cut off halfway would
@@ -3232,7 +3246,8 @@ static int allow_ap2(int fd, int argc, char **argv)
     say(fd, "\n");
     if (seq(argv[2], "on") && ap2_default() == 'n')
         say(fd, "warning: not yet tested on this head unit type. If the second hotspot can't start, the car's own hotspot is used until the next restart.\n");
-    if (seq(argv[2], "on") && ap2_waiting()) say(fd, "it starts with the next restart (HMG-API's Wi-Fi keeper was only just started)\n");
+    if (seq(argv[2], "on") && ap2_waiting())
+        say(fd, ap2_waiting() == 1 ? "it starts with the restart after home Wi-Fi first connects (hmgapid allow ap2_after_wifi)\n" : "it starts with the next restart\n");
     return 0;
 }
 
@@ -3242,10 +3257,10 @@ static int op_allow(int fd, int argc, char **argv)
     unsigned long long st[16];
     if (seq(argv[1], "commands_reset") && argc == 3 && seq(argv[2], "on")) return forget_answers(fd);
     if (!seq(argv[1], "startup_notice") && !seq(argv[1], "block_ambient_light") && !seq(argv[1], "trust_commands")
-        && !seq(argv[1], "ota_updates") && !seq(argv[1], "home_wifi") && !seq(argv[1], "ble") && !seq(argv[1], "wifi_ap2") && !seq(argv[1], "hotspot_data") && !seq(argv[1], "hotspot_open")
+        && !seq(argv[1], "ota_updates") && !seq(argv[1], "home_wifi") && !seq(argv[1], "ble") && !seq(argv[1], "wifi_ap2") && !seq(argv[1], "ap2_after_wifi") && !seq(argv[1], "hotspot_data") && !seq(argv[1], "hotspot_open")
         && !seq(argv[1], "testing_maps") && !seq(argv[1], "no_local_points") && !seq(argv[1], "no_base_state")
         && !seq(argv[1], "no_update_check") && !seq(argv[1], "auto_stage_updates") && !answer_name(argv[1])) {
-        say(fd, "unknown switch (startup_notice, block_ambient_light, trust_commands, ota_updates, home_wifi, ble, wifi_ap2, hotspot_data, hotspot_open, testing_maps, no_local_points, no_base_state, "
+        say(fd, "unknown switch (startup_notice, block_ambient_light, trust_commands, ota_updates, home_wifi, ble, wifi_ap2, ap2_after_wifi, hotspot_data, hotspot_open, testing_maps, no_local_points, no_base_state, "
                 "no_update_check, auto_stage_updates, cmd.<mod>.<command>, "
                 "nocmd.<mod>.<command>, commands_reset)\n");
         return 2;
@@ -3267,6 +3282,16 @@ static int op_allow(int fd, int argc, char **argv)
     } else {
         say(fd, "allow <what> on|off\n");
         return 2;
+    }
+    if (seq(argv[1], "ap2_after_wifi")) {   /* read by the keeper at its next start: nothing to publish */
+        int w = ap2_waiting(), on = seq(argv[2], "on"), first = ap2_after_wifi() && boot_mark(ROOTDIR "/wifi/joined", 0) == 1;
+        say(fd, argv[2]);
+        say(fd, w == 2 ? "\nthe second hotspot starts with the next restart\n"
+              : !on ? "\nthe second hotspot starts right away\n"
+              : !first ? "\nnothing to wait for: the second hotspot or home Wi-Fi has already been in use on this head unit, so the second hotspot starts right away\n"
+              : w == 1 ? "\nthe second hotspot waits until home Wi-Fi has connected once, then starts with the restart after that\n"
+              : "\nfrom the next restart, the second hotspot waits until home Wi-Fi has connected once\n");
+        return 0;
     }
     if (seq(argv[1], "ble")) status_dirty = 1;
     /* what starts and stops by the published state (home Wi-Fi's keeper by services.txt, BLE by state.json): with the
