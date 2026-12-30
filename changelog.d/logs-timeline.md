@@ -4,5 +4,6 @@
   HMG-API's log too, and the engine says what it installed, removed, applied or changed
   (setting names, never their values). The Logs tab has Wi-Fi, Network and Services filters,
   and says so at the top when the log keeper isn't running, the reason a log can look empty.
-  The Car Report and the problem log show the log keeper's state, and keep network names out
-  of the Wi-Fi keeper's lines. Off-car only.
+  The Car Report and the problem log show the log keeper's state and the same warnings from
+  hmgapid as the Logs tab, and keep network names out of the Wi-Fi keeper's lines; the Car
+  Report leaves out their times too. Off-car only.

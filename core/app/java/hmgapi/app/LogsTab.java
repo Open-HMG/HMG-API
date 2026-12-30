@@ -11,17 +11,15 @@ import android.widget.TextView;
  * lines), newest last, filtered: everything, HMG-API itself (its hooks, engine and app, and
  * the parts below), its Wi-Fi keeper ("[hmgapi:wifi]"), network keeper ("[hmgapi:net]"),
  * hmgapid's services and requests ("[hmgapi:daemon]"), mods (their "[mod]" lines), or
- * warnings and errors only. When the log keeper isn't running, a line at the top says so
+ * warnings and errors only (LogFilter). When the log keeper isn't running, a line above the log says so
  * (nothing new is kept: hmgapid log is its old file, or logcat's last seconds without one).
  * "Record a problem" opens ProblemPage.
  */
 final class LogsTab {
-    static final String[] FILTERS = { "Everything", "HMG-API", "Wi-Fi", "Network", "Services", "Mods", "Warnings" };
-    /** the parts of HMG-API with lines of their own, by filter: their source and the name shown */
-    static final String[][] PARTS = { { "hmgapi:wifi", "Wi-Fi" }, { "hmgapi:net", "Network" }, { "hmgapi:daemon", "hmgapid" } };
     final MainActivity a;
     LinearLayout chips;
     TextView text;
+    TextView notice;   // keeper, above the log, which opens at its end
     String raw = "";
     String keeper;   // what's wrong with the log keeper, null when it runs
     static int filter;
@@ -55,6 +53,8 @@ final class LogsTab {
             }
         });
         root.addView(bar);
+        notice = Ui.text(root, "", 18, false, Ui.WARN);
+        notice.setVisibility(View.GONE);
         LinearLayout box = Ui.scrolling(root, 1, LinearLayout.LayoutParams.MATCH_PARENT);
         text = Ui.mono(box);
         text.setText("Loading…");
@@ -65,10 +65,10 @@ final class LogsTab {
 
     void drawChips() {
         chips.removeAllViews();
-        for (int i = 0; i < FILTERS.length; i++) {
+        for (int i = 0; i < LogFilter.FILTERS.length; i++) {
             final int k = i;
             TextView t = new TextView(a);
-            t.setText(FILTERS[i]);
+            t.setText(LogFilter.FILTERS[i]);
             Ui.size(t, 17);
             t.setTextColor(i == filter ? 0xff0a140c : Ui.TEXT);
             t.setBackground(Ui.box(a, i == filter ? Ui.ACCENT : Ui.PANEL2, i == filter ? 0 : Ui.LINE, 12));
@@ -94,7 +94,7 @@ final class LogsTab {
             String work() throws Exception {
                 String k = null;
                 try {
-                    k = keeperProblem(Hmgapid.call("services", "hmgapi").output);
+                    k = LogFilter.keeperProblem(Hmgapid.call("services", "hmgapi").output);
                 } catch (Exception x) {
                     // unknown: no line about it
                 }
@@ -105,46 +105,12 @@ final class LogsTab {
             @Override
             void done(String r, Exception e) {
                 raw = e != null ? "" : r;
+                notice.setText(keeper == null ? "" : keeper);
+                notice.setVisibility(keeper == null ? View.GONE : View.VISIBLE);
                 if (e != null) text.setText("Can't read the log: " + e.getMessage());
                 else draw();
             }
         }.start(a);
-    }
-
-    /** from `hmgapid services hmgapi` ("<mod> <name> <state> <pid> <fails>" lines): why the log keeper isn't keeping the log, null when it is */
-    static String keeperProblem(String services) {
-        for (String l : services.split("\n")) {
-            String[] f = l.trim().split(" +");
-            if (f.length < 3 || !"hmgapi".equals(f[0]) || !"log".equals(f[1])) continue;
-            if ("running".equals(f[2])) return null;
-            return notKept(f[2]);
-        }
-        return notKept("hmgapid doesn't list it");
-    }
-
-    static String notKept(String why) {
-        return "HMG-API's log keeper isn't running (" + why + "): nothing new is kept, so what's below is older, or only the"
-                + " few seconds logcat still holds. A restart of the head unit starts it again; if this is still here after one,"
-                + " a Car Report says why.";
-    }
-
-    /** a line's source ("hmgapi", "hmgapi:wifi", a mod's id) and the name the list shows for it */
-    static String label(String src) {
-        if ("hmgapi".equals(src)) return "HMG-API";
-        for (String[] p : PARTS) if (p[0].equals(src)) return p[1];
-        return src;
-    }
-
-    /** whether a line from src at this level is shown with filter f */
-    static boolean shows(int f, String src, char level) {
-        boolean own = "hmgapi".equals(src) || src.startsWith("hmgapi:");
-        switch (f) {
-            case 1: return own;
-            case 2: case 3: case 4: return PARTS[f - 2][0].equals(src);
-            case 5: return !own;
-            case 6: return level == 'W' || level == 'E';
-            default: return true;
-        }
     }
 
     /** "10-31 19:15:18.140 I/HMG-API ( 1058): msg" -> "19:15:18" */
@@ -154,7 +120,6 @@ final class LogsTab {
 
     void draw() {
         SpannableStringBuilder s = new SpannableStringBuilder();
-        if (keeper != null) append(s, keeper + "\n\n", Ui.WARN);
         String[] ls = raw.split("\n");
         int shown = 0;
         for (int i = Math.max(0, ls.length - 600); i < ls.length; i++) {
@@ -168,10 +133,10 @@ final class LogsTab {
                 src = msg.substring(1, msg.indexOf("] "));
                 msg = msg.substring(msg.indexOf("] ") + 2);
             }
-            if (!shows(filter, src, level)) continue;
+            if (!LogFilter.shows(filter, src, level)) continue;
             int color = level == 'E' ? Ui.ERROR : level == 'W' ? Ui.WARN : Ui.TEXT;
             append(s, time(l) + "  ", Ui.OFF);
-            append(s, pad(label(src), 22), Ui.GREEN);
+            append(s, pad(LogFilter.label(src), 22), Ui.GREEN);
             append(s, msg + "\n", color);
             shown++;
         }

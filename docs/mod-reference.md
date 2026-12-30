@@ -176,8 +176,9 @@ on these units), up to 300 of your lines a minute. The same tag carries HMG-API'
 hooks, engine (what it installed, applied or changed, and what failed; setting names, never their
 values) and app, plus `[hmgapi:wifi]` (home Wi-Fi and the second hotspot), `[hmgapi:net]` (network
 rules) and `[hmgapi:daemon]` (hmgapid: services started, exited or given up, requests refused).
-The app's Logs tab filters on those sources; its top line says so when the log keeper isn't
-running. A service's own output stays in its file (`hmgapid service-log`, the Mods tab).
+Those three have the same limit, and a line one of them says again and again is kept 3 times,
+then once an hour (home Wi-Fi's info lines always). The app's Logs tab filters on those sources;
+a line above the log says so when the log keeper isn't running. A service's own output stays in its file (`hmgapid service-log`, the Mods tab).
 
 ## Settings per driver profile
 
