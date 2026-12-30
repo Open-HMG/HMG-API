@@ -24,7 +24,9 @@ import java.util.regex.Pattern;
  *   drops              the kernel's firewall log lines (NFLOG, LOG), the last 100
  *   hmgapi             HMG-API's own rules in (net.applied), its network keeper's log, and
  *                      the end of the Wi-Fi keeper's log (wifi_log: home Wi-Fi and the second
- *                      hotspot), scrubbed as in the problem log: no network names, no IP addresses
+ *                      hotspot), scrubbed as in the problem log: no network names, no IP addresses.
+ *                      Both with seconds since the first line instead of dates and clock times
+ *                      (Clock): in a public issue those would say when the car was parked at home
  *
  * Addresses can be personal (a phone's link-local IPv6 comes from its MAC; the modem's
  * address is the car's), so outside the rules: MACs removed, IPv6 interface ids
@@ -179,13 +181,46 @@ final class NetReport {
         return b.toString();
     }
 
+    /** a longer gap than this between two lines isn't given: it's how long the car stood */
+    static final long GAP_S = 600;
+
+    /**
+     * A keeper's log for a public report: "+30 s " (since the first line) for the date and time its
+     * say starts each line with. After more than GAP_S, or with the clock set back, only that it was
+     * later, and the count starts again. A line with no time of its own stays without one
+     */
+    static final class Clock {
+        private final java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("MM-dd HH:mm:ss ", java.util.Locale.US);
+        private long first = -1, last;
+
+        Clock() {
+            f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));   // only differences count: no summer time in them
+        }
+
+        String since(String time) {
+            if (time.isEmpty()) return "";
+            java.util.Date d = f.parse(time, new java.text.ParsePosition(0));
+            if (d == null) return "";
+            long t = d.getTime() / 1000;
+            boolean later = first >= 0 && (t < last || t - last > GAP_S);
+            if (first < 0 || later) first = t;
+            last = t;
+            return (later ? "(later) " : "") + "+" + (t - first) + " s ";
+        }
+    }
+
     /** the last n lines of a log, scrubbed like everything else outside the rules */
     static List<Object> tail(File f, int n) {
         List<Object> out = new ArrayList<Object>();
         try {
             if (!f.isFile()) return out;
             String[] ls = Engine.read(f).split("\n");
-            for (int i = Math.max(0, ls.length - n); i < ls.length; i++) out.add(scrub(ls[i]));
+            Clock c = new Clock();
+            for (int i = Math.max(0, ls.length - n); i < ls.length; i++) {
+                Matcher m = ProblemLog.WIFI_TIME.matcher(ls[i]);
+                String time = m.find() ? m.group() : "";
+                out.add(c.since(time) + scrub(ls[i].substring(time.length())));
+            }
         } catch (Exception x) {
             // unreadable: empty
         }
@@ -195,7 +230,7 @@ final class NetReport {
     /**
      * the last n lines of the Wi-Fi keeper's log (wifi.log, after hmgapid's one older file), scrubbed
      * as the problem log does: the saved and seen networks' names, anything after "ssid=", "psk=" and
-     * the like, and every IP address out. The keeper's time at the start of a line is kept
+     * the like, and every IP address out. The times are Clock's, and how long a suspend took is out too
      */
     static List<Object> wifiTail(Engine e, int n) {
         List<String> ls = new ArrayList<String>();
@@ -210,10 +245,11 @@ final class NetReport {
         List<Object> out = new ArrayList<Object>();
         if (ls.isEmpty()) return out;
         List<String> names = ProblemLog.networkNames(e);
+        Clock c = new Clock();
         for (String l : ls.subList(Math.max(0, ls.size() - n), ls.size())) {
             Matcher m = ProblemLog.WIFI_TIME.matcher(l);
             String time = m.find() ? m.group() : "";
-            out.add(time + ProblemLog.scrubWifi(l.substring(time.length()), names));
+            out.add(c.since(time) + ProblemLog.scrubWifi(l.substring(time.length()), names).replaceAll("(from a suspend) \\(\\d+ s\\)", "$1"));
         }
         return out;
     }

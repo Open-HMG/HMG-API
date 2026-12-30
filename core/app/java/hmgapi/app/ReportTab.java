@@ -35,7 +35,8 @@ final class ReportTab {
         Ui.text(list, "Checks how HMG-API fits this car and makes a report for HMG-API's maintainers, so what's missing "
                 + "for your car can be added. It holds what the head unit is (model, region, firmware), which hook points "
                 + "this car has, which mods load, recent HMG-API errors, and the head unit's network (its firewall rules, "
-                + "routes, and what the firewall blocked). Nothing personal: no VIN, serial numbers, phone numbers, "
+                + "routes, what the firewall blocked, and the end of the home Wi-Fi and hotspot log, without network names, "
+                + "addresses, dates or clock times). Nothing personal: no VIN, serial numbers, phone numbers, "
                 + "account details or device addresses. Plug in a USB stick first to get the file to attach.", 16, false, Ui.GREY);
         go = Ui.button(list, "Make report", true, new View.OnClickListener() {
             @Override

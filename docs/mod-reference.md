@@ -781,7 +781,8 @@ sysctl comes back).
   per table and chain, so a car that blocks something can be fixed from its report. A packet
   counted out in `filter` can still be dropped later in `mangle` or `nat`: their counters
   show it. The ends of the network keeper's and the Wi-Fi keeper's logs go in too, the Wi-Fi
-  one without network names or IP addresses.
+  one without network names or IP addresses, both with seconds since their first line instead
+  of dates and clock times (a report is public).
 - By hand: `hmgapid sh 'sh /data/hmgapi/state/net.sh once'` checks once;
   `.../net.sh down` takes everything out. The keeper's log:
   `/data/hmgapi/logs/hmgapi/net.log`.
