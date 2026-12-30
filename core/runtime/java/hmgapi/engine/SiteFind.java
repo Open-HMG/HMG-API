@@ -1,6 +1,5 @@
 package hmgapi.engine;
 
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -95,24 +94,164 @@ public final class SiteFind {
         return s;
     }
 
-    /** every file offset in [lo, hi) where the site's window matches */
+    /**
+     * Every file offset in [lo, hi) where the site's window matches, in order.
+     *
+     * An md5 per byte of a library is minutes of work on the unit, so it's done only until the
+     * first match: its bytes are known then, and the rest of the range is compared with them.
+     * Even offsets come first (code starts on them), then the odd ones: the same answer as an
+     * md5 at every offset, with about a quarter of them for a site that's there.
+     */
     public static List<Integer> find(byte[] lib, Site s, int lo, int hi) {
         List<Integer> hits = new ArrayList<Integer>();
-        MessageDigest d = md5();
-        byte[] want = MemRecipe.hex(s.md5), win = new byte[s.len];
-        for (int i = Math.max(0, lo); i + s.len <= Math.min(hi, lib.length); i++) {
-            System.arraycopy(lib, i, win, 0, s.len);
-            if (s.mask != null) for (int k = 0; k < s.len; k++) if (!bit(s.mask, k)) win[k] = 0;
-            if (Arrays.equals(d.digest(win), want)) hits.add(i);
+        int from = Math.max(0, lo), last = Math.min(hi, lib.length) - s.len;
+        Window w = new Window(s);
+        int first = -1;
+        for (int odd = 0; odd < 2 && first < 0; odd++) {
+            for (int i = from + ((from & 1) ^ odd); i <= last; i += 2) {
+                if (w.md5At(lib, i)) {
+                    first = i;
+                    break;
+                }
+            }
         }
+        if (first < 0) return hits;
+        for (int i = from; i <= last; i++) if (same(lib, first, i, s)) hits.add(i);
         return hits;
     }
 
-    static MessageDigest md5() {
-        try {
-            return MessageDigest.getInstance("MD5");
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
+    /** the same compared bytes at a and b */
+    static boolean same(byte[] lib, int a, int b, Site s) {
+        for (int k = 0; k < s.len; k++) if (lib[a + k] != lib[b + k] && (s.mask == null || bit(s.mask, k))) return false;
+        return true;
+    }
+
+    /** what one run found, so recipes with the same site in the same library search for it once; and the libraries' md5s */
+    public static final class Found {
+        private final Map<String, List<Integer>> hits = new java.util.HashMap<String, List<Integer>>();
+        private final Map<String, Object[]> md5s = new java.util.HashMap<String, Object[]>();   // path -> {FileMeta.stamp, md5}
+        int searched, hashed;   // searches made, files read for their md5 (the tests)
+
+        /**
+         * a file's md5, read once a run however many recipes are for it, and again when it changed. Its last
+         * change counts in seconds: one from the very seconds it's read in isn't kept, as the next could look the same.
+         */
+        String md5(Engine e, java.io.File f) {
+            long[] is = FileMeta.stamp(e, f);
+            Object[] had = md5s.get(f.getPath());
+            if (is != null && had != null && Arrays.equals(is, (long[]) had[0])) return (String) had[1];
+            long now = System.currentTimeMillis() / 1000;
+            String m = CarMap.md5(f);
+            hashed++;
+            if (is != null && Math.abs(now - is[3]) > 1) md5s.put(f.getPath(), new Object[] { is, m });
+            return m;
+        }
+
+        List<Integer> find(byte[] lib, String libMd5, Site s, int lo, int hi) {
+            String k = libMd5 + " " + lo + " " + hi + " " + s.len + " " + s.md5.toLowerCase(java.util.Locale.US)
+                    + " " + (s.mask == null ? "-" : hexOf(s.mask));
+            List<Integer> h = hits.get(k);
+            if (h == null) {
+                hits.put(k, h = SiteFind.find(lib, s, lo, hi));
+                searched++;
+            }
+            return h;
+        }
+    }
+
+    /**
+     * Is a window's md5 the site's? The md5 is written out here: MessageDigest costs a few native
+     * calls and an array for each window, which on the unit is most of the search.
+     */
+    static final class Window {
+        private static final int[] K = new int[64];
+        static {
+            for (int i = 0; i < 64; i++) K[i] = (int) (long) Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296.0);
+        }
+        private final int len, a0, b0, c0, d0;
+        private final int[] and, pad, w = new int[16];   // per word: the site's compared bytes, md5's padding
+
+        Window(Site s) {
+            len = s.len;
+            byte[] want = MemRecipe.hex(s.md5);
+            a0 = u32(want, 0);
+            b0 = u32(want, 4);
+            c0 = u32(want, 8);
+            d0 = u32(want, 12);
+            int words = (len + 8) / 64 * 16 + 16;
+            byte[] m = new byte[words * 4], p = new byte[words * 4];
+            for (int i = 0; i < len; i++) if (s.mask == null || bit(s.mask, i)) m[i] = (byte) 0xff;
+            p[len] = (byte) 0x80;
+            and = new int[words];
+            pad = new int[words];
+            for (int i = 0; i < words; i++) {
+                and[i] = u32(m, i * 4);
+                pad[i] = u32(p, i * 4);
+            }
+            pad[words - 2] = len * 8;
+        }
+
+        boolean md5At(byte[] lib, int off) {
+            int h0 = 0x67452301, h1 = 0xefcdab89, h2 = 0x98badcfe, h3 = 0x10325476;
+            int[] x = w, t = K, m = and, p = pad;
+            int end = off + len;
+            for (int base = 0, o = off; base < m.length; base += 16) {
+                for (int i = 0; i < 16; i++, o += 4) {
+                    if (o + 4 <= end) {
+                        x[i] = ((lib[o] & 0xff) | (lib[o + 1] & 0xff) << 8 | (lib[o + 2] & 0xff) << 16 | lib[o + 3] << 24) & m[base + i];
+                    } else {
+                        int v = p[base + i];
+                        for (int k = o; k < end; k++) v |= (lib[k] & 0xff) << (8 * (k - o)) & m[base + i];
+                        x[i] = v;
+                    }
+                }
+                int a = h0, b = h1, c = h2, d = h3, f;
+                for (int i = 0; i < 16; i += 4) {
+                    f = a + ((b & c) | (~b & d)) + t[i] + x[i];
+                    a = b + (f << 7 | f >>> 25);
+                    f = d + ((a & b) | (~a & c)) + t[i + 1] + x[i + 1];
+                    d = a + (f << 12 | f >>> 20);
+                    f = c + ((d & a) | (~d & b)) + t[i + 2] + x[i + 2];
+                    c = d + (f << 17 | f >>> 15);
+                    f = b + ((c & d) | (~c & a)) + t[i + 3] + x[i + 3];
+                    b = c + (f << 22 | f >>> 10);
+                }
+                for (int i = 16; i < 32; i += 4) {
+                    f = a + ((d & b) | (~d & c)) + t[i] + x[5 * i + 1 & 15];
+                    a = b + (f << 5 | f >>> 27);
+                    f = d + ((c & a) | (~c & b)) + t[i + 1] + x[5 * i + 6 & 15];
+                    d = a + (f << 9 | f >>> 23);
+                    f = c + ((b & d) | (~b & a)) + t[i + 2] + x[5 * i + 11 & 15];
+                    c = d + (f << 14 | f >>> 18);
+                    f = b + ((a & c) | (~a & d)) + t[i + 3] + x[5 * i & 15];
+                    b = c + (f << 20 | f >>> 12);
+                }
+                for (int i = 32; i < 48; i += 4) {
+                    f = a + (b ^ c ^ d) + t[i] + x[3 * i + 5 & 15];
+                    a = b + (f << 4 | f >>> 28);
+                    f = d + (a ^ b ^ c) + t[i + 1] + x[3 * i + 8 & 15];
+                    d = a + (f << 11 | f >>> 21);
+                    f = c + (d ^ a ^ b) + t[i + 2] + x[3 * i + 11 & 15];
+                    c = d + (f << 16 | f >>> 16);
+                    f = b + (c ^ d ^ a) + t[i + 3] + x[3 * i + 14 & 15];
+                    b = c + (f << 23 | f >>> 9);
+                }
+                for (int i = 48; i < 64; i += 4) {
+                    f = a + (c ^ (b | ~d)) + t[i] + x[7 * i & 15];
+                    a = b + (f << 6 | f >>> 26);
+                    f = d + (b ^ (a | ~c)) + t[i + 1] + x[7 * i + 7 & 15];
+                    d = a + (f << 10 | f >>> 22);
+                    f = c + (a ^ (d | ~b)) + t[i + 2] + x[7 * i + 14 & 15];
+                    c = d + (f << 15 | f >>> 17);
+                    f = b + (d ^ (c | ~a)) + t[i + 3] + x[7 * i + 5 & 15];
+                    b = c + (f << 21 | f >>> 11);
+                }
+                h0 += a;
+                h1 += b;
+                h2 += c;
+                h3 += d;
+            }
+            return h0 == a0 && h1 == b0 && h2 == c0 && h3 == d0;
         }
     }
 
@@ -339,6 +478,11 @@ public final class SiteFind {
 
     /** a relocatable recipe on this library (its file bytes): the plain recipe, or why not */
     public static Resolved resolve(String text, byte[] lib) {
+        return resolve(text, lib, new Found());
+    }
+
+    /** found: the searches of the recipes before it in this run, which this one adds to */
+    public static Resolved resolve(String text, byte[] lib, Found found) {
         String builtFor = null, libMd5 = MemRecipe.md5(lib);
         List<String[]> lines = new ArrayList<String[]>();
         for (String raw : text.split("\n")) {
@@ -364,7 +508,7 @@ public final class SiteFind {
                     if (s.compared() < MIN_COMPARED) throw new IllegalArgumentException("site " + s.name + " compares only " + s.compared() + " bytes (" + MIN_COMPARED + " at least)");
                     if (s.at != null) {
                         long p = c.ref(s.at);
-                        if (find(lib, s, (int) p, (int) p + s.len).size() != 1) throw new IllegalArgumentException("site " + s.name + " isn't at " + s.at);
+                        if (found.find(lib, libMd5, s, (int) p, (int) p + s.len).size() != 1) throw new IllegalArgumentException("site " + s.name + " isn't at " + s.at);
                         c.thumb(s, (int) p);
                         c.at.put(s.name, (int) p);
                         continue;
@@ -376,7 +520,7 @@ public final class SiteFind {
                         lo = f[0];
                         hi = f[0] + f[1];
                     }
-                    List<Integer> hits = find(lib, s, lo, hi);
+                    List<Integer> hits = found.find(lib, libMd5, s, lo, hi);
                     if (hits.size() != 1) throw new IllegalArgumentException("site " + s.name + " matches " + hits.size() + " times" + (hits.size() > 1 ? " (not unique)" : ""));
                     c.thumb(s, hits.get(0));
                     c.at.put(s.name, hits.get(0));

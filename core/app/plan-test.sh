@@ -59,6 +59,17 @@ else
     exit 1
 fi
 
+# a plan with nothing but a folder to open (Engine: "change   <folder>/ [mods] (folder: ...)"): the app must offer it, in P
+ch() { java -cp "$CP" hmgapi.app.PlanLines --changes | tr '\n' '|'; }
+got=$(echo 'change   /system/etc/x/ [a] (folder: opened)   [restart the head unit]' | ch)$(echo 'setting  k = v [a]' | ch)$(printf 'same     /system/etc/x/y [a]\nnote     z\n' | ch)
+want="System files: /system/etc/x/ [a] (folder: opened)   [restart the head unit]|changes: true files: true|Settings: k = v [a]|changes: true files: false|Notes: z|changes: false files: false|"
+if [ "$got" = "$want" ]; then
+    echo "ok    a folder to open counts as a change to /system, a setting only as a change, same and note lines as none"
+else
+    echo "FAIL  what counts as a change: wanted [$want], got [$got]"
+    exit 1
+fi
+
 # the USB port left in computer mode: the engine's own words (UsbPort.java) are what the app looks for
 up() { java -cp "$CP" hmgapi.app.PlanLines --usb-port | grep '^usb port'; }
 said=$(sed -n 's/.*SAID = "\([^"]*\)", RESET = "\([^"]*\)".*/WARNING: \1 (x), so: `\2` puts it back/p' core/runtime/java/hmgapi/engine/UsbPort.java)

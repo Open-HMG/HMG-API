@@ -106,4 +106,23 @@ check "guide lines kept (their mod gone): the vehicle service runs to put them b
 rm $R/data/hmgapi/state/guide-lines.stock
 eng publish-state
 check "... and still runs once they're back (the P checks)" "$VS" "$(grep '^hmgapi vehicle ' $R/data/hmgapi/state/services.txt)"
+# the word to running apps (LiveState.tellApps), with stand-ins for Android's activity manager: as sendBroadcast, nothing to wait for
+A=$T/fake; mkdir -p "$A/src/android/app" "$A/src/android/content" "$A/src/hmgapi/engine" "$A/cls"
+printf 'package android.content; public class Intent { final String a; public Intent(String a) { this.a = a; } public String toString() { return a; } }\n' > "$A/src/android/content/Intent.java"
+printf 'package android.app; public interface IActivityManager { int broadcastIntent(Object caller, android.content.Intent i, String type, Object resultTo, int code, String data, Object extras, String permission, int appOp, boolean serialized, boolean sticky, int user); }\n' > "$A/src/android/app/IActivityManager.java"
+cat > "$A/src/android/app/ActivityManagerNative.java" <<'J'
+package android.app;
+public class ActivityManagerNative implements IActivityManager {
+    public static IActivityManager getDefault() { return System.getenv("NO_AM") == null ? new ActivityManagerNative() : null; }
+    public int broadcastIntent(Object caller, android.content.Intent i, String type, Object resultTo, int code, String data, Object extras, String permission, int appOp, boolean serialized, boolean sticky, int user) {
+        System.out.println("sent " + i + " waited for: " + (resultTo != null || serialized) + " sticky: " + sticky + " op " + appOp + " user " + user + " " + caller + type + data + extras + permission + code);
+        return 0;
+    }
+}
+J
+printf 'package hmgapi.engine; public class Tell { public static void main(String[] a) throws Exception { LiveState.tellApps(); System.out.println("done"); } }\n' > "$A/src/hmgapi/engine/Tell.java"
+javac --release 8 -Xlint:-options -nowarn -cp "$CP" -d "$A/cls" $(find "$A/src" -name '*.java')
+check "running apps told: sent once, to every user, nobody waited for" "sent hmgapi.intent.action.STATE_CHANGED waited for: false sticky: false op -1 user -1 nullnullnullnullnull0
+done" "$(java -cp "$CP:$A/cls" hmgapi.engine.Tell 2>&1)"
+check "... Android not up: nothing sent, no error" "done" "$(NO_AM=1 java -cp "$CP:$A/cls" hmgapi.engine.Tell 2>&1)"
 exit $fail
