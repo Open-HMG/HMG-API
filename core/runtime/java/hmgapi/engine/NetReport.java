@@ -296,7 +296,8 @@ final class NetReport {
             if (!k.endsWith(" counters")) continue;
             String[] w = k.split(" ");
             String table = "IPv" + w[0] + " " + (w.length == 2 ? "filter" : w[1]);
-            if (!t.startsWith("Chain ") || t.contains("\n[exit ")) out.add(table + " not readable");
+            // (a line that starts with it: a tool's own warning can come first)
+            if (!("\n" + t).contains("\nChain ") || t.contains("\n[exit ")) out.add(table + " not readable");
             else if (t.contains("\n[cut at ")) out.add(table + " not read to its end");
         }
         return out;

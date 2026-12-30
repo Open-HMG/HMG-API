@@ -383,6 +383,7 @@ printf '#!/system/bin/sh\niptables -P INPUT DROP\niptables -N WL_NCM0_IN\n' > "$
 echo 0 > "$R/proc/sys/net/ipv4/ip_forward"
 cat > "$B/iptables" <<'S'
 #!/bin/sh
+[ -z "$WARN" ] || echo "WARNING: linker: $WARN" >&2
 case "${0##*/} $*" in *"${NOREAD:-@}"*) echo "$NOREAD: can't initialize" >&2; exit 4 ;; *"${EMPTY:-@}"*) ;; "ip6tables "*"-t mangle -L"*) printf 'Chain HMGAPI_X (0 references)\n' ;; *"-t mangle -L"*) printf 'Chain POSTROUTING (policy ACCEPT 900 packets, 64000 bytes)\n    pkts      bytes target     prot opt in     out     source               destination\n     429    31000 HMGAPI_HOMECELL  all  --  *      *       0.0.0.0/0            0.0.0.0/0\n\nChain HMGAPI_HOMECELL (1 references)\n    pkts      bytes target     prot opt in     out     source               destination\n     429    31000 DROP       all  --  *      rmnet+  0.0.0.0/0            0.0.0.0/0            mark match 0x2951\n' ;; *"-t nat -L"*) printf 'Chain HMGAPI_HOMEOUT (1 references)\n    pkts      bytes target     prot opt in     out     source               destination\n       7      420 MASQUERADE  all  --  *      wlan0   0.0.0.0/0            0.0.0.0/0            mark match 0x2951\n' ;; *-S*) printf -- '-P INPUT DROP\n-N WLIST_IN\n-N WL_NCM0_IN\n-A WL_NCM0_IN -p tcp --dport 7000 -j ACCEPT\n-A st_mangle_EXEMPT -d 100.77.12.34/32 -j MARK --set-xmark 0x1/0xffffffff\n-A st_mangle_EXEMPT -d 198.51.100.7/32 -j MARK --set-xmark 0x1/0xffffffff\n-A st_mangle_EXEMPT -d 172.16.172.10/32 -j MARK --set-xmark 0x1/0xffffffff\n' ;; *) printf 'Chain INPUT (policy DROP 12 packets, 3400 bytes)\n'; [ -z "$CELL" ] || printf 'Chain HMGAPI_CELL (1 references)\n    pkts      bytes target     prot opt in     out     source               destination\n      12      720 REJECT     all  --  *      rmnet+  0.0.0.0/0            0.0.0.0/0            owner GID match 2950\n'; printf 'Chain st_mangle_EXEMPT (1 references)\n    0     0 MARK       all  --  *      *       0.0.0.0/0            100.77.12.34         MARK set 0x1\n' ;; esac
 S
 cp "$B/iptables" "$B/ip6tables"
@@ -440,6 +441,9 @@ again() { env "$@" PATH="$B:$PATH" HMGAPI_ROOT="$R" HMGAPI_HOST=1 HMGAPI_TEST_AN
 has "report: mangle counters that can't be read: not \"none\"" "HMG-API's rules dropped or refused: none counted (IPv4 mangle not readable, IPv6 mangle not readable)" "$(again NOREAD='-t mangle -L')"
 has "... nor when nothing comes back" "HMG-API's rules dropped or refused: none counted (IPv4 mangle not readable, IPv6 mangle not readable)" "$(again EMPTY='-t mangle -L')"
 has "... another table's: named next to what was counted" "HMG-API's rules dropped or refused: 429 (IPv4 mangle HMGAPI_HOMECELL 429, IPv4 nat not readable)" "$(again NOREAD='-t nat -L')"
+has "... a warning before the counters: read all the same" "HMG-API's rules dropped or refused: 429 (IPv4 mangle HMGAPI_HOMECELL 429)" "$(again WARN='unused DT entry')"
+hasnt "... and not called unreadable" "not readable" "$(again WARN='unused DT entry')"
+has "... a warning and no counters: not \"none\"" "none counted (IPv4 mangle not readable, IPv6 mangle not readable)" "$(again WARN='unused DT entry' EMPTY='-t mangle -L')"
 has "... mods kept off mobile data: counted apart" "HMG-API's rules dropped or refused: 429 (IPv4 mangle HMGAPI_HOMECELL 429); mods kept off mobile data: 24" "$(again CELL=1)"
 has "report: the Wi-Fi keeper's log is there" "the hotspot off, the car's Wi-Fi client on" "$j"
 has "... after hmgapid's older file" '"+0 s from the older file"' "$j"
