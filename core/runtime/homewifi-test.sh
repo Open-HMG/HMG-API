@@ -316,6 +316,10 @@ the car on: the car's Wi-Fi client didn't go off (client state 0)
 the hotspot on tether needs rebuilding: hostapd isn't running (the Wi-Fi driver reloaded?)
 the hotspot on tether couldn't be rebuilt (trying again in a minute): no
 projection hotspot on tether: not up yet, trying again in a minute (no)
+projection AP: not up yet, trying again (on in mode 2, but hostapd isn't running)
+projection AP: not up yet, trying again (no Wi-Fi service)
+projection AP: already up, but hostapd isn't running; left alone: a phone is using it (requested by demo)
+projection AP: up in mode 2 (hostapd wasn't running: turned off and on, and it still isn't) (requested by demo)
 DHCP on tether wasn't running: started again
 ap2: HMG-API's Wi-Fi hooks aren't running this boot (a map without their points, or hooks off): the car's own hotspot
 mobile data: netd's NAT refused (no): the hotspot is local only for now
