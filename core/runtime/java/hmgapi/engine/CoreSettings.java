@@ -82,7 +82,7 @@ public final class CoreSettings {
                 "They wait until you apply.");
         add("prereleases", "toggle", false, "live", true, "allow:prereleases", "Show pre-releases",
                 "Offers betas and other pre-releases too: HMG-API's, and the mods' in Get mods and their updates. Off: final "
-                + "releases only, except that a mod (or HMG-API) you have a pre-release of goes on to its next ones. Also on with "
+                + "releases only, except that a mod (or HMG-API) you have a pre-release of goes on to that version's next ones. Also on with "
                 + "hmgapi.json \"catalog\": {\"prereleases\": true}.");
         add("catalog", "object", new LinkedHashMap<String, Object>(), "live", false, "json:catalog", "The update catalogue",
                 "{\"base\": \"https://.../\"} for another catalogue (a fork, a test), {\"prereleases\": true} to be offered every pre-release.");

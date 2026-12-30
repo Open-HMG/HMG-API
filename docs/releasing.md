@@ -145,7 +145,7 @@ alongside core 1.1.0-rc.1).
 | core final | published, **Latest** (unless it's a patch for an older line) | — |
 | core alpha, beta, rc | published as a **pre-release**, never Latest | — |
 | mod final | published in the mod's repo | **yes**: the first listing is a catalogue PR (`tools/catalog.py add`, printed by the release run); each later final is opened within the hour by the Catalogue updates workflow (`tools/catalog.py updates`) and auto-merged as a bump |
-| mod alpha, beta, rc | published as a pre-release in the mod's repo | **in `catalog/prerelease/`**, by a catalogue PR (`tools/catalog.py add --prerelease`): head units from 2.0.0-beta.2 show it with **Show pre-releases** on, and to a unit that has a pre-release of that mod; never auto-merged. The final's `add` removes it |
+| mod alpha, beta, rc | published as a pre-release in the mod's repo | **in `catalog/prerelease/`**, by a catalogue PR (`tools/catalog.py add --prerelease`): head units from 2.0.0-beta.2 show it with **Show pre-releases** on, and to a unit that has a pre-release of the same x.y.z; never auto-merged. The final's `add` removes it, and the final's PR still merges itself |
 | core test build | published as a **pre-release** `test-<name>`, never Latest (below) | — |
 
 Core releases bundle no mods (from 2.0): Get mods installs a mod from its catalogue entry, and
