@@ -231,7 +231,12 @@ check "every one global" yes "$(python3 -c "import json; d=json.load(open('$T/co
 # wifi_ap2: its value follows the unit's default (state/ap2.default, the engine's), then the owner's switch
 mkdir -p "$D/state" "$D/settings/allow"; rm -f "$D/settings/allow/wifi_ap2" "$D/settings/allow/no_wifi_ap2"
 echo on > "$D/state/ap2.default"; eng setting get hmgapi wifi_ap2; check "wifi_ap2: default on (tcc803x), no switch: on" on "$out"
-eng setting set hmgapi wifi_ap2 off; check "... off: the off file" "yes no" "$([ -f "$D/settings/allow/no_wifi_ap2" ] && echo yes || echo no) $([ -f "$D/settings/allow/wifi_ap2" ] && echo yes || echo no)"
+eng setting get hmgapi ap2_after_wifi; check "ap2_after_wifi: off by default (the second hotspot starts right away)" off "$out"
+eng setting set hmgapi ap2_after_wifi on; check "... on: its file" yes "$([ -f "$D/settings/allow/ap2_after_wifi" ] && echo yes || echo no)"
+has "... takes a restart" "restart" "$out"
+echo on > "$D/state/ap2.default"; eng setting get hmgapi wifi_ap2; check "... the second hotspot's own switch still reads on" on "$out"
+eng setting reset hmgapi ap2_after_wifi; check "... reset: off" "no off" "$([ -f "$D/settings/allow/ap2_after_wifi" ] && echo yes || echo no) $(eng setting get hmgapi ap2_after_wifi; echo "$out")"
+echo on > "$D/state/ap2.default"; eng setting set hmgapi wifi_ap2 off; check "... off: the off file" "yes no" "$([ -f "$D/settings/allow/no_wifi_ap2" ] && echo yes || echo no) $([ -f "$D/settings/allow/wifi_ap2" ] && echo yes || echo no)"
 eng setting get hmgapi wifi_ap2; check "... reads off" off "$out"
 echo off > "$D/state/ap2.default"; rm -f "$D/settings/allow/no_wifi_ap2"; eng setting get hmgapi wifi_ap2; check "default off (other head units): off" off "$out"
 eng setting set hmgapi wifi_ap2 on; has "... on: with the warning" "not yet tested on this head unit type" "$out"

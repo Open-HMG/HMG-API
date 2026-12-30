@@ -30,6 +30,7 @@ hmgapid <op> [args...]    # any user: asks the daemon, prints its output, exits 
 | `ap2 up\|plain\|down\|status` | root, shell, the system uid; the HMG-API app all but `up` | runs the Wi-Fi keeper's `ap2` verb (`state/wifi.sh`): `up` the projection hotspot, `plain` the owner's own, `down`, `status`. 1 when the keeper isn't set up. `status` ends with the `hotspot-key` line, except for the system uid |
 | `ap2 hooks` | system_server, root, shell | HMG-API's Wi-Fi hooks are in this boot: the keeper runs ap2 mode only after this (without it 30 s after Android's Wi-Fi is up: the car's own hotspot) |
 | `ap2 default` | root, shell, the HMG-API app, the system uid | this head unit's ap2 default as the engine wrote it (`state/ap2.default`): `on` (tcc803x), `off` (the others, an unreadable platform), `none` (no Wi-Fi: no switch) |
+| `ap2 waiting` | root, shell, the HMG-API app, the system uid | what ap2 mode, when it's on, still waits for: `after-wifi` (the owner's option `ap2_after_wifi`: home Wi-Fi's first connection, then a restart), `after-restart` (the next restart: that connection was made or the option turned off in this boot, or the keeper first started long after it), `no` (nothing, or it's off) |
 | `hotspot-key` | root, shell, the HMG-API app | `hotspot key: <key>`, the WPA2 key HMG-API made for the owner's hotspot when its settings have none; 1 when none was made. Never for system_server or a mod |
 
 Other callers are refused. `hotspot_data` and `hotspot_open` are `allow` switches, like the
@@ -38,6 +39,9 @@ keeper starts or stops by itself; `on` without the car's Wi-Fi client (the base 
 line saying to apply and restart. `allow wifi_ap2` is ap2 mode now (the head unit's default, then the owner's switch);
 `on` and `off` write `settings/allow/wifi_ap2` or `settings/allow/no_wifi_ap2` and remove the
 other, and `on` where the default is off adds a warning line (not yet tested there).
+`allow ap2_after_wifi on|off` (the second hotspot starts after home Wi-Fi first connects) adds a line saying
+what that does on this head unit: from the next restart, right away, nothing to wait for, or (with the second hotspot off)
+that it counts once that's on.
 
 **Services.** The daemon runs the enabled mods' services (`state/services.txt`, written by the engine from `mod.json`): as root, system or the mod's app uid, each in its own session, with its own folder (`run/<mod>/<name>`) and log (`logs/<mod>/<name>.log`), started at boot or once `sys.boot_completed` is 1, restarted with backoff, stopped (TERM, then KILL) when the mod is turned off. It also runs `engine apps` once Android is up and whenever `state/apps.txt` changes.
 

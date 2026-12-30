@@ -110,6 +110,7 @@ hasnt "no iPhone UDID" "001A2B3C4D5E802E" "$f"
 hasnt "no GPS position in a kept line" "47.6062" "$f"
 hasnt "no VIN" "KNAC0000000000000" "$f"
 has "home Wi-Fi's log: its lines, times kept" "12-28 11:23:23 home Wi-Fi moved to channel 1: the projection hotspot follows from channel 36" "$f"
+has "... the second hotspot, and its default" "second hotspot: off (default: none, waiting: no)" "$f"
 has "... the older file's before them" "12-28 11:19:52 older line" "$f"
 has "... channels and frequencies readable" "client COMPLETED 2412 MHz; subnet [removed]; gateway: [removed]" "$f"
 hasnt "... no saved network's name" "Maple" "$f"
@@ -261,6 +262,18 @@ has "stop: ended by stop" "ended by stopped" "$(cat "$T/long.out")"
 [ $took -lt 30 ] && echo "ok    stop: ended early (${took} s)" || { echo "FAIL  stop: took ${took} s"; fail=1; }
 check "stop: its flag cleared" "no" "$([ -e "$D/state/problem.stop" ] && echo yes || echo no)"
 kill $holder 2>/dev/null; wait $holder 2>/dev/null || true
+
+# the second hotspot's line: on or off, the unit's default, and what it waits for (as hmgapid ap2 waiting)
+AL=$D/settings/allow BI=$R/proc/sys/kernel/random/boot_id; mkdir -p "$AL" "$D/state" "$D/wifi/ap2" "${BI%/*}"; echo boot-p1 > "$BI"; echo on > "$D/state/ap2.default"
+hot() { rm -f "$D"/public/reports/problem-*; HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 java -cp "$CP" hmgapi.engine.Engine problem record --no-log > /dev/null 2>&1; grep '^second hotspot:' "$D"/public/reports/problem-*.txt; }
+rm -f "$D/wifi/joined"; check "second hotspot: on, nothing touched: it waits for nothing" "second hotspot: on (default: on, waiting: no)" "$(hot)"
+: > "$AL/ap2_after_wifi"; check "... the option on, no home Wi-Fi connection yet" "second hotspot: on (default: on, waiting: after-wifi)" "$(hot)"
+echo "boot-p1 now" > "$D/wifi/ap2/start"; check "... turned on in this boot, with the second hotspot running: not before a restart" "second hotspot: on (default: on, waiting: no)" "$(hot)"
+echo "boot-p1 wait" > "$D/wifi/ap2/start"; echo boot-p1 > "$D/wifi/joined"; check "... connected in this boot" "second hotspot: on (default: on, waiting: after-restart)" "$(hot)"
+echo boot-p0 > "$D/wifi/joined"; check "... in an earlier one" "second hotspot: on (default: on, waiting: no)" "$(hot)"
+rm -f "$AL/ap2_after_wifi"; echo no > "$D/wifi/joined"; check "... the option turned off while it waits" "second hotspot: on (default: on, waiting: after-restart)" "$(hot)"
+: > "$AL/no_wifi_ap2"; check "... the owner turned it off: it waits for nothing" "second hotspot: off (default: on, waiting: no)" "$(hot)"
+rm -f "$AL/no_wifi_ap2" "$D/wifi/ap2/start"; echo boot-p1 > "$D/wifi/ap2/late"; check "... the keeper first started long after this boot" "second hotspot: on (default: on, waiting: after-restart)" "$(hot)"
 
 set +e
 HMGAPI_ROOT=$R HMGAPI_HOST=1 java -cp "$CP" hmgapi.engine.Engine problem > /dev/null 2>&1; rc=$?

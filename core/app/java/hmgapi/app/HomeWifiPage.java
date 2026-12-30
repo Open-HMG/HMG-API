@@ -30,7 +30,7 @@ final class HomeWifiPage {
     final MainActivity a;
     final SettingsTab tab;
     final LinearLayout page;
-    LinearLayout where, saved, found;
+    LinearLayout where, saved, found, second;
 
     HomeWifiPage(MainActivity a, SettingsTab tab) {
         this.a = a;
@@ -303,9 +303,75 @@ final class HomeWifiPage {
                 tab.rule(card);
                 tab.toggle(card, "Second hotspot for wireless CarPlay and Android Auto", "Wireless CarPlay and Android Auto use a second "
                         + "hotspot so home Wi-Fi can stay connected; turn off to use the car's own hotspot."
-                        + (d.equals("off") ? " Off by default on this head unit type." : ""), "wifi_ap2", false, null,
+                        + (d.equals("off") ? " Off by default on this head unit type." : ""), "wifi_ap2", false, new Runnable() {
+                            @Override
+                            public void run() {
+                                secondNow();
+                            }
+                        },
                         d.equals("off") ? "Not yet tested on this head unit type. If the second hotspot can't start, the car's own hotspot "
                                 + "is used until the next restart." : null);
+                second = Ui.column(a);
+                card.addView(second);
+                secondNow();
+                tab.toggle(card, "Start it after home Wi-Fi first connects", "Off (the default): the second hotspot starts right away. On: it waits "
+                        + "until home Wi-Fi has connected once, then starts with the restart after that, so setting up home Wi-Fi has the car's "
+                        + "Wi-Fi to itself. Until then, wireless CarPlay and Android Auto use the car's own hotspot and are off while home Wi-Fi is "
+                        + "on. Takes effect at the next restart.", "ap2_after_wifi", false, new Ui.Saved() {
+                            @Override
+                            public void run() {
+                                chosen(answer);
+                            }
+                        });
+            }
+        }.start(a);
+    }
+
+    /** when the second hotspot starts, just changed: what hmgapid says it does here, with Restart now when that's what it takes */
+    private void chosen(String answer) {
+        secondNow();
+        String s = WifiNow.note(answer);
+        if (!WifiNow.restarts(answer)) {
+            if (!s.isEmpty()) a.message("Second hotspot", s);
+            return;
+        }
+        a.needRestart();
+        new Ui.Ask(a).setTitle("Second hotspot").setMessage(s).setNegativeButton("Later", null)
+                .setPositiveButton("Restart now", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        a.restart();
+                    }
+                }).show();
+    }
+
+    /** under the second hotspot's switch: what it still waits for (hmgapid ap2 waiting), and Restart now when it's only that */
+    private void secondNow() {
+        new Ui.Job<Hmgapid.Result>() {
+            @Override
+            Hmgapid.Result work() throws Exception {
+                return Hmgapid.call("ap2", "waiting");
+            }
+
+            @Override
+            void done(Hmgapid.Result r, Exception e) {
+                second.removeAllViews();
+                String w = e == null && r.code == 0 ? r.output.trim() : "", s = WifiNow.second(w);
+                if (s.isEmpty()) return;
+                LinearLayout row = Ui.row(a);
+                row.addView(Ui.dot(a, w.equals("after-restart") ? Ui.WARN : Ui.GREY, 12));
+                LinearLayout words = Ui.column(a);
+                tab.note(words, s);
+                row.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+                if (w.equals("after-restart")) {
+                    Ui.button(row, "Restart now", new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            Park.confirmRestart(a);   // one tap on the page: asked first
+                        }
+                    });
+                }
+                second.addView(row);
             }
         }.start(a);
     }

@@ -175,6 +175,33 @@ final class HomeWifi {
         return "tcc803x".equals(f.get("platform")) ? "on" : "off";
     }
 
+    /** the owner's option: the second hotspot starts from the restart after home Wi-Fi first connects (off: right away) */
+    static final String AP2_AFTER_WIFI = "ap2_after_wifi";
+
+    /** a small file's text; none, or not readable: "" */
+    private static String mark(File f) {
+        try {
+            return f.isFile() ? Engine.read(f).trim() : "";
+        } catch (java.io.IOException x) {
+            return "";
+        }
+    }
+
+    /** what ap2 mode waits for, as hmgapid ap2 waiting says it: no, after-wifi or after-restart (the keeper's a2first,
+     *  a2later and a2late) */
+    static String ap2Waiting(Engine e) {
+        if (!CoreSettings.ap2On(e)) return "no";
+        File ap2 = new File(e.data, "wifi/ap2");
+        String boot = mark(new File(e.root + "/proc/sys/kernel/random/boot_id")), joined = mark(new File(e.data, "wifi/joined"));
+        boolean none = joined.isEmpty() || joined.equals("no");
+        boolean pick = CoreSettings.allow(e, AP2_AFTER_WIFI).isFile() && new File(ap2, "gen").length() == 0;
+        String[] start = mark(new File(ap2, "start")).split(" ");   // this boot's, once the keeper has run in it
+        boolean wait = start.length == 2 && start[0].equals(boot) ? start[1].equals("wait") : pick;
+        String late = mark(new File(ap2, "late"));
+        if (!(wait && (none || joined.equals(boot))) && !(!late.isEmpty() && late.equals(boot))) return "no";
+        return pick && none ? "after-wifi" : "after-restart";
+    }
+
     /** the plan's lines */
     static List<String> describe(Engine e, Map<String, Map<String, Object>> json, Set<String> on) {
         List<String> out = new ArrayList<String>();
@@ -921,6 +948,7 @@ final class HomeWifi {
         "        if [ $up = 0 ]; then",
         "            rssi=$(wpa SIGNAL_POLL | field RSSI); rm -f $A2/search.t",
         "            status up \"$rssi\" \"$(echo \"$st\" | field freq)\"",
+        "            a2joined",
         "            [ -z \"$fresh\" ] || { fresh=; update_check; }",
         "        elif [ $up = 1 ] && was_up && [ ! -f $W/upmiss ] && echo \"$why\" 2>/dev/null > $W/upmiss; then",
         "            # up until now: one refused step (ndc busy for a moment, the address gone in a renewal) doesn't",
@@ -1387,11 +1415,32 @@ final class HomeWifi {
         "# \"off\" elsewhere or when the platform can't be read, \"none\" with no Wi-Fi; none written: \"off\"). Off with",
         "# settings/allow/no_wifi_ap2; on with settings/allow/wifi_ap2 where the default is off (where it's on, a",
         "# leftover one just means on). hmgapid (ap2_on) and the engine (CoreSettings) read it the same way.",
-        "a2rule() {",
+        "a2wish() {",
         "    d=$(cat $X/data/hmgapi/state/ap2.default 2>/dev/null); d=${d%% *}",
         "    [ \"$d\" = none ] && return 1",
         "    [ -f $X/data/hmgapi/settings/allow/no_wifi_ap2 ] && return 1",
         "    [ -f $X/data/hmgapi/settings/allow/wifi_ap2 ] || [ \"$d\" = on ]",
+        "}",
+        "a2rule() { a2wish && ! a2first; }   # ... and not waiting for the first home Wi-Fi (the owner's option)",
+        "# when it starts: right away (the default), or with settings/allow/ap2_after_wifi from the restart after HMG-API has first",
+        "# joined a home Wi-Fi, so setting that up has one thing on the radio. The option counts from the next boot: this one's",
+        "# choice is in $A2/start (\"<boot> now|wait\", from the keeper's start; none: as the option is now). One already in use has nothing",
+        "# to wait for: a second hotspot started here before ($A2/gen), or home Wi-Fi joined before ($W/joined)",
+        "a2pick() { if [ -f $X/data/hmgapi/settings/allow/ap2_after_wifi ] && [ ! -s $A2/gen ]; then echo wait; else echo now; fi; }",
+        "a2start() { a2sb= a2sw=; read -r a2sb a2sw 2>/dev/null < $A2/start; [ -n \"$a2sw\" ] && [ \"$a2sb\" = \"$(boot)\" ] || { a2sb=; a2sw=$(a2pick); }; }",
+        "# $W/joined, whatever the option: \"no\", the boot home Wi-Fi first really connected in (keep, state \"up\"; a saved network doesn't",
+        "# count), or \"before\" (its log says so, from before this file). It counts from the next boot: the Wi-Fi hooks look for this",
+        "# keeper only at a start (a2late), and Android Auto keeps the hotspot address it found first in a boot. hmgapid's",
+        "# ap2_waiting and HomeWifi.ap2Waiting read these the same way",
+        "a2first() { [ \"$a2sw\" = wait ] || return 1; case $(cat $W/joined 2>/dev/null) in \"\"|no|\"$(boot)\") return 0 ;; esac; return 1; }",
+        "# the next boot waits too: no home Wi-Fi joined yet, and the option still on",
+        "a2later() { [ \"$(a2pick)\" = wait ] || return 1; case $(cat $W/joined 2>/dev/null) in \"\"|no) return 0 ;; esac; return 1; }",
+        "a2next() { a2wish && a2first && ! a2later; }   # waiting in this boot, on from the next one",
+        "a2mark() { echo \"$1\" 2>/dev/null > $W/joined.tmp && mv $W/joined.tmp $W/joined; }   # in one piece: never left empty",
+        "a2joined() {   # home Wi-Fi is up",
+        "    case $(cat $W/joined 2>/dev/null) in \"\"|no) ;; *) return 0 ;; esac",
+        "    a2mark \"$(boot)\"",
+        "    a2next && say \"home Wi-Fi connected: the second hotspot for wireless CarPlay and Android Auto starts with the head unit's next restart\"",
         "}",
         "# ... and not fallen back to the car's own hotspot this boot (a2fallback)",
         "a2fell() { [ \"$(cat $A2/fallback 2>/dev/null)\" = \"$(boot)\" ]; }",
@@ -1401,6 +1450,7 @@ final class HomeWifi {
         "a2hooked() { [ \"$(cat $A2/hooks 2>/dev/null)\" = \"$(boot)\" ]; }",
         "a2nohooks() { [ \"$(cat $A2/nohooks 2>/dev/null)\" = \"$(boot)\" ]; }",
         "a2waiting() { a2rule && ! a2fell && ! a2hooked && ! a2nohooks; }   # for the hooks' word: nothing started meanwhile",
+        "a2late() { a2rule && a2now late; }   # wanted, but this keeper first started long after the boot: with the next restart",
         "a2mode() { [ -z \"$a2stop\" ] && a2rule && ! a2fell && a2hooked && ! a2nohooks; }   # a2stop: the keeper stopping (down); a word after nohooks: too late this boot",
         "# $A2I couldn't be started 3 times in a row this boot (each try waits for hostapd; a minute apart):",
         "# the car's own hotspot on wlan0 until the next restart. ap2.json says \"fallback\", so HMG-API's Wi-Fi hooks",
@@ -1501,9 +1551,12 @@ final class HomeWifi {
         "    a2busy || a2pub 11",
         "}",
         "a2tick() {",
-        "    { a2rule || [ -f $A2PUB ]; } || return 0",
+        "    { a2rule || a2next || [ -f $A2PUB ]; } || return 0",
         "    pre=$(cat $A2PUB 2>/dev/null)   # as the last check left it",
         "    [ \"$(cat $A2/ready 2>/dev/null)\" = \"$(boot)\" ] || { mkdir -p $A2; boot > $A2/ready; }",
+        "    if a2late && ! a2later && ! a2now latesaid; then",
+        "        boot > $A2/latesaid; say \"ap2: the second hotspot starts with the next restart (HMG-API's Wi-Fi hooks look for this keeper only then): the car's own hotspot until then\"",
+        "    fi",
         "    if a2waiting; then   # the hooks haven't said they're in yet",
         "        [ -n \"$(a2since $A2/hookwait)\" ] || a2stamp $A2/hookwait",
         "        if [ \"$(a2since $A2/hookwait)\" -ge 30 ] 2>/dev/null; then",
@@ -1517,8 +1570,9 @@ final class HomeWifi {
         "    fi",
         "    a2busy && return 0   # another ap2 change runs: its own states stand (a2pub here would undo them)",
         "    # ap2 mode off, and the hooks have had a check to read that (off, the hotspot off): no file at all from",
-        "    # then, so the next boot's hooks don't wait for the keeper",
-        "    wo=; ! a2rule && ! a2active && case $pre in *'\"mode\": \"off\"'*'\"state\": 11'*) wo=1 ;; esac",
+        "    # then, so the next boot's hooks don't wait for the keeper. Kept when that boot has ap2 mode (a2next): the hooks then",
+        "    # hold the car's own start, as on every ap2 boot, so a phone connects once",
+        "    wo=; ! a2rule && ! a2next && ! a2active && case $pre in *'\"mode\": \"off\"'*'\"state\": 11'*) wo=1 ;; esac",
         "    if [ -n \"$wo\" ]; then rm -f $A2PUB; return 0; fi",
         "    a2ifnow; a2pub $(a2state)",
         "    a2mode && a2active && a2heal",
@@ -1755,6 +1809,11 @@ final class HomeWifi {
         "    am=; [ \"$(cat $A2/apmode 2>/dev/null)\" = 1 ] && am=\" (the owner's own)\"",
         "    case $(cat $A2/data.state 2>/dev/null) in shared) md=\"shared ($(cat $A2/data.up 2>/dev/null))\" ;; noplan) md=\"no hotspot plan: local only\" ;; failed) md=\"didn't come up: local only\" ;; asking) md=asking ;; *) md=\"off: local only\" ;; esac",
         "    echo \"client $(echo \"$st\" | field wpa_state) $(echo \"$st\" | field freq) MHz | hotspot on $A2I$am $ap | subnet $(cat $A2/subnet 2>/dev/null || echo -) | mobile data $md\"",
+        "    # on, but it still waits (hmgapid ap2 waiting)",
+        "    if a2wish && { a2first || a2late; } && a2later; then echo \"second hotspot: starts with the restart after home Wi-Fi first connects, as you chose (hmgapid allow ap2_after_wifi off, then a restart: without waiting)\"",
+        "    elif a2late; then echo \"second hotspot: starts with the next restart (HMG-API's Wi-Fi hooks look for its Wi-Fi keeper only then)\"",
+        "    elif a2next; then echo \"second hotspot: starts with the next restart\"",
+        "    fi",
         "}",
         "# the car's client to its network's 5 GHz side, in wpa_supplicant's memory only (the saved config untouched;",
         "# never RECONFIGURE: it drops the control socket on this unit; never SAVE_CONFIG). The network's own",
@@ -1848,8 +1907,9 @@ final class HomeWifi {
         "    client_mode && client_off \"home Wi-Fi off\"; route_down; ip route flush table $T 2>/dev/null; status off",
         "}",
         "umask 077",
+        "a2start",
         "case $1 in",
-        "    down) down; exit 0 ;;",
+        "    down) down; [ ! -d $W ] || { a2mark no; rm -f $A2/gen $A2/start; }; exit 0 ;;   # uninstalling: nothing in use for an install after it (a2first)",
         "    saved) saved; exit 0 ;;",
         "    seen) seen; exit 0 ;;",
         "    now) now_on \"$2\"; exit $? ;;",
@@ -1861,8 +1921,10 @@ final class HomeWifi {
         "    # up: not after a fall back this boot (the car's own hotspot has the radio; hmgapid checks the switch itself)",
         "    ap2) case $2 in hooks) mkdir -p $A2; boot > $A2/hooks; echo \"noted: the Wi-Fi hooks are in this boot\"; exit 0 ;;   # from system_server (hmgapid ap2 hooks)",
         "        up) a2fell && { echo \"ap2 fell back to the car's own hotspot this boot ($A2I didn't start): tried again after a restart\"; exit 1; }",
-        "            # the keeper would take it down again at its next check, with the car's own hotspot gone for it",
-        "            a2nohooks && { echo \"not started: the second hotspot can't run before the head unit's next restart (HMG-API's Wi-Fi hooks aren't in this time). The car's own hotspot stays as it is\"; exit 1; }",
+        "            a2wish && a2first && { echo \"not started: the second hotspot isn't on before a restart (hmgapid ap2 status). The car's own hotspot stays as it is\"; exit 1; }",
+        "            # the keeper would take it down again at its next check, with the car's own hotspot gone for it. (Only with ap2",
+        "            # mode on: the mark is there without it too, a2late, and by hand this may still be tried)",
+        "            a2rule && a2nohooks && { echo \"not started: the second hotspot can't run before the head unit's next restart (HMG-API's Wi-Fi hooks aren't in this time). The car's own hotspot stays as it is\"; exit 1; }",
         "            a2up \"$3\" \"$4\"; exit $? ;; down) rm -f $A2/asked; a2down; exit $? ;; status) a2status; exit 0 ;; esac",
         "        echo \"ap2 up [projection | plain | CH WIDTH] | ap2 down | ap2 status\"; exit 2 ;;",
         "    client5) c5; exit $? ;;",
@@ -1874,11 +1936,19 @@ final class HomeWifi {
         "# an ap2 change cut off by a restart or a stopped keeper: its lock goes once its holder is gone (a2lock)",
         "p=$(cat $A2/lock/pid 2>/dev/null); { [ -z \"$p\" ] || ! kill -0 \"$p\" 2>/dev/null; } && { rm -f $A2/lock/pid; rmdir $A2/lock 2>/dev/null; }",
         "a2was",
+        "# once: whether home Wi-Fi has connected here before this was kept (its log says so)",
+        "if [ ! -s $W/joined ]; then",
+        "    mkdir -p $W; j=no",
+        "    [ -z \"$(cat $X/data/hmgapi/logs/hmgapi/wifi.log.1 $X/data/hmgapi/logs/hmgapi/wifi.log 2>/dev/null | grep 'home Wi-Fi up:')\" ] || j=before",
+        "    a2mark $j",
+        "fi",
+        "[ -n \"$a2sb\" ] || { mkdir -p $A2; echo \"$(boot) $a2sw\" 2>/dev/null > $A2/start.tmp && mv $A2/start.tmp $A2/start; }   # this boot's from here on",
         "# started long after the boot (home Wi-Fi switched on for the first time): this boot's Wi-Fi hooks looked for this",
         "# script in their first half minute (hmgapi.hook.Ap2.watch) and it wasn't there. No word will come, so it's the car's own",
-        "# hotspot this boot, said at once: waiting, ap2.json would say \"on\" and move a running projection's firewall rules",
-        "if a2waiting && [ \"$(getprop sys.boot_completed)\" = 1 ] && [ \"$(now)\" -ge 120 ]; then",
-        "    mkdir -p $A2; boot > $A2/nohooks; say \"ap2: the second hotspot starts with the next restart (HMG-API's Wi-Fi hooks look for this keeper only then): the car's own hotspot until then\"",
+        "# hotspot this boot: waiting, ap2.json would say \"on\" and move a running projection's firewall rules. Also with ap2 mode",
+        "# off now, as the owner may turn it on later in this boot; said once it's wanted (a2late)",
+        "if ! a2fell && ! a2hooked && ! a2nohooks && [ \"$(getprop sys.boot_completed)\" = 1 ] && [ \"$(now)\" -ge 120 ]; then",
+        "    mkdir -p $A2; boot > $A2/nohooks; boot > $A2/late",
         "fi",
         "tick() {",
         "    t0=$(now)",

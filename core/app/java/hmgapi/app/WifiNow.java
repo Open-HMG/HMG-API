@@ -55,7 +55,20 @@ final class WifiNow {
                 : "Connect now works in P, until you shift out of P, tap Back, the head unit restarts, or the minutes are up. You can leave this app meanwhile.";
     }
 
-    /** what hmgapid adds under "saved: ..." or "forgotten: ..." (the running client didn't take it), or "" */
+    /** what the second hotspot still waits for (hmgapid ap2 waiting), or "" (nothing, or an hmgapid from before it) */
+    static String second(String waiting) {
+        if ("after-wifi".equals(waiting)) return "Waiting for home Wi-Fi: once it has connected, the second hotspot starts with the next restart. "
+                + "Until then the car's own hotspot is used.";
+        if ("after-restart".equals(waiting)) return "Starts with the next restart of the head unit. Until then the car's own hotspot is used.";
+        return "";
+    }
+
+    /** hmgapid's answer to a switch says it takes a restart */
+    static boolean restarts(String out) {
+        return out.contains("next restart");
+    }
+
+    /** what hmgapid adds under "saved: ..." or "forgotten: ..." (the running client didn't take it) or a switch's "on" or "off", or "" */
     static String note(String out) {
         String s = out.trim();
         int n = s.indexOf('\n');
@@ -71,10 +84,14 @@ final class WifiNow {
                 : "The head unit joins it the next time the car is off in range, or with Connect now in P.");
     }
 
-    /** for the test: words|phone|lasts|buttons|saved <state> <flags: b beside, c clash, o on> [<answer>] | note <answer> */
+    /** for the test: words|phone|lasts|buttons|saved <state> <flags: b beside, c clash, o on> [<answer>] | note <answer> | second <waiting> | restarts <answer> */
     public static void main(String[] a) {
         if ("note".equals(a[0])) {
             System.out.println(note(a[1]));
+            return;
+        }
+        if ("second".equals(a[0]) || "restarts".equals(a[0])) {
+            System.out.println("second".equals(a[0]) ? second(a[1]) : String.valueOf(restarts(a[1])));
             return;
         }
         WifiNow w = new WifiNow();

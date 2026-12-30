@@ -94,6 +94,11 @@ public final class CoreSettings {
                 + "hotspot uses it too. Off: the car's own hotspot. On by default on tcc803x head units; off on the others, "
                 + "where turning it on is at your own risk (not yet tested there). Never on a head unit with no Wi-Fi. If the "
                 + "second hotspot can't start, the car's own is used until the next restart.");
+        // from the next restart (the keeper's a2start); nothing to wait for where either has been in use (HomeWifi.ap2Waiting)
+        add("ap2_after_wifi", "toggle", false, "restart", true, "allow:" + HomeWifi.AP2_AFTER_WIFI, "Start the second hotspot after home Wi-Fi first connects",
+                "Off: the second hotspot starts right away. On: it waits until home Wi-Fi has connected once, then starts with the restart "
+                + "after that, so setting up home Wi-Fi has the car's Wi-Fi to itself. Until then the car's own hotspot is used, and wireless "
+                + "CarPlay and Android Auto are off while home Wi-Fi is on. Changes nothing where the second hotspot or home Wi-Fi has already been in use.");
         add("hotspot_data", "toggle", false, "live", false, "allow:hotspot_data", "Share mobile data on your hotspot",
                 "In ap2 mode, your own hotspot shares the car's hotspot connection, on cars with a hotspot plan. Off: local only.");
         add("hotspot_open", "toggle", false, "live", false, "allow:hotspot_open", "Allow an open hotspot",
