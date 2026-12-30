@@ -285,6 +285,23 @@ final class NetReport {
         return out;
     }
 
+    /**
+     * the tables whose counters couldn't be read ("IPv4 mangle not readable"), or not to their end:
+     * "none" about those would rule HMG-API out with nothing to say so
+     */
+    static List<String> unread(Map<String, Object> ipt) {
+        List<String> out = new ArrayList<String>();
+        for (Map.Entry<String, Object> en : ipt.entrySet()) {
+            String k = en.getKey(), t = String.valueOf(en.getValue());
+            if (!k.endsWith(" counters")) continue;
+            String[] w = k.split(" ");
+            String table = "IPv" + w[0] + " " + (w.length == 2 ? "filter" : w[1]);
+            if (!t.startsWith("Chain ") || t.contains("\n[exit ")) out.add(table + " not readable");
+            else if (t.contains("\n[cut at ")) out.add(table + " not read to its end");
+        }
+        return out;
+    }
+
     /** one line for the owner and the issue: the firewall, its policies, HMG-API's rules */
     @SuppressWarnings("unchecked")
     static String summary(Map<String, Object> n) {
@@ -305,18 +322,21 @@ final class NetReport {
             for (String l : f.split("\n")) if (l.startsWith("-N ")) chains++;
             b.append("; IPv").append(v).append(" input ").append(m.find() ? m.group(1) : "?").append(", ").append(chains).append(" chains");
         }
-        b.append("; HMG-API rules in: ").append(((Map<String, Object>) n.get("hmgapi")).get("rules_in"));
+        b.append("; mods' network rules in: ").append(((Map<String, Object>) n.get("hmgapi")).get("rules_in"));
         b.append("; drops logged: ").append(((List<Object>) n.get("drops")).size());
-        List<String> own = ownDrops(ipt);
-        b.append("; HMG-API's rules dropped or refused: ");
-        if (own.isEmpty()) b.append("none");
-        else {
-            long all = 0;
-            for (String o : own) all += Long.parseLong(o.substring(o.lastIndexOf(' ') + 1));
-            b.append(all).append(" (");
-            for (int i = 0; i < own.size(); i++) b.append(i == 0 ? "" : ", ").append("IPv").append(own.get(i));
-            b.append(")");
+        StringBuilder own = new StringBuilder();
+        long all = 0, cell = 0;
+        for (String o : ownDrops(ipt)) {
+            long p = Long.parseLong(o.substring(o.lastIndexOf(' ') + 1));
+            if (o.contains(" HMGAPI_CELL ")) { cell += p; continue; }   // mods kept off mobile data: a healthy car has these
+            all += p;
+            own.append(own.length() == 0 ? "" : ", ").append("IPv").append(o);
         }
+        List<String> un = unread(ipt);
+        b.append("; HMG-API's rules dropped or refused: ").append(all > 0 ? String.valueOf(all) : un.isEmpty() ? "none" : "none counted");
+        for (String u : un) own.append(own.length() == 0 ? "" : ", ").append(u);
+        if (own.length() > 0) b.append(" (").append(own).append(")");
+        if (cell > 0) b.append("; mods kept off mobile data: ").append(cell);
         return b.toString();
     }
 }
