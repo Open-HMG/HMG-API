@@ -55,9 +55,9 @@ Each maintainer has their own direct links below, and every donation goes straig
     <h3>AwsomeFox</h3>
     <p class="maintainer-role">Maintainer &amp; Mod Author</p>
     <p class="maintainer-bio">
-      Maintains Phone Turn-by-Turn (including AR HUD arrows, distance bars, and side streets),
-      EV Routing for Android Auto &amp; CarPlay, and Car Sound (equalizer, speed curves, and
-      Bose amplifier integration).
+      Works on HMG-API core, reviews pull requests, and maintains Phone Turn-by-Turn (including
+      AR HUD arrows, distance bars, and side streets), EV Routing for Android Auto &amp; CarPlay,
+      and Car Sound (equalizer, speed curves, and Bose amplifier integration).
     </p>
     <div class="support-links">
       <a class="support-btn kofi" href="https://ko-fi.com/X3V32AZ1FO" target="_blank" rel="noopener noreferrer">

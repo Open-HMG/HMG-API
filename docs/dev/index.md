@@ -77,7 +77,7 @@ Never hardcode obfuscated class or method names from one car's firmware. Instead
 
 ```java
 // Hook a mapped method point:
-mod.hook(app.classLoader, "framework.navigation_cluster.update_tbt_info", new MethodHook() {
+mod.hook(app.classLoader, "framework.NavigationCluster.updateNextTurn", new MethodHook() {
     @Override
     protected void before(Call call) {
         // Inspect or adjust call.args, or call.setResult(...)
