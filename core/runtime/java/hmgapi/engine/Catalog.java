@@ -1335,6 +1335,8 @@ final class Catalog {
         final Set<String> behind = new LinkedHashSet<String>(), pres = new LinkedHashSet<String>();
         /** the pre-releases that give way to their finals in this plan */
         final Map<String, Map<String, Object>> passed = new LinkedHashMap<String, Map<String, Object>>();
+        /** a problem that no yes of the owner's (overrides) settles */
+        boolean hard;
 
         /** finals: the mods that take their final, not the pre-release (Catalog.plan) */
         Plan(Overrides ov, Set<String> finals) {
@@ -1362,10 +1364,13 @@ final class Catalog {
         }
 
         void problem(String s) {
+            hard = true;
             if (!problems.contains(s)) problems.add(s);
         }
 
-        void override(String id, String kind, String why) {
+        /** a problem the owner may say yes to */
+        void override(String id, String kind, String why, String problem) {
+            if (!problems.contains(problem)) problems.add(problem);
             Map<String, Object> m = new LinkedHashMap<String, Object>();
             m.put("id", id);
             m.put("kind", kind);
@@ -1409,16 +1414,18 @@ final class Catalog {
             String unfit = unfit(en);
             if (unfit == null) return true;
             String id = String.valueOf(en.get("id"));
+            String problem = (who != null ? who + " needs " : "") + id + " " + en.get("version") + ", which "
+                    + (unfit.startsWith("car: ") ? "isn't for this head unit: " + unfit.substring(5) : unfit);
             if (unfit.startsWith("car: ")) {
                 if (ov.car(id) || carChosen(id)) {
                     notes.add(id + " isn't listed for this head unit (" + unfit.substring(5) + "): " + (ov.car(id) ? "installing it anyway, at your own risk"
                             : "you chose to use it here anyway"));
                     return true;
                 }
-                override(id, "car", unfit.substring(5));
+                override(id, "car", unfit.substring(5), problem);
+            } else {
+                problem(problem);
             }
-            problem((who != null ? who + " needs " : "") + id + " " + en.get("version") + ", which "
-                    + (unfit.startsWith("car: ") ? "isn't for this head unit: " + unfit.substring(5) : unfit));
             return false;
         }
 
@@ -1605,8 +1612,8 @@ final class Catalog {
                         + " because you said so. Its updates must come from this same key.");
                 return;
             }
-            override(id, "author", "author key " + uuid + " isn't on this head unit's trusted author list");
-            problem(id + " " + en.get("version") + " is by author key " + uuid + ", which isn't on this head unit's trusted author list"
+            override(id, "author", "author key " + uuid + " isn't on this head unit's trusted author list",
+                    id + " " + en.get("version") + " is by author key " + uuid + ", which isn't on this head unit's trusted author list"
                     + " (it comes with HMG-API's releases). The catalogue isn't signed, so HMG-API doesn't take a new author's key from it"
                     + " on its own: install it only if you trust its author (\"Install anyway\", or --any-author=" + id + ")");
         }
@@ -1726,7 +1733,8 @@ final class Catalog {
 
     /**
      * The plan for ids. Where a pre-release can't go in beside the other mods (one needs the final's line, a
-     * conflict), its final is taken instead if that works, so a pre-release never hides a final that fits.
+     * conflict), its final is taken instead if that works, so a pre-release never hides a final that fits. Where
+     * it only needs the owner's yes, the plan has that to say yes to as well.
      */
     Plan plan(List<String> ids, boolean update, Overrides ov) {
         Set<String> finals = new LinkedHashSet<String>();
@@ -1743,10 +1751,13 @@ final class Catalog {
             if (q.problems.isEmpty()) p = q;
             else finals.add(id);
         }
+        boolean ask = p != first && !first.hard;
+        if (ask) p.overrides.addAll(first.overrides);
         for (Map.Entry<String, Map<String, Object>> x : p.passed.entrySet()) {
             Step s = p.planned(x.getKey());
             if (s != null && s.entry == p.cat.get(x.getKey()) && !"enable".equals(s.action))
-                p.notes.add(s.id + " " + s.version + ", its final release: the pre-release " + x.getValue().get("version") + " can't go in beside the other mods");
+                p.notes.add(s.id + " " + s.version + ", its final release: the pre-release " + x.getValue().get("version")
+                        + (ask ? " needs your yes first: " + join(first.problems, "; ") : " can't go in beside the other mods"));
         }
         return p;
     }

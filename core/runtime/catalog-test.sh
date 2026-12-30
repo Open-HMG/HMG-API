@@ -1368,6 +1368,16 @@ pkg nlib 1.0.0; prepkg nlib 2.0.0-beta.1
 ENTRY=', "requires": ["nlib >=2.0.0-beta.1"]'; pkg napp 1.0.0 ', "requires": ["nlib >=2.0.0-beta.1"]'; refresh
 eng catalog-plan napp
 check "an app needing the beta: the beta is planned" "['nlib 2.0.0-beta.1', 'napp 1.0.0']" "$(j '[s["id"]+" "+s["version"] for s in d["steps"]]')"
+# one that only needs the owner's yes: the final, and the yes to ask for
+EUUID=$O; pkg askdep 1.0.0 '' $T/other.key; pkg askm 1.0.0
+ENTRY=', "requires": ["askdep"]'; prepkg askm 1.1.0-beta.1 ', "requires": ["askdep"]'; refresh
+eng catalog-plan askm
+check "a beta that needs a new author's mod: its final is planned" "True ['askm 1.0.0']" "$(j 'd["ok"]') $(j '[s["id"]+" "+s["version"] for s in d["steps"]]')"
+check "... with the author to say yes to" "[('askdep', 'author')]" "$(j '[(o["id"], o["kind"]) for o in d.get("overrides", [])]')"
+has "... said so" "the pre-release 1.1.0-beta.1 needs your yes first: askdep 1.0.0 is by author key" "$out"
+hasnt "... not that it can't go in" "can't go in beside" "$out"
+eng catalog-plan askm --any-author=askdep
+check "... with that yes: the beta" "['askdep 1.0.0', 'askm 1.1.0-beta.1']" "$(j '[s["id"]+" "+s["version"] for s in d["steps"]]')"
 rm $ON
 
 # ---- the rest of #700's review
