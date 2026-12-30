@@ -51,6 +51,12 @@
       "repos": [
         "https://github.com/isaacwisdom/bluetooth-pan-hmgapi"
       ]
+    },
+    "334060c0-79ea-8420-8fec-9cd56190e9f0": {
+      "name": "zpoon",
+      "repos": [
+        "https://github.com/zpoon/gen5w-kilowatch"
+      ]
     }
   }
 }
