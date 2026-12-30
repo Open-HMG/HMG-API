@@ -119,7 +119,7 @@ final class HomeWifiPage {
             Ui.button(state, "Move the hotspot", new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    move();
+                    move(w);
                 }
             });
         }
@@ -181,11 +181,10 @@ final class HomeWifiPage {
         });
     }
 
-    /** the way out of a clash without a restart (hmgapid wifi move), at the owner's choice */
-    private void move() {
+    /** the way out of a clash now, without a restart or waiting for P (hmgapid wifi move), at the owner's choice */
+    private void move(WifiNow w) {
         new Ui.Ask(a).setTitle("Move the hotspot now?")
-                .setMessage("The CarPlay and Android Auto hotspot gets other addresses, and home Wi-Fi can join. Phones on it drop, and Android "
-                        + "Auto may not connect again until the head unit restarts. A restart alone also fixes it.")
+                .setMessage(w.moving())
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Move", new DialogInterface.OnClickListener() {
                     @Override
@@ -277,6 +276,7 @@ final class HomeWifiPage {
             n.freq = w.optInt("freq");
             n.beside = w.optBoolean("beside");
             n.clash = w.optBoolean("clash");
+            n.moves = w.optBoolean("moves");
             n.on = w.optBoolean("on");
         } catch (Exception e) {
             // as off

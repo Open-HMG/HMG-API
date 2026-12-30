@@ -140,7 +140,7 @@ final class HomeWifi {
 
     /**
      * the Wi-Fi keeper's services.txt line, or null when neither home Wi-Fi nor the projection AP is
-     * wanted (its script and state/wifi.txt written: "home", "projection <mod>" lines). From boot:
+     * wanted (its script and state/wifi.txt written: "home", "projection <mod>" and "address <boot> <checked> <for>" lines). From boot:
      * the projection AP has to be up before the phone's Bluetooth reconnects.
      */
     static String service(Engine e, Map<String, Map<String, Object>> json, Set<String> on) throws Exception {
@@ -149,6 +149,8 @@ final class HomeWifi {
         StringBuilder asks = new StringBuilder();
         if (on(e)) asks.append("home\n");
         for (String id : proj) asks.append("projection ").append(id).append('\n');
+        String since = asks.length() == 0 ? null : address(e, json, on);   // (alone it's no reason to run the keeper)
+        if (since != null) asks.append("address ").append(since).append('\n');
         ModRuntime.writeIfChanged(new File(e.stateDir, "wifi.txt"), asks.toString());
         ModRuntime.writeIfChanged(new File(e.stateDir, AP2_DEFAULT), ap2Default(e.facts) + "\n");
         if (asks.length() == 0) {
@@ -162,6 +164,78 @@ final class HomeWifi {
             if (!tmp.renameTo(script)) throw new java.io.IOException("can't write wifi.sh");
         }
         return "hmgapi wifi root boot yes script " + SCRIPT_PATH + " - " + Integer.toHexString(SCRIPT.hashCode());
+    }
+
+    /**
+     * Mods that have the car's Android Auto app look the hotspot's address up again each time the hotspot comes on (by itself
+     * it does that once per run), and since which version. Known here by version, not by a mod.json field, so releases
+     * that are out already count. Last, the mod's own setting that has to be on for it (a toggle, on when it says nothing).
+     * Wireless CarPlay + Android Auto: its HotspotAddress, first released in 3.0.0-beta.2, part of "reconnect".
+     */
+    static final String[][] LOOKS_UP_ADDRESS = { { "wireless-carplay-aa", ">=3.0.0-beta.2", "reconnect" } };
+    /** the class of the Android Auto app they find its lookup by: without it in this car's map they leave the app alone */
+    static final String EXPLORER = "androidauto.WirelessExplorer";
+
+    /**
+     * state/wifi.txt's "address <boot> <checked> <for>": such a mod is on, its setting too, and it runs on this unit. boot:
+     * the boot (boot_id) it was first seen so. Mods get into the apps only as the head unit starts, so the keeper counts on
+     * it from the next boot on (a2fresh), and moves the hotspot by itself when home Wi-Fi's network has its addresses. The
+     * boot stays while the mod does. checked: the boot this was last looked at in; the keeper asks for it once in a boot
+     * where nothing else did (what fitted the last boot may not have loaded in this one). for: the mods, HMG-API, firmware,
+     * maps and map settings it was checked with; the same ones in the same boot: not again (the car's map is slow to read,
+     * and every setting that's changed comes by here). Null: no such mod.
+     */
+    static String address(Engine e, Map<String, Map<String, Object>> json, Set<String> on) {
+        for (String[] m : LOOKS_UP_ADDRESS) {
+            if (!on.contains(m[0])) continue;
+            Map<String, Object> mj = json.get(m[0]);
+            try {
+                if (!Version.satisfies(String.valueOf(mj.get("version")), m[1]) || !set(e, m[0], m[2])) continue;
+                StringBuilder with = new StringBuilder(Engine.HMGAPI_VERSION + " " + SystemCheck.ignored(e.hmgapi, m[0]) + " " + mj);
+                for (String id : on) with.append(' ').append(id).append(' ').append(json.get(id).get("version"));
+                maps(e, with);
+                String boot = Engine.read(new File(e.root + "/proc/sys/kernel/random/boot_id")).trim(), first = boot;
+                if (boot.isEmpty()) return null;
+                String now = " " + boot + " " + Integer.toHexString(with.toString().hashCode());
+                File asks = new File(e.stateDir, "wifi.txt");
+                if (asks.isFile()) for (String l : Engine.read(asks).split("\n")) {
+                    if (!l.matches("address \\S+ \\S+ \\S+")) continue;
+                    first = l.split(" ")[1];
+                    if (l.endsWith(now)) return first + now;
+                }
+                if (runs(e, m[0], mj)) return first + now;
+            } catch (Exception x) {
+                // an unreadable version or boot_id: as without the mod
+            }
+        }
+        return null;
+    }
+
+    /** a mod's toggle as its hook code reads it (hook.Mods.settings, settingBoolean(key, true)): default, owner's value, profile's */
+    private static boolean set(Engine e, String id, String key) {
+        File dir = new File(e.data, "mods/" + id);
+        Map<String, Object> v = Settings.of(dir, false).defaults();
+        v.putAll(Profiles.owner(e.data, dir, id, Profiles.current(e.data)));
+        return !Boolean.FALSE.equals(v.get(key));
+    }
+
+    /** what decides which map hooks run with here (CarMap.load), without reading it: a change is looked at again */
+    private static void maps(Engine e, StringBuilder with) {
+        String fw = String.valueOf(e.facts.get("firmware"));
+        with.append(' ').append(fw).append(' ').append(e.hmgapi == null ? null : e.hmgapi.get("testing_maps"));
+        for (String f : new String[] { "settings/allow/testing_maps", "settings/allow/no_local_points", "state/local-map.json", "state/map-check.json" })
+            with.append(' ').append(new File(e.data, f).lastModified());
+        for (File make : CarMap.list(new File(e.data, "maps"))) for (File model : CarMap.list(make)) for (File region : CarMap.list(model))
+            with.append(' ').append(new File(region, fw + "/car.json").lastModified());
+    }
+
+    /** does the mod's hook code load on this unit (as hook.Mods decides it), with the app's class in the map? */
+    private static boolean runs(Engine e, String id, Map<String, Object> mj) {
+        if (!SystemCheck.ignored(e.hmgapi, id) && SystemCheck.check(mj.get("system"), e.facts, SystemCheck.asksHotspot(mj)) != null) return false;
+        CarMap map = CarMap.load(e.root, e.facts, e.hmgapi);
+        boolean anyCar = e.host && "1".equals(Engine.env("HMGAPI_TEST_ANY_CAR", ""));   // desktop tests: no map
+        return (anyCar || map.runnable && map.points.containsKey(EXPLORER))
+                && !e.hookPlan(HookPlan.enabled(new File(e.data, "mods")), map).refused.containsKey(id);
     }
 
     /** ap2 mode's default on this unit, in state/ap2.default (read by the keeper's a2rule, hmgapid's ap2_on and
@@ -204,7 +278,7 @@ final class HomeWifi {
         "# the hotspot comes back as it was. While joined, the car's own traffic stays on mobile data; only",
         "# the mods that asked (and HMG-API) go through home Wi-Fi. For mods that ask (\"wifi\": {\"projection\": true}),",
         "# it brings the projection AP (apMode 2) up once each boot, once Android has finished booting (and 30 s up).",
-        "# What's wanted: $ASKS (\"home\", \"projection <mod>\" lines; the engine writes it).",
+        "# What's wanted: $ASKS (\"home\", \"projection <mod>\" lines; \"address <boot> <checked>\": a2fresh; the engine writes it).",
         "#   sh wifi.sh                 keep (the service)",
         "#   sh wifi.sh down            the client off, the hotspot back as it was (the uninstaller, home Wi-Fi off)",
         "#   sh wifi.sh now [minutes] | back   home Wi-Fi on request (the car in P; 0: until out of P), and back (hmgapid wifi)",
@@ -247,7 +321,8 @@ final class HomeWifi {
         "# projection hotspot runs beside it on $A2I: home Wi-Fi up or searching doesn't hold the radio then",
         "status() {",
         "    pb=; a2mode && pb=\", \\\"beside\\\": true\"",
-        "    a2mode && a2now clashed && pb=\"$pb, \\\"clash\\\": true\"   # off because its network uses the hotspot's addresses (a2subclash)",
+        "    # off because its network uses the hotspot's addresses (a2subclash); moves: the hotspot moves off them by itself in P",
+        "    a2mode && a2now clashed && { pb=\"$pb, \\\"clash\\\": true\"; ! a2now moves || pb=\"$pb, \\\"moves\\\": true\"; }",
         "    client_mode && pb=\"$pb, \\\"on\\\": true\"   # home Wi-Fi has the car's client now, joined or not: there's something to go back from",
         "    pub_new=\"{\\\"state\\\": \\\"$1\\\", \\\"rssi\\\": ${2:-0}, \\\"freq\\\": ${3:-0}$pb}\" pub_now=$(now)",
         "    [ \"$pub_new\" = \"$pub_s\" ] && [ $((pub_now - pub_t)) -lt 20 ] && [ -f $PUB ] && return",
@@ -717,7 +792,7 @@ final class HomeWifi {
         "    client_mode || [ -f $CLIENT ] || { echo \"" + APPLY + "\"; return 1; }",
         "    [ -n \"$(saved)\" ] || { echo \"no saved networks: add one first\"; return 1; }",
         "    beside=; a2mode && beside=1",
-        "    [ -z \"$beside\" ] || ! a2now clashed || { echo \"your home network uses the same addresses as the car's hotspot: restart the head unit and both work, or move the hotspot now (hmgapid wifi move; Android Auto may then need a restart)\"; return 1; }",
+        "    [ -z \"$beside\" ] || ! a2now clashed || a2now moves || { echo \"your home network uses the same addresses as the car's hotspot: restart the head unit and both work, or move the hotspot now (hmgapid wifi move; Android Auto may then need a restart)\"; return 1; }",
         "    [ \"$(reading gear.park)\" = 1 ] || { if [ -n \"$beside\" ]; then echo \"shift to P first: Connect now starts home Wi-Fi in P only\"; else echo \"shift to P first: home Wi-Fi turns the car's Wi-Fi for CarPlay and Android Auto off\"; fi; return 1; }",
         "    while case $m in 0?*) true ;; *) false ;; esac; do m=${m#0}; done   # 030 is 30, not octal",
         "    mkdir -p $W; rm -f $W/hold $W/ended $A2/burst.t $A2/burst.0 $A2/burst.end",
@@ -725,6 +800,7 @@ final class HomeWifi {
         "    # it goes back to 5 GHz out of P (a2driveband), also after Back or the minutes: once more",
         "    pj=\"wireless CarPlay and Android Auto are off meanwhile\"",
         "    [ -n \"$beside\" ] && pj=\"wireless CarPlay and Android Auto stay on, sharing home Wi-Fi's channel: a phone may drop for a moment, on 2.4 GHz once more when you shift out of P\"",
+        "    [ -n \"$beside\" ] && a2now clashed && pj=\"your network uses the same addresses as the CarPlay and Android Auto hotspot, so the hotspot moves to others first: phones on it drop for a moment\"",
         "    if [ \"$m\" = 0 ]; then",
         "        echo \"$(boot) 0\" > $W/manual",
         "        echo \"home Wi-Fi on until you shift out of P ($pj)\"",
@@ -734,10 +810,11 @@ final class HomeWifi {
         "    fi",
         "}",
         "# the owner's go for the move a2subclash holds back",
+        "a2cost() { if a2fresh; then echo \"phones drop for a moment\"; else echo \"phones drop; Android Auto may not connect until the head unit restarts\"; fi; }",
         "move() {",
         "    a2mode && a2now clashed || { echo \"nothing to move: home Wi-Fi and the hotspot don't use the same addresses\"; return 1; }",
         "    boot > $A2/move",
-        "    echo \"the hotspot moves to other addresses within a few seconds, and home Wi-Fi can join again. Phones drop, and Android Auto may not connect until the head unit restarts\"",
+        "    echo \"the hotspot moves to other addresses within a few seconds, and home Wi-Fi can join again ($(a2cost))\"",
         "}",
         "back() {",
         "    rm -f $W/manual",
@@ -912,7 +989,7 @@ final class HomeWifi {
         "        st=$(wpa STATUS)",
         "        up=2",
         "        # joined on the hotspot's own addresses: seen before anything is routed there, not at the next check",
-        "        if [ \"$(echo \"$st\" | field wpa_state)\" = COMPLETED ] && a2mode && a2active && a2clash; then a2subclash; st=$(wpa STATUS); fi",
+        "        if [ \"$(echo \"$st\" | field wpa_state)\" = COMPLETED ] && a2mode && a2active && a2clash; then a2subclash; st=$(wpa STATUS) p=$(reading parked); fi   # (a move uses $p too)",
         "        if a2mode && a2now clashed; then",
         "            lgw=; [ -f $W/lease ] && { route_down; rm -f $W/upfail; }",
         "            status paused; return",
@@ -938,7 +1015,7 @@ final class HomeWifi {
         "            if a2mode && ! a2client && { t=$(a2since $A2/clienton.t); [ -z \"$t\" ] || [ \"$t\" -ge 60 ]; }; then   # something else turned it off: on again, once a minute at most",
         "                a2stamp $A2/clienton.t; r=$(tool client on); say \"home Wi-Fi: the car's client was turned off by something else: on again ($r)\"",
         "            fi",
-        "            if a2mode && [ \"$pw\" = on ] && [ \"$p\" != 1 ] && [ -z \"$ask\" ] && [ \"$(echo \"$st\" | field wpa_state)\" != COMPLETED ]; then   # ap2 mode, the car on (not Connect now): lost, so no searching until parked",
+        "            if a2mode && [ \"$pw\" = on ] && [ \"$p\" != 1 ] && [ -z \"$ask\" ] && ! a2joining && [ \"$(echo \"$st\" | field wpa_state)\" != COMPLETED ]; then   # ap2 mode, the car on (not Connect now): lost, so no searching until parked",
         "                [ -f $W/lease ] && { route_down; rm -f $W/upfail; }",
         "                a2now nosearch || { wpa DISCONNECT >/dev/null; boot > $A2/nosearch; say \"home Wi-Fi lost with the car on: not searching until the car parks (or Connect now, in P)\"; }",
         "                status waiting; return",
@@ -1012,6 +1089,7 @@ final class HomeWifi {
         "# a new boot: the pid files and the lock from the last one go before anything reads them",
         "a2boot() {",
         "    a2ifnow   # each pass: the interface this boot's start used, whichever process started it",
+        "    [ ! -f $X/data/hmgapi/SAFE ] || a2now nomods || { mkdir -p $A2; boot > $A2/nomods; }   # safe mode at some time in this boot (a2fresh)",
         "    [ \"$(cat $A2/pids.boot 2>/dev/null)\" = \"$(boot)\" ] && return 0",
         "    mkdir -p $A2; rm -f $A2/hostapd.pid $A2/dnsmasq.pid $A2/data.pid $A2/downwanted $A2/freqlist.orig $A2/search.t $A2/proptx.was $A2/iface; rm -rf $A2/lock   # (a restart reloads wpa_supplicant's networks; the driver's proptx is its default again)",
         "    rm -f $A2/move $A2/leases   # asked for, or joined, before the restart",
@@ -1044,8 +1122,8 @@ final class HomeWifi {
         "}",
         "# every IPv4 address and route destination on the unit (home lease, eth0, rmnet*, ncm0, ...), with their own prefixes;",
         "# not home Wi-Fi's while it's kept off for the hotspot's addresses (a2subclash: what's left of them is going)",
-        "a2nets() {",
-        "    no=; a2now clashed && no=$I",
+        "a2nets() {   # $1: nor what's left of them while it's paused (a2up_)",
+        "    no=; { [ -n \"$1\" ] || a2now clashed; } && no=$I",
         "    ip -4 addr 2>/dev/null | while read -r k a rest; do [ \"$k\" = inet ] || continue; case \" $rest \" in *\" ${no:-none} \"*) ;; *) echo \"$a\" ;; esac; done",
         "    ip -4 route 2>/dev/null | while read -r d rest; do case \" $rest \" in *\" dev ${no:-none} \"*) continue ;; esac; case $d in ([0-9]*.*/*) echo \"$d\" ;; ([0-9]*.*) echo \"$d/32\" ;; esac; done",
         "}",
@@ -1080,10 +1158,10 @@ final class HomeWifi {
         "        case \" $(echo $(cat $A2/homenets 2>/dev/null)) \" in *\" $hn \"*) ;; *) mkdir -p $A2; echo $hn >> $A2/homenets ;; esac",
         "    done",
         "}",
-        "# the hotspot's address is fixed for the boot ($A2/used, \"<boot> <subnet>\", from its first start): the car's Android Auto",
-        "# app looks it up once and goes on giving it to phones, so after a move from 192.168.0.1 to 192.168.77.1 it failed at",
-        "# every try until that app was restarted (seen on a US Ioniq 5, 260903). So home Wi-Fi gives way (a2subclash), and the",
-        "# owner can ask for the move (wifi move)",
+        "# the hotspot keeps its address for the boot ($A2/used, \"<boot> <subnet>\", from its first start): the car's Android Auto app",
+        "# looks it up once and goes on giving it to phones, so after a move from 192.168.0.1 to 192.168.77.1 it failed at every",
+        "# try until that app was restarted (seen on a US Ioniq 5, 260903). So home Wi-Fi gives way (a2subclash), and the owner can",
+        "# ask for the move (wifi move). With a mod that has the app look it up again (a2fresh), the hotspot moves by itself",
         "a2used() { [ -f $A2/used ] && read -r ub us < $A2/used && [ \"$ub\" = \"$(boot)\" ] && [ -n \"$us\" ]; }",
         "# an older keeper (2.0 beta.1) ran before this one in this boot and kept no $A2/used: a phone that joined its hotspot",
         "# says where it was ($A2/leases, \"<until> <mac> <address> ...\", emptied at each start)",
@@ -1098,19 +1176,43 @@ final class HomeWifi {
         "    a2used || client_mode || a2active && return 0",
         "    case \" $(echo $(a2homenets)) \" in *\" 192.168.0.1/\"*) mkdir -p $A2; echo \"$(boot) 192.168.0\" > $A2/used ;; esac",
         "}",
+        "a2free() { for n in $nets; do a2ov \"$1.0/24\" \"$n\" && return 1; done; return 0; }",
         "a2subnet() {   # the one it had this boot, else the first nothing overlaps",
-        "    nets=$(a2nets) met=\" $(echo $(cat $A2/homenets 2>/dev/null)) \"",
-        "    if a2used; then",
-        "        free=1; for n in $nets; do a2ov \"$us.0/24\" \"$n\" && { free=; break; }; done",
-        "        [ -n \"$free\" ] && { echo $us; return 0; }",
-        "    fi",
+        "    nets=$(a2nets $1) met=\" $(echo $(cat $A2/homenets 2>/dev/null)) \"",
+        "    a2used && a2free $us && { echo $us; return 0; }",
         "    for s in $a2subs \"\" $a2subs; do   # first without the ones home Wi-Fi's networks use, then any that's free now",
         "        [ -n \"$s\" ] || { met=; continue; }",
         "        case $met in *\" $s \"*) continue ;; esac",
-        "        free=1",
-        "        for n in $nets; do a2ov \"$s.0/24\" \"$n\" && { free=; break; }; done",
-        "        [ -n \"$free\" ] && { echo $s; return 0; }",
+        "        a2free $s && { echo $s; return 0; }",
         "    done",
+        "    return 1",
+        "}",
+        "# a mod has Android Auto look the address up again at each start of the hotspot, and has been in the apps since this boot's",
+        "# start: the engine's \"address <boot> <checked>\" (HomeWifi.address), the boot it was first there. Not one from this boot, nor",
+        "# with safe mode on at some time in it: the running app may not have the hook. Not looked at in this boot yet (the engine",
+        "# writes it when something changes): asked for now, once (a few seconds, and only when the addresses do meet). An engine at",
+        "# work (an install, an apply) isn't waited for, the hotspot needs its keeper: hmgapid has it looked at after that",
+        "# (state/publish.want), and until then it isn't known ($A2/unsure, a2sure). 0 yes, 1 no, 2 not known yet",
+        "a2fresh() {",
+        "    set -- $(wants address); af=$1",
+        "    [ -n \"$af\" ] && [ \"$af\" != \"$(boot)\" ] && ! a2now nomods || return 1",
+        "    [ \"$2\" = \"$(boot)\" ] && return 0",
+        "    mkdir -p $A2",
+        "    if ! a2now looked; then",
+        "        boot > $A2/looked; HMGAPI_LOCK_WAIT=10 CLASSPATH=$JAR app_process /system/bin hmgapi.engine.Engine publish-state >/dev/null 2>&1",
+        "        set -- $(wants address); [ \"$1\" = \"$af\" ] || return 1",
+        "        [ \"$2\" = \"$(boot)\" ] && return 0",
+        "        : > $X/data/hmgapi/state/publish.want",
+        "    fi",
+        "    boot > $A2/unsure; return 2",
+        "}",
+        "# may the hotspot move by itself off home Wi-Fi's addresses ($A2/homenets has them already)? The projection one only (the",
+        "# owner's own is theirs to move), once for each start of it, not after a move that failed in this boot ($A2/moveno), and",
+        "# only to a subnet that's free and that no network met at home uses: each move uses one up, so there's never a loop",
+        "a2moves() {",
+        "    [ \"$(cat $A2/apmode 2>/dev/null)\" != 1 ] && ! a2now moveno && [ \"$(cat $A2/automoved 2>/dev/null)\" != \"$(boot) $(cat $A2/gen 2>/dev/null)\" ] && a2fresh || return 1",
+        "    nets=$(a2nets) met=\" $(echo $(cat $A2/homenets 2>/dev/null)) \"",
+        "    for sp in $a2subs; do case $met in *\" $sp \"*) ;; *) a2free $sp && return 0 ;; esac; done",
         "    return 1",
         "}",
         "# hostapd's config for $A2I, channel $1, width $2: the network wireless CarPlay and Android Auto give the",
@@ -1209,8 +1311,15 @@ final class HomeWifi {
         "    fi",
         "    # home Wi-Fi not wanted now: the client idle (disconnected), the hotspot on its own channel",
         "    client_mode || wpa DISCONNECT >/dev/null",
-        "    # started again: Android Auto knows it by its address, so home Wi-Fi gives way (also one Android joined by itself)",
-        "    a2used && ! a2now clashed && a2homeon $us && a2homeoff $us",
+        "    # started again: Android Auto knows it by its address, so home Wi-Fi gives way (also one Android joined by itself),",
+        "    # with a mod that refreshes it until the move at a check in P (a2movep). Out of P at once; in P its band first, and",
+        "    # paused for that instead: the same address too",
+        "    left=",
+        "    if a2used && ! a2now clashed && a2homeon $us; then",
+        "        a2homenet; a2clashnet",
+        "        if client_mode && [ \"$(reading gear.park)\" = 1 ] && a2moves; then a2settle || left=1; fi",
+        "        [ -n \"$left\" ] || a2homeoff $us",
+        "    fi",
         "    [ -n \"$proj\" ] && client_mode && [ -z \"$banded\" ] && a2band   # for projection: it wants 5 GHz (a2follow_ did that already)",
         "    st=$(wpa STATUS); cf=$(echo \"$st\" | field freq)",
         "    if client_mode && [ \"$(echo \"$st\" | field wpa_state)\" = COMPLETED ] && [ -n \"$cf\" ]; then",
@@ -1259,7 +1368,7 @@ final class HomeWifi {
         "    echo \"$(boot) $A2I\" > $A2/iface   # the name this boot's start used: every pass and process reads it (a2ifnow)",
         "    a2mac || return 1",
         "    ip addr flush dev $A2I 2>/dev/null",
-        "    s=$(a2subnet) || { echo \"no free subnet for the hotspot (192.168.77, 172.20.77, 10.247.77, 192.168.0 all in use)\"; return 1; }",
+        "    s=$(a2subnet $left) || { echo \"no free subnet for the hotspot (192.168.77, 172.20.77, 10.247.77, 192.168.0 all in use)\"; return 1; }",
         "    [ -n \"$plain\" ] || { r=$(tool projection-config $A2/projection) || echo \"the projection network: $r\"; }",
         "    a2conf $c $w || return 1",
         "    if [ -n \"$plain\" ]; then echo 1 > $A2/apmode; else echo 2 > $A2/apmode; fi   # WifiManager's apMode: what the hooks and broadcasts say",
@@ -1524,7 +1633,9 @@ final class HomeWifi {
         "    a2mode && a2active && a2heal",
         "    a2mode && a2active && a2driveband",
         "    a2scan",
-        "    a2mode && a2now move && a2move",
+        "    a2mode && a2now move && { if a2now clashed; then a2move; else rm -f $A2/move; fi; }   # (moved since it was asked for: not again)",
+        "    a2mode && a2active && a2now clashed && a2now unsure && { a2fresh; [ $? = 2 ] || a2sure; }   # known now, yes or no",
+        "    a2mode && a2active && a2now clashed && a2now moves && a2movep",
         "    a2mode && a2active && a2clash && a2subclash",
         "    a2mode && a2active && client_mode && a2follow",
         "    a2mode && a2active && a2data_tick",
@@ -1663,7 +1774,7 @@ final class HomeWifi {
         "    if [ -f $A2/paused ]; then rm -f $A2/paused $A2/radarhold; a2scan; client_mode && wpa RECONNECT >/dev/null; fi",
         "}",
         "a2park() {   # parked: no longer paused for projection, searching again after a drive",
-        "    a2now clashed && return 0   # off for the hotspot's addresses: until the next restart, or the owner's move",
+        "    a2now clashed && return 0   # off for the hotspot's addresses: until the next restart, or a move (a2move)",
         "    [ -f $A2/nosearch ] || [ -f $A2/paused ] || return 0",
         "    # paused for a radar channel the hotspot can't share: stays paused at this stop, not after a drive (nosearch)",
         "    a2now radarhold && a2active && [ ! -f $A2/nosearch ] && return 0",
@@ -1682,6 +1793,7 @@ final class HomeWifi {
         "    c=$(a2hapd STATUS | field channel); [ -n \"$c\" ] || return 0",
         "    { [ \"$c\" -le 14 ] || { [ \"$c\" -ge 52 ] && [ \"$c\" -le 144 ]; }; } 2>/dev/null || return 0",
         "    { a2parked || [ \"$(reading gear.park)\" = 1 ]; } && return 0",
+        "    a2now clashed || ! a2same || return 0   # home Wi-Fi joined on its addresses just now: off for that first (a2subclash)",
         "    a2lock 0 >/dev/null || return 0",
         "    say \"driving: the projection hotspot back to 5 GHz (it was on channel $c, home Wi-Fi's while parked)\"",
         "    proj=1 plain=; a2band",
@@ -1689,33 +1801,100 @@ final class HomeWifi {
         "    echo \"$(boot) $(cat $A2/gen 2>/dev/null)\" > $A2/bandmove   # once: not again for this start",
         "    a2unlock",
         "}",
-        "# home Wi-Fi gives way to the hotspot, for this boot: left (its key and network stay saved)",
-        "a2homeoff() {",
-        "    a2homenet; wpa STATUS | field id > $A2/clashid   # which network (net_drop)",
-        "    boot > $A2/clashed; boot > $A2/paused; wpa DISCONNECT >/dev/null",
-        "    say \"home Wi-Fi uses the same addresses as the hotspot ($1.x), and moving the hotspot would keep Android Auto from connecting until the next restart: home Wi-Fi is off until then. The next restart uses other addresses, so both work. To move the hotspot now: hmgapid wifi move\"",
+        "# home Wi-Fi gives way to the hotspot: left (its key and network stay saved), until the hotspot moves by itself in P where it",
+        "# may (a2moves), else for this boot",
+        "a2homeoff() {   # $1 the hotspot's subnet. Off first: whether the hotspot can move may take the engine a while (a2fresh)",
+        "    a2homenet; boot > $A2/clashed; boot > $A2/paused; wpa DISCONNECT >/dev/null",
+        "    rm -f $A2/moves $A2/unsure",
+        "    if a2moves; then",
+        "        boot > $A2/moves",
+        "        say \"home Wi-Fi uses the same addresses as the hotspot ($1.x): home Wi-Fi is off for now. With home Wi-Fi on and the car in P the hotspot moves to others by itself, and home Wi-Fi joins again (phones on the hotspot drop for a moment). To move it now: hmgapid wifi move\"",
+        "    else a2stays $1; fi",
         "}",
+        "a2stays() {",
+        "    if a2now unsure; then say \"home Wi-Fi uses the same addresses as the hotspot ($1.x): home Wi-Fi is off for now. HMG-API is busy, and looks later whether the hotspot can move to others by itself. A restart uses others too. To move the hotspot now: hmgapid wifi move\"; return 0; fi",
+        "    if a2fresh; then sw=\"the hotspot can't move by itself before the next restart\"; else sw=\"moving the hotspot would keep Android Auto from connecting until the next restart\"; fi",
+        "    say \"home Wi-Fi uses the same addresses as the hotspot ($1.x), and $sw: home Wi-Fi is off until then. The next restart uses other addresses, so both work. To move the hotspot now: hmgapid wifi move\"",
+        "}",
+        "a2sure() {   # the engine has looked since (a2fresh): what it means for the clash that's on",
+        "    rm -f $A2/unsure; a2moves || { a2stays $(cat $A2/subnet 2>/dev/null); return 0; }",
+        "    boot > $A2/moves; say \"the hotspot can move by itself: with home Wi-Fi on and the car in P it does, and home Wi-Fi joins again (phones on the hotspot drop for a moment)\"",
+        "}",
+        "# the network that has the hotspot's addresses: which one (net_drop), and whether it's on a band projection doesn't share",
+        "# (2.4 GHz, a radar channel) and that isn't settled yet ($A2/clashband: a2movep)",
+        "a2clashnet() {",
+        "    st=$(wpa STATUS); echo \"$st\" | field id > $A2/clashid; c=$(a2ch $(echo \"$st\" | field freq)); rm -f $A2/clashband",
+        "    { [ \"$c\" -ge 36 ] && { [ \"$c\" -lt 52 ] || [ \"$c\" -gt 144 ]; }; } 2>/dev/null || boot > $A2/clashband",
+        "}",
+        "# in P only, with the lock held: that network's band first (a2band), as on any network, so no phone drops for one that's then",
+        "# paused. False: paused for that, or not joined any more",
+        "a2settle() { a2band; rm -f $A2/clashband; [ \"$(wpa STATUS | field wpa_state)\" = COMPLETED ]; }",
         "a2subclash() {   # something else on the unit uses the hotspot's subnet since it started",
         "    s=$(cat $A2/subnet 2>/dev/null); [ -n \"$s\" ] || return 0",
         "    if a2now clashed; then   # already off for it: joined again by itself, off again",
         "        [ \"$(wpa STATUS | field wpa_state)\" != COMPLETED ] || wpa DISCONNECT >/dev/null",
         "        return 0",
         "    fi",
-        "    if a2homeon $s; then a2homeoff $s",
+        "    if a2homeon $s; then",
+        "        a2homenet; a2clashnet",
+        "        # in P: moved at once, home Wi-Fi staying joined, so it starts on its channel. Out of P (a gear that can't be read is a",
+        "        # drive) home Wi-Fi goes off before anything else: no scan, no other channel, no wait for the engine meanwhile",
+        "        if client_mode && [ \"$(reading gear.park)\" = 1 ] && a2moves; then",
+        "            [ \"$(wpa STATUS | field wpa_state)\" = COMPLETED ] || return 0   # left already (paused, lost), its address on the way out",
+        "            a2move auto && return 0",
+        "        fi",
+        "        a2homeoff $s",
         "    elif ! a2now othernet; then boot > $A2/othernet; say \"something else on the unit uses the hotspot's subnet ($s.0/24): it stays there until the next restart\"; fi",
         "}",
-        "# the owner asked (wifi move): the hotspot to addresses home Wi-Fi's network doesn't use, then home Wi-Fi again",
-        "a2move() {",
-        "    a2lock 0 >/dev/null || return 0",
-        "    rm -f $A2/move $A2/used $A2/othernet; a2homenet",
-        "    if a2run hostapd; then",
-        "        say \"asked for: the hotspot moves from $(cat $A2/subnet 2>/dev/null).x to other addresses (phones drop; Android Auto may not connect until the head unit restarts)\"",
-        "        a2restart \"the hotspot on $A2I is back on its new subnet\" \"the hotspot didn't come back\"",
-        "    fi",
-        "    rm -f $A2/clashed $A2/paused $A2/radarhold",
-        "    client_mode && { a2scan; wpa RECONNECT >/dev/null; }",
-        "    a2unlock",
+        "a2movep() {   # home Wi-Fi off for the addresses, and the hotspot may move by itself: in P now, with home Wi-Fi on",
+        "    client_mode && [ \"$(reading gear.park)\" = 1 ] || return 0",
+        "    a2moves || { rm -f $A2/moves; a2stays $(cat $A2/subnet 2>/dev/null); return 0; }   # (the mod turned off since, no subnet left)",
+        "    # it went off out of P on 2.4 GHz or a radar channel: joined again first, its band settled then (a2subclash, a2settle), so no",
+        "    # phone drops for one that can't stay beside projection, and only once for one that can",
+        "    if a2now clashband; then",
+        "        a2lock 0 >/dev/null || return 0",
+        "        say \"in P: home Wi-Fi joins again before the hotspot moves, to see if it can stay beside it (it wasn't on a 5 GHz channel they can share)\"",
+        "        a2rejoin; a2unlock",
+        "    else a2move auto; fi",
         "}",
+        "# home Wi-Fi back to its network, no longer off for the hotspot's addresses",
+        "a2rejoin() {",
+        "    rm -f $A2/clashed $A2/clashband $A2/paused $A2/radarhold $A2/move $A2/moves",
+        "    client_mode && { a2stamp $A2/rejoin; a2scan; wpa RECONNECT >/dev/null; }",
+        "}",
+        "# the hotspot to addresses home Wi-Fi's network doesn't use, then home Wi-Fi again: the owner asked (wifi move), or $1 auto, by",
+        "# itself (a2moves). 1: not moved (another ap2 change runs, or by itself with hostapd gone: a2heal's first, or not in P any more:",
+        "# looked at last, right before the phones drop). By itself with home Wi-Fi joined, that one's band first, with the hotspot still",
+        "# up (paused for it: 0, nothing to move for). One by itself that fails: the old addresses again, home Wi-Fi off, not tried by",
+        "# itself again in this boot",
+        "a2move() {",
+        "    a2lock 0 >/dev/null || return 1",
+        "    [ -z \"$1\" ] || { a2run hostapd && [ \"$(reading gear.park)\" = 1 ]; } || { a2unlock; return 1; }",
+        "    old=$(cat $A2/subnet 2>/dev/null) held= rc=0 banded=; a2now clashed && held=1",
+        "    if [ -n \"$1\" ] && [ -z \"$held\" ]; then",
+        "        a2settle || { a2unlock; a2now paused; return $?; }   # not joined any more: off for the addresses, moved at the next check",
+        "        [ \"$(reading gear.park)\" = 1 ] || { a2unlock; return 1; }   # that took a while",
+        "        banded=1   # settled: not once more with the hotspot down (a2up_)",
+        "    fi",
+        "    rm -f $A2/move $A2/moves $A2/used $A2/othernet; a2homenet",
+        "    if a2run hostapd; then",
+        "        if [ -n \"$1\" ]; then say \"home Wi-Fi uses the same addresses as the hotspot ($old.x): the hotspot moves to others by itself, in P (phones on it drop for a moment)\"",
+        "        else say \"asked for: the hotspot moves from $old.x to other addresses ($(a2cost))\"; fi",
+        "        a2restart \"the hotspot on $A2I is back on its new subnet\" \"the hotspot didn't come back\"",
+        "        [ -z \"$1\" ] || echo \"$(boot) $(cat $A2/gen 2>/dev/null)\" > $A2/automoved",
+        "    fi",
+        "    banded=",
+        "    if [ -n \"$1\" ] && [ $rc = 1 ] && a2mode; then",
+        "        echo \"$(boot) $old\" > $A2/used; boot > $A2/moveno; rm -f $A2/failn   # (one failure at most for the fall back: the old ones')",
+        "        a2homeoff $old",
+        "        a2restart \"the hotspot on $A2I is back on its old addresses\" \"the hotspot didn't come back (trying again in a minute)\"",
+        "        [ $rc != 1 ] || { a2stamp $A2/failed.t; a2resume; }",
+        "    elif [ -z \"$1\" ] || [ -n \"$held\" ]; then a2rejoin   # (the move asked for again while it moved: done)",
+        "    fi",
+        "    a2unlock; return 0",
+        "}",
+        "# just sent back to its network (a2rejoin): a minute to join, also with the car on, but only while in P",
+        "a2joining() { t=$(a2since $A2/rejoin); [ -n \"$t\" ] && [ \"$t\" -lt 60 ] && [ \"$(reading gear.park)\" = 1 ]; }",
         "a2follow() {",
         "    a2lock 0 >/dev/null || return 0   # another ap2 change runs (an apps' stop among them): not now",
         "    a2follow_; a2unlock",
@@ -1756,11 +1935,18 @@ final class HomeWifi {
         "    case $(cat $A2/data.state 2>/dev/null) in shared) md=\"shared ($(cat $A2/data.up 2>/dev/null))\" ;; noplan) md=\"no hotspot plan: local only\" ;; failed) md=\"didn't come up: local only\" ;; asking) md=asking ;; *) md=\"off: local only\" ;; esac",
         "    echo \"client $(echo \"$st\" | field wpa_state) $(echo \"$st\" | field freq) MHz | hotspot on $A2I$am $ap | subnet $(cat $A2/subnet 2>/dev/null || echo -) | mobile data $md\"",
         "}",
+        "# does home Wi-Fi's gateway answer? Not asked while the hotspot has the same addresses ($same, a2same: looked at while joined): the",
+        "# car would answer itself, or the question would leave through the hotspot. Then the scan and the join decide",
+        "a2same() { same=; sn=$(cat $A2/subnet 2>/dev/null); [ -n \"$sn\" ] && [ -d $NETD/$A2I ] && a2homeon $sn && same=1; }",
+        "a2gw() {",
+        "    [ -z \"$same\" ] || { echo \"not asked (the hotspot has the same addresses)\"; return 0; }",
+        "    gw=$(getprop dhcp.$I.gateway); [ -n \"$gw\" ] && ping -c 5 -i 0.2 -W 1 $gw 2>&1 | grep transmitted",
+        "}",
         "# the car's client to its network's 5 GHz side, in wpa_supplicant's memory only (the saved config untouched;",
         "# never RECONFIGURE: it drops the control socket on this unit; never SAVE_CONFIG). The network's own",
         "# band limit is kept first, so client24 can put it back",
         "c5() {",
-        "    mkdir -p $A2",
+        "    mkdir -p $A2; a2same",
         "    st=$(wpa STATUS)",
         "    [ \"$(echo \"$st\" | field wpa_state)\" = COMPLETED ] || { echo \"the car's client isn't joined\"; return 1; }",
         "    ss=$(echo \"$st\" | field ssid) id=$(echo \"$st\" | field id) cf=$(echo \"$st\" | field freq)",
@@ -1783,9 +1969,8 @@ final class HomeWifi {
         "    wpa DISCONNECT >/dev/null; zz 2; wpa RECONNECT >/dev/null",
         "    n=0; while [ \"$(wpa STATUS | field wpa_state)\" != COMPLETED ]; do n=$((n + 1)); [ $n -le 30 ] || break; zz 1; done",
         "    nf=$(wpa STATUS | field freq)",
-        "    gw=$(getprop dhcp.$I.gateway)",
-        "    p=$( [ -n \"$gw\" ] && ping -c 5 -i 0.2 -W 1 $gw 2>&1 | grep transmitted)",
-        "    ok=; case $nf in 5*) case $p in *\" 0 received\"*) ;; *\" received\"*) ok=1 ;; esac ;; esac",
+        "    p=$(a2gw)",
+        "    ok=; case $nf in 5*) case $p in *\" 0 received\"*) ;; *\" received\"*|\"not asked\"*) ok=1 ;; esac ;; esac",
         "    [ -n \"$ok\" ] && { echo \"on 5 GHz: $nf MHz ($bs dBm); gateway: $p\"; return 0; }",
         "    echo \"5 GHz didn't work ($nf MHz; gateway: ${p:-no answer}): back to both bands\"",
         "    c24 >/dev/null",
@@ -1794,7 +1979,7 @@ final class HomeWifi {
         "# parked on a radar channel the hotspot can't share: the car's client to the network's 2.4 GHz side, if the scan",
         "# has one (in memory only, as c5; c24 puts it back). Channels 1-11 only: allowed in every region",
         "c2g() {",
-        "    mkdir -p $A2",
+        "    mkdir -p $A2; a2same",
         "    st=$(wpa STATUS)",
         "    [ \"$(echo \"$st\" | field wpa_state)\" = COMPLETED ] || { echo \"the car's client isn't joined\"; return 1; }",
         "    ss=$(echo \"$st\" | field ssid) id=$(echo \"$st\" | field id)",
@@ -1813,9 +1998,8 @@ final class HomeWifi {
         "    wpa DISCONNECT >/dev/null; zz 2; wpa RECONNECT >/dev/null",
         "    n=0; while [ \"$(wpa STATUS | field wpa_state)\" != COMPLETED ]; do n=$((n + 1)); [ $n -le 30 ] || break; zz 1; done",
         "    nf=$(wpa STATUS | field freq)",
-        "    gw=$(getprop dhcp.$I.gateway)",
-        "    p=$( [ -n \"$gw\" ] && ping -c 5 -i 0.2 -W 1 $gw 2>&1 | grep transmitted)",
-        "    ok=; case $nf in 24*) case $p in *\" 0 received\"*) ;; *\" received\"*) ok=1 ;; esac ;; esac",
+        "    p=$(a2gw)",
+        "    ok=; case $nf in 24*) case $p in *\" 0 received\"*) ;; *\" received\"*|\"not asked\"*) ok=1 ;; esac ;; esac",
         "    [ -n \"$ok\" ] && { echo \"on 2.4 GHz: $nf MHz ($bs dBm); gateway: $p\"; return 0; }",
         "    echo \"2.4 GHz didn't work ($nf MHz; gateway: ${p:-no answer})\"",
         "    c24 >/dev/null",
