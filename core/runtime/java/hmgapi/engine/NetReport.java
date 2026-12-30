@@ -15,11 +15,16 @@ import java.util.regex.Pattern;
  *
  *   firewall_services  init services that load a firewall (an iptables script), their
  *                      state and the stock script (from the car's own image)
- *   iptables           the rules (iptables/ip6tables -S, filter, nat, mangle) and the
- *                      counters (-L -n -v -x), model-level, from the stock image
+ *   iptables           the rules (iptables/ip6tables -S, filter, nat, mangle) and each
+ *                      table's counters (-L -n -v -x: "4 counters" is filter's, as before;
+ *                      "4 nat counters", "4 mangle counters", "6 mangle counters"), model-level,
+ *                      from the stock image. A packet counted out in filter can still be dropped
+ *                      later, in mangle or nat POSTROUTING: only those tables' counters show it
  *   interfaces, routes, route_rules, sysctl
  *   drops              the kernel's firewall log lines (NFLOG, LOG), the last 100
- *   hmgapi             HMG-API's own rules in (net.applied) and its keeper's log
+ *   hmgapi             HMG-API's own rules in (net.applied), its network keeper's log, and
+ *                      the end of the Wi-Fi keeper's log (wifi_log: home Wi-Fi and the second
+ *                      hotspot), scrubbed as in the problem log: no network names, no IP addresses
  *
  * Addresses can be personal (a phone's link-local IPv6 comes from its MAC; the modem's
  * address is the car's), so outside the rules: MACs removed, IPv6 interface ids
@@ -41,6 +46,10 @@ final class NetReport {
                 ipt.put(v + " " + t, scrub(run(tool(v), "-t", t, "-S")));
             }
             ipt.put(v + " counters", scrub(run(tool(v), "-L", "-n", "-v", "-x")));
+            for (String t : new String[] { "nat", "mangle" }) {
+                if ("6".equals(v) && "nat".equals(t)) continue;
+                ipt.put(v + " " + t + " counters", scrub(run(tool(v), "-t", t, "-L", "-n", "-v", "-x")));
+            }
         }
         n.put("iptables", ipt);
         n.put("interfaces", scrub(run("ip", "-o", "addr", "show")));
@@ -78,6 +87,7 @@ final class NetReport {
         }
         own.put("rules_in", (long) rules);
         own.put("keeper_log", tail(new File(e.data, "logs/hmgapi/net.log"), 40));
+        own.put("wifi_log", wifiTail(e, 60));
         n.put("hmgapi", own);
         return n;
     }
@@ -182,6 +192,63 @@ final class NetReport {
         return out;
     }
 
+    /**
+     * the last n lines of the Wi-Fi keeper's log (wifi.log, after hmgapid's one older file), scrubbed
+     * as the problem log does: the saved and seen networks' names, anything after "ssid=", "psk=" and
+     * the like, and every IP address out. The keeper's time at the start of a line is kept
+     */
+    static List<Object> wifiTail(Engine e, int n) {
+        List<String> ls = new ArrayList<String>();
+        for (String name : new String[] { "wifi.log.1", "wifi.log" }) {
+            try {
+                File f = new File(e.data, "logs/hmgapi/" + name);
+                if (f.isFile()) for (String l : Engine.read(f).split("\n")) if (!l.trim().isEmpty()) ls.add(l);
+            } catch (Exception x) {
+                // unreadable: left out
+            }
+        }
+        List<Object> out = new ArrayList<Object>();
+        if (ls.isEmpty()) return out;
+        List<String> names = ProblemLog.networkNames(e);
+        for (String l : ls.subList(Math.max(0, ls.size() - n), ls.size())) {
+            Matcher m = ProblemLog.WIFI_TIME.matcher(l);
+            String time = m.find() ? m.group() : "";
+            out.add(time + ProblemLog.scrubWifi(l.substring(time.length()), names));
+        }
+        return out;
+    }
+
+    static final Pattern CHAIN = Pattern.compile("^Chain (\\S+) ");
+    static final Pattern COUNTED = Pattern.compile("^\\s*(\\d+)\\s+\\d+\\s+(DROP|REJECT)\\b");
+
+    /**
+     * the packets HMG-API's own chains (HMGAPI_*) dropped or refused, per table and chain with any,
+     * from the counters: "4 mangle HMGAPI_HOMECELL 429". Nothing when none was counted
+     */
+    @SuppressWarnings("unchecked")
+    static List<String> ownDrops(Map<String, Object> ipt) {
+        List<String> out = new ArrayList<String>();
+        for (Map.Entry<String, Object> en : ipt.entrySet()) {
+            String k = en.getKey();
+            if (!k.endsWith(" counters")) continue;
+            String[] w = k.split(" ");
+            String table = w.length == 2 ? w[0] + " filter" : w[0] + " " + w[1];
+            Map<String, Long> per = new LinkedHashMap<String, Long>();
+            String chain = null;
+            for (String l : String.valueOf(en.getValue()).split("\n")) {
+                Matcher c = CHAIN.matcher(l);
+                if (c.find()) { chain = c.group(1); continue; }
+                if (chain == null || !chain.startsWith("HMGAPI_")) continue;
+                Matcher m = COUNTED.matcher(l);
+                if (!m.find()) continue;
+                long p = Long.parseLong(m.group(1));
+                if (p > 0) per.put(chain, (per.containsKey(chain) ? per.get(chain) : 0L) + p);
+            }
+            for (Map.Entry<String, Long> c : per.entrySet()) out.add(table + " " + c.getKey() + " " + c.getValue());
+        }
+        return out;
+    }
+
     /** one line for the owner and the issue: the firewall, its policies, HMG-API's rules */
     @SuppressWarnings("unchecked")
     static String summary(Map<String, Object> n) {
@@ -204,6 +271,16 @@ final class NetReport {
         }
         b.append("; HMG-API rules in: ").append(((Map<String, Object>) n.get("hmgapi")).get("rules_in"));
         b.append("; drops logged: ").append(((List<Object>) n.get("drops")).size());
+        List<String> own = ownDrops(ipt);
+        b.append("; HMG-API's rules dropped or refused: ");
+        if (own.isEmpty()) b.append("none");
+        else {
+            long all = 0;
+            for (String o : own) all += Long.parseLong(o.substring(o.lastIndexOf(' ') + 1));
+            b.append(all).append(" (");
+            for (int i = 0; i < own.size(); i++) b.append(i == 0 ? "" : ", ").append("IPv").append(own.get(i));
+            b.append(")");
+        }
         return b.toString();
     }
 }
