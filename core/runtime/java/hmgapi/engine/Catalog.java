@@ -128,6 +128,7 @@ final class Catalog {
         if ("catalog".equals(cmd) || "updates".equals(cmd)) {
             String err = refresh ? c.check(cmd + " --refresh") : null;
             Map<String, Object> rep = "catalog".equals(cmd) ? c.report() : c.updates();
+            if ("updates".equals(cmd) && !refresh && c.cache != null) c.writeUpdates();   // "Show pre-releases" may have changed since
             if (err != null) {
                 rep.put("error", err);
                 // the rest is the last check that worked ("checked"), its notes too: not this one's
@@ -304,7 +305,7 @@ final class Catalog {
             Http http = new Http(t, tmp);
             List<String> notes = new ArrayList<String>();
             List<Object> mods = new ArrayList<Object>();
-            Map<String, Map<String, Object>> before = entries();
+            Map<String, Map<String, Object>> before = finals();   // not entries(): a pre-release would be kept as the final
             String base = base();
             File f = new File(tmp, "index.json");
             Http.Result r = http.get(base + "index.json", f, MAX_JSON);
@@ -499,6 +500,20 @@ final class Catalog {
         }
     }
 
+    static boolean isPre(String v) {
+        try {
+            return !new Version(v).tag.isEmpty();
+        } catch (IllegalArgumentException x) {
+            return false;
+        }
+    }
+
+    /** the GitHub page of the release a download is from, or null */
+    static String releasePage(String download) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(https://github\\.com/[^/]+/[^/]+/releases/)download/([^/]+)/[^/]+").matcher(download);
+        return m.matches() ? m.group(1) + "tag/" + m.group(2) : null;
+    }
+
     /** GitHub's API listing for a raw.githubusercontent.com folder, or null */
     static String listing(String base) {
         java.util.regex.Matcher m = java.util.regex.Pattern
@@ -661,6 +676,8 @@ final class Catalog {
             }
             Map<String, Object> en = new LinkedHashMap<String, Object>(p);
             en.put("prerelease", true);
+            String page = releasePage(String.valueOf(p.get("download")));   // its notes
+            if (page != null) en.put("page", page);
             m.put(id, en);
         }
         return m;
@@ -1047,7 +1064,7 @@ final class Catalog {
             String id = String.valueOf(en.get("id"));
             if (inst.get(id) != null) en = taken(id, inst.get(id), en);
             if (inst.get(id) == null && forOlderOnly(en)) continue;   // only for older HMG-API releases: not offered
-            for (String k : new String[] {"id", "name", "version", "description", "authors", "license", "repo", "uuid", "prerelease"}) {
+            for (String k : new String[] {"id", "name", "version", "description", "authors", "license", "repo", "uuid", "prerelease", "page"}) {
                 if (en.get(k) != null) m.put(k, en.get(k));
             }
             Inst i = inst.get(id);
@@ -1076,13 +1093,15 @@ final class Catalog {
         return rep;
     }
 
-    /** HMG-API's newer release from the cache, if it's still newer than what's installed */
+    /** HMG-API's newer release from the cache, if it's still newer than what's installed and still offered (offered()) */
     @SuppressWarnings("unchecked")
     Map<String, Object> hmgapiOffer() {
         Object h = cache == null ? null : cache.get("hmgapi");
         if (!(h instanceof Map)) return null;
         Map<String, Object> m = (Map<String, Object>) h;
-        if (!"update".equals(status(installedHmgApi(), String.valueOf(m.get("version"))))) return null;
+        String v = String.valueOf(m.get("version"));
+        if (!"update".equals(status(installedHmgApi(), v))) return null;
+        if ((Boolean.TRUE.equals(m.get("prerelease")) || isPre(v)) && !offered(new Version(v))) return null;   // the switch is off since the check
         Map<String, Object> out = new LinkedHashMap<String, Object>(m);
         out.put("installed", installedHmgApi());
         return out;
@@ -1116,7 +1135,10 @@ final class Catalog {
                 for (Version.Dep d : deps(en.get("requires"))) req.add(d.toString());
                 if (!req.isEmpty()) m.put("requires", req);
                 if (String.valueOf(en.get("version")).equals(stagedVersion(e, i.getKey()))) m.put("staged", true);
-                if (Boolean.TRUE.equals(en.get("prerelease"))) m.put("prerelease", true);   // from the catalogue's pre-releases
+                if (Boolean.TRUE.equals(en.get("prerelease"))) {   // from the catalogue's pre-releases: said so, with its page
+                    m.put("prerelease", true);
+                    if (en.get("page") != null) m.put("page", en.get("page"));
+                }
                 if ("release".equals(en.get("source"))) {   // from the mod's own releases: said so, with its notes
                     m.put("source", "release");
                     for (String k : new String[] {"repo", "page", "notes", "prerelease"}) if (en.get(k) != null) m.put(k, en.get(k));
@@ -1141,6 +1163,10 @@ final class Catalog {
                     r.put("name", inst.get(old).name != null ? inst.get(old).name : old);
                     r.put("version", inst.get(old).version);
                     m.put("replaces", r);
+                    if (Boolean.TRUE.equals(en.get("prerelease"))) {
+                        m.put("prerelease", true);
+                        if (en.get("page") != null) m.put("page", en.get("page"));
+                    }
                     if (en.get("description") != null) m.put("description", en.get("description"));
                     List<Object> req = new ArrayList<Object>();
                     for (Version.Dep d : deps(en.get("requires"))) req.add(d.toString());
@@ -2339,6 +2365,9 @@ final class Catalog {
         }
     }
 
+    /** why a staged pre-release is dropped: turned off after it was staged */
+    static final String PRE_OFF = "it's a pre-release, and \"Show pre-releases\" is off now";
+
     /** the version staged for id (pending/<id>), or null */
     static String stagedVersion(Engine e, String id) {
         return versionIn(new File(e.data, "pending/" + id));
@@ -2374,6 +2403,10 @@ final class Catalog {
         for (File p : ps == null ? new File[0] : ps) {
             String id = p.getName(), want = stagedVersion(e, id), have = installedVersion(e, id);
             if (!id.matches(ID) || want == null || have == null) continue;
+            if (isPre(want) && !new Catalog(e).preOffered(have, want)) {
+                e.out.add("the staged " + id + " " + want + " won't go in: " + PRE_OFF);
+                continue;
+            }
             e.out.add("update   " + id + " " + have + " -> " + want + " (staged by the automatic check: it goes in when you apply, and its changes"
                     + " are worked out then)");
         }
@@ -2458,6 +2491,7 @@ final class Catalog {
             if (want == null) why = "it isn't a mod";
             else if (have == null) why = id + " was removed since";
             else if (!"update".equals(status(have, want))) why = "the installed " + have + " is as new";
+            else if (isPre(want) && !c.preOffered(have, want)) why = PRE_OFF;
             else if (c.withdrawn(id, want) != null) why = "HMG-API's maintainers withdrew it since (" + c.withdrawn(id, want) + ")";
             else {
                 Packages.Verdict v = Packages.check(e, p, Packages.installedUuid(inst), false, false);

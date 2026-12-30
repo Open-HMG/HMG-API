@@ -1339,6 +1339,43 @@ ENTRY=', "requires": ["nlib >=2.0.0-beta.1"]'; pkg napp 1.0.0 ', "requires": ["n
 eng catalog-plan napp
 check "an app needing the beta: the beta is planned" "['nlib 2.0.0-beta.1', 'napp 1.0.0']" "$(j '[s["id"]+" "+s["version"] for s in d["steps"]]')"
 rm $ON
+
+# ---- the rest of #700's review
+# an entry that doesn't come: the final kept, not the pre-release in its place
+pkg keepf 1.0.0; prepkg keepf 1.1.0-beta.1; : > $ON; refresh; mv "$CAT/keepf.json" $T/keepf.json; eng catalog --refresh
+has "a final's entry that doesn't come: the last check's kept" "keepf.json: HTTP 404 (the last check's entry kept)" "$(j '" ".join(d.get("notes", []))')"
+check "... the final, not the beta" "['1.0.0']" "$(python3 -c "import json,sys; print([m['version'] for m in json.load(open(sys.argv[1]))['mods'] if m['id'] == 'keepf'])" $D/catalog/catalog.json)"
+mv $T/keepf.json "$CAT/keepf.json"
+# a pre-release that replaces a mod under a new id is marked; each has its release page
+pkg oldid 1.0.0; refresh; eng catalog-install oldid; rm "$CAT/oldid.json"
+ENTRY=', "replaces": ["oldid"]'; prepkg newid 1.0.0-beta.1 ', "replaces": ["oldid"]'
+python3 - $PRE/newid.json <<'P'
+import json, sys
+d = json.load(open(sys.argv[1])); d['download'] = 'https://github.com/test/newid/releases/download/v1.0.0-beta.1/newid.zip'; json.dump(d, open(sys.argv[1], 'w'))
+P
+preindex; refresh; eng updates
+check "a beta replacing a mod under a new id: marked, with its release page" "oldid True https://github.com/test/newid/releases/tag/v1.0.0-beta.1" \
+    "$(j '[m["replaces"]["id"]+" "+str(m.get("prerelease"))+" "+str(m.get("page")) for m in d["mods"] if m["id"] == "newid"][0]')"
+rm $PRE/newid.json; preindex; eng remove oldid
+# HMG-API's own beta after switching off, before the next check
+WAS=$(cat "$D/installed.txt" 2>/dev/null || :); echo "version 1.1.0" > "$D/installed.txt"
+mkdir -p $W/github.com/Open-HMG/HMG-API/releases/download/v1.2.0-beta.1
+echo "$(printf '%064d' 0)  hmgapi-1.2.0-beta.1-update.zip" > $W/github.com/Open-HMG/HMG-API/releases/download/v1.2.0-beta.1/SHA256SUMS
+HR=$(cat "$REL"); echo "[$(rel Open-HMG/HMG-API v1.2.0-beta.1 true "$(asset Open-HMG/HMG-API v1.2.0-beta.1 hmgapi-1.2.0-beta.1-update.zip 9 ''),$(asset Open-HMG/HMG-API v1.2.0-beta.1 SHA256SUMS 9 '')")]" > "$REL"
+eng updates --refresh
+check "switch on: HMG-API's beta" 1.2.0-beta.1 "$(j 'd["hmgapi"]["version"]')"
+rm $ON; eng updates
+check "... off: not offered, with no new check" False "$(j '"hmgapi" in d')"
+check "... nor counted in public/updates.json" False "$(python3 -c "import json,sys; print('hmgapi' in json.load(open(sys.argv[1])))" $D/public/updates.json)"
+echo "$HR" > "$REL"; if [ -n "$WAS" ]; then echo "$WAS" > "$D/installed.txt"; else rm "$D/installed.txt"; fi
+# a beta downloaded by the automatic check, then the switch turned off: dropped at the next apply
+pkg stgp 1.0.0; refresh; eng catalog-install stgp; prepkg stgp 1.1.0-beta.1; : > $ON; refresh
+: > "$D/settings/allow/auto_stage_updates"; PATH=$T/bin:$PATH; eng update-check; PATH=${PATH#*:}
+check "switch on: the beta staged" yes "$([ -d $D/pending/stgp ] && echo yes)"
+rm $ON; eng plan
+has "... off: the plan says it won't go in" "the staged stgp 1.1.0-beta.1 won't go in: it's a pre-release" "$out"
+eng apply
+check "... nor does it" "1.0.0 no" "$(installed stgp) $([ -d $D/pending/stgp ] && echo yes || echo no)"
 rm -rf $PRE
 
 [ $fail = 0 ] && echo "all catalogue checks passed"
