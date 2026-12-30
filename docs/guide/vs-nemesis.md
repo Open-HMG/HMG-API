@@ -1,8 +1,12 @@
 # HMG-API 2.0 vs NEMESIS
 
-Both **HMG-API** and **NEMESIS** (`xwtk/hmg_nemesis`) are open-source (AGPL-3.0) projects built by and for the Hyundai, Kia, and Genesis Gen5W community. Many people in the Open-HMG community used NEMESIS first — and HMG-API 1.x originally installed through it.
+Both **HMG-API** and **NEMESIS** ([`xwtk/hmg_nemesis`](https://github.com/xwtk/hmg_nemesis)) are open-source (AGPL-3.0) projects built by and for the Hyundai, Kia, and Genesis Gen5W community.
 
-Starting with **HMG-API 2.0**, the two projects are **completely separate and mutually exclusive**. This page explains how they differ, why 2.0 separated from NEMESIS, and how to migrate safely if you're moving to HMG-API 2.0.
+> [!TIP]
+> **Credit where it's due: NEMESIS started all of this.**
+> Without **xwtk** and **NEMESIS**, the Gen5W modding community — and HMG-API itself — wouldn't exist in the form it does today. NEMESIS pioneered safe root access, the DSP OTA install route, package management, and groundbreaking early features like turn-by-turn phone projection on Gen5W head units. HMG-API 1.x launched on top of NEMESIS, and much of what we know about Gen5W internals began with the trail NEMESIS blazed.
+
+Starting with **HMG-API 2.0**, the two projects are **completely separate and mutually exclusive**. This page explains how they differ, our open-source contribution model, why 2.0 separated from NEMESIS, whether you should switch, and how to migrate safely if you choose to.
 
 ---
 
@@ -17,10 +21,24 @@ In **HMG-API 2.0**, HMG-API handles its own installation, root daemon (`hmgapid`
 
 ---
 
+## Open-Source Philosophy & Community Governance
+
+A core principle of **Open-HMG** and **HMG-API** is **open, collaborative development where anyone can contribute** — paired with disciplined maintainer review and testing so openness never compromises vehicle reliability:
+
+- **Anyone can contribute:** Whether you're submitting a bug fix, adding a hook point, building a third-party mod for the catalog, improving documentation, or testing a beta on your car, pull requests are welcome from anyone in the community.
+- **Transparent maintainer review:** Every change goes through public pull-request review on GitHub. Core safety-critical paths (`core/hmgapid/`, `core/zygote/`, `core/loader/`, `install/`, signing, and CI) require sign-off from `@Open-HMG/core`, and everything else is reviewed by `@Open-HMG/maintainers`.
+- **Automated + real-car testing:** Pull requests are tested off-car across all 55 mapped builds in CI, and every core release (including betas and release candidates) is checked on real cars before publishing.
+- **Decentralized mod ownership:** Mod authors keep their own repositories, signing keys, and release schedules — while HMG-API's catalog automates verification and hourly updates once an author is reviewed.
+
+See [Contributing to HMG-API](../contributing/index.md) to get involved.
+
+---
+
 ## Side-by-Side Comparison
 
 | Capability | HMG-API 2.0 | NEMESIS |
 |---|---|---|
+| **Role in the Gen5W ecosystem** | Declarative mod manager & shared runtime API built around 641 mapped hook points | Pioneering Gen5W root & package platform that launched the community |
 | **Installation method** | Direct **USB stick** (exFAT + MBR), ~15 min, no computer or Engineering Mode needed ([Engineering Mode fallback](install-engineering-mode.md) also available) | Engineering Mode / DSP OTA USB stick (or NEMESIS updater) |
 | **How mods change the car** | **Declarative `mod.json` + runtime Dalvik hooks & in-memory native recipes** (641 mapped hook points across 55 car builds). Stock APKs stay untouched whenever possible. | Package scripts (`NEMESIS.data`) + file patching / LivePatch |
 | **Conflict resolution** | Built-in **engine planner** merges compatible edits, arbitrates shared buttons/settings/cameras, and refuses conflicting changes before applying | Packages manage their own scripts and backups; overlapping packages can collide |
@@ -29,26 +47,32 @@ In **HMG-API 2.0**, HMG-API handles its own installation, root daemon (`hmgapid`
 | **Boot recovery & rollback** | **Self-healing Boot Guard** automatically rolls back failed `/system` changes *even when Android cannot boot*, disables the offending mod, and reboots in Park. Includes Rescue Stick + Uninstall Stick. | Watchdog & manual package uninstall / Wipe NEMESIS |
 | **Safety guardrails** | Hardcoded block preventing mods from hooking rear camera, 360° view, parking guide lines, or SOS/eCall. Park-only gating for applies/restarts. Reviewed vehicle command API (no raw CAN). | General root package platform; safety depends on each package |
 | **Per-Driver Profile support** | First-class support for **Guest, Profile 1, and Profile 2** settings & switch hooks | Managed individually by packages if needed |
-| **Mod Developer Experience** | Standalone **Mod SDK (`hmgapi-mod` CLI)**, off-car fake head unit `plan_test` across all 55 car maps, reusable GitHub Actions CI, `mod-draft.py` converter | Custom shell/native scripts & package tooling |
+| **Mod Developer Experience** | Standalone **Mod SDK (`hmgapi-mod` CLI)**, off-car fake head unit `plan_test` across all 55 car maps, reusable GitHub Actions CI, `mod-draft.py` converter | Flexible shell/native scripts & package tooling |
 | **Can run side-by-side?** | **No (2.0+).** *(1.1.0 is the last HMG-API version compatible with NEMESIS 1.17.1.)* | **No** alongside HMG-API 2.0 |
 
 ---
 
-## Which Should You Choose?
+## Should You Switch?
 
-- **Choose HMG-API 2.0 if:**
-  - You want the modern Open-HMG mod ecosystem (**Wireless CarPlay + Android Auto**, **EV Routing**, **Phone Turn-by-Turn**, **Car Sound**, **Kilowatch**, **Battery Watchdog**, **Button Mapper**, **Comfort & Startup**, **Tile Manager**, **Split Screen Blocker**, **Bluetooth PAN**, **Per-Source Volume**).
-  - You want in-car Wi-Fi mod updates, driver-profile settings, Park-gated applies, and self-healing rollback without maintaining a second mod layer.
-  - You are a developer who wants stable hook points across 55 firmware builds and off-car CI testing instead of chasing obfuscated names per firmware.
-- **Stay on NEMESIS (or HMG-API 1.1.0 + NEMESIS 1.17.1) if:**
-  - You rely on a legacy NEMESIS-only package that hasn't been ported to HMG-API yet. *(Developers can quickly wrap/port existing NEMESIS packages using [`tools/mod-draft.py`](../dev/index.md#porting-an-existing-gen5w-or-nemesis-package).)*
-  - You prefer waiting until HMG-API 2.0 exits beta before migrating your daily driver.
+Both platforms are genuinely capable, and there is **no pressure to switch** if your current setup already does everything you need.
+
+### Staying on NEMESIS (or NEMESIS 1.17.1 + HMG-API 1.1.0) makes a lot of sense if:
+
+- **Your car already works great on NEMESIS:** NEMESIS is a mature, battle-tested root and package platform with a well-established Package Store and active ecosystem of its own — if you're happy with your current packages, there's no rush to tear down a working setup.
+- **You rely on NEMESIS-native packages or direct root tooling:** NEMESIS excels as a flexible, general-purpose root environment for shell scripts, LivePatch, and packages built specifically for NEMESIS that haven't been ported to HMG-API yet. *(Mod authors who want to offer their package on HMG-API too can bootstrap a manifest quickly with [`tools/mod-draft.py`](../dev/index.md#porting-an-existing-gen5w-or-nemesis-package).)*
+- **You prefer waiting for 2.0 final:** While HMG-API 2.0 is in beta, staying on NEMESIS (or NEMESIS 1.17.1 + HMG-API 1.1.0) is the conservative choice for a daily driver.
+
+### Switching to HMG-API 2.0 makes sense if:
+
+- **You want the Open-HMG & community catalog ecosystem:** Including **Wireless CarPlay + Android Auto 3.0**, **Phone Turn-by-Turn (cluster & AR HUD)**, **EV Routing**, **Car Sound**, **Kilowatch**, **Battery Watchdog**, **Button Mapper**, **Comfort & Startup**, **Tile Manager**, **Split Screen Blocker**, **Bluetooth PAN**, and **Per-Source Volume**.
+- **You want zero-friction upkeep:** Direct USB stick install without Engineering Mode, in-car **Get mods** updates over home Wi-Fi (alongside the wireless projection hotspot), per-driver profile settings, Park-gated applies, and automatic boot-guard rollback.
+- **You want open, community-driven development:** Anyone can contribute mods, hook points, car maps, or core fixes through open pull requests backed by maintainer review, off-car multi-car CI (`plan_test`), and real-car testing.
 
 ---
 
 ## Migrating to HMG-API 2.0
 
-If your head unit currently has **NEMESIS** (by itself, or alongside **HMG-API 1.x**), follow these exact steps in order — **do not skip Step 1!**
+If your head unit currently has **NEMESIS** (by itself, or alongside **HMG-API 1.x**) and you decide to move to HMG-API 2.0, follow these exact steps in order — **do not skip Step 1!**
 
 > [!CAUTION]
 > **Check ADB over USB BEFORE wiping NEMESIS!**
