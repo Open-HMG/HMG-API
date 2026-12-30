@@ -18,7 +18,9 @@ carries the list. The wiki's Community mods page is made from the entries.
         every entry well-formed and its key listed; --download fetches each zip, checks
         its SHA-256 and signature and that it is the mod and version the entry says;
         --base refuses an entry whose author key changed, a version that went back, and
-        changes to authors who aren't the ones the changed entries name
+        changes to authors who aren't the ones the changed entries name. A pre-release that
+        isn't newer than its final (head units ignore it) is a warning, refused only for a
+        mod changed since --base
   tools/catalog.py bump --base <git ref> --head <git ref>
         whether head is only a version bump of one existing entry (same author key, newer
         version, a release of the entry's repo, signed; nothing else changed): the
@@ -233,6 +235,11 @@ def pre_entries():
     return entries(PRE)
 
 
+def stale(pe, e):
+    """pre-release entry pe isn't newer than the final's entry e: head units ignore it"""
+    return vkey(str(pe.get('version', ''))) <= vkey(str(e.get('version', '')))
+
+
 def write_pre_index():
     pes = pre_entries()
     if pes:
@@ -364,7 +371,7 @@ def cmd_add(a):
         print(f'catalog/prerelease/{mid}.json: removed ({ver} is as new)')
     au, listed = list_author(uuid, e['authors'], e['repo'])
     print(f'catalog/{mid}.json: {mid} {ver}, author key {uuid}' + ('' if listed else f' (added to maps/authors.json as {e["authors"][0]})'))
-    problems = check_all(entries(), au, index=False)
+    problems = check_all(entries(), au, index=False, changed={mid})
     if problems:
         die('\n'.join(problems))
     if os.path.exists(INDEX):   # the repo keeps one: it stays the entries
@@ -378,7 +385,7 @@ def add_pre(a, mod, mid, ver, uuid, sha):
         die(f'{mid} {ver} isn\'t a pre-release (x.y.z-tag): a final goes in without --prerelease')
     final = os.path.join(CATALOG, mid + '.json')
     fe = load(final) if os.path.exists(final) else None
-    if fe is not None and vkey(ver) <= vkey(str(fe.get('version', ''))):
+    if fe is not None and stale({'version': ver}, fe):
         die(f'{mid} {ver} isn\'t newer than the catalogue\'s final {fe.get("version")}')
     if fe is not None and str(fe.get('uuid', '')).lower() != uuid:
         die(f'{mid} is in the catalogue under author key {fe.get("uuid")}; this zip is signed with {uuid}. A pre-release '
@@ -397,7 +404,7 @@ def add_pre(a, mod, mid, ver, uuid, sha):
     au, listed = list_author(uuid, e['authors'], e['repo'])
     print(f'catalog/prerelease/{mid}.json: {mid} {ver}, author key {uuid}'
           + ('' if listed else f' (added to maps/authors.json as {e["authors"][0]})'))
-    problems = check_all(entries(), au, index=False)
+    problems = check_all(entries(), au, index=False, changed={mid})
     if problems:
         die('\n'.join(problems))
 
@@ -470,7 +477,7 @@ def check_entry(name, e, authors, pre=False):
     return p
 
 
-def check_all(es, au, index=True):
+def check_all(es, au, index=True, changed=()):
     authors = au.get('authors', {})
     p = []
     for uuid, a in authors.items():
@@ -485,7 +492,7 @@ def check_all(es, au, index=True):
         p += check_entry(name, e, authors)
     if index and os.path.exists(INDEX) and load(INDEX) != index_of(es):
         p.append('catalog/index.json isn\'t the entries: write it again (tools/catalog.py index)')
-    p += check_pre(es, authors, index)
+    p += check_pre(es, authors, index, changed)
     if os.path.exists(WITHDRAWN):
         w = load(WITHDRAWN)
         w = w.get('withdrawn') if isinstance(w, dict) else w
@@ -501,8 +508,10 @@ def check_all(es, au, index=True):
     return p
 
 
-def check_pre(es, authors, index=True):
-    """catalog/prerelease/: each entry well-formed, newer than its final and by the final's key; the index the entries"""
+def check_pre(es, authors, index=True, changed=()):
+    """catalog/prerelease/: each entry well-formed, newer than its final and by the final's key; the index the entries.
+    One that isn't newer (its final came out first) only fails for a mod in changed: head units ignore it, so it
+    doesn't hold up the other mods; the next final's add removes it"""
     p, pes = [], pre_entries()
     for name, e in pes.items():
         bad = check_entry(name, e, authors, pre=True)
@@ -510,11 +519,17 @@ def check_pre(es, authors, index=True):
         f = es.get(name)
         if bad or not isinstance(f, dict):
             continue
-        if vkey(str(e.get('version', ''))) <= vkey(str(f.get('version', ''))):
-            p.append(f'catalog/prerelease/{name}.json: {e.get("version")} isn\'t newer than the final {f.get("version")}: remove it')
+        why = []
+        if stale(e, f):
+            why.append(f'catalog/prerelease/{name}.json: {e.get("version")} isn\'t newer than the final {f.get("version")}: remove it')
         if str(e.get('uuid', '')).lower() != str(f.get('uuid', '')).lower():
-            p.append(f'catalog/prerelease/{name}.json: author key {e.get("uuid")}, the final\'s is {f.get("uuid")}: a pre-release '
-                     'takes the final\'s key')
+            why.append(f'catalog/prerelease/{name}.json: author key {e.get("uuid")}, the final\'s is {f.get("uuid")}: a pre-release '
+                       'takes the final\'s key')
+        if stale(e, f) and name not in changed:
+            for x in why:
+                print(f'warning: {x}')
+        else:
+            p += why
     if not index:
         pass
     elif pes and (not os.path.exists(PRE_INDEX) or load(PRE_INDEX) != index_of(pes)):
@@ -574,12 +589,12 @@ def base_folder(folder, es, ref, changed):
 
 
 def cmd_check(a):
-    es, au = entries(), load(AUTHORS)
-    p = check_all(es, au)
+    es, au, pes = entries(), load(AUTHORS), pre_entries()
+    p = check_all(es, au, changed={n for n in set(es) | set(pes) if git_show(a.base, f'catalog/{n}.json') != es.get(n)
+                                   or git_show(a.base, f'catalog/prerelease/{n}.json') != pes.get(n)} if a.base else ())
     if a.base:
         bp, changed = check_base(es, au, a.base)
         p += bp
-    pes = pre_entries()
     if a.download and not p:
         todo = [('catalog/', n, e) for n, e in es.items() if not a.base or git_show(a.base, f'catalog/{n}.json') != e]
         todo += [('catalog/prerelease/', n, e) for n, e in pes.items() if not a.base or git_show(a.base, f'catalog/prerelease/{n}.json') != e]
@@ -848,7 +863,7 @@ def cmd_wiki(a):
               f'| Download | [{md(e["id"])}-{md(e["version"])}.zip](<{e["download"]}>) |',
               f'| SHA-256 | `{e["sha256"]}` |',
               f'| Author key | `{e["uuid"]}` |', '']
-    pes = pre_entries()
+    pes = {n: e for n, e in pre_entries().items() if n not in es or not stale(e, es[n])}
     if pes:
         L += ['## Pre-releases', '',
               'Betas and other pre-releases, for owners happy to report problems. HMG-API 2.0.0-beta.2 and newer show them in',
