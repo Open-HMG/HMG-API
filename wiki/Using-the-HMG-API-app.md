@@ -82,9 +82,10 @@ cards with a search box and filters (works on this car, all, updates, installed,
 installed); tap a card for everything about it. Updates on the right: newer versions of your
 mods and of HMG-API, **Update all** (a mod that can't be updated is left as it is, and the
 result says why; the others are updated), and **Check the USB stick** (HMG-API releases and mod
-zips in `HMGAPI/updates/` on a USB stick). The catalogue shows up to three cards per row and
-the USB list up to two. You can install a single ZIP on its own. Installs start only
-with the car in P.
+zips in `HMGAPI/updates/` on a USB stick). While you're offline, **Connect to Wi-Fi** connects
+to a saved network; with none saved yet, or home Wi-Fi off, it opens **Settings > Wi-Fi**. The
+catalogue shows up to three cards per row and the USB list up to two. You can install a
+single ZIP on its own. Installs start only with the car in P.
 
 ## Settings
 
@@ -95,11 +96,20 @@ with the car in P.
   changes?") or in **Mods**, and **Forget my answers**. Nothing pops up while you drive;
   giving back what a mod took never needs it. When the car counts as parked (for mods that tidy
   up when you leave), the startup notice and ambient light switches.
-- **Wi-Fi**: home Wi-Fi (the switch, where it is now, **Connect now** with a time limit, **Back**, and
-  **Move the hotspot** when your network uses the hotspot's addresses). The
-  switch takes effect by itself in a few seconds; it only needs applying and a restart when
-  **Make the car's Wi-Fi available** is off. Also here: saved networks and those seen last
-  time, and the car's own Wi-Fi switch. With the car off but
+- **Wi-Fi**: home Wi-Fi (the switch, where it is now, **Connect now** and **Back**, how long it
+  stays on when you connect here, and **Move the hotspot** when your network uses the hotspot's
+  addresses), and one list of networks: the one you're on, saved ones in range, the others by
+  strength, then saved ones out of range. The switch takes effect by itself in a few seconds; it
+  only needs applying and a restart when **Make the car's Wi-Fi available** is off. **Scan** looks
+  again; with a phone on wireless CarPlay or Android Auto it asks first. Without the second hotspot (below),
+  a scan turns the car's Wi-Fi off for about half a minute, and HMG-API only notices a phone that's using it at
+  that moment. The page looks by itself when you open it in P only when that doesn't turn the car's Wi-Fi off; else it
+  says to tap **Scan**. Tap a new
+  network to type its password and connect; tap a saved one to **Connect**, **Change password** or
+  **Forget** it. **My network isn't listed** takes a name you type, also a hidden network's.
+  Connecting shows how far it is and can be stopped. Typing needs the car in P. The first time home Wi-Fi connects, HMG-API offers
+  **Restart now** when the second hotspot (below) waits for a restart. The car's own Wi-Fi switch is
+  here too. With the car off but
   its screen still on, home Wi-Fi waits while your phone uses wireless CarPlay or Android Auto,
   or a mod's Reconnect asked for them back, for up to 30 minutes. **Second hotspot
   for wireless CarPlay and Android Auto** keeps home Wi-Fi connected next to projection (ap2
@@ -150,7 +160,9 @@ warnings and errors.
 Switching a mod on or off and changing its settings are saved at once, and many mods
 pick the change up right away. Anything that changes files waits for **Apply
 changes**, which first shows what will change, grouped: warnings, mod updates, system
-files, settings, hook limits, network and notes. In the engine's own words (adb, `hmgapid
+files, settings, hook limits, network and notes. The first check after adding mods can take
+several minutes; **Hide** lets you use the app meanwhile, and the result shows when it's done.
+Nothing in the car changes before you confirm. In the engine's own words (adb, `hmgapid
 engine plan`), for example:
 
 ```

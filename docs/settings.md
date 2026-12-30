@@ -255,8 +255,8 @@ name, or HMG-API keeps them for its own use:
   `nocmd.<mod>.<command>`, `commands_reset`): one per mod and command, given when you install or
   update the mod, at "Apply these changes?", or in Mods.
 - **★ key choices**: the car's own, per profile. HMG-API only adds mods' actions to the car's lists.
-- **Saved home Wi-Fi networks** (`hmgapid wifi ...`), and the Connect now form's last minutes
-  (`hmgapid wifi now <minutes>` takes them each time; the app remembers what was last typed).
+- **Saved home Wi-Fi networks** (`hmgapid wifi ...`), and the time limit chosen on the Wi-Fi
+  page (`hmgapid wifi now <minutes>` takes it each time; the app remembers the last choice).
 - **The hooks' on switch and boot guard** (`hook/enable`, `hook/disable`): the installer's and
   the boot guard's, not the owner's.
 - **Mods' audio effects the crash guard turned off** (`hmgapid engine audio-effects on` puts them

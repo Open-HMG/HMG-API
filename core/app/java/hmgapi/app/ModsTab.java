@@ -716,7 +716,7 @@ final class ModsTab {
                 new Ui.Job<Hmgapid.Result>() {
                     @Override
                     Hmgapid.Result work() throws Exception {
-                        return Hmgapid.call("engine", "update-source", m.id, to);
+                        return Hmgapid.call(PlanTurn.ENGINE_MS, "engine", "update-source", m.id, to);
                     }
 
                     @Override
@@ -781,14 +781,17 @@ final class ModsTab {
                 .setPositiveButton("Remove", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which) {
+                        final android.app.Dialog wait = new Ui.Ask(a).setMessage("Removing " + m.name + "…" + MainActivity.checkFirst())
+                                .setCancelable(false).show();
                         new Ui.Job<Hmgapid.Result>() {
                             @Override
                             Hmgapid.Result work() throws Exception {
-                                return Hmgapid.call("engine", "remove", m.id);
+                                return Hmgapid.call(PlanTurn.ENGINE_MS, "engine", "remove", m.id);
                             }
 
                             @Override
                             void done(Hmgapid.Result r, Exception e) {
+                                wait.dismiss();
                                 if (e != null || r.code != 0) {
                                     a.message("Couldn't remove " + m.name, e != null ? e.getMessage() : MainActivity.readable(r.output));
                                     return;

@@ -31,6 +31,9 @@ final class CatalogTab {
     private static String query = "";
     private static int filter;   // kept while the app runs, like the search
 
+    /** just connected on the Wi-Fi page: this screen checks by itself, once */
+    static boolean checkNow;
+
     private LinearLayout chips;
     static final String[] FILTERS = { "Works on this car", "All", "Updates", "Installed", "Not installed" };
 
@@ -76,11 +79,10 @@ final class CatalogTab {
                 load(true);
             }
         });
-        connect = Ui.button(buttons, "Connect to home Wi-Fi (15 min)", new View.OnClickListener() {
+        connect = Ui.button(buttons, "Connect to Wi-Fi", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                message.setText(CatalogFlow.connecting());
-                CatalogFlow.connect(a, new Runnable() {
+                WifiConnect.offline(a, new Runnable() {
                     @Override
                     public void run() {
                         load(true);
@@ -93,7 +95,8 @@ final class CatalogTab {
         rows = Ui.column(a);
         list.addView(rows);
         drawChips();
-        load(false);
+        load(checkNow);
+        checkNow = false;
         return root;
     }
 
@@ -139,7 +142,7 @@ final class CatalogTab {
                 mods = d.optJSONArray("mods");
                 if (d.has("error")) message.setText(CatalogFlow.failed(d, mods == null || mods.length() == 0 ? "no mods" : null));
                 else if (mods == null || mods.length() == 0) message.setText(online ? "Tap Check now to get the catalogue."
-                        : "Not checked yet. " + d.optString("offline", "") + ". Tap Connect to home Wi-Fi, in P, to check now.");
+                        : "Not checked yet. " + d.optString("offline", "") + ". Tap Connect to Wi-Fi, in P, to check now.");
                 else message.setText(online ? "" : "Offline (" + d.optString("offline") + "): showing the last check.");
                 message.setVisibility(message.getText().length() > 0 ? View.VISIBLE : View.GONE);
                 draw();

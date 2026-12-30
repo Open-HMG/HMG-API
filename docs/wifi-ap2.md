@@ -53,7 +53,7 @@ it off. On the others (tcc897x, and any head unit whose type can't be read) it's
 turn it on: it hasn't been tested there yet. A head unit with no Wi-Fi never has it, and shows no
 switch.
 
-**In HMG-API's app:** Settings > Wi-Fi, under Car Wi-Fi, "Second hotspot for wireless CarPlay
+**In HMG-API's app:** Settings > Wi-Fi, "Second hotspot for wireless CarPlay
 and Android Auto". It takes effect at once, except in the boot where home Wi-Fi was first turned
 on (then with the next restart, and the app says so, with **Restart now**). Where it's off by default, turning it on
 first asks you to confirm: "Not yet tested on this head unit type. If the second hotspot can't
@@ -96,8 +96,8 @@ while ap2 mode is off or waits for a restart ([When it starts](#when-it-starts))
 
 **Right away**, from the first start of the head unit with the keeper set up. That's the default.
 
-**Or after home Wi-Fi first connects**, if you choose it: Settings > Wi-Fi, under Car Wi-Fi, "Start
-it after home Wi-Fi first connects", or
+**Or after home Wi-Fi first connects**, if you choose it: Settings > Wi-Fi, "Start it after
+home Wi-Fi first connects", or
 
 ```
 hmgapid allow ap2_after_wifi on
@@ -252,14 +252,57 @@ only Back ends it. A gear that can't be read counts as driving.
 **Adding and forgetting networks** works whether home Wi-Fi is on or not. The car's client runs all
 the time in ap2 mode and reads its saved networks only when it starts, so HMG-API writes the change
 to Android's file and also gives it to the running client. No restart is needed, with two exceptions
-that the answer names: the client refuses the change, or a name with letters outside ASCII is
-changed or forgotten. Then it counts after a restart. Forgetting the last saved network ends Connect
-now, as Back does.
+that the answer names, on a line that starts with `after-restart:`: the client refuses the change, or
+a name with letters outside ASCII is changed or forgotten. Then it counts after a restart.
 
-**The car's client is never turned off in ap2 mode.** Turning it off can reload the Wi-Fi driver
-(seen on a car), which takes `tether` with it. If the driver reloads anyway (`tether` gone, or the
-hotspot's program gone while the hotspot should be up), HMG-API says so in its log and builds the
-hotspot again, at most once a minute, and tells the projection apps as for a restart.
+A new password for the network it's on makes the client leave and join again at once (the answer's
+second line starts with `reconnecting:`), so whether it's connected after that says whether the password
+is right. With the car on, in P and no Connect now running, it has 30 seconds for that; not back by then,
+it's lost as at any other time with the car on. While driving it stays connected, and the new password is
+for the next time. The same goes for a network it isn't on while it's joined to another: only saved.
+
+A network whose name no search has shown may be hidden, so it's saved with `scan_ssid=1`: the client then
+asks for it by name at each search. The name is kept in `wifi/hidden`, so a later password change, or
+picking it from the list once it was found, keeps that.
+
+Forgetting the last saved network ends Connect now, as Back does. So does forgetting the one that was
+chosen with `wifi use`; the others can be used again from then on.
+
+**A search you ask for** (`hmgapid wifi scan`, in P only) looks at every channel once. While the
+hotspot is up, the idle client is otherwise limited to the hotspot's channel; that limit is lifted for
+the search and put back right after. The hotspot stays up, but the radio leaves its channel for a few
+seconds, so with a phone on it HMG-API asks first (`wifi scan anyway`). Without ap2 mode the hotspot
+goes off for the search, about half a minute (not timed on a car yet), and comes back afterwards. If
+the head unit is too slow to answer within 20 seconds, the search still finishes, and the next
+`wifi scan` within a minute gets its list without turning the hotspot off again.
+
+Without ap2 mode a phone is only noticed while it uses the Wi-Fi (its recent traffic, looked at three times about a
+second apart): one that's connected but idle can be missed, and is then disconnected without a question.
+With the second hotspot, the hotspot's own count of connected phones decides.
+
+**The app's page looks by itself** when you open it in P, at most once a minute, but only when that switches
+nothing (`wifi scan quiet`): the car's client is on already, beside the second hotspot or for home Wi-Fi, and
+no phone is on the second hotspot. Otherwise it shows the last list and says to tap **Scan**, so opening the
+page never turns the car's own hotspot off.
+
+**A first setup** with the second hotspot running therefore needs no typed name and no restart: switch
+home Wi-Fi on, scan (this works with nothing saved), pick the network, type its password. The search and
+the connection look at every channel, wherever the hotspot is, and the hotspot follows to the channel the
+client joins on: a phone on it drops once for a moment. Where the second hotspot isn't running yet ([When
+it starts](#when-it-starts)), the same steps work on the car's own hotspot, which is off meanwhile, and the
+second one comes with the next restart.
+
+**One network you choose** (`hmgapid wifi use <network>`, in P only) is the only one the client tries,
+until that request ends or you tap Connect now. As with Connect now, shifting out of P ends the
+request: joined, it may stay joined; not joined yet, it stops looking. While home Wi-Fi is off because
+your network uses the hotspot's addresses, choosing one is refused, with the ways out.
+
+**The car's client is never turned off in ap2 mode**, with one exception. Turning it off can reload
+the Wi-Fi driver (seen on a car), which takes `tether` with it. The exception is a search you ask for
+while no hotspot is up: a client that was off before it goes off again afterwards. If the driver
+reloads anyway (`tether` gone, or the hotspot's program gone while the hotspot should be up), HMG-API
+says so in its log and builds the hotspot again, at most once a minute, and tells the projection
+apps as for a restart.
 
 ## Your own hotspot
 
@@ -483,6 +526,9 @@ its interface was still named `wlan1`. On a car, still to check:
 - the firewall rules for `tether` on an Ioniq 6;
 - your own hotspot from Settings and from the app, the key made for it, and an open one;
 - mobile data sharing, on a car with a hotspot data plan;
+- a search for networks (`hmgapid wifi scan`): with nothing saved, beside the hotspot, and without ap2
+  mode, where the hotspot has to come back; and joining one chosen network (`hmgapid wifi use`);
+- a new password for the network the car is on: a right one and a wrong one;
 - the rebuild after the Wi-Fi driver reloads;
 - the hotspot's address server (dnsmasq) idle while the hotspot is up, and phones still getting an
   address: `top` shows it near 0% (it used a whole core before).

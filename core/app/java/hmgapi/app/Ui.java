@@ -714,6 +714,18 @@ final class Ui {
             return this;
         }
 
+        private Ready ready;
+
+        /** asked when the first button is tapped: false keeps the dialog open (something typed isn't right yet) */
+        Ask setReady(Ready r) {
+            ready = r;
+            return this;
+        }
+
+        interface Ready {
+            boolean ok();
+        }
+
         Dialog show() {
             final Dialog d = new Dialog(c, android.R.style.Theme_Holo_Dialog_NoActionBar);
             d.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -785,6 +797,7 @@ final class Ui {
                     button(buttons, labels[which], which == POS ? (danger ? DANGER : PRIMARY) : SECONDARY, new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
+                            if (which == POS && ready != null && !ready.ok()) return;
                             d.dismiss();
                             if (clicks[which] != null) clicks[which].onClick(d, which == POS ? DialogInterface.BUTTON_POSITIVE
                                     : which == NEG ? DialogInterface.BUTTON_NEGATIVE : DialogInterface.BUTTON_NEUTRAL);
@@ -803,6 +816,76 @@ final class Ui {
             w.setDimAmount(0.7f);
             d.show();
             return d;
+        }
+    }
+
+    /**
+     * A wait that can take a while: HMG-API's mark going round, what's happening now, the time it has
+     * taken, and a way out (Stop, Hide), so it never looks frozen.
+     */
+    static final class Wait {
+        final Dialog dialog;
+        private final TextView now;
+
+        /**
+         * since: elapsedRealtime when it began (it may have been hidden meanwhile). note: under it, or null.
+         * other: a second way out, or null. tick: run every second while it shows, or null
+         */
+        Wait(Context c, String title, String what, String note, final long since, boolean cancelable, String out,
+                final Runnable stop, String other, final Runnable otherwise, final Runnable tick) {
+            LinearLayout row = row(c);
+            Rail.Mark mark = new Rail.Mark(c);
+            mark.status(Rail.UPDATING);
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(dp(c, 64), dp(c, 64));
+            ml.rightMargin = dp(c, 22);
+            row.addView(mark, ml);
+            LinearLayout words = column(c);
+            now = text(words, what, 21, true, TEXT);
+            final TextView time = text(words, "", 20, false, GREEN);
+            if (note != null) text(words, note, 19, false, GREY);
+            row.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            Ask k = new Ask(c).setTitle(title).setView(row).setCancelable(cancelable)
+                    .setNegativeButton(out, new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface d, int w) {
+                            stop.run();
+                        }
+                    });
+            if (other != null) {
+                k.setNeutralButton(other, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        otherwise.run();
+                    }
+                });
+            }
+            dialog = k.show();
+            dialog.setOnCancelListener(new DialogInterface.OnCancelListener() {   // a tap beside it, or Back
+                @Override
+                public void onCancel(DialogInterface d) {
+                    stop.run();
+                }
+            });
+            new Runnable() {
+                private boolean again;   // the caller has this Wait by the second look
+
+                @Override
+                public void run() {
+                    if (!dialog.isShowing()) return;
+                    time.setText(WifiSteps.clock((android.os.SystemClock.elapsedRealtime() - since) / 1000));
+                    time.postDelayed(this, 1000);
+                    if (again && tick != null) tick.run();
+                    again = true;
+                }
+            }.run();
+        }
+
+        void say(String what) {
+            if (!what.contentEquals(now.getText())) now.setText(what);
+        }
+
+        void close() {
+            if (dialog.isShowing()) dialog.dismiss();
         }
     }
 
