@@ -22,6 +22,7 @@ has "off for the hotspot's addresses: said, and what to do" "uses the same addre
 hasnt "... not the channel" channel "$(w words paused bco)"
 has "... the hotspot moves by itself in P: that, no restart" "off for now: your network uses the same addresses as the CarPlay and Android Auto hotspot. In P the hotspot moves to others by itself, then both work" "$(w words paused bcmo)"
 has "... home Wi-Fi not on: that too" "by itself once home Wi-Fi is on, then both work" "$(w words paused bcm)"
+has "... a restart does it too (a car whose gear can't be read)" "A restart of the head unit does that too" "$(w words paused bcmo)"
 check "... Connect now isn't refused then" "connect back" "$(w buttons paused bcmo)"
 has "Move the hotspot: what it costs" "Android Auto may not connect again until the head unit restarts" "$(w moving paused bco)"
 has "... where Android Auto looks the address up again" "Phones on it drop for a moment. In P, with home Wi-Fi on, this happens by itself." "$(w moving paused bcmo)"

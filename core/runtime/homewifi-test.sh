@@ -303,7 +303,9 @@ case "$3 $4" in
     "client on") [ -f "$FW/client.fail" ] && { echo "client state 2"; exit 1; }; : > "$FW/client"; echo running > "$FW/props/init.svc.wpa_supplicant"; echo "client on" ;;
     "client off") [ -f "$FW/clientoff.fail" ] && { echo "client state 0"; exit 1; }
         rm -f "$FW/client"; echo stopped > "$FW/props/init.svc.wpa_supplicant"; echo "client off" ;;
-    "publish-state ") A=$HMGAPI_TEST_ROOT/data/hmgapi/state/wifi.txt; [ ! -f "$FW/publish.fail" ] || exit 1   # the engine: "address" looked at in this boot
+    "publish-state ") A=$HMGAPI_TEST_ROOT/data/hmgapi/state/wifi.txt; echo "${HMGAPI_LOCK_WAIT:-900}" > "$FW/publish.wait"
+        [ ! -f "$FW/publish.shift" ] || echo 0 > "$FW/veh.gear.park"   # the car shifted meanwhile
+        [ ! -f "$FW/publish.fail" ] || exit 1   # the engine: "address" looked at in this boot
         if [ -f "$FW/address.gone" ]; then grep -v '^address ' "$A" > "$A.new"; else sed "s/^\(address [^ ]*\) [^ ]*/\1 $(cat "$HMGAPI_TEST_ROOT/proc/sys/kernel/random/boot_id")/" "$A" > "$A.new"; fi; mv "$A.new" "$A" ;;
     "crc "*) echo crc >> "$FW/crc.log"
         [ -f "$FW/crc.fail" ] && { echo "checksum not written: chown system:wifi: exit 1"; exit 1; }
@@ -1002,6 +1004,10 @@ own_set '{"reconnect": true}'; check "... on again: from this boot, as it takes 
 bid boot-e9; eng publish-state; check "... counted from there after it" boot-e8 "$(adr)"
 sedi 's/"default": true/"default": false/' "$D/mods/wireless-carplay-aa/settings.json"; own_set '{}'; check "... off by default, the owner says nothing: gone" "" "$(adr)"
 rm -f "$D/mods/wireless-carplay-aa/settings.json"; own_set '{"reconnect": false}'; check "... off with no settings.json: gone" "" "$(adr)"; rm -f "$D/settings/wireless-carplay-aa.json"
+cp "$D/mods/aa/mod.json" "$T/aa.json"; echo '{"id": "aa", "version": "1.0.0"}' > "$D/mods/aa/mod.json"
+bid boot-e10; wcp 3.0.0; sedi 's/"projection": true/"projection": false/' "$D/mods/wireless-carplay-aa/mod.json"; eng publish-state
+check "... neither home Wi-Fi nor a projection hotspot asked for: no line, no keeper" " no" "$(cat "$D/state/wifi.txt") $(grep -q '^hmgapi wifi ' "$D/state/services.txt" && echo yes || echo no)"
+cp "$T/aa.json" "$D/mods/aa/mod.json"
 rm -rf "$D/mods/wireless-carplay-aa" "$R/proc/sys/kernel/random/boot_id"; eng publish-state; check "... removed: gone" "projection aa" "$(cat "$D/state/wifi.txt")"
 
 # ---- the projection AP: the keeper
@@ -2450,7 +2456,19 @@ stays() { log="$2$(more "50610 50620 50630")"; check "$1: home Wi-Fi off, the ho
 asks boot-m8; aclash boot-m8 1; stays "the mod installed in this boot"
 asks ""; aclash boot-m9 1; stays "no such mod, or an older version"
 asks boot-old; : > "$F/fw/address.gone"; aclash boot-m9b 1; stays "there last boot, but it doesn't fit this one (its app, its map or its setting changed)"; rm -f "$F/fw/address.gone"
-asks boot-old; : > "$F/fw/publish.fail"; : > "$F/fw/apps.log"; aclash boot-m9c 1; stays "the engine can't look"; check "... asked once" 1 "$(looks)"; rm -f "$F/fw/publish.fail"
+# the engine is busy (an install or an apply has its lock): not waited for, hmgapid is asked to have it look afterwards
+want=$X/data/hmgapi/state/publish.want; rm -f "$want"
+asks boot-old; : > "$F/fw/publish.fail"; : > "$F/fw/apps.log"; aclash boot-m9c 1; log=$(wk); log="$log$(more "50620 50630")"
+check "the engine is busy: home Wi-Fi off, the hotspot stays, in P too" "paused 192.168.77 $g0 no" "$(state) $(subnow) $(cat "$A2/gen") $(yn grep -q moves "$WS/../public/wifi.json")"
+check "... asked once, for 10 s at most, then left to hmgapid" "1 10 yes" "$(looks) $(cat "$F/fw/publish.wait") $(yn test -f "$want")"
+check "... said once, as not known yet" 1 "$(echo "$log" | grep -c 'looks later whether the hotspot can move')"
+nohome; rm -f "$F/fw/publish.fail" "$want"; asks boot-old boot-m9c; at_s 50640; log=$(wk)   # (hmgapid's publish)
+has "... it has looked since: said" "the hotspot can move by itself: with home Wi-Fi on" "$log"
+check "... and moved, the engine not asked again" "172.20.77 $((g0 + 1)) 1" "$(subnow) $(cat "$A2/gen") $(looks)"
+asks boot-old; : > "$F/fw/publish.fail"; aclash boot-m9e 1; wk >/dev/null; nohome; rm -f "$F/fw/publish.fail" "$want"; asks boot-m9e; log=$(more "50620 50630")
+check "... it turns out the mod isn't in this boot's apps: the hotspot stays" "paused 192.168.77 $g0 no" "$(state) $(subnow) $(cat "$A2/gen") $(yn grep -q moves "$WS/../public/wifi.json")"
+asks boot-old; : > "$F/fw/publish.shift"; aclash boot-m9f 1; wk >/dev/null; rm -f "$F/fw/publish.shift"
+check "shifted out of P while the engine looks: not moved" "paused 192.168.77 $g0 yes" "$(state) $(subnow) $(cat "$A2/gen") $(yn kill -0 "$hp")"
 asks boot-old boot-m9d; : > "$F/fw/apps.log"; aclash boot-m9d 1; wk >/dev/null; check "looked at in this boot already: moved, the engine not asked" "172.20.77 0" "$(subnow) $(looks)"
 asks boot-old; aclash boot-m10 1; : > "$X/data/hmgapi/SAFE"; log=$(wk); rm -f "$X/data/hmgapi/SAFE"; stays "safe mode on earlier in this boot" "$log"
 aclash boot-m11 1; printf '    inet 10.0.0.5/8 brd 10.255.255.255 scope global eth0\n    inet 172.20.0.5/16 brd 172.20.255.255 scope global eth0\n    inet 192.168.0.123/24 brd 192.168.0.255 scope global eth0\n' >> "$F/fw/a2.addr"; stays "no other subnet free"
@@ -2463,6 +2481,8 @@ log=; for i in 1 2; do verb ap2 down >/dev/null; verb ap2 up projection >/dev/nu
 check "... nor after the hotspot's next starts in this boot" "paused 192.168.77 $((g0 + 2)) no" "$(state) $(subnow) $(cat "$A2/gen") $(yn grep -q moves "$WS/../public/wifi.json")"
 hasnt "... (nothing about a move)" "to others by itself" "$log"
 rm -f "$F/fw/hostapd.badnet"; nohome; verb move >/dev/null; at_s 50700; wk >/dev/null; check "... the owner's move still does it" 172.20.77 "$(subnow)"
+aclash boot-m12b 0; wk >/dev/null; i0=$(cat "$A2/clashid"); cp "$F/fw/wpa.status" "$F/fw/wpa.status.m"; sedi '/^id=/d' "$F/fw/wpa.status"; nohome; echo 172.20.77 > "$F/fw/hostapd.badnet"; echo 1 > "$F/fw/veh.gear.park"; at_s 50620; wk >/dev/null
+check "... home Wi-Fi off for it before: which network that was is still known (forgetting it ends the clash)" "yes $i0 192.168.77" "$(yn test -n "$i0") $(cat "$A2/clashid") $(subnow)"; mv "$F/fw/wpa.status.m" "$F/fw/wpa.status"; rm -f "$F/fw/hostapd.badnet"
 aclash boot-m13 1; : > "$F/fw/hostapd.stuck"; log=$(wk); more "50620 50630" >/dev/null; rm -f "$F/fw/hostapd.stuck"
 check "... not on the old ones either: tried again in a minute, no fall back" "no $((g0 + 2)) no" "$(yn test -f "$A2/active") $(cat "$A2/gen") $(yn test -f "$A2/fallback")"
 check "... one failure towards it, not two" "boot-m13 1" "$(cat "$A2/failn")"
@@ -2498,6 +2518,10 @@ for g in 1 0; do
     log=$log$(more "50620 50630"); check "... the hotspot not touched, no clash held" "192.168.77 $g0 yes yes no" "$(subnow) $(cat "$A2/gen") $(yn kill -0 "$hp") $(yn test -f "$A2/paused") $(yn grep -q clash "$WS/../public/wifi.json")"
     hasnt "... nor said to move" "by itself" "$log"
 done
+# the hotspot rebuilt just as that network comes in, out of P: home Wi-Fi paused, and the addresses stay
+aclash boot-m20b 0; on24; kill "$(cat "$A2/hostapd.pid")"; sleep 0.3; rm -f "$A2/heal.t"; log=$(wk)
+has "... the hotspot rebuilt meanwhile" "needs rebuilding" "$log"; check "... on the same addresses, out of P" "192.168.77 $((g0 + 1)) yes" "$(subnow) $(cat "$A2/gen") $(yn test -f "$A2/paused")"
+aclash boot-m20c 0; on24; wk >/dev/null
 echo 1 > "$F/fw/veh.gear.park"; nohome; verb now 5 >/dev/null; at_s 50640; wk >/dev/null; homeis 192.168.77.1 192.168.77.0/24 192.168.77.50/24; at_s 50650; wk >/dev/null
 check "... Connect now in P: home Wi-Fi may stay, so it moves, onto its channel" "up 172.20.77 $((g0 + 1)) 6" "$(state) $(subnow) $(cat "$A2/gen") $(cat "$F/fw/hapd.ch")"
 aclash boot-m21 1; on24; : > "$F/fw/model_cs"; printf 'bssid / frequency / signal level / flags / ssid\naa:02\t5180\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\n' > "$F/fw/scan5"; log=$(wk); rm -f "$F/fw/scan5" "$F/fw/model_cs" "$F/fw/freqlist" "$A2/freqlist.orig"
@@ -2508,7 +2532,7 @@ printf 'ssid=Kia_Hotspot_1\nkey=plain-key-1\nband=5\nchannel=149\nsource=hotspot
 aclash boot-m22 1; verb ap2 down >/dev/null; nohome; verb ap2 up plain >/dev/null; g0=$(cat "$A2/gen"); homeis 192.168.77.1 192.168.77.0/24 192.168.77.50/24; log=$(more "50620 50630")
 check "the owner's own hotspot: not moved by itself" "1 paused 192.168.77 $g0 no" "$(cat "$A2/apmode") $(state) $(subnow) $(cat "$A2/gen") $(yn grep -q moves "$WS/../public/wifi.json")"
 nohome; rm -f "$F/fw/model_disc"; verb move >/dev/null; at_s 50640; log=$(wk); check "... the owner's move does it" "1 172.20.77 $((g0 + 1)) 1 0" "$(cat "$A2/apmode") $(subnow) $(cat "$A2/gen") $(echo "$log" | grep -c 'asked for: the hotspot moves') $(echo "$log" | grep -c 'follows from')"; verb ap2 down >/dev/null; rm -f "$F/fw/plainconf"
-asks ""; rm -f "$A2/moveno" "$A2/looked" "$A2/rejoinp" "$A2/automoved" "$A2/rejoin" "$A2/nomods" "$A2/moves" "$F/fw/model_disc" "$F/fw/a2.addr.m"
+asks ""; rm -f "$A2/moveno" "$A2/looked" "$A2/rejoinp" "$A2/automoved" "$A2/rejoin" "$A2/nomods" "$A2/moves" "$A2/unsure" "$F/fw/publish.wait" "$F/fw/model_disc" "$F/fw/a2.addr.m"
 # the car's own hotspot still up on wlan0 (ap2 mode switched on since, no mod asks): Connect now moves it to tether
 stockup() {   # its mode
     newboot "$1"; verb ap2 down >/dev/null; rm -f "$A2/homenets" "$A2/used" "$A2/asked" "$F/fw/client"; echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; echo $2 > "$F/fw/ap"

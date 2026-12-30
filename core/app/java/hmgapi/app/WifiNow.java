@@ -28,7 +28,7 @@ final class WifiNow {
 
     String words() {
         if (clash && moves) return "off for now: your network uses the same addresses as the CarPlay and Android Auto hotspot. In P the hotspot moves to others by itself"
-                + (on ? "" : " once home Wi-Fi is on") + ", then both work";
+                + (on ? "" : " once home Wi-Fi is on") + ", then both work. A restart of the head unit does that too";
         if (clash) return "off: your network uses the same addresses as the CarPlay and Android Auto hotspot. Restart the head unit, then both work";
         if ("up".equals(state)) return "connected, " + rssi + " dBm, " + freq + " MHz";
         if ("waiting".equals(state)) return beside ? "the car is on: home Wi-Fi joins once it's off, or with Connect now in P" : "the car is on: home Wi-Fi waits until it's off";
