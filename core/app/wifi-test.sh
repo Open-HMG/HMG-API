@@ -174,6 +174,8 @@ the second hotspot starts with the next restart"; w2 option "on
 the second hotspot waits until home Wi-Fi has connected once, then starts with the restart after that"; w2 option "on
 nothing to wait for: the second hotspot or home Wi-Fi has already been in use on this head unit, so the second hotspot starts right away"; w2 option "off
 the second hotspot starts right away"; w2 option off)"
+check "... with the second hotspot off: no restart offered, nothing would start" "false|Saved: it counts once the second hotspot is on." "$(w2 option "on
+saved: it counts once the second hotspot is on")"
 
 # what a scan's exit code leads to
 check "a scan that could drop a phone: asked first, and with nobody's tap only said" "ask hint" "$(st scanned 3 true) $(st scanned 3 false)"
@@ -254,6 +256,8 @@ has "scan on opening: without anyway" 'scan(false, false)' HomeWifiPage.java
 n=$(grep -c 'scan([a-z]*, true)' $A/HomeWifiPage.java || true)
 check "scan anyway only after the owner's yes (one place, asked)" "1 1" "$n $(grep -c 'scan(true, true)' $A/HomeWifiPage.java)"
 has "Back goes by home Wi-Fi being on, joined or not" 'if (back) {' HomeWifiPage.java
+# a tap on the page asks before it restarts; the only restart without is a dialog's own button (the option's answer)
+check "Restart now on the page: asked first" "1 1" "$(grep -c 'a\.restart();' $A/HomeWifiPage.java) $(sed -n '/private void chosen(/,/^    }/p' $A/HomeWifiPage.java | grep -c 'a\.restart();')"
 has "the second hotspot's option is on this page, with what hmgapid says it does here" '"ap2_after_wifi", false, new Ui.Saved()' HomeWifiPage.java
 has "connected: Restart now for the second hotspot, asked first" 'Park.confirmRestart(a);' WifiConnect.java
 has "the switch works by itself: checked without a question over the page" 'a.planQuietly(' HomeWifiPage.java

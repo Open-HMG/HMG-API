@@ -44,7 +44,8 @@ line saying to apply and restart. `allow wifi_ap2` is ap2 mode now (the head uni
 `on` and `off` write `settings/allow/wifi_ap2` or `settings/allow/no_wifi_ap2` and remove the
 other, and `on` where the default is off adds a warning line (not yet tested there).
 `allow ap2_after_wifi on|off` (the second hotspot starts after home Wi-Fi first connects) adds a line saying
-what that does on this head unit: from the next restart, right away, or nothing to wait for.
+what that does on this head unit: from the next restart, right away, nothing to wait for, or (with the second hotspot off)
+that it counts once that's on.
 
 **Services.** The daemon runs the enabled mods' services (`state/services.txt`, written by the engine from `mod.json`): as root, system or the mod's app uid, each in its own session, with its own folder (`run/<mod>/<name>`) and log (`logs/<mod>/<name>.log`), started at boot or once `sys.boot_completed` is 1, restarted with backoff, stopped (TERM, then KILL) when the mod is turned off. It also runs `engine apps` once Android is up and whenever `state/apps.txt` changes.
 

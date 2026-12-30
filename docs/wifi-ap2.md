@@ -121,6 +121,7 @@ Auto use the car's own hotspot, and are off while home Wi-Fi is on.
   it on. To set up home Wi-Fi on such a head unit without the second hotspot, turn the second hotspot
   off meanwhile.
 - The second hotspot's own switch stays on while it waits. Turned off, it doesn't start at all.
+  Changing the option while it's off is only saved: it counts once the second hotspot is on.
 - After an uninstall nothing counts as used any more.
 
 `hmgapid ap2 waiting` says what a second hotspot that's on still waits for: `after-wifi` (home Wi-Fi
