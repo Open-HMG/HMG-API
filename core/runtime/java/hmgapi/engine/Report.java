@@ -550,7 +550,10 @@ final class Report {
                 for (String l : Engine.read(k).split("\n")) {
                     if ((!l.contains(" W/HMG-API") && !l.contains(" E/HMG-API")) || l.contains(DAEMON)) continue;
                     if (names == null && l.contains(WIFI)) names = ProblemLog.networkNames(e);
-                    lines.add(partLine(l, names));
+                    boolean part = l.contains(WIFI) || l.contains(NET);
+                    l = partLine(l, names);
+                    if (part) lines.remove(l);   // again and again (the log keeper keeps some): once, the newest, as hmgapid's
+                    lines.add(l);
                 }
             } catch (Exception ignored) {
                 // unreadable: left out

@@ -93,6 +93,8 @@ cat > "$D/logs/hmgapi/log.log" <<'EOF'
 11-19 13:00:03.000 I/HMG-API( 2001): [hmgapi:wifi] home Wi-Fi up
 11-19 13:00:04.000 W/HMG-API( 2002): [hmgapi:net] refused by iptables: IPv4 filter HMGAPI_OUT -d 203.0.113.77 -d 192.168.0.9 -j ACCEPT
 EOF
+# many rules refused at every pass: each once, or they'd be all of the report's last 60
+for n in 1 2 3; do for r in $(seq 1 25); do echo "11-19 13:00:0$((n + 4)).000 W/HMG-API( 2002): [hmgapi:net] refused by iptables: IPv4 filter HMGAPI_IN -p many$r"; done; done > "$D/logs/hmgapi/log.log.1"
 # hmgapid's own log: what it gives logcat as a warning (its log_warns), and what it gives as info
 cat > "$D/hmgapid.log" <<'EOF'
 1765000000 hmgapid 2.0 started, pid 400
@@ -133,6 +135,7 @@ hasnt "... not hmgapid's lines twice (its own file has them)" "[hmgapi:daemon]" 
 has "the network keeper's line: no public address" "W HMG-API : [hmgapi:net] refused by iptables: IPv4 filter HMGAPI_OUT -d 203.0.x.x -j ACCEPT" "$f"
 has "errors: the same" "[hmgapi:net] refused by iptables: IPv4 filter HMGAPI_OUT -d 203.0.x.x -d 192.168.0.9 -j ACCEPT" "$f"
 er=$(printf '%s\n' "$f" | sed -n '/^== HMG-API errors/,/^== /p')
+check "errors: each of many refused rules once" 25 "$(printf '%s\n' "$er" | grep -c 'HMGAPI_IN -p many')"
 for l in "boot: can't run boot.sh" "service exited, code demo/web 1" "service keeps exiting, given up demo/web" \
     "uid 10050 (other) mods -> 13" "uid 10060 (app) wifi -> 1" "uid 0 (root) engine -> 137"; do
     check "errors: hmgapid's warning, once ($l)" "[removed] $l" "$(printf '%s\n' "$er" | grep -F "$l")"
