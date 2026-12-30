@@ -303,7 +303,7 @@ case "$3 $4" in
     "client on") [ -f "$FW/client.fail" ] && { echo "client state 2"; exit 1; }; : > "$FW/client"; echo running > "$FW/props/init.svc.wpa_supplicant"; echo "client on" ;;
     "client off") [ -f "$FW/clientoff.fail" ] && { echo "client state 0"; exit 1; }
         rm -f "$FW/client"; echo stopped > "$FW/props/init.svc.wpa_supplicant"; echo "client off" ;;
-    "publish-state ") A=$HMGAPI_TEST_ROOT/data/hmgapi/state/wifi.txt; echo "${HMGAPI_LOCK_WAIT:-900}" > "$FW/publish.wait"
+    "publish-state ") A=$HMGAPI_TEST_ROOT/data/hmgapi/state/wifi.txt; echo "${HMGAPI_LOCK_WAIT:-900}" > "$FW/publish.wait"; sed -n 's/^wpa_state=//p' "$FW/wpa.status" > "$FW/publish.wpa"
         [ ! -f "$FW/publish.shift" ] || echo 0 > "$FW/veh.gear.park"   # the car shifted meanwhile
         [ ! -f "$FW/publish.fail" ] || exit 1   # the engine: "address" looked at in this boot
         if [ -f "$FW/address.gone" ]; then grep -v '^address ' "$A" > "$A.new"; else sed "s/^\(address [^ ]*\) [^ ]*/\1 $(cat "$HMGAPI_TEST_ROOT/proc/sys/kernel/random/boot_id")/" "$A" > "$A.new"; fi; mv "$A.new" "$A" ;;
@@ -1313,6 +1313,8 @@ case "$1 $2" in
     wpa\ *) echo "$*" >> "$FW/args.log"; c=$3
         [ "$c" != - ] || IFS= read -r c   # the command from stdin (one with a key in it)
         case $c in "SET_NETWORK "*" psk "*) echo "${c%% psk *} psk (hidden)" ;; *) echo "$c" ;; esac >> "$FW/wpa.cmds"
+        [ -f "$FW/hapd.up" ] || echo "$c" >> "$FW/wpa.down"   # sent while the hotspot was down
+        [ "$c" != SCAN ] || [ ! -f "$FW/scan.shift" ] || echo 0 > "$FW/veh.gear.park"   # the car shifted meanwhile
         [ ! -f "$FW/client" ] || ! "$FW/../bin/nets" "$c" || exit 0
         [ "$3" != - ] || exit 0
         case $3 in
@@ -2404,6 +2406,9 @@ aclash() {   # <boot> <gear.park, or - for none> [its channel]: home Wi-Fi on, a
     homeis 192.168.77.1 192.168.77.0/24 192.168.77.50/24; : > "$F/fw/wpa.cmds"; g0=$(cat "$A2/gen"); hp=$(cat "$A2/hostapd.pid"); at_s 50610
     if [ "$2" = - ]; then rm -f "$F/fw/veh.gear.park"; else echo $2 > "$F/fw/veh.gear.park"; fi; }
 more() { for i in $1; do at_s $i; wk; done; }
+radio() { grep -E '^(SCAN|SET_NETWORK .*|DISCONNECT|RECONNECT)$' "$F/fw/wpa.cmds" | sed 's/ .*//' | tr '\n' ' '; }   # what it had the client do (a list of channels to scan isn't)
+side5() { printf 'bssid / frequency / signal level / flags / ssid\naa:02\t5180\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\n' > "$F/fw/scan5"; : > "$F/fw/model_cs"; }   # home Wi-Fi's network has a 5 GHz side
+no5() { rm -f "$F/fw/scan5" "$F/fw/model_cs" "$F/fw/freqlist" "$A2/freqlist.orig"; }
 looks() { grep -c 'Engine publish-state' "$F/fw/apps.log" || true; }   # how often the keeper had the engine look again
 asks boot-old; : > "$F/fw/apps.log"; aclash boot-m1 1 44; check "with such a mod, no clash: the engine isn't asked to look at it again" 0 "$(looks)"; log=$(wk)
 has "with that mod, in P: the hotspot moves by itself, said" "the hotspot moves to others by itself, in P (phones on it drop for a moment)" "$log"
@@ -2467,6 +2472,9 @@ has "... it has looked since: said" "the hotspot can move by itself: with home W
 check "... and moved, the engine not asked again" "172.20.77 $((g0 + 1)) 1" "$(subnow) $(cat "$A2/gen") $(looks)"
 asks boot-old; : > "$F/fw/publish.fail"; aclash boot-m9e 1; wk >/dev/null; nohome; rm -f "$F/fw/publish.fail" "$want"; asks boot-m9e; log=$(more "50620 50630")
 check "... it turns out the mod isn't in this boot's apps: the hotspot stays" "paused 192.168.77 $g0 no" "$(state) $(subnow) $(cat "$A2/gen") $(yn grep -q moves "$WS/../public/wifi.json")"
+check "... said, once" "1 no" "$(echo "$log" | grep -c 'home Wi-Fi is off until then') $(yn test -f "$A2/unsure")"
+asks boot-old; : > "$F/fw/publish.fail"; aclash boot-m9g 1; wk >/dev/null; nohome; rm -f "$F/fw/publish.fail" "$want"; asks ""; log=$(more "50620 50630")
+check "... or that it doesn't count any more (its line gone): the same" "paused 192.168.77 $g0 1 no" "$(state) $(subnow) $(cat "$A2/gen") $(echo "$log" | grep -c 'home Wi-Fi is off until then') $(yn test -f "$A2/unsure")"
 asks boot-old; : > "$F/fw/publish.shift"; aclash boot-m9f 1; wk >/dev/null; rm -f "$F/fw/publish.shift"
 check "shifted out of P while the engine looks: not moved" "paused 192.168.77 $g0 yes" "$(state) $(subnow) $(cat "$A2/gen") $(yn kill -0 "$hp")"
 asks boot-old boot-m9d; : > "$F/fw/apps.log"; aclash boot-m9d 1; wk >/dev/null; check "looked at in this boot already: moved, the engine not asked" "172.20.77 0" "$(subnow) $(looks)"
@@ -2506,33 +2514,72 @@ echo 1 > "$F/fw/veh.gear.park"; at_s 50680; wk >/dev/null; check "... in P: move
 aclash boot-m17 0; wk >/dev/null; nohome; echo 1 > "$F/fw/veh.gear.park"; echo "$A2/move" > "$F/fw/hostapd.tap"; at_s 50620; wk >/dev/null; rm -f "$F/fw/hostapd.tap"
 check "Move tapped while it moves by itself: done with that" "172.20.77 $((g0 + 1)) no" "$(subnow) $(cat "$A2/gen") $(yn test -f "$A2/move")"
 bootnow > "$A2/move"; at_s 50630; log=$(wk); check "... one that comes in after it: nothing to move for" "172.20.77 $((g0 + 1)) no" "$(subnow) $(cat "$A2/gen") $(yn test -f "$A2/move")"
-# shifted out of P right after the move by itself: no searching while driving. The owner's own move keeps its minute
+# shifted out of P right after the move by itself: no searching while driving
 aclash boot-m18 0; wk >/dev/null; nohome; rm -f "$F/fw/model_disc"; echo 1 > "$F/fw/veh.gear.park"; at_s 50620; wk >/dev/null; st1=$(state); echo 0 > "$F/fw/veh.gear.park"; at_s 50630; wk >/dev/null
 check "out of P right after it moved by itself: home Wi-Fi stops searching" "searching waiting yes" "$st1 $(state) $(yn test -f "$A2/nosearch")"
-aclash boot-m19 0; wk >/dev/null; nohome; rm -f "$F/fw/model_disc"; verb move >/dev/null; at_s 50620; wk >/dev/null; at_s 50650; wk >/dev/null; st1=$(state); at_s 50690; wk >/dev/null
-check "... the owner's move, out of P: a minute to join" "searching waiting" "$st1 $(state)"
+for m in boot-old ""; do
+    asks "$m"; aclash boot-m19$m 0; wk >/dev/null; nohome; rm -f "$F/fw/model_disc"; verb move >/dev/null; at_s 50620; wk >/dev/null
+    check "the owner's move out of P, $([ -n "$m" ] && echo with || echo without) the mod: moved, no searching while driving" "172.20.77 waiting yes" "$(subnow) $(state) $(yn test -f "$A2/nosearch")"
+    aclash boot-m19p$m 0; wk >/dev/null; nohome; rm -f "$F/fw/model_disc"; echo 1 > "$F/fw/veh.gear.park"; at_s 50620; bootnow > "$A2/move"; wk >/dev/null; at_s 50650; wk >/dev/null; st1=$(state); at_s 50690; wk >/dev/null
+    check "... in P: a minute to join" "172.20.77 searching waiting" "$(subnow) $st1 $(state)"
+done; asks boot-old
 # home Wi-Fi on 2.4 GHz, the car on: it couldn't stay beside projection, so nothing moves (no phone drops) for it
 on24() { sedi "s/^freq=.*/freq=2437/" "$F/fw/wpa.status"; echo "chanspec 0x1006 channel 6 width 20 band 2.4" > "$F/fw/chanspec"; }
-for g in 1 0; do
-    aclash boot-m20$g $g; on24; log=$(wk); has "home Wi-Fi on 2.4 GHz only, the car on, gear.park $g: paused as on any network" "projection: home Wi-Fi paused (no usable 5 GHz side" "$log"
-    log=$log$(more "50620 50630"); check "... the hotspot not touched, no clash held" "192.168.77 $g0 yes yes no" "$(subnow) $(cat "$A2/gen") $(yn kill -0 "$hp") $(yn test -f "$A2/paused") $(yn grep -q clash "$WS/../public/wifi.json")"
-    hasnt "... nor said to move" "by itself" "$log"
+aclash boot-m20 1; on24; log=$(wk); has "home Wi-Fi on 2.4 GHz only, the car on, in P: paused as on any network" "projection: home Wi-Fi paused (no usable 5 GHz side" "$log"
+log=$log$(more "50620 50630"); check "... the hotspot not touched, no clash held" "192.168.77 $g0 yes yes no" "$(subnow) $(cat "$A2/gen") $(yn kill -0 "$hp") $(yn test -f "$A2/paused") $(yn grep -q clash "$WS/../public/wifi.json")"
+hasnt "... nor said to move" "by itself" "$log"
+# out of P both have the same addresses, on a drive: home Wi-Fi off at once, before a scan, its other band or the engine
+for g in 0 -; do
+    asks boot-old; aclash boot-m20o$g $g; on24; [ $g = 0 ] || side5; : > "$F/fw/publish.wpa"; wk >/dev/null; more "50620 50630" >/dev/null
+    check "on 2.4 GHz, gear.park $g$([ $g = 0 ] || echo ", with a 5 GHz side"): left, and nothing else asked of the radio" "DISCONNECT  paused 192.168.77 $g0 yes" "$(radio) $(state) $(subnow) $(cat "$A2/gen") $(yn kill -0 "$hp")"
+    check "... the engine asked only after that" DISCONNECTED "$(cat "$F/fw/publish.wpa")"
+    has "... wifi.json: the clash" '"clash": true, "moves": true' "$(pub)"
+    # in P then: joined again first, so a phone drops only for one that can stay
+    echo 1 > "$F/fw/veh.gear.park"; : > "$F/fw/wpa.cmds"; : > "$F/fw/wpa.down"; at_s 50640; log=$(wk)
+    has "... in P: joined again before anything moves" "home Wi-Fi joins again before the hotspot moves" "$log"
+    if [ $g = 0 ]; then
+        log=$log$(more "50650 50660 50670"); check "... 2.4 GHz only: paused, the hotspot never touched, looked at once" "192.168.77 $g0 yes no 1 1" "$(subnow) $(cat "$A2/gen") $(yn kill -0 "$hp") $(yn grep -q clash "$WS/../public/wifi.json") $(grep -cx SCAN "$F/fw/wpa.cmds") $(echo "$log" | grep -c 'joins again before')"
+        has "... said as on any network" "projection: home Wi-Fi paused (no usable 5 GHz side" "$log"
+    else
+        homeis 192.168.77.1 192.168.77.0/24 192.168.77.50/24; more "50650 50660" >/dev/null
+        check "... on 5 GHz: moved, once, home Wi-Fi up beside it" "up 172.20.77 $((g0 + 1)) 36" "$(state) $(subnow) $(cat "$A2/gen") $(cat "$F/fw/hapd.ch")"
+        check "... its band settled with the hotspot up" "0 1" "$(grep -cx SCAN "$F/fw/wpa.down") $(grep -cx SCAN "$F/fw/wpa.cmds")"
+    fi; no5
 done
+aclash boot-m20r 0; on24; wk >/dev/null; nohome; rm -f "$F/fw/model_disc"; echo 1 > "$F/fw/veh.gear.park"; more "50620 50630" >/dev/null; st1=$(state); at_s 50690; wk >/dev/null
+check "... not in reach any more: a minute, then no searching with the car on, the hotspot not touched" "searching waiting 192.168.77 $g0" "$st1 $(state) $(subnow) $(cat "$A2/gen")"
+aclash boot-m20s 1; on24; side5; : > "$F/fw/scan.shift"; log=$(wk); rm -f "$F/fw/scan.shift"; no5
+check "shifted out of P while its band is settled: not moved, home Wi-Fi off" "paused 192.168.77 $g0 yes DISCONNECTED" "$(state) $(subnow) $(cat "$A2/gen") $(yn kill -0 "$hp") $(sed -n 's/^wpa_state=//p' "$F/fw/wpa.status")"
 # the hotspot rebuilt just as that network comes in, out of P: home Wi-Fi paused, and the addresses stay
 aclash boot-m20b 0; on24; kill "$(cat "$A2/hostapd.pid")"; sleep 0.3; rm -f "$A2/heal.t"; log=$(wk)
 has "... the hotspot rebuilt meanwhile" "needs rebuilding" "$log"; check "... on the same addresses, out of P" "192.168.77 $((g0 + 1)) yes" "$(subnow) $(cat "$A2/gen") $(yn test -f "$A2/paused")"
+check "... home Wi-Fi off for it at once: no scan" "0 yes" "$(grep -cx SCAN "$F/fw/wpa.cmds" || true) $(yn grep -q '"moves": true' "$WS/../public/wifi.json")"
+aclash boot-m20p 1; on24; kill "$(cat "$A2/hostapd.pid")"; sleep 0.3; rm -f "$A2/heal.t"; wk >/dev/null
+check "... the same in P: its band first, paused for that, the addresses kept, no clash" "192.168.77 $((g0 + 1)) yes no" "$(subnow) $(cat "$A2/gen") $(yn test -f "$A2/paused") $(yn grep -q clash "$WS/../public/wifi.json")"
 aclash boot-m20c 0; on24; wk >/dev/null
-echo 1 > "$F/fw/veh.gear.park"; nohome; verb now 5 >/dev/null; at_s 50640; wk >/dev/null; homeis 192.168.77.1 192.168.77.0/24 192.168.77.50/24; at_s 50650; wk >/dev/null
+echo 1 > "$F/fw/veh.gear.park"; nohome; verb now 5 >/dev/null; rm -f "$F/fw/model_disc"; at_s 50640; wk >/dev/null   # (joining takes until the next check)
+: > "$F/fw/model_disc"; homeis 192.168.77.1 192.168.77.0/24 192.168.77.50/24; at_s 50650; wk >/dev/null
 check "... Connect now in P: home Wi-Fi may stay, so it moves, onto its channel" "up 172.20.77 $((g0 + 1)) 6" "$(state) $(subnow) $(cat "$A2/gen") $(cat "$F/fw/hapd.ch")"
-aclash boot-m21 1; on24; : > "$F/fw/model_cs"; printf 'bssid / frequency / signal level / flags / ssid\naa:02\t5180\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\n' > "$F/fw/scan5"; log=$(wk); rm -f "$F/fw/scan5" "$F/fw/model_cs" "$F/fw/freqlist" "$A2/freqlist.orig"
-has "... its network has a 5 GHz side: there first" "home Wi-Fi moved to 5 GHz for the hotspot" "$log"
-check "... then moved, once" "up 172.20.77 $((g0 + 1)) 36" "$(state) $(subnow) $(cat "$A2/gen") $(cat "$F/fw/hapd.ch")"
+g1=$(cat "$A2/gen"); echo 0 > "$F/fw/veh.gear.park"; homeis 172.20.0.1 172.20.0.0/16 172.20.4.50/16; : > "$F/fw/wpa.cmds"; at_s 50660; wk >/dev/null
+check "... then out of P, on a network with the new addresses: off before the hotspot goes back to 5 GHz" "DISCONNECT  172.20.77 $g1" "$(radio) $(subnow) $(cat "$A2/gen")"
+nohome; at_s 50670; wk >/dev/null; check "... which it does at the next check" "36 172.20.77" "$(cat "$F/fw/hapd.ch") $(subnow)"
+# in P with Connect now, 2.4 GHz only: its band is looked at once, with the hotspot still up
+aclash boot-m20d 1; on24; verb now 5 >/dev/null; : > "$F/fw/wpa.cmds"; : > "$F/fw/wpa.down"; log=$(wk)
+check "Connect now in P, 2.4 GHz only: moved, one scan, none with the hotspot down" "172.20.77 $((g0 + 1)) 6 1 0" "$(subnow) $(cat "$A2/gen") $(cat "$F/fw/hapd.ch") $(grep -cx SCAN "$F/fw/wpa.cmds") $(grep -cx SCAN "$F/fw/wpa.down")"
+for pf in "" fail; do   # the gateway answering or not: not asked while both have the same addresses
+    [ -z "$pf" ] || : > "$F/fw/ping.fail"; aclash boot-m21$pf 1; on24; side5; : > "$F/fw/wpa.down"; log=$(wk); rm -f "$F/fw/ping.fail"; no5
+    has "... its network has a 5 GHz side${pf:+, the gateway doesn't answer}: there first" "home Wi-Fi moved to 5 GHz for the hotspot" "$log"
+    has "... the gateway not asked" "gateway: not asked (the hotspot has the same addresses)" "$log"
+    check "... then moved, once, no scan with the hotspot down" "up 172.20.77 $((g0 + 1)) 36 0" "$(state) $(subnow) $(cat "$A2/gen") $(cat "$F/fw/hapd.ch") $(grep -cx SCAN "$F/fw/wpa.down")"
+done
+aclash boot-m21r 1 100; : > "$F/fw/ping.fail"; verb now 5 >/dev/null; printf 'bssid / frequency / signal level / flags / ssid\naa:01\t2437\t-55\t[WPA2-PSK-CCMP][ESS]\tWillows\n' > "$F/fw/scan5"; log=$(wk); rm -f "$F/fw/ping.fail"; no5
+has "... on a radar channel, with a 2.4 GHz side: there, the gateway not asked either" "home Wi-Fi on its 2.4 GHz side" "$log"; check "... then moved, once" "172.20.77 $((g0 + 1)) 6" "$(subnow) $(cat "$A2/gen") $(cat "$F/fw/hapd.ch")"
 # the owner's own hotspot: theirs to move
 printf 'ssid=Kia_Hotspot_1\nkey=plain-key-1\nband=5\nchannel=149\nsource=hotspot\nsecurity=wpa2\n' > "$F/fw/plainconf"
 aclash boot-m22 1; verb ap2 down >/dev/null; nohome; verb ap2 up plain >/dev/null; g0=$(cat "$A2/gen"); homeis 192.168.77.1 192.168.77.0/24 192.168.77.50/24; log=$(more "50620 50630")
 check "the owner's own hotspot: not moved by itself" "1 paused 192.168.77 $g0 no" "$(cat "$A2/apmode") $(state) $(subnow) $(cat "$A2/gen") $(yn grep -q moves "$WS/../public/wifi.json")"
 nohome; rm -f "$F/fw/model_disc"; verb move >/dev/null; at_s 50640; log=$(wk); check "... the owner's move does it" "1 172.20.77 $((g0 + 1)) 1 0" "$(cat "$A2/apmode") $(subnow) $(cat "$A2/gen") $(echo "$log" | grep -c 'asked for: the hotspot moves') $(echo "$log" | grep -c 'follows from')"; verb ap2 down >/dev/null; rm -f "$F/fw/plainconf"
-asks ""; rm -f "$A2/moveno" "$A2/looked" "$A2/rejoinp" "$A2/automoved" "$A2/rejoin" "$A2/nomods" "$A2/moves" "$A2/unsure" "$F/fw/publish.wait" "$F/fw/model_disc" "$F/fw/a2.addr.m"
+asks ""; rm -f "$A2/moveno" "$A2/looked" "$A2/clashband" "$A2/automoved" "$A2/rejoin" "$A2/nomods" "$A2/moves" "$A2/unsure" "$F/fw/publish.wait" "$F/fw/publish.wpa" "$F/fw/wpa.down" "$F/fw/model_disc" "$F/fw/a2.addr.m"
 # the car's own hotspot still up on wlan0 (ap2 mode switched on since, no mod asks): Connect now moves it to tether
 stockup() {   # its mode
     newboot "$1"; verb ap2 down >/dev/null; rm -f "$A2/homenets" "$A2/used" "$A2/asked" "$F/fw/client"; echo stopped > "$F/fw/props/init.svc.wpa_supplicant"; echo $2 > "$F/fw/ap"
