@@ -190,6 +190,18 @@ public class KeeperTest {
         now += LogKeeper.WINDOW;
         for (String s : t.line("11-27 10:01:01.000 I/HMG-API(  42): [spam] later", now)) b.append(s).append('\n');
         System.out.print(b);
+        // the network keeper with a rule iptables refuses, at every pass (10 s) for 3 hours; home Wi-Fi going up and down meanwhile
+        t = new LogKeeper.Throttle(300);
+        int refused = 0, back = 0, wifi = 0, said = 0, after = 0, flood = 0;
+        for (int i = 0; i < 1080; i++, now += LogKeeper.WINDOW / 6) {
+            for (String s : t.line("11-27 10:00:00.000 W/HMG-API(  50): [hmgapi:net] refused by iptables: IPv4 filter HMGAPI_IN -p foo " + "x", now)) { if (s.contains("again and again")) said++; else refused++; }
+            for (String s : t.line("11-27 10:00:00.000 I/HMG-API(  50): [hmgapi:net] firewall rules put back (moved or removed since)", now)) if (!s.contains("again and again")) back++;
+            for (String s : t.line("11-27 10:00:00.000 I/HMG-API(  51): [hmgapi:wifi] home Wi-Fi " + (i % 2 == 0 ? "up" : "lost"), now)) wifi++;
+        }
+        now += LogKeeper.WINDOW;   // it stopped, then comes back: news again
+        for (String s : t.line("11-27 13:02:00.000 W/HMG-API(  50): [hmgapi:net] refused by iptables: IPv4 filter HMGAPI_IN -p foo x", now)) after++;
+        for (int i = 0; i < 1000; i++) for (String s : t.line("11-27 13:03:00.000 W/HMG-API(  52): [hmgapi:daemon] uid 10050 (other) op" + i + " -> 13", now)) flood++;
+        System.out.println("refused " + refused + " back " + back + " said " + said + " wifi " + wifi + " after " + after + " flood " + flood + " remembered " + (t.same.size() <= LogKeeper.SAME_MAX));
     }
 }
 J
@@ -203,5 +215,9 @@ has "keeper: HMG-API's own line kept" "mods: 2 launcher entries" "$k"
 has "keeper: another mod kept" "[other] one" "$k"
 has "keeper: next minute, the count" "HMG-API log keeper: [spam] 3 lines left out" "$k"
 has "keeper: next minute, kept again" "[spam] later" "$k"
+has "keeper: a part's same line at every pass for 3 hours: 3 times, then once an hour" "refused 5 back 5 said 1 " "$k"
+has "... home Wi-Fi up and down: all of it" " wifi 1080 " "$k"
+has "... said again once it had stopped" " after 1 " "$k"
+has "... and a part's lines have the mods' limit a minute (300, and the line saying so), with few remembered" " flood 301 remembered true" "$k"
 
 exit $fail
