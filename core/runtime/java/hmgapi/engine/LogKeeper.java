@@ -18,8 +18,9 @@ import java.util.Map;
  * lines ("[<id>] ...") are kept up to MOD_LINES a minute, the rest of that minute left out
  * with one line saying so. The same goes for HMG-API's parts with a source of their own
  * ("[hmgapi:net]" and the like), and a line one of them says again and again (a rule iptables
- * refuses at every pass, every 10 s) is kept SAME times, then once an hour until it has stopped
- * for a minute, or it would fill the file and the Car Report's errors. HMG-API's other lines are
+ * refuses at every pass, every 10 s; DHCP that keeps dying, started again every minute) is kept SAME
+ * times, then once an hour until it has stopped for 2 minutes, or it would fill the file and the Car
+ * Report's errors. HMG-API's other lines are
  * always kept. hmgapid caps the file itself (256 KB, then .1; at most 256 KB a minute).
  */
 public final class LogKeeper {
@@ -27,11 +28,13 @@ public final class LogKeeper {
 
     static final int MOD_LINES = 300;
     static final long WINDOW = 60000000000L;   // ns
-    /** a part's same line, again within WINDOW of the last: kept this many times, then once in SAME_AGAIN */
+    /** a part's same line, again within SAME_WINDOW of the last: kept this many times, then once in SAME_AGAIN */
     static final int SAME = 3;
+    /** longer than the Wi-Fi keeper's tries are apart: a minute, and up to a pass more */
+    static final long SAME_WINDOW = 2 * WINDOW;
     static final long SAME_AGAIN = 60 * WINDOW;
-    /** different lines remembered for that: past it, the ones not said for WINDOW go, or all */
-    static final int SAME_MAX = 64;
+    /** different lines remembered for that: past it, the ones not said for SAME_WINDOW go; with none to go, a new line isn't remembered */
+    static final int SAME_MAX = 256;
 
     public static void main(String[] a) throws Exception {
         Process p = new ProcessBuilder("/system/bin/logcat", "-v", "time", "-s", "HMG-API:V").redirectErrorStream(true).start();
@@ -88,7 +91,7 @@ public final class LogKeeper {
             if (c[0] < max) {
                 c[0]++;
                 out.add(l);
-                if (again == SAME) out.add("HMG-API log keeper: [" + id + "] says that again and again: from here once an hour, until it has stopped for a minute");
+                if (again == SAME) out.add("HMG-API log keeper: [" + id + "] says that again and again: from here once an hour, until it has stopped for 2 minutes");
             } else {
                 if (c[1]++ == 0) out.add("HMG-API log keeper: [" + id + "] logs more than " + max + " lines a minute: the rest of this minute is left out");
             }
@@ -98,10 +101,10 @@ public final class LogKeeper {
         /** how many times in a row a part has said this (at most SAME + 1), 0 when it's one to leave out */
         private int again(String text, long now) {
             long[] s = same.get(text);
-            if (s == null || now - s[0] >= WINDOW) {
+            if (s == null || now - s[0] >= SAME_WINDOW) {
                 if (s == null && same.size() >= SAME_MAX) {
-                    for (java.util.Iterator<long[]> i = same.values().iterator(); i.hasNext(); ) if (now - i.next()[0] >= WINDOW) i.remove();
-                    if (same.size() >= SAME_MAX) same.clear();
+                    for (java.util.Iterator<long[]> i = same.values().iterator(); i.hasNext(); ) if (now - i.next()[0] >= SAME_WINDOW) i.remove();
+                    if (same.size() >= SAME_MAX) return 1;
                 }
                 same.put(text, new long[] { now, 1, now });
                 return 1;
