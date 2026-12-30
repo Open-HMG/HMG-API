@@ -23,8 +23,9 @@ carries the list. The wiki's Community mods page is made from the entries.
         mod changed since --base
   tools/catalog.py bump --base <git ref> --head <git ref>
         whether head is only a version bump of one existing entry (same author key, newer
-        version, a release of the entry's repo, signed; nothing else changed): the
-        Catalogue auto-merge workflow merges such a pull request
+        version, a release of the entry's repo, signed; nothing else changed, except that
+        the mod's own pre-release may go when the new version is as new and by the same key):
+        the Catalogue auto-merge workflow merges such a pull request
   tools/catalog.py fetch <dir> <id>... | --list <file>
         each entry's download into <dir>/<id>-<version>.zip, after the same checks as
         check --download (a test unit's mods: docs/car-test.md; releases attach no mods).
@@ -635,23 +636,49 @@ BUMP = {'version', 'download', 'sha256', 'description', 'requires', 'conflicts',
 # ("replaces" and "replaces_keys" aren't: a bump that starts removing another mod on install is a maintainer's to review)
 
 
+def head_entries(ref, folder):
+    """the entries ref has in folder (catalog/ or catalog/prerelease/), by id, and whether it has an index.json there"""
+    r = subprocess.run(['git', '-C', REPO, 'ls-tree', '--name-only', ref, folder], capture_output=True, text=True)
+    names = [f[len(folder):] for f in r.stdout.split() if f.endswith('.json')]
+    return {f[:-5]: git_show(ref, folder + f) for f in names if f not in NOT_ENTRIES}, 'index.json' in names
+
+
+def pre_gone(a, n, new):
+    """bump: why head's removal of n's pre-release isn't just what add does with its final new, or []"""
+    where = f'catalog/prerelease/{n}.json'
+    was, (left, index) = git_show(a.base, where), head_entries(a.head, 'catalog/prerelease/')
+    if n in left:
+        return [f'{where}: changed, not removed']
+    if not isinstance(was, dict):
+        return [f'{where}: {a.base} doesn\'t have it any more']
+    if not stale(was, new):
+        return [f'{where}: removed, but it\'s newer than the final {new.get("version")}']
+    if str(was.get('uuid', '')).lower() != str(new.get('uuid', '')).lower():
+        return [f'{where}: removed, but its author key is {was.get("uuid")}, the final\'s {new.get("uuid")}']
+    if index != bool(left) or (left and git_show(a.head, 'catalog/prerelease/index.json') != index_of(left)):
+        return ['catalog/prerelease/index.json isn\'t the entries']
+    return []
+
+
 def cmd_bump(a):
     """whether head, against base, is only a version bump of one existing entry: the same
     author key, a newer final version, a download from the entry's own repo's releases,
-    signed by that key, and a description (if changed) as the package's mod.json says.
+    signed by that key, and a description (if changed) as the package's mod.json says. The
+    mod's own pre-release may go with it, as add removes it: no newer than the new version,
+    by the same key, and prerelease/index.json the entries that are left.
     Run from trusted code (the base branch): reads head's files through git, never runs them."""
     no = []
-    r = subprocess.run(['git', '-C', REPO, 'diff', '--name-only', f'{a.base}...{a.head}'], capture_output=True, text=True)
+    r = subprocess.run(['git', '-C', REPO, 'diff', '--no-renames', '--name-only', f'{a.base}...{a.head}'], capture_output=True, text=True)
     if r.returncode != 0:
         die(f'git diff {a.base}...{a.head}: {r.stderr.strip()}')
     files = r.stdout.split()
+    pre = [f for f in files if re.fullmatch(r'catalog/prerelease/[a-z0-9][a-z0-9-]{0,63}\.json', f) and f != 'catalog/prerelease/index.json']
+    if len(pre) == 1 and 'catalog/' + os.path.basename(pre[0]) in files:   # the bumped mod's own pre-release: pre_gone looks at it below
+        files = [f for f in files if f not in (pre[0], 'catalog/prerelease/index.json')]
+    else:
+        pre = []
     if 'catalog/index.json' in files and len(files) == 2:   # the repo's index, written again with the bump: it must be just that
-        head = {}
-        lt = subprocess.run(['git', '-C', REPO, 'ls-tree', '--name-only', a.head, 'catalog/'], capture_output=True, text=True)
-        for f in lt.stdout.split():
-            if f.endswith('.json') and os.path.basename(f) not in NOT_ENTRIES:
-                head[os.path.basename(f)[:-5]] = git_show(a.head, f)
-        if git_show(a.head, 'catalog/index.json') != index_of(head):
+        if git_show(a.head, 'catalog/index.json') != index_of(head_entries(a.head, 'catalog/')[0]):
             no.append('catalog/index.json isn\'t the entries')
         files.remove('catalog/index.json')
     m = re.fullmatch(r'catalog/([a-z0-9][a-z0-9-]{0,63})\.json', files[0]) if len(files) == 1 else None
@@ -673,6 +700,8 @@ def cmd_bump(a):
             no += check_entry(n, new, (git_show(a.base, 'maps/authors.json') or {}).get('authors', {}))
             if not no and vkey(new['version']) <= vkey(old['version']):
                 no.append(f'{files[0]}: version {new["version"]} isn\'t newer than {old["version"]}')
+            if not no and pre:
+                no += pre_gone(a, n, new)
             base = str(new.get('repo', '')).rstrip('/') + '/releases/download/'
             if not no and not new['download'].startswith(base):
                 no.append(f'{files[0]}: the download isn\'t a release of the mod\'s own repo ({base}...)')
@@ -701,7 +730,7 @@ def cmd_bump(a):
     if no:
         sys.exit(1)
     print(f'ok    {n} {old["version"]} to {new["version"]}: a version bump by the same author key ({new["uuid"]}), '
-          f'changes {", ".join(sorted(changed))}')
+          f'changes {", ".join(sorted(changed))}' + (f'; its pre-release {git_show(a.base, pre[0])["version"]} removed' if pre else ''))
 
 
 def download(n, e, work):
