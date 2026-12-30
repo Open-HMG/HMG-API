@@ -128,7 +128,7 @@ final class Catalog {
         if ("catalog".equals(cmd) || "updates".equals(cmd)) {
             String err = refresh ? c.check(cmd + " --refresh") : null;
             Map<String, Object> rep = "catalog".equals(cmd) ? c.report() : c.updates();
-            if ("updates".equals(cmd) && !refresh && c.cache != null) c.writeUpdates();   // "Show pre-releases" may have changed since
+            if ("updates".equals(cmd) && !refresh) updatesChanged(e);   // "Show pre-releases" may have changed since
             if (err != null) {
                 rep.put("error", err);
                 // the rest is the last check that worked ("checked"), its notes too: not this one's
@@ -1223,7 +1223,7 @@ final class Catalog {
         writeWhole(new File(e.data, "public/updates.json"), text, true);
     }
 
-    /** the same, from an install or removal outside the catalogue (a USB stick, adb): never fails it */
+    /** the same, from an install or removal outside the catalogue (a USB stick, adb), or a read of the list: never fails it */
     static void updatesChanged(Engine e) {
         try {
             Catalog c = new Catalog(e);

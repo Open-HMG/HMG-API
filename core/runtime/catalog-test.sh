@@ -1407,6 +1407,9 @@ check "switch on: HMG-API's beta" 1.2.0-beta.1 "$(j 'd["hmgapi"]["version"]')"
 rm $ON; eng updates
 check "... off: not offered, with no new check" False "$(j '"hmgapi" in d')"
 check "... nor counted in public/updates.json" False "$(python3 -c "import json,sys; print('hmgapi' in json.load(open(sys.argv[1])))" $D/public/updates.json)"
+mv $D/public/updates.json $T/updates.json; mkdir -p $D/public/updates.json/x; eng updates
+check "... the list still answers when that file can't be written" "0 False" "$rc $(j '"hmgapi" in d')"
+rm -rf $D/public/updates.json; mv $T/updates.json $D/public/updates.json
 echo "$HR" > "$REL"; if [ -n "$WAS" ]; then echo "$WAS" > "$D/installed.txt"; else rm "$D/installed.txt"; fi
 # a beta downloaded by the automatic check, then the switch turned off: dropped at the next apply
 pkg stgp 1.0.0; refresh; eng catalog-install stgp; prepkg stgp 1.1.0-beta.1; : > $ON; refresh
