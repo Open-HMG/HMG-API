@@ -79,8 +79,12 @@ a HMG-API release carries the list).
 A new version needs no pull request from you. Tag it `vX.Y.Z` in the repository your
 entry names and attach the zip, named as the listed one with the new version (or
 `my-mod-X.Y.Z.zip`). HMG-API looks for new releases every hour and opens the pull
-request itself; if only the version changed, it is merged once CI passes. Pre-releases
-aren't taken. You can still open it yourself: the same steps with the new zip.
+request itself; if only the version changed, it is merged once CI passes. You can still
+open it yourself: the same steps with the new zip.
+
+A pre-release (`X.Y.Z-beta.N`) isn't picked up by itself: list it with a pull request of
+its own, the same command with `--prerelease`. HMG-API 2.0.0-beta.2 and newer show it to
+owners who turn on **Show pre-releases**, and your next final takes its place.
 
 The entry's author key can't change (only your key updates your mod; HMG-API 2.0 adds a
 way to hand a mod over to a new key), and its version can't go back. A pull

@@ -151,7 +151,8 @@ same download, SHA-256, signature and id/version checks as `check --download`), 
 `release.yml` with the ids in `tools/release-mods.txt`. Until 1.0.3 the entries' downloads
 are the v1.0.2 assets, so a release carries the same mod bytes as v1.0.2.
 
-Pre-releases: the catalogue lists finals only, so a HMG-API pre-release that bundles a mod's
+Pre-releases: `fetch` takes the catalogue's finals only (a mod's pre-release in
+`catalog/prerelease/` is for Get mods), so a HMG-API pre-release that bundles a mod's
 pre-release pins it in `tools/release-mods.txt` itself, as `<id> <version> <url> <sha256>`
 (`release.yml` runs `catalog.py fetch out/packages --list tools/release-mods.txt`). The id
 must have a catalogue entry; the url must be a release asset of that entry's `repo`; the
@@ -194,7 +195,8 @@ says so and opens nothing. Closing such a PR and leaving its branch
 A PR that is only a version bump of an existing entry (`tools/catalog.py bump`:
 same author key, newer final version, a signed release of the entry's repo; only
 `version`, `download`, `sha256` and the package's own `description`, `requires`,
-`conflicts` and `wifi` change) merges itself
+`conflicts` and `wifi` change, and the mod's own entry in `catalog/prerelease/` may go when the
+new version is as new and by the same key, as `add` removes it) merges itself
 once that check passes (`catalog-automerge.yml`); new mods, key changes and anything else
 wait for a maintainer. A key change also needs the old key's say-so in the zip
 (`key-handover.json`, made with 2.0's SDK; only 2.0 head units follow it, so that release's
