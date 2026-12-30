@@ -302,17 +302,54 @@ static long long log_room(void)
     return 0;
 }
 
+/* The same line in logcat's HMG-API tag, "[hmgapi:daemon] <text>", where the log keeper keeps it
+ * with every other HMG-API line: the app's Logs tab shows one timeline (its Services filter),
+ * and the line survives in log.log past logcat's few seconds. The kernel logger takes one write
+ * of <priority><tag>\0<text>\0 as one entry. Best effort: no logger (off-car), nothing. */
+#ifndef LOGDEV
+#define LOGDEV "/dev/log/main"
+#endif
+static void log_tag(int prio, const char *text, ul n)
+{
+    static const char pre[] = "HMG-API\0[hmgapi:daemon] ";
+    char b[sizeof pre + sizeof(((line_t *)0)->b) + 2];
+    ul k = 0;
+    sl fd;
+    b[k++] = (char)prio;
+    mcpy(b + k, pre, sizeof pre - 1); k += sizeof pre - 1;
+    if (n > sizeof b - k - 1) n = sizeof b - k - 1;
+    mcpy(b + k, text, n); k += n;
+    b[k++] = 0;
+    fd = x_open(LOGDEV, O_WRONLY | O_APPEND | O_CLOEXEC, 0);
+    if (fd < 0) return;
+    x_write(fd, b, k);
+    x_close(fd);
+}
+
+/* a line that says something went wrong: a warning in logcat (the Logs tab's Warnings filter) */
+static int log_warns(const char *a, sl n1)
+{
+    if (sstr(a, "fail") || sstr(a, "given up") || sstr(a, "refused") || sstr(a, "can't") || sstr(a, "left out") || sstr(a, "wasn't")) return 1;
+    return sstr(a, "exited, code") && n1 != 0;
+}
+
 static void logline(const char *a, const char *b, sl n1, const char *c)
 {
     line_t l; sl fd;
+    ul at;
     long long big = log_room();
     l.n = 0; l.b[0] = 0;
     if (big) { lput(&l, "[hmgapid] this log was "); lnum(&l, (sl)(big >> 10)); lput(&l, " KB: emptied\n"); }
     lnum(&l, x_walltime()); lput(&l, " ");
+    at = l.n;
     lput(&l, a);
     if (b) { lput(&l, " "); lput(&l, b); }
     if (n1 != -1) { lput(&l, " "); lnum(&l, n1); }
     if (c) { lput(&l, " "); lput(&l, c); }
+    /* the request lines ("uid <n> (<who>) <op> -> <code>") only when refused or failed, and not the
+       engine's: it says what it did and every exit that isn't 0 itself (EngineLog) */
+    if (!seq(a, "uid") || (n1 != 0 && !sstr(b ? b : "", ") engine ->")))
+        log_tag(log_warns(a, n1) || seq(a, "uid") ? 5 : 4, l.b + at, l.n - at);
     lput(&l, "\n");
     fd = x_open(LOGFILE, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
     if (fd < 0) return;
@@ -544,6 +581,7 @@ static int op_toggle(int fd, const char *id, int enable)
         x_close(f);
     }
     publish_state();
+    logline(enable ? "mod enabled:" : "mod disabled:", id, -1, 0);
     say(fd, enable ? "enabled (apply to change files; live mods change now, others at the next start)\n"
                    : "disabled (apply to change files; its hooks stop now)\n");
     return 0;
@@ -659,6 +697,7 @@ static int op_setting_set(int fd, const char *id, const char *json, const char *
     x_close(f);
     if (x_rename(t.b, p) < 0) { x_unlink(t.b); say(fd, "can't save settings\n"); return 1; }
     publish_state();
+    logline("settings saved:", id, -1, 0);   /* which mod's, never what's in them */
     say(fd, "saved (live settings change now; apply for file changes)\n");
     return 0;
 }

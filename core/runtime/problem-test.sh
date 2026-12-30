@@ -35,6 +35,7 @@ cat <<'L'
 11-19 13:02:01.800  1151  1170 F libc: Fatal signal 11 (SIGSEGV) at 0x00000000 (code=1), thread 1170 (CarPlayAudio)
 11-19 13:02:01.900  1151  1170 I AudioFlinger: route at 47.6062 -122.3321 vin KNAC0000000000000
 11-19 13:02:02.000  1364  1866 I BTCMStateMachine: <BTCM> Bluetooth start disconnection to (Andr***, B0:EC:69:5B:E4:E2) by User Actions
+11-19 13:02:02.100  2001  2001 I HMG-API : [hmgapi:wifi] home Wi-Fi joined Maple Street 12 at 10.1.4.20
 L
 # then stream until killed, like logcat
 while :; do sleep 1; done
@@ -82,13 +83,22 @@ cat > "$D/logs/hmgapi/wifi.log" <<'EOF'
 12-28 11:23:32 a tool said: joined 3c:22:fb:12:34:56 at fe80::3e22:fbff:fe12:3456 and 2001:db8:0:1:2:3:4:5
 EOF
 
+# HMG-API's log keeper: running, its file with a Wi-Fi keeper's warning and hmgapid's (in hmgapid.log already)
+mkdir -p "$D/state"
+printf 'hmgapi log running 321 0\n' > "$D/state/services.status"
+cat > "$D/logs/hmgapi/log.log" <<'EOF'
+11-19 13:00:01.000 W/HMG-API( 2001): [hmgapi:wifi] home Wi-Fi joined, but Maple Street 12 gave no address: the mods that asked have no internet through it
+11-19 13:00:02.000 W/HMG-API(  300): [hmgapi:daemon] uid 1234 (other) mods -> 13
+11-19 13:00:03.000 I/HMG-API( 2001): [hmgapi:wifi] home Wi-Fi up
+EOF
+
 # a short recording that runs to its time limit
 set +e
 out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 java -cp "$CP" hmgapi.engine.Engine problem record --crash-dumps --usb --seconds 2 2>&1); rc=$?
 set -e
 check "record runs" 0 $rc
 has "file named for the car" "problem: problem-zzev-usa-260507-" "$out"
-has "count of kept lines" "kept: 7 of 11 log lines" "$out"
+has "count of kept lines" "kept: 8 of 12 log lines" "$out"
 has "logcat columns left as they are" "11-19 13:02:01.100  1151  1170 I TccCarPlay:" "$(cat "$D"/public/reports/problem-*.txt)"
 has "ended by the time limit" "ended by time limit (2 s)" "$out"
 has "saved on the USB stick" "usb: /storage/usb0/HMG-API reports/problem-" "$out"
@@ -96,6 +106,10 @@ f=$(cat "$D"/public/reports/problem-*.txt)
 check "same file on the stick" "$f" "$(cat "$R/storage/usb0/HMG-API reports"/problem-*.txt)"
 has "unit" "model=ZZEV region=USA firmware=260507 platform=tcc897x" "$f"
 has "CarPlay line kept" "TccCarPlay: audio stream start fmt=aac" "$f"
+has "the Wi-Fi keeper's line in HMG-API's tag kept, without the network's name or address" "I HMG-API : [hmgapi:wifi] home Wi-Fi joined [network] at [removed]" "$f"
+has "errors: the Wi-Fi keeper's warning, without the network's name" "[hmgapi:wifi] home Wi-Fi joined, but [network] gave no address" "$f"
+hasnt "... not hmgapid's lines twice (its own file has them)" "[hmgapi:daemon]" "$f"
+has "... the log keeper's state" "log keeper: running; its file 1 KB, last written " "$f"
 has "converter line kept" "LeafiaAAC: FDK from" "$f"
 has "native crash line kept" "F libc: Fatal signal 11" "$f"
 has "ActivityManager: process death kept" "com.daudio.app.dipo (pid 1151) has died" "$f"

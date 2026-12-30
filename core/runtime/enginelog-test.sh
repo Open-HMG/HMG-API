@@ -79,6 +79,37 @@ eng 'Secret Words'
 has "... a name that isn't one: ?" "W/HMG-API: engine ? -> " "$(cat "$L")"
 hasnt "... not the words" "Secret" "$(cat "$L")"
 
+# ---- what HMG-API did, not only what went wrong: the op and ids or switches, never values or paths
+eng apply
+check "an apply with nothing to change: works" 0 $rc
+has "... says so, as info" "I/HMG-API: engine apply: nothing to change" "$(cat "$L")"
+mkdir -p "$D/mods/m"
+printf '{"id": "m", "version": "1.0.0"}\n' > "$D/mods/m/mod.json"
+printf '{"schema": 2, "settings": [{"key": "srv", "type": "text", "default": "", "scope": "global", "applies": "live", "ui": false}]}\n' > "$D/mods/m/settings.json"
+eng setting set m srv my-secret-setting
+check "a setting set: works" 0 $rc
+check "... which one, never its value" "I/HMG-API: setting m srv changed" "$(cat "$L")"
+eng setting reset m srv
+check "... and back to its default" "I/HMG-API: setting m srv back to its default" "$(cat "$L")"
+eng setting get m srv
+check "... a read: nothing" "" "$(cat "$L")"
+eng boot-guard
+check "a command that only shows (bare boot-guard): nothing" "0|" "$rc|$(cat "$L")"
+eng boot-guard reset
+check "... and when it changes something: the op and its switch" "0|I/HMG-API: engine boot-guard reset: done" "$rc|$(cat "$L")"
+mkdir -p "$D/settings"; printf '{"srv": "my-secret-setting"}' > "$D/settings/.m.json.in"   # what hmgapid setting-set leaves
+eng settings-store m
+check "the app's settings saved: the mod only" "0|I/HMG-API: settings saved: m" "$rc|$(cat "$L")"
+eng remove m
+check "a mod removed: says which" "0|I/HMG-API: removed m" "$rc|$(grep -v 'engine ' "$L")"
+eng safe on
+has "safe mode on: said" "I/HMG-API: safe mode on" "$(cat "$L")"
+eng safe on
+check "... not again when it already was" "" "$(grep 'safe mode' "$L" || true)"
+eng safe off
+has "... and off" "I/HMG-API: safe mode off" "$(cat "$L")"
+check "nothing it was given in any of them" "" "$(grep -r my-secret "$L" || true)"
+
 # ---- the installers: FAIL and warning lines to HMG-API's log (the unit's /system/bin/log), others not
 mkdir -p "$R/system/bin"
 printf '#!/bin/sh\necho "$*" >> %s\n' "$T/logcat.txt" > "$R/system/bin/log"; chmod +x "$R/system/bin/log"

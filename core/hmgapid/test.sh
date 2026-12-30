@@ -28,6 +28,7 @@ hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] found in [$3]"; fail=1 ;; *)
 # (system uid: 99998, no one, as this test may run as uid 1000; the sys build gives -DSYSTEM_UID itself)
 build() {
     mkdir -p "$T/$1/root/mods"
+    : > "$T/$1/logdev"   # the kernel logger's stand-in: one entry per write, <priority>HMG-API\0<text>\0
     printf '%s\n' "$3" > "$T/$1/packages.list"
     printf '#!/bin/sh\necho "fake logcat $*"\n' > "$T/$1/logcat"
     printf '#!/bin/sh\necho "$*" >> "%s/engine.log"\ncase "$*" in *--trial*) '"$SLEEP"' 2; : > "%s/engine.done" ;; esac\necho "app_process $* CLASSPATH=$CLASSPATH ROOT=$ANDROID_ROOT KEEP=$KEEPME PRELOAD=${LD_PRELOAD:-none}"\n' "$T/$1" "$T/$1" > "$T/$1/app_process"
@@ -39,7 +40,7 @@ build() {
     chmod +x "$T/$1/logcat" "$T/$1/app_process" "$T/$1/getprop"
     mkdir -p "$T/$1/system/bin"; printf "$EH"'stock' > "$T/$1/system/bin/app_process"   # what the next start runs (zygote_lost)
     OUT="$T/$1" sh build.sh -DNOCAPCHECK -DROOTDIR="\"$T/$1/root\"" -DSH="\"/bin/sh\"" -DLOGCAT="\"$T/$1/logcat\"" \
-        -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DINSTALL_LOCK="\"$T/$1/install-lock\"" -DSYSTEMDIR="\"$T/$1/system\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
+        -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DINSTALL_LOCK="\"$T/$1/install-lock\"" -DSYSTEMDIR="\"$T/$1/system\"" -DLOGDEV="\"$T/$1/logdev\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
         -DSHELL_UID="$2" $(case " $4" in *" -DSYSTEM_UID="*) ;; *) echo -DSYSTEM_UID=99998 ;; esac) $4 >/dev/null
 }
 run() { b=$1; shift; "$T/$b/hmgapid" "$@" 2>&1; }
@@ -222,6 +223,14 @@ has "engine safe: passed to the engine" "hmgapi.engine.Engine safe on" "$(run ro
 check "root dir mode (traverse only for apps)" "drwx--x--x" "$(ls -ld "$T/root/root" | cut -c1-10)"
 check "stock dir mode (traverse only: the zygote wrapper's fallback runs for am and pm too)" "drwx--x--x" "$(ls -ld "$T/root/root/stock" | cut -c1-10)"
 has "log file" "(root) disable -> 0" "$(cat "$T/root/root/hmgapid.log")"
+# the same lines in logcat's HMG-API tag (the Logs tab's one timeline): priority, tag, text, no time
+LD=$(tr '\000\004\005' '|IW' < "$T/root/logdev")
+has "logcat: a line, as info" "IHMG-API|[hmgapi:daemon] mod disabled: demo|" "$LD"
+has "... the daemon's start" "IHMG-API|[hmgapi:daemon] hmgapid " "$LD"
+has "... a refused request, as a warning" "WHMG-API|[hmgapi:daemon] uid $ME (root) frobnicate -> 2|" "$LD"
+hasnt "... not the ones that went through" "(root) disable -> 0" "$LD"
+hasnt "... nor the engine's (it logs its own)" ") engine ->" "$LD"
+hasnt "... nor the file's times" "|[hmgapi:daemon] 1" "$LD"
 
 # --- the hmgapi.app uid
 check "app: mods" "0" "$(code app mods)"

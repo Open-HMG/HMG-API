@@ -299,6 +299,7 @@ case "$3 $4" in
 esac
 S
 printf '#!/bin/sh\n:\n' > "$F/bin/chown"
+printf '#!/bin/sh\necho "$*" >> "$FW/logcat"\n' > "$F/bin/log"   # the unit's toolbox log: logcat's HMG-API tag
 chmod +x "$F/bin/"*
 mkdir -p "$F/fw/props" "$X/data/hmgapi/state"
 echo 2 > "$F/fw/ap"   # the projection hotspot is up
@@ -480,6 +481,7 @@ printf 10.10.10.100 > "$F/fw/props/dhcp.wlan0.dns1"
 : > "$F/fw/ndc.log"
 log=$(wk)
 has "up" "home Wi-Fi up: the mods that asked go through it; the car stays on mobile data" "$log"
+has "... in HMG-API's log tag too, as info" "-p i -t HMG-API [hmgapi:wifi] home Wi-Fi up: the mods that asked go through it" "$(cat "$F/fw/logcat")"
 check "... the update check started, once" "update check" "$(cat "$X/data/hmgapi/wifi/update-check.test")"
 has "... after wifi.json says up (the engine reads it to know it's online)" '"state": "up"' "$(cat "$X/data/hmgapi/wifi/update-check.pub")"
 mkdir -p "$X/proc/sys/net/ipv4/conf/wlan0"; wk >/dev/null
@@ -539,6 +541,7 @@ was=$(cat "$F/fw/props/dhcp.wlan0.dns1"); printf 10.10.10.102 > "$F/fw/props/dhc
 log=$(wk)
 check "the mods' DNS redirect refused: still up" up "$(state)"
 has "... said why" "home Wi-Fi up, but the mods' services' DNS redirect (iptables nat) can't be put in: their lookups stay off" "$log"
+has "... a warning in HMG-API's log tag" "-p w -t HMG-API [hmgapi:wifi] home Wi-Fi up, but the mods' services' DNS redirect" "$(cat "$F/fw/logcat")"
 hasnt "... not a failed step" "home Wi-Fi joined, but" "$log"
 has "... table 95: Wi-Fi's default" "default via 10.4.0.1 dev wlan0 table 95" "$(cat "$F/fw/ip4.route")"
 check "... no redirect to the old server left" "" "$(cat "$F/fw/4/nat/HMGAPI_HOMEDNS")"

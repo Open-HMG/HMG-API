@@ -159,6 +159,7 @@ final class Report {
         r.put("ble", ble);
         r.put("protection", protection(e));
         r.put("errors", errors(e));
+        r.put("log_keeper", logKeeper(e, System.currentTimeMillis()));
         Map<String, Object> net;
         try {
             net = NetReport.collect(e);
@@ -437,6 +438,49 @@ final class Report {
         return p;
     }
 
+    /** the sources of HMG-API's parts' lines in its log tag (hmgapid's log_tag, the keepers' say) */
+    static final String DAEMON_SRC = "[hmgapi:daemon] ", WIFI_SRC = "[hmgapi:wifi] ";
+    /** the same in the log keeper's lines ("-v time": "... I/HMG-API( 123): [hmgapi:wifi] ...") */
+    static final String DAEMON = "): " + DAEMON_SRC, WIFI = "): " + WIFI_SRC;
+
+    /**
+     * Whether the log keeper (ModRuntime.LOG_SERVICE) is keeping HMG-API's log: its state in
+     * hmgapid's table, and its file's size and age. Without it the Logs tab and this report's
+     * errors have only logcat's last seconds, which is why a report can show no errors at all.
+     */
+    static Map<String, Object> logKeeper(Engine e, long now) {
+        Map<String, Object> k = new LinkedHashMap<String, Object>();
+        String state = "not listed";
+        try {
+            for (String l : Engine.read(new File(e.data, "state/services.status")).split("\n")) {
+                String[] f = l.trim().split(" +");
+                if (f.length >= 3 && "hmgapi".equals(f[0]) && "log".equals(f[1])) {
+                    state = f[2];
+                    if (f.length >= 5 && f[4].matches("\\d{1,6}")) k.put("fails", Integer.valueOf(f[4]));
+                }
+            }
+        } catch (Exception x) {
+            state = "unknown (no services.status)";
+        }
+        k.put("state", state);
+        File f = new File(e.data, "logs/hmgapi/log.log");
+        if (f.isFile()) {
+            k.put("file_kb", (f.length() + 1023) / 1024);
+            k.put("last_written_s_ago", Math.max(0, (now - f.lastModified()) / 1000));
+        } else {
+            k.put("file_kb", null);
+        }
+        return k;
+    }
+
+    /** logKeeper's answer on one line: "log keeper: running; its file 12 KB, last written 3 s ago" */
+    static String keeperLine(Map<String, Object> lk) {
+        StringBuilder s = new StringBuilder("log keeper: ").append(lk.get("state"));
+        if (lk.get("fails") != null && !Integer.valueOf(0).equals(lk.get("fails"))) s.append(", ").append(lk.get("fails")).append(" fails");
+        return s.append(lk.get("file_kb") == null ? "; no log file, so nothing below from HMG-API's log tag"
+                : "; its file " + lk.get("file_kb") + " KB, last written " + lk.get("last_written_s_ago") + " s ago").toString();
+    }
+
     /** HMG-API's recent warnings and errors: hmgapid's log and the log keeper's (scrubbed, last 60) */
     static List<Object> errors(Engine e) {
         List<String> lines = new ArrayList<String>();
@@ -452,12 +496,21 @@ final class Report {
                 // no log
             }
         }
-        // HMG-API's own log (the log keeper: every process's HMG-API lines), warnings and errors
+        // HMG-API's own log (the log keeper: every process's HMG-API lines), warnings and errors; not hmgapid's
+        // ("[hmgapi:daemon]", from its own file above), the Wi-Fi keeper's without network names (WIFI)
+        List<String> names = null;
         for (String name : new String[] { "log.log.1", "log.log" }) {
             try {
                 File k = new File(e.data, "logs/hmgapi/" + name);
                 if (!k.isFile()) continue;
-                for (String l : Engine.read(k).split("\n")) if (l.contains(" W/HMG-API") || l.contains(" E/HMG-API")) lines.add(l);
+                for (String l : Engine.read(k).split("\n")) {
+                    if ((!l.contains(" W/HMG-API") && !l.contains(" E/HMG-API")) || l.contains(DAEMON)) continue;
+                    if (l.contains(WIFI)) {
+                        if (names == null) names = ProblemLog.networkNames(e);
+                        l = ProblemLog.scrubWifi(l, names);
+                    }
+                    lines.add(l);
+                }
             } catch (Exception ignored) {
                 // unreadable: left out
             }
@@ -589,11 +642,14 @@ final class Report {
             }
         }
         List<Object> errs = (List<Object>) r.get("errors");
+        Map<String, Object> lk = (Map<String, Object>) r.get("log_keeper");
+        if (!errs.isEmpty() || lk != null) s.append("\n## Recent HMG-API errors\n\n");
+        if (lk != null) s.append("HMG-API's ").append(keeperLine(lk)).append("\n");
         if (!errs.isEmpty()) {
-            s.append("\n## Recent HMG-API errors\n\n```\n");
+            s.append("\n```\n");
             for (Object l : errs) s.append(l).append("\n");
             s.append("```\n");
-        }
+        } else if (lk != null) s.append("\nNone.\n");
         return s.toString();
     }
 

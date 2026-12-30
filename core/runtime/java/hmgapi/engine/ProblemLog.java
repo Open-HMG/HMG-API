@@ -145,6 +145,7 @@ final class ProblemLog {
         final long[] counts = new long[2];   // seen, kept
         String logcat = e.root + "/system/bin/logcat";
         final Process p = record ? new ProcessBuilder(logcat, "-v", "threadtime", "-b", "main", "-b", "system").redirectErrorStream(true).start() : null;
+        final List<String> names = networkNames(e);   // the Wi-Fi keeper's lines ("[hmgapi:wifi]") name networks
         Thread reader = new Thread() {
             @Override
             public void run() {
@@ -160,7 +161,7 @@ final class ProblemLog {
                             counts[1]++;
                             Integer n = perTag.get(m.group(2));
                             perTag.put(m.group(2), n == null ? 1 : n + 1);
-                            kept.append(scrubLine(l, m)).append('\n');
+                            kept.append(l.startsWith(Report.WIFI_SRC, m.end()) ? l.substring(0, m.end()) + scrubWifi(l.substring(m.end()), names) : scrubLine(l, m)).append('\n');
                         }
                     }
                 } catch (Exception ignored) {
@@ -209,6 +210,7 @@ final class ProblemLog {
         s.append("\n== Home Wi-Fi log\n");
         wifiLog(e, s);
         s.append("\n== HMG-API errors\n");
+        s.append(Report.keeperLine(Report.logKeeper(e, System.currentTimeMillis()))).append('\n');
         for (Object o : Report.errors(e)) s.append(o).append('\n');
         if (dumps) {
             s.append("\n== Crash dumps\n");
