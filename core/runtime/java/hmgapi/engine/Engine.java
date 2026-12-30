@@ -378,7 +378,10 @@ public final class Engine {
         else if (rc != 0) EngineLog.w("engine " + opName(args) + " -> " + rc);
         else {
             String did = e.did != null ? e.did : didLine(args);
-            if (did != null && !did.isEmpty()) EngineLog.i(did);
+            if (did != null && !did.isEmpty()) {
+                if (e.didFail) EngineLog.w(did);
+                else EngineLog.i(did);
+            }
         }
         if (!e.mirrors.isEmpty() || !e.restarts.isEmpty()) e.out.add("then    " + e.describeAfter());
         if (e.bindsChanged) e.out.add("then    binds (service restarts; adb may drop for a few seconds)");
@@ -395,6 +398,8 @@ public final class Engine {
 
     /** what an apply, restore or recover did, for HMG-API's log (main); "": nothing to say */
     String did;
+    /** ... and some of it didn't work: a warning */
+    boolean didFail;
 
     /**
      * The commands that change something, for HMG-API's log once they've gone through, so the Logs
@@ -4442,8 +4447,9 @@ public final class Engine {
         if (!any && !lost.isEmpty()) out.add((trial ? "trial" : "unfinished apply") + " dropped: nothing put back, " + lost + " left as they are");
         else if (trial) out.add(any ? "trial undone" : "trial dropped: its files were as before it already");
         else out.add(any ? "unfinished apply rolled back" : "unfinished apply dropped: no file had changed yet");
-        did = "engine recover: " + (trial ? "trial" : "unfinished apply") + (any ? " undone, what it changed put back" : " dropped, no file put back")
-                + (lost.isEmpty() ? "" : " (" + lost.size() + " file(s) couldn't be)");
+        did = "engine recover: " + (trial ? "trial" : "unfinished apply") + (any ? " undone" : " dropped")
+                + (!lost.isEmpty() ? ", but " + lost.size() + " file(s) couldn't be put back" : any ? ", what it changed put back" : ", no file put back");
+        didFail = !lost.isEmpty();
         Set<String> held = readHeld();
         if (j.get("held") instanceof List) for (Object o : (List<Object>) j.get("held")) held.add(String.valueOf(o));
         return startHeld(held);

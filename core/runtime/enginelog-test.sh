@@ -101,6 +101,14 @@ check "... undone: the file is back" "0 one" "$rc $(cat "$R/system/etc/x.txt")"
 has "... and said" "I/HMG-API: engine recover: trial undone, what it changed put back" "$(cat "$L")"
 eng recover
 check "... nothing to recover: nothing" "0|" "$rc|$(cat "$L")"
+# a trial whose file can't go back (its saved copy gone): a warning, not "put back"
+echo three > "$D/mods/f/files/x.txt"
+eng apply --trial --gear-unknown-ok
+rm -f "$D/state/prev/_system_etc_x.txt"
+eng recover
+check "a trial's file that can't be put back: stays" "0 three" "$rc $(cat "$R/system/etc/x.txt")"
+check "... and said, as a warning" "W/HMG-API: engine recover: trial dropped, but 1 file(s) couldn't be put back" "$(grep 'engine recover' "$L")"
+eng apply --force --gear-unknown-ok
 eng restore --gear-unknown-ok
 has "back to stock: says so" "I/HMG-API: engine restore: done, /system files changed" "$(cat "$L")"
 rm -rf "$D/mods/f"
