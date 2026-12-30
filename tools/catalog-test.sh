@@ -461,6 +461,37 @@ pkg h91 9.1.0 $T/a.key $T/h91.zip
 C add $T/h91.zip --download $DL; check "add: the mod's next final removes it" 0 $rc; has "... says so" "catalog/prerelease/hello.json: removed (9.1.0 is as new)" "$out"
 G checkout -q -- . && G clean -fdq catalog && G checkout -q main
 
+# bump: the final's add also removes its pre-release, and that alone may go with it. Two pre-releases, so an index stays
+sed 's/"id": "hello"/"id": "other"/; s/9\.0\.0-beta\.1/2.0.0-beta.1/' $PD/hello.json > $PD/other.json; C index --prerelease; CM "two pre-releases"
+FD=https://github.com/example/hello/releases/download/v9.0.0/hello-9.0.0.zip
+cp $T/h9.zip $T/dl/hello-9.0.0.zip
+Q() { G checkout -q main; G checkout -qb "$1"; }   # a new branch off main
+final() { C add $T/h9.zip --download $FD; }
+BP() { CM "$1"; F bump --base ${2:-main} --head HEAD; }
+Q pre1; final; check "... the other mod's pre-release stays in the index" "['other']" "$(python3 -c 'import json,sys; print([m["id"] for m in json.load(open(sys.argv[1]))["mods"]])' $PD/index.json)"
+BP final; check "bump: a final with its own pre-release removed" 0 $rc; has "... says so" "its pre-release 9.0.0-beta.1 removed" "$out"
+Q pre2; final; rm $PD/other.json; C index --prerelease
+BP other; check "bump: another mod's pre-release removed too: refused" 1 $rc; has "says why" "not one catalogue entry" "$out"
+Q pre3; rm $PD/hello.json; C index --prerelease; bump_entry $T/h2.zip
+BP newer; check "bump: a pre-release newer than the final removed: refused" 1 $rc; has "says why" "removed, but it's newer than the final 1.1.0" "$out"
+Q pre4; final; G checkout -q HEAD -- catalog/prerelease; J $PD/hello.json "d['version']='8.0.0-beta.1'"; C index --prerelease
+BP changed; check "bump: the pre-release changed, not removed: refused" 1 $rc; has "says why" "catalog/prerelease/hello.json: changed, not removed" "$out"
+Q pre5; final; echo null > $PD/hello.json
+BP null; check "bump: ... nor emptied" 1 $rc; has "says why" "catalog/prerelease/hello.json: changed, not removed" "$out"
+Q pre6; final; J $PD/index.json "d['mods'][0]['version']='2.0.0-beta.9'"
+BP index; check "bump: an index that isn't the entries left: refused" 1 $rc; has "says why" "catalog/prerelease/index.json isn't the entries" "$out"
+Q pre7; final; G checkout -q HEAD -- catalog/prerelease/index.json
+BP oldindex; check "bump: the index not written again: refused" 1 $rc; has "says why" "catalog/prerelease/index.json isn't the entries" "$out"
+Q pre8; final; G checkout -q HEAD -- catalog/prerelease; J $PD/index.json "d['mods'][0]['name']='Hi'"
+BP onlyindex; check "bump: the index changed with no pre-release removed: refused" 1 $rc; has "says why" "changes 2 files" "$out"
+Q pre9; rm $PD/hello.json; C index --prerelease
+BP alone; check "bump: a pre-release removed without its final: refused" 1 $rc; has "says why" "changes 2 files" "$out"
+Q pre10; final; echo x > $R/extra.txt
+BP extra; check "bump: ... another file with them: refused" 1 $rc; has "says why" "extra.txt" "$out"
+Q otherkey; J $PD/hello.json "d['uuid']='$UB'"; C index --prerelease; CM "by another key"
+G checkout -qb pre11; final
+BP key otherkey; check "bump: a pre-release by another key removed: refused" 1 $rc; has "says why" "removed, but its author key is $UB" "$out"
+
 # the repo's own entries (CI's catalogue job checks the downloads too)
 set +e; out=$(python3 tools/catalog.py check 2>&1); rc=$?; set -e
 check "check: this repo's catalogue ($(echo "$out" | tail -1))" 0 $rc
