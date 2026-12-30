@@ -1,14 +1,14 @@
 import { defineConfig } from 'vitepress'
 
 // HMG-API's website: docs/ in the repo, published to GitHub Pages by
-// .github/workflows/pages.yml. mods/community.md is made at build time from
-// catalog/ (tools/catalog.py site); the old GitHub wiki pages point here
-// (tools/wiki-stubs.py).
+// .github/workflows/pages.yml. Visual style and logo by zpoon.
+// mods/community.md is made at build time from catalog/ (tools/catalog.py site);
+// the old GitHub wiki pages point here (tools/wiki-stubs.py).
 const repo = 'https://github.com/Open-HMG/HMG-API'
 
 export default defineConfig({
   title: 'HMG-API',
-  description: 'A mod manager for Hyundai, Kia and Genesis Gen5W navigation head units',
+  description: 'The mod manager for Hyundai, Kia and Genesis Gen5W navigation head units',
   base: '/HMG-API/',
   lang: 'en',
   cleanUrls: true,
@@ -27,7 +27,10 @@ export default defineConfig({
           .replace(/\s+/g, '-'),
     },
   },
-  head: [['link', { rel: 'icon', type: 'image/png', href: '/HMG-API/logo.png' }]],
+  head: [
+    ['link', { rel: 'icon', type: 'image/png', href: '/HMG-API/logo.png' }],
+    ['meta', { name: 'theme-color', content: '#41ae47' }],
+  ],
 
   themeConfig: {
     logo: '/logo.png',
@@ -35,28 +38,63 @@ export default defineConfig({
     outline: 'deep',
 
     nav: [
-      { text: 'Guide', link: '/guide/install', activeMatch: '/guide/' },
-      { text: 'Community mods', link: '/mods/community' },
-      { text: 'Develop', link: '/mod-reference', activeMatch: '^/(mod-reference|mod-repos|hook-points|hook-naming|settings|vehicle-commands|wifi-ap2)' },
-      { text: 'Downloads', link: `${repo}/releases` },
+      { text: '2.0 Release', link: '/release-2-0/' },
+      { text: 'User Guide', link: '/guide/install', activeMatch: '/guide/(?!support|vs-nemesis)' },
+      {
+        text: 'Mods',
+        items: [
+          { text: 'Browse Mod Catalog', link: '/mods/catalog' },
+          { text: 'Full Catalog Index (SHA-256)', link: '/mods/community' },
+          { text: 'Core & Official Mods Overview', link: '/mods/' },
+          { text: 'Wireless CarPlay + Android Auto', link: '/mods/wireless-carplay-aa' },
+          { text: 'EV Routing (Android Auto & CarPlay)', link: '/mods/projection-ev-routing' },
+          { text: 'Phone Turn-by-Turn (Cluster & HUD)', link: '/mods/projection-tbt' },
+          { text: 'Car Sound (EQ, Speed & Bose Amp)', link: '/mods/car-sound' },
+          { text: 'ADB, adbd & CarPlay Identity', link: '/mods/adb' },
+        ],
+      },
+      { text: 'vs NEMESIS', link: '/guide/vs-nemesis' },
+      {
+        text: 'Developers',
+        items: [
+          { text: 'Developing for HMG-API', link: '/dev/' },
+          { text: 'Using the Mod SDK', link: '/dev/sdk' },
+          { text: 'Getting Into the Catalog', link: '/dev/catalog-submission' },
+          { text: 'mod.json Reference', link: '/mod-reference' },
+          { text: 'Settings & Driver Profiles', link: '/settings' },
+          { text: 'Hook Points', link: '/hook-points' },
+          { text: 'Vehicle Commands', link: '/vehicle-commands' },
+        ],
+      },
+      { text: 'Contributing', link: '/contributing/' },
       { text: 'Support', link: '/guide/support' },
     ],
 
     sidebar: [
       {
-        text: 'Getting started',
+        text: 'HMG-API 2.0',
+        items: [
+          { text: "What's New in 2.0", link: '/release-2-0/' },
+          { text: 'HMG-API 2.0 vs NEMESIS', link: '/guide/vs-nemesis' },
+        ],
+      },
+      {
+        text: 'User Guide',
         items: [
           { text: 'Supported cars', link: '/guide/supported-cars' },
           { text: 'Installing HMG-API', link: '/guide/install' },
           { text: 'Installing with Engineering Mode', link: '/guide/install-engineering-mode' },
           { text: 'Installing and removing mods', link: '/guide/mods' },
           { text: 'Using the HMG-API app', link: '/guide/app' },
-          { text: 'Updating the head unit software', link: '/guide/updating-head-unit' },
+          { text: 'What mods can add', link: '/guide/what-mods-can-add' },
+          { text: 'When two mods want the same thing', link: '/guide/mod-conflicts' },
+          { text: 'What HMG-API never does', link: '/guide/never-does' },
+          { text: 'Updating head unit software', link: '/guide/updating-head-unit' },
           { text: 'Uninstalling', link: '/guide/uninstall' },
         ],
       },
       {
-        text: 'Help',
+        text: 'Help & Diagnostics',
         items: [
           { text: 'Troubleshooting', link: '/guide/troubleshooting' },
           { text: 'Car Report', link: '/guide/car-report' },
@@ -64,18 +102,25 @@ export default defineConfig({
         ],
       },
       {
-        text: 'Mods',
+        text: 'Mods & Catalog',
         items: [
-          { text: 'Community mods', link: '/mods/community' },
-          { text: 'What mods can add', link: '/guide/what-mods-can-add' },
-          { text: 'When two mods want the same thing', link: '/guide/mod-conflicts' },
-          { text: 'What HMG-API never does', link: '/guide/never-does' },
+          { text: 'Browse Mod Catalog', link: '/mods/catalog' },
+          { text: 'Full Catalog Index (SHA-256)', link: '/mods/community' },
+          { text: 'Core & Official Mods', link: '/mods/' },
+          { text: 'Wireless CarPlay + Android Auto', link: '/mods/wireless-carplay-aa' },
+          { text: 'EV Routing (Android Auto & CarPlay)', link: '/mods/projection-ev-routing' },
+          { text: 'Phone Turn-by-Turn', link: '/mods/projection-tbt' },
+          { text: 'Car Sound', link: '/mods/car-sound' },
+          { text: 'ADB, adbd & CarPlay Identity', link: '/mods/adb' },
         ],
       },
       {
         text: 'Developers',
         items: [
-          { text: 'Making mods', link: '/guide/making-mods' },
+          { text: 'Developing for HMG-API', link: '/dev/' },
+          { text: 'Using the Mod SDK', link: '/dev/sdk' },
+          { text: 'Getting Into the Catalog', link: '/dev/catalog-submission' },
+          { text: 'Making mods (quick guide)', link: '/guide/making-mods' },
           { text: 'mod.json reference', link: '/mod-reference' },
           { text: 'Settings', link: '/settings' },
           { text: 'Mods in their own repositories', link: '/mod-repos' },
@@ -86,9 +131,11 @@ export default defineConfig({
         ],
       },
       {
-        text: 'Maintainers',
+        text: 'Community & Maintainers',
         collapsed: true,
         items: [
+          { text: 'Contributing to HMG-API', link: '/contributing/' },
+          { text: 'Maintainers & Support', link: '/guide/support' },
           { text: 'Releasing', link: '/releasing' },
           { text: 'Car trees', link: '/car-trees' },
           { text: 'Car test session', link: '/car-test' },
@@ -98,7 +145,6 @@ export default defineConfig({
           { text: 'Research: radio base state', link: '/research/radio-base-state' },
         ],
       },
-      { text: 'Supporting HMG-API', link: '/guide/support' },
     ],
 
     socialLinks: [{ icon: 'github', link: repo }],
@@ -109,7 +155,8 @@ export default defineConfig({
     },
 
     footer: {
-      message: 'HMG-API is free, made by volunteers. AGPL-3.0.',
+      message: 'HMG-API is free, made by volunteers (AGPL-3.0). Visual style & logo by zpoon.',
+      copyright: 'Not affiliated with Hyundai, Kia, or Genesis.',
     },
   },
 })
