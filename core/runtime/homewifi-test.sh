@@ -177,12 +177,15 @@ check "... the cellular chain filled before OUTPUT jumps to it" yes "$([ "$(at "
 check "... marks before the jump to them" yes "$([ "$(at "ipt4 mangle -A HMGAPI_HOME -m owner --uid-owner 10071")" -lt "$(at "ipt4 mangle -I OUTPUT 1 -j HMGAPI_HOME")" ] && echo yes || echo no)"
 has "mods kept off cellular" "mods kept off cellular: 2 app(s) and every mod service, home Wi-Fi routing in" "$log"
 check "the cellular chain first in OUTPUT" "-A OUTPUT -j HMGAPI_CELL" "$(ipt -S OUTPUT | grep -m1 '^-A')"
-check "its IPv4 rules: the plain group and the app that didn't ask (home ones: after the reroute)" "-o rmnet+ -m owner --gid-owner 2950 -j REJECT
+check "its IPv4 rules: the plain group and the app that didn't ask; the home ones only when not marked for home Wi-Fi" "-o rmnet+ -m owner --gid-owner 2950 -j REJECT
+-o rmnet+ -m owner --gid-owner 2951 -m mark ! --mark 0x2951 -j REJECT
+-o rmnet+ -m owner --uid-owner 10071 -m mark ! --mark 0x2951 -j REJECT
 -o rmnet+ -m owner --uid-owner 10072 -j REJECT" "$(cat "$F/fw/4/filter/HMGAPI_CELL")"
-check "IPv6: all four (never routed to home Wi-Fi)" 4 "$(grep -c REJECT "$F/fw/6/filter/HMGAPI_CELL")"
-check "home Wi-Fi traffic never out on mobile data, checked after the reroute: by the mark, and by owner without it" "-o rmnet+ -m mark --mark 0x2951 -j DROP
--o rmnet+ -m owner --gid-owner 2951 -j DROP
--o rmnet+ -m owner --uid-owner 10071 -j DROP" "$(cat "$F/fw/4/mangle/HMGAPI_HOMECELL")"
+check "IPv6: all four (never routed to home Wi-Fi), marked or not" "4 0" "$(grep -c REJECT "$F/fw/6/filter/HMGAPI_CELL") $(grep -c mark "$F/fw/6/filter/HMGAPI_CELL")"
+check "home Wi-Fi traffic never out on mobile data, checked after the reroute: by the mark alone" "-o rmnet+ -m mark --mark 0x2951 -j DROP" "$(cat "$F/fw/4/mangle/HMGAPI_HOMECELL")"
+# the units' owner match is Android's xt_qtaguid: in PREROUTING and POSTROUTING it says yes to every packet, so
+# an owner rule there took all the car's own mobile data with it (Bluelink, Kia Connect, live traffic)
+check "no owner match in a chain PREROUTING or POSTROUTING jumps to (it matches every packet there: the car's own data)" "" "$(for x in "$F"/fw/[46]/*/PREROUTING "$F"/fw/[46]/*/POSTROUTING; do [ -f "$x" ] || continue; grep -H -- '-m owner' "$x"; for j in $(sed -n 's/.*-j \(HMGAPI_[A-Z0-9_]*\).*/\1/p' "$x"); do grep -H -- '-m owner' "${x%/*}/$j"; done; done || true)"
 check "... first in POSTROUTING" "-j HMGAPI_HOMECELL" "$(head -1 "$F/fw/4/mangle/POSTROUTING")"
 check "only the mod that asked marked for home Wi-Fi (and the home group)" "-m owner --gid-owner 2951 -j MARK --set-mark 0x2951
 -m owner --uid-owner 10071 -j MARK --set-mark 0x2951" "$(cat "$F/fw/4/mangle/HMGAPI_HOME")"
@@ -193,10 +196,13 @@ resolver setifaceforuidrange wlan0 10072 10072" "$(cat "$F/fw/ndc.log")"
 check "all there: a check is quiet" "" "$(keeper once)"
 ipt -t mangle -F HMGAPI_HOMECELL   # the jump left, the DROP in it gone
 has "the post-reroute DROP gone (its jump still there): put back" "mods' cellular block put back" "$(keeper once)"
-check "... the DROPs again" 3 "$(grep -c DROP "$F/fw/4/mangle/HMGAPI_HOMECELL")"
-ipt -t mangle -D HMGAPI_HOMECELL -o rmnet+ -m owner --uid-owner 10071 -j DROP   # one owner DROP gone
-has "an owner DROP gone: put back" "mods' cellular block put back" "$(keeper once)"
-has "... it's there again" "--uid-owner 10071 -j DROP" "$(cat "$F/fw/4/mangle/HMGAPI_HOMECELL")"
+check "... the DROP again" 1 "$(grep -c DROP "$F/fw/4/mangle/HMGAPI_HOMECELL")"
+ipt -D HMGAPI_CELL -o rmnet+ -m owner --uid-owner 10071 -m mark ! --mark 0x2951 -j REJECT   # one home REJECT gone
+has "a home app's REJECT gone: put back" "mods' cellular block put back" "$(keeper once)"
+has "... it's there again" "--uid-owner 10071 -m mark ! --mark 0x2951 -j REJECT" "$(cat "$F/fw/4/filter/HMGAPI_CELL")"
+ipt -t mangle -A HMGAPI_HOMECELL -o rmnet+ -m owner --gid-owner 2951 -j DROP   # beta 1's rule, left by an update without a restart
+has "beta 1's owner DROP still in: taken out" "mods' cellular block put back" "$(keeper once)"
+hasnt "... gone" "owner" "$(cat "$F/fw/4/mangle/HMGAPI_HOMECELL")"
 ipt -I OUTPUT 1 -o rmnet+ -j ACCEPT   # the stock firewall puts an accept first
 has "moved: put back first" "mods' cellular block put back" "$(keeper once)"
 check "... first again" "-A OUTPUT -j HMGAPI_CELL" "$(ipt -S OUTPUT | grep -m1 '^-A')"

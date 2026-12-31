@@ -90,7 +90,10 @@ has "... doesn't say it's back" "setting global/a goes back to 0 once Android is
 hasnt "... (the boot step restarts the unit on that)" "rolled back setting" "$out"
 eng apply
 check "an apply before that: that setting waits, its value isn't taken for stock" "0|[]" "$rc|$(rec 'sorted(s)')"
-up; export HMGAPI_PROPS=sys.boot_completed=1; eng release-held; unset HMGAPI_PROPS
+export HMGAPI_PROPS=sys.boot_completed=1
+eng release-held
+check "boot complete, provider still down: ask boot.sh to retry and keep pending settings" "1|yes" "$rc|$([ -s $D/state/settings-pending.json ] && echo yes || echo no)"
+up; eng release-held; unset HMGAPI_PROPS
 check "the boot step once Android is up (release-held): back" "0|0|unset" "$rc|$(val global.a)|$(val secure.b)"
 check "... done once" no "$([ -e $D/state/settings-pending.json ] && echo yes || echo no)"
 export HMGAPI_TEST_CUT=settings; eng apply; unset HMGAPI_TEST_CUT
