@@ -15,11 +15,18 @@ import java.util.regex.Pattern;
  *
  *   firewall_services  init services that load a firewall (an iptables script), their
  *                      state and the stock script (from the car's own image)
- *   iptables           the rules (iptables/ip6tables -S, filter, nat, mangle) and the
- *                      counters (-L -n -v -x), model-level, from the stock image
+ *   iptables           the rules (iptables/ip6tables -S, filter, nat, mangle) and each
+ *                      table's counters (-L -n -v -x: "4 counters" is filter's, as before;
+ *                      "4 nat counters", "4 mangle counters", "6 mangle counters"), model-level,
+ *                      from the stock image. A packet counted out in filter can still be dropped
+ *                      later, in mangle or nat POSTROUTING: only those tables' counters show it
  *   interfaces, routes, route_rules, sysctl
  *   drops              the kernel's firewall log lines (NFLOG, LOG), the last 100
- *   hmgapi             HMG-API's own rules in (net.applied) and its keeper's log
+ *   hmgapi             HMG-API's own rules in (net.applied), its network keeper's log, and
+ *                      the end of the Wi-Fi keeper's log (wifi_log: home Wi-Fi and the second
+ *                      hotspot), scrubbed as in the problem log: no network names, no IP addresses.
+ *                      Both with seconds since the first line instead of dates and clock times
+ *                      (Clock): in a public issue those would say when the car was parked at home
  *
  * Addresses can be personal (a phone's link-local IPv6 comes from its MAC; the modem's
  * address is the car's), so outside the rules: MACs removed, IPv6 interface ids
@@ -41,6 +48,10 @@ final class NetReport {
                 ipt.put(v + " " + t, scrub(run(tool(v), "-t", t, "-S")));
             }
             ipt.put(v + " counters", scrub(run(tool(v), "-L", "-n", "-v", "-x")));
+            for (String t : new String[] { "nat", "mangle" }) {
+                if ("6".equals(v) && "nat".equals(t)) continue;
+                ipt.put(v + " " + t + " counters", scrub(run(tool(v), "-t", t, "-L", "-n", "-v", "-x")));
+            }
         }
         n.put("iptables", ipt);
         n.put("interfaces", scrub(run("ip", "-o", "addr", "show")));
@@ -78,6 +89,7 @@ final class NetReport {
         }
         own.put("rules_in", (long) rules);
         own.put("keeper_log", tail(new File(e.data, "logs/hmgapi/net.log"), 40));
+        own.put("wifi_log", wifiTail(e, 60));
         n.put("hmgapi", own);
         return n;
     }
@@ -169,15 +181,132 @@ final class NetReport {
         return b.toString();
     }
 
+    /** a longer gap than this between two lines isn't given: it's how long the car stood */
+    static final long GAP_S = 600;
+
+    /**
+     * A keeper's log for a public report: "+30 s " (since the first line) for the date and time its
+     * say starts each line with. After more than GAP_S, or with the clock set back, only that it was
+     * later, and the count starts again. A line with no time of its own stays without one
+     */
+    static final class Clock {
+        private final java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("MM-dd HH:mm:ss ", java.util.Locale.US);
+        private long first = -1, last;
+
+        Clock() {
+            f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));   // only differences count: no summer time in them
+        }
+
+        String since(String time) {
+            if (time.isEmpty()) return "";
+            java.util.Date d = f.parse(time, new java.text.ParsePosition(0));
+            if (d == null) return "";
+            long t = d.getTime() / 1000;
+            boolean later = first >= 0 && (t < last || t - last > GAP_S);
+            if (first < 0 || later) first = t;
+            last = t;
+            return (later ? "(later) " : "") + "+" + (t - first) + " s ";
+        }
+    }
+
+    /** a date and time further on in a keeper's line, where it quotes another of its own: out too */
+    static final Pattern LATER_TIME = Pattern.compile("(?<!\\d)(\\d{4}-)?\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d(\\.\\d+)?(?!\\d) ?");
+
+    /** a keeper's line after its own time (time: that, or empty) */
+    static String text(String l, String time) {
+        return LATER_TIME.matcher(l.substring(time.length())).replaceAll("");
+    }
+
     /** the last n lines of a log, scrubbed like everything else outside the rules */
     static List<Object> tail(File f, int n) {
         List<Object> out = new ArrayList<Object>();
         try {
             if (!f.isFile()) return out;
             String[] ls = Engine.read(f).split("\n");
-            for (int i = Math.max(0, ls.length - n); i < ls.length; i++) out.add(scrub(ls[i]));
+            Clock c = new Clock();
+            for (int i = Math.max(0, ls.length - n); i < ls.length; i++) {
+                Matcher m = ProblemLog.WIFI_TIME.matcher(ls[i]);
+                String time = m.find() ? m.group() : "";
+                out.add(c.since(time) + scrub(text(ls[i], time)));
+            }
         } catch (Exception x) {
             // unreadable: empty
+        }
+        return out;
+    }
+
+    /**
+     * the last n lines of the Wi-Fi keeper's log (wifi.log, after hmgapid's one older file), scrubbed
+     * as the problem log does: the saved and seen networks' names, anything after "ssid=", "psk=" and
+     * the like, and every IP address out. The times are Clock's, and how long a suspend took is out too
+     */
+    static List<Object> wifiTail(Engine e, int n) {
+        List<String> ls = new ArrayList<String>();
+        for (String name : new String[] { "wifi.log.1", "wifi.log" }) {
+            try {
+                File f = new File(e.data, "logs/hmgapi/" + name);
+                if (f.isFile()) for (String l : Engine.read(f).split("\n")) if (!l.trim().isEmpty()) ls.add(l);
+            } catch (Exception x) {
+                // unreadable: left out
+            }
+        }
+        List<Object> out = new ArrayList<Object>();
+        if (ls.isEmpty()) return out;
+        List<String> names = ProblemLog.networkNames(e);
+        Clock c = new Clock();
+        for (String l : ls.subList(Math.max(0, ls.size() - n), ls.size())) {
+            Matcher m = ProblemLog.WIFI_TIME.matcher(l);
+            String time = m.find() ? m.group() : "";
+            out.add(c.since(time) + ProblemLog.scrubWifi(text(l, time), names).replaceAll("(from a suspend) \\(\\d+ s\\)", "$1"));
+        }
+        return out;
+    }
+
+    static final Pattern CHAIN = Pattern.compile("^Chain (\\S+) ");
+    static final Pattern COUNTED = Pattern.compile("^\\s*(\\d+)\\s+\\d+\\s+(DROP|REJECT)\\b");
+
+    /**
+     * the packets HMG-API's own chains (HMGAPI_*) dropped or refused, per table and chain with any,
+     * from the counters: "4 mangle HMGAPI_HOMECELL 429". Nothing when none was counted
+     */
+    @SuppressWarnings("unchecked")
+    static List<String> ownDrops(Map<String, Object> ipt) {
+        List<String> out = new ArrayList<String>();
+        for (Map.Entry<String, Object> en : ipt.entrySet()) {
+            String k = en.getKey();
+            if (!k.endsWith(" counters")) continue;
+            String[] w = k.split(" ");
+            String table = w.length == 2 ? w[0] + " filter" : w[0] + " " + w[1];
+            Map<String, Long> per = new LinkedHashMap<String, Long>();
+            String chain = null;
+            for (String l : String.valueOf(en.getValue()).split("\n")) {
+                Matcher c = CHAIN.matcher(l);
+                if (c.find()) { chain = c.group(1); continue; }
+                if (chain == null || !chain.startsWith("HMGAPI_")) continue;
+                Matcher m = COUNTED.matcher(l);
+                if (!m.find()) continue;
+                long p = Long.parseLong(m.group(1));
+                if (p > 0) per.put(chain, (per.containsKey(chain) ? per.get(chain) : 0L) + p);
+            }
+            for (Map.Entry<String, Long> c : per.entrySet()) out.add(table + " " + c.getKey() + " " + c.getValue());
+        }
+        return out;
+    }
+
+    /**
+     * the tables whose counters couldn't be read ("IPv4 mangle not readable"), or not to their end:
+     * "none" about those would rule HMG-API out with nothing to say so
+     */
+    static List<String> unread(Map<String, Object> ipt) {
+        List<String> out = new ArrayList<String>();
+        for (Map.Entry<String, Object> en : ipt.entrySet()) {
+            String k = en.getKey(), t = String.valueOf(en.getValue());
+            if (!k.endsWith(" counters")) continue;
+            String[] w = k.split(" ");
+            String table = "IPv" + w[0] + " " + (w.length == 2 ? "filter" : w[1]);
+            // (a line that starts with it: a tool's own warning can come first)
+            if (!("\n" + t).contains("\nChain ") || t.contains("\n[exit ")) out.add(table + " not readable");
+            else if (t.contains("\n[cut at ")) out.add(table + " not read to its end");
         }
         return out;
     }
@@ -202,8 +331,21 @@ final class NetReport {
             for (String l : f.split("\n")) if (l.startsWith("-N ")) chains++;
             b.append("; IPv").append(v).append(" input ").append(m.find() ? m.group(1) : "?").append(", ").append(chains).append(" chains");
         }
-        b.append("; HMG-API rules in: ").append(((Map<String, Object>) n.get("hmgapi")).get("rules_in"));
+        b.append("; mods' network rules in: ").append(((Map<String, Object>) n.get("hmgapi")).get("rules_in"));
         b.append("; drops logged: ").append(((List<Object>) n.get("drops")).size());
+        StringBuilder own = new StringBuilder();
+        long all = 0, cell = 0;
+        for (String o : ownDrops(ipt)) {
+            long p = Long.parseLong(o.substring(o.lastIndexOf(' ') + 1));
+            if (o.contains(" HMGAPI_CELL ")) { cell += p; continue; }   // mods kept off mobile data: a healthy car has these
+            all += p;
+            own.append(own.length() == 0 ? "" : ", ").append("IPv").append(o);
+        }
+        List<String> un = unread(ipt);
+        b.append("; HMG-API's rules dropped or refused: ").append(all > 0 ? String.valueOf(all) : un.isEmpty() ? "none" : "none counted");
+        for (String u : un) own.append(own.length() == 0 ? "" : ", ").append(u);
+        if (own.length() > 0) b.append(" (").append(own).append(")");
+        if (cell > 0) b.append("; mods kept off mobile data: ").append(cell);
         return b.toString();
     }
 }
