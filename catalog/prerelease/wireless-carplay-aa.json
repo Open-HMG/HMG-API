@@ -1,0 +1,982 @@
+{
+  "id": "wireless-carplay-aa",
+  "name": "Wireless CarPlay + Android Auto",
+  "description": "Wireless CarPlay and Android Auto on the head unit's hotspot. From 3.0, turn-by-turn on the cluster and HUD is its own mod, Phone Turn-by-Turn (projection-tbt): update this one first, then install that one to keep it.",
+  "authors": [
+    "VysseCodes"
+  ],
+  "license": "AGPL-3.0",
+  "uuid": "7251ce71-a146-8a1e-958b-dbffc6af7359",
+  "version": "3.0.0-beta.2",
+  "repo": "https://github.com/Open-HMG/hmgapi-wireless-cp-aa",
+  "download": "https://github.com/Open-HMG/hmgapi-wireless-cp-aa/releases/download/v3.0.0-beta.2/wireless-carplay-aa-3.0.0-beta.2.zip",
+  "sha256": "1cf2e4292a30ae880a08a8b1d9925ae57bc4a008f47d530a2ea4990d2086d982",
+  "hmgapi": ">=2.0.0",
+  "system": [
+    {
+      "model": [
+        "CVEV",
+        "NEEV",
+        "NEEV23",
+        "NEEV23SE",
+        "CEEV",
+        "NQ5HEV"
+      ],
+      "region": "USA",
+      "firmware": "260507",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "NQ5HEV"
+      ],
+      "region": "USA",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "NEEV",
+        "NEEV23",
+        "NEEV23SE"
+      ],
+      "region": "USA",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "NEEV",
+      "region": "CAN",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "CVEV",
+        "NEEV"
+      ],
+      "region": "CAN",
+      "firmware": "260206",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "CVEV",
+      "region": "USA",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "CVEV",
+      "region": "CAN",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "CEEV",
+      "region": "CAN",
+      "firmware": "260206",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "CEEV",
+      "region": "USA",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "CEEV",
+      "region": "CAN",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "CN7NPE",
+      "region": "USA",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "AEPEEV",
+        "AEPEHEV",
+        "AEPEPHEV",
+        "CN7",
+        "CN723",
+        "CN7HEV",
+        "CN7HEV23",
+        "DN8",
+        "DN822",
+        "DN822HEV",
+        "DN823",
+        "DN823HEV",
+        "DN8HEV",
+        "JSN",
+        "LX2",
+        "OSEV",
+        "OSPE",
+        "OSPE23",
+        "QX21",
+        "TM23",
+        "TMFL",
+        "TMHEV",
+        "TMHEV23",
+        "TMPHEV",
+        "TMPHEV23"
+      ],
+      "region": "USA",
+      "firmware": "260507",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "AEPEEV",
+        "AEPEHEV",
+        "AEPEPHEV",
+        "CN7",
+        "CN723",
+        "CN7HEV",
+        "CN7HEV23",
+        "DN8",
+        "DN822",
+        "DN822HEV",
+        "DN823",
+        "DN823HEV",
+        "DN8HEV",
+        "JSN",
+        "LX2",
+        "OSEV",
+        "OSPE",
+        "OSPE23",
+        "QX21",
+        "TM23",
+        "TMFL",
+        "TMHEV",
+        "TMHEV23",
+        "TMPHEV",
+        "TMPHEV23"
+      ],
+      "region": "CAN",
+      "firmware": "260206",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "AEPEEV",
+        "AEPEHEV",
+        "AEPEPHEV",
+        "CN7",
+        "CN723",
+        "CN7HEV",
+        "CN7HEV23",
+        "DN8",
+        "DN822",
+        "DN822HEV",
+        "DN823",
+        "DN823HEV",
+        "DN8HEV",
+        "JSN",
+        "LX2",
+        "OSEV",
+        "OSPE",
+        "OSPE23",
+        "QX21",
+        "TM23",
+        "TMFL",
+        "TMHEV",
+        "TMHEV23",
+        "TMPHEV",
+        "TMPHEV23"
+      ],
+      "region": "USA",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "AEPEEV",
+        "AEPEHEV",
+        "AEPEPHEV",
+        "CN7",
+        "CN723",
+        "CN7HEV",
+        "CN7HEV23",
+        "DN8",
+        "DN822",
+        "DN822HEV",
+        "DN823",
+        "DN823HEV",
+        "DN8HEV",
+        "JSN",
+        "LX2",
+        "OSEV",
+        "OSPE",
+        "OSPE23",
+        "QX21",
+        "TM23",
+        "TMFL",
+        "TMHEV",
+        "TMHEV23",
+        "TMPHEV",
+        "TMPHEV23"
+      ],
+      "region": "CAN",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "CKPE",
+        "CKPE23",
+        "DE20EV",
+        "DE22EV",
+        "DE22HEV",
+        "DE22PHEV",
+        "DEPEHEV",
+        "DEPEPHEV",
+        "DL3",
+        "DL322",
+        "MQ4",
+        "MQ422",
+        "MQ422HEV",
+        "MQ4HEV",
+        "MQ4PHEV",
+        "ON",
+        "ON22",
+        "SK3",
+        "SK322",
+        "SK3EV",
+        "SK3EV22",
+        "SP2",
+        "SP222",
+        "YGPE"
+      ],
+      "region": "USA",
+      "firmware": "260507",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "CKPE",
+        "CKPE23",
+        "DE20EV",
+        "DE22EV",
+        "DE22HEV",
+        "DE22PHEV",
+        "DEPEHEV",
+        "DEPEPHEV",
+        "DL3",
+        "DL322",
+        "MQ4",
+        "MQ422",
+        "MQ422HEV",
+        "MQ4HEV",
+        "MQ4PHEV",
+        "ON",
+        "ON22",
+        "SK3",
+        "SK322",
+        "SK3EV",
+        "SK3EV22",
+        "SP2",
+        "SP222",
+        "YGPE"
+      ],
+      "region": "USA",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "CKPE",
+        "DE20EV",
+        "DE22EV",
+        "DE22HEV",
+        "DE22PHEV",
+        "DEPEHEV",
+        "DEPEPHEV",
+        "DL322",
+        "DL3",
+        "MQ422",
+        "MQ422HEV",
+        "MQ4",
+        "MQ4HEV",
+        "MQ4PHEV",
+        "ON22",
+        "ON",
+        "SK322",
+        "SK3",
+        "SK3EV22",
+        "SK3EV",
+        "SP222",
+        "SP2",
+        "YGPE"
+      ],
+      "region": "CAN",
+      "firmware": "260206",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "CKPE",
+        "CKPE22",
+        "DE20EV",
+        "DE22EV",
+        "DE22HEV",
+        "DE22PHEV",
+        "DEEVPBV",
+        "DEPEHEV",
+        "DEPEPHEV",
+        "DL3",
+        "DL322",
+        "DL3HEV",
+        "DL3HEV22",
+        "HMPE2",
+        "JAPE",
+        "JAPE22",
+        "MQ4",
+        "MQ422",
+        "MQ422HEV",
+        "MQ4HEV",
+        "ON",
+        "SK3",
+        "SK321",
+        "SK3EV",
+        "SK3EV21",
+        "SK3EV22",
+        "SP2",
+        "SP221",
+        "SP222",
+        "TAM",
+        "TAM22",
+        "YGPE",
+        "YGPEHEV"
+      ],
+      "region": "KOR",
+      "firmware": "260902",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "CEEV",
+      "region": "USA",
+      "firmware": "260206",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "CN7PE",
+      "region": "USA",
+      "firmware": "260507",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "BDPE",
+        "KA4",
+        "NQ5",
+        "NQ5HEV",
+        "NQ5PHEV",
+        "ONPE",
+        "SG2EV",
+        "SG2HEV",
+        "SG2PHEV",
+        "SK3EPE",
+        "SK3PE",
+        "SP2PE"
+      ],
+      "region": "CAN",
+      "firmware": "260206",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "CN7N",
+        "CN7N23",
+        "LX2PE",
+        "NX4",
+        "NX423",
+        "NX4HEV",
+        "NX4HEV23",
+        "NX4OB",
+        "NX4OB23",
+        "NX4PHEV",
+        "NX4PHEV23",
+        "OSNPE",
+        "OSNPE23",
+        "OSPEEV",
+        "OSPEEV23",
+        "QX23",
+        "QX27"
+      ],
+      "region": "CAN",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "CN7N",
+        "CN7N23",
+        "LX2PE",
+        "NX4",
+        "NX423",
+        "NX4HEV",
+        "NX4HEV23",
+        "NX4OB",
+        "NX4OB23",
+        "NX4PHEV",
+        "NX4PHEV23",
+        "OSNPE",
+        "OSNPE23",
+        "OSPEEV",
+        "OSPEEV23",
+        "QX23",
+        "QX27"
+      ],
+      "region": "USA",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "CN7HEVPE",
+        "CN7NPE",
+        "CN7PE"
+      ],
+      "region": "CAN",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "CN7HEVPE",
+        "CN7PE"
+      ],
+      "region": "USA",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "CKPE",
+        "CKPE23",
+        "DE20EV",
+        "DE22EV",
+        "DE22HEV",
+        "DE22PHEV",
+        "DEPEHEV",
+        "DEPEPHEV",
+        "DL3",
+        "DL322",
+        "MQ4",
+        "MQ422",
+        "MQ422HEV",
+        "MQ4HEV",
+        "MQ4PHEV",
+        "ON",
+        "ON22",
+        "SK3",
+        "SK322",
+        "SK3EV",
+        "SK3EV22",
+        "SP2",
+        "SP222",
+        "YGPE"
+      ],
+      "region": "CAN",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "BDPE",
+        "KA423",
+        "KA4",
+        "NQ5",
+        "NQ5HEV",
+        "NQ5PHEV",
+        "ONPE",
+        "SG2EV",
+        "SG2HEV",
+        "SG2PHEV",
+        "SK3EVPE",
+        "SK3PE",
+        "SP2PE"
+      ],
+      "region": "CAN",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "BDPE",
+        "KA423",
+        "KA4",
+        "NQ5",
+        "NQ5PHEV",
+        "ONPE",
+        "SG2EV",
+        "SG2HEV",
+        "SG2PHEV",
+        "SK3EVPE",
+        "SK3PE",
+        "SP2PE"
+      ],
+      "region": "USA",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "SG225EV",
+        "SG225HEV",
+        "SG225PHEV"
+      ],
+      "region": "CAN",
+      "firmware": "261020",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "SG225EV",
+        "SG225HEV",
+        "SG225PHEV"
+      ],
+      "region": "USA",
+      "firmware": "261020",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "IKFL",
+      "region": "CAN",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "IKFL",
+      "region": "USA",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "IKPE2",
+      "region": "CAN",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "IKPE2",
+      "region": "USA",
+      "firmware": "260903",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "IKFL",
+      "region": "KOR",
+      "firmware": "260902",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "IKFL",
+      "region": "BRA",
+      "firmware": "260415",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "IKFL",
+      "region": "MES",
+      "firmware": "260326",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "IKFL",
+      "region": "USA",
+      "firmware": "260507",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "AEPEEV",
+        "AEPEHEV",
+        "AEPEPHEV",
+        "CN7",
+        "CN7HEV",
+        "CN7HEV22",
+        "DN8",
+        "DN822",
+        "DN822HEV",
+        "DN823",
+        "DN823HEV",
+        "DN8HEV",
+        "IGPE",
+        "IGPE21",
+        "IGPE21HEV",
+        "IGPE22",
+        "IGPE22HEV",
+        "IGPEHEV",
+        "JSN",
+        "LX2",
+        "OSEV",
+        "OSHEV",
+        "OSPE",
+        "OSPEHEV",
+        "QX21",
+        "TMFL",
+        "TMHEV"
+      ],
+      "region": "KOR",
+      "firmware": "260902",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "AX1",
+        "AX1PE",
+        "CN7N",
+        "HREV22",
+        "HREV24",
+        "LX2PE",
+        "NX4",
+        "NX4HEV",
+        "OSNPE",
+        "QX23",
+        "QX27",
+        "US4",
+        "US424",
+        "US4HEV"
+      ],
+      "region": "KOR",
+      "firmware": "260902",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "NEEV",
+      "region": "KOR",
+      "firmware": "260902",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "BDPE",
+        "GL3",
+        "GL323",
+        "GL323HEV",
+        "GL3HEV",
+        "HM21",
+        "HM22",
+        "KA4",
+        "KA422",
+        "NQ5",
+        "NQ5HEV",
+        "PUEV22",
+        "PUEV24",
+        "SG2EV",
+        "SG2HEV",
+        "SP2PE",
+        "TAM24",
+        "TAMEV",
+        "TAMPE"
+      ],
+      "region": "KOR",
+      "firmware": "260902",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "LX2PE",
+        "OSPEEV",
+        "SU2B",
+        "SU2BFL",
+        "SU2BSE"
+      ],
+      "region": "BRA",
+      "firmware": "260415",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "LX2PE",
+      "region": "USA",
+      "firmware": "260507",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "product": [
+        "AI3.IND.0000.V010.",
+        "AI3.IND.0000.V102.",
+        "BI3PE.IND.0000.V010.",
+        "BI3PE.IND.0000.V102.",
+        "BN7.IND.0000.V010.",
+        "BN7.IND.0000.V102.",
+        "NX4.IND.0000.V010.",
+        "NX4.IND.0000.V102."
+      ],
+      "firmware": "260430",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "SU2IEV",
+        "SU2ILWBFL"
+      ],
+      "region": "IND",
+      "firmware": "260430",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "QX23",
+        "QXFL",
+        "SU2IFL"
+      ],
+      "region": "IND",
+      "firmware": "260430",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "BDPE",
+        "KA4",
+        "NQ5",
+        "NQ5PHEV",
+        "SG2HEV",
+        "SG2PHEV",
+        "SK3PE",
+        "SP2PE"
+      ],
+      "region": "USA",
+      "firmware": "260507",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "KA423",
+      "region": "USA",
+      "firmware": "260507",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "ONPE",
+      "region": "USA",
+      "firmware": "260507",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "SG2EV",
+      "region": "USA",
+      "firmware": "260507",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "IKPE2",
+      "region": "KOR",
+      "firmware": "260902",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "CEEV",
+      "region": "KOR",
+      "firmware": "260902",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "AX1EV",
+        "AX1EVKEV",
+        "CN7HEVPE",
+        "CN7NPE",
+        "CN7PE",
+        "HR24",
+        "HR26",
+        "HREV26"
+      ],
+      "region": "KOR",
+      "firmware": "260902",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "JAPE2",
+        "PU24",
+        "PU26",
+        "PUEV26",
+        "SG225EV",
+        "SG225HEV"
+      ],
+      "region": "KOR",
+      "firmware": "260902",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "IKPE2",
+      "region": "MES",
+      "firmware": "260326",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "AX1EV",
+      "region": "JPN",
+      "firmware": "260729",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "CEEV",
+      "region": "SGP",
+      "firmware": "260907",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "KS",
+      "region": "IDN",
+      "firmware": "260907",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "SU2I25",
+        "SU2IT25",
+        "AI3PE",
+        "BN7IPE"
+      ],
+      "region": "IND",
+      "firmware": "260430",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "SU2IEV",
+      "region": "IND",
+      "firmware": "260902",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": "SG225EV",
+      "region": "CAN",
+      "firmware": "260206",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    }
+  ],
+  "wifi": {
+    "hotspot": true
+  }
+}
