@@ -316,6 +316,7 @@ the car on: the car's Wi-Fi client didn't go off (client state 0)
 the hotspot on tether needs rebuilding: hostapd isn't running (the Wi-Fi driver reloaded?)
 the hotspot on tether couldn't be rebuilt (trying again in a minute): no
 projection hotspot on tether: not up yet, trying again in a minute (no)
+projection hotspot on tether: couldn't start (the driver's proptx isn't off (no): the hotspot's handshake would fail)
 projection AP: not up yet, trying again (on in mode 2, but hostapd isn't running)
 projection AP: not up yet, trying again (no Wi-Fi service)
 projection AP: already up, but hostapd isn't running; left alone: a phone is using it (requested by demo)
@@ -2097,6 +2098,17 @@ echo "$ut" > "$X/proc/uptime"
 echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/failn" "$A2/fallback"; echo 1 > "$F/fw/proptx"; : > "$F/fw/dhd.fail"
 verb ap2 up projection >/dev/null || true; verb ap2 up projection >/dev/null || true; rm -f "$F/fw/dhd.fail"; verb ap2 up projection >/dev/null
 check "two failures, then a start that works: the count starts again" no "$([ -f "$A2/failn" ] && echo yes || echo no)"
+# the keeper's own third try: what the start says itself is a line of its own, not a second time inside the keeper's (with a
+# date and time in the middle, which a Car Report would show)
+verb ap2 down >/dev/null; echo "$(bootnow) 2" > "$A2/failn"; rm -f "$A2/failed.t" "$A2/fallback"; echo 1 > "$F/fw/proptx"; : > "$F/fw/dhd.fail"; : > "$F/fw/logcat"
+log=$(wk)
+check "the keeper's third try fails: fallen back" "fallback" "$(mode2)"
+check "... said once in its log" 1 "$(printf '%s\n' "$log" | grep -c "couldn't start the hotspot on tether")"
+check "... and once in HMG-API's log tag, a warning" "-p w -t HMG-API [hmgapi:wifi] ap2: couldn't start the hotspot on tether, using the car's own hotspot until the next restart" "$(grep "couldn't start the hotspot on tether" "$F/fw/logcat")"
+has "... why, without \"trying again in a minute\"" "projection hotspot on tether: couldn't start (" "$log"
+check "... a date and time only at the start of a line" "" "$(printf '%s\n' "$log" | grep -E '.[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}' || true)"
+check "... none in the tag (logcat puts its own)" "" "$(grep -E '[0-9]{2}:[0-9]{2}:[0-9]{2}' "$F/fw/logcat" || true)"
+rm -f "$F/fw/dhd.fail" "$A2/failn" "$A2/fallback" "$A2/failed" "$A2/failed.t" "$WS/ap.boot"; wk >/dev/null
 verb ap2 down >/dev/null; rm -f "$DEF"; : > "$AL/wifi_ap2"; wk >/dev/null
 bootnow > "$A2/hooks"; rm -f "$A2/fallback" "$A2/failn" "$A2/nohooks"
 # something else turns the car's client off while home Wi-Fi has it (ap2 mode): on again

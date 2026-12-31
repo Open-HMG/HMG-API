@@ -911,10 +911,11 @@ final class Network {
      * The keepers' say (nl: a line break, set before it): a line for their own file, with its time, and the same in
      * logcat's HMG-API tag. There it's one line (a tool's output it quotes can have more, and logcat would make each a
      * line of its own, without its source, so without the scrub that goes by it), and a warning when something didn't
-     * work. "can't share: parked" (a radar channel) is home Wi-Fi's ordinary way round it.
+     * work. "can't share: parked" (a radar channel) is home Wi-Fi's ordinary way round it. With $sayto set, the line for
+     * the keeper's file goes there instead of the output (the Wi-Fi keeper's a2ask).
      */
     static String say(String part) {
-        return "say() { echo \"$(date '+%m-%d %H:%M:%S') $*\"; set -- \"$*\"; set -- \"${1//$nl/ }\"; case $1 in *\"can't share: parked\"*) set -- i \"$1\" ;;"
+        return "say() { sl=\"$(date '+%m-%d %H:%M:%S') $*\"; if [ -n \"$sayto\" ]; then echo \"$sl\" >> \"$sayto\"; else echo \"$sl\"; fi; set -- \"$*\"; set -- \"${1//$nl/ }\"; case $1 in *\"can't share: parked\"*) set -- i \"$1\" ;;"
                 + " *\"can't\"*|*\"couldn't\"*|*\"didn't\"*|*\"wasn't running: started again\"*|*\"aren't running\"*|*\"not updated\"*|*\"isn't running\"*|*\"still isn't\"*|*\"needs rebuilding\"*|*\"not up yet, trying again\"*|*\"went down\"*|*fail*|*refused*)"
                 + " set -- w \"$1\" ;; *) set -- i \"$1\" ;; esac; log -p $1 -t HMG-API \"[hmgapi:" + part + "] $2\" 2>/dev/null || :; }";
     }
