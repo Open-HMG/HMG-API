@@ -776,8 +776,16 @@ sysctl comes back).
   first. Where two mods match the same traffic differently, the plan says whose rule
   comes first.
 - The Car Report includes the unit's firewall (the stock service and script, every
-  rule and counter), routes and the packets the firewall logged as dropped, so a car
-  that blocks something can be fixed from its report.
+  rule, and the counters of every table: filter, nat and mangle), routes, the packets the
+  firewall logged as dropped, and how many packets HMG-API's own rules dropped or refused,
+  per table and chain (a table that couldn't be read is named; packets of mods kept off mobile
+  data are normal and counted apart), so a car that blocks something can be fixed from its
+  report. The counts start again whenever the network keeper puts its rules in again, e.g. when
+  home Wi-Fi is turned on or off: make the report before changing anything. A packet
+  counted out in `filter` can still be dropped later in `mangle` or `nat`: their counters
+  show it. The ends of the network keeper's and the Wi-Fi keeper's logs go in too, the Wi-Fi
+  one without network names or IP addresses, both with seconds since their first line instead
+  of dates and clock times (a report is public).
 - By hand: `hmgapid sh 'sh /data/hmgapi/state/net.sh once'` checks once;
   `.../net.sh down` takes everything out. The keeper's log:
   `/data/hmgapi/logs/hmgapi/net.log`.

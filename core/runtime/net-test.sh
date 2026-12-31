@@ -383,7 +383,8 @@ printf '#!/system/bin/sh\niptables -P INPUT DROP\niptables -N WL_NCM0_IN\n' > "$
 echo 0 > "$R/proc/sys/net/ipv4/ip_forward"
 cat > "$B/iptables" <<'S'
 #!/bin/sh
-case "$*" in *-S*) printf -- '-P INPUT DROP\n-N WLIST_IN\n-N WL_NCM0_IN\n-A WL_NCM0_IN -p tcp --dport 7000 -j ACCEPT\n-A st_mangle_EXEMPT -d 100.77.12.34/32 -j MARK --set-xmark 0x1/0xffffffff\n-A st_mangle_EXEMPT -d 198.51.100.7/32 -j MARK --set-xmark 0x1/0xffffffff\n-A st_mangle_EXEMPT -d 172.16.172.10/32 -j MARK --set-xmark 0x1/0xffffffff\n' ;; *) printf 'Chain INPUT (policy DROP 12 packets, 3400 bytes)\nChain st_mangle_EXEMPT (1 references)\n    0     0 MARK       all  --  *      *       0.0.0.0/0            100.77.12.34         MARK set 0x1\n' ;; esac
+[ -z "$WARN" ] || echo "WARNING: linker: $WARN" >&2
+case "${0##*/} $*" in *"${NOREAD:-@}"*) echo "$NOREAD: can't initialize" >&2; exit 4 ;; *"${EMPTY:-@}"*) ;; "ip6tables "*"-t mangle -L"*) printf 'Chain HMGAPI_X (0 references)\n' ;; *"-t mangle -L"*) printf 'Chain POSTROUTING (policy ACCEPT 900 packets, 64000 bytes)\n    pkts      bytes target     prot opt in     out     source               destination\n     429    31000 HMGAPI_HOMECELL  all  --  *      *       0.0.0.0/0            0.0.0.0/0\n\nChain HMGAPI_HOMECELL (1 references)\n    pkts      bytes target     prot opt in     out     source               destination\n     429    31000 DROP       all  --  *      rmnet+  0.0.0.0/0            0.0.0.0/0            mark match 0x2951\n' ;; *"-t nat -L"*) printf 'Chain HMGAPI_HOMEOUT (1 references)\n    pkts      bytes target     prot opt in     out     source               destination\n       7      420 MASQUERADE  all  --  *      wlan0   0.0.0.0/0            0.0.0.0/0            mark match 0x2951\n' ;; *-S*) printf -- '-P INPUT DROP\n-N WLIST_IN\n-N WL_NCM0_IN\n-A WL_NCM0_IN -p tcp --dport 7000 -j ACCEPT\n-A st_mangle_EXEMPT -d 100.77.12.34/32 -j MARK --set-xmark 0x1/0xffffffff\n-A st_mangle_EXEMPT -d 198.51.100.7/32 -j MARK --set-xmark 0x1/0xffffffff\n-A st_mangle_EXEMPT -d 172.16.172.10/32 -j MARK --set-xmark 0x1/0xffffffff\n' ;; *) printf 'Chain INPUT (policy DROP 12 packets, 3400 bytes)\n'; [ -z "$CELL" ] || printf 'Chain HMGAPI_CELL (1 references)\n    pkts      bytes target     prot opt in     out     source               destination\n      12      720 REJECT     all  --  *      rmnet+  0.0.0.0/0            0.0.0.0/0            owner GID match 2950\n'; printf 'Chain st_mangle_EXEMPT (1 references)\n    0     0 MARK       all  --  *      *       0.0.0.0/0            100.77.12.34         MARK set 0x1\n' ;; esac
 S
 cp "$B/iptables" "$B/ip6tables"
 cat > "$B/ip" <<'S'
@@ -398,7 +399,13 @@ printf '#!/bin/sh\necho "[  612.1] NFLOG_IN IN=wlan0 OUT= MAC=33:33:00:00:00:01:
 chmod +x "$B/"*
 # the keeper's log goes in too: a line with addresses in it (a mod's route, a phone) is scrubbed like the rest
 mkdir -p "$D/logs/hmgapi"
-printf '11-14 08:00:01 route 203.0.113.77 via wlan0\n11-14 08:00:02 peer 0c:1d:2e:3f:4a:5b fe80::e1d:2eff:fe3f:4a5b\n11-14 08:00:03 hotspot 192.168.0.1 up\n' > "$D/logs/hmgapi/net.log"
+printf '11-14 08:00:01 route 203.0.113.77 via wlan0\n11-14 08:00:02 peer 0c:1d:2e:3f:4a:5b fe80::e1d:2eff:fe3f:4a5b\n11-14 08:00:03 hotspot 192.168.0.1 up\n11-14 08:00:04 a tool said: 2026-11-14 08:00:04.120 no\n' > "$D/logs/hmgapi/net.log"
+# and the Wi-Fi keeper's: network names (saved and seen), a config line and addresses never go in
+mkdir -p "$R/data/misc/wifi" "$D/wifi"
+printf 'network={\n\tssid="Lieberhaus 5G"\n\tpsk="hunter22hunter"\n}\n' > "$R/data/misc/wifi/wpa_supplicant.conf"
+printf '5180\t-60\t[WPA2-PSK-CCMP]\tNeighbourNet\n' > "$D/wifi/seen"
+printf '11-14 07:59:00 from the older file\n' > "$D/logs/hmgapi/wifi.log.1"
+printf '11-14 08:01:00 the car off: the hotspot off, the car'"'"'s Wi-Fi client on (ok)\n11-14 08:01:30 joined Lieberhaus 5G on 5180 MHz, 10.1.4.20 via 10.1.0.1\n11-14 08:01:31 NeighbourNet seen\n11-14 08:01:32 hostapd: bad line ssid=CarHotspot wpa_passphrase=abcdefgh\n11-14 17:42:10 back from a suspend (34838 s): the projection AP checked again\n  a line of its own\n11-14 17:42:15 home Wi-Fi lost\n11-14 17:43:15 the hotspot that was on wlan0, now on tether: 11-14 17:43:12 projection: home Wi-Fi moved to 5 GHz for the hotspot (OK) up\n11-14 06:00:00 the clock was set back\n' > "$D/logs/hmgapi/wifi.log"
 set +e
 # ZZEV: a model code no car has (CEEV, used before, is the Ioniq 6 since its map came in)
 out=$(PATH=$B:$PATH HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=ZZEV.USA.0000.V015 HMGAPI_PROPS="init.svc.iptrules=stopped" java -cp "$CP" hmgapi.engine.Engine report 2>&1); rc=$?
@@ -426,6 +433,35 @@ hasnt "report: keeper log, no public IPv4" "203.0.113.77" "$j"
 has "report: keeper log, ... cut to its network" "route 203.0.x.x via wlan0" "$j"
 hasnt "report: keeper log, no MAC" "0c:1d:2e" "$j"
 hasnt "report: keeper log, no address made from a MAC" "4a5b" "$j"
+has "report: nat counters" "MASQUERADE  all" "$j"
+has "report: mangle counters, where a post-reroute DROP is counted" "429    31000 DROP" "$j"
+has "report: the summary names HMG-API's own drops by table and chain" "HMG-API's rules dropped or refused: 429 (IPv4 mangle HMGAPI_HOMECELL 429)" "$out"
+has "... the mods' own rules are said to be the mods'" "; mods' network rules in: " "$out"
+again() { env "$@" PATH="$B:$PATH" HMGAPI_ROOT="$R" HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=ZZEV.USA.0000.V015 java -cp "$CP" hmgapi.engine.Engine report 2>&1 | grep '^network: ' || true; }
+has "report: mangle counters that can't be read: not \"none\"" "HMG-API's rules dropped or refused: none counted (IPv4 mangle not readable, IPv6 mangle not readable)" "$(again NOREAD='-t mangle -L')"
+has "... nor when nothing comes back" "HMG-API's rules dropped or refused: none counted (IPv4 mangle not readable, IPv6 mangle not readable)" "$(again EMPTY='-t mangle -L')"
+has "... another table's: named next to what was counted" "HMG-API's rules dropped or refused: 429 (IPv4 mangle HMGAPI_HOMECELL 429, IPv4 nat not readable)" "$(again NOREAD='-t nat -L')"
+has "... a warning before the counters: read all the same" "HMG-API's rules dropped or refused: 429 (IPv4 mangle HMGAPI_HOMECELL 429)" "$(again WARN='unused DT entry')"
+hasnt "... and not called unreadable" "not readable" "$(again WARN='unused DT entry')"
+has "... a warning and no counters: not \"none\"" "none counted (IPv4 mangle not readable, IPv6 mangle not readable)" "$(again WARN='unused DT entry' EMPTY='-t mangle -L')"
+has "... mods kept off mobile data: counted apart" "HMG-API's rules dropped or refused: 429 (IPv4 mangle HMGAPI_HOMECELL 429); mods kept off mobile data: 24" "$(again CELL=1)"
+has "report: the Wi-Fi keeper's log is there" "the hotspot off, the car's Wi-Fi client on" "$j"
+has "... after hmgapid's older file" '"+0 s from the older file"' "$j"
+has "... seconds since its first line" "+150 s joined [network] on 5180 MHz" "$j"
+has "... a long gap: only that it was later, not how long (the car stood), nor how long a suspend took" '"(later) +0 s back from a suspend: the projection AP checked again"' "$j"
+has "... a line without a time: as it is" '"  a line of its own"' "$j"
+has "... and the count goes on from there" '"+5 s home Wi-Fi lost"' "$j"
+has "... a line that quotes another one: that one's date and time out too" '"+65 s the hotspot that was on wlan0, now on tether: projection: home Wi-Fi moved to 5 GHz for the hotspot (OK) up"' "$j"
+has "... in the network keeper's log too" '"+3 s a tool said: no"' "$j"
+has "... the clock set back: the count starts again" '"(later) +0 s the clock was set back"' "$j"
+has "... the network keeper's the same" '"+2 s hotspot 192.168.0.1 up"' "$j"
+check "... no date or clock time from either log" "" "$(printf '%s' "$j" | grep -oE '11-14|0[678]:[0-9]{2}:[0-9]{2}|17:4[23]' || true)"
+hasnt "... no saved network's name" "Lieberhaus" "$j"
+hasnt "... no seen network's name" "NeighbourNet" "$j"
+hasnt "... no key" "hunter22" "$j"
+hasnt "... nothing after ssid=" "CarHotspot" "$j"
+hasnt "... nothing after ssid= (the passphrase)" "abcdefgh" "$j"
+hasnt "... no home network address" "10.1.4.20" "$j"
 has "report: sysctl" "\"net.ipv4.ip_forward\": \"0\"" "$j"
 has "report: a car HMG-API has no name for goes by its model code" "# Car Report: ZZEV USA" "$(cat "$D"/public/reports/*.md)"
 has "... in the issue's title too (never \"null\")" "title=Car+Report%3A+ZZEV+USA" "$out"
