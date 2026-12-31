@@ -1,0 +1,24 @@
+{
+  "id": "kilowatch",
+  "name": "Kilowatch",
+  "description": "EV charging dashboard: charging power, time left, limits and range on the car's screen, charge presets, places and Smart charging, every session with its cost and a power graph, a status page for your phone on home Wi-Fi and Home Assistant over MQTT.",
+  "authors": [
+    "zpoon"
+  ],
+  "license": "AGPL-3.0",
+  "uuid": "334060c0-79ea-8420-8fec-9cd56190e9f0",
+  "version": "0.2.2",
+  "repo": "https://github.com/zpoon/gen5w-kilowatch",
+  "download": "https://github.com/zpoon/gen5w-kilowatch/releases/download/v0.2.2/kilowatch-0.2.2.zip",
+  "sha256": "8c023450cb091cbf9e440b69e79162ab8f0f8d85ec6a92f69f11f78414a17749",
+  "hmgapi": ">=1.1.0",
+  "system": {
+    "model": [
+      "NEEV",
+      "NEEV23",
+      "NEEV23SE",
+      "CEEV",
+      "CVEV"
+    ]
+  }
+}
