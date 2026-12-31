@@ -43,8 +43,7 @@
       "name": "Open-HMG",
       "projects": "EV routing (egmp-aa-ev and its standalone build; the combined CarPlay + Android Auto mod keeps this id and key)",
       "repos": [
-        "https://github.com/Open-HMG/projection-ev-routing",
-        "https://github.com/AwsomeFox/hmgapi-car-sound"
+        "https://github.com/Open-HMG/projection-ev-routing"
       ]
     },
     "8a22fa1d-0cce-897e-87f9-fd6eae10b71d": {
@@ -57,6 +56,12 @@
       "name": "zpoon",
       "repos": [
         "https://github.com/zpoon/gen5w-kilowatch"
+      ]
+    },
+    "507c9231-11d0-895a-bae4-51ff12eeba23": {
+      "name": "AwsomeFox",
+      "repos": [
+        "https://github.com/AwsomeFox/hmgapi-car-sound"
       ]
     }
   }

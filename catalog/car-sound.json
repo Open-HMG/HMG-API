@@ -6,10 +6,10 @@
     "AwsomeFox"
   ],
   "license": "AGPL-3.0",
-  "uuid": "839375d3-8aea-884a-a9e9-c79964fe5d88",
-  "version": "1.0.0",
+  "uuid": "507c9231-11d0-895a-bae4-51ff12eeba23",
+  "version": "1.0.1",
   "repo": "https://github.com/AwsomeFox/hmgapi-car-sound",
-  "download": "https://github.com/AwsomeFox/hmgapi-car-sound/releases/download/v1.0.0/car-sound-1.0.0.zip",
-  "sha256": "2e9407b88ae76b9c49df770d4d7e7ddabd4b587d87325de23aa0a02c0756c476",
+  "download": "https://github.com/AwsomeFox/hmgapi-car-sound/releases/download/v1.0.1/car-sound-1.0.1.zip",
+  "sha256": "5e0d4c02a86d386ebd05f72e18d27c773e43b3b865f5f0ec9850c24824920fbb",
   "hmgapi": ">=1.1.0"
 }
