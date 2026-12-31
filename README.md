@@ -90,8 +90,9 @@ It takes about 15 minutes. **Keep the car in P and switched on until the end.**
    from connecting.
 6. Restart once more. HMG-API is in the app menu.
 
-The [install guide](wiki/Installing-HMG-API.md) has every step in full, and what to do if the head
-unit doesn't read the stick.
+The [install guide](wiki/Installing-HMG-API.md) also covers copying the files by hand, NEMESIS and
+updating. If it doesn't work, see
+[The install didn't work](wiki/Troubleshooting.md#the-install-didnt-work).
 
 ### Coming from 1.x
 

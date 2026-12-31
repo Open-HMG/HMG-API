@@ -101,6 +101,35 @@ Android up (the HMG-API app and the mods' apps out, the ★ keys back); with And
 those are skipped. If it stops with a FAIL line:
 [When the uninstall stops](Uninstalling#when-the-uninstall-stops).
 
+## The install didn't work
+
+**No `HMGAPI-usbentry-ready.txt` on the stick after step 1:** the head unit didn't read it, and
+nothing was changed. Leave the stick in and restart the head unit again; on some cars, putting it
+into a running head unit does nothing. Still no file:
+
+- Write the stick again, or check that it's exFAT with an MBR partition table and has nothing else
+  on it.
+- Try a stick with music on it. If the car doesn't find that either, see
+  [The car reads no USB stick and no phone](#the-car-reads-no-usb-stick-and-no-phone).
+- Your car may not read this stick yet. Use the
+  [Engineering Mode stick](Installing-with-Engineering-Mode), and tell us your car in
+  [#468](https://github.com/Open-HMG/HMG-API/issues/468).
+
+**The file is there, but nothing shows after the second restart:** nothing was changed. If the
+stick was still in, take it out and restart again. If NEMESIS is on the head unit, HMG-API doesn't
+install: see [If the head unit has NEMESIS on it](Installing-HMG-API#if-the-head-unit-has-nemesis-on-it).
+
+**It says the install failed:** put the stick back in within ten minutes. HMG-API copies its log
+onto it as `HMGAPI-usbentry.log`; send that with an
+[issue](https://github.com/Open-HMG/HMG-API/issues). If the screen says not to restart the head
+unit, don't.
+
+**It says something NEMESIS's removal leaves is still there:** restart once more after the wipe and
+try again. If it still says so, open an issue with the log.
+
+**The stick now shows as about 450 MB:** that's the size of the image. To get the rest back, in Rufus
+choose *Boot selection* **Non bootable** and start, or erase the stick in Mac's Disk Utility.
+
 ## The HMG-API app isn't there, or there's no tile for it
 
 - **No tile, no ★ choice:** those come from HMG-API's hooks, which need your car's hook

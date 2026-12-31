@@ -2,7 +2,7 @@
 
 How to take a new head unit software version (an update over the air, or from the
 Navigation Updater) on a car that has HMG-API. For updating HMG-API itself, see
-[Updating HMG-API](Updating-HMG-API).
+[Updating HMG-API](Installing-HMG-API#updating-later).
 
 ## Over the air: the update won't install on a changed system
 
