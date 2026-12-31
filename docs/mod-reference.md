@@ -170,6 +170,16 @@ service by its session, and only answers for your own mod. Your settings page co
 `settings.json` ([settings.md](settings.md)): the owner changes a setting in the HMG-API app or
 with `hmgapid setting set`, and a `"live"` one reaches your hooks at once.
 
+**HMG-API's log.** `ctx.log(...)` lines go to logcat's `HMG-API` tag as `[<your id>] ...`, which
+HMG-API's log keeper keeps in `/data/hmgapi/logs/hmgapi/log.log` (logcat itself holds only seconds
+on these units), up to 300 of your lines a minute. The same tag carries HMG-API's own lines: its
+hooks, engine (what it installed, applied or changed, and what failed; setting names, never their
+values) and app, plus `[hmgapi:wifi]` (home Wi-Fi and the second hotspot), `[hmgapi:net]` (network
+rules) and `[hmgapi:daemon]` (hmgapid: services started, exited or given up, requests refused).
+Those three have the same limit, and a line one of them says again and again is kept 3 times,
+then once an hour (home Wi-Fi's info lines always). The app's Logs tab filters on those sources;
+a line above the log says so when the log keeper isn't running. A service's own output stays in its file (`hmgapid service-log`, the Mods tab).
+
 ## Settings per driver profile
 
 The car has three driver profiles: Guest, Profile 1 and Profile 2. Each setting in

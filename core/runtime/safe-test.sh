@@ -190,6 +190,30 @@ public class KeeperTest {
         now += LogKeeper.WINDOW;
         for (String s : t.line("11-27 10:01:01.000 I/HMG-API(  42): [spam] later", now)) b.append(s).append('\n');
         System.out.print(b);
+        // the network keeper with a rule iptables refuses, at every pass (10 s) for 3 hours; home Wi-Fi going up and down meanwhile
+        t = new LogKeeper.Throttle(300);
+        int refused = 0, back = 0, wifi = 0, said = 0, after = 0, flood = 0;
+        for (int i = 0; i < 1080; i++, now += LogKeeper.WINDOW / 6) {
+            for (String s : t.line("11-27 10:00:00.000 W/HMG-API(  50): [hmgapi:net] refused by iptables: IPv4 filter HMGAPI_IN -p foo " + "x", now)) { if (s.contains("again and again")) said++; else refused++; }
+            for (String s : t.line("11-27 10:00:00.000 I/HMG-API(  50): [hmgapi:net] firewall rules put back (moved or removed since)", now)) if (!s.contains("again and again")) back++;
+            for (String s : t.line("11-27 10:00:00.000 I/HMG-API(  51): [hmgapi:wifi] home Wi-Fi " + (i % 2 == 0 ? "up" : "lost"), now)) wifi++;
+        }
+        now += LogKeeper.SAME_WINDOW;   // it stopped, then comes back: news again
+        for (String s : t.line("11-27 13:02:00.000 W/HMG-API(  50): [hmgapi:net] refused by iptables: IPv4 filter HMGAPI_IN -p foo x", now)) after++;
+        for (int i = 0; i < 1000; i++) for (String s : t.line("11-27 13:03:00.000 W/HMG-API(  52): [hmgapi:daemon] uid 10050 (other) op" + i + " -> 13", now)) flood++;
+        System.out.println("refused " + refused + " back " + back + " said " + said + " wifi " + wifi + " after " + after + " flood " + flood + " remembered " + (t.same.size() <= LogKeeper.SAME_MAX));
+        // the Wi-Fi keeper starting DHCP again and again, a minute or more apart (its passes are 10 s, or 30 s, apart), for 3 hours
+        for (int gap : new int[] { 60, 70, 95 }) {
+            t = new LogKeeper.Throttle(300);
+            int dhcp = 0;
+            for (long s = 0; s < 10800; s += gap) for (String o : t.line("11-27 10:00:00.000 W/HMG-API(  51): [hmgapi:wifi] DHCP on tether wasn't running: started again", s * 1000000000L)) if (!o.contains("again and again")) dhcp++;
+            System.out.println("every " + gap + " s: " + dhcp + ".");
+        }
+        // more lines at every pass than it remembers: only the ones past that come each time
+        t = new LogKeeper.Throttle(1000000);
+        int many = 0;
+        for (int i = 0; i < 60; i++) for (int r = 0; r <= LogKeeper.SAME_MAX; r++) for (String o : t.line("11-27 10:00:00.000 W/HMG-API(  50): [hmgapi:net] refused by iptables: IPv4 filter HMGAPI_IN -p foo" + r, i * LogKeeper.WINDOW / 6)) if (!o.contains("again and again")) many++;
+        System.out.println("one too many " + (many == LogKeeper.SAME_MAX * LogKeeper.SAME + 60));
     }
 }
 J
@@ -203,5 +227,11 @@ has "keeper: HMG-API's own line kept" "mods: 2 launcher entries" "$k"
 has "keeper: another mod kept" "[other] one" "$k"
 has "keeper: next minute, the count" "HMG-API log keeper: [spam] 3 lines left out" "$k"
 has "keeper: next minute, kept again" "[spam] later" "$k"
+has "keeper: a part's same line at every pass for 3 hours: 3 times, then once an hour" "refused 5 back 5 said 1 " "$k"
+has "... home Wi-Fi up and down: all of it" " wifi 1080 " "$k"
+has "... said again once it had stopped" " after 1 " "$k"
+has "... and a part's lines have the mods' limit a minute (300, and the line saying so), with few remembered" " flood 301 remembered true" "$k"
+for g in 60 70 95; do has "keeper: a part's same line every $g s for 3 hours: the same" "every $g s: 5." "$k"; done
+has "keeper: more different lines at every pass than it remembers: the others still kept back" "one too many true" "$k"
 
 exit $fail
