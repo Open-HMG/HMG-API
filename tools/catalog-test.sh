@@ -115,7 +115,7 @@ C add $T/hb.zip --download $DL; check "another key refused" 1 $rc; has "says why
 pkg h0 0.9.0 $T/a.key $T/h0.zip
 C add $T/h0.zip --download $DL; check "older version refused" 1 $rc
 pkg hp 1.2.0-rc.1 $T/a.key $T/hp.zip
-C add $T/hp.zip --download $DL; check "a pre-release refused (finals only)" 1 $rc; has "says why" "the catalogue lists final releases only" "$out"
+C add $T/hp.zip --download $DL; check "a pre-release refused (finals only)" 1 $rc; has "says why" "a pre-release goes in with --prerelease" "$out"
 C add $T/h1.zip --download http://example.org/x.zip; check "plain http refused" 1 $rc
 echo x > $T/h1/extra.txt; (cd $T/h1 && zip -qr $T/bad.zip .)
 C add $T/bad.zip --download $DL; check "unsigned package refused" 1 $rc; has "says why" "file not in the manifest: extra.txt" "$out"
@@ -133,7 +133,7 @@ J $R/catalog/hello.json "d['version']='0.1.0'"
 C check --base HEAD; check "version back refused (base)" 1 $rc
 G checkout -q -- .
 J $R/catalog/hello.json "d['version']='1.1.0-beta.1'"
-C check; check "a pre-release entry refused" 1 $rc; has "says why" "is a pre-release: the catalogue lists final releases only" "$out"
+C check; check "a pre-release entry refused" 1 $rc; has "says why" "is a pre-release: it goes in catalog/prerelease/" "$out"
 G checkout -q -- .
 J $R/maps/authors.json "d['authors']['$UA']['name']='Someone else'"
 C check --base HEAD; check "someone else's author entry refused (base)" 1 $rc; has "says why" "$UA changed, but no catalogue entry" "$out"
@@ -404,6 +404,125 @@ has "... says why" "\"replaces_keys\" names $UB for old-hello" "$out"
 J $R/catalog/hello.json "d['replaces_keys']={'other-mod': ['$UB']}"
 C check; check "check: replaces_keys for an id it doesn't replace refused" 1 $rc; has "... says why" '"replaces_keys" is {' "$out"
 G checkout -q -- .
+
+# add --prerelease: catalog/prerelease/<id>.json and its index (what head units read there)
+PD=$R/catalog/prerelease
+G clean -fdq catalog
+pkg hpre 9.0.0-beta.1 $T/a.key $T/hpre.zip
+C add $T/hpre.zip --download $DL; check "a pre-release without --prerelease refused" 1 $rc; has "says how" "goes in with --prerelease" "$out"
+C add $T/hpre.zip --download $DL --prerelease; check "add --prerelease" 0 $rc; has "says where" "catalog/prerelease/hello.json: hello 9.0.0-beta.1" "$out"
+check "... its index written, with it" "['9.0.0-beta.1']" "$(python3 -c 'import json,sys; print([m["version"] for m in json.load(open(sys.argv[1]))["mods"]])' $PD/index.json)"
+check "... the final's entry untouched" "" "$(G status --porcelain catalog/hello.json)"
+C check; check "check: the pre-release" 0 $rc; has "... counted" "1 pre-releases" "$out"
+C check --base HEAD; check "check --base: a new pre-release" 0 $rc
+C wiki $T/wiki-pre.md; has "wiki: a Pre-releases section" "## Pre-releases" "$(cat $T/wiki-pre.md)"
+has "... with the cars and the repository" "| 9.0.0-beta.1 | any car HMG-API supports | <https://github.com/example/hello> |" "$(cat $T/wiki-pre.md)"
+C add $T/h1.zip --download $DL --prerelease; check "add --prerelease: a final refused" 1 $rc; has "says why" "isn't a pre-release" "$out"
+pkg hpb 9.0.0-beta.2 $T/b.key $T/hpb.zip
+C add $T/hpb.zip --download $DL --prerelease; check "add --prerelease: another key than the final's refused" 1 $rc; has "says why" "takes the final's key" "$out"
+pkg hpo 0.0.1-beta.1 $T/a.key $T/hpo.zip
+C add $T/hpo.zip --download $DL --prerelease; check "add --prerelease: not newer than the final refused" 1 $rc; has "says why" "isn't newer than the catalogue's final" "$out"
+J $PD/hello.json "d['description']='changed'"
+C check; check "check: an index that isn't the entries refused" 1 $rc; has "says why" "catalog/prerelease/index.json isn't the entries" "$out"; has "... and how" "index --prerelease" "$out"
+C index --prerelease; C check; check "... index --prerelease writes it again" 0 $rc
+check "... and no catalog/index.json (head units would read that instead of the listing)" no "$([ -e $R/catalog/index.json ] && echo yes || echo no)"
+J $PD/hello.json "d['version']='9.0.0+b1'"
+C check; check "check: x.y.z+build isn't a pre-release (head units leave it out)" 1 $rc; has "says why" "'9.0.0+b1' isn't a pre-release (x.y.z-tag)" "$out"
+pkg hplus 9.0.0+b1 $T/a.key $T/hplus.zip
+C add $T/hplus.zip --download $DL --prerelease; check "add --prerelease: x.y.z+build refused" 1 $rc; has "says why" "isn't a pre-release (x.y.z-tag)" "$out"
+J $PD/hello.json "d['version']='9.0.0'"; C index --prerelease
+check "index: a final in prerelease/ refused" 1 $rc; has "says why" "catalog/prerelease/hello.json: \"version\" '9.0.0' is a final release" "$out"
+J $PD/hello.json "d['version']='9.0.0-beta.1'"; C index --prerelease
+G add -A && G -c user.name=t -c user.email=t@t commit -qm pre
+J $PD/hello.json "d['version']='8.0.0-beta.1'"; C index --prerelease
+C check --base HEAD; check "check --base: a pre-release's version going back refused" 1 $rc; has "says why" "catalog/prerelease/hello.json: version went back" "$out"
+G checkout -q -- .
+pkg h9 9.0.0 $T/a.key $T/h9.zip
+C add $T/h9.zip --download $DL; check "add: the final" 0 $rc; has "... its pre-release removed" "catalog/prerelease/hello.json: removed (9.0.0 is as new)" "$out"
+check "... the folder gone with its index" "no" "$([ -e $PD ] && echo yes || echo no)"
+C check --base HEAD; check "check --base: the final, its pre-release removed" 0 $rc
+G checkout -q -- . && G clean -fdq catalog
+
+# a final that came out before its pre-release's pull request was merged: the other mods aren't held up
+CM() { G add -A && G -c user.name=t -c user.email=t@t commit -qm "$1"; }
+G checkout -qb stale; J $R/catalog/hello.json "d['version']='9.0.0'"; CM stale
+C check; check "check: a pre-release no newer than its final: a warning" 0 $rc; has "says so" "warning: catalog/prerelease/hello.json: 9.0.0-beta.1 isn't newer than the final 9.0.0" "$out"
+C check --base HEAD~1; check "check --base: ... refused for the mod that changed" 1 $rc; has "says why" "FAIL  catalog/prerelease/hello.json: 9.0.0-beta.1 isn't newer than the final 9.0.0: remove it" "$out"
+C wiki $T/wiki-stale.md; case "$(cat $T/wiki-stale.md)" in *"## Pre-releases"*) check "wiki: ... not listed" no yes ;; *) check "wiki: ... not listed" no no ;; esac
+rm -rf $T/other; cp -r mods/examples/hello $T/other
+J $T/other/mod.json "d.update(id='other', version='1.0.0', authors=['Test Author'], repo='https://github.com/example/hello')"
+S sign $T/other $T/a.key > /dev/null; (cd $T/other && rm -f $T/o1.zip && zip -qr $T/o1.zip .)
+C add $T/o1.zip --download $DL; check "add: another mod still goes in" 0 $rc
+C check --base HEAD; check "check --base: another mod's change isn't refused for it" 0 $rc
+J $R/maps/authors.json "d['authors']['$UB']={'name':'B'}"; J $PD/hello.json "d['uuid']='$UB'; d['version']='9.0.1-beta.1'"; C index --prerelease
+C check; check "check: a newer pre-release by another key than the final's refused" 1 $rc; has "says why" "a pre-release takes the final's key" "$out"
+G checkout -q -- . && G clean -fdq catalog
+pkg h91 9.1.0 $T/a.key $T/h91.zip
+C add $T/h91.zip --download $DL; check "add: the mod's next final removes it" 0 $rc; has "... says so" "catalog/prerelease/hello.json: removed (9.1.0 is as new)" "$out"
+G checkout -q -- . && G clean -fdq catalog && G checkout -q main
+
+# bump: the final's add also removes its pre-release, and that alone may go with it. Two pre-releases, so an index stays
+sed 's/"id": "hello"/"id": "other"/; s/9\.0\.0-beta\.1/2.0.0-beta.1/' $PD/hello.json > $PD/other.json; C index --prerelease; CM "two pre-releases"
+FD=https://github.com/example/hello/releases/download/v9.0.0/hello-9.0.0.zip
+cp $T/h9.zip $T/dl/hello-9.0.0.zip
+Q() { G checkout -q main; G checkout -qb "$1"; }   # a new branch off main
+final() { C add $T/h9.zip --download $FD; }
+BP() { CM "$1"; F bump --base ${2:-main} --head HEAD; }
+Q pre1; final; check "... the other mod's pre-release stays in the index" "['other']" "$(python3 -c 'import json,sys; print([m["id"] for m in json.load(open(sys.argv[1]))["mods"]])' $PD/index.json)"
+BP final; check "bump: a final with its own pre-release removed" 0 $rc; has "... says so" "its pre-release 9.0.0-beta.1 removed" "$out"
+Q pre2; final; rm $PD/other.json; C index --prerelease
+BP other; check "bump: another mod's pre-release removed too: refused" 1 $rc; has "says why" "not one catalogue entry" "$out"
+Q pre3; rm $PD/hello.json; C index --prerelease; bump_entry $T/h2.zip
+BP newer; check "bump: a pre-release newer than the final removed: refused" 1 $rc; has "says why" "removed, but it's newer than the final 1.1.0" "$out"
+Q pre4; final; G checkout -q HEAD -- catalog/prerelease; J $PD/hello.json "d['version']='8.0.0-beta.1'"; C index --prerelease
+BP changed; check "bump: the pre-release changed, not removed: refused" 1 $rc; has "says why" "catalog/prerelease/hello.json: changed, not removed" "$out"
+Q pre5; final; echo null > $PD/hello.json
+BP null; check "bump: ... nor emptied" 1 $rc; has "says why" "catalog/prerelease/hello.json: changed, not removed" "$out"
+Q pre6; final; J $PD/index.json "d['mods'][0]['version']='2.0.0-beta.9'"
+BP index; check "bump: an index that isn't the entries left: refused" 1 $rc; has "says why" "catalog/prerelease/index.json isn't the entries" "$out"
+Q pre7; final; G checkout -q HEAD -- catalog/prerelease/index.json
+BP oldindex; check "bump: the index not written again: refused" 1 $rc; has "says why" "catalog/prerelease/index.json isn't the entries" "$out"
+Q pre8; final; G checkout -q HEAD -- catalog/prerelease; J $PD/index.json "d['mods'][0]['name']='Hi'"
+BP onlyindex; check "bump: the index changed with no pre-release removed: refused" 1 $rc; has "says why" "changes 2 files" "$out"
+Q pre9; rm $PD/hello.json; C index --prerelease
+BP alone; check "bump: a pre-release removed without its final: refused" 1 $rc; has "says why" "changes 2 files" "$out"
+Q pre10; final; echo x > $R/extra.txt
+BP extra; check "bump: ... another file with them: refused" 1 $rc; has "says why" "extra.txt" "$out"
+Q otherkey; J $PD/hello.json "d['uuid']='$UB'"; C index --prerelease; CM "by another key"
+G checkout -qb pre11; final
+BP key otherkey; check "bump: a pre-release by another key removed: refused" 1 $rc; has "says why" "removed, but its author key is $UB" "$out"
+
+# a mod that only has a pre-release: its final answers to that one's key, as a final to a final's
+Q preonly; rm $R/catalog/hello.json; J $PD/hello.json "d['version']='1.0.0-beta.1'"; C index --prerelease; CM "only a pre-release"
+G checkout -qb first
+C add $T/hb.zip --download $DL; check "add: a first final by another key than the pre-release's refused" 1 $rc; has "says why" "hello is in the catalogue under author key $UA" "$out"
+C add $T/hn0.zip --download $HD; check "... by a new key without a handover too" 1 $rc
+check "... nothing written" "" "$(G status --porcelain)"
+C add $T/h9.zip --download $FD; check "add: ... by the same key" 0 $rc
+C check --base HEAD; check "check --base: ... by the same key" 0 $rc
+BP first preonly; check "bump: a mod's first final waits for a maintainer" 1 $rc; has "says why" "a new or removed entry" "$out"
+G checkout -q preonly
+G checkout -qb taken; C add $T/hn1.zip --download $HD; check "add: a first final by a key the pre-release's hands over to" 0 $rc
+check "... where it came from recorded" "$UN ['$UA']" "$(python3 -c 'import json,sys; e=json.load(open(sys.argv[1])); print(e["uuid"], e["key_from"])' $R/catalog/hello.json)"
+check "... the pre-release gone" no "$([ -e $PD/hello.json ] && echo yes || echo no)"
+C check --base HEAD; check "check --base: ... with key_from" 0 $rc
+cp $T/hn1.zip $T/dl/hello-1.2.0.zip
+F check --download --base HEAD; check "check --download: ... its handover checked" 0 $rc; has "... says so" "handed over from $UA" "$out"
+cp $T/hn0.zip $T/dl/hello-1.2.0.zip; J $R/catalog/hello.json "d['sha256']='$(sha256sum $T/hn0.zip | cut -d' ' -f1)'"
+F check --download --base HEAD; check "check --download: key_from but no handover in the zip refused" 1 $rc; has "... says why" "\"key_from\" names $UA" "$out"
+J $R/catalog/hello.json "del d['key_from']"
+F check --download --base HEAD; check "check --base: a first final by another key without key_from refused" 1 $rc; has "... says why" "catalog/hello.json: the author key changed ($UA to $UN)" "$out"
+BP taken preonly; check "bump: ... never merged by itself" 1 $rc
+Q back; rm $R/catalog/hello.json; J $PD/hello.json "d['uuid']='$UB'"; J $R/maps/authors.json "d['authors']['$UB']={'name':'B'}"; C index --prerelease
+C check --base HEAD; check "check --base: the final removed for a pre-release by another key refused" 1 $rc; has "... says why" "catalog/prerelease/hello.json: the author key changed" "$out"
+G checkout -q -- .
+
+# a final that moves the mod to a new key while a newer pre-release by the old one is listed
+Q handover; C add $T/hn1.zip --download $HD; check "add: a key handover with a newer pre-release by the old key" 0 $rc
+has "... the pre-release goes" "catalog/prerelease/hello.json: removed (9.0.0-beta.1 is by author key $UA, the final's is now $UN)" "$out"
+C check --base HEAD; check "check --base: ... fine" 0 $rc
+BP handover; check "bump: ... waits for a maintainer" 1 $rc
+G checkout -q main
 
 # the repo's own entries (CI's catalogue job checks the downloads too)
 set +e; out=$(python3 tools/catalog.py check 2>&1); rc=$?; set -e

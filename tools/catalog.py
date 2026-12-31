@@ -5,19 +5,29 @@ the author's key goes on HMG-API's trusted author list (maps/authors.json) with 
 owners install the mod without the unknown-author warning once a HMG-API release
 carries the list. The wiki's Community mods page is made from the entries.
 
-  tools/catalog.py add <zip> --download <url> [--repo <url>]
+  tools/catalog.py add <zip> --download <url> [--repo <url>] [--prerelease]
         write catalog/<id>.json from a signed package (tools/mkmodpkg.sh) and list its
         author key in maps/authors.json; an update keeps the entry's author key, or moves
-        it to a new one the zip's key-handover.json leads to (recorded in "key_from")
+        it to a new one the zip's key-handover.json leads to (recorded in "key_from").
+        A final removes the mod's pre-release entry once it is as new, or when it moves the
+        mod to a new key (a pre-release takes the final's key). A mod that only has a
+        pre-release so far keeps that one's key, or moves the same way.
+        --prerelease: a pre-release (x.y.z-tag), into catalog/prerelease/<id>.json instead:
+        newer than the mod's final entry (if it has one) and signed with its author key.
+        Head units from 2.0.0-beta.2 show it when the owner turns on "Show pre-releases"
+        (and to a unit that has a pre-release of the mod); older ones never read the folder
   tools/catalog.py check [--download] [--base <git ref>]
         every entry well-formed and its key listed; --download fetches each zip, checks
         its SHA-256 and signature and that it is the mod and version the entry says;
         --base refuses an entry whose author key changed, a version that went back, and
-        changes to authors who aren't the ones the changed entries name
+        changes to authors who aren't the ones the changed entries name. A pre-release that
+        isn't newer than its final (head units ignore it) is a warning, refused only for a
+        mod changed since --base
   tools/catalog.py bump --base <git ref> --head <git ref>
         whether head is only a version bump of one existing entry (same author key, newer
-        version, a release of the entry's repo, signed; nothing else changed): the
-        Catalogue auto-merge workflow merges such a pull request
+        version, a release of the entry's repo, signed; nothing else changed, except that
+        the mod's own pre-release may go when the new version is as new and by the same key):
+        the Catalogue auto-merge workflow merges such a pull request
   tools/catalog.py fetch <dir> <id>... | --list <file>
         each entry's download into <dir>/<id>-<version>.zip, after the same checks as
         check --download (a test unit's mods: docs/car-test.md; a 1.x release's bundled
@@ -32,9 +42,10 @@ carries the list. The wiki's Community mods page is made from the entries.
         the release's zip, as add does: the Catalogue updates workflow opens it as a bump
   tools/catalog.py wiki <out.md>
         the Community mods page
-  tools/catalog.py index [<out>]
+  tools/catalog.py index [<out>] | --prerelease
         catalog/index.json: every entry in one file, for the head unit's catalogue (one request);
-        once the repo has one, add writes it again and check refuses one that isn't the entries
+        once the repo has one, add writes it again and check refuses one that isn't the entries.
+        --prerelease: only catalog/prerelease/index.json, written again from its entries
 """
 import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile, urllib.request, zipfile
 
@@ -47,6 +58,7 @@ ID = re.compile(r'^[a-z0-9][a-z0-9-]{0,63}$')
 UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
 VERSION = re.compile(r'^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$')
 FINAL = re.compile(r'^\d+\.\d+\.\d+$')   # what an entry's "version" is: no pre-releases (docs/releasing.md)
+PRERELEASE = re.compile(r'^\d+\.\d+\.\d+-')   # and in catalog/prerelease/: x.y.z-tag, as head units take it (not x.y.z+build)
 HTTPS = re.compile(r'^https://[A-Za-z0-9.-]+(:\d+)?/[^\s<>()\[\]"\']*$')
 FIELDS = {'id', 'name', 'description', 'authors', 'license', 'uuid', 'version', 'repo', 'download', 'sha256', 'system', 'hmgapi',
           'requires', 'conflicts', 'replaces', 'replaces_keys', 'wifi', 'key_from'}   # requires/conflicts: as the zip's mod.json (HMG-API's catalogue installs requires first);
@@ -60,6 +72,10 @@ GITHUB = {'github.com', 'api.github.com', 'raw.githubusercontent.com', 'objects.
 # a version range as the engine reads it (Version.one): each part an operator and a version, or "" / "*"
 RANGE_PART = re.compile(r'^(>=|<=|>|<|=|\^|~)?v?\d+(\.\d+){0,2}(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$')
 INDEX = os.path.join(CATALOG, 'index.json')
+# catalog/prerelease/<id>.json: a mod's pre-release, as an entry; prerelease/index.json is all of them, always
+# written (the head unit reads only the index there: a raw file, no API call)
+PRE = os.path.join(CATALOG, 'prerelease')
+PRE_INDEX = os.path.join(PRE, 'index.json')
 # catalog/withdrawn.json: versions maintainers stopped ([{"id", "versions": range, "why"}]); head units skip
 # them, from the catalogue or a mod's own releases. A maintainer's change: never part of a submission.
 WITHDRAWN = os.path.join(CATALOG, 'withdrawn.json')
@@ -212,10 +228,29 @@ def index_of(es):
     return {'mods': [es[n] for n in sorted(es)]}
 
 
-def entries():
-    if not os.path.isdir(CATALOG):
+def entries(folder=CATALOG):
+    if not os.path.isdir(folder):
         return {}
-    return {f[:-5]: load(os.path.join(CATALOG, f)) for f in sorted(os.listdir(CATALOG)) if f.endswith('.json') and f not in NOT_ENTRIES}
+    return {f[:-5]: load(os.path.join(folder, f)) for f in sorted(os.listdir(folder)) if f.endswith('.json') and f not in NOT_ENTRIES}
+
+
+def pre_entries():
+    return entries(PRE)
+
+
+def stale(pe, e):
+    """pre-release entry pe isn't newer than the final's entry e: head units ignore it"""
+    return vkey(str(pe.get('version', ''))) <= vkey(str(e.get('version', '')))
+
+
+def write_pre_index():
+    pes = pre_entries()
+    if pes:
+        save(PRE_INDEX, index_of(pes))
+    elif os.path.exists(PRE_INDEX):
+        os.remove(PRE_INDEX)
+        if not os.listdir(PRE):
+            os.rmdir(PRE)
 
 
 # ---- add
@@ -254,11 +289,8 @@ def replaces_keys(zpath, mod, uuid):
         shutil.rmtree(work, ignore_errors=True)
 
 
-def cmd_add(a):
-    mod, man, sha = package(a.zip)
-    mid, ver, uuid = man['id'], man['version'], man['uuid'].lower()
-    if not FINAL.match(ver):
-        die(f'{mid} {ver} is a pre-release: the catalogue lists final releases only (docs/releasing.md)')
+def entry_of(a, mod, mid, ver, uuid, key_from, sha):
+    """the catalogue entry for a signed package's mod.json"""
     if mod.get('id') != mid or mod.get('version') != ver:
         die(f'{a.zip}: mod.json says {mod.get("id")} {mod.get("version")}, the signature {mid} {ver}')
     repo = a.repo or mod.get('repo')
@@ -267,26 +299,6 @@ def cmd_add(a):
     authors = mod.get('authors') or []
     if not authors:
         die('mod.json has no "authors"')
-    path = os.path.join(CATALOG, mid + '.json')
-    key_from = []
-    if os.path.exists(path):
-        old = load(path)
-        key_from = [k for k in old.get('key_from') or [] if isinstance(k, str)]
-        was = old.get('uuid', '').lower()
-        if was != uuid:
-            work = tempfile.mkdtemp(prefix='catalog-handover-')
-            try:
-                ok, out = handover(unpack(a.zip, work), was)
-            finally:
-                shutil.rmtree(work, ignore_errors=True)
-            if not ok:
-                die(f'{mid} is in the catalogue under author key {was}; this zip is signed with {uuid} ({out}). '
-                    'Only the same key updates a mod, unless the old key hands it over: key-handover.json in the mod, made with '
-                    'HMG-API 2.0\'s Signing handover <mod folder> <old key> <new key> (its mod reference\'s "Moving to a new key").')
-            key_from.append(was)
-            print(f'{mid}: author key {was} hands over to {uuid} (key-handover.json)')
-        if vkey(ver) < vkey(old.get('version', '0.0.0')):
-            die(f'{mid} {ver} is older than the catalogue\'s {old.get("version")}')
     e = {'id': mid, 'name': mod.get('name', mid), 'description': mod.get('description', ''), 'authors': authors,
          'license': mod.get('license', ''), 'uuid': uuid, 'version': ver, 'repo': repo, 'download': a.download, 'sha256': sha}
     if mod.get('hmgapi'):
@@ -307,8 +319,11 @@ def cmd_add(a):
         e['key_from'] = list(dict.fromkeys(key_from))
     if not e['license']:
         del e['license']
-    os.makedirs(CATALOG, exist_ok=True)
-    save(path, e)
+    return e
+
+
+def list_author(uuid, authors, repo):
+    """the entry's author key on maps/authors.json, its repo with it; (authors.json, the key's old listing or None)"""
     au = load(AUTHORS)
     listed = au['authors'].get(uuid)
     if listed is None:
@@ -318,8 +333,50 @@ def cmd_add(a):
         if not any(repo == r or repo.startswith(r.rstrip('/') + '/') for r in listed['repos']):
             listed['repos'].append(repo)
     save(AUTHORS, au)
-    print(f'catalog/{mid}.json: {mid} {ver}, author key {uuid}' + ('' if listed else f' (added to maps/authors.json as {authors[0]})'))
-    problems = check_all(entries(), au, index=False)
+    return au, listed
+
+
+def cmd_add(a):
+    mod, man, sha = package(a.zip)
+    mid, ver, uuid = man['id'], man['version'], man['uuid'].lower()
+    if a.prerelease:
+        return add_pre(a, mod, mid, ver, uuid, sha)
+    if not FINAL.match(ver):
+        die(f'{mid} {ver} is a pre-release: the catalogue\'s own entries are final releases; '
+            'a pre-release goes in with --prerelease (catalog/prerelease/, docs/releasing.md)')
+    path, pre = os.path.join(CATALOG, mid + '.json'), os.path.join(PRE, mid + '.json')
+    listed_at = path if os.path.exists(path) else pre   # no final yet: its pre-release says whose mod it is
+    key_from = []
+    if os.path.exists(listed_at):
+        old = load(listed_at)
+        key_from = [k for k in old.get('key_from') or [] if isinstance(k, str)]
+        was = old.get('uuid', '').lower()
+        if was != uuid:
+            work = tempfile.mkdtemp(prefix='catalog-handover-')
+            try:
+                ok, out = handover(unpack(a.zip, work), was)
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
+            if not ok:
+                die(f'{mid} is in the catalogue under author key {was}; this zip is signed with {uuid} ({out}). '
+                    'Only the same key updates a mod, unless the old key hands it over: key-handover.json in the mod, made with '
+                    'HMG-API 2.0\'s Signing handover <mod folder> <old key> <new key> (its mod reference\'s "Moving to a new key").')
+            key_from.append(was)
+            print(f'{mid}: author key {was} hands over to {uuid} (key-handover.json)')
+        if listed_at == path and vkey(ver) < vkey(old.get('version', '0.0.0')):
+            die(f'{mid} {ver} is older than the catalogue\'s {old.get("version")}')
+    e = entry_of(a, mod, mid, ver, uuid, key_from, sha)
+    os.makedirs(CATALOG, exist_ok=True)
+    save(path, e)
+    pe = load(pre) if os.path.exists(pre) else None
+    if pe is not None and (stale(pe, e) or str(pe.get('uuid', '')).lower() != uuid):   # the final is out, or by a new key: its pre-release goes
+        os.remove(pre)
+        write_pre_index()
+        print(f'catalog/prerelease/{mid}.json: removed ('
+              + (f'{ver} is as new)' if stale(pe, e) else f'{pe.get("version")} is by author key {pe.get("uuid")}, the final\'s is now {uuid})'))
+    au, listed = list_author(uuid, e['authors'], e['repo'])
+    print(f'catalog/{mid}.json: {mid} {ver}, author key {uuid}' + ('' if listed else f' (added to maps/authors.json as {e["authors"][0]})'))
+    problems = check_all(entries(), au, index=False, changed={mid})
     if problems:
         die('\n'.join(problems))
     if os.path.exists(INDEX):   # the repo keeps one: it stays the entries
@@ -327,14 +384,45 @@ def cmd_add(a):
         print('catalog/index.json: written again')
 
 
+def add_pre(a, mod, mid, ver, uuid, sha):
+    """add --prerelease: catalog/prerelease/<id>.json, and its index"""
+    if not PRERELEASE.match(ver) or not VERSION.match(ver):
+        die(f'{mid} {ver} isn\'t a pre-release (x.y.z-tag): a final goes in without --prerelease')
+    final = os.path.join(CATALOG, mid + '.json')
+    fe = load(final) if os.path.exists(final) else None
+    if fe is not None and stale({'version': ver}, fe):
+        die(f'{mid} {ver} isn\'t newer than the catalogue\'s final {fe.get("version")}')
+    if fe is not None and str(fe.get('uuid', '')).lower() != uuid:
+        die(f'{mid} is in the catalogue under author key {fe.get("uuid")}; this zip is signed with {uuid}. A pre-release '
+            'takes the final\'s key (a key handover goes in with a final)')
+    path = os.path.join(PRE, mid + '.json')
+    if os.path.exists(path):
+        old = load(path)
+        if vkey(ver) < vkey(str(old.get('version', ''))):
+            die(f'{mid} {ver} is older than the catalogue\'s pre-release {old.get("version")}')
+        if fe is None and str(old.get('uuid', '')).lower() != uuid:
+            die(f'catalog/prerelease/{mid}.json is under author key {old.get("uuid")}; this zip is signed with {uuid}')
+    e = entry_of(a, mod, mid, ver, uuid, [], sha)
+    os.makedirs(PRE, exist_ok=True)
+    save(path, e)
+    write_pre_index()
+    au, listed = list_author(uuid, e['authors'], e['repo'])
+    print(f'catalog/prerelease/{mid}.json: {mid} {ver}, author key {uuid}'
+          + ('' if listed else f' (added to maps/authors.json as {e["authors"][0]})'))
+    problems = check_all(entries(), au, index=False, changed={mid})
+    if problems:
+        die('\n'.join(problems))
+
+
 # ---- check
 
 
-def check_entry(name, e, authors):
+def check_entry(name, e, authors, pre=False):
     p = []
-    say = lambda m: p.append(f'catalog/{name}.json: {m}')
+    where = f'catalog/{"prerelease/" if pre else ""}{name}.json'
+    say = lambda m: p.append(f'{where}: {m}')
     if not isinstance(e, dict):
-        return [f'catalog/{name}.json: not an object']
+        return [f'{where}: not an object']
     for k in NEEDED:
         if not e.get(k):
             say(f'no "{k}"')
@@ -351,8 +439,12 @@ def check_entry(name, e, authors):
         say(f'author key {e["uuid"]} isn\'t in maps/authors.json')
     if e.get('version') and not VERSION.match(str(e['version'])):
         say(f'"version" {e["version"]!r} isn\'t x.y.z')
-    elif e.get('version') and not FINAL.match(str(e['version'])):
-        say(f'"version" {e["version"]!r} is a pre-release: the catalogue lists final releases only')
+    elif e.get('version') and not pre and not FINAL.match(str(e['version'])):
+        say(f'"version" {e["version"]!r} is a pre-release: it goes in catalog/prerelease/ (add --prerelease)')
+    elif e.get('version') and pre and FINAL.match(str(e['version'])):
+        say(f'"version" {e["version"]!r} is a final release: it goes in catalog/{name}.json')
+    elif e.get('version') and pre and not PRERELEASE.match(str(e['version'])):
+        say(f'"version" {e["version"]!r} isn\'t a pre-release (x.y.z-tag): head units leave it out')
     for k in ('repo', 'download'):
         if e.get(k) and not HTTPS.match(str(e[k])):
             say(f'"{k}" isn\'t an https:// link')
@@ -390,7 +482,7 @@ def check_entry(name, e, authors):
     return p
 
 
-def check_all(es, au, index=True):
+def check_all(es, au, index=True, changed=()):
     authors = au.get('authors', {})
     p = []
     for uuid, a in authors.items():
@@ -405,6 +497,7 @@ def check_all(es, au, index=True):
         p += check_entry(name, e, authors)
     if index and os.path.exists(INDEX) and load(INDEX) != index_of(es):
         p.append('catalog/index.json isn\'t the entries: write it again (tools/catalog.py index)')
+    p += check_pre(es, authors, index, changed)
     if os.path.exists(WITHDRAWN):
         w = load(WITHDRAWN)
         w = w.get('withdrawn') if isinstance(w, dict) else w
@@ -420,37 +513,49 @@ def check_all(es, au, index=True):
     return p
 
 
+def check_pre(es, authors, index=True, changed=()):
+    """catalog/prerelease/: each entry well-formed, newer than its final and by the final's key; the index the entries.
+    One that isn't newer (its final came out first) only fails for a mod in changed: head units ignore it, so it
+    doesn't hold up the other mods; the next final's add removes it"""
+    p, pes = [], pre_entries()
+    for name, e in pes.items():
+        bad = check_entry(name, e, authors, pre=True)
+        p += bad
+        f = es.get(name)
+        if bad or not isinstance(f, dict):
+            continue
+        why = []
+        if stale(e, f):
+            why.append(f'catalog/prerelease/{name}.json: {e.get("version")} isn\'t newer than the final {f.get("version")}: remove it')
+        if str(e.get('uuid', '')).lower() != str(f.get('uuid', '')).lower():
+            why.append(f'catalog/prerelease/{name}.json: author key {e.get("uuid")}, the final\'s is {f.get("uuid")}: a pre-release '
+                       'takes the final\'s key')
+        if stale(e, f) and name not in changed:
+            for x in why:
+                print(f'warning: {x}')
+        else:
+            p += why
+    if not index:
+        pass
+    elif pes and (not os.path.exists(PRE_INDEX) or load(PRE_INDEX) != index_of(pes)):
+        p.append('catalog/prerelease/index.json isn\'t the entries (head units read only the index there): write it again '
+                 '(tools/catalog.py index --prerelease)')
+    elif not pes and os.path.exists(PRE_INDEX) and (load(PRE_INDEX) or {}).get('mods'):
+        p.append('catalog/prerelease/index.json lists entries the folder doesn\'t have: write it again '
+                 '(tools/catalog.py index --prerelease)')
+    return p
+
+
 def git_show(ref, path):
     r = subprocess.run(['git', '-C', REPO, 'show', f'{ref}:{path}'], capture_output=True, text=True)
     return json.loads(r.stdout) if r.returncode == 0 else None
 
 
 def check_base(es, au, ref):
-    p = []
-    changed = set()
-    for name, e in es.items():
-        old = git_show(ref, f'catalog/{name}.json')
-        if old == e:
-            continue
-        changed.add(str(e.get('uuid', '')).lower())
-        if old is None:
-            continue
-        was = str(old.get('uuid', '')).lower()
-        if was != str(e.get('uuid', '')).lower():
-            if was in (e.get('key_from') or []):
-                changed.add(was)   # the old key's author entry may change too
-            else:
-                p.append(f'catalog/{name}.json: the author key changed ({old.get("uuid")} to {e.get("uuid")}); only the same key '
-                         'updates a mod, unless its zip hands the old key over (key-handover.json, then "key_from" names the old key)')
-        elif (old.get('key_from') or []) != (e.get('key_from') or []):
-            p.append(f'catalog/{name}.json: "key_from" changed without a key change')
-        if vkey(str(e.get('version', ''))) < vkey(str(old.get('version', ''))):
-            p.append(f'catalog/{name}.json: version went back ({old.get("version")} to {e.get("version")})')
-    r = subprocess.run(['git', '-C', REPO, 'ls-tree', '--name-only', ref, 'catalog/'], capture_output=True, text=True)
-    for f in r.stdout.split():
-        n = os.path.basename(f)[:-5]
-        if f.endswith('.json') and n not in es and os.path.basename(f) not in NOT_ENTRIES:
-            changed.add(str((git_show(ref, f) or {}).get('uuid', '')).lower())   # a removal: its author's to make
+    p, changed = [], set()
+    pes = pre_entries()
+    p += base_folder('catalog/', es, ref, changed, 'catalog/prerelease/')
+    p += base_folder('catalog/prerelease/', pes, ref, changed, 'catalog/', es)   # beside its final: check_pre compares the keys
     old_au = (git_show(ref, 'maps/authors.json') or {}).get('authors', {})
     new_au = au.get('authors', {})
     for uuid in set(old_au) | set(new_au):
@@ -460,50 +565,114 @@ def check_base(es, au, ref):
     return p, changed
 
 
+def base_folder(folder, es, ref, changed, other, beside=()):
+    """check_base for one folder's entries (catalog/ or catalog/prerelease/): the author keys they change go in changed.
+    An entry new to this folder answers to the one the base has in the other folder, if any: a final to the mod's
+    pre-release, so another key can't take the mod over there either (beside: the mods not to look up)"""
+    p = []
+    for name, e in es.items():
+        old = git_show(ref, f'{folder}{name}.json')
+        if old == e:
+            continue
+        changed.add(str(e.get('uuid', '')).lower())
+        first = old is None
+        if first and name not in beside:
+            old = git_show(ref, f'{other}{name}.json')
+        if old is None:
+            continue
+        was = str(old.get('uuid', '')).lower()
+        if was != str(e.get('uuid', '')).lower():
+            if was in (e.get('key_from') or []):
+                changed.add(was)   # the old key's author entry may change too
+            else:
+                p.append(f'{folder}{name}.json: the author key changed ({old.get("uuid")} to {e.get("uuid")}); only the same key '
+                         'updates a mod, unless its zip hands the old key over (key-handover.json, then "key_from" names the old key)')
+        elif not first and (old.get('key_from') or []) != (e.get('key_from') or []):
+            p.append(f'{folder}{name}.json: "key_from" changed without a key change')
+        if not first and vkey(str(e.get('version', ''))) < vkey(str(old.get('version', ''))):
+            p.append(f'{folder}{name}.json: version went back ({old.get("version")} to {e.get("version")})')
+    r = subprocess.run(['git', '-C', REPO, 'ls-tree', '--name-only', ref, folder], capture_output=True, text=True)
+    for f in r.stdout.split():
+        n = os.path.basename(f)[:-5]
+        if f.endswith('.json') and n not in es and os.path.basename(f) not in NOT_ENTRIES:
+            changed.add(str((git_show(ref, f) or {}).get('uuid', '')).lower())   # a removal: its author's to make
+    return p
+
+
 def cmd_check(a):
-    es, au = entries(), load(AUTHORS)
-    p = check_all(es, au)
+    es, au, pes = entries(), load(AUTHORS), pre_entries()
+    p = check_all(es, au, changed={n for n in set(es) | set(pes) if git_show(a.base, f'catalog/{n}.json') != es.get(n)
+                                   or git_show(a.base, f'catalog/prerelease/{n}.json') != pes.get(n)} if a.base else ())
     if a.base:
         bp, changed = check_base(es, au, a.base)
         p += bp
     if a.download and not p:
-        todo = [n for n, e in es.items() if not a.base or git_show(a.base, f'catalog/{n}.json') != e]
+        todo = [('catalog/', n, e) for n, e in es.items() if not a.base or git_show(a.base, f'catalog/{n}.json') != e]
+        todo += [('catalog/prerelease/', n, e) for n, e in pes.items() if not a.base or git_show(a.base, f'catalog/prerelease/{n}.json') != e]
         work = tempfile.mkdtemp(prefix='catalog-dl-')
         try:
-            for n in todo:
-                z, why = download(n, es[n], work)
+            for folder, n, e in todo:
+                d = os.path.join(work, folder.replace('/', '_'))
+                os.makedirs(d, exist_ok=True)
+                z, why = download(n, e, d)
                 if why:
-                    p.append(why)
+                    p.append(why.replace(f'catalog/{n}.json', f'{folder}{n}.json'))
         finally:
             shutil.rmtree(work, ignore_errors=True)
     for x in p:
         print('FAIL  ' + x)
     if p:
         sys.exit(1)
-    print(f'ok    {len(es)} catalogue entries, {len(au.get("authors", {}))} authors')
+    print(f'ok    {len(es)} catalogue entries, {len(pes)} pre-releases, {len(au.get("authors", {}))} authors')
 
 
 BUMP = {'version', 'download', 'sha256', 'description', 'requires', 'conflicts', 'wifi'}   # what a version bump may change
 # ("replaces" and "replaces_keys" aren't: a bump that starts removing another mod on install is a maintainer's to review)
 
 
+def head_entries(ref, folder):
+    """the entries ref has in folder (catalog/ or catalog/prerelease/), by id, and whether it has an index.json there"""
+    r = subprocess.run(['git', '-C', REPO, 'ls-tree', '--name-only', ref, folder], capture_output=True, text=True)
+    names = [f[len(folder):] for f in r.stdout.split() if f.endswith('.json')]
+    return {f[:-5]: git_show(ref, folder + f) for f in names if f not in NOT_ENTRIES}, 'index.json' in names
+
+
+def pre_gone(a, n, new):
+    """bump: why head's removal of n's pre-release isn't just what add does with its final new, or []"""
+    where = f'catalog/prerelease/{n}.json'
+    was, (left, index) = git_show(a.base, where), head_entries(a.head, 'catalog/prerelease/')
+    if n in left:
+        return [f'{where}: changed, not removed']
+    if not isinstance(was, dict):
+        return [f'{where}: {a.base} doesn\'t have it any more']
+    if not stale(was, new):
+        return [f'{where}: removed, but it\'s newer than the final {new.get("version")}']
+    if str(was.get('uuid', '')).lower() != str(new.get('uuid', '')).lower():
+        return [f'{where}: removed, but its author key is {was.get("uuid")}, the final\'s {new.get("uuid")}']
+    if index != bool(left) or (left and git_show(a.head, 'catalog/prerelease/index.json') != index_of(left)):
+        return ['catalog/prerelease/index.json isn\'t the entries']
+    return []
+
+
 def cmd_bump(a):
     """whether head, against base, is only a version bump of one existing entry: the same
     author key, a newer final version, a download from the entry's own repo's releases,
-    signed by that key, and a description (if changed) as the package's mod.json says.
+    signed by that key, and a description (if changed) as the package's mod.json says. The
+    mod's own pre-release may go with it, as add removes it: no newer than the new version,
+    by the same key, and prerelease/index.json the entries that are left.
     Run from trusted code (the base branch): reads head's files through git, never runs them."""
     no = []
-    r = subprocess.run(['git', '-C', REPO, 'diff', '--name-only', f'{a.base}...{a.head}'], capture_output=True, text=True)
+    r = subprocess.run(['git', '-C', REPO, 'diff', '--no-renames', '--name-only', f'{a.base}...{a.head}'], capture_output=True, text=True)
     if r.returncode != 0:
         die(f'git diff {a.base}...{a.head}: {r.stderr.strip()}')
     files = r.stdout.split()
+    pre = [f for f in files if re.fullmatch(r'catalog/prerelease/[a-z0-9][a-z0-9-]{0,63}\.json', f) and f != 'catalog/prerelease/index.json']
+    if len(pre) == 1 and 'catalog/' + os.path.basename(pre[0]) in files:   # the bumped mod's own pre-release: pre_gone looks at it below
+        files = [f for f in files if f not in (pre[0], 'catalog/prerelease/index.json')]
+    else:
+        pre = []
     if 'catalog/index.json' in files and len(files) == 2:   # the repo's index, written again with the bump: it must be just that
-        head = {}
-        lt = subprocess.run(['git', '-C', REPO, 'ls-tree', '--name-only', a.head, 'catalog/'], capture_output=True, text=True)
-        for f in lt.stdout.split():
-            if f.endswith('.json') and os.path.basename(f) not in NOT_ENTRIES:
-                head[os.path.basename(f)[:-5]] = git_show(a.head, f)
-        if git_show(a.head, 'catalog/index.json') != index_of(head):
+        if git_show(a.head, 'catalog/index.json') != index_of(head_entries(a.head, 'catalog/')[0]):
             no.append('catalog/index.json isn\'t the entries')
         files.remove('catalog/index.json')
     m = re.fullmatch(r'catalog/([a-z0-9][a-z0-9-]{0,63})\.json', files[0]) if len(files) == 1 else None
@@ -525,6 +694,8 @@ def cmd_bump(a):
             no += check_entry(n, new, (git_show(a.base, 'maps/authors.json') or {}).get('authors', {}))
             if not no and vkey(new['version']) <= vkey(old['version']):
                 no.append(f'{files[0]}: version {new["version"]} isn\'t newer than {old["version"]}')
+            if not no and pre:
+                no += pre_gone(a, n, new)
             base = str(new.get('repo', '')).rstrip('/') + '/releases/download/'
             if not no and not new['download'].startswith(base):
                 no.append(f'{files[0]}: the download isn\'t a release of the mod\'s own repo ({base}...)')
@@ -550,7 +721,7 @@ def cmd_bump(a):
     if no:
         sys.exit(1)
     print(f'ok    {n} {old["version"]} to {new["version"]}: a version bump by the same author key ({new["uuid"]}), '
-          f'changes {", ".join(sorted(changed))}')
+          f'changes {", ".join(sorted(changed))}' + (f'; its pre-release {git_show(a.base, pre[0])["version"]} removed' if pre else ''))
 
 
 def download(n, e, work):
@@ -690,9 +861,17 @@ def cmd_index(a):
     p = check_all(es, load(AUTHORS), index=False)
     if p:
         die('\n'.join(p))
+    if a.prerelease:   # not catalog/index.json: once the repo has one, head units read it instead of the listing
+        write_pre_index()
+        print(f'catalog/prerelease/index.json: {len(pre_entries())} pre-releases')
+        return
     out = a.out or INDEX
     save(out, index_of(es))
     print(f'{os.path.relpath(out, REPO) if out.startswith(REPO) else out}: {len(es)} mods')
+    if not a.out:   # the pre-releases' index, which head units need: always written
+        write_pre_index()
+        if pre_entries():
+            print(f'catalog/prerelease/index.json: {len(pre_entries())} pre-releases')
 
 
 def cmd_wiki(a):
@@ -723,6 +902,17 @@ def cmd_wiki(a):
               f'| Download | [{md(e["id"])}-{md(e["version"])}.zip](<{e["download"]}>) |',
               f'| SHA-256 | `{e["sha256"]}` |',
               f'| Author key | `{e["uuid"]}` |', '']
+    pes = {n: e for n, e in pre_entries().items() if n not in es or not stale(e, es[n])}
+    if pes:
+        L += ['## Pre-releases', '',
+              'Betas and other pre-releases, for owners happy to report problems. HMG-API 2.0.0-beta.2 and newer show them in',
+              'Get mods with Settings > Updates > Show pre-releases on. Each one\'s release notes say how to go back.', '',
+              '| Mod | Version | Cars | Repository | Download | SHA-256 |', '|---|---|---|---|---|---|']
+        for n, e in sorted(pes.items(), key=lambda kv: kv[1].get('name', kv[0]).lower()):
+            L.append(f'| {md(e.get("name", n))} | {md(e["version"])} | {md(cars(e.get("system")))} | <{e["repo"]}> '
+                     f'| [{md(e["id"])}-{md(e["version"])}.zip](<{e["download"]}>) '
+                     f'| `{e["sha256"]}` |')
+        L.append('')
     L += ['## Adding your mod', '',
           'See [Making mods](Making-mods#listing-your-mod): one pull request adds your mod',
           'here and your author key to the trusted list.', '']
@@ -827,7 +1017,7 @@ def cmd_updates(a):
         try:
             z = os.path.join(work, f'{n}-{v}.zip')
             fetch(url, z)
-            cmd_add(argparse.Namespace(zip=z, download=url, repo=es[n]['repo']))
+            cmd_add(argparse.Namespace(zip=z, download=url, repo=es[n]['repo'], prerelease=False))
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
@@ -839,6 +1029,7 @@ def main():
     s.add_argument('zip')
     s.add_argument('--download', required=True, help='https link to this exact zip (e.g. a GitHub release asset)')
     s.add_argument('--repo', help='https link to the mod\'s source (default: mod.json "repo")')
+    s.add_argument('--prerelease', action='store_true', help='a pre-release, into catalog/prerelease/ (docs/releasing.md)')
     s = sub.add_parser('check')
     s.add_argument('--download', action='store_true')
     s.add_argument('--base')
@@ -855,6 +1046,7 @@ def main():
     s.add_argument('out')
     s = sub.add_parser('index')
     s.add_argument('out', nargs='?')
+    s.add_argument('--prerelease', action='store_true', help='only catalog/prerelease/index.json')
     a = ap.parse_args()
     if a.cmd == 'add' and not HTTPS.match(a.download):
         die('--download is an https:// link')

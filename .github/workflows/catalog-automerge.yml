@@ -1,7 +1,8 @@
 # Merges a catalogue pull request that is only a version bump of one existing entry, once
 # the Catalogue check passed on it: same author key, a newer final version, a signed
-# release of the entry's own repo, nothing else changed (tools/catalog.py bump). Anything
-# else (a new mod, a key change, other files) waits for a maintainer as before.
+# release of the entry's own repo, nothing else changed (tools/catalog.py bump). The mod's
+# own pre-release may go with it, once the final is as new. Anything else (a new mod, a
+# key change, a new pre-release, other files) waits for a maintainer as before.
 #
 # Runs from main's code (workflow_run), reads the pull request's files through git and
 # never runs them, and checks the download and signature again itself. It merges with
