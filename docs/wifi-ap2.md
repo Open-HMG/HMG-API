@@ -364,7 +364,7 @@ The parts, for testing and Car Reports:
   `wifi.sh client5` moves the client to its network's 5 GHz side, `client24` puts it back.
 - **hmgapid's Wi-Fi ops** (root and shell): `wifi iface list | add <parent> <name> | del <name>`,
   `wifi dhd get <name> | set proptx|ptxmode <n>`, `wifi wl get chanspec [interface]`. Who may call
-  each: [core/hmgapid/README.md](../core/hmgapid/README.md). What on-car testing showed:
+  each: [core/hmgapid/README.md](https://github.com/Open-HMG/HMG-API/blob/main/core/hmgapid/README.md). What on-car testing showed:
   an extra interface created as a station and switched to AP by hostapd comes up, one created
   directly as an AP doesn't; the hotspot's WPA handshake fails unless the driver's `proptx` is
   off; the driver leaves the new interface's MAC all zero (HMG-API gives it `wlan0`'s, locally

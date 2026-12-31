@@ -91,9 +91,9 @@ latest release" box is clear when publishing such a draft.
 A patch (1.1.1) can have its own rc when the fix is risky; usually it doesn't.
 
 The release PR for each (branch `release/v<version>`, into the line's release branch):
-`HMGAPI_VERSION`, the app manifest's version, the CHANGELOG (`tools/changelog.py release
-<version>`: what's under "Unreleased" and every `changelog.d/` entry, oldest first, go under
-"<version> (date)", and those files are deleted), and `.github/release-notes/v<version>.md`.
+`HMGAPI_VERSION`, the app manifest's version, the CHANGELOG (`tools/changelog.py release <version>`:
+what's under "Unreleased" and every `changelog.d/` entry, oldest first, go under
+`<version> (date)`, and those files are deleted), and `.github/release-notes/v<version>.md`.
 A maintainer merges it and pushes the tag on that branch; the release workflow builds a
 **draft** once its `release` environment is approved. A
 maintainer checks the draft off-car: every file in `SHA256SUMS`, the version in the
@@ -140,7 +140,7 @@ alongside core 1.1.0-rc.1).
 
 ## Where each kind is published
 
-| Kind | GitHub release | Catalogue (`catalog/`, the wiki's Community mods page) |
+| Kind | GitHub release | Catalogue (`catalog/`, the website's Community mods page) |
 |---|---|---|
 | core final | published, **Latest** (unless it's a patch for an older line) | — |
 | core alpha, beta, rc | published as a **pre-release**, never Latest | — |

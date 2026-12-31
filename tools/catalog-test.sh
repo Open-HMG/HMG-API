@@ -400,4 +400,17 @@ J $R/catalog/hello.json "d['replaces_keys']={'other-mod': ['$UB']}"
 C check; check "check: replaces_keys for an id it doesn't replace refused" 1 $rc; has "... says why" '"replaces_keys" is {' "$out"
 G checkout -q -- .
 
+# website page generation & control-character / Vue-container breakout guard
+C site $T/sub/community.md; check "site: creates parent folder and writes page" 0 $rc
+has "... wrapped in v-pre" "::: v-pre" "$(cat $T/sub/community.md)"
+has "... uses relative links" "../guide/mods.md" "$(cat $T/sub/community.md)"
+J $R/catalog/hello.json "d['description']='ok\r:::\r{{1+1}}'"
+C check; check "check: CR / control chars in description refused" 1 $rc; has "... says why" "no control characters" "$out"
+C site $T/sub/community-cr.md; check "site: strips CR so v-pre can't be closed" 0 $rc
+check "... no CR in generated page" 0 "$(python3 -c 'import sys; print(int("\r" in open(sys.argv[1], "rb").read().decode("utf-8")))' $T/sub/community-cr.md)"
+G checkout -q -- .
+J $R/catalog/hello.json "d['authors']=['Good\rBad']"
+C check; check "check: control chars in authors refused" 1 $rc
+G checkout -q -- .
+
 [ $fail = 0 ] && echo "catalog: all ok" || { echo "catalog: FAILED"; exit 1; }

@@ -10,9 +10,9 @@
 
 <p align="center">
   <a href="https://github.com/Open-HMG/HMG-API/releases/tag/v2.0.0-beta.1">Download 2.0.0-beta.1</a> ·
-  <a href="wiki/Installing-HMG-API.md">Install guide</a> ·
-  <a href="wiki/Supported-cars.md">Supported cars</a> ·
-  <a href="wiki/Troubleshooting.md">Troubleshooting</a> ·
+  <a href="https://open-hmg.github.io/HMG-API/guide/install">Install guide</a> ·
+  <a href="https://open-hmg.github.io/HMG-API/guide/supported-cars">Supported cars</a> ·
+  <a href="https://open-hmg.github.io/HMG-API/guide/troubleshooting">Troubleshooting</a> ·
   <a href="https://github.com/Open-HMG/HMG-API/discussions">Discussions</a>
 </p>
 
@@ -67,7 +67,7 @@ The catalogue lists mods from their own authors' repositories. A few of them:
 
 HMG-API comes with no mods of its own. Mods made for 1.x still install on 2.0. A mod that isn't
 in the catalogue installs from its zip on a USB stick
-([Installing and removing mods](wiki/Installing-and-removing-mods.md)).
+([Installing and removing mods](docs/guide/mods.md)).
 
 ## Install
 
@@ -88,7 +88,7 @@ It takes about 15 minutes. **Keep the car in P and switched on until the end.**
    from connecting.
 6. Restart once more. HMG-API is in the app menu.
 
-The [install guide](wiki/Installing-HMG-API.md) has every step in full, and what to do if the head
+The [install guide](docs/guide/install.md) has every step in full, and what to do if the head
 unit doesn't read the stick.
 
 ### Coming from 1.x
@@ -111,10 +111,10 @@ unit doesn't read the stick.
 
 - **Updates** come through the app: turn on home Wi-Fi in **Settings → Wi-Fi**, or use a USB stick.
 - **A car software update removes HMG-API's system files.** Install HMG-API again afterwards
-  ([Updating the head unit software](wiki/Updating-the-head-unit-software.md)).
+  ([Updating the head unit software](docs/guide/updating-head-unit.md)).
 - **To remove HMG-API,** use **Settings → Uninstall**, or the uninstall stick
   (`hmgapi-<version>-uninstall.zip`) if the app won't open. Every file goes back to stock
-  ([Uninstalling](wiki/Uninstalling.md)).
+  ([Uninstalling](docs/guide/uninstall.md)).
 
 ## Will it work on my car?
 
@@ -136,7 +136,7 @@ There are maps for 55 software builds. These have been checked on a car:
 
 The rest are waiting for that check, the US EV6's newer 260903 among them. They cover many Hyundai
 and Kia models in the USA, Canada and Korea, the Genesis G70, and a few cars in India, Brazil, the
-Middle East, Japan, Singapore and Indonesia. **[See the car list](wiki/Supported-cars.md).**
+Middle East, Japan, Singapore and Indonesia. **[See the car list](docs/guide/supported-cars.md).**
 
 Only the newest software for each car and region gets new maps, so update the head unit first.
 
@@ -152,7 +152,7 @@ Only the newest software for each car and region gets new maps, so update the he
 - **Safe mode** turns every mod off without removing anything.
 
 HMG-API also never sends its own messages on the car's network, flashes firmware or collects your
-VIN: [What HMG-API never does](wiki/What-HMG-API-never-does.md).
+VIN: [What HMG-API never does](docs/guide/never-does.md).
 
 ## Help
 
@@ -163,22 +163,21 @@ software (e.g. 260903), the HMG-API version and your mods. Never attach raw `/da
 **Car Reports for new cars and requests for new hook points are paused** while every car is mapped
 again for 2.0. One sent now is closed automatically. We'll say when they open again.
 
-The [wiki](https://github.com/Open-HMG/HMG-API/wiki) still describes 1.x until 2.0 is final. 2.0's
-guides are in [`wiki/`](wiki/Home.md).
+The [website](https://open-hmg.github.io/HMG-API/) has all guides (source in [`docs/`](docs/index.md)).
 
 ## Support the project
 
-[![Support HMG-API](https://img.shields.io/badge/Support_HMG--API-%E2%9D%A4-bf3989?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/Open-HMG/HMG-API/wiki/Support)
+[![Support HMG-API](https://img.shields.io/badge/Support_HMG--API-%E2%9D%A4-bf3989?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://open-hmg.github.io/HMG-API/guide/support)
 
 HMG-API is free and made by volunteers. If it made your drives nicer, please consider
-[supporting the people who build it](https://github.com/Open-HMG/HMG-API/wiki/Support): each
+[supporting the people who build it](https://open-hmg.github.io/HMG-API/guide/support): each
 maintainer has their own links there. It keeps the testing and new-car ports going.
 
 ---
 
 ## For developers
 
-**Making a mod?** Start with [Making mods](wiki/Making-mods.md), the
+**Making a mod?** Start with [Making mods](docs/guide/making-mods.md), the
 [`mod.json` reference](docs/mod-reference.md) and the [hook points](docs/hook-points.md). The mod SDK is
 `hmgapi-mod-sdk-<version>.zip` on the release. The rest of this section is about HMG-API itself.
 
@@ -195,14 +194,13 @@ maintainer has their own links there. It keeps the testing and new-car ports goi
 | `install/` | installers: `usb/` (DSP OTA), `adb/`, shared `common/`; `nemesis/` keeps only the uninstall hooks for older releases' NEMESIS listings |
 | `core/hookpoints`, `maps/` | the hook point catalogue (stable names; every point and the cars that have it: [docs/hook-points.md](docs/hook-points.md)) and each car's map (`maps/coverage.json`: which points every car has) |
 | `mods/examples` | API examples and test fixtures: `hello`, `hello-service`, `side-panel`, `car-check` and more. Open-HMG's own mods live in their own repos: [Wireless CarPlay + Android Auto](https://github.com/Open-HMG/hmgapi-wireless-cp-aa), [ADB](https://github.com/Open-HMG/hmgapi-adb), [adbd](https://github.com/Open-HMG/hmgapi-adbd) ([docs/mod-repos.md](docs/mod-repos.md)) |
-| `docs/` | `mod-reference.md` (the `mod.json` reference; `tools/mod-draft.py` drafts one from an existing package), `api-plan.md` (what each community project uses), `vehicle-commands.md`, `wifi-ap2.md` (the hotspot next to the car's Wi-Fi client, on by default on tcc803x head units), `micom-map.md`, `car-test.md` (the on-car test session) |
-| `wiki/` | the owners' wiki (GitHub wiki pages: installing, mods, the app, troubleshooting) |
+| `docs/` | the website (VitePress, published to GitHub Pages by `.github/workflows/pages.yml`): `guide/` (owners' guides), `mod-reference.md` (the `mod.json` reference; `tools/mod-draft.py` drafts one from an existing package), `settings.md`, `api-plan.md` (what each community project uses), `vehicle-commands.md`, `wifi-ap2.md` (the hotspot next to the car's Wi-Fi client, on by default on tcc803x head units), `micom-map.md`, `car-test.md` (the on-car test session) |
 | `tools/` | `lpatch`, patch makers, build settings |
 
 ### Installers
 
 Every route carries the same payload and ends in `install/common/install.sh`, so they install
-the same thing and [uninstalling](https://github.com/Open-HMG/HMG-API/wiki/Uninstalling) puts
+the same thing and [uninstalling](docs/guide/uninstall.md) puts
 every file and setting back to the stock bytes.
 
 **The one route owners are given** is the USB-entry stick (`install/usbentry/`,
@@ -240,7 +238,7 @@ installed alongside it (`install/nemesis/README.md`).
 
 Everything goes to `out/`. Needs clang + lld, JDK 17 and the Android SDK (build-tools, a platform `android.jar`). No manufacturer files: the loader links against stand-ins for the head unit's libraries (`core/loader/syslib-stubs.sh`, the same bytes as linking the unit's own). Without HMG-API's signing key (`HMGAPI_KEY`) the app is signed with a throwaway key.
 
-GitHub Actions: `ci.yml` builds and runs the off-car tests a push or pull request touches (`tools/test-select.py`; every one weekly), and the fast tier on macOS; `release.yml` turns a version tag (`v1.0.0-beta.1`) into a signed draft release (keys in the `release` environment; every catalogue mod is checked against it first, `tools/mod-compat.sh`, and none is attached); `wiki.yml` publishes `wiki/` to the GitHub wiki.
+GitHub Actions: `ci.yml` builds and runs the off-car tests a push or pull request touches (`tools/test-select.py`; every one weekly), and the fast tier on macOS; `release.yml` turns a version tag (`v1.0.0-beta.1`) into a signed draft release (keys in the `release` environment; every catalogue mod is checked against it first, `tools/mod-compat.sh`, and none is attached); `pages.yml` builds and publishes `docs/` to GitHub Pages, and `wiki.yml` points old GitHub wiki pages at it.
 
 ```
 tools/test-all.sh

@@ -64,7 +64,7 @@ HOOKS = ['core/hookpoints/test.sh']
 SDK = ['tools/sdk-test.sh']
 
 # (path pattern, tests): every rule a path matches adds its tests; first match of DOCS ends it
-DOCS = ['docs/*', 'wiki/*', '*.md', '.github/ISSUE_TEMPLATE/*', '.github/release-notes/*', '.github/pull_request_template.md',
+DOCS = ['docs/*', '*.md', '.github/ISSUE_TEMPLATE/*', '.github/release-notes/*', '.github/pull_request_template.md',
         'LICENSE', 'NOTICE.md', '.gitignore', 'docs/img/*']
 RULES = [
     # the build itself, the test runner, the CI: everything
@@ -117,6 +117,8 @@ RULES = [
     (['tools/check-scripts.sh'], ['tools/check-scripts.sh']),
     (['tools/changelog*', '.github/workflows/changelog.yml'], ['tools/changelog-test.sh']),
     (['tools/requirements.txt'], ALL),
+    # the website: built and its links checked by pages.yml, not the off-car tests
+    (['package.json', 'package-lock.json', '.nvmrc', 'tools/wiki-stubs.py', 'tools/check-anchors.py', '.github/workflows/pages.yml'], []),
     (['.github/workflows/release.yml', '.github/workflows/wiki.yml', '.github/CODEOWNERS', '.github/FUNDING.yml', '.github/dependabot.yml'], []),
 ]
 

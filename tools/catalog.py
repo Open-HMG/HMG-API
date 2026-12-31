@@ -376,11 +376,11 @@ def check_entry(name, e, authors):
         say(f'"download" is on {host(e["download"])}: the head unit only downloads from GitHub ({", ".join(sorted(GITHUB))})')
     if e.get('sha256') and not re.match(r'^[0-9a-f]{64}$', str(e['sha256'])):
         say('"sha256" isn\'t 64 lowercase hex digits')
-    if not isinstance(e.get('authors', []), list) or not all(isinstance(x, str) and x for x in e.get('authors', [])):
-        say('"authors" is a list of names')
+    if not isinstance(e.get('authors', []), list) or not all(isinstance(x, str) and x and not CTRL.search(x) for x in e.get('authors', [])):
+        say('"authors" is a list of single-line names')
     for k in ('name', 'description', 'license'):
-        if k in e and (not isinstance(e[k], str) or '\n' in e[k]):
-            say(f'"{k}" is one line of text')
+        if k in e and (not isinstance(e[k], str) or CTRL.search(e[k])):
+            say(f'"{k}" is one line of text (no control characters)')
     for k in ('requires', 'conflicts', 'replaces'):
         if k in e and not isinstance(e[k], list):
             say(f'"{k}" is a list of "<id> [range]" or {{"id": ..., "version": ...}}, as in mod.json')
@@ -685,9 +685,12 @@ def cmd_fetch(a):
 # ---- wiki
 
 
+CTRL = re.compile(r'[\x00-\x1f\x7f]')
+
+
 def md(s):
-    """text for a Markdown table cell or line: no markup, links or HTML from an entry"""
-    return re.sub(r'([\\`*_{}\[\]<>()#+!|~])', r'\\\1', str(s))
+    """text for a Markdown table cell or line: no markup, links, HTML or control chars from an entry"""
+    return re.sub(r'([\\`*_{}\[\]<>()#+!|~])', r'\\\1', CTRL.sub(' ', str(s)))
 
 
 def cars(system):
@@ -719,18 +722,20 @@ def cmd_index(a):
     print(f'{os.path.relpath(out, REPO) if out.startswith(REPO) else out}: {len(es)} mods')
 
 
-def cmd_wiki(a):
+def cmd_site(a):
     es, au = entries(), load(AUTHORS).get('authors', {})
     L = ['# Community mods', '',
          'Mods by HMG-API\'s community, each from its author\'s own repository and releases.',
          'Every download here was checked when it was added: its SHA-256, and that it is',
          'signed by the author key shown. Install them as in',
-         '[Installing and removing mods](Installing-and-removing-mods).', '',
+         '[Installing and removing mods](../guide/mods.md).', '',
          'A mod\'s code runs inside the head unit\'s apps. Being listed means the package is',
          'whole and signed by its author, not that HMG-API reviewed or tested it on your car:',
          'check its repository and the cars it lists.', '',
          'Author keys listed here install without the unknown-author warning once your',
-         'HMG-API release carries them (the list ships with each release).', '']
+         'HMG-API release carries them (the list ships with each release).', '',
+         # entries are the authors' text: no Vue interpolation ({{ }}) on the website
+         '::: v-pre', '']
     if not es:
         L += ['No mods yet.', '']
     for n, e in sorted(es.items(), key=lambda kv: kv[1].get('name', kv[0]).lower()):
@@ -747,9 +752,11 @@ def cmd_wiki(a):
               f'| Download | [{md(e["id"])}-{md(e["version"])}.zip](<{e["download"]}>) |',
               f'| SHA-256 | `{e["sha256"]}` |',
               f'| Author key | `{e["uuid"]}` |', '']
-    L += ['## Adding your mod', '',
-          'See [Making mods](Making-mods#listing-your-mod): one pull request adds your mod',
+    L += [':::', '', '## Adding your mod', '',
+          'See [Making mods](../guide/making-mods.md#listing-your-mod): one pull request adds your mod',
           'here and your author key to the trusted list.', '']
+    if os.path.dirname(a.out):
+        os.makedirs(os.path.dirname(a.out), exist_ok=True)
     with open(a.out, 'w') as f:
         f.write('\n'.join(L))
     print(f'{a.out}: {len(es)} mods')
@@ -875,7 +882,7 @@ def main():
     s.add_argument('--list', help='the ids (and pre-release pins) from this file')
     s = sub.add_parser('updates')
     s.add_argument('--apply', metavar='ID', help='write this entry from its newer release (as add does)')
-    s = sub.add_parser('wiki')
+    s = sub.add_parser('site', aliases=['wiki'])
     s.add_argument('out')
     s = sub.add_parser('index')
     s.add_argument('out', nargs='?')
@@ -886,7 +893,7 @@ def main():
         die(f'--download is on {host(a.download)}: the head unit only downloads from GitHub ({", ".join(sorted(GITHUB))})')
     if a.cmd == 'add' and a.repo and not HTTPS.match(a.repo):
         die('--repo is an https:// link')
-    {'add': cmd_add, 'check': cmd_check, 'bump': cmd_bump, 'fetch': cmd_fetch, 'wiki': cmd_wiki, 'index': cmd_index, 'updates': cmd_updates}[a.cmd](a)
+    {'add': cmd_add, 'check': cmd_check, 'bump': cmd_bump, 'fetch': cmd_fetch, 'site': cmd_site, 'wiki': cmd_site, 'index': cmd_index, 'updates': cmd_updates}[a.cmd](a)
     if _engine and _engine != os.environ.get('HMGAPI_ENGINE_CLASSES'):   # ours, not the caller's
         shutil.rmtree(_engine, ignore_errors=True)
 

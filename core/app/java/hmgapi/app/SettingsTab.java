@@ -678,8 +678,8 @@ final class SettingsTab {
         fact(facts, "Version", "HMG-API " + v);
         fact(facts, "License", "AGPL-3.0 (mods have their own)");
         fact(facts, "Source and help", "github.com/Open-HMG/HMG-API");
-        fact(facts, "Guides", "github.com/Open-HMG/HMG-API/wiki");
-        fact(facts, "Support the project", "github.com/Open-HMG/HMG-API/wiki/Support");
+        fact(facts, "Guides", "open-hmg.github.io/HMG-API");
+        fact(facts, "Support the project", "open-hmg.github.io/HMG-API/guide/support");
     }
 
     // ---- Safety

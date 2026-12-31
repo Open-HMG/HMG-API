@@ -34,7 +34,16 @@ run-through, which remaps every car.
   `changelog.d/<short-name>.md`, not an edit to `CHANGELOG.md`: two PRs then never conflict
   over it ([changelog.d/README.md](changelog.d/README.md)). CI checks it; tests, CI and
   refactoring need none (a maintainer adds the `no-changelog` label).
-- The wiki lives in `wiki/`; changes there are published when merged.
+- The website lives in `docs/` (VitePress, published to GitHub Pages on merge to `main` by
+  `.github/workflows/pages.yml`). Use relative `.md` links between pages (e.g.
+  `supported-cars.md`, `../mod-reference.md`) so links work both on GitHub and on the site.
+  Preview locally with Node 20+:
+  ```sh
+  npm ci
+  npm run docs:dev      # live preview
+  npm run docs:build    # build + check page links
+  npm run docs:check    # check internal #fragment anchors and wiki stubs
+  ```
 - Who reviews what (`.github/CODEOWNERS`): the core team (`@Open-HMG/core`) reviews root, signing, `/system`
   writes and CI (`.github/`, `core/hmgapid/`, `core/zygote/`, `core/loader/`,
   `install/`, `tools/lpatch/`, `SECURITY.md`, `CLAUDE.md`); everything else needs one

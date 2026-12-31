@@ -233,8 +233,8 @@ or `settings/hmgapi.json`), so `hmgapid allow` and editing `hmgapi.json` still w
 | `overrides.allow_cellular` | list | `[]` | apply | command | Mods allowed mobile data. Mod ids that may use the car's mobile data, at your own risk. |
 | `overrides.network_order` | list | `[]` | apply | command | Network rule order. Mod ids whose network rules go first. |
 | `overrides.replace_apps` | list | `[]` | apply | command | Apps a mod may take over. Packages a mod's app may replace (their data stays). |
-| `overrides.input` | object | `{}` | live | command | Who gets a button. {"<slot>": "<mod>"} when two mods want the same button, e.g. {"custom hold": "my-mod"}. |
-| `overrides.projection` | object | `{}` | restart | command | Who sets phone projection. {"aa_density": "<mod>"} when two mods set the same thing. |
+| `overrides.input` | object | `{}` | live | command | Who gets a button. {"&lt;slot&gt;": "&lt;mod&gt;"} when two mods want the same button, e.g. {"custom hold": "my-mod"}. |
+| `overrides.projection` | object | `{}` | restart | command | Who sets phone projection. {"aa_density": "&lt;mod&gt;"} when two mods set the same thing. |
 <!-- settings-doc: end -->
 
 `trust_commands`, `no_update_check`, `no_base_state` and `no_local_points` show the other way round

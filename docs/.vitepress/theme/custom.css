@@ -1,0 +1,201 @@
+/* HMG-API 2.0 brand theme — visual style and logo by zpoon (modeled after core/app/java/hmgapi/app/Ui.java) */
+
+:root {
+  --vp-c-brand-1: #2f8f35;
+  --vp-c-brand-2: #3ba341;
+  --vp-c-brand-3: #41ae47;
+  --vp-c-brand-soft: rgba(65, 174, 71, 0.14);
+
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(125deg, #277d2d 15%, #41ae47 60%, #74d17a 100%);
+  --vp-home-hero-image-background-image: radial-gradient(circle at center, rgba(65, 174, 71, 0.25) 0%, rgba(65, 174, 71, 0) 70%);
+  --vp-home-hero-image-filter: blur(48px);
+
+  --hmg-panel: #f4f7f5;
+  --hmg-panel-2: #ffffff;
+  --hmg-border: #dce5df;
+  --hmg-warn: #b48212;
+  --hmg-warn-soft: rgba(230, 196, 90, 0.18);
+  --hmg-error: #c74238;
+  --hmg-green-soft: rgba(65, 174, 71, 0.12);
+}
+
+.dark {
+  --vp-c-bg: #0b120e;
+  --vp-c-bg-alt: #101914;
+  --vp-c-bg-elv: #18241d;
+  --vp-c-bg-soft: #141f19;
+
+  --vp-c-border: #223029;
+  --vp-c-divider: #1e2a23;
+  --vp-c-gutter: #18241d;
+
+  --vp-c-text-1: #ebf0ec;
+  --vp-c-text-2: #a7b4ac;
+  --vp-c-text-3: #7c8d82;
+
+  --vp-c-brand-1: #62cb68;
+  --vp-c-brand-2: #41ae47;
+  --vp-c-brand-3: #36943b;
+  --vp-c-brand-soft: rgba(65, 174, 71, 0.18);
+
+  --vp-button-brand-bg: #41ae47;
+  --vp-button-brand-hover-bg: #51be57;
+  --vp-button-brand-text: #0a140c;
+  --vp-button-brand-hover-text: #0a140c;
+
+  --vp-home-hero-name-background: linear-gradient(125deg, #96dca0 10%, #41ae47 55%, #2f8f35 100%);
+  --vp-home-hero-image-background-image: radial-gradient(circle at center, rgba(65, 174, 71, 0.34) 0%, rgba(11, 18, 14, 0) 72%);
+
+  --hmg-panel: #18241d;
+  --hmg-panel-2: #1f2b24;
+  --hmg-border: #27372f;
+  --hmg-warn: #e6c45a;
+  --hmg-warn-soft: rgba(230, 196, 90, 0.14);
+  --hmg-error: #f08a80;
+  --hmg-green-soft: rgba(150, 220, 160, 0.14);
+}
+
+/* Screenshots framing like the Gen5W head unit */
+.vp-doc img[src*='screenshots/'],
+.vp-doc img[src*='mods/car-sound/'] {
+  border-radius: 12px;
+  border: 1px solid var(--hmg-border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  margin: 1rem 0;
+}
+
+.screenshot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+
+.screenshot-card {
+  background: var(--hmg-panel);
+  border: 1px solid var(--hmg-border);
+  border-radius: 12px;
+  padding: 0.75rem;
+}
+
+.screenshot-card img {
+  margin: 0 !important;
+  border-radius: 8px !important;
+  width: 100%;
+  box-shadow: none !important;
+}
+
+.screenshot-card p {
+  margin: 0.65rem 0 0.1rem;
+  font-size: 0.88rem;
+  color: var(--vp-c-text-2);
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.18rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.status-pill.green {
+  background: var(--hmg-green-soft);
+  color: var(--vp-c-brand-1);
+}
+
+.status-pill.warn {
+  background: var(--hmg-warn-soft);
+  color: var(--hmg-warn);
+}
+
+.status-pill.neutral {
+  background: var(--vp-c-bg-soft);
+  border: 1px solid var(--hmg-border);
+  color: var(--vp-c-text-2);
+}
+
+.maintainer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1.1rem;
+  margin: 1.5rem 0;
+}
+
+.maintainer-card {
+  background: var(--hmg-panel);
+  border: 1px solid var(--hmg-border);
+  border-radius: 14px;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.maintainer-card h3 {
+  margin: 0 !important;
+  border: none !important;
+  padding: 0 !important;
+  font-size: 1.15rem !important;
+}
+
+.maintainer-role {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--vp-c-brand-1);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: -0.2rem 0 0;
+}
+
+.maintainer-bio {
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--vp-c-text-2);
+  margin: 0;
+  flex: 1;
+}
+
+.support-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.4rem;
+}
+
+.support-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.46rem 0.85rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none !important;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.support-btn:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+.support-btn.sponsors {
+  background: #bf3989;
+  color: #ffffff !important;
+}
+
+.support-btn.kofi {
+  background: #ff5e5b;
+  color: #ffffff !important;
+}
+
+.support-btn.github {
+  background: var(--hmg-panel-2);
+  border: 1px solid var(--hmg-border);
+  color: var(--vp-c-text-1) !important;
+}

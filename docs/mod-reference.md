@@ -56,9 +56,9 @@ unit doesn't have. Anything more is easier in a Java service (`"jar"`).
 A service's environment: `HMGAPI_MOD`, `HMGAPI_MOD_DIR` (the mod's folder),
 `HMGAPI_DATA` (the service's own folder; its output goes to
 `/data/hmgapi/logs/<id>/<name>.log`), `HMGAPI_SERVICE`, init's (`BOOTCLASSPATH`,
-`ANDROID_ROOT` …), the stock `PATH`. Manage services with `hmgapid
-service-start|stop|restart <name>` and read their output with `hmgapid service-log
-<name>`.
+`ANDROID_ROOT` …), the stock `PATH`. Manage services with
+`hmgapid service-start|stop|restart <name>` and read their output with
+`hmgapid service-log <name>`.
 
 hmgapid keeps a service's log at 256 KB, then `.1`, while it runs, and keeps at most
 256 KB of its output a minute (a line in the log says how much it left out). Removing the
@@ -279,21 +279,20 @@ Each entry is `"<id>"`, `"<id> <range>"` or `{"id": …, "version": <range>}`; r
   When it's there, on and in range, yours loads after it and may use its API as for a
   plain `requires`. When it isn't (or it's out of range, or not loaded), yours loads
   anyway; `engine plan` says `optional <id> runs without <other> (adds: …): <why>`, and
-  the HMG-API app lists it on your mod's page as "Works with <name> (on | off | not
-  installed): <adds>". It never turns your mod off or stops an apply. HMG-API
+  the HMG-API app lists it on your mod's page as `Works with <name> (on | off | not installed): <adds>`. It never turns your mod off or stops an apply. HMG-API
   before 2.0 reads it as a plain `requires` (and turns your mod off without it): set your
   `"hmgapi"` floor to the first 2.0 release if your mod must run without it.
 - **`replaces`**: your mod takes over from another under a new id (a key handover can't
   change an id): `"replaces": ["egmp-carplay-ev-routing <1.0.0"]`, ids or ranges as above.
   The old mod's author has to agree. An old mod signed with your own key needs nothing more.
   Otherwise its author signs a step for the old id into your mod's `key-handover.json`
-  (`java -cp <engine classes> hmgapi.engine.Signing handover <your mod folder> <their key>
-  <your key>.pub <old id>`; your `mod.json` must already list the old id), and you keep the
+  (`java -cp <engine classes> hmgapi.engine.Signing handover <your mod folder> <their key> <your key>.pub <old id>`;
+  your `mod.json` must already list the old id), and you keep the
   file in every release. `catalog.py add` checks each such step and records its key in the
   entry's `"replaces_keys"`. Such a step reads the same as the old mod's own key rotation
-  ("<old id>: key A → key B"): both say key B may act for that id. So an author who moves
+  (`<old id>: key A → key B`): both say key B may act for that id. So an author who moves
   their own mod to a new key also lets anything that key signs replace it. HMG-API's catalogue then offers your mod in the owner's Updates
-  list in place of the installed one ("Replaces <name> <version>") only where that copy is
+  list in place of the installed one (`Replaces <name> <version>`) only where that copy is
   signed with your key or one of those. Before anything is installed it checks the step
   itself, and that your signed `mod.json` names the old mod with the installed version in
   range: the catalogue's copy of `"replaces"` only decides what's offered. Where neither holds, yours is an ordinary mod next to the old one. `update <old
@@ -1164,7 +1163,7 @@ or adb.
 HMG-API ships a trusted author list (`maps/authors.json`, by author key UUID). A
 mod from a key that isn't listed still installs, with a warning to the owner. To
 be listed, add your mod to the community catalogue (`catalog/`, `tools/catalog.py
-add`; see the wiki's Making mods page): the same pull request lists your key. An
+add`; see [Making mods](guide/making-mods.md#listing-your-mod)): the same pull request lists your key. An
 optional `"repo": "https://…"` in `mod.json` is the link the catalogue shows for
 your source. Keep your key private and backed up: a lost key
 means a new UUID, and owners would have to remove the old mod before installing
