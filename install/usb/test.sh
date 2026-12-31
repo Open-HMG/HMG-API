@@ -13,7 +13,9 @@ SH=${UNIT_SH:-sh}
 V=$(cat out/payload/VERSION 2>/dev/null)
 UZ=$PWD/out/dist/hmgapi-$V-usb.zip
 # made again when the build is newer than it (an old download would test old packaging)
-[ -f "$UZ" ] && [ ! out/payload/BUILD -nt "$UZ" ] || tools/mkinstallers.sh >/dev/null
+EZ=$PWD/out/dist/hmgapi-$V.tar.xz   # the USB-entry stick, as files: the image has the same ones (tools/mkstick.py)
+XZ=$PWD/out/dist/hmgapi-$V-uninstall.tar.xz   # the uninstall stick
+[ -f "$UZ" ] && [ -f "$EZ" ] && [ -f "$XZ" ] && [ ! out/payload/BUILD -nt "$UZ" ] || tools/mkinstallers.sh >/dev/null
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 R=$T/root; S=$T/stick
 fail=0
@@ -33,8 +35,8 @@ check "$n: no NEMESIS package on it" "" "$(unzip -Z1 "$UZ" | grep -x HMGAPI/inst
 check "$n: the DSP OTA entry and the payload" "HMGAPI/install/payload/install.sh ota_package.tar" "$(unzip -Z1 "$UZ" | grep -x -e ota_package.tar -e HMGAPI/install/payload/install.sh | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 # every download unzips the same on a FAT/exFAT stick, Windows and macOS: no two names that differ
 # only in case (payload/MAPS next to payload/maps lost one of them there), nothing FAT can't name
-names() {   # names <zip>: what's wrong with its names, nothing if all is well
-    unzip -Z1 "$1" | python3 -c '
+names() {   # names <download>: what's wrong with its names, nothing if all is well
+    list "$1" | python3 -c '
 import sys
 seen = {}
 for n in (l.rstrip("\n") for l in sys.stdin):
@@ -47,24 +49,42 @@ for n in (l.rstrip("\n") for l in sys.stdin):
             print("not a FAT name: " + p)
 ' | sort -u
 }
+# a stick's .tar.xz, read once: its names, and its files but the packages (260 of them, 1.7 MB each)
+for z in "$EZ" "$XZ"; do
+    mkdir -p "$T/${z##*/}.d"
+    python3 - "$z" "$T/${z##*/}" <<'PY'
+import sys, tarfile
+with tarfile.open(sys.argv[1]) as t, open(sys.argv[2] + ".names", "w") as names:
+    for m in t:
+        names.write(m.name + "\n")
+        if not m.name.startswith("new_system_package_"):
+            t.extract(m, sys.argv[2] + ".d")
+PY
+done
+list() { case $1 in *.zip) unzip -Z1 "$1" ;; *) cat "$T/${1##*/}.names" ;; esac; }
+show() { case $1 in *.zip) unzip -p "$1" "$2" ;; *) cat "$T/${1##*/}.d/$2" ;; esac; }
+for z in "$EZ" "$XZ"; do
+    check "${z##*/}: all 260 packages" 260 "$(list "$z" | grep -c '^new_system_package_.*\.tar$')"
+    i=${z%.tar.xz}.img.xz
+    check "${i##*/}: there, and small, as the files are (not 260 copies)" yes "$([ -s "$i" ] && [ "$(($(wc -c < "$i") + $(wc -c < "$z")))" -lt 20000000 ] && echo yes || echo no)"
+done
+check "no .zip of a stick any more" "" "$(ls out/dist/ | grep -x -e "hmgapi-$V.zip" -e "hmgapi-$V-uninstall.zip" || true)"
 check "no NEMESIS downloads any more" "" "$(ls out/dist/ | grep -i nemesis || true)"
-EZ=$PWD/out/dist/hmgapi-$V.zip   # the USB-entry stick: the one install download a release has
-XZ=$PWD/out/dist/hmgapi-$V-uninstall.zip   # the uninstall stick, in a release too
 for z in "$EZ" "$XZ" "$UZ" "$PWD/out/dist/hmgapi-$V-adb.zip"; do
     check "${z##*/}: every name fits a FAT stick, any case" "" "$(names "$z")"
 done
-check "${XZ##*/}: no HMGAPI/updates (it isn't for updating)" "" "$(unzip -Z1 "$XZ" | grep '^HMGAPI/' || true)"
-check "${XZ##*/}: its README is the uninstall one" yes "$(unzip -p "$XZ" README.txt | grep -q 'uninstalling with a USB stick' && echo yes || echo no)"
-check "... and the install stick's isn't" no "$(unzip -p "$EZ" README.txt | grep -q 'uninstalling with a USB stick' && echo yes || echo no)"
+check "${XZ##*/}: no HMGAPI/updates (it isn't for updating)" "" "$(list "$XZ" | grep '^HMGAPI/' || true)"
+check "${XZ##*/}: its README is the uninstall one" yes "$(show "$XZ" README.txt | grep -q 'uninstalling with a USB stick' && echo yes || echo no)"
+check "... and the install stick's isn't" no "$(show "$EZ" README.txt | grep -q 'uninstalling with a USB stick' && echo yes || echo no)"
 # no stick carries mods (2.0); HMGAPI/updates holds HMG-API's signed release and nothing else (none
 # when the release key isn't here), the same file on both, so the app finds the update on either
 for z in "$EZ" "$UZ"; do
-    check "${z##*/}: HMGAPI/updates has no mods, only HMG-API's release" "" "$(unzip -Z1 "$z" | grep '^HMGAPI/updates/.' | grep -vx "HMGAPI/updates/hmgapi-$V-update.zip" || true)"
+    check "${z##*/}: HMGAPI/updates has no mods, only HMG-API's release" "" "$(list "$z" | grep '^HMGAPI/updates/.' | grep -vx "HMGAPI/updates/hmgapi-$V-update.zip" || true)"
 done
-# named as the release attaches it (hmgapi-<v>-update.zip), never the stick's own hmgapi-<v>.zip
-rel() { unzip -p "$1" "HMGAPI/updates/hmgapi-$V-update.zip" 2>/dev/null | md5sum | cut -c1-32; }
+# named as the release attaches it (hmgapi-<v>-update.zip), never as the stick's own download is
+rel() { show "$1" "HMGAPI/updates/hmgapi-$V-update.zip" 2>/dev/null | md5sum | cut -c1-32; }
 check "... the same signed release on both sticks" "$(rel "$UZ")" "$(rel "$EZ")"
-if [ -f "out/releases/hmgapi-$V.zip" ] && unzip -Z1 "$EZ" | grep -qx "HMGAPI/updates/hmgapi-$V-update.zip"; then
+if [ -f "out/releases/hmgapi-$V.zip" ] && list "$EZ" | grep -qx "HMGAPI/updates/hmgapi-$V-update.zip"; then
     check "... byte for byte the release's -update.zip" "$(md5sum < "out/releases/hmgapi-$V.zip" | cut -c1-32)" "$(rel "$EZ")"
 fi
 

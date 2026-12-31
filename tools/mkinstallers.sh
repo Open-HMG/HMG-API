@@ -1,11 +1,16 @@
 #!/bin/sh
 # Make HMG-API's install downloads in out/dist/:
-#   hmgapi-<v>.zip          the USB-entry stick, installation and update: nothing has to be on
-#                           the head unit first (tools/mkusbentry.py, 260 packages). The one
+#   hmgapi-<v>.img.xz       the USB-entry stick, installation and update: nothing has to be on
+#                           the head unit first (tools/mkusbentry.py, 260 packages). A whole
+#                           stick, to write with a USB image writer (tools/mkstick.py). The
 #                           install download a release has (.github/workflows/release.yml),
 #                           beside the signed update (hmgapi-<v>-update.zip) and the mod SDK
-#   hmgapi-<v>-uninstall.zip the same route built to uninstall (tools/mkusbentry.py --uninstall),
-#                           for an owner with no working app and no adb. In a release too
+#   hmgapi-<v>.tar.xz       the same stick's files, for an owner who'd rather copy them
+#   hmgapi-<v>-uninstall.img.xz, .tar.xz  the same route built to uninstall (tools/mkusbentry.py
+#                           --uninstall), for an owner with no working app and no adb. In a
+#                           release too
+#                           Both sticks are .xz, not .zip: a zip can't see that the 260 packages
+#                           hold one payload, so it's about 390 MB where these are about 2 MB
 #   hmgapi-<v>-usb.zip      in a release unlisted (the fallback for a car that doesn't read the
 #                           USB stick, #468), and for maintainers and testers: the DSP OTA stick
 #                           (install, update, uninstall) and the app's HMGAPI/updates. No
@@ -25,7 +30,8 @@ cd "$(dirname "$0")/.."
 V=$(cat out/payload/VERSION)
 D=$PWD/out/dist
 mkdir -p "$D"
-rm -f "$D/hmgapi-$V.zip" "$D/hmgapi-$V-uninstall.zip" "$D/hmgapi-$V-usb.zip" "$D/hmgapi-$V-adb.zip"
+rm -f "$D/hmgapi-$V.img.xz" "$D/hmgapi-$V.tar.xz" "$D/hmgapi-$V-uninstall.img.xz" "$D/hmgapi-$V-uninstall.tar.xz" \
+    "$D/hmgapi-$V.zip" "$D/hmgapi-$V-uninstall.zip" "$D/hmgapi-$V-usb.zip" "$D/hmgapi-$V-adb.zip"   # the sticks' .zip: an older build's
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 
 # zipdir <dir> <zip>: fixed order and times, so the same input gives the same zip on any machine
@@ -35,7 +41,7 @@ readme() { sed "s/@VERSION@/$V/" "$1" > "$2"; }
 
 # the signed release, for both sticks' HMGAPI/updates as hmgapi-<v>-update.zip: the name the
 # release attaches it by (the app's home Wi-Fi update downloads it by that name), so it isn't
-# mixed up with the stick's own hmgapi-<v>.zip. The app finds it by what's in it, not its name.
+# mixed up with the stick's own download. The app finds it by what's in it, not its name.
 RK=${HMGAPI_RELEASE_KEY:-$HOME/hmg-private/keys/leafia-release.key}
 REL=
 if [ -f "$RK" ]; then REL=$(tools/mkrelease.sh "$RK" | tail -1); else echo "no release key here: HMGAPI/updates has no HMG-API release"; fi
@@ -64,7 +70,7 @@ if [ -n "$REL" ]; then cp "$REL" "$U/HMGAPI/updates/hmgapi-$V-update.zip"; fi
 readme install/usb/README.txt "$U/README.txt"
 zipdir "$U" "$D/hmgapi-$V-usb.zip"
 
-# USB-entry stick, hmgapi-<v>.zip: the one route owners are given, for installs and updates. The head unit's own update extractor
+# USB-entry stick, hmgapi-<v>.img.xz and .tar.xz: the one route owners are given, for installs and updates. The head unit's own update extractor
 # stages the agent and the payload, and the unit's factory init slot installs at the next
 # restart, so it needs nothing on the unit first. All 260 package names, because the
 # extractor picks by filename and only the car knows which is its own. No --template: every
@@ -73,12 +79,12 @@ zipdir "$U" "$D/hmgapi-$V-usb.zip"
 rm -rf "$W/usbentry"
 python3 tools/mkusbentry.py --out "$W/usbentry" >/dev/null
 if [ -n "$REL" ]; then mkdir -p "$W/usbentry/HMGAPI/updates" && cp "$REL" "$W/usbentry/HMGAPI/updates/hmgapi-$V-update.zip"; fi
-zipdir "$W/usbentry" "$D/hmgapi-$V.zip"
+python3 tools/mkstick.py "$W/usbentry" --image "$D/hmgapi-$V.img.xz" --tar "$D/hmgapi-$V.tar.xz" >/dev/null
 
-# the uninstall stick, hmgapi-<v>-uninstall.zip: the same route, its agent running HMG-API's
+# the uninstall stick, hmgapi-<v>-uninstall.img.xz and .tar.xz: the same route, its agent running HMG-API's
 # uninstaller. Nothing in HMGAPI/updates: it isn't for updating.
 rm -rf "$W/uninstall"
 python3 tools/mkusbentry.py --uninstall --out "$W/uninstall" >/dev/null
-zipdir "$W/uninstall" "$D/hmgapi-$V-uninstall.zip"
+python3 tools/mkstick.py "$W/uninstall" --image "$D/hmgapi-$V-uninstall.img.xz" --tar "$D/hmgapi-$V-uninstall.tar.xz" >/dev/null
 
-for z in "$D/hmgapi-$V.zip" "$D/hmgapi-$V-uninstall.zip" "$D/hmgapi-$V-usb.zip" "$D/hmgapi-$V-adb.zip"; do echo "$z $(du -k "$z" | cut -f1) KB"; done
+for z in "$D/hmgapi-$V.img.xz" "$D/hmgapi-$V.tar.xz" "$D/hmgapi-$V-uninstall.img.xz" "$D/hmgapi-$V-uninstall.tar.xz" "$D/hmgapi-$V-usb.zip" "$D/hmgapi-$V-adb.zip"; do echo "$z $(du -k "$z" | cut -f1) KB"; done

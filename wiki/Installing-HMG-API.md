@@ -7,10 +7,11 @@ Takes about 15 minutes, most of it waiting. Park the car, keep it in P, and leav
 switched on until the end. [Uninstalling](Uninstalling) puts every file back exactly
 as it was.
 
-**Download** `hmgapi-<version>.zip` from the
-[Releases](https://github.com/Open-HMG/HMG-API/releases) page. It's the one file you need,
-for installing and for updating. (`hmgapi-<version>-update.zip` beside it is what the app
-downloads by itself; you don't need it.)
+**Download** `hmgapi-<version>.img.xz` from the
+[Releases](https://github.com/Open-HMG/HMG-API/releases) page, about 2 MB. It's the one file
+you need, for installing and for updating. (`hmgapi-<version>-update.zip` beside it is what the
+app downloads by itself; you don't need it.) 2.0.0-beta.1 and older have only a zip: see
+[Or copy the files](#or-copy-the-files).
 
 **Put the car in P first, and keep it there until the install is done and the head unit
 has restarted.** Shifting into reverse while an install runs can cut it off half done.
@@ -20,7 +21,37 @@ Uninstalling always runs, so you can always get back to stock.
 
 ## Put it on a stick
 
-Unzip it onto the top level of an **empty** USB stick formatted as **exFAT** with a
+The download is a whole USB stick in one file. A USB image writer puts it on yours, with the
+right format, so there's nothing to format, unpack or copy. Use a stick of 1 GB or more.
+
+> **This erases everything on the stick.** Pick the right drive in the writer, and unplug other
+> USB drives first if you're not sure which one it is.
+
+1. Get a USB image writer: [Rufus](https://rufus.ie) (Windows),
+   [balenaEtcher](https://etcher.io) or
+   [USBImager](https://gitlab.com/bztsrc/usbimager) (Windows, Mac, Linux).
+2. Choose `hmgapi-<version>.img.xz` as it is, then your stick, and start. If the writer
+   doesn't take it or stops partway, unpack it once with [7-Zip](https://www.7-zip.org) (on a
+   Mac, double-click it) and choose the `.img`.
+3. Unplug the stick and plug it back in. It should have `README.txt` and many files named
+   `new_system_package_…` on it. If the computer offers to format the stick, say no and write it
+   again.
+
+The stick then shows as about 450 MB, whatever its real size. To use all of it for something
+else later, give it a new partition: in Rufus choose *Boot selection* **Non bootable** and
+start, or erase the stick itself in Mac's Disk Utility.
+
+A stick with HMG-API's recovery copy on it (the `HMGAPI-RESCUE` folder) loses that when you
+write it. Step 6 below puts it back.
+
+### Or copy the files
+
+`hmgapi-<version>.tar.xz` has the same files, for copying by hand. Windows 11 and Macs unpack it
+themselves; on Windows 10, use [7-Zip](https://www.7-zip.org) (first the `.xz`, then the `.tar`
+inside). Don't unpack the `new_system_package_….tar` files: the car reads those as they are.
+For 2.0.0-beta.1 and older, unzip `hmgapi-<version>.zip` instead.
+
+Put the files onto the top level of an **empty** USB stick formatted as **exFAT** with a
 **Master Boot Record (MBR)** partition table:
 
 - **Windows:** in File Explorer, right-click the stick, **Format…**, *File system*
@@ -208,10 +239,9 @@ Updates come through the app: **HMG-API → Mods → Updates**, over home Wi-Fi.
 your mods and settings, and show the same progress screen. Without home Wi-Fi in reach of
 the car, use a stick:
 
-- **With the app:** put the new release's `hmgapi-<version>.zip` on the stick as for an
-  install, plug it in, and tap **Check the USB stick** in Updates. For this, the stick only
-  needs the small `hmgapi-<version>-update.zip` (about 2 MB, also on the release page) on its
-  own in an `HMGAPI/updates/` folder, against about 340 MB for the whole stick.
+- **With the app:** put the new release's `hmgapi-<version>-update.zip` in an
+  `HMGAPI/updates/` folder on a stick, plug it in, and tap **Check the USB stick** in Updates.
+  A stick made for an install works too: it has the same file on it.
 - **Without the app:** follow the install steps above with the new release's stick: they
   update an installed HMG-API the same way.
 

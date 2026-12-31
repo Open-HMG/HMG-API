@@ -36,7 +36,7 @@
 # hmgapid, since nothing is listening yet), say how it went (toast, logs), clean up, and
 # after an install ask for the stick back to put a recovery copy on it.
 #
-# The uninstall stick (hmgapi-<v>-uninstall.zip, tools/mkusbentry.py --uninstall) is this same
+# The uninstall stick (hmgapi-<v>-uninstall, tools/mkusbentry.py --uninstall) is this same
 # agent built with MODE=uninstall: the same steps up to the payload check, then HMG-API's
 # uninstaller (the unit's, or this payload's when that's missing or older, as the DSP stick's
 # UNINSTALL picks) instead of install.sh. It's for an owner with no working app and no adb: the

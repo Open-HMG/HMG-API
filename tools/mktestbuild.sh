@@ -78,7 +78,7 @@ M=$(mktemp); trap 'rm -f "$M"' EXIT
     echo "**This is a test build, not a release.** It's HMG-API $V plus one change under test (build \`$S\`$( [ -n "$PR" ] && echo ", PR #$PR")). Install it only if you're helping test."
     echo
     [ -n "$NOTE" ] && { echo "$NOTE"; echo; }
-    echo "**Install:** unzip \`hmgapi-$V-$NAME.zip\` onto an empty USB stick, plug it in, and open HMG-API → Updates → **Check the USB stick**: it offers **Reinstall HMG-API** (same version number, new build). On a head unit without HMG-API, the same stick installs it, as in [Installing HMG-API](https://github.com/Open-HMG/HMG-API/wiki/Installing-HMG-API). \`-update\` is only the signed update, for a stick's \`HMGAPI/updates\` folder; \`-uninstall\` is the uninstall stick."
+    echo "**Install:** write \`hmgapi-$V-$NAME.img.xz\` to a USB stick with Rufus, balenaEtcher or USBImager (it erases the stick), plug it in, and open HMG-API → Updates → **Check the USB stick**: it offers **Reinstall HMG-API** (same version number, new build). On a head unit without HMG-API, the same stick installs it, as in [Installing HMG-API](https://github.com/Open-HMG/HMG-API/wiki/Installing-HMG-API). \`-update\` is only the signed update, for a stick's \`HMGAPI/updates\` folder; \`.tar.xz\` is the same stick as files to copy; \`-uninstall\` is the uninstall stick."
     echo
     echo "**Check it's this build:** a Car Report from it says \`HMG-API $V (build $S …)\`."
     echo
