@@ -159,6 +159,7 @@ case $o.$c in
 esac
 S
 printf '#!/bin/sh\ncat "$FW/prop" 2>/dev/null\n' > "$F/bin/getprop"
+printf '#!/bin/sh\necho "$*" >> "$FW/logcat"\n' > "$F/bin/log"   # the unit's toolbox log: logcat's HMG-API tag
 chmod +x "$F/bin/"*
 keeper() { FW=$F/fw HMGAPI_PROCSYS=$F/proc PATH=$F/bin:$PATH $UNIT_SH "$D/state/net.sh" "$@" 2>&1; }
 ipt() { FW=$F/fw PATH=$F/bin:$PATH iptables "$@"; }
@@ -173,6 +174,8 @@ check "... nothing in yet" no "$([ -f "$D/state/net.applied" ] && echo yes || ec
 echo stopped > "$F/fw/prop"
 log=$(keeper once)
 has "rules in" "in: 60 firewall rule(s), 1 route(s), 1 routing rule(s), 1 setting(s)" "$log"
+has "... in HMG-API's log tag too" "-p i -t HMG-API [hmgapi:net] in: 60 firewall rule(s)" "$(cat "$F/fw/logcat")"
+hasnt "... without the time (logcat has its own)" "[hmgapi:net] 1" "$(cat "$F/fw/logcat")"
 hasnt "nothing refused" "refused" "$log"
 check "HMG-API's chain first in INPUT" "-A INPUT -j HMGAPI_IN" "$(first -S INPUT)"
 check "the stock chain still there after it" "-A INPUT -j WLIST_IN" "$(ipt -S INPUT | grep -- '-A' | sed -n 2p)"

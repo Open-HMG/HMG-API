@@ -82,6 +82,9 @@ final class SettingCommand {
             return 1;
         }
         t.save(e, s, v, p);
+        // which setting, never its value (EngineLog)
+        EngineLog.i("setting " + t.id + " " + s.key + ("set".equals(verb) ? " changed" : " back to its default")
+                + (s.perProfile() && p != Profiles.NO_PROFILES ? " (for " + Profiles.name(p) + ")" : ""));
         quietPublish(e);
         e.out.add(t.id + " " + s.key + " = " + show(s, t.value(e, s))
                 + (s.perProfile() ? p == Profiles.NO_PROFILES ? " (for everyone: the car has no driver profiles)" : " (for " + Profiles.name(p) + ")" : "")

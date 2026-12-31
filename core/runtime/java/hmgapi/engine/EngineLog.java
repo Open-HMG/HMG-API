@@ -8,7 +8,8 @@ package hmgapi.engine;
  * to the file $HMGAPI_TEST_LOG names ("W/HMG-API: text"), when it's set, else nowhere.
  *
  * What's shown to the owner and only kept in a file of its own (a failed catalogue check, an
- * engine error) gets a line here too. Never a secret: no command arguments past the op's name,
+ * engine error) gets a line here too, and so does what a command changed (Engine.didLine: an
+ * apply, an install, a setting by name), so the Logs tab says what HMG-API did. Never a secret: no command arguments past the op's name,
  * no setting values, Wi-Fi names or keys, tokens, VIN or serials. Best effort: a line that can't
  * be written never fails what it's about.
  */

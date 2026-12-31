@@ -55,5 +55,5 @@ body:
     id: logs
     attributes:
       label: Log
-      description: HMG-API app → Logs → "Warnings and errors" (a photo is fine), or attach a Car Report.
+      description: HMG-API app → Logs → "Warnings" (a photo is fine), or attach a Car Report.
       render: text

@@ -302,23 +302,73 @@ static long long log_room(void)
     return 0;
 }
 
+/* The same line in logcat's HMG-API tag, "[hmgapi:daemon] <text>", where the log keeper keeps it
+ * with every other HMG-API line: the app's Logs tab shows one timeline (its Services filter),
+ * and the line survives in log.log past logcat's few seconds. The kernel logger takes one write
+ * of <priority><tag>\0<text>\0 as one entry. Best effort: no logger (off-car), nothing. */
+#ifndef LOGDEV
+#define LOGDEV "/dev/log/main"
+#endif
+static void log_tag(int prio, const char *text, ul n)
+{
+    static const char pre[] = "HMG-API\0[hmgapi:daemon] ";
+    char b[sizeof pre + sizeof(((line_t *)0)->b) + 2];
+    ul k = 0;
+    sl fd;
+    b[k++] = (char)prio;
+    mcpy(b + k, pre, sizeof pre - 1); k += sizeof pre - 1;
+    if (n > sizeof b - k - 1) n = sizeof b - k - 1;
+    mcpy(b + k, text, n); k += n;
+    b[k++] = 0;
+    fd = x_open(LOGDEV, O_WRONLY | O_APPEND | O_CLOEXEC, 0);
+    if (fd < 0) return;
+    x_write(fd, b, k);
+    x_close(fd);
+}
+
+/* a line that says something went wrong: a warning in logcat (the Logs tab's Warnings filter). The Car
+ * Report picks its lines from this log's file by the same rule: Report.daemonWarns, the same words
+ * (problem-test.sh compares the two lists). A request ("uid ...") that was refused or failed is one,
+ * unless why says its answer is an ordinary one (g_why) */
+static const char *const log_bad[] = { "fail", "given up", "refused", "can't", "left out", "wasn't", 0 };
+static int log_warns(const char *a, sl n1, const char *why)
+{
+    int i;
+    if (seq(a, "uid")) return n1 != 0 && !why;
+    for (i = 0; log_bad[i]; i++) if (sstr(a, log_bad[i])) return 1;
+    return sstr(a, "exited, code") && n1 != 0;
+}
+
 static void logline(const char *a, const char *b, sl n1, const char *c)
 {
     line_t l; sl fd;
+    ul at, i;
     long long big = log_room();
     l.n = 0; l.b[0] = 0;
     if (big) { lput(&l, "[hmgapid] this log was "); lnum(&l, (sl)(big >> 10)); lput(&l, " KB: emptied\n"); }
     lnum(&l, x_walltime()); lput(&l, " ");
+    at = l.n;
     lput(&l, a);
     if (b) { lput(&l, " "); lput(&l, b); }
     if (n1 != -1) { lput(&l, " "); lnum(&l, n1); }
     if (c) { lput(&l, " "); lput(&l, c); }
+    for (i = at; i < l.n; i++) if ((u8)l.b[i] < ' ') l.b[i] = ' ';   /* one line, whatever op a caller named */
+    /* the request lines ("uid <n> (<who>) <op> -> <code>") only when refused or failed, and not the
+       engine's: it says what it did and every exit that isn't 0 itself (EngineLog), unless it never
+       got to: killed (128 + the signal) or not started (126, 127) */
+    if (!seq(a, "uid") || (n1 != 0 && (n1 >= 126 || !sstr(b ? b : "", ") engine ->"))))
+        log_tag(log_warns(a, n1, c) ? 5 : 4, l.b + at, l.n - at);
     lput(&l, "\n");
     fd = x_open(LOGFILE, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
     if (fd < 0) return;
     wall((int)fd, l.b, l.n);
     x_close(fd);
 }
+
+/* Why this request's answer other than 0 is an ordinary one: what it asked about is off or not there
+ * yet (each request has its own process). Said on its line, "uid 1000 (system) ap2 -> 1 (the Wi-Fi
+ * keeper isn't set up)", which is then no warning. Never for a refusal or a failure. */
+static const char *g_why;
 
 /* ---------------- frames ---------------- */
 static int frame(int fd, char type, const void *data, u32 n)
@@ -544,6 +594,7 @@ static int op_toggle(int fd, const char *id, int enable)
         x_close(f);
     }
     publish_state();
+    logline(enable ? "mod enabled:" : "mod disabled:", id, -1, 0);
     say(fd, enable ? "enabled (apply to change files; live mods change now, others at the next start)\n"
                    : "disabled (apply to change files; its hooks stop now)\n");
     return 0;
@@ -659,6 +710,7 @@ static int op_setting_set(int fd, const char *id, const char *json, const char *
     x_close(f);
     if (x_rename(t.b, p) < 0) { x_unlink(t.b); say(fd, "can't save settings\n"); return 1; }
     publish_state();
+    logline("settings saved:", id, -1, 0);   /* which mod's, never what's in them */
     say(fd, "saved (live settings change now; apply for file changes)\n");
     return 0;
 }
@@ -1844,7 +1896,7 @@ static int svc_exited(sl pid, int st, long now)
         v->pid = 0;
         v->kill_at = 0;
         status_dirty = 1;
-        svc_log("service exited, code", v, code);
+        svc_log(v->gone || v->stopping ? "service stopped, code" : "service exited, code", v, code);   /* stopped: asked to, whatever its code */
         if (v->gone) return 1;
         if (v->stopping) { v->stopping = 0; if (v->state != S_WAIT) v->state = S_STOPPED; return 1; }
         if (seq(v->f[4], "yes")) {
@@ -2119,7 +2171,7 @@ static int op_svc_log(int fd, const char *mod, const char *name)
     path3(p, sizeof p, ROOTDIR "/logs/", mod, "/");
     path3(p, sizeof p, p, name, ".log");
     f = x_open(p, O_RDONLY | O_CLOEXEC, 0);
-    if (f < 0) { say(fd, "no log yet\n"); return 1; }
+    if (f < 0) { if (f == -ENOENT) g_why = "(no log yet)"; say(fd, "no log yet\n"); return 1; }
     if (x_stat64(p, st) == 0 && (long long)st[6] > (long long)sizeof buf) {
         long long off = (long long)st[6] - (long long)sizeof buf;
         S5(140, f, (sl)(off >> 32), (sl)(off & 0xffffffff), (sl)&off, 0);   /* _llseek */
@@ -3061,6 +3113,7 @@ static int op_wifi(int fd, int argc, char **argv)
         return 2;
     }
     if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) {   /* never switched on, or switched on a moment ago (HomeWifi.SOON) */
+        if (x_stat64(ROOTDIR "/settings/allow/home_wifi", st) != 0) g_why = "(home Wi-Fi is off)";
         say(fd, x_stat64(ROOTDIR "/settings/allow/home_wifi", st) == 0
             ? "home Wi-Fi is on, but not set up yet: try again in a few seconds. If that doesn't help, turn it off and on again (HMG-API settings)\n"
             : "home Wi-Fi is off (HMG-API settings)\n");
@@ -3161,8 +3214,9 @@ static int op_ap2(int fd, const char *v, int whoami)
        projection hotspot (that's the projection apps', through the hooks) */
     if (whoami == WHO_SYSTEM && !peer_is_system_server()) { say(fd, "not allowed\n"); return 13; }
     if (whoami == WHO_APP && seq(v, "up")) { say(fd, "not allowed (the app may start the owner's hotspot: ap2 plain)\n"); return 13; }
-    if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { say(fd, "the Wi-Fi keeper isn't set up (HMG-API settings)\n"); return 1; }
+    if (x_stat64(ROOTDIR "/state/wifi.sh", st) != 0) { g_why = "(the Wi-Fi keeper isn't set up)"; say(fd, "the Wi-Fi keeper isn't set up (HMG-API settings)\n"); return 1; }
     if ((seq(v, "up") || seq(v, "plain")) && !ap2_on()) {
+        g_why = "(ap2 mode is off)";
         say(fd, "ap2 mode is off (hmgapid allow wifi_ap2 on): the second hotspot isn't started\n");
         return 1;
     }
@@ -3406,7 +3460,7 @@ static void serve(int fd)
         lput(&l, whoami == WHO_ROOT ? " (root) " : whoami == WHO_APP ? " (app) " : whoami == WHO_SYSTEM ? " (system) " : " (other) ");
         lput(&l, argv[0]);
         lput(&l, " ->");
-        logline("uid", l.b, code, 0);
+        logline("uid", l.b, code, code ? g_why : 0);
     }
     done(fd, code);
 }
