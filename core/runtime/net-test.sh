@@ -399,13 +399,13 @@ printf '#!/bin/sh\necho "[  612.1] NFLOG_IN IN=wlan0 OUT= MAC=33:33:00:00:00:01:
 chmod +x "$B/"*
 # the keeper's log goes in too: a line with addresses in it (a mod's route, a phone) is scrubbed like the rest
 mkdir -p "$D/logs/hmgapi"
-printf '11-14 08:00:01 route 203.0.113.77 via wlan0\n11-14 08:00:02 peer 0c:1d:2e:3f:4a:5b fe80::e1d:2eff:fe3f:4a5b\n11-14 08:00:03 hotspot 192.168.0.1 up\n' > "$D/logs/hmgapi/net.log"
+printf '11-14 08:00:01 route 203.0.113.77 via wlan0\n11-14 08:00:02 peer 0c:1d:2e:3f:4a:5b fe80::e1d:2eff:fe3f:4a5b\n11-14 08:00:03 hotspot 192.168.0.1 up\n11-14 08:00:04 a tool said: 2026-11-14 08:00:04.120 no\n' > "$D/logs/hmgapi/net.log"
 # and the Wi-Fi keeper's: network names (saved and seen), a config line and addresses never go in
 mkdir -p "$R/data/misc/wifi" "$D/wifi"
 printf 'network={\n\tssid="Lieberhaus 5G"\n\tpsk="hunter22hunter"\n}\n' > "$R/data/misc/wifi/wpa_supplicant.conf"
 printf '5180\t-60\t[WPA2-PSK-CCMP]\tNeighbourNet\n' > "$D/wifi/seen"
 printf '11-14 07:59:00 from the older file\n' > "$D/logs/hmgapi/wifi.log.1"
-printf '11-14 08:01:00 the car off: the hotspot off, the car'"'"'s Wi-Fi client on (ok)\n11-14 08:01:30 joined Lieberhaus 5G on 5180 MHz, 10.1.4.20 via 10.1.0.1\n11-14 08:01:31 NeighbourNet seen\n11-14 08:01:32 hostapd: bad line ssid=CarHotspot wpa_passphrase=abcdefgh\n11-14 17:42:10 back from a suspend (34838 s): the projection AP checked again\n  a line of its own\n11-14 17:42:15 home Wi-Fi lost\n11-14 06:00:00 the clock was set back\n' > "$D/logs/hmgapi/wifi.log"
+printf '11-14 08:01:00 the car off: the hotspot off, the car'"'"'s Wi-Fi client on (ok)\n11-14 08:01:30 joined Lieberhaus 5G on 5180 MHz, 10.1.4.20 via 10.1.0.1\n11-14 08:01:31 NeighbourNet seen\n11-14 08:01:32 hostapd: bad line ssid=CarHotspot wpa_passphrase=abcdefgh\n11-14 17:42:10 back from a suspend (34838 s): the projection AP checked again\n  a line of its own\n11-14 17:42:15 home Wi-Fi lost\n11-14 17:43:15 the hotspot that was on wlan0, now on tether: 11-14 17:43:12 projection: home Wi-Fi moved to 5 GHz for the hotspot (OK) up\n11-14 06:00:00 the clock was set back\n' > "$D/logs/hmgapi/wifi.log"
 set +e
 # ZZEV: a model code no car has (CEEV, used before, is the Ioniq 6 since its map came in)
 out=$(PATH=$B:$PATH HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 HMGAPI_PRODUCT=ZZEV.USA.0000.V015 HMGAPI_PROPS="init.svc.iptrules=stopped" java -cp "$CP" hmgapi.engine.Engine report 2>&1); rc=$?
@@ -451,9 +451,11 @@ has "... seconds since its first line" "+150 s joined [network] on 5180 MHz" "$j
 has "... a long gap: only that it was later, not how long (the car stood), nor how long a suspend took" '"(later) +0 s back from a suspend: the projection AP checked again"' "$j"
 has "... a line without a time: as it is" '"  a line of its own"' "$j"
 has "... and the count goes on from there" '"+5 s home Wi-Fi lost"' "$j"
+has "... a line that quotes another one: that one's date and time out too" '"+65 s the hotspot that was on wlan0, now on tether: projection: home Wi-Fi moved to 5 GHz for the hotspot (OK) up"' "$j"
+has "... in the network keeper's log too" '"+3 s a tool said: no"' "$j"
 has "... the clock set back: the count starts again" '"(later) +0 s the clock was set back"' "$j"
 has "... the network keeper's the same" '"+2 s hotspot 192.168.0.1 up"' "$j"
-check "... no date or clock time from either log" "" "$(printf '%s' "$j" | grep -oE '11-14|0[678]:[0-9]{2}:[0-9]{2}|17:42' || true)"
+check "... no date or clock time from either log" "" "$(printf '%s' "$j" | grep -oE '11-14|0[678]:[0-9]{2}:[0-9]{2}|17:4[23]' || true)"
 hasnt "... no saved network's name" "Lieberhaus" "$j"
 hasnt "... no seen network's name" "NeighbourNet" "$j"
 hasnt "... no key" "hunter22" "$j"

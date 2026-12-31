@@ -209,6 +209,14 @@ final class NetReport {
         }
     }
 
+    /** a date and time further on in a keeper's line, where it quotes another of its own: out too */
+    static final Pattern LATER_TIME = Pattern.compile("(?<!\\d)(\\d{4}-)?\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d(\\.\\d+)?(?!\\d) ?");
+
+    /** a keeper's line after its own time (time: that, or empty) */
+    static String text(String l, String time) {
+        return LATER_TIME.matcher(l.substring(time.length())).replaceAll("");
+    }
+
     /** the last n lines of a log, scrubbed like everything else outside the rules */
     static List<Object> tail(File f, int n) {
         List<Object> out = new ArrayList<Object>();
@@ -219,7 +227,7 @@ final class NetReport {
             for (int i = Math.max(0, ls.length - n); i < ls.length; i++) {
                 Matcher m = ProblemLog.WIFI_TIME.matcher(ls[i]);
                 String time = m.find() ? m.group() : "";
-                out.add(c.since(time) + scrub(ls[i].substring(time.length())));
+                out.add(c.since(time) + scrub(text(ls[i], time)));
             }
         } catch (Exception x) {
             // unreadable: empty
@@ -249,7 +257,7 @@ final class NetReport {
         for (String l : ls.subList(Math.max(0, ls.size() - n), ls.size())) {
             Matcher m = ProblemLog.WIFI_TIME.matcher(l);
             String time = m.find() ? m.group() : "";
-            out.add(c.since(time) + ProblemLog.scrubWifi(l.substring(time.length()), names).replaceAll("(from a suspend) \\(\\d+ s\\)", "$1"));
+            out.add(c.since(time) + ProblemLog.scrubWifi(text(l, time), names).replaceAll("(from a suspend) \\(\\d+ s\\)", "$1"));
         }
         return out;
     }
