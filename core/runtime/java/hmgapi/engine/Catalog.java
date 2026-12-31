@@ -128,6 +128,7 @@ final class Catalog {
         if ("catalog".equals(cmd) || "updates".equals(cmd)) {
             String err = refresh ? c.check(cmd + " --refresh") : null;
             Map<String, Object> rep = "catalog".equals(cmd) ? c.report() : c.updates();
+            if ("updates".equals(cmd) && !refresh) updatesChanged(e);   // "Show pre-releases" may have changed since
             if (err != null) {
                 rep.put("error", err);
                 // the rest is the last check that worked ("checked"), its notes too: not this one's
@@ -230,9 +231,13 @@ final class Catalog {
         return BASE;
     }
 
-    /** hmgapi.json "catalog": {"prereleases": true}: every pre-release offered */
+    /**
+     * The owner's "Show pre-releases" (settings/allow/prereleases, hmgapid allow prereleases), or hmgapi.json
+     * "catalog": {"prereleases": true}: every pre-release offered, HMG-API's and the catalogue's (catalog/prerelease/)
+     */
     @SuppressWarnings("unchecked")
     boolean prereleases() {
+        if (new File(e.data, "settings/allow/prereleases").isFile()) return true;
         Object c = e.hmgapi.get("catalog");
         return c instanceof Map && Boolean.TRUE.equals(((Map<String, Object>) c).get("prereleases"));
     }
@@ -300,7 +305,7 @@ final class Catalog {
             Http http = new Http(t, tmp);
             List<String> notes = new ArrayList<String>();
             List<Object> mods = new ArrayList<Object>();
-            Map<String, Map<String, Object>> before = entries();
+            Map<String, Map<String, Object>> before = finals();   // not entries(): a pre-release would be kept as the final
             String base = base();
             File f = new File(tmp, "index.json");
             Http.Result r = http.get(base + "index.json", f, MAX_JSON);
@@ -355,6 +360,7 @@ final class Catalog {
             } else {
                 return "the catalogue: " + r;
             }
+            Object pre = prereleaseEntries(http, tmp, base, notes);
             Map<String, Object> rel = null;
             String relErr = null;
             try {
@@ -366,6 +372,7 @@ final class Catalog {
             c.put("checked", System.currentTimeMillis());
             c.put("base", base);
             c.put("mods", mods);
+            if (pre instanceof List) c.put("prereleases", pre);
             if (rel != null) c.put("hmgapi", rel);
             else if (relErr != null && cache != null && cache.get("hmgapi") != null) c.put("hmgapi", cache.get("hmgapi"));   // kept
             if (relErr != null) notes.add("HMG-API's releases: " + relErr);
@@ -390,7 +397,7 @@ final class Catalog {
             if (wd instanceof List) c.put("withdrawn", wd);
             cache = c;   // the new catalogue first: which mods it lists decides their source
             Set<String> listed = new HashSet<String>();
-            for (Object o : mods) listed.add(String.valueOf(((Map<String, Object>) o).get("id")));
+            listed.addAll(listed().keySet());   // the finals, and the pre-releases offered here
             List<Releases.Mod> fromReleases = new ArrayList<Releases.Mod>();
             for (String id : installed().keySet()) {
                 Releases.Mod m = Releases.mod(e, id);
@@ -427,6 +434,84 @@ final class Catalog {
                     + (notes.size() > 5 ? "; ..." : ""));
         }
         return err;
+    }
+
+    /**
+     * The catalogue's pre-releases: prerelease/index.json under the catalogue (tools/catalog.py writes it; a raw
+     * file, so no API call), each entry as a final's but its version a pre-release. A 404 is none; any other
+     * failure keeps the last check's (null when there was none). HMG-API releases before 2.0.0-beta.2 never look
+     * here, so they never see one.
+     */
+    @SuppressWarnings("unchecked")
+    Object prereleaseEntries(Http http, File tmp, String base, List<String> notes) throws Exception {
+        File f = new File(tmp, "prerelease-index.json");
+        Http.Result r = http.get(base + "prerelease/index.json", f, MAX_JSON);
+        Object kept = cache == null ? null : cache.get("prereleases");
+        if (r.status == 404) return new ArrayList<Object>();
+        if (!r.ok()) {
+            notes.add("the catalogue's pre-releases: " + r + (kept instanceof List ? " (the last check's kept)" : ""));
+            return kept;
+        }
+        Object list;
+        try {
+            Object idx = Json.parse(Engine.read(f));
+            list = idx instanceof Map ? ((Map<String, Object>) idx).get("mods") : idx;
+        } catch (Exception x) {
+            list = null;
+        }
+        if (!(list instanceof List)) {
+            notes.add("the catalogue's prerelease/index.json isn't a list of mods" + (kept instanceof List ? " (the last check's kept)" : ""));
+            return kept;
+        }
+        List<Object> out = new ArrayList<Object>();
+        for (Object o : (List<Object>) list) {
+            if (out.size() >= MAX_ENTRIES) break;
+            Object v = o instanceof Map ? ((Map<String, Object>) o).get("version") : null;
+            boolean isPre;
+            try {
+                isPre = v instanceof String && !new Version((String) v).tag.isEmpty();
+            } catch (IllegalArgumentException x) {
+                isPre = false;
+            }
+            if (o instanceof Map && !isPre && v instanceof String) {
+                notes.add("prerelease/" + ((Map<String, Object>) o).get("id") + ": left out (" + v + " isn't a pre-release)");
+                continue;
+            }
+            List<String> n = new ArrayList<String>();
+            add(out, o, n);
+            for (String x : n) notes.add("prerelease/" + x);
+        }
+        return out;
+    }
+
+    /**
+     * Is a mod's pre-release v offered here? With the owner's "Show pre-releases", every one; else only the
+     * next ones of the pre-release have that is installed (1.1.0-beta.1: 1.1.0-beta.2, never 2.0.0-alpha.1),
+     * so a beta goes on to the next beta, then the final, as HMG-API's own do (offered()). have: null if none.
+     */
+    boolean preOffered(String have, String v) {
+        if (prereleases()) return true;
+        if (have == null) return false;
+        try {
+            Version h = new Version(have);
+            return !h.tag.isEmpty() && Arrays.equals(h.n, new Version(v).n);
+        } catch (IllegalArgumentException x) {
+            return false;
+        }
+    }
+
+    static boolean isPre(String v) {
+        try {
+            return !new Version(v).tag.isEmpty();
+        } catch (IllegalArgumentException x) {
+            return false;
+        }
+    }
+
+    /** the GitHub page of the release a download is from, or null */
+    static String releasePage(String download) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(https://github\\.com/[^/]+/[^/]+/releases/)download/([^/]+)/[^/]+").matcher(download);
+        return m.matches() ? m.group(1) + "tag/" + m.group(2) : null;
     }
 
     /** GitHub's API listing for a raw.githubusercontent.com folder, or null */
@@ -554,9 +639,9 @@ final class Catalog {
         return m;
     }
 
-    /** the catalogue's own entries, as listed (the app's catalogue, Get mods) */
+    /** the catalogue's finals (catalog/<id>.json), by id */
     @SuppressWarnings("unchecked")
-    Map<String, Map<String, Object>> listed() {
+    Map<String, Map<String, Object>> finals() {
         Map<String, Map<String, Object>> m = new LinkedHashMap<String, Map<String, Object>>();
         if (cache == null || !(cache.get("mods") instanceof List)) return m;
         for (Object o : (List<Object>) cache.get("mods")) m.put(String.valueOf(((Map<String, Object>) o).get("id")), (Map<String, Object>) o);
@@ -564,9 +649,84 @@ final class Catalog {
     }
 
     /**
+     * the catalogue's own entries, as listed (the app's catalogue, Get mods): each mod's final, or its
+     * pre-release (marked "prerelease": true) where one is offered here (preOffered) and newer than the final.
+     * One that's withdrawn or can't go in here leaves the final listed.
+     */
+    @SuppressWarnings("unchecked")
+    Map<String, Map<String, Object>> listed() {
+        Map<String, Map<String, Object>> m = finals();
+        if (cache == null) return m;
+        Object pl = cache.get("prereleases");
+        if (!(pl instanceof List) || ((List<Object>) pl).isEmpty()) return m;
+        Map<String, Inst> inst = prereleases() ? new LinkedHashMap<String, Inst>() : installed();
+        for (Object o : (List<Object>) pl) {
+            Map<String, Object> p = (Map<String, Object>) o;
+            String id = String.valueOf(p.get("id")), v = String.valueOf(p.get("version"));
+            if (!preOffered(inst.containsKey(id) ? inst.get(id).version : null, v)) continue;
+            Map<String, Object> f = m.get(id);
+            try {
+                if (f != null && new Version(v).compareTo(new Version(String.valueOf(f.get("version")))) <= 0) continue;
+            } catch (IllegalArgumentException x) {
+                continue;
+            }
+            if (f != null && (withdrawn(id, v) != null || cantGoIn(p))) continue;
+            Map<String, Object> en = new LinkedHashMap<String, Object>(p);
+            en.put("prerelease", true);
+            String page = releasePage(String.valueOf(p.get("download")));   // its notes
+            if (page != null) en.put("page", page);
+            m.put(id, en);
+        }
+        return m;
+    }
+
+    /** a pre-release that can't go in here: unfit, and not for a car the owner chose to use it on anyway */
+    boolean cantGoIn(Map<String, Object> en) {
+        String unfit = unfit(en);
+        return unfit != null && !(unfit.startsWith("car: ") && carChosen(String.valueOf(en.get("id"))));
+    }
+
+    /**
+     * the final behind en, when en is a pre-release: the catalogue's, else (an installed mod updated from its
+     * releases) its own releases'; null if there is none, or it's withdrawn
+     */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> finalOf(Map<String, Object> en) {
+        if (!Boolean.TRUE.equals(en.get("prerelease"))) return null;
+        String id = String.valueOf(en.get("id"));
+        Map<String, Object> f = "release".equals(en.get("source")) ? null : finals().get(id);
+        if (f != null) return withdrawn(id, String.valueOf(f.get("version"))) != null ? null : f;
+        Releases.Mod mod = Releases.mod(e, id);
+        if (mod == null || !FROM_RELEASES.equals(source(id, mod, listed().keySet()))) return null;
+        f = released(mod, Releases.entries(this).get(id));
+        return f != null && Boolean.TRUE.equals(f.get("prerelease")) ? released(mod, (Map<String, Object>) f.get("final")) : f;
+    }
+
+    /**
+     * en, an installed mod's release entry (by the installed key), if it's offered here; else the final behind
+     * it ("final": Releases.check): it's withdrawn, or a pre-release and the switch is off since the check
+     */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> released(Releases.Mod mod, Map<String, Object> en) {
+        if (en == null || mod.uuid == null || !mod.uuid.equalsIgnoreCase(String.valueOf(en.get("uuid")))) return null;
+        String v = String.valueOf(en.get("version"));
+        if (withdrawn(mod.id, v) == null && (!Boolean.TRUE.equals(en.get("prerelease")) || preOffered(mod.version, v))) return en;
+        return released(mod, (Map<String, Object>) en.get("final"));
+    }
+
+    /** what updating the installed id takes: en, or the final behind it when that pre-release can't go in beside the other mods (plan()) */
+    Map<String, Object> taken(String id, Inst i, Map<String, Object> en) {
+        Map<String, Object> f = finalOf(en);
+        if (f == null || !"update".equals(status(i.version, String.valueOf(f.get("version"))))) return en;
+        Step s = plan(Arrays.asList(id), true, null).planned(id);
+        return s != null && s.entry != null && key(s.entry).equals(key(f)) ? f : en;
+    }
+
+    /**
      * What planning and updates go by: the catalogue's entries, none that's withdrawn, with each mod whose
      * update source is its releases taking its release entry instead (by the installed key; none if no
-     * newer release was found).
+     * newer release was found). A mod the catalogue only has a pre-release of takes the newer of the two
+     * (its release where that pre-release can't go in here), unless the owner chose its releases.
      */
     Map<String, Map<String, Object>> entries() {
         Map<String, Map<String, Object>> m = listed();
@@ -578,10 +738,11 @@ final class Catalog {
         for (String id : installed().keySet()) {
             Releases.Mod mod = Releases.mod(e, id);
             if (mod == null || !FROM_RELEASES.equals(source(id, mod, ids))) continue;
-            m.remove(id);
-            Map<String, Object> en = rel.get(id);
-            if (en != null && mod.uuid != null && mod.uuid.equalsIgnoreCase(String.valueOf(en.get("uuid")))
-                    && withdrawn(id, String.valueOf(en.get("version"))) == null) m.put(id, en);
+            Map<String, Object> pre = m.remove(id), en = released(mod, rel.get(id));
+            if (choices().get(id) instanceof String) pre = null;
+            if (en != null && (pre == null || cantGoIn(pre)
+                    || !"older".equals(status(String.valueOf(pre.get("version")), String.valueOf(en.get("version")))))) m.put(id, en);
+            else if (pre != null) m.put(id, pre);
         }
         return m;
     }
@@ -614,11 +775,13 @@ final class Catalog {
     /**
      * id's update source: the owner's choice, else the catalogue when it lists the mod, else its releases
      * when its mod.json names a GitHub repo, else none. A choice that can't be met (the catalogue for a
-     * mod it doesn't list, releases with no GitHub repo) is none.
+     * mod it doesn't list, releases with no GitHub repo) is none. A mod the catalogue only has a pre-release
+     * of keeps its releases as its source, if it has any.
      */
     String source(String id, Releases.Mod m, Set<String> listed) {
         Object ch = choices().get(id);
-        String s = ch instanceof String ? (String) ch : listed.contains(id) ? FROM_CATALOGUE : FROM_RELEASES;
+        String s = ch instanceof String ? (String) ch
+                : listed.contains(id) && (m == null || m.repo == null || finals().containsKey(id)) ? FROM_CATALOGUE : FROM_RELEASES;
         if (FROM_CATALOGUE.equals(s)) return listed.contains(id) ? FROM_CATALOGUE : FROM_NONE;
         if (FROM_RELEASES.equals(s)) return m != null && m.repo != null ? FROM_RELEASES : FROM_NONE;
         return FROM_NONE;
@@ -920,8 +1083,9 @@ final class Catalog {
         for (Map<String, Object> en : listed().values()) {
             Map<String, Object> m = new LinkedHashMap<String, Object>();
             String id = String.valueOf(en.get("id"));
+            if (inst.get(id) != null) en = taken(id, inst.get(id), en);
             if (inst.get(id) == null && forOlderOnly(en)) continue;   // only for older HMG-API releases: not offered
-            for (String k : new String[] {"id", "name", "version", "description", "authors", "license", "repo", "uuid"}) {
+            for (String k : new String[] {"id", "name", "version", "description", "authors", "license", "repo", "uuid", "prerelease", "page"}) {
                 if (en.get(k) != null) m.put(k, en.get(k));
             }
             Inst i = inst.get(id);
@@ -944,18 +1108,21 @@ final class Catalog {
             out.add(m);
         }
         rep.put("mods", out);
+        rep.put("prereleases", prereleases());
         if (cache.get("hmgapi") != null) rep.put("hmgapi_update", hmgapiOffer());
         if (cache.get("notes") != null) rep.put("notes", cache.get("notes"));
         return rep;
     }
 
-    /** HMG-API's newer release from the cache, if it's still newer than what's installed */
+    /** HMG-API's newer release from the cache, if it's still newer than what's installed and still offered (offered()) */
     @SuppressWarnings("unchecked")
     Map<String, Object> hmgapiOffer() {
         Object h = cache == null ? null : cache.get("hmgapi");
         if (!(h instanceof Map)) return null;
         Map<String, Object> m = (Map<String, Object>) h;
-        if (!"update".equals(status(installedHmgApi(), String.valueOf(m.get("version"))))) return null;
+        String v = String.valueOf(m.get("version"));
+        if (!"update".equals(status(installedHmgApi(), v))) return null;
+        if ((Boolean.TRUE.equals(m.get("prerelease")) || isPre(v)) && !offered(new Version(v))) return null;   // the switch is off since the check
         Map<String, Object> out = new LinkedHashMap<String, Object>(m);
         out.put("installed", installedHmgApi());
         return out;
@@ -976,6 +1143,7 @@ final class Catalog {
                 if (en == null || !"update".equals(status(i.getValue().version, String.valueOf(en.get("version"))))) continue;
                 Object s = src.get(i.getKey());
                 if (s instanceof Map && FROM_NONE.equals(((Map<?, ?>) s).get("source"))) continue;   // the owner turned its updates off
+                en = taken(i.getKey(), i.getValue(), en);
                 String unfit = unfit(en);
                 if (unfit != null && !unfit.startsWith("car: ")) continue;   // not for this HMG-API: not offered
                 Map<String, Object> m = new LinkedHashMap<String, Object>();
@@ -988,6 +1156,10 @@ final class Catalog {
                 for (Version.Dep d : deps(en.get("requires"))) req.add(d.toString());
                 if (!req.isEmpty()) m.put("requires", req);
                 if (String.valueOf(en.get("version")).equals(stagedVersion(e, i.getKey()))) m.put("staged", true);
+                if (Boolean.TRUE.equals(en.get("prerelease"))) {   // from the catalogue's pre-releases: said so, with its page
+                    m.put("prerelease", true);
+                    if (en.get("page") != null) m.put("page", en.get("page"));
+                }
                 if ("release".equals(en.get("source"))) {   // from the mod's own releases: said so, with its notes
                     m.put("source", "release");
                     for (String k : new String[] {"repo", "page", "notes", "prerelease"}) if (en.get(k) != null) m.put(k, en.get(k));
@@ -1012,6 +1184,10 @@ final class Catalog {
                     r.put("name", inst.get(old).name != null ? inst.get(old).name : old);
                     r.put("version", inst.get(old).version);
                     m.put("replaces", r);
+                    if (Boolean.TRUE.equals(en.get("prerelease"))) {
+                        m.put("prerelease", true);
+                        if (en.get("page") != null) m.put("page", en.get("page"));
+                    }
                     if (en.get("description") != null) m.put("description", en.get("description"));
                     List<Object> req = new ArrayList<Object>();
                     for (Version.Dep d : deps(en.get("requires"))) req.add(d.toString());
@@ -1047,7 +1223,7 @@ final class Catalog {
         writeWhole(new File(e.data, "public/updates.json"), text, true);
     }
 
-    /** the same, from an install or removal outside the catalogue (a USB stick, adb): never fails it */
+    /** the same, from an install or removal outside the catalogue (a USB stick, adb), or a read of the list: never fails it */
     static void updatesChanged(Engine e) {
         try {
             Catalog c = new Catalog(e);
@@ -1089,8 +1265,8 @@ final class Catalog {
         one.put("conflicts", mj.get("conflicts") instanceof List ? mj.get("conflicts") : new ArrayList<Object>());
         all.put(key(s.entry), one);
         for (String old : new ArrayList<String>(all.keySet())) {   // only the current entries' zips are kept
-            Map<String, Object> en = p.cat.get(old.split(" ")[0]);
-            if (en == null || !old.equals(key(en))) all.remove(old);
+            Map<String, Object> en = p.cat.get(old.split(" ")[0]), pre = p.passed.get(old.split(" ")[0]);
+            if ((en == null || !old.equals(key(en))) && (pre == null || !old.equals(key(pre)))) all.remove(old);
         }
         writeWhole(learnedFile, Json.write(all), false);
         p.learned.clear();
@@ -1155,17 +1331,46 @@ final class Catalog {
         final Overrides ov;
         /** each: several updates, one that can't go is left out (planEach) */
         boolean update, each;
+        /** mods whose entry here is a pre-release with a final behind it that would be news too; those of them this plan asked for */
+        final Set<String> behind = new LinkedHashSet<String>(), pres = new LinkedHashSet<String>();
+        /** the pre-releases that give way to their finals in this plan */
+        final Map<String, Map<String, Object>> passed = new LinkedHashMap<String, Map<String, Object>>();
+        /** a problem that no yes of the owner's (overrides) settles */
+        boolean hard;
 
-        Plan(Overrides ov) {
+        /** finals: the mods that take their final, not the pre-release (Catalog.plan) */
+        Plan(Overrides ov, Set<String> finals) {
             this.ov = ov == null ? new Overrides() : ov;
             if (staleNote != null) notes.add(staleNote);
+            for (Map.Entry<String, Map<String, Object>> x : cat.entrySet()) {
+                Map<String, Object> f = finalOf(x.getValue());
+                if (f == null) continue;
+                Inst i = inst.get(x.getKey());
+                String st = status(i == null ? null : i.version, String.valueOf(f.get("version")));
+                if (!"new".equals(st) && !"update".equals(st)) continue;
+                if (finals.contains(x.getKey())) {
+                    passed.put(x.getKey(), x.getValue());
+                    x.setValue(f);
+                } else {
+                    behind.add(x.getKey());
+                }
+            }
+        }
+
+        /** what the plan takes for id: its entry, or null */
+        Map<String, Object> entry(String id) {
+            if (behind.contains(id)) pres.add(id);
+            return cat.get(id);
         }
 
         void problem(String s) {
+            hard = true;
             if (!problems.contains(s)) problems.add(s);
         }
 
-        void override(String id, String kind, String why) {
+        /** a problem the owner may say yes to */
+        void override(String id, String kind, String why, String problem) {
+            if (!problems.contains(problem)) problems.add(problem);
             Map<String, Object> m = new LinkedHashMap<String, Object>();
             m.put("id", id);
             m.put("kind", kind);
@@ -1209,16 +1414,18 @@ final class Catalog {
             String unfit = unfit(en);
             if (unfit == null) return true;
             String id = String.valueOf(en.get("id"));
+            String problem = (who != null ? who + " needs " : "") + id + " " + en.get("version") + ", which "
+                    + (unfit.startsWith("car: ") ? "isn't for this head unit: " + unfit.substring(5) : unfit);
             if (unfit.startsWith("car: ")) {
                 if (ov.car(id) || carChosen(id)) {
                     notes.add(id + " isn't listed for this head unit (" + unfit.substring(5) + "): " + (ov.car(id) ? "installing it anyway, at your own risk"
                             : "you chose to use it here anyway"));
                     return true;
                 }
-                override(id, "car", unfit.substring(5));
+                override(id, "car", unfit.substring(5), problem);
+            } else {
+                problem(problem);
             }
-            problem((who != null ? who + " needs " : "") + id + " " + en.get("version") + ", which "
-                    + (unfit.startsWith("car: ") ? "isn't for this head unit: " + unfit.substring(5) : unfit));
             return false;
         }
 
@@ -1234,7 +1441,7 @@ final class Catalog {
         /** a mod asked for by the owner: installed, or updated */
         void want(String id, boolean update) {
             if (!wanted.contains(id)) wanted.add(id);
-            Map<String, Object> en = cat.get(id);
+            Map<String, Object> en = entry(id);
             Inst i = inst.get(id);
             if (en == null && turnedOff(id)) {
                 problem(id + "'s updates are turned off (update-source)");
@@ -1242,6 +1449,7 @@ final class Catalog {
             }
             if (en == null && i != null && replacement(cat, inst, id) != null) {
                 Map<String, Object> r = replacement(cat, inst, id);   // updating it means its replacement
+                entry(String.valueOf(r.get("id")));
                 notes.add(id + " is replaced by " + r.get("id") + " " + r.get("version") + ": installing it removes " + id);
                 if (fits(r, null)) {
                     take(r, null);
@@ -1320,7 +1528,7 @@ final class Catalog {
                 problem(who + " needs " + d + " (" + i.version + " is installed), but " + d.id + "'s updates are turned off (update-source)");
                 return;
             }
-            Map<String, Object> en = cat.get(d.id);
+            Map<String, Object> en = entry(d.id);
             if (en == null) {
                 problem(who + " needs " + d + (i != null ? " (" + i.version + " is installed)" : "") + ", which isn't in the catalogue");
                 return;
@@ -1404,8 +1612,8 @@ final class Catalog {
                         + " because you said so. Its updates must come from this same key.");
                 return;
             }
-            override(id, "author", "author key " + uuid + " isn't on this head unit's trusted author list");
-            problem(id + " " + en.get("version") + " is by author key " + uuid + ", which isn't on this head unit's trusted author list"
+            override(id, "author", "author key " + uuid + " isn't on this head unit's trusted author list",
+                    id + " " + en.get("version") + " is by author key " + uuid + ", which isn't on this head unit's trusted author list"
                     + " (it comes with HMG-API's releases). The catalogue isn't signed, so HMG-API doesn't take a new author's key from it"
                     + " on its own: install it only if you trust its author (\"Install anyway\", or --any-author=" + id + ")");
         }
@@ -1523,8 +1731,39 @@ final class Catalog {
         }
     }
 
+    /**
+     * The plan for ids. Where a pre-release can't go in beside the other mods (one needs the final's line, a
+     * conflict), its final is taken instead if that works, so a pre-release never hides a final that fits. Where
+     * it only needs the owner's yes, the plan has that to say yes to as well.
+     */
     Plan plan(List<String> ids, boolean update, Overrides ov) {
-        Plan p = new Plan(ov);
+        Set<String> finals = new LinkedHashSet<String>();
+        Plan first = plan(ids, update, ov, finals), p = first;
+        while (!p.problems.isEmpty()) {
+            if (p.pres.isEmpty()) return first;   // not the pre-releases' fault
+            finals.add(new ArrayList<String>(p.pres).get(p.pres.size() - 1));   // the last one asked for: what the others need
+            p = plan(ids, update, ov, finals);
+        }
+        for (String id : new ArrayList<String>(finals)) {   // only those it takes
+            if (finals.size() == 1) break;
+            finals.remove(id);
+            Plan q = plan(ids, update, ov, finals);
+            if (q.problems.isEmpty()) p = q;
+            else finals.add(id);
+        }
+        boolean ask = p != first && !first.hard;
+        if (ask) p.overrides.addAll(first.overrides);
+        for (Map.Entry<String, Map<String, Object>> x : p.passed.entrySet()) {
+            Step s = p.planned(x.getKey());
+            if (s != null && s.entry == p.cat.get(x.getKey()) && !"enable".equals(s.action))
+                p.notes.add(s.id + " " + s.version + ", its final release: the pre-release " + x.getValue().get("version")
+                        + (ask ? " needs your yes first: " + join(first.problems, "; ") : " can't go in beside the other mods"));
+        }
+        return p;
+    }
+
+    private Plan plan(List<String> ids, boolean update, Overrides ov, Set<String> finals) {
+        Plan p = new Plan(ov, finals);
         p.update = update;
         for (String id : ids) p.want(id, update);
         p.settle(new LinkedHashMap<String, Map<String, Object>>());
@@ -2158,6 +2397,9 @@ final class Catalog {
         }
     }
 
+    /** why a staged pre-release is dropped: turned off after it was staged */
+    static final String PRE_OFF = "it's a pre-release, and \"Show pre-releases\" is off now";
+
     /** the version staged for id (pending/<id>), or null */
     static String stagedVersion(Engine e, String id) {
         return versionIn(new File(e.data, "pending/" + id));
@@ -2193,6 +2435,10 @@ final class Catalog {
         for (File p : ps == null ? new File[0] : ps) {
             String id = p.getName(), want = stagedVersion(e, id), have = installedVersion(e, id);
             if (!id.matches(ID) || want == null || have == null) continue;
+            if (isPre(want) && !new Catalog(e).preOffered(have, want)) {
+                e.out.add("the staged " + id + " " + want + " won't go in: " + PRE_OFF);
+                continue;
+            }
             e.out.add("update   " + id + " " + have + " -> " + want + " (staged by the automatic check: it goes in when you apply, and its changes"
                     + " are worked out then)");
         }
@@ -2277,6 +2523,7 @@ final class Catalog {
             if (want == null) why = "it isn't a mod";
             else if (have == null) why = id + " was removed since";
             else if (!"update".equals(status(have, want))) why = "the installed " + have + " is as new";
+            else if (isPre(want) && !c.preOffered(have, want)) why = PRE_OFF;
             else if (c.withdrawn(id, want) != null) why = "HMG-API's maintainers withdrew it since (" + c.withdrawn(id, want) + ")";
             else {
                 Packages.Verdict v = Packages.check(e, p, Packages.installedUuid(inst), false, false);

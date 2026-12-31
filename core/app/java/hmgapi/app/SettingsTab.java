@@ -374,6 +374,26 @@ final class SettingsTab {
         toggle(k, "Also download mod updates", "Only plain updates: one that needs another mod installed or turned on waits for your "
                 + "Update. Nothing downloaded runs before you apply; the version before is kept to go back to.", "auto_stage_updates", false, null);
         rule(k);
+        toggle(k, "Show pre-releases", "Betas of HMG-API and of mods, in Get mods and Updates, for owners happy to report problems. "
+                + "Off: final releases only; a beta you already have still goes on to its next beta and its final.", "prereleases", false,
+                new Runnable() {
+                    @Override
+                    public void run() {   // the count on the home and Mods screens, from the last check
+                        new Ui.Job<Hmgapid.Result>() {
+                            @Override
+                            Hmgapid.Result work() throws Exception {
+                                return Hmgapid.call(60000, "engine", "updates");
+                            }
+
+                            @Override
+                            void done(Hmgapid.Result r, Exception e) {
+                                // nothing to show; if it failed, the count catches up when Updates is opened
+                            }
+                        }.start(a);
+                    }
+                }, "Pre-releases are for testing: they can have bugs a final release doesn't. Each one's notes, on its release page, say "
+                + "how to go back. Show them?");
+        rule(k);
         TextView self = note(k, "HMG-API itself is only ever updated when you tap its Update, in P.");
         self.setCompoundDrawables(Ui.square(a, Ui.WARN, 12), null, null, null);
         self.setCompoundDrawablePadding(Ui.dp(a, 12));

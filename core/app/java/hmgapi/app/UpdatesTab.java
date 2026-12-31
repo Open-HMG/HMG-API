@@ -164,7 +164,8 @@ final class UpdatesTab {
         final JSONObject rp = m.optJSONObject("replaces");   // a new mod taking over from an installed one (its "replaces")
         if (rp != null) {
             String old = rp.optString("name", rp.optString("id"));
-            Ui.text(rows, "Replaces " + old + " " + rp.optString("version") + "  →  " + m.optString("version"), 16, false, Ui.GREEN);
+            Ui.text(rows, "Replaces " + old + " " + rp.optString("version") + "  →  " + m.optString("version")
+                    + (m.optBoolean("prerelease") ? "  (pre-release)" : ""), 16, false, Ui.GREEN);
             Ui.text(rows, "A new mod that takes over from " + old + ": installing it removes " + old
                     + " and keeps the settings the two share.", 15, false, Ui.WARN);
         } else {
@@ -264,7 +265,8 @@ final class UpdatesTab {
     /** the release's notes (the engine keeps them from GitHub: the head unit may have no browser), and its page */
     private void notes(String what, JSONObject h) {
         final String page = h.optString("page");
-        String text = h.optString("notes").length() > 0 ? h.optString("notes").replace("\r", "") : "No notes with this release.";
+        String text = h.optString("notes").length() > 0 ? h.optString("notes").replace("\r", "")
+                : page.length() > 0 ? "Its notes are on its release page:" : "No notes with this release.";
         android.widget.ScrollView sv = new android.widget.ScrollView(a);
         TextView t = new TextView(a);
         t.setText(text + (page.length() > 0 ? "\n\n" + page : ""));

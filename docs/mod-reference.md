@@ -1220,7 +1220,8 @@ releases (one API call per repo, at most every 6 hours) and offers the newest on
 that is newer than what's installed, in Get mods (Updates), saying where it came from:
 
 - Tag releases `vX.Y.Z` (or `vX.Y.Z-beta.N`, marked as a pre-release). An owner on a
-  final version gets finals; an owner on a pre-release gets that mod's pre-releases too.
+  final version gets finals; an owner on a pre-release also gets the next ones of the same
+  `X.Y.Z` (every one with **Show pre-releases** on).
 - Attach the signed zip as `<id>-<version>.zip` or `<id>-v<version>.zip`, or name your
   own pattern in `mod.json`: `"release_asset": "my-mod-v{version}.zip"` (needed when one
   release carries several mods).
@@ -1235,6 +1236,16 @@ within the hour, and it merges itself once CI passes. The owner can choose its r
 instead (a test build from a fork), or turn updates off, on the mod's page
 (`hmgapid engine update-source <id> catalogue | releases | off | default`).
 HMG-API's maintainers can stop a version for both sources in `catalog/withdrawn.json`.
+
+A listed mod's betas can be in the catalogue too, beside its final:
+`catalog/prerelease/<id>.json`, one pull request per pre-release (`tools/catalog.py add <zip>
+--download <url> --prerelease`), signed with the final's key and newer than it. A mod with
+no final yet can start there. From HMG-API 2.0.0-beta.2, Get mods shows them to owners who
+turn on Settings > Updates > **Show pre-releases**, marked "(pre-release)"; an owner who has
+one of your pre-releases installed gets the next ones of the same `X.Y.Z` (and then your
+final) either way. Your final stays offered where the pre-release can't go in: withdrawn, not
+for that car or HMG-API, or another mod needs the final's version.
+When your final is out, its catalogue entry removes the pre-release entry.
 
 ## Building a mod outside this repo
 
@@ -1323,7 +1334,7 @@ Your author key: `java -cp $HMGAPI_SDK/lib/hmgapi-engine.jar hmgapi.engine.Signi
 kept out of the repository. `deps` gets each mod your `"requires"` names from HMG-API's
 catalogue (`catalog/`): the download, checked against the entry's SHA-256 and signed by its
 author key, which must be on HMG-API's author list; cached in `.hmgapi/deps`. A required
-mod's pre-release isn't in the catalogue: pin it in `hmgapi-deps.txt` at the root,
+mod's pre-release isn't taken from there: pin it in `hmgapi-deps.txt` at the root,
 `<id> <version> <url> <sha256>`, from a release of that mod's own repository. `test` passes
 the folders to your `test.sh` in `HMGAPI_MOD_DEPS`, for `plan_test` (below).
 

@@ -137,8 +137,13 @@ final class Releases {
             got.put("checked", System.currentTimeMillis());
             List<Object> found = new ArrayList<Object>();
             for (Mod m : byRepo.get(repo)) {
-                Map<String, Object> en = newest(c, http, tmp, m, list, notes);
-                if (en != null) found.add(en);
+                Map<String, Object> en = newest(c, http, tmp, m, list, false, notes);
+                if (en == null) continue;
+                if (Boolean.TRUE.equals(en.get("prerelease"))) {   // and the final behind it, for where it can't go in (Catalog.finalOf)
+                    Map<String, Object> f = newest(c, http, tmp, m, list, true, new ArrayList<String>());
+                    if (f != null) en.put("final", f);
+                }
+                found.add(en);
             }
             got.put("entries", found);
             repos.put(repo, got);
@@ -182,10 +187,10 @@ final class Releases {
 
     /**
      * The newest release of m's repo that this unit is offered, newer than what's installed, with its
-     * zip, as an entry; null if none (said why in notes when one was close).
+     * zip, as an entry; null if none (said why in notes when one was close). finals: of its final releases only.
      */
     @SuppressWarnings("unchecked")
-    static Map<String, Object> newest(Catalog c, Http http, File tmp, Mod m, List<Object> list, List<String> notes) {
+    static Map<String, Object> newest(Catalog c, Http http, File tmp, Mod m, List<Object> list, boolean finals, List<String> notes) {
         Version have;
         try {
             have = new Version(m.version);
@@ -193,8 +198,6 @@ final class Releases {
             notes.add(m.id + ": its installed version " + m.version + " can't be compared");
             return null;
         }
-        // a beta tester stays on that mod's betas; anyone else gets finals, unless the owner opted in to pre-releases
-        boolean pre = c.prereleases() || !have.tag.isEmpty();
         Version bv = have;
         Map<String, Object> bestAsset = null, bestRel = null;
         String bestVer = null, bestAt = null, skipped = null;
@@ -207,7 +210,8 @@ final class Releases {
             String ver = tag.startsWith("v") ? tag.substring(1) : tag;
             if (!Catalog.valid(ver)) continue;
             Version v = new Version(ver);
-            if ((Boolean.TRUE.equals(rel.get("prerelease")) || !v.tag.isEmpty()) && !pre) continue;
+            if ((Boolean.TRUE.equals(rel.get("prerelease")) || !v.tag.isEmpty())
+                    && (finals || !c.preOffered(m.version, ver))) continue;   // a beta tester goes on to that beta's next ones; anyone else gets finals, unless the owner opted in
             if (v.compareTo(bv) <= 0) continue;
             String why = c.withdrawn(m.id, ver);
             if (why != null) {

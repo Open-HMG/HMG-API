@@ -1212,5 +1212,214 @@ eng update cla clb clc
 check "two new versions that clash: the first and the third go in" "0 1.1.0 1.0.0 1.1.0" "$rc $(installed cla) $(installed clb) $(installed clc)"
 has "... said why" "not updated: clb: cla 1.1.0 conflicts with clb 1.1.0" "$out"
 
+# ---- the catalogue's pre-releases (catalog/prerelease/index.json): with "Show pre-releases" on, or to a unit on a beta of that mod
+PRE=$CAT/prerelease; mkdir -p $PRE
+preindex() { python3 -c "import json,glob,sys; print(json.dumps({'mods': [json.load(open(f)) for f in sorted(glob.glob(sys.argv[1] + '/*.json')) if not f.endswith('/index.json')]}))" $PRE > $T/pi.json; mv $T/pi.json $PRE/index.json; }
+prepkg() {   # pkg, its entry into prerelease/ (the final's entry, if any, kept)
+    rm -f $T/keep.json; [ -f "$CAT/$1.json" ] && cp "$CAT/$1.json" $T/keep.json
+    pkg "$@"; mv "$CAT/$1.json" "$PRE/$1.json"
+    [ -f $T/keep.json ] && mv $T/keep.json "$CAT/$1.json"
+    preindex
+}
+ver() { j "[(m['version'], m.get('prerelease', False)) for m in d['mods'] if m['id'] == '$1']"; }
+pkg prm 1.0.0; prepkg prm 1.1.0-beta.1; prepkg pronly 0.1.0-beta.1; listing
+eng catalog --refresh
+check "pre-releases, switch off: the final only" "[('1.0.0', False)]" "$(ver prm)"
+check "... a mod with only a pre-release: not listed" "[]" "$(ver pronly)"
+check "... the report says the switch is off" False "$(j 'd["prereleases"]')"
+: > "$D/settings/allow/prereleases"
+eng catalog
+check "Show pre-releases on: the beta instead, marked (no new check needed)" "[('1.1.0-beta.1', True)]" "$(ver prm)"
+check "... and the pre-release-only mod" "[('0.1.0-beta.1', True)]" "$(ver pronly)"
+check "... the report says so" True "$(j 'd["prereleases"]')"
+eng catalog-install pronly
+check "... installs from its pre-release entry" "0 0.1.0-beta.1" "$rc $(installed pronly)"
+rm "$D/settings/allow/prereleases"
+eng catalog
+check "switch off again: a mod on a beta still sees its betas" "[('0.1.0-beta.1', True)]" "$(ver pronly)"
+check "... the others their finals" "[('1.0.0', False)]" "$(ver prm)"
+prepkg pronly 0.1.0-beta.2; eng catalog --refresh; eng updates
+check "... its next beta is an update, marked" "[('0.1.0-beta.2', True)]" "$(ver pronly)"
+eng update pronly
+check "... and goes in" "0 0.1.0-beta.2" "$rc $(installed pronly)"
+pkg pronly 0.1.0; listing; eng catalog --refresh; eng updates
+check "the final out (the beta entry still there): the final is the update" "[('0.1.0', False)]" "$(ver pronly)"
+eng update pronly
+check "... and goes in" "0 0.1.0" "$rc $(installed pronly)"
+prepkg pronly 0.2.0-beta.1; eng catalog --refresh
+check "on a final again: no more betas without the switch" "[('0.1.0', False)]" "$(ver pronly)"
+pkg prfinal 1.0.0; mv "$CAT/prfinal.json" "$PRE/prfinal.json"; preindex; listing; eng catalog --refresh
+has "a final in prerelease/: left out, said so" "prerelease/prfinal: left out (1.0.0 isn't a pre-release)" "$(j 'd.get("notes")')"
+echo 'not json' > $PRE/index.json; : > "$D/settings/allow/prereleases"; eng catalog --refresh
+has "a broken prerelease/index.json: said so" "prerelease/index.json isn't a list of mods (the last check's kept)" "$(j 'd.get("notes")')"
+check "... the last check's pre-releases kept" "[('1.1.0-beta.1', True)]" "$(ver prm)"
+rm -rf $PRE "$D/settings/allow/prereleases"; eng catalog --refresh
+hasnt "no prerelease/ folder: nothing said" "pre-release" "$(j 'd.get("notes")')"
+check "... the finals only" "[('1.0.0', False)]" "$(ver prm)"
+
+# ---- a pre-release never hides a final that fits (#700's review)
+mkdir -p $PRE; ON=$D/settings/allow/prereleases
+refresh() { listing; eng catalog --refresh; }
+# one that can't go in here
+pkg fitf 1.0.0; ENTRY=', "hmgapi": ">=99.0.0"'; prepkg fitf 1.1.0-beta.1; : > $ON; refresh
+check "switch on, a beta for a newer HMG-API: the final that fits is listed" "[('1.0.0', False)]" "$(ver fitf)"
+eng catalog-install fitf
+check "... and goes in" "0 1.0.0" "$rc $(installed fitf)"
+ENTRY=', "hmgapi": ">=99.0.0"'; prepkg fitonly 1.0.0-beta.1; refresh
+check "... one with no final: still listed, as what can't go in" "[('1.0.0-beta.1', True)]" "$(ver fitonly)"
+rm -f $PRE/fitonly.json
+# one that's withdrawn
+pkg wdf 1.0.0; prepkg wdf 1.1.0-beta.1; rm $ON; refresh; eng catalog-install wdf
+pkg wdf 1.0.1; : > $ON; echo '{"withdrawn": [{"id": "wdf", "versions": "1.1.0-beta.1", "why": "test"}]}' > "$CAT/withdrawn.json"; refresh
+check "a withdrawn beta: its final listed, not the beta" "[('1.0.1', False)]" "$(ver wdf)"
+eng updates
+check "... the final is the update" "[('1.0.1', False)]" "$(ver wdf)"
+eng catalog-install wdf
+check "... and goes in" "0 1.0.1" "$rc $(installed wdf)"
+rm "$CAT/withdrawn.json"
+# the switch off: the installed beta's own x.y.z only
+prepkg line 1.1.0-beta.1; refresh; eng catalog-install line; rm $ON
+pkg line 1.1.0; prepkg line 2.0.0-alpha.1; refresh; eng updates
+check "switch off, on 1.1.0-beta.1: final 1.1.0 is the update, not 2.0.0-alpha.1" "[('1.1.0', False)]" "$(ver line)"
+eng update line
+check "... and goes in" "0 1.1.0" "$rc $(installed line)"
+prepkg line2 1.1.0-beta.1; : > $ON; refresh; eng catalog-install line2; rm $ON
+prepkg line2 2.0.0-alpha.1; refresh; eng updates
+check "... with no final yet: 2.0.0-alpha.1 still not offered" "[]" "$(ver line2)"
+: > $ON; eng updates
+check "... the switch on: offered" "[('2.0.0-alpha.1', True)]" "$(ver line2)"
+rm $ON
+# the same from a mod's own releases
+rpkg dev/rline rline 1.1.0-beta.1 ''; eng install $W/objects.githubusercontent.com/r/dev/rline/rline-1.1.0-beta.1.zip
+rpkg dev/rline rline 2.0.0-alpha.1 ''; RA=$(rel dev/rline v2.0.0-alpha.1 true "$(asset dev/rline v2.0.0-alpha.1 rline-2.0.0-alpha.1.zip $ZSIZE '')")
+rpkg dev/rline rline 1.1.0 ''; RF=$(rel dev/rline v1.1.0 false "$(asset dev/rline v1.1.0 rline-1.1.0.zip $ZSIZE '')")
+releases dev/rline "$RA" "$RF"; eng updates --refresh
+check "... a mod's own releases: 1.1.0 too" 1.1.0 "$(u rline 'm[0]["version"]')"
+: > $ON; eng updates --refresh
+check "... the switch on: 2.0.0-alpha.1" 2.0.0-alpha.1 "$(u rline 'm[0]["version"]')"
+rm $ON; eng updates
+check "... off again, before the next check: the final behind it" 1.1.0 "$(u rline 'm[0]["version"]')"
+eng remove rline
+# a mod the catalogue only has a pre-release of keeps its own releases as its source
+rpkg dev/srcm srcm 0.1.0-beta.2 ''; eng install $W/objects.githubusercontent.com/r/dev/srcm/srcm-0.1.0-beta.2.zip
+prepkg srcm 0.1.0-beta.2
+rpkg dev/srcm srcm 0.1.0-beta.3 ''; releases dev/srcm "$(rel dev/srcm v0.1.0-beta.3 true "$(asset dev/srcm v0.1.0-beta.3 srcm-0.1.0-beta.3.zip $ZSIZE '')")"
+listing; eng updates --refresh
+check "only a pre-release listed: the mod's own releases stay its source" "releases release 0.1.0-beta.3" "$(j 'd["sources"]["srcm"]["source"]') $(u srcm 'm[0]["source"]+" "+m[0]["version"]')"
+prepkg srcm 0.1.0-beta.4; listing; eng updates --refresh
+check "... a newer one in the catalogue: that one" "None 0.1.0-beta.4" "$(u srcm 'str(m[0].get("source"))+" "+m[0]["version"]')"
+eng update-source srcm releases; eng updates
+check "... unless the owner chose its releases" "release 0.1.0-beta.3" "$(u srcm 'm[0]["source"]+" "+m[0]["version"]')"
+eng update-source srcm catalogue; eng updates
+check "... or the catalogue" "None 0.1.0-beta.4" "$(u srcm 'str(m[0].get("source"))+" "+m[0]["version"]')"
+eng update-source srcm default; eng remove srcm
+# ... and its own releases' version where the catalogue's pre-release can't go in here
+rpkg dev/srcu srcu 1.1.0-beta.1 ''; eng install $W/objects.githubusercontent.com/r/dev/srcu/srcu-1.1.0-beta.1.zip
+rpkg dev/srcu srcu 1.1.0-beta.2 ''; releases dev/srcu "$(rel dev/srcu v1.1.0-beta.2 true "$(asset dev/srcu v1.1.0-beta.2 srcu-1.1.0-beta.2.zip $ZSIZE '')")"
+ENTRY=', "hmgapi": ">=99.0.0"'; prepkg srcu 1.1.0-beta.3; listing; eng updates --refresh
+check "switch off, a listed beta for a newer HMG-API: the mod's own next beta is the update" "release 1.1.0-beta.2" "$(u srcu 'm[0]["source"]+" "+m[0]["version"]')"
+rpkg dev/srcu srcu 1.1.0 ''; releases dev/srcu "$(rel dev/srcu v1.1.0 false "$(asset dev/srcu v1.1.0 srcu-1.1.0.zip $ZSIZE '')")"
+ENTRY=', "hmgapi": ">=99.0.0"'; prepkg srcu 1.2.0-beta.1; : > $ON; listing; eng updates --refresh
+check "... switch on: its own final" "release 1.1.0" "$(u srcu 'm[0]["source"]+" "+m[0]["version"]')"
+eng catalog
+check "... in Get mods too" "[('1.1.0', False)]" "$(ver srcu)"
+eng update srcu
+check "... and goes in" "0 1.1.0" "$rc $(installed srcu)"
+eng remove srcu; rm -f $PRE/srcu.json $ON; preindex
+# what another mod needs is met by the final where the pre-release doesn't fit
+pkg rlib 1.0.0; prepkg rlib 2.0.0-beta.1
+ENTRY=', "requires": ["rlib ^1.0.0"]'; pkg rapp 1.0.0 ', "requires": ["rlib ^1.0.0"]'
+: > $ON; refresh; eng catalog-plan rapp
+check "an app needing lib ^1.0.0, lib at 2.0.0-beta.1 too: its final is planned" "True ['rlib 1.0.0', 'rapp 1.0.0']" "$(j 'd["ok"]') $(j '[s["id"]+" "+s["version"] for s in d["steps"]]')"
+has "... said so" "the pre-release 2.0.0-beta.1 can't go in beside the other mods" "$out"
+eng catalog-install rapp
+check "... both go in" "0 1.0.0 1.0.0" "$rc $(installed rapp) $(installed rlib)"
+pkg rlib 1.0.1; refresh; eng updates
+check "... lib's next final is the update, not the beta that would break the app" "[('1.0.1', False)]" "$(ver rlib)"
+eng update rlib
+check "... and goes in" "0 1.0.1" "$rc $(installed rlib)"
+pkg rlib 1.0.2; refresh; eng update --all
+check "... by Update all too" 1.0.2 "$(installed rlib)"
+# the same with the final in the mod's own releases: behind the catalogue's pre-release, or behind their own
+for how in listed own; do
+    m=${how}lib
+    rpkg dev/$m $m 1.0.0 ''; eng install $W/objects.githubusercontent.com/r/dev/$m/$m-1.0.0.zip
+    ENTRY=', "requires": ["'$m' ^1.0.0"]'; pkg ${how}app 1.0.0 ', "requires": ["'$m' ^1.0.0"]'; refresh; eng catalog-install ${how}app
+    rpkg dev/$m $m 2.0.0-beta.1 ''; RB=$(rel dev/$m v2.0.0-beta.1 true "$(asset dev/$m v2.0.0-beta.1 $m-2.0.0-beta.1.zip $ZSIZE '')")
+    rpkg dev/$m $m 1.0.1 ''; RF=$(rel dev/$m v1.0.1 false "$(asset dev/$m v1.0.1 $m-1.0.1.zip $ZSIZE '')")
+    if [ $how = listed ]; then prepkg $m 2.0.0-beta.1; releases dev/$m "$RF"; else releases dev/$m "$RB" "$RF"; fi
+    listing; eng updates --refresh
+    check "$how beta that would break an app: the mod's own final is the update" "release 1.0.1" "$(u $m 'm[0]["source"]+" "+m[0]["version"]')"
+    eng update $m
+    check "... and goes in" "0 1.0.1" "$rc $(installed $m)"
+    eng remove ${how}app; eng updates
+    check "... with the app gone: the beta" 2.0.0-beta.1 "$(u $m 'm[0]["version"]')"
+    eng remove $m
+done
+rm -f $PRE/listedlib.json; preindex
+# a requirement only the zip names
+pkg zlib 1.0.0; prepkg zlib 2.0.0-beta.1; pkg zapp 1.0.0 ', "requires": ["zlib ^1.0.0"]'; refresh
+eng catalog-install zapp
+check "a requirement only the zip names: asked again, with the final" "['zlib 1.0.0', 'zapp 1.0.0']" "$(j '[s["id"]+" "+s["version"] for s in d["steps"]]')"
+eng catalog-install zapp
+check "... then both go in" "0 1.0.0 1.0.0" "$rc $(installed zapp) $(installed zlib)"
+# the pre-release where it's needed
+pkg nlib 1.0.0; prepkg nlib 2.0.0-beta.1
+ENTRY=', "requires": ["nlib >=2.0.0-beta.1"]'; pkg napp 1.0.0 ', "requires": ["nlib >=2.0.0-beta.1"]'; refresh
+eng catalog-plan napp
+check "an app needing the beta: the beta is planned" "['nlib 2.0.0-beta.1', 'napp 1.0.0']" "$(j '[s["id"]+" "+s["version"] for s in d["steps"]]')"
+# one that only needs the owner's yes: the final, and the yes to ask for
+EUUID=$O; pkg askdep 1.0.0 '' $T/other.key; pkg askm 1.0.0
+ENTRY=', "requires": ["askdep"]'; prepkg askm 1.1.0-beta.1 ', "requires": ["askdep"]'; refresh
+eng catalog-plan askm
+check "a beta that needs a new author's mod: its final is planned" "True ['askm 1.0.0']" "$(j 'd["ok"]') $(j '[s["id"]+" "+s["version"] for s in d["steps"]]')"
+check "... with the author to say yes to" "[('askdep', 'author')]" "$(j '[(o["id"], o["kind"]) for o in d.get("overrides", [])]')"
+has "... said so" "the pre-release 1.1.0-beta.1 needs your yes first: askdep 1.0.0 is by author key" "$out"
+hasnt "... not that it can't go in" "can't go in beside" "$out"
+eng catalog-plan askm --any-author=askdep
+check "... with that yes: the beta" "['askdep 1.0.0', 'askm 1.1.0-beta.1']" "$(j '[s["id"]+" "+s["version"] for s in d["steps"]]')"
+rm $ON
+
+# ---- the rest of #700's review
+# an entry that doesn't come: the final kept, not the pre-release in its place
+pkg keepf 1.0.0; prepkg keepf 1.1.0-beta.1; : > $ON; refresh; mv "$CAT/keepf.json" $T/keepf.json; eng catalog --refresh
+has "a final's entry that doesn't come: the last check's kept" "keepf.json: HTTP 404 (the last check's entry kept)" "$(j '" ".join(d.get("notes", []))')"
+check "... the final, not the beta" "['1.0.0']" "$(python3 -c "import json,sys; print([m['version'] for m in json.load(open(sys.argv[1]))['mods'] if m['id'] == 'keepf'])" $D/catalog/catalog.json)"
+mv $T/keepf.json "$CAT/keepf.json"
+# a pre-release that replaces a mod under a new id is marked; each has its release page
+pkg oldid 1.0.0; refresh; eng catalog-install oldid; rm "$CAT/oldid.json"
+ENTRY=', "replaces": ["oldid"]'; prepkg newid 1.0.0-beta.1 ', "replaces": ["oldid"]'
+python3 - $PRE/newid.json <<'P'
+import json, sys
+d = json.load(open(sys.argv[1])); d['download'] = 'https://github.com/test/newid/releases/download/v1.0.0-beta.1/newid.zip'; json.dump(d, open(sys.argv[1], 'w'))
+P
+preindex; refresh; eng updates
+check "a beta replacing a mod under a new id: marked, with its release page" "oldid True https://github.com/test/newid/releases/tag/v1.0.0-beta.1" \
+    "$(j '[m["replaces"]["id"]+" "+str(m.get("prerelease"))+" "+str(m.get("page")) for m in d["mods"] if m["id"] == "newid"][0]')"
+rm $PRE/newid.json; preindex; eng remove oldid
+# HMG-API's own beta after switching off, before the next check
+WAS=$(cat "$D/installed.txt" 2>/dev/null || :); echo "version 1.1.0" > "$D/installed.txt"
+mkdir -p $W/github.com/Open-HMG/HMG-API/releases/download/v1.2.0-beta.1
+echo "$(printf '%064d' 0)  hmgapi-1.2.0-beta.1-update.zip" > $W/github.com/Open-HMG/HMG-API/releases/download/v1.2.0-beta.1/SHA256SUMS
+HR=$(cat "$REL"); echo "[$(rel Open-HMG/HMG-API v1.2.0-beta.1 true "$(asset Open-HMG/HMG-API v1.2.0-beta.1 hmgapi-1.2.0-beta.1-update.zip 9 ''),$(asset Open-HMG/HMG-API v1.2.0-beta.1 SHA256SUMS 9 '')")]" > "$REL"
+eng updates --refresh
+check "switch on: HMG-API's beta" 1.2.0-beta.1 "$(j 'd["hmgapi"]["version"]')"
+rm $ON; eng updates
+check "... off: not offered, with no new check" False "$(j '"hmgapi" in d')"
+check "... nor counted in public/updates.json" False "$(python3 -c "import json,sys; print('hmgapi' in json.load(open(sys.argv[1])))" $D/public/updates.json)"
+mv $D/public/updates.json $T/updates.json; mkdir -p $D/public/updates.json/x; eng updates
+check "... the list still answers when that file can't be written" "0 False" "$rc $(j '"hmgapi" in d')"
+rm -rf $D/public/updates.json; mv $T/updates.json $D/public/updates.json
+echo "$HR" > "$REL"; if [ -n "$WAS" ]; then echo "$WAS" > "$D/installed.txt"; else rm "$D/installed.txt"; fi
+# a beta downloaded by the automatic check, then the switch turned off: dropped at the next apply
+pkg stgp 1.0.0; refresh; eng catalog-install stgp; prepkg stgp 1.1.0-beta.1; : > $ON; refresh
+: > "$D/settings/allow/auto_stage_updates"; PATH=$T/bin:$PATH; eng update-check; PATH=${PATH#*:}
+check "switch on: the beta staged" yes "$([ -d $D/pending/stgp ] && echo yes)"
+rm $ON; eng plan
+has "... off: the plan says it won't go in" "the staged stgp 1.1.0-beta.1 won't go in: it's a pre-release" "$out"
+eng apply
+check "... nor does it" "1.0.0 no" "$(installed stgp) $([ -d $D/pending/stgp ] && echo yes || echo no)"
+rm -rf $PRE
+
 [ $fail = 0 ] && echo "all catalogue checks passed"
 exit $fail
