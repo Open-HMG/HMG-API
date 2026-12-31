@@ -1,16 +1,16 @@
 {
   "id": "kilowatch",
   "name": "Kilowatch",
-  "description": "EV charging dashboard: charging power, time left, limits and range on the car's screen, charge presets, places and Smart charging, every session with its cost and a power graph, a status page for your phone on home Wi-Fi and Home Assistant over MQTT.",
+  "description": "EV charging dashboard: charging power, time left, limits and range on the car's screen, charge presets, places and Smart charging, every session with its cost and a power graph. It can change the car through the car's own services: charge limits, speed and schedules, stopping and starting a charge, battery preconditioning, departure times with climate, the charge port, the V2L limit and Utility Mode; one switch turns that off. Optional and off until you set them up: a status page for your phone on home Wi-Fi, Home Assistant over MQTT, and a link to a Kilowatch server you run yourself.",
   "authors": [
     "zpoon"
   ],
   "license": "AGPL-3.0",
   "uuid": "334060c0-79ea-8420-8fec-9cd56190e9f0",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "repo": "https://github.com/zpoon/gen5w-kilowatch",
-  "download": "https://github.com/zpoon/gen5w-kilowatch/releases/download/v0.2.2/kilowatch-0.2.2.zip",
-  "sha256": "8c023450cb091cbf9e440b69e79162ab8f0f8d85ec6a92f69f11f78414a17749",
+  "download": "https://github.com/zpoon/gen5w-kilowatch/releases/download/v0.2.3/kilowatch-0.2.3.zip",
+  "sha256": "fdf61953b5b403c752d5788da5b8019a79d94aa2c31503ed8fc6374a72cbb07d",
   "hmgapi": ">=1.1.0",
   "system": {
     "model": [
