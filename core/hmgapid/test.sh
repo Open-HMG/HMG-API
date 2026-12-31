@@ -28,6 +28,7 @@ hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] found in [$3]"; fail=1 ;; *)
 # (system uid: 99998, no one, as this test may run as uid 1000; the sys build gives -DSYSTEM_UID itself)
 build() {
     mkdir -p "$T/$1/root/mods"
+    : > "$T/$1/logdev"   # the kernel logger's stand-in: one entry per write, <priority>HMG-API\0<text>\0
     printf '%s\n' "$3" > "$T/$1/packages.list"
     printf '#!/bin/sh\necho "fake logcat $*"\n' > "$T/$1/logcat"
     printf '#!/bin/sh\necho "$*" >> "%s/engine.log"\ncase "$*" in *--trial*) '"$SLEEP"' 2; : > "%s/engine.done" ;; esac\necho "app_process $* CLASSPATH=$CLASSPATH ROOT=$ANDROID_ROOT KEEP=$KEEPME PRELOAD=${LD_PRELOAD:-none}"\n' "$T/$1" "$T/$1" > "$T/$1/app_process"
@@ -39,7 +40,7 @@ build() {
     chmod +x "$T/$1/logcat" "$T/$1/app_process" "$T/$1/getprop"
     mkdir -p "$T/$1/system/bin"; printf "$EH"'stock' > "$T/$1/system/bin/app_process"   # what the next start runs (zygote_lost)
     OUT="$T/$1" sh build.sh -DNOCAPCHECK -DROOTDIR="\"$T/$1/root\"" -DSH="\"/bin/sh\"" -DLOGCAT="\"$T/$1/logcat\"" \
-        -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DINSTALL_LOCK="\"$T/$1/install-lock\"" -DSYSTEMDIR="\"$T/$1/system\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
+        -DREBOOT="\"/bin/true\"" -DAPP_PROCESS="\"$T/$1/app_process\"" -DPACKAGES_LIST="\"$T/$1/packages.list\"" -DGETPROP="\"$T/$1/getprop\"" -DUSBROOT="\"$T/$1/usb\"" -DBOOTMARK="\"$T/$1/bootmark\"" -DINSTALL_LOCK="\"$T/$1/install-lock\"" -DSYSTEMDIR="\"$T/$1/system\"" -DLOGDEV="\"$T/$1/logdev\"" -DSOCK_NAME="\"hmgapid-test-$1-$$\"" -DVEHICLE_SOCK="\"hmgapi-vehicle-test-$$\"" \
         -DSHELL_UID="$2" $(case " $4" in *" -DSYSTEM_UID="*) ;; *) echo -DSYSTEM_UID=99998 ;; esac) $4 >/dev/null
 }
 run() { b=$1; shift; "$T/$b/hmgapid" "$@" 2>&1; }
@@ -222,6 +223,25 @@ has "engine safe: passed to the engine" "hmgapi.engine.Engine safe on" "$(run ro
 check "root dir mode (traverse only for apps)" "drwx--x--x" "$(ls -ld "$T/root/root" | cut -c1-10)"
 check "stock dir mode (traverse only: the zygote wrapper's fallback runs for am and pm too)" "drwx--x--x" "$(ls -ld "$T/root/root/stock" | cut -c1-10)"
 has "log file" "(root) disable -> 0" "$(cat "$T/root/root/hmgapid.log")"
+# the same lines in logcat's HMG-API tag (the Logs tab's one timeline): priority, tag, text, no time
+check "ordinary answers other than 0 (off, not set up, nothing there yet)" "1 1 1" "$(code root wifi saved) $(code root ap2 down) $(code root service-log demo none)"
+mkdir -p "$T/root/root/settings/allow"; : > "$T/root/root/settings/allow/home_wifi"
+check "home Wi-Fi switched on but never set up" 1 "$(code root wifi seen)"
+rm "$T/root/root/settings/allow/home_wifi"
+check "an op with a line break in its name" 2 "$(code root 'frob
+nicate')"
+LD=$(tr '\000\004\005' '|IW' < "$T/root/logdev")
+has "logcat: a line, as info" "IHMG-API|[hmgapi:daemon] mod disabled: demo|" "$LD"
+has "... the daemon's start" "IHMG-API|[hmgapi:daemon] hmgapid " "$LD"
+has "... a refused request, as a warning" "WHMG-API|[hmgapi:daemon] uid $ME (root) frobnicate -> 2|" "$LD"
+has "... an answer that's only \"off\": info, saying so" "IHMG-API|[hmgapi:daemon] uid $ME (root) wifi -> 1 (home Wi-Fi is off)|" "$LD"
+has "... no keeper to ask: info" "IHMG-API|[hmgapi:daemon] uid $ME (root) ap2 -> 1 (the Wi-Fi keeper isn't set up)|" "$LD"
+has "... no log yet: info" "IHMG-API|[hmgapi:daemon] uid $ME (root) service-log -> 1 (no log yet)|" "$LD"
+has "... on but not set up: still a warning" "WHMG-API|[hmgapi:daemon] uid $ME (root) wifi -> 1|" "$LD"
+has "... one line, whatever a caller names" "WHMG-API|[hmgapi:daemon] uid $ME (root) frob nicate -> 2|" "$LD"
+hasnt "... not the ones that went through" "(root) disable -> 0" "$LD"
+hasnt "... nor the engine's (it logs its own)" ") engine ->" "$LD"
+hasnt "... nor the file's times" "|[hmgapi:daemon] 1" "$LD"
 
 # --- the hmgapi.app uid
 check "app: mods" "0" "$(code app mods)"
@@ -546,6 +566,9 @@ check "stopped" stopped "$(st loop)"
 waitfor '! kill -0 "$pid" 2>/dev/null && ! kill -0 "$now" 2>/dev/null' || true
 check "old process gone" no "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
 check "... and the one the stop was for" no "$([ -z "$now" ] && echo "no pid" || { kill -0 "$now" 2>/dev/null && echo yes || echo no; })"
+LD=$(tr '\000\004\005' '|IW' < "$T/root/logdev")
+has "logcat: a service asked to stop: info, whatever its code" "IHMG-API|[hmgapi:daemon] service stopped, code svc/loop " "$LD"
+has "... one that exits by itself with an error: a warning" "WHMG-API|[hmgapi:daemon] service exited, code svc/crash 3|" "$LD"
 # a service's own folder is its user's: a link put where its dalvik-cache goes must not get
 # the daemon (root on the unit) to chmod or chown what it points at
 echo private > "$T/private"; chmod 644 "$T/private"
@@ -1002,6 +1025,9 @@ check "allow: a mod's app can't turn ble on" 13 "$(code mod allow ble on)"
 check "allow: ble off again" no "$(run app allow ble off >/dev/null; [ -f "$T/app/root/settings/allow/ble" ] && echo yes || echo no)"
 waitfor '[ "$(ble_state)" = "False" ]' || true
 check "... and publishes ble: false in public/state.json" False "$(ble_state)"
+check "allow: prereleases off by default" off "$(run root allow prereleases)"
+check "allow: the HMG-API app shows pre-releases" yes "$(run app allow prereleases on >/dev/null; [ -f "$T/app/root/settings/allow/prereleases" ] && echo yes || echo no)"
+check "... and off again" no "$(run app allow prereleases off >/dev/null; [ -f "$T/app/root/settings/allow/prereleases" ] && echo yes || echo no)"
 check "allow: no_base_state off by default (base state on)" off "$(run root allow no_base_state)"
 check "allow: the owner turns the base state off" yes "$(run root allow no_base_state on >/dev/null; [ -f "$T/root/root/settings/allow/no_base_state" ] && echo yes || echo no)"
 check "allow: and back on" no "$(run root allow no_base_state off >/dev/null; [ -f "$T/root/root/settings/allow/no_base_state" ] && echo yes || echo no)"

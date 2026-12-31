@@ -139,7 +139,7 @@ See [Car Report](Car-Report).
 
 ![Logs](images/logs.png)
 
-HMG-API's log since the head unit started: everything, HMG-API itself, mods, or only
+HMG-API's log: everything, HMG-API itself, its Wi-Fi, network rules or services, mods, or only
 warnings and errors.
 
 ## Apply changes: the plan

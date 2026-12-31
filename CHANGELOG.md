@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+## 2.0.0-beta.2 (2026-12-31)
+
+- **One more trusted mod author:** AwsomeFox (Car Sound).
+- **A second chance to restore Android settings after an interrupted Apply.** If Android
+  finishes starting before its settings are available, HMG-API now tries again a minute
+  later, even when no apps are waiting to restart. Tested off-car only.
+- **Show pre-releases (Settings > Updates).** Turn it on and Get mods lists the mods' betas,
+  marked "(pre-release)", alongside HMG-API's own betas in Updates. The betas come from the
+  catalogue's new `catalog/prerelease/` folder (`tools/catalog.py add --prerelease`). With the
+  switch off, only final releases are shown, but a mod you're already testing a beta of still
+  gets that version's next betas and then its final. A catalogue beta that can't go in never
+  hides the final that can. Older HMG-API releases never read the folder.
+  Off-car only.
+- **Home Wi-Fi no longer cuts the car's own mobile data.** While home Wi-Fi was switched on
+  (joined or not, parked or driving), a firewall rule meant only for mods dropped everything the
+  car itself sent over IPv4 mobile data, so Bluelink, Kia Connect and Genesis Connected
+  Services, live traffic and charger data stopped working. These head units' kernels match every
+  packet there, not just the mods'. Mods are still kept off mobile data. Checked on a US
+  Ioniq 5 (260903): Bluelink works with home Wi-Fi on.
+- **Car Reports show more of the network.** They now include the `nat` and `mangle` firewall
+  counters (only `filter`'s before), the network summary says how many packets HMG-API's own
+  rules dropped or refused (per table and chain, and which tables couldn't be read), and the
+  end of the Wi-Fi keeper's log goes in, without network names, IP addresses, dates or clock
+  times. Beta 1's rule that cut the car's own mobile data while home Wi-Fi was on (#702) was
+  in `mangle`: a report showed the rule, but not how many packets it dropped. Off-car only.
+- **The Logs tab shows what HMG-API does, not only what went wrong.** HMG-API's Wi-Fi keeper
+  (home Wi-Fi, the second hotspot), network keeper and hmgapid (services started, exited or
+  given up, requests refused, mods turned on or off, settings saved) now write their lines to
+  HMG-API's log too, and the engine says what it installed, removed, applied or changed
+  (setting names, never their values). The Logs tab has Wi-Fi, Network and Services filters,
+  and says so at the top when the log keeper isn't running, the reason a log can look empty.
+  The Car Report and the problem log show the log keeper's state and the same warnings from
+  hmgapid as the Logs tab, and keep network names out of the Wi-Fi keeper's lines; the Car
+  Report leaves out both keepers' times too. What a hotspot start says of itself (home Wi-Fi
+  moved to 5 GHz, back to the car's own hotspot) is in the log once, no longer a second time
+  inside the keeper's line about that start. Off-car only.
+
 ## 2.0.0-beta.1 (2026-12-28)
 
 - **HMG-API's own background work no longer slows the head unit for minutes.** After a mod with

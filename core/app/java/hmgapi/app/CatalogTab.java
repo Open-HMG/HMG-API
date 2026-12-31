@@ -211,8 +211,8 @@ final class CatalogTab {
         JSONArray au = m.optJSONArray("authors");
         StringBuilder by = new StringBuilder();
         for (int i = 0; au != null && i < au.length(); i++) by.append(i > 0 ? ", " : "").append(au.optString(i));
-        TextView w = Ui.text(nm, ModsTab.join(by.toString(), m.optString("version"), m.optBoolean("trusted") ? null : "not a listed author"), 18, false,
-                m.optBoolean("trusted") ? Ui.GREY : Ui.WARN);
+        TextView w = Ui.text(nm, ModsTab.join(by.toString(), m.optString("version") + (m.optBoolean("prerelease") ? " (pre-release)" : ""),
+                m.optBoolean("trusted") ? null : "not a listed author"), 18, false, m.optBoolean("trusted") && !m.optBoolean("prerelease") ? Ui.GREY : Ui.WARN);
         w.setPadding(0, 0, 0, 0);
         w.setSingleLine(true);
         w.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -318,6 +318,8 @@ final class CatalogTab {
         if (by.length() > 0) Ui.text(rows, "By " + by + (m.optBoolean("trusted") ? "" : "  ·  not on HMG-API's trusted author list"
                 + ("new".equals(st) ? ": installing it needs your yes" : "")), 18, false,
                 m.optBoolean("trusted") ? Ui.GREY : Ui.WARN);
+        if (m.optBoolean("prerelease")) Ui.text(rows, "A pre-release, for testing" + (m.optString("page").length() > 0
+                ? ". Its notes, with how to go back: " + m.optString("page") : ""), 18, false, Ui.WARN);
         JSONArray req = m.optJSONArray("requires");
         if (req != null && req.length() > 0) {
             StringBuilder b = new StringBuilder();

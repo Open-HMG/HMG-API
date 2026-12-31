@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Open-HMG/HMG-API/releases/tag/v2.0.0-beta.1">Download 2.0.0-beta.1</a> ·
+  <a href="https://github.com/Open-HMG/HMG-API/releases/tag/v2.0.0-beta.2">Download 2.0.0-beta.2</a> ·
   <a href="wiki/Installing-HMG-API.md">Install guide</a> ·
   <a href="wiki/Supported-cars.md">Supported cars</a> ·
   <a href="wiki/Troubleshooting.md">Troubleshooting</a> ·
@@ -24,7 +24,7 @@ a switch, settings and a log, and puts back what a mod changed when you remove i
 
 > [!WARNING]
 > **2.0 is in beta.** Not everything in it has been checked on a car yet: the
-> [release notes](.github/release-notes/v2.0.0-beta.1.md#not-fully-tested-yet) list what hasn't.
+> [release notes](.github/release-notes/v2.0.0-beta.2.md#not-fully-tested-yet) list what hasn't.
 > If you need your mods to just work, stay on
 > [1.1.0](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0).
 
@@ -74,7 +74,7 @@ in the catalogue installs from its zip on a USB stick
 It takes about 15 minutes. **Keep the car in P and switched on until the end.**
 
 1. Download `hmgapi-<version>.zip` from
-   [the release](https://github.com/Open-HMG/HMG-API/releases/tag/v2.0.0-beta.1) and unzip it
+   [the release](https://github.com/Open-HMG/HMG-API/releases/tag/v2.0.0-beta.2) and unzip it
    onto an **empty** USB stick (exFAT, with an MBR partition table). Don't use a stick with a car
    software update on it.
 2. Put the stick in the head unit, restart the head unit and wait about three minutes. A "no

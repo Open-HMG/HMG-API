@@ -159,6 +159,7 @@ final class Report {
         r.put("ble", ble);
         r.put("protection", protection(e));
         r.put("errors", errors(e));
+        r.put("log_keeper", logKeeper(e, System.currentTimeMillis()));
         Map<String, Object> net;
         try {
             net = NetReport.collect(e);
@@ -437,27 +438,126 @@ final class Report {
         return p;
     }
 
-    /** HMG-API's recent warnings and errors: hmgapid's log and the log keeper's (scrubbed, last 60) */
+    /** the sources of HMG-API's parts' lines in its log tag (hmgapid's log_tag, the keepers' say) */
+    static final String DAEMON_SRC = "[hmgapi:daemon] ", WIFI_SRC = "[hmgapi:wifi] ", NET_SRC = "[hmgapi:net] ";
+    /** the same in the log keeper's lines ("-v time": "... I/HMG-API( 123): [hmgapi:wifi] ...") */
+    static final String DAEMON = "): " + DAEMON_SRC, WIFI = "): " + WIFI_SRC, NET = "): " + NET_SRC;
+
+    /**
+     * Whether the log keeper (ModRuntime.LOG_SERVICE) is keeping HMG-API's log: its state in
+     * hmgapid's table, and its file's size and age. Without it the Logs tab and this report's
+     * errors have only logcat's last seconds, which is why a report can show no errors at all.
+     */
+    static Map<String, Object> logKeeper(Engine e, long now) {
+        Map<String, Object> k = new LinkedHashMap<String, Object>();
+        String state = "not listed";
+        try {
+            for (String l : Engine.read(new File(e.data, "state/services.status")).split("\n")) {
+                String[] f = l.trim().split(" +");
+                if (f.length >= 3 && "hmgapi".equals(f[0]) && "log".equals(f[1])) {
+                    state = f[2];
+                    if (f.length >= 5 && f[4].matches("\\d{1,6}")) k.put("fails", Integer.valueOf(f[4]));
+                }
+            }
+        } catch (Exception x) {
+            state = "unknown (no services.status)";
+        }
+        k.put("state", state);
+        File f = new File(e.data, "logs/hmgapi/log.log");
+        if (f.isFile()) {
+            k.put("file_kb", (f.length() + 1023) / 1024);
+            k.put("last_written_s_ago", Math.max(0, (now - f.lastModified()) / 1000));
+        } else {
+            k.put("file_kb", null);
+        }
+        return k;
+    }
+
+    /** logKeeper's answer on one line: "log keeper: running; its file 12 KB, last written 3 s ago" */
+    static String keeperLine(Map<String, Object> lk) {
+        StringBuilder s = new StringBuilder("log keeper: ").append(lk.get("state"));
+        if (lk.get("fails") != null && !Integer.valueOf(0).equals(lk.get("fails"))) s.append(", ").append(lk.get("fails")).append(" fails");
+        return s.append(lk.get("file_kb") == null ? "; no log file, so nothing below from HMG-API's log tag"
+                : "; its file " + lk.get("file_kb") + " KB, last written " + lk.get("last_written_s_ago") + " s ago").toString();
+    }
+
+    /** hmgapid's words for something that went wrong: log_bad in hmgapid.c, the same list (problem-test.sh compares them) */
+    static final String[] DAEMON_BAD = { "fail", "given up", "refused", "can't", "left out", "wasn't" };
+    static final Pattern DAEMON_REQUEST = Pattern.compile("^\\d+ uid \\d+ \\((\\w+)\\) (.*?)(?: -> (\\d+))?( \\(.*\\))?$");
+    static final Pattern DAEMON_EXIT = Pattern.compile("exited, code \\S+ [1-9]");
+
+    /**
+     * whether a line of hmgapid.log is one hmgapid gives logcat as a warning (its log_warns and logline):
+     * the Logs tab and this report say the same. What a line names (a service, a mod) doesn't count
+     */
+    static boolean daemonWarns(String l) {
+        java.util.regex.Matcher m = DAEMON_REQUEST.matcher(l);
+        if (m.find()) {
+            if ("0".equals(m.group(3)) || m.group(4) != null) return false;   // went through, or an ordinary answer
+            // the engine logs every exit that isn't 0 itself, unless it was killed or never started
+            return !"engine".equals(m.group(2)) || m.group(3) == null || m.group(3).length() > 3 || Integer.parseInt(m.group(3)) >= 126;
+        }
+        if (DAEMON_EXIT.matcher(l).find()) return true;
+        String x = l.replaceFirst("(mod enabled|mod disabled|settings saved): .*| [a-z0-9-]+/[a-z0-9_-]+( \\d+)?$", "").toLowerCase(java.util.Locale.ROOT);
+        for (String w : DAEMON_BAD) if (x.contains(w)) return true;
+        return false;
+    }
+
+    /**
+     * One of HMG-API's parts' lines as a report may hold it: the Wi-Fi keeper's without network names or
+     * addresses (names: networkNames), the network keeper's with public addresses cut, as in NetReport;
+     * both without date and time, which would say when the car was home, also where one line quotes
+     * another (a keeper from before a2ask did, and its lines stay in the log)
+     */
+    static String partLine(String l, List<String> names) {
+        if (l.contains(WIFI) || l.contains(NET)) l = LOG_TIME.matcher(l).replaceAll("");
+        int i = l.indexOf(WIFI);
+        if (i > 0) return l.substring(0, i) + WIFI + ProblemLog.scrubWifi(l.substring(i + WIFI.length()), names);
+        return l.contains(NET) ? NetReport.scrub(l) : l;
+    }
+
+    /** logcat's time at a line's start, and a keeper's own (its say) anywhere in it */
+    static final Pattern LOG_TIME = Pattern.compile("(?<!\\d)(\\d{4}-)?\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d(\\.\\d+)?(?!\\d) ?");
+
+    /** hmgapid's warnings kept: the newest DAEMON_LINES, one that came again and again (a mod's refused request) once */
+    static final int DAEMON_LINES = 20;
+
+    /** HMG-API's recent warnings and errors: hmgapid's log (the newest DAEMON_LINES) and the log keeper's (the last 60), scrubbed */
     static List<Object> errors(Engine e) {
         List<String> lines = new ArrayList<String>();
+        Map<String, String> daemon = new LinkedHashMap<String, String>();   // text without its time -> the newest line
         for (String name : new String[] { "hmgapid.log.1", "hmgapid.log" }) {   // LOG_MAX, then .1
             try {
                 File log = new File(e.data, name);
                 if (!log.isFile()) continue;
                 for (String l : Engine.read(log).split("\n")) {
-                    String x = l.toLowerCase();
-                    if (x.contains("error") || x.contains("fail") || x.contains("refused") || x.contains("exception")) lines.add(l);
+                    if (!daemonWarns(l)) continue;
+                    String text = l.replaceFirst("^\\d+ ", "");
+                    daemon.remove(text);
+                    daemon.put(text, l);   // (its time goes in scrub: ten digits)
                 }
             } catch (Exception ignored) {
                 // no log
             }
         }
-        // HMG-API's own log (the log keeper: every process's HMG-API lines), warnings and errors
+        List<Object> out = new ArrayList<Object>();
+        List<String> dl = new ArrayList<String>(daemon.values());
+        for (String l : dl.subList(Math.max(0, dl.size() - DAEMON_LINES), dl.size())) out.add(scrub(l));
+        // HMG-API's own log (the log keeper: every process's HMG-API lines), warnings and errors; not hmgapid's
+        // ("[hmgapi:daemon]", from its own file above, by the same rule), its keepers' as partLine has them
+        List<String> names = null;
         for (String name : new String[] { "log.log.1", "log.log" }) {
             try {
                 File k = new File(e.data, "logs/hmgapi/" + name);
                 if (!k.isFile()) continue;
-                for (String l : Engine.read(k).split("\n")) if (l.contains(" W/HMG-API") || l.contains(" E/HMG-API")) lines.add(l);
+                for (String l : Engine.read(k).split("\n")) {
+                    if ((!l.contains(" W/HMG-API") && !l.contains(" E/HMG-API")) || l.contains(DAEMON)) continue;
+                    if (names == null && l.contains(WIFI)) names = ProblemLog.networkNames(e);
+                    boolean part = l.contains(WIFI) || l.contains(NET);
+                    l = partLine(l, names);
+                    if (part) lines.remove(l);   // again and again (the log keeper keeps some): once, the newest, as hmgapid's
+                    lines.add(l);
+                }
             } catch (Exception ignored) {
                 // unreadable: left out
             }
@@ -471,7 +571,6 @@ final class Report {
         } catch (Exception ignored) {
             // unreadable: left out
         }
-        List<Object> out = new ArrayList<Object>();
         for (int i = Math.max(0, lines.size() - 60); i < lines.size(); i++) out.add(scrub(lines.get(i)));
         // the engine's last error, where it happened (Engine.failedAt): first 30 lines
         try {
@@ -589,11 +688,14 @@ final class Report {
             }
         }
         List<Object> errs = (List<Object>) r.get("errors");
+        Map<String, Object> lk = (Map<String, Object>) r.get("log_keeper");
+        if (!errs.isEmpty() || lk != null) s.append("\n## Recent HMG-API errors\n\n");
+        if (lk != null) s.append("HMG-API's ").append(keeperLine(lk)).append("\n");
         if (!errs.isEmpty()) {
-            s.append("\n## Recent HMG-API errors\n\n```\n");
+            s.append("\n```\n");
             for (Object l : errs) s.append(l).append("\n");
             s.append("```\n");
-        }
+        } else if (lk != null) s.append("\nNone.\n");
         return s.toString();
     }
 

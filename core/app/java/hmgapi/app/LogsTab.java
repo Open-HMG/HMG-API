@@ -8,15 +8,20 @@ import android.widget.TextView;
 
 /**
  * Logs: HMG-API's log (hmgapid log: the log keeper's file, every process's HMG-API
- * lines), newest last, filtered: everything, HMG-API itself, mods (their "[mod]"
- * lines), or warnings and errors only. "Record a problem" opens ProblemPage.
+ * lines), newest last, filtered: everything, HMG-API itself (its hooks, engine and app, and
+ * the parts below), its Wi-Fi keeper ("[hmgapi:wifi]"), network keeper ("[hmgapi:net]"),
+ * hmgapid's services and requests ("[hmgapi:daemon]"), mods (their "[mod]" lines), or
+ * warnings and errors only (LogFilter). When the log keeper isn't running, a line above the log says so
+ * (nothing new is kept: hmgapid log is its old file, or logcat's last seconds without one).
+ * "Record a problem" opens ProblemPage.
  */
 final class LogsTab {
-    static final String[] FILTERS = { "Everything", "HMG-API", "Mods", "Warnings and errors" };
     final MainActivity a;
     LinearLayout chips;
     TextView text;
+    TextView notice;   // keeper, above the log, which opens at its end
     String raw = "";
+    String keeper;   // what's wrong with the log keeper, null when it runs
     static int filter;
     static boolean problem;   // the "Record a problem" page is open
 
@@ -30,7 +35,10 @@ final class LogsTab {
         root.setPadding(Ui.dp(a, 24), Ui.dp(a, 12), Ui.dp(a, 24), Ui.dp(a, 12));
         LinearLayout bar = Ui.row(a);
         chips = Ui.row(a);
-        bar.addView(chips, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(a);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(chips);
+        bar.addView(hs, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         Ui.button(bar, ProblemPage.recording ? "Recording a problem…" : "Record a problem", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -45,6 +53,8 @@ final class LogsTab {
             }
         });
         root.addView(bar);
+        notice = Ui.text(root, "", 18, false, Ui.WARN);
+        notice.setVisibility(View.GONE);
         LinearLayout box = Ui.scrolling(root, 1, LinearLayout.LayoutParams.MATCH_PARENT);
         text = Ui.mono(box);
         text.setText("Loading…");
@@ -55,10 +65,10 @@ final class LogsTab {
 
     void drawChips() {
         chips.removeAllViews();
-        for (int i = 0; i < FILTERS.length; i++) {
+        for (int i = 0; i < LogFilter.FILTERS.length; i++) {
             final int k = i;
             TextView t = new TextView(a);
-            t.setText(FILTERS[i]);
+            t.setText(LogFilter.FILTERS[i]);
             Ui.size(t, 17);
             t.setTextColor(i == filter ? 0xff0a140c : Ui.TEXT);
             t.setBackground(Ui.box(a, i == filter ? Ui.ACCENT : Ui.PANEL2, i == filter ? 0 : Ui.LINE, 12));
@@ -82,12 +92,21 @@ final class LogsTab {
         new Ui.Job<String>() {
             @Override
             String work() throws Exception {
+                String k = null;
+                try {
+                    k = LogFilter.keeperProblem(Hmgapid.call("services", "hmgapi").output);
+                } catch (Exception x) {
+                    // unknown: no line about it
+                }
+                keeper = k;
                 return Hmgapid.call("log").output;
             }
 
             @Override
             void done(String r, Exception e) {
                 raw = e != null ? "" : r;
+                notice.setText(keeper == null ? "" : keeper);
+                notice.setVisibility(keeper == null ? View.GONE : View.VISIBLE);
                 if (e != null) text.setText("Can't read the log: " + e.getMessage());
                 else draw();
             }
@@ -114,12 +133,10 @@ final class LogsTab {
                 src = msg.substring(1, msg.indexOf("] "));
                 msg = msg.substring(msg.indexOf("] ") + 2);
             }
-            if (filter == 1 && !"hmgapi".equals(src)) continue;
-            if (filter == 2 && "hmgapi".equals(src)) continue;
-            if (filter == 3 && level != 'W' && level != 'E') continue;
+            if (!LogFilter.shows(filter, src, level)) continue;
             int color = level == 'E' ? Ui.ERROR : level == 'W' ? Ui.WARN : Ui.TEXT;
             append(s, time(l) + "  ", Ui.OFF);
-            append(s, pad(src, 22), Ui.GREEN);
+            append(s, pad(LogFilter.label(src), 22), Ui.GREEN);
             append(s, msg + "\n", color);
             shown++;
         }

@@ -305,8 +305,51 @@ case "$3 $4" in
 esac
 S
 printf '#!/bin/sh\n:\n' > "$F/bin/chown"
+printf '#!/bin/sh\necho "$*" >> "$FW/logcat"\n' > "$F/bin/log"   # the unit's toolbox log: logcat's HMG-API tag
 chmod +x "$F/bin/"*
 mkdir -p "$F/fw/props" "$X/data/hmgapi/state"
+# say: which of the keeper's lines are warnings in HMG-API's log tag, and one line each there
+{ printf 'nl="\n"\n'; grep '^say() ' "$D/state/wifi.sh"; echo 'say "$1"'; } > "$F/say.sh"
+said() { : > "$F/fw/logcat"; FW=$F/fw PATH=$F/bin:$PATH $UNIT_SH "$F/say.sh" "$1" > "$F/say.out"; cat "$F/fw/logcat"; }
+while IFS= read -r l; do
+    [ -n "$l" ] || continue
+    has "a warning: $l" "-p w -t HMG-API [hmgapi:wifi] $l" "$(said "$l")"
+done <<'S'
+ap2: couldn't start the hotspot on tether, using the car's own hotspot until the next restart
+the car's Wi-Fi checksum not updated, so its Wi-Fi client may not start: exit 1
+home Wi-Fi joined, but its default route (table 95) can't be put in: the mods that asked have no internet through it
+the car on: the car's Wi-Fi client didn't go off (client state 0)
+the hotspot on tether needs rebuilding: hostapd isn't running (the Wi-Fi driver reloaded?)
+the hotspot on tether couldn't be rebuilt (trying again in a minute): no
+projection hotspot on tether: not up yet, trying again in a minute (no)
+projection hotspot on tether: couldn't start (the driver's proptx isn't off (no): the hotspot's handshake would fail)
+projection AP: not up yet, trying again (on in mode 2, but hostapd isn't running)
+projection AP: not up yet, trying again (no Wi-Fi service)
+projection AP: already up, but hostapd isn't running; left alone: a phone is using it (requested by demo)
+projection AP: up in mode 2 (hostapd wasn't running: turned off and on, and it still isn't) (requested by demo)
+DHCP on tether wasn't running: started again
+ap2: HMG-API's Wi-Fi hooks aren't running this boot (a map without their points, or hooks off): the car's own hotspot
+mobile data: netd's NAT refused (no): the hotspot is local only for now
+mobile data: the hotspot connection went down: the hotspot is local only
+S
+while IFS= read -r l; do
+    [ -n "$l" ] || continue
+    has "info: $l" "-p i -t HMG-API [hmgapi:wifi] $l" "$(said "$l")"
+done <<'S'
+projection: home Wi-Fi's 5 GHz is on a radar channel the hotspot can't share: parked, so home Wi-Fi on its 2.4 GHz side (OK) and the hotspot shares that channel
+home Wi-Fi up: the mods that asked go through it; the car stays on mobile data
+home Wi-Fi lost
+the hotspot on tether rebuilt: up
+projection AP: up in mode 2 (hostapd wasn't running: turned off and on, now it is) (requested by demo)
+mobile data off (hmgapid allow hotspot_data off): the hotspot is local only
+the car off: the hotspot off, the car's Wi-Fi client on (client on)
+S
+check "a message of more than one line: one in the tag, its source with all of it" "-p i -t HMG-API [hmgapi:wifi] the hotspot back: up: tether on channel 36 subnet 192.168.77.0/24" \
+    "$(said "the hotspot back: up: tether on channel 36
+subnet 192.168.77.0/24")"
+check "... as it was in the keeper's own file" 2 "$(wc -l < "$F/say.out" | tr -d ' ')"
+check "... and the network keeper's say is the same but for its name" "$(grep '^say() ' "$D/state/wifi.sh" | sed 's/hmgapi:wifi/hmgapi:net/')" "$(grep '^say() ' "$D/state/net.sh")"
+rm -f "$F/fw/logcat"
 echo 2 > "$F/fw/ap"   # the projection hotspot is up
 : > "$F/fw/wifisvc"   # Android's Wi-Fi service is up
 echo 1 > "$F/fw/props/sys.boot_completed"   # Android has finished booting (its Wi-Fi service's driver check is over)
@@ -486,6 +529,7 @@ printf 10.10.10.100 > "$F/fw/props/dhcp.wlan0.dns1"
 : > "$F/fw/ndc.log"
 log=$(wk)
 has "up" "home Wi-Fi up: the mods that asked go through it; the car stays on mobile data" "$log"
+has "... in HMG-API's log tag too, as info" "-p i -t HMG-API [hmgapi:wifi] home Wi-Fi up: the mods that asked go through it" "$(cat "$F/fw/logcat")"
 check "... the update check started, once" "update check" "$(cat "$X/data/hmgapi/wifi/update-check.test")"
 has "... after wifi.json says up (the engine reads it to know it's online)" '"state": "up"' "$(cat "$X/data/hmgapi/wifi/update-check.pub")"
 mkdir -p "$X/proc/sys/net/ipv4/conf/wlan0"; wk >/dev/null
@@ -545,6 +589,7 @@ was=$(cat "$F/fw/props/dhcp.wlan0.dns1"); printf 10.10.10.102 > "$F/fw/props/dhc
 log=$(wk)
 check "the mods' DNS redirect refused: still up" up "$(state)"
 has "... said why" "home Wi-Fi up, but the mods' services' DNS redirect (iptables nat) can't be put in: their lookups stay off" "$log"
+has "... a warning in HMG-API's log tag" "-p w -t HMG-API [hmgapi:wifi] home Wi-Fi up, but the mods' services' DNS redirect" "$(cat "$F/fw/logcat")"
 hasnt "... not a failed step" "home Wi-Fi joined, but" "$log"
 has "... table 95: Wi-Fi's default" "default via 10.4.0.1 dev wlan0 table 95" "$(cat "$F/fw/ip4.route")"
 check "... no redirect to the old server left" "" "$(cat "$F/fw/4/nat/HMGAPI_HOMEDNS")"
@@ -2059,6 +2104,17 @@ echo "$ut" > "$X/proc/uptime"
 echo "$bk" > "$X/proc/sys/kernel/random/boot_id"; rm -f "$A2/failn" "$A2/fallback"; echo 1 > "$F/fw/proptx"; : > "$F/fw/dhd.fail"
 verb ap2 up projection >/dev/null || true; verb ap2 up projection >/dev/null || true; rm -f "$F/fw/dhd.fail"; verb ap2 up projection >/dev/null
 check "two failures, then a start that works: the count starts again" no "$([ -f "$A2/failn" ] && echo yes || echo no)"
+# the keeper's own third try: what the start says itself is a line of its own, not a second time inside the keeper's (with a
+# date and time in the middle, which a Car Report would show)
+verb ap2 down >/dev/null; echo "$(bootnow) 2" > "$A2/failn"; rm -f "$A2/failed.t" "$A2/fallback"; echo 1 > "$F/fw/proptx"; : > "$F/fw/dhd.fail"; : > "$F/fw/logcat"
+log=$(wk)
+check "the keeper's third try fails: fallen back" "fallback" "$(mode2)"
+check "... said once in its log" 1 "$(printf '%s\n' "$log" | grep -c "couldn't start the hotspot on tether")"
+check "... and once in HMG-API's log tag, a warning" "-p w -t HMG-API [hmgapi:wifi] ap2: couldn't start the hotspot on tether, using the car's own hotspot until the next restart" "$(grep "couldn't start the hotspot on tether" "$F/fw/logcat")"
+has "... why, without \"trying again in a minute\"" "projection hotspot on tether: couldn't start (" "$log"
+check "... a date and time only at the start of a line" "" "$(printf '%s\n' "$log" | grep -E '.[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}' || true)"
+check "... none in the tag (logcat puts its own)" "" "$(grep -E '[0-9]{2}:[0-9]{2}:[0-9]{2}' "$F/fw/logcat" || true)"
+rm -f "$F/fw/dhd.fail" "$A2/failn" "$A2/fallback" "$A2/failed" "$A2/failed.t" "$WS/ap.boot"; wk >/dev/null
 verb ap2 down >/dev/null; rm -f "$DEF"; : > "$AL/wifi_ap2"; wk >/dev/null
 bootnow > "$A2/hooks"; rm -f "$A2/fallback" "$A2/failn" "$A2/nohooks"
 # something else turns the car's client off while home Wi-Fi has it (ap2 mode): on again

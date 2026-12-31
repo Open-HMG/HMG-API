@@ -170,6 +170,16 @@ service by its session, and only answers for your own mod. Your settings page co
 `settings.json` ([settings.md](settings.md)): the owner changes a setting in the HMG-API app or
 with `hmgapid setting set`, and a `"live"` one reaches your hooks at once.
 
+**HMG-API's log.** `ctx.log(...)` lines go to logcat's `HMG-API` tag as `[<your id>] ...`, which
+HMG-API's log keeper keeps in `/data/hmgapi/logs/hmgapi/log.log` (logcat itself holds only seconds
+on these units), up to 300 of your lines a minute. The same tag carries HMG-API's own lines: its
+hooks, engine (what it installed, applied or changed, and what failed; setting names, never their
+values) and app, plus `[hmgapi:wifi]` (home Wi-Fi and the second hotspot), `[hmgapi:net]` (network
+rules) and `[hmgapi:daemon]` (hmgapid: services started, exited or given up, requests refused).
+Those three have the same limit, and a line one of them says again and again is kept 3 times,
+then once an hour (home Wi-Fi's info lines always). The app's Logs tab filters on those sources;
+a line above the log says so when the log keeper isn't running. A service's own output stays in its file (`hmgapid service-log`, the Mods tab).
+
 ## Settings per driver profile
 
 The car has three driver profiles: Guest, Profile 1 and Profile 2. Each setting in
@@ -776,8 +786,16 @@ sysctl comes back).
   first. Where two mods match the same traffic differently, the plan says whose rule
   comes first.
 - The Car Report includes the unit's firewall (the stock service and script, every
-  rule and counter), routes and the packets the firewall logged as dropped, so a car
-  that blocks something can be fixed from its report.
+  rule, and the counters of every table: filter, nat and mangle), routes, the packets the
+  firewall logged as dropped, and how many packets HMG-API's own rules dropped or refused,
+  per table and chain (a table that couldn't be read is named; packets of mods kept off mobile
+  data are normal and counted apart), so a car that blocks something can be fixed from its
+  report. The counts start again whenever the network keeper puts its rules in again, e.g. when
+  home Wi-Fi is turned on or off: make the report before changing anything. A packet
+  counted out in `filter` can still be dropped later in `mangle` or `nat`: their counters
+  show it. The ends of the network keeper's and the Wi-Fi keeper's logs go in too, the Wi-Fi
+  one without network names or IP addresses, both with seconds since their first line instead
+  of dates and clock times (a report is public).
 - By hand: `hmgapid sh 'sh /data/hmgapi/state/net.sh once'` checks once;
   `.../net.sh down` takes everything out. The keeper's log:
   `/data/hmgapi/logs/hmgapi/net.log`.
@@ -1220,7 +1238,8 @@ releases (one API call per repo, at most every 6 hours) and offers the newest on
 that is newer than what's installed, in Get mods (Updates), saying where it came from:
 
 - Tag releases `vX.Y.Z` (or `vX.Y.Z-beta.N`, marked as a pre-release). An owner on a
-  final version gets finals; an owner on a pre-release gets that mod's pre-releases too.
+  final version gets finals; an owner on a pre-release also gets the next ones of the same
+  `X.Y.Z` (every one with **Show pre-releases** on).
 - Attach the signed zip as `<id>-<version>.zip` or `<id>-v<version>.zip`, or name your
   own pattern in `mod.json`: `"release_asset": "my-mod-v{version}.zip"` (needed when one
   release carries several mods).
@@ -1235,6 +1254,16 @@ within the hour, and it merges itself once CI passes. The owner can choose its r
 instead (a test build from a fork), or turn updates off, on the mod's page
 (`hmgapid engine update-source <id> catalogue | releases | off | default`).
 HMG-API's maintainers can stop a version for both sources in `catalog/withdrawn.json`.
+
+A listed mod's betas can be in the catalogue too, beside its final:
+`catalog/prerelease/<id>.json`, one pull request per pre-release (`tools/catalog.py add <zip>
+--download <url> --prerelease`), signed with the final's key and newer than it. A mod with
+no final yet can start there. From HMG-API 2.0.0-beta.2, Get mods shows them to owners who
+turn on Settings > Updates > **Show pre-releases**, marked "(pre-release)"; an owner who has
+one of your pre-releases installed gets the next ones of the same `X.Y.Z` (and then your
+final) either way. Your final stays offered where the pre-release can't go in: withdrawn, not
+for that car or HMG-API, or another mod needs the final's version.
+When your final is out, its catalogue entry removes the pre-release entry.
 
 ## Building a mod outside this repo
 
@@ -1323,7 +1352,7 @@ Your author key: `java -cp $HMGAPI_SDK/lib/hmgapi-engine.jar hmgapi.engine.Signi
 kept out of the repository. `deps` gets each mod your `"requires"` names from HMG-API's
 catalogue (`catalog/`): the download, checked against the entry's SHA-256 and signed by its
 author key, which must be on HMG-API's author list; cached in `.hmgapi/deps`. A required
-mod's pre-release isn't in the catalogue: pin it in `hmgapi-deps.txt` at the root,
+mod's pre-release isn't taken from there: pin it in `hmgapi-deps.txt` at the root,
 `<id> <version> <url> <sha256>`, from a release of that mod's own repository. `test` passes
 the folders to your `test.sh` in `HMGAPI_MOD_DEPS`, for `plan_test` (below).
 

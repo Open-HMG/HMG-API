@@ -114,7 +114,7 @@ public final class Engine {
         return b.toString();
     }
 
-    public static final String HMGAPI_VERSION = "2.0.0-beta.1";
+    public static final String HMGAPI_VERSION = "2.0.0-beta.2";
     /**
      * The release a pre-release leads to (1.1.0 for 1.1.0-rc.1): what a mod's "hmgapi"
      * range of final versions is checked against (Version.meetsHmgapi). Updates compare
@@ -376,6 +376,13 @@ public final class Engine {
         // out of the Car Report's last 60
         if (rc == 3 && "plan".equals(opName(args))) EngineLog.i("engine plan -> 3 (a problem in the plan)");
         else if (rc != 0) EngineLog.w("engine " + opName(args) + " -> " + rc);
+        else {
+            String did = e.did != null ? e.did : didLine(args);
+            if (did != null && !did.isEmpty()) {
+                if (e.didFail) EngineLog.w(did);
+                else EngineLog.i(did);
+            }
+        }
         if (!e.mirrors.isEmpty() || !e.restarts.isEmpty()) e.out.add("then    " + e.describeAfter());
         if (e.bindsChanged) e.out.add("then    binds (service restarts; adb may drop for a few seconds)");
         for (String l : e.out) System.out.println(l);
@@ -387,6 +394,35 @@ public final class Engine {
             EngineLog.w("engine " + opName(args) + ": the steps after it (properties, service restarts): " + t.getClass().getName());
         }
         System.exit(rc);
+    }
+
+    /** what an apply, restore or recover did, for HMG-API's log (main); "": nothing to say */
+    String did;
+    /** ... and some of it didn't work: a warning */
+    boolean didFail;
+
+    /**
+     * The commands that change something, for HMG-API's log once they've gone through, so the Logs
+     * tab says what HMG-API did and not only what went wrong: the op and the words that are a mod
+     * id or a switch (on, off, reset), never a path, a value or anything else it was given. An
+     * apply, restore, install, remove, setting or safe mode says more itself (did, EngineLog).
+     */
+    static final java.util.Set<String> DONE_OPS = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "keep", "firmware-reset", "release-held", "catalog-install", "update", "update-hmgapi",
+            "update-source", "uninstall-hmgapi", "audio-effects", "usb-port", "boot-guard", "settings-store", "probe"));
+    /** the ones that only show something when they're given no word */
+    static final java.util.Set<String> STATUS_BARE = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "audio-effects", "usb-port", "boot-guard"));
+
+    static String didLine(String[] args) {
+        String op = opName(args);
+        if (!DONE_OPS.contains(op) || (STATUS_BARE.contains(op) && (args.length < 2 || "status".equals(args[1])))) return null;
+        if ("settings-store".equals(op)) return args.length > 1 && args[1].matches("[a-z0-9][a-z0-9-]{0,63}") ? "settings saved: " + args[1] : null;
+        StringBuilder b = new StringBuilder("engine ").append(op);
+        for (int i = 1; i < args.length && i < 12; i++) {
+            if (args[i].matches("[a-z0-9][a-z0-9-]{0,63}")) b.append(' ').append(args[i]);
+        }
+        return b.append(": done").toString();
     }
 
     /** the op's name for HMG-API's log, never its arguments */
@@ -803,8 +839,10 @@ public final class Engine {
         }
         int rc = 0;
         boolean nothing = p.isEmpty();
+        String what = restoreAll ? "engine restore" : "engine apply" + (own ? " --own" : "") + (trial ? " --trial" : "");
         if (nothing) {
             out.add("nothing to do");
+            did = what + ": nothing to change";
             // the files as they are: their record has the mods and changes that make them now
             if ("apply".equals(cmd) && !restoreAll) {
                 Map<String, Object> was = loadState();
@@ -817,7 +855,8 @@ public final class Engine {
             // files on /system change (and apps may be held): only in P (ParkGate). The restore (back
             // to stock, uninstall's first half) warns out of P and goes on. Refused: nothing changed,
             // and the staged updates go back to staged
-            if (p.filesChange()) {
+            boolean files = p.filesChange();   // asked before apply: it records what it writes, and then nothing differs
+            if (files) {
                 int g = restoreAll ? ParkGate.check(this, "the restore", gearUnknownOk, true) : ParkGate.check(this, "the apply", gearUnknownOk);
                 if (g != 0) {
                     Catalog.stagedBack(this, stagedNow);
@@ -846,6 +885,8 @@ public final class Engine {
             }
             if (rc != 0) Catalog.stagedBack(this, stagedNow);   // refused before any change (room): staged again
             else {
+                did = what + ": done" + (files ? ", /system files changed" : ", no file changed")
+                        + (staged.isEmpty() ? "" : ", updates in: " + Catalog.join(staged, ", "));
                 // a trial's staged updates stay on the record with it: `engine keep` keeps them, undoing the trial puts them back
                 if (!trial) Catalog.stagedDone(this, stagedNow);
                 LiveState.publish(this);
@@ -4296,6 +4337,7 @@ public final class Engine {
     int keep() throws Exception {
         if (!journalFile.exists()) {
             out.add("no trial to keep");
+            did = "";
             return 0;
         }
         Map<String, Object> j = journal();
@@ -4408,6 +4450,9 @@ public final class Engine {
         if (!any && !lost.isEmpty()) out.add((trial ? "trial" : "unfinished apply") + " dropped: nothing put back, " + lost + " left as they are");
         else if (trial) out.add(any ? "trial undone" : "trial dropped: its files were as before it already");
         else out.add(any ? "unfinished apply rolled back" : "unfinished apply dropped: no file had changed yet");
+        did = "engine recover: " + (trial ? "trial" : "unfinished apply") + (any ? " undone" : " dropped")
+                + (!lost.isEmpty() ? ", but " + lost.size() + " file(s) couldn't be put back" : any ? ", what it changed put back" : ", no file put back");
+        didFail = !lost.isEmpty();
         Set<String> held = readHeld();
         if (j.get("held") instanceof List) for (Object o : (List<Object>) j.get("held")) held.add(String.valueOf(o));
         return startHeld(held);

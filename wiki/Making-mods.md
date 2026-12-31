@@ -56,7 +56,9 @@ the zip named as the listed one (or `my-mod-X.Y.Z.zip`): within the hour HMG-API
 Catalogue updates workflow opens the bump, and it merges itself once CI passes if only
 the version changed. Head units read the catalogue as it is on HMG-API's main, so
 owners see it on their next catalogue check, without a HMG-API release. You can still
-open the bump yourself (the same steps with the new zip). The entry's author key can't
+open the bump yourself (the same steps with the new zip). A pre-release (`X.Y.Z-beta.N`)
+isn't picked up by itself: list it with a pull request of its own, the same command with
+`--prerelease`; owners who turn on **Show pre-releases** see it. The entry's author key can't
 change (only your key updates your mod), and its version can't go back. A pull
 request changes only its own author's entry in the trusted list. Listing means the
 package is whole and signed by you; the maintainer reviews each new author before

@@ -54,9 +54,13 @@ computer mode and doesn't read sticks.
 - The head unit's network: its firewall (the car's own rules), routes, and the
   connections the firewall blocked. Device addresses (your phone's, the modem's)
   are taken out.
+- The end of the home Wi-Fi and hotspot log: what they did and why, without network
+  names, keys or addresses. It has no dates or clock times, only the seconds between
+  lines, so it doesn't show when your car was home. It's in the `.json` file only.
 
 ## What's never in it
 
 Your VIN, serial numbers, phone numbers, IMEI, account details, addresses, or anything
 from your own data. Log lines are scrubbed before they go in, and you can open the
-`.md` file next to the report to read it first.
+`.md` file next to the report to read it first (the `.json` file holds more: open it too
+to read everything).

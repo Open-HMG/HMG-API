@@ -151,6 +151,7 @@ public final class Safe {
             e.out.add("can't remove " + f);
             return 1;
         }
+        if (was != on(e.data)) EngineLog.i("safe mode " + arg);
         if ("on".equals(arg)) {
             e.out.add("safe mode on: " + WHAT + ".");
             e.out.add("Turn it off with the switch in HMG-API's Settings, or hmgapid engine safe off.");

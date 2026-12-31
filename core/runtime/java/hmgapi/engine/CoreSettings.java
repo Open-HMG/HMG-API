@@ -80,6 +80,10 @@ public final class CoreSettings {
                 "The app shows it the other way round, as \"Check for updates when home Wi-Fi connects\".");
         add("auto_stage_updates", "toggle", false, "live", true, "allow:auto_stage_updates", "Download mod updates when checking",
                 "They wait until you apply.");
+        add("prereleases", "toggle", false, "live", true, "allow:prereleases", "Show pre-releases",
+                "Offers betas and other pre-releases too: HMG-API's, and the mods' in Get mods and their updates. Off: final "
+                + "releases only, except that a mod (or HMG-API) you have a pre-release of goes on to that version's next ones. Also on with "
+                + "hmgapi.json \"catalog\": {\"prereleases\": true}.");
         add("catalog", "object", new LinkedHashMap<String, Object>(), "live", false, "json:catalog", "The update catalogue",
                 "{\"base\": \"https://.../\"} for another catalogue (a fork, a test), {\"prereleases\": true} to be offered every pre-release.");
         // Settings > Home Wi-Fi

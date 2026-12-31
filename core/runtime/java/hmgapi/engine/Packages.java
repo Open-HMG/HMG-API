@@ -80,6 +80,8 @@ final class Packages {
             e.chmodTree(installed);
             e.out.add("installed " + v.id + " " + v.version + (v.uuid != null ? " (author key " + v.uuid + ")" : " (unsigned)")
                     + (wasOff ? ", still turned off" : ""));
+            EngineLog.i("installed " + v.id + " " + v.version + (v.uuid != null ? " (author key " + v.uuid + ")" : " (unsigned)")
+                    + (wasOff ? ", still turned off" : ""));
             scriptWarnings(e, installed);
             String fx = AudioEffects.clearOff(e, v.id);   // an update (or the mod installed again) turns its effects back on
             if (fx != null) e.out.add("note     " + v.id + "'s audio effects are on again (the guard had turned them off: " + fx + ")");
@@ -269,6 +271,7 @@ final class Packages {
         ignoreSystem(e, id, false);
         LiveState.publish(e);
         Catalog.updatesChanged(e);
+        EngineLog.i("removed " + id);
         e.out.add("removed " + id + " with its logs and service data (its settings stay in /data/hmgapi/settings); run `engine apply` to put its files back to stock");
         return 0;
     }
