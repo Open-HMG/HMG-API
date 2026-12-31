@@ -77,7 +77,24 @@ for it there.
 
 ## Get mods
 
-The catalogue on the left (mods the HMG-API project lists, downloaded over home Wi-Fi), as
+Manual checks and downloads prefer home Wi-Fi. If it isn't available and your phone
+already shares its connection over Bluetooth PAN, they can use your phone's data.
+Automatic checks and staging stay on home Wi-Fi.
+
+Pairing for calls or audio alone may leave PAN disconnected. On the IONIQ 5 tested,
+the owner installed the separate **Bluetooth PAN** mod, enabled Bluetooth tethering
+on the phone, then selected the paired phone in the Bluetooth PAN app and tapped
+**Connect**. HMG-API uses that connection. It doesn't start or reconnect PAN.
+
+If PAN drops when wireless CarPlay or Android Auto starts, check that the same
+phone is still sharing data, reconnect in Bluetooth PAN and tap **Check now**.
+If the app reports that the car's firewall blocks PAN, use home Wi-Fi instead.
+HMG-API leaves the firewall unchanged.
+
+Opening either tab reads saved results. Tap **Check now** to verify internet access.
+**Connect to home Wi-Fi (15 min)** stays available until home Wi-Fi is connected.
+
+The catalogue on the left shows mods the HMG-API project lists as
 cards with a search box and filters (works on this car, all, updates, installed, not
 installed); tap a card for everything about it. Updates on the right: newer versions of your
 mods and of HMG-API, **Update all** (a mod that can't be updated is left as it is, and the

@@ -74,6 +74,12 @@ check "no catalogue yet: an empty list" 0 "$(j 'len(d["mods"])')"
 check "... online (here: the test web)" True "$(j 'd["online"]')"
 
 # ---- home Wi-Fi off: nothing fetched
+for tab in catalog updates; do
+    offline "$tab"
+    has "$tab explains offline before a refresh" "Home Wi-Fi is off" "$(j 'd["offline"]')"
+    offline "$tab" --refresh
+    has "$tab failed refresh gives parking advice" "Connect to home Wi-Fi in P" "$(j 'd["error"]')"
+done
 hlog > /dev/null
 offline catalog --refresh
 has "home Wi-Fi off: not fetched, said why" "Home Wi-Fi is off" "$out"
@@ -82,6 +88,7 @@ check "... nothing asked of GitHub" no "$([ -f $W/requests.log ] && echo yes || 
 mkdir -p "$D/public"; echo '{"state": "searching", "rssi": 0, "freq": 0}' > "$D/public/wifi.json"
 offline catalog --refresh
 has "home Wi-Fi not joined yet: said so" "home Wi-Fi isn't connected (searching)" "$out"
+has "offline advice for a parked owner" "Connect to home Wi-Fi in P" "$out"
 echo '{"state": "failed", "rssi": 0, "freq": 0}' > "$D/public/wifi.json"
 offline catalog --refresh
 has "home Wi-Fi joined but a step refused: said so" "home Wi-Fi joined, but its routes or DNS couldn't be set up" "$out"
@@ -97,6 +104,65 @@ mkdir -p "$D/settings/allow"; : > "$D/settings/allow/home_wifi"; echo '{"state":
 offline catalog --refresh
 has "home Wi-Fi switched on a moment ago: try again, not \"off\"" "home Wi-Fi is on, but not set up yet: try again in a few seconds" "$out"
 rm -f "$D/settings/allow/home_wifi"
+echo '{"state":"searching"}' > "$D/public/wifi.json"
+
+# A disconnected phone can leave every DHCP field behind.
+(
+    export HMGAPI_PROPS="dhcp.bt-pan.ipaddress=172.20.10.2 dhcp.bt-pan.dns1=172.20.10.1 dhcp.bt-pan.result=ok"
+    echo '9: bt-pan inet 172.20.10.2/28 scope global bt-pan' > "$R/pan-addr"
+    echo 'default via 172.20.10.1' > "$R/pan-route"
+    offline catalog
+    check "manual PAN" bluetooth-pan "$(j 'd["transport"]')"
+    offline updates
+    check "updates PAN" bluetooth-pan "$(j 'd["transport"]')"
+    for service in running stopped; do
+        HMGAPI_PROPS="$HMGAPI_PROPS init.svc.iptrules=$service" offline catalog --refresh
+        check "firewall ($service) overrides valid PAN lease" none "$(j 'd["transport"]')"
+        has "catalogue explains firewall" "firewall blocks Bluetooth PAN" "$(j 'd["error"]')"
+        HMGAPI_PROPS="$HMGAPI_PROPS init.svc.iptrules=$service" offline updates
+        has "updates explains firewall" "firewall blocks Bluetooth PAN" "$(j 'd["offline"]')"
+    done
+    offline update-check
+    has "automatic check stays on Wi-Fi" "home Wi-Fi isn't connected" "$out"
+    check "PAN doesn't consume the Wi-Fi check window" no "$([ -f "$D/catalog/last-check" ] && echo yes || echo no)"
+    echo '9: bt-pan inet 172.20.10.3/28 scope global bt-pan' > "$R/pan-addr"
+    offline catalog
+    check "old lease on a different address" none "$(j 'd["transport"]')"
+    echo '9: bt-pan inet 172.20.10.2/28 scope global bt-pan' > "$R/pan-addr"
+    (
+        export HMGAPI_PROPS="dhcp.bt-pan.ipaddress=172.20.10.2 dhcp.bt-pan.dns1=300.1.1.1 dhcp.bt-pan.result=ok"
+        offline catalog
+        check "invalid PAN DNS" none "$(j 'd["transport"]')"
+        exit "$fail"
+    ) || fail=1
+    mkdir -p "$D/wifi"
+    echo '192.168.1.1 192.168.1.1' > "$D/wifi/lease"
+    echo '{"state":"up"}' > "$D/public/wifi.json"
+    offline catalog
+    check "Wi-Fi wins" home-wifi "$(j 'd["transport"]')"
+    HMGAPI_PROPS="$HMGAPI_PROPS init.svc.iptrules=running" offline catalog
+    check "PAN firewall leaves Wi-Fi usable" home-wifi "$(j 'd["transport"]')"
+    rm "$D/wifi/lease"
+    offline catalog
+    check "missing lease" bluetooth-pan "$(j 'd["transport"]')"
+    echo '{"state":"searching"}' > "$D/public/wifi.json"
+    echo '172.20.10.0/28 scope link' > "$R/pan-route"
+    offline catalog
+    check "no default" none "$(j 'd["transport"]')"
+    rm "$R/pan-addr" "$R/pan-route"
+    offline catalog
+    check "stale DHCP" none "$(j 'd["transport"]')"
+    has "lost PAN link" "Check phone tethering" "$(j 'd["offline"]')"
+    echo '10: bt-pan inet 172.20.10.2/28 scope global bt-pan' > "$R/pan-addr"
+    echo 'default via 172.20.10.1' > "$R/pan-route"
+    offline catalog
+    check "new command after PAN reconnect" bluetooth-pan "$(j 'd["transport"]')"
+    export HMGAPI_PROPS="dhcp.bt-pan.ipaddress=172.20.10.2 dhcp.bt-pan.dns1=172.20.10.1 dhcp.bt-pan.result=failed"
+    offline updates
+    check "failed DHCP despite routes still present" none "$(j 'd["transport"]')"
+    rm "$R/pan-addr" "$R/pan-route"
+    exit "$fail"
+) || fail=1
 
 # ---- the catalogue, from GitHub's listing (no index.json)
 eng catalog --refresh

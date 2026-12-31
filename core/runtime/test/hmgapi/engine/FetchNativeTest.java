@@ -76,8 +76,56 @@ public final class FetchNativeTest {
     static String lib, ssl;
 
     static int fetch(int port, File out, int max, int timeoutMs) {
+        return fetch(port, out, max, timeoutMs, 0, 0);
+    }
+
+    static int fetch(int port, File out, int max, int timeoutMs, int index, int source) {
         byte[] req = "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".getBytes();
-        return NativeFetch.fetch(ssl, "libc", "localhost@127.0.0.1", String.valueOf(port), req, out.getPath(), max, timeoutMs);
+        return NativeFetch.fetchVia(ssl, "libc", "localhost@127.0.0.1", String.valueOf(port), req, out.getPath(), max, timeoutMs, index, source);
+    }
+
+    static int address(String ip) throws Exception {
+        return java.nio.ByteBuffer.wrap(InetAddress.getByName(ip).getAddress()).order(java.nio.ByteOrder.nativeOrder()).getInt();
+    }
+
+    static void pan(File dir, final byte[] whole) throws Exception {
+        int index = java.net.NetworkInterface.getByName("lo").getIndex();
+        check("loopback has a positive index", index > 0);
+        if (index <= 0) return;
+        // A second loopback address distinguishes explicit binding from the default 127.0.0.1.
+        final InetAddress src = InetAddress.getByName("127.0.0.2");
+        int source = address("127.0.0.2");
+        try (final DatagramSocket udp = new DatagramSocket(0, InetAddress.getByName("127.0.0.1"))) {
+            String port = String.valueOf(udp.getLocalPort());
+            File dns = new File(dir, "pan-dns"), tls = new File(dir, "pan-tls");
+            int https = server(new Mode() {
+                public void serve(Socket raw, SSLSocket s, OutputStream o) throws Exception {
+                    if (!src.equals(raw.getInetAddress())) return;
+                    o.write(whole); o.flush(); closeTls(s, raw);
+                }
+            });
+            for (int[] route : new int[][] {{index + 1, source}, {index, 0}, {index, address("192.0.2.123")}}) {
+                String label = route[0] != index ? "wrong index" : route[1] == 0 ? "no source" : "stale source";
+                int n = NativeFetch.dnsVia("libc", "127.0.0.1", port, new byte[]{1}, dns.getPath(), 1000, route[0], route[1]);
+                check("PAN DNS rejects " + label, n == -12 && !dns.exists());
+                check("PAN HTTPS rejects " + label, fetch(https, tls, 1000, 2000, route[0], route[1]) == -12 && !tls.exists());
+            }
+            Thread responder = new Thread() {
+                public void run() {
+                    try {
+                        DatagramPacket p = new DatagramPacket(new byte[32], 32);
+                        udp.receive(p);
+                        if (src.equals(p.getAddress()) && p.getData()[0] == 42) udp.send(p);
+                    } catch (java.io.IOException ignored) { /* client times out and fails the check */ }
+                }
+            };
+            responder.setDaemon(true);
+            responder.start();
+            int n = NativeFetch.dnsVia("libc", "127.0.0.1", port, new byte[]{42}, dns.getPath(), 2000, index, source);
+            check("PAN DNS uses the selected source", n == 1 && Files.readAllBytes(dns.toPath())[0] == 42);
+            n = fetch(https, tls, 1000, 5000, index, source);
+            check("PAN HTTPS uses the selected source", n == whole.length && java.util.Arrays.equals(whole, Files.readAllBytes(tls.toPath())));
+        }
     }
 
     public static void main(String[] args) throws Exception {
@@ -92,6 +140,7 @@ public final class FetchNativeTest {
         File d = Files.createTempDirectory("fetchnative").toFile();
         final byte[] whole = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello".getBytes();
 
+        if ("Linux".equals(System.getProperty("os.name"))) pan(d, whole);
         File out = new File(d, "a1");
         int n = fetch(server(new Mode() {
             public void serve(Socket raw, SSLSocket s, OutputStream o) throws Exception { o.write(whole); o.flush(); closeTls(s, raw); }
@@ -141,7 +190,7 @@ public final class FetchNativeTest {
         }), link, 1000, 5000);
         check("an answer file that's a link: not followed (" + n + ")", n == -8 && !target.exists());
 
-        n = NativeFetch.fetch(ssl, "libc", "localhost", "443", whole, new File(d, "a7").getPath(), 1000, 5000);
+        n = NativeFetch.fetchVia(ssl, "libc", "localhost", "443", whole, new File(d, "a7").getPath(), 1000, 5000, 0, 0);
         check("no address (the system resolver is never used): refused (" + n + ")", n == -11);
 
         // DNS: one UDP exchange
@@ -163,16 +212,19 @@ public final class FetchNativeTest {
         t.setDaemon(true);
         t.start();
         out = new File(d, "dns1");
-        n = NativeFetch.dns("libc", "127.0.0.1", String.valueOf(us.getLocalPort()), "query".getBytes(), out.getPath(), 2000);
+        n = NativeFetch.dnsVia("libc", "127.0.0.1", String.valueOf(us.getLocalPort()),
+                "query".getBytes(), out.getPath(), 2000, -1, 0);
+        check("invalid route fails before sending", n == -12 && !out.exists());
+        n = NativeFetch.dnsVia("libc", "127.0.0.1", String.valueOf(us.getLocalPort()), "query".getBytes(), out.getPath(), 2000, 0, 0);
         check("DNS: the answer written (" + n + ")", n == 6 && "query*".equals(new String(Files.readAllBytes(out.toPath()))));
         us.close();
         final DatagramSocket quiet = new DatagramSocket(0, InetAddress.getByName("127.0.0.1"));
         t0 = System.nanoTime();
-        n = NativeFetch.dns("libc", "127.0.0.1", String.valueOf(quiet.getLocalPort()), "query".getBytes(), new File(d, "dns2").getPath(), 1000);
+        n = NativeFetch.dnsVia("libc", "127.0.0.1", String.valueOf(quiet.getLocalPort()), "query".getBytes(), new File(d, "dns2").getPath(), 1000, 0, 0);
         ms = (System.nanoTime() - t0) / 1000000;
         check("DNS: no answer times out (" + n + ", " + ms + " ms)", n == -10 && ms < 5000 && !new File(d, "dns2").exists());
         quiet.close();
-        n = NativeFetch.dns("libc", "dns.example", "53", "q".getBytes(), new File(d, "dns3").getPath(), 1000);
+        n = NativeFetch.dnsVia("libc", "dns.example", "53", "q".getBytes(), new File(d, "dns3").getPath(), 1000, 0, 0);
         check("DNS: a server that isn't an address refused (" + n + ")", n == -3);
         System.exit(failed == 0 ? 0 : 1);
     }
