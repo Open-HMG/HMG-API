@@ -10,9 +10,11 @@ Every file and setting HMG-API or its mods changed goes back to stock. HMG-API's
 data (mods, settings, backups) stays in /data/hmgapi, so installing again later
 picks up where you left off.
 
-Copy everything in this folder to the top level of an empty USB stick formatted
-as exFAT, with a Master Boot Record (MBR) partition table, as for the install
-stick. Don't reuse a stick with a car software update on it, and don't put the
+If you wrote this stick from the .img.xz download, it's ready: go to step 1.
+
+If you unpacked the .7z, copy everything in this folder to the top level of an
+empty USB stick formatted as exFAT, with a Master Boot Record (MBR) partition
+table, as for the install stick. Don't reuse a stick with a car software update on it, and don't put the
 install stick's files on the same stick: delete everything else first.
 
 Then, with the car in P:

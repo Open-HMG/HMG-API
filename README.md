@@ -73,10 +73,12 @@ in the catalogue installs from its zip on a USB stick
 
 It takes about 15 minutes. **Keep the car in P and switched on until the end.**
 
-1. Download `hmgapi-<version>.zip` from
-   [the release](https://github.com/Open-HMG/HMG-API/releases/tag/v2.0.0-beta.1) and unzip it
-   onto an **empty** USB stick (exFAT, with an MBR partition table). Don't use a stick with a car
-   software update on it.
+1. Download `hmgapi-<version>.img.xz` (about 2 MB) from
+   [the release](https://github.com/Open-HMG/HMG-API/releases) and write it to a USB stick with
+   [Rufus](https://rufus.ie), [balenaEtcher](https://etcher.io) or
+   [USBImager](https://gitlab.com/bztsrc/usbimager). **This erases the stick.** Rather copy the
+   files, or is it 2.0.0-beta.1, which has only `hmgapi-2.0.0-beta.1.zip`? See
+   [Put it on a stick](wiki/Installing-HMG-API.md#put-it-on-a-stick).
 2. Put the stick in the head unit, restart the head unit and wait about three minutes. A "no
    update files" message is normal.
 3. **Take the stick out** and restart the head unit again. About two minutes after the screen comes
@@ -88,8 +90,9 @@ It takes about 15 minutes. **Keep the car in P and switched on until the end.**
    from connecting.
 6. Restart once more. HMG-API is in the app menu.
 
-The [install guide](wiki/Installing-HMG-API.md) has every step in full, and what to do if the head
-unit doesn't read the stick.
+The [install guide](wiki/Installing-HMG-API.md) also covers copying the files by hand, NEMESIS and
+updating. If it doesn't work, see
+[The install didn't work](wiki/Troubleshooting.md#the-install-didnt-work).
 
 ### Coming from 1.x
 
@@ -113,7 +116,7 @@ unit doesn't read the stick.
 - **A car software update removes HMG-API's system files.** Install HMG-API again afterwards
   ([Updating the head unit software](wiki/Updating-the-head-unit-software.md)).
 - **To remove HMG-API,** use **Settings → Uninstall**, or the uninstall stick
-  (`hmgapi-<version>-uninstall.zip`) if the app won't open. Every file goes back to stock
+  (`hmgapi-<version>-uninstall.img.xz`) if the app won't open. Every file goes back to stock
   ([Uninstalling](wiki/Uninstalling.md)).
 
 ## Will it work on my car?
@@ -211,12 +214,14 @@ its factory init slot installs at the next restart. It needs nothing on the unit
 ADB, no Engineering Mode, no over-the-air updates — so it is the only one in the README, the
 wiki and the release notes.
 
-A release has that stick, `hmgapi-<v>.zip` (installation and update: plugged into a unit with
-an older HMG-API it updates it, and its `HMGAPI/updates` holds the signed update for the app's
-Check the USB stick, under the same name), plus `hmgapi-<v>-update.zip`, that signed update on its own (the
-app's home Wi-Fi update downloads it by that name), `hmgapi-<v>-uninstall.zip` (the same
-route built to uninstall, for an owner with no working app and no adb), the mod SDK and
-`SHA256SUMS`. No release carries mods: owners get them from Get mods, or a mod's own release.
+A release has that stick as `hmgapi-<v>.img.xz`, a whole stick to write with a USB image writer,
+and as `hmgapi-<v>.7z`, the same files to copy (installation and update: plugged into a unit
+with an older HMG-API it updates it, and its `HMGAPI/updates` holds the signed update for the
+app's Check the USB stick), plus `hmgapi-<v>-update.zip`, that signed update on its own (the app's
+home Wi-Fi update downloads it by that name), `hmgapi-<v>-uninstall.img.xz` and `.7z` (the
+same route built to uninstall, for an owner with no working app and no adb), the mod SDK and
+`SHA256SUMS`. The stick holds 260 packages with one payload, about 400 MB; `tools/mkstick.py`
+packs that into about 2 MB, which a zip can't. No release carries mods: owners get them from Get mods, or a mod's own release.
 
 The rest still build locally (`tools/mkinstallers.sh`) and are still tested. They are **for
 maintainers and testers, not advertised to owners**. A release also attaches the DSP stick, but
@@ -238,7 +243,7 @@ installed alongside it (`install/nemesis/README.md`).
 ./build.sh
 ```
 
-Everything goes to `out/`. Needs clang + lld, JDK 17 and the Android SDK (build-tools, a platform `android.jar`). No manufacturer files: the loader links against stand-ins for the head unit's libraries (`core/loader/syslib-stubs.sh`, the same bytes as linking the unit's own). Without HMG-API's signing key (`HMGAPI_KEY`) the app is signed with a throwaway key.
+Everything goes to `out/`. Needs clang + lld, JDK 17 and the Android SDK (build-tools, a platform `android.jar`); `tools/mkinstallers.sh` needs 7-Zip (`7zip`) too. No manufacturer files: the loader links against stand-ins for the head unit's libraries (`core/loader/syslib-stubs.sh`, the same bytes as linking the unit's own). Without HMG-API's signing key (`HMGAPI_KEY`) the app is signed with a throwaway key.
 
 GitHub Actions: `ci.yml` builds and runs the off-car tests a push or pull request touches (`tools/test-select.py`; every one weekly), and the fast tier on macOS; `release.yml` turns a version tag (`v1.0.0-beta.1`) into a signed draft release (keys in the `release` environment; every catalogue mod is checked against it first, `tools/mod-compat.sh`, and none is attached); `wiki.yml` publishes `wiki/` to the GitHub wiki.
 

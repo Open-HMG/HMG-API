@@ -35,7 +35,7 @@ final class SelfUninstall {
         File script = new File(e.data, "uninstall.sh");
         if (!script.isFile()) {
             e.out.add("refused: no uninstaller at /data/hmgapi/uninstall.sh. Use the uninstall stick instead "
-                    + "(hmgapi-<version>-uninstall.zip on HMG-API's Releases page): it carries its own uninstaller.");
+                    + "(hmgapi-<version>-uninstall on HMG-API's Releases page): it carries its own uninstaller.");
             return 1;
         }
         int g = ParkGate.check(e, "the uninstall", unknownOk);   // never notParkedOk: see above

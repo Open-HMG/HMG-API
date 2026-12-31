@@ -28,4 +28,4 @@ What happened is in `HMGAPI/install.log` on the stick. Keep the stick: its
 see [If the head unit has NEMESIS on it](Installing-HMG-API#if-the-head-unit-has-nemesis-on-it).
 
 **If the stick says "don't restart the head unit"**, don't: see the caution on
-[Installing HMG-API](Installing-HMG-API#if-the-head-unit-has-nemesis-on-it).
+[Installing HMG-API](Installing-HMG-API#install-it).

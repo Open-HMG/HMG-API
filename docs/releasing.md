@@ -98,8 +98,10 @@ A maintainer merges it and pushes the tag on that branch; the release workflow b
 **draft** once its `release` environment is approved. A
 maintainer checks the draft off-car: every file in `SHA256SUMS`, the version in the
 update package, and the same signed update in the stick's `HMGAPI/updates`. A release's files:
-`hmgapi-<version>.zip` (the USB stick: installation and update), `hmgapi-<version>-uninstall.zip`
-(the uninstall stick), `hmgapi-<version>-update.zip` (the signed update; the app's home Wi-Fi
+`hmgapi-<version>.img.xz` (the USB stick, installation and update, as an image to write) and
+`hmgapi-<version>.7z` (the same files to copy), `hmgapi-<version>-uninstall.img.xz` and
+`.7z` (the uninstall stick), about 2 MB each (`tools/mkstick.py`; the workflow stops at a file
+over 20 MB), `hmgapi-<version>-update.zip` (the signed update; the app's home Wi-Fi
 update downloads it by that name), the mod SDK and `SHA256SUMS`, plus `hmgapi-<version>-usb.zip`
 (the Engineering Mode DSP stick), unlisted: only the install page's fallback for a car that
 doesn't read the USB stick names it (#468), and it goes once that route is confirmed on every car
@@ -163,7 +165,7 @@ tag `test-<name>`, built, tested and signed by the release workflow like a relea
 published as a GitHub pre-release titled "Test build" (GitHub has no third kind), never
 Latest. It keeps the version it's built on (1.1.0-rc.5), so the app offers it as
 **Reinstall HMG-API** and the next release updates over it. Its files carry the name
-(`hmgapi-2.0.0-alpha.1-report-oom-1.zip`, `hmgapi-2.0.0-alpha.1-report-oom-1-update.zip`), and a Car Report from it says which build
+(`hmgapi-2.0.0-alpha.1-report-oom-1.img.xz`, `hmgapi-2.0.0-alpha.1-report-oom-1-update.zip`), and a Car Report from it says which build
 it is (`HMG-API 1.1.0-rc.5 (build b7fcb86 …)`).
 
 ```

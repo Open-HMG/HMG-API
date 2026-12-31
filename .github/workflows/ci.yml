@@ -83,7 +83,7 @@ jobs:
         run: |
           case " $TESTS " in *" all "*|*tools/mkicon*) im=imagemagick ;; *) im= ;; esac   # mkicon-test only
           sudo apt-get update -q
-          sudo apt-get install -yq clang lld qemu-user-static binfmt-support zip unzip mksh $im
+          sudo apt-get install -yq clang lld qemu-user-static binfmt-support zip unzip mksh exfatprogs 7zip $im
           pip install --require-hashes -r tools/requirements.txt
 
       - name: Build
@@ -129,7 +129,10 @@ jobs:
         if: steps.pick.outputs.tests == 'all'
         with:
           name: hmgapi-test-build
-          path: out/dist/*.zip
+          path: |
+            out/dist/*.zip
+            out/dist/*.xz
+            out/dist/*.7z
           retention-days: 14
 
   # tools/test-all.sh --fast where most contributors are: no ARM toolchain, no build

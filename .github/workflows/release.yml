@@ -9,9 +9,10 @@
 # Secrets (in the "release" environment, which only v* and test-* tags can use, each run approved by a maintainer): HMGAPI_APP_P12 (base64) and HMGAPI_APP_PASS, the app's signing key;
 # HMGAPI_RELEASE_KEY and HMGAPI_RELEASE_KEY_PUB (base64), the release key the app
 # checks updates against. A release attaches no mods (2.0): owners get them from Get mods
-# or the mods' own releases; core signs no mod. Its files: the USB stick (hmgapi-<v>.zip,
-# installation and update), the uninstall stick (hmgapi-<v>-uninstall.zip, the same route
-# built to uninstall), the signed update the app installs (hmgapi-<v>-update.zip),
+# or the mods' own releases; core signs no mod. Its files: the USB stick (installation
+# and update) and the uninstall stick (the same route built to uninstall), each as an image to
+# write (hmgapi-<v>.img.xz, hmgapi-<v>-uninstall.img.xz) and as files to copy (.7z), about
+# 2 MB each (tools/mkstick.py), the signed update the app installs (hmgapi-<v>-update.zip),
 # the mod SDK and SHA256SUMS. Also the Engineering Mode DSP stick (hmgapi-<v>-usb.zip), unlisted:
 # only the install page's "no ready file" fallback names it, for a car that doesn't read the USB
 # stick (#468), until that route is confirmed on every car family. The adb download
@@ -46,7 +47,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq clang lld qemu-user-static binfmt-support zip unzip mksh
+          sudo apt-get install -yq clang lld qemu-user-static binfmt-support zip unzip mksh exfatprogs 7zip
           pip install --require-hashes -r tools/requirements.txt
 
       - name: The tag is this version
@@ -94,21 +95,24 @@ jobs:
         run: |
           tools/mkinstallers.sh
           mkdir -p out/assets
-          cp out/dist/hmgapi-"$VERSION".zip out/assets/   # the USB stick: installation and update
-          cp out/dist/hmgapi-"$VERSION"-uninstall.zip out/assets/   # the uninstall stick: no app or adb needed
+          cp out/dist/hmgapi-"$VERSION".img.xz out/dist/hmgapi-"$VERSION".7z out/assets/   # the USB stick: installation and update
+          cp out/dist/hmgapi-"$VERSION"-uninstall.img.xz out/dist/hmgapi-"$VERSION"-uninstall.7z out/assets/   # the uninstall stick: no app or adb needed
           cp out/dist/hmgapi-"$VERSION"-usb.zip out/assets/   # the DSP stick, unlisted: the fallback for a car that doesn't read the stick (#468)
           cp out/releases/hmgapi-"$VERSION".zip out/assets/hmgapi-"$VERSION"-update.zip   # the signed update
           cp out/dist/hmgapi-mod-sdk-"$VERSION".zip out/assets/
           if [ -n "$TESTNAME" ]; then   # a test build: its name in every file
             rm -f out/assets/hmgapi-mod-sdk-*.zip   # mod repos pin a release's SDK, never a test build's
-            for f in out/assets/hmgapi-"$VERSION"-*.zip; do
+            for f in out/assets/hmgapi-"$VERSION"-*; do
               mv "$f" "out/assets/hmgapi-$VERSION-$TESTNAME-${f#out/assets/hmgapi-$VERSION-}"
             done
-            mv out/assets/hmgapi-"$VERSION".zip out/assets/hmgapi-"$VERSION-$TESTNAME".zip
+            for x in img.xz 7z; do mv out/assets/hmgapi-"$VERSION.$x" out/assets/hmgapi-"$VERSION-$TESTNAME.$x"; done
             # the build stamp must name the tagged commit: no uncommitted changes
             case "$(cat out/payload/BUILD)" in *+*) echo "the build says $(cat out/payload/BUILD)"; exit 1 ;; esac
           fi
-          (cd out/assets && sha256sum *.zip > SHA256SUMS)
+          # a stick grown back to its 260 copies (the payload outgrew mkstick.py's DICT) stops here
+          big=$(find out/assets -type f -size +20M)
+          [ -z "$big" ] || { echo "larger than a release's files should be: $big"; exit 1; }
+          (cd out/assets && sha256sum *.zip *.xz *.7z > SHA256SUMS)
 
       - name: Draft release
         env:

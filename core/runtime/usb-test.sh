@@ -125,7 +125,7 @@ has "... says so" "no USB stick written" "$out"
 rm -f $R/data/hmgapi/uninstall.sh
 eng uninstall-hmgapi
 check "uninstall-hmgapi: no uninstaller on the unit: refused" 1 $rc
-has "... says to use the uninstall stick" "the uninstall stick instead (hmgapi-<version>-uninstall.zip" "$out"
+has "... says to use the uninstall stick" "the uninstall stick instead (hmgapi-<version>-uninstall on HMG-API's Releases page)" "$out"
 eng uninstall-hmgapi --all
 check "uninstall-hmgapi: an unknown option: usage" 2 $rc
 cat > $R/data/hmgapi/uninstall.sh <<EOF

@@ -5,8 +5,11 @@ For a head unit with nothing installed yet. It needs no ADB, no Engineering Mode
 and no over-the-air updates: the head unit's own update software reads the stick,
 and HMG-API installs at the restart after that.
 
-Copy everything in this folder to the top level of an empty USB stick formatted
-as exFAT, with a Master Boot Record (MBR) partition table.
+If you wrote this stick from the .img.xz download, it's ready: go to step 1.
+
+If you unpacked the .7z, copy everything in this folder to the top level of an
+empty USB stick formatted as exFAT, with a Master Boot Record (MBR) partition
+table. Leave the new_system_package_ files packed: the car reads them as they are.
 
   On a Mac, Disk Utility's Erase: Format ExFAT, Scheme Master Boot Record. The
   default scheme (GUID) is not read. On Windows, Format with exFAT keeps the

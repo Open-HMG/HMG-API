@@ -14,7 +14,7 @@ run-through, which remaps every car.
     `pip install --require-hashes -r tools/requirements.txt` (in a venv if pip refuses).
     A plain `pip install bsdiff4` gets 1.4, which the delta tools don't work with.
   - `./build.sh`, then `tools/test-all.sh`: every suite, as CI runs them. Also needs
-    clang + lld, qemu-arm (binfmt), mksh and the Android SDK, so in practice Linux.
+    clang + lld, qemu-arm (binfmt), mksh, 7-Zip and the Android SDK, so in practice Linux.
     `git diff --name-only main | tools/test-select.py` names the tests your change
     needs, the same ones CI runs.
 - Say which cars (model, region, software version) a change was tested on, or "off-car only".
