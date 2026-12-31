@@ -51,6 +51,13 @@
       "repos": [
         "https://github.com/isaacwisdom/bluetooth-pan-hmgapi"
       ]
+    },
+    "e5b72fe0-5b85-8d49-9a2f-cd175f08e9cb": {
+      "name": "Open-HMG",
+      "projects": "Phone Turn-by-Turn (its own key: one key per mod)",
+      "repos": [
+        "https://github.com/Open-HMG/projection-tbt"
+      ]
     }
   }
 }

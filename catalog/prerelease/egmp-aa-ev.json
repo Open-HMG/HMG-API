@@ -1,0 +1,103 @@
+{
+  "id": "egmp-aa-ev",
+  "name": "EV routing for Android Auto and CarPlay (E-GMP)",
+  "description": "EV routing in Google Maps (battery, charge curves, EV plugs, DC preconditioning) and Apple Maps (CarPlay, with the CarPlay Identity mod). Built for E-GMP; other EVs learn.",
+  "authors": [
+    "willemcvu",
+    "AwsomeFox",
+    "isaacwisdom"
+  ],
+  "license": "AGPL-3.0 AND GPL-3.0-or-later",
+  "uuid": "839375d3-8aea-884a-a9e9-c79964fe5d88",
+  "version": "0.9.0-beta.2",
+  "repo": "https://github.com/Open-HMG/projection-ev-routing",
+  "download": "https://github.com/Open-HMG/projection-ev-routing/releases/download/v0.9.0-beta.2/egmp-aa-ev-0.9.0-beta.2.zip",
+  "sha256": "a4182265eb372c5914834fda4bdc3125bc30ecc032eec2681b06b0d072678218",
+  "hmgapi": ">=2.0.0-0",
+  "system": [
+    {
+      "model": [
+        "NEEV",
+        "NEEV23",
+        "NEEV23SE",
+        "CVEV",
+        "CEEV",
+        "OSEV",
+        "SG2EV",
+        "SG225EV",
+        "DE20EV",
+        "DE22EV",
+        "DEEVPBV",
+        "SK3EV",
+        "SK3EV21",
+        "SK3EV22",
+        "AEPEEV",
+        "SU2IEV"
+      ]
+    },
+    {
+      "product": [
+        "OSPEEV.USA.",
+        "OSPEEV.CAN.",
+        "OSPEEV23.USA.",
+        "OSPEEV23.CAN.",
+        "SK3EVPE.USA.",
+        "SK3EVPE.CAN."
+      ],
+      "firmware": "260903"
+    },
+    {
+      "product": [
+        "OSPEEV.BRA."
+      ],
+      "firmware": "260415"
+    },
+    {
+      "product": [
+        "AX1EV.JPN."
+      ],
+      "firmware": "260729"
+    },
+    {
+      "product": [
+        "AX1EV.KOR.",
+        "AX1EVKEV.KOR.",
+        "HREV22.KOR.",
+        "HREV24.KOR.",
+        "HREV26.KOR.",
+        "PUEV22.KOR.",
+        "PUEV24.KOR.",
+        "PUEV26.KOR.",
+        "TAMEV.KOR."
+      ],
+      "firmware": "260902"
+    }
+  ],
+  "requires": [
+    {
+      "id": "carplay-identity",
+      "version": ">=1.0.0-beta.1 <2.0.0-0",
+      "optional": true,
+      "adds": "CarPlay EV routing (its shared CarPlay identity tells the iPhone the car is an EV)"
+    },
+    {
+      "id": "wireless-carplay-aa",
+      "version": ">=2.1.0 <4.0.0-0",
+      "optional": true,
+      "adds": "CarPlay EV routing on Wireless 2.2, which has the CarPlay identity built in; and its turn-by-turn patch goes on before this mod's"
+    }
+  ],
+  "conflicts": [
+    "egmp-aa-ev-standalone",
+    "egmp-carplay-ev-routing",
+    "wireless-carplay-aa <2.1.0"
+  ],
+  "replaces": [
+    "egmp-carplay-ev-routing <1.0.0"
+  ],
+  "replaces_keys": {
+    "egmp-carplay-ev-routing": [
+      "b45fb2d9-e6e8-83a2-bce9-cd5c40d2232d"
+    ]
+  }
+}
