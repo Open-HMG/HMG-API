@@ -1,5 +1,5 @@
 #!/bin/sh
-# tools/mkstick.py: the stick image and the .tar.xz. The image is read back here by the exFAT
+# tools/mkstick.py: the stick image and the .7z. The image is read back here by the exFAT
 # format's own rules, sharing no code with what wrote it, and by fsck.exfat where that's installed.
 cd "$(dirname "$0")/.." || exit 1
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
@@ -79,7 +79,10 @@ used = {i + 2 for i in range(count) if bitmap[i >> 3] >> (i & 7) & 1}
 assert used == seen, "the bitmap is what's used"
 print("free", (count - len(used)) * cs >> 20)
 PY
-python3 tools/mkstick.py "$T/s" --image "$T/a.img.xz" --tar "$T/a.tar.xz" > "$T/log" || { cat "$T/log"; echo "FAIL  mkstick.py runs"; exit 1; }
+Z=$(command -v 7zz || command -v 7z)
+# two <folder> <name>: both downloads, or the image alone where there's no 7-Zip
+two() { if [ -n "$Z" ]; then python3 tools/mkstick.py "$1" --image "$T/$2.img.xz" --files "$T/$2.7z"; else python3 tools/mkstick.py "$1" --image "$T/$2.img.xz"; fi; }
+two "$T/s" a > "$T/log" || { cat "$T/log"; echo "FAIL  mkstick.py runs"; exit 1; }
 python3 -c 'import lzma,shutil,sys; shutil.copyfileobj(lzma.open(sys.argv[1]), open(sys.argv[2], "wb"))' "$T/a.img.xz" "$T/a.img"
 check "the image reads back by the format's rules, with 32 MiB free" "free 32" "$(python3 "$T/read.py" "$T/a.img" "$T/o" 2>&1 | tail -1)"
 check "... every file byte for byte" "" "$(diff -r "$T/s" "$T/o" 2>&1)"
@@ -87,15 +90,18 @@ if command -v fsck.exfat >/dev/null; then
     dd if="$T/a.img" of="$T/p.img" bs=1048576 skip=1 2>/dev/null
     fsck.exfat -n "$T/p.img" > "$T/fsck" 2>&1; check "fsck.exfat: clean" 0 $?
 else echo "skip  fsck.exfat isn't installed (exfatprogs)"; fi
-mkdir "$T/t"; python3 -c 'import sys,tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$T/a.tar.xz" "$T/t" 2>/dev/null
-check "the .tar.xz has every file, at its top level" "" "$(diff -r "$T/s" "$T/t" 2>&1)"
+if [ -n "$Z" ]; then
+    "$Z" x -bd -bso0 -o"$T/t" "$T/a.7z"
+    check "the .7z has every file, at its top level" "" "$(diff -r "$T/s" "$T/t" 2>&1)"
+else echo "skip  the .7z: no 7zz or 7z here"; fi
 # the point of it: 260 copies of one payload cost about as much as one (200 KB here, 52 MB as copies)
-for f in a.img.xz a.tar.xz; do
+for f in a.img.xz a.7z; do
+    [ -f "$T/$f" ] || continue
     check "$f: the 260 payloads packed as one" yes "$([ "$(wc -c < "$T/$f")" -lt 600000 ] && echo yes || wc -c < "$T/$f")"
 done
-cp -r "$T/s" "$T/s2"; touch "$T/s2/README.txt"
-python3 tools/mkstick.py "$T/s2" --image "$T/b.img.xz" --tar "$T/b.tar.xz" >/dev/null
-check "the same files give the same downloads" yes "$(cmp -s "$T/a.img.xz" "$T/b.img.xz" && cmp -s "$T/a.tar.xz" "$T/b.tar.xz" && echo yes)"
+cp -r "$T/s" "$T/s2"; touch "$T/s2/README.txt"; chmod 600 "$T/s2/README.txt"
+two "$T/s2" b >/dev/null
+check "the same files give the same downloads" yes "$(cmp -s "$T/a.img.xz" "$T/b.img.xz" && { [ -z "$Z" ] || cmp -s "$T/a.7z" "$T/b.7z"; } && echo yes)"
 sig() { python3 -c 'import lzma,sys; print(lzma.open(sys.argv[1]).read(444)[440:].hex())' "$1"; }
 echo x > "$T/s2/README.txt"; python3 tools/mkstick.py "$T/s2" --image "$T/b.img.xz" >/dev/null
 check "other files: another disk signature (Windows takes two alike for one disk)" yes "$([ "$(sig "$T/a.img.xz")" != "$(sig "$T/b.img.xz")" ] && echo yes)"

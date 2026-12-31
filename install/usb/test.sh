@@ -13,8 +13,9 @@ SH=${UNIT_SH:-sh}
 V=$(cat out/payload/VERSION 2>/dev/null)
 UZ=$PWD/out/dist/hmgapi-$V-usb.zip
 # made again when the build is newer than it (an old download would test old packaging)
-EZ=$PWD/out/dist/hmgapi-$V.tar.xz   # the USB-entry stick, as files: the image has the same ones (tools/mkstick.py)
-XZ=$PWD/out/dist/hmgapi-$V-uninstall.tar.xz   # the uninstall stick
+Z7=$(command -v 7zz || command -v 7z)
+EZ=$PWD/out/dist/hmgapi-$V.7z   # the USB-entry stick, as files: the image has the same ones (tools/mkstick.py)
+XZ=$PWD/out/dist/hmgapi-$V-uninstall.7z   # the uninstall stick
 [ -f "$UZ" ] && [ -f "$EZ" ] && [ -f "$XZ" ] && [ ! out/payload/BUILD -nt "$UZ" ] || tools/mkinstallers.sh >/dev/null
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 R=$T/root; S=$T/stick
@@ -49,23 +50,17 @@ for n in (l.rstrip("\n") for l in sys.stdin):
             print("not a FAT name: " + p)
 ' | sort -u
 }
-# a stick's .tar.xz, read once: its names, and its files but the packages (260 of them, 1.7 MB each)
+# a stick's .7z, read once: its names, and its files but the packages (260 of them, 1.7 MB each)
 for z in "$EZ" "$XZ"; do
-    mkdir -p "$T/${z##*/}.d"
-    python3 - "$z" "$T/${z##*/}" <<'PY'
-import sys, tarfile
-with tarfile.open(sys.argv[1]) as t, open(sys.argv[2] + ".names", "w") as names:
-    for m in t:
-        names.write(m.name + "\n")
-        if not m.name.startswith("new_system_package_"):
-            t.extract(m, sys.argv[2] + ".d")
-PY
+    "$Z7" x -bd -bso0 '-x!new_system_package_*' -o"$T/${z##*/}.d" "$z"
+    # -slt: "Path = <name>", then "Attributes = D..." for a folder
+    "$Z7" l -slt -ba "$z" | awk '/^Path = /{p=substr($0,8)} /^Attributes = /{if ($3 !~ /^D/) print p}' > "$T/${z##*/}.names"
 done
 list() { case $1 in *.zip) unzip -Z1 "$1" ;; *) cat "$T/${1##*/}.names" ;; esac; }
 show() { case $1 in *.zip) unzip -p "$1" "$2" ;; *) cat "$T/${1##*/}.d/$2" ;; esac; }
 for z in "$EZ" "$XZ"; do
     check "${z##*/}: all 260 packages" 260 "$(list "$z" | grep -c '^new_system_package_.*\.tar$')"
-    i=${z%.tar.xz}.img.xz
+    i=${z%.7z}.img.xz
     check "${i##*/}: there, and small, as the files are (not 260 copies)" yes "$([ -s "$i" ] && [ "$(($(wc -c < "$i") + $(wc -c < "$z")))" -lt 20000000 ] && echo yes || echo no)"
 done
 check "no .zip of a stick any more" "" "$(ls out/dist/ | grep -x -e "hmgapi-$V.zip" -e "hmgapi-$V-uninstall.zip" || true)"

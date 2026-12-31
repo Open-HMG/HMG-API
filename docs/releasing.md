@@ -99,8 +99,8 @@ A maintainer merges it and pushes the tag on that branch; the release workflow b
 maintainer checks the draft off-car: every file in `SHA256SUMS`, the version in the
 update package, and the same signed update in the stick's `HMGAPI/updates`. A release's files:
 `hmgapi-<version>.img.xz` (the USB stick, installation and update, as an image to write) and
-`hmgapi-<version>.tar.xz` (the same files to copy), `hmgapi-<version>-uninstall.img.xz` and
-`.tar.xz` (the uninstall stick), about 2 MB each (`tools/mkstick.py`; the workflow stops at a file
+`hmgapi-<version>.7z` (the same files to copy), `hmgapi-<version>-uninstall.img.xz` and
+`.7z` (the uninstall stick), about 2 MB each (`tools/mkstick.py`; the workflow stops at a file
 over 20 MB), `hmgapi-<version>-update.zip` (the signed update; the app's home Wi-Fi
 update downloads it by that name), the mod SDK and `SHA256SUMS`, plus `hmgapi-<version>-usb.zip`
 (the Engineering Mode DSP stick), unlisted: only the install page's fallback for a car that

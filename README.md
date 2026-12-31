@@ -214,10 +214,10 @@ ADB, no Engineering Mode, no over-the-air updates — so it is the only one in t
 wiki and the release notes.
 
 A release has that stick as `hmgapi-<v>.img.xz`, a whole stick to write with a USB image writer,
-and as `hmgapi-<v>.tar.xz`, the same files to copy (installation and update: plugged into a unit
+and as `hmgapi-<v>.7z`, the same files to copy (installation and update: plugged into a unit
 with an older HMG-API it updates it, and its `HMGAPI/updates` holds the signed update for the
 app's Check the USB stick), plus `hmgapi-<v>-update.zip`, that signed update on its own (the app's
-home Wi-Fi update downloads it by that name), `hmgapi-<v>-uninstall.img.xz` and `.tar.xz` (the
+home Wi-Fi update downloads it by that name), `hmgapi-<v>-uninstall.img.xz` and `.7z` (the
 same route built to uninstall, for an owner with no working app and no adb), the mod SDK and
 `SHA256SUMS`. The stick holds 260 packages with one payload, about 400 MB; `tools/mkstick.py`
 packs that into about 2 MB, which a zip can't. No release carries mods: owners get them from Get mods, or a mod's own release.
@@ -242,7 +242,7 @@ installed alongside it (`install/nemesis/README.md`).
 ./build.sh
 ```
 
-Everything goes to `out/`. Needs clang + lld, JDK 17 and the Android SDK (build-tools, a platform `android.jar`). No manufacturer files: the loader links against stand-ins for the head unit's libraries (`core/loader/syslib-stubs.sh`, the same bytes as linking the unit's own). Without HMG-API's signing key (`HMGAPI_KEY`) the app is signed with a throwaway key.
+Everything goes to `out/`. Needs clang + lld, JDK 17 and the Android SDK (build-tools, a platform `android.jar`); `tools/mkinstallers.sh` needs 7-Zip (`7zip`) too. No manufacturer files: the loader links against stand-ins for the head unit's libraries (`core/loader/syslib-stubs.sh`, the same bytes as linking the unit's own). Without HMG-API's signing key (`HMGAPI_KEY`) the app is signed with a throwaway key.
 
 GitHub Actions: `ci.yml` builds and runs the off-car tests a push or pull request touches (`tools/test-select.py`; every one weekly), and the fast tier on macOS; `release.yml` turns a version tag (`v1.0.0-beta.1`) into a signed draft release (keys in the `release` environment; every catalogue mod is checked against it first, `tools/mod-compat.sh`, and none is attached); `wiki.yml` publishes `wiki/` to the GitHub wiki.
 

@@ -7,7 +7,7 @@ and HMG-API installs at the restart after that.
 
 If you wrote this stick from the .img.xz download, it's ready: go to step 1.
 
-If you unpacked the .tar.xz, copy everything in this folder to the top level of an
+If you unpacked the .7z, copy everything in this folder to the top level of an
 empty USB stick formatted as exFAT, with a Master Boot Record (MBR) partition
 table. Leave the new_system_package_ files packed: the car reads them as they are.
 

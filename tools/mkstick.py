@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 """A stick's folder as the two small downloads a release has for it (tools/mkinstallers.sh).
 
-    tools/mkstick.py <folder> [--image out.img.xz] [--tar out.tar.xz] [--free MiB]
+    tools/mkstick.py <folder> [--image out.img.xz] [--files out.7z] [--free MiB]
 
 --image: the whole stick, ready to write with Rufus, balenaEtcher or USBImager: an MBR partition
 table and one exFAT partition with the folder's files, which is what the head unit reads. The
 owner formats nothing, copies nothing, and nothing older is left on the stick.
---tar: the same files to copy by hand.
+--files: the same files to copy by hand, as a .7z (it needs 7-Zip's 7z or 7zz: Debian and Ubuntu's
+7zip, Homebrew's sevenzip).
 
-Why .xz and not .zip: a USB-entry stick is 260 packages with the same payload in each
+Why not .zip: a USB-entry stick is 260 packages with the same payload in each
 (tools/mkusbentry.py). Zip packs each file on its own, so 260 copies stay 260 copies (about
-390 MB). xz looks back over the last DICT bytes, further than one package, so every copy after
-the first costs next to nothing (about 2 MB).
+390 MB). LZMA2, in both of these, looks back over the last DICT bytes, further than one package,
+so every copy after the first costs next to nothing (about 2 MB). And why .7z and not .tar.xz:
+one step to unpack where .tar.xz takes two, the second a .tar among .tar files to leave packed.
 
-No root, no mount and nothing but Python, and the same folder gives the same bytes. A file name
-ending in .img or .tar instead writes it uncompressed.
+The image needs no root, no mount and nothing but Python. The same folder gives the same bytes,
+for both. --image with a name ending in .img writes it uncompressed.
 """
 import argparse
 import hashlib
@@ -23,8 +25,8 @@ import lzma
 import os
 import shutil
 import struct
+import subprocess
 import sys
-import tarfile
 import tempfile
 
 SEC, SPC = 512, 64          # 32 KiB clusters
@@ -33,13 +35,16 @@ PART = 2048                 # the partition starts at 1 MiB
 FAT_AT = 128                # sectors into the partition, after the two boot regions
 EOC = 0xFFFFFFFF
 LABEL = "HMGAPI"
-MTIME = 1767225600          # 2026-01-01 00:00 UTC, as mkinstallers.sh's zipdir
-STAMP = (2026 - 1980) << 25 | 1 << 21 | 1 << 16   # the same, as exFAT writes it
+STAMP = (2026 - 1980) << 25 | 1 << 21 | 1 << 16   # 2026-01-01 00:00 UTC, as mkinstallers.sh's zipdir
 # further back than one package (about 1.7 MB) with room to grow. The fast match finder: as small
 # as xz -6 on these files and five times quicker
 DICT = 16 << 20
 XZ = [{"id": lzma.FILTER_LZMA2, "preset": 6, "dict_size": DICT, "mf": lzma.MF_HC4,
        "mode": lzma.MODE_FAST, "nice_len": 273, "depth": 48}]
+# the same for 7z. -mmt=1: with more threads it cuts the files into blocks that can't see each
+# other's copies (five times the size), and the bytes depend on the machine. No times in it
+SEVEN = ["-t7z", "-mx=5", "-m0=lzma2", f"-md={DICT}b", "-ma=0", "-mmf=hc4", "-mfb=273", "-ms=on", "-mmt=1",
+         "-mtm=off", "-mtc=off", "-mta=off"]
 
 
 def clusters(size):
@@ -194,16 +199,24 @@ class Image:
                     shutil.copyfileobj(s, f, 1 << 20)
 
 
-def write_tar(folder, f):
-    names = []
-    for root, dirs, files in os.walk(folder):
-        names += [os.path.relpath(os.path.join(root, n), folder).replace(os.sep, "/") for n in files]
-    with tarfile.open(fileobj=f, mode="w", format=tarfile.GNU_FORMAT) as t:
-        for name in sorted(names):
-            i = tarfile.TarInfo(name)
-            i.size, i.mode, i.mtime = os.path.getsize(os.path.join(folder, name)), 0o644, MTIME
-            with open(os.path.join(folder, name), "rb") as s:
-                t.addfile(i, s)
+def save_7z(out, folder):
+    """the folder's files into <out>, tested before it counts"""
+    seven = shutil.which("7zz") or shutil.which("7z")
+    if not seven:
+        sys.exit("--files needs 7-Zip's 7zz or 7z (Debian, Ubuntu: 7zip; Homebrew: sevenzip)")
+    out = os.path.abspath(out)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    if os.path.exists(out):
+        os.remove(out)           # 7z would add to it
+    for root, dirs, files in os.walk(folder):   # the modes go in: the same on any machine
+        for n in dirs:
+            os.chmod(os.path.join(root, n), 0o755)
+        for n in files:
+            os.chmod(os.path.join(root, n), 0o644)
+    for cmd in ([seven, "a", "-bd", "-bso0", *SEVEN, out, "."], [seven, "t", "-bd", "-bso0", out]):
+        if subprocess.run(cmd, cwd=folder).returncode:
+            sys.exit(f"{out}: {os.path.basename(seven)} {cmd[1]} failed")
+    print(f"{out}: {os.path.getsize(out) // 1024} KiB")
 
 
 def digest(f):
@@ -235,18 +248,18 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("folder")
     ap.add_argument("--image", metavar="OUT.img.xz")
-    ap.add_argument("--tar", metavar="OUT.tar.xz")
+    ap.add_argument("--files", metavar="OUT.7z")
     ap.add_argument("--free", type=int, default=32, metavar="MiB",
                     help="room left in the image, for the ready file, the log and the recovery copy (32)")
     a = ap.parse_args()
     if not os.path.isdir(a.folder) or not os.listdir(a.folder):
         sys.exit(f"{a.folder}: not a folder with files in it")
-    if not (a.image or a.tar):
-        ap.error("--image, --tar or both")
+    if not (a.image or a.files):
+        ap.error("--image, --files or both")
     if a.image:
         save(a.image, Image(a.folder, a.free).write)
-    if a.tar:
-        save(a.tar, lambda f: write_tar(a.folder, f))
+    if a.files:
+        save_7z(a.files, a.folder)
 
 
 if __name__ == "__main__":

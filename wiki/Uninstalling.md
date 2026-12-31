@@ -12,7 +12,7 @@ stock bytes, and removes the mods' apps. After a factory reset it can't do all o
 - **The uninstall stick**, when the app won't open and adb isn't on:
   `hmgapi-<version>-uninstall.img.xz` from the [Releases](https://github.com/Open-HMG/HMG-API/releases)
   page. [Write it to a stick](Installing-HMG-API#put-it-on-a-stick) as for an install (this erases
-  the stick; `-uninstall.tar.xz`, or `-uninstall.zip` for 2.0.0-beta.1, has the files to copy) and
+  the stick; `-uninstall.7z`, or `-uninstall.zip` for 2.0.0-beta.1, has the files to copy) and
   follow its `README.txt`: the same steps as
   [installing](Installing-HMG-API) (stick in, restart, stick out, restart), and HMG-API says when
   it's uninstalled. HMG-API's data (mods, settings, backups) stays. It does nothing on a head

@@ -46,9 +46,10 @@ write it. Step 6 below puts it back.
 
 ### Or copy the files
 
-`hmgapi-<version>.tar.xz` has the same files, for copying by hand. Windows 11 and Macs unpack it
-themselves; on Windows 10, use [7-Zip](https://www.7-zip.org) (first the `.xz`, then the `.tar`
-inside). Don't unpack the `new_system_package_….tar` files: the car reads those as they are.
+`hmgapi-<version>.7z` has the same files, for copying by hand. Unpack it with
+[7-Zip](https://www.7-zip.org) on Windows, or [Keka](https://www.keka.io) on a Mac. An up-to-date
+Windows 11 also opens it without 7-Zip, more slowly, and so do many Macs with a double-click.
+Don't unpack the `new_system_package_….tar` files inside: the car reads those as they are.
 For 2.0.0-beta.1 and older, unzip `hmgapi-<version>.zip` instead.
 
 Put the files onto the top level of an **empty** USB stick formatted as **exFAT** with a
