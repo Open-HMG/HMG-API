@@ -64,6 +64,12 @@
       "repos": [
         "https://github.com/Open-HMG/projection-tbt"
       ]
+    },
+    "507c9231-11d0-895a-bae4-51ff12eeba23": {
+      "name": "AwsomeFox",
+      "repos": [
+        "https://github.com/AwsomeFox/hmgapi-car-sound"
+      ]
     }
   }
 }
