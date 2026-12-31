@@ -89,6 +89,7 @@ mkdir -p "$D/state"
 printf 'hmgapi log running 321 0\n' > "$D/state/services.status"
 cat > "$D/logs/hmgapi/log.log" <<'EOF'
 11-19 13:00:01.000 W/HMG-API( 2001): [hmgapi:wifi] home Wi-Fi joined, but Maple Street 12 gave no address: the mods that asked have no internet through it
+11-19 13:00:01.500 W/HMG-API( 2001): [hmgapi:wifi] projection hotspot on tether: not up yet, trying again in a minute (the car's client on for tether 11-19 13:00:01 ap2: couldn't start the hotspot on tether, using the car's own hotspot until the next restart)
 11-19 13:00:02.000 W/HMG-API(  300): [hmgapi:daemon] uid 1234 (other) mods -> 13
 11-19 13:00:03.000 I/HMG-API( 2001): [hmgapi:wifi] home Wi-Fi up
 11-19 13:00:04.000 W/HMG-API( 2002): [hmgapi:net] refused by iptables: IPv4 filter HMGAPI_OUT -d 203.0.113.77 -d 192.168.0.9 -j ACCEPT
@@ -148,7 +149,8 @@ HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_TEST_ANY_CAR=1 java -cp "$CP" hmgapi.engine.
 cr=$(cat "$D"/public/reports/car-report-*.json)
 has "Car Report: hmgapid's warnings" "[removed] service keeps exiting, given up demo/web" "$cr"
 has "... the Wi-Fi keeper's, with no date or time" '"W/HMG-API( 2001): [hmgapi:wifi] home Wi-Fi joined, but [network] gave no address' "$cr"
-check "... nor the network keeper's, nor a home Wi-Fi request's" "" "$(printf '%s' "$cr" | grep -oE '17650000|13:00:0[14]' || true)"
+has "... nor with one in the middle (a line that quotes another)" "(the car's client on for tether ap2: couldn't start the hotspot on tether, using" "$cr"
+check "... nor the network keeper's, nor a home Wi-Fi request's" "" "$(printf '%s' "$cr" | grep -oE '17650000|11-19|13:00:0[14]' || true)"
 hasnt "... no public address" "203.0.113" "$cr"
 rm -f "$D"/public/reports/car-report-*
 has "... the log keeper's state" "log keeper: running; its file 1 KB, last written " "$f"
