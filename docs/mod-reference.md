@@ -824,7 +824,7 @@ comes up.
 How it's routed, for a mod that wants to know: its packets are marked (`0x2951`) and go out by
 table 95 (home Wi-Fi's default; an unreachable default while home Wi-Fi is down), masqueraded
 to `wlan0`'s address; anything marked never leaves on `rmnet` (checked after the reroute,
-`mangle POSTROUTING`). A service's own lookups (its resolver asks 127.0.0.1:53) are redirected
+`mangle POSTROUTING`), and what a mod sends without the mark is refused there in `OUTPUT`. A service's own lookups (its resolver asks 127.0.0.1:53) are redirected
 to home Wi-Fi's DNS server; if that redirect is refused, the keeper's log says so and home Wi-Fi
 stays up for everything else, so a service's lookups can fail while `state` is up. A root service may also mark its own sockets (`SO_MARK` 0x2951) so
 their route is table 95's from the start; it should bind them to `wlan0` too (`SO_BINDTODEVICE`)
