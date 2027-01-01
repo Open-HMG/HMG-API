@@ -89,7 +89,7 @@ jobs:
           git checkout -q -f origin/main
           if [ -s "$RUNNER_TEMP/written.txt" ]; then echo "any=1" >> "$GITHUB_OUTPUT"; fi
 
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: app
         if: steps.written.outputs.any
         continue-on-error: true   # a revoked key or an app without these permissions: the next step says so
